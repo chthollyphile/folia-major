@@ -85,6 +85,16 @@ const STATUS_SEEK_LIMIT_MS = 3000;
  */
 const SEEK_TARGET_APART_SEC = 0.5;
 
+/**
+ * How long a start of Folia's own may hold the player's reads as its own leftover when its call never
+ * answers. The call that plays a song is limited on the desktop side (the start's own limit there), so
+ * this only covers one that never returns at all: past it the reads are the player's again, and a
+ * track the listener picked meanwhile is adopted rather than waited through for the rest of the song.
+ */
+const START_PENDING_LIMIT_MS = 15_000;
+
+
+
 export type ExternalPlaybackEvent =
     | { type: 'status' }
     // `skipped`: the player was moved off the song by its own controls, not by its end.
@@ -104,6 +114,34 @@ export type ExternalPlaybackEvent =
 type ExternalSession = {
     song: SongResult;
     songKey: string;
+    /**
+     * The track the player itself last named, by the id it gave: null until one of its answers names
+     * one. Kept apart from `song` on purpose - `song` is the track Folia asked for, this is the
+     * track the player reports it is on, and the two differ for as long as a start of Folia's is on
+     * its way (see `startPending`). A player that names no track of its own leaves it null.
+     */
+    playerMediaId: string | null;
+    /**
+     * Folia has asked the player for this song and its start has not come back yet: the reads taken
+     * meanwhile name the track the player was on before, which is that start's own leftover rather
+     * than a track the listener picked in the player's window. The wait is the start's own - it ends
+     * when the call that plays the song returns - with a limit for one that never does.
+     */
+    startPending: boolean;
+    /** When that ask was made, by performance.now(): how long its leftover is waited through. */
+    startedAtMs: number;
+    /** The log line saying the player still names the track before this one has been written. */
+    startLeftoverNoted: boolean;
+    /**
+     * The track the player was on when this start was asked for - by the id it gave, or through its
+     * song where it named none. A read naming that track while the start is on its way is this
+     * start's leftover; a read naming any other one is the listener's pick in the player's window and
+     * is taken at once, so a short wait never hides a listener's own change for long.
+     */
+    leftoverMediaId: string | null;
+    leftoverSongKey: string | null;
+    /** That track's names, for a player that reports its track by them alone (the coarse channel). */
+    leftoverShown: { title: string; artist: string } | null;
     attempt: number;
     clock: ReturnType<typeof createExternalClock>;
     durationSec: number | null;
@@ -356,6 +394,45 @@ export const subscribeExternalPlayback = (listener: (event: ExternalPlaybackEven
     return () => {
         listeners.delete(listener);
     };
+};
+
+/**
+ * Whether what the player answers now is the leftover of a start of Folia's that is still on its way:
+ * the read names the track the player was on before this start, so it says nothing about the song
+ * Folia asked for. A read naming the song itself ends the wait at once, and a read naming any third
+ * track is the listener's own pick in the player's window - both are judged as they stand, so waiting
+ * out a slow start never hides a change the listener made there.
+ */
+const startHidesPlayerTrack = (current: ExternalSession, status: ProviderExternalPlaybackStatus): boolean => {
+    if (!current.startPending) return false;
+    // What the player was on before this start is the only track a read of the wait may name without
+    // being the listener's own pick. Where nothing is known of that track (a player this run has not
+    // followed yet), no read can be told apart as a leftover, and they are all judged as they stand.
+    const known = current.leftoverMediaId !== null || current.leftoverSongKey !== null;
+    if (!known) return false;
+    if (!namesTheLeftoverTrack(current, status)) return false;
+    if (performance.now() - current.startedAtMs <= START_PENDING_LIMIT_MS) return true;
+    // A start whose call never came back is not waited through for the rest of the song: past its
+    // limit the reads are the player's own again, so a track the listener picked is adopted.
+    current.startPending = false;
+    console.warn('[ExternalPlayback] the start never came back; the reads are the player\'s own again', { songKey: current.songKey });
+    return false;
+};
+
+/** A song's names as a player that reports no track id shows them: its title and its artists. */
+const shownTrackOfSong = (song: SongResult): { title: string; artist: string } => ({
+    title: song.name ?? '',
+    artist: (song.artists ?? []).map(artist => (typeof artist === 'string' ? artist : artist?.name ?? '')).filter(Boolean).join(', '),
+});
+
+/** Whether what the player names now is the track it was on before the start of Folia's. */
+const namesTheLeftoverTrack = (current: ExternalSession, status: ProviderExternalPlaybackStatus): boolean => {
+    if (status.mediaId) return status.mediaId === current.leftoverMediaId;
+    const shown = status.shownTrack;
+    if (!shown || !current.leftoverShown) return false;
+    const fold = (text: string) => text.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/gu, ' ');
+    return fold(shown.title) === fold(current.leftoverShown.title)
+        && fold(shown.artist) === fold(current.leftoverShown.artist);
 };
 
 const withoutRouteGuard = (write: () => void) => {
@@ -917,8 +994,38 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
     // no track - reports the one it moved to that way: it is another song all the same, and is taken
     // over as the ones a player names by id are.
     const namedOther = status.shownTrack !== undefined;
-    if ((status.mediaId || namedOther) && !omni.isExternalPlaybackStatusForSong(current.song, status)) {
+    const forTheSongAskedFor = omni.isExternalPlaybackStatusForSong(current.song, status);
+    // The player reports a track of its own that is not the one Folia asked for: kept, since what the
+    // player says and what Folia expects are two different things (see the session's own words).
+    if (status.mediaId) current.playerMediaId = status.mediaId;
+    if (forTheSongAskedFor) {
+        // The player named the song Folia asked for: whatever start was still on its way has landed,
+        // and the reads from here on are about that song.
+        current.startPending = false;
+    }
+    if ((status.mediaId || namedOther) && !forTheSongAskedFor) {
         if (!current.announced) return;
+        // A start of Folia's is on its way, or landed a moment ago: what the player names is the track
+        // it is leaving behind, not one the listener picked in its window. Waiting it out is what
+        // keeps a press of Folia's own - "previous" answered by the player a moment later, with the
+        // song before it - from being read as the listener's own pick, which put the screen back on
+        // the track the listener had just left. The wait ends with the start itself (or its limit),
+        // and the read after it is judged as it stands.
+        if (startHidesPlayerTrack(current, status)) {
+            if (!current.startLeftoverNoted) {
+                current.startLeftoverNoted = true;
+                console.info('[ExternalPlayback] the player still names the track before the one Folia asked for; it is the start\'s own leftover', { songKey: current.songKey, playerMediaId: status.mediaId });
+            }
+            // The player has not taken the song yet: the route is shown loading it, and none of what
+            // the leftover says - its position, its end - is this song's.
+            current.playing = false;
+            current.starting = true;
+            current.sampledPosition = previousSample;
+            syncClock(current.clock.read(), true, sampledAtMs, true);
+            if (!usePlaybackStore.getState().isLoadingToPlay) usePlaybackStore.getState().startLoadingToPlay();
+            emit({ type: 'status' });
+            return;
+        }
         if (!current.foreign) {
             current.foreign = true;
             // A player whose listener changes what it plays from its own window is followed: the
@@ -1375,6 +1482,11 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
     const clock = createExternalClock();
     clock.setDuration(durationSec);
     clock.sync({ positionSec: Math.max(0, startSec), paused: true });
+    // The track the player is on right now is the one this start leaves behind: what a read taken
+    // while it is on its way may name without that read being the listener's own pick.
+    const leftBehind = session && playsInSamePlayer(session.song, song)
+        ? { mediaId: session.playerMediaId, songKey: session.songKey, shown: shownTrackOfSong(session.song) }
+        : { mediaId: null, songKey: null, shown: null };
     // What this song's provider declared: a start that is no answer at all, asks that space themselves
     // out. Every other player keeps the app's own waiting and cadence. Read once here and held for
     // the session: what the session follows is the way of playing it was started with, even where
@@ -1387,6 +1499,10 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
     const startsLooping = loopOne && traits.loopsTrackNatively;
     session = {
         song, songKey, attempt, clock, durationSec, traits, surfaceResumes: false,
+        // The start below asks the player for this song: until that call returns, what the player
+        // answers still names the track it was on before (see the session's own words).
+        playerMediaId: leftBehind.mediaId, startPending: true, startedAtMs: askedAt, startLeftoverNoted: false,
+        leftoverMediaId: leftBehind.mediaId, leftoverSongKey: leftBehind.songKey, leftoverShown: leftBehind.shown,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false,
         // What the player holds of its repeat is unknown here even where this start asked for one of
         // its own: an ask is not an answer, and a player may refuse it. The record stays unknown and
@@ -1441,6 +1557,11 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
             throw error;
         }
         timings.playMs = performance.now() - playAskedAt;
+        // The player has the song: the reads it gives from here on are its own. One ask is sent at
+        // once rather than at the ordinary half second, because the answer that says the song is on
+        // screen is what ends the wait - a press of the listener's taken by the player meanwhile is
+        // adopted on that answer instead of at the next turn of the poll.
+        if (session?.attempt === attempt) session.startPending = false;
         if (session?.attempt !== attempt || !isExternalRoute()) {
             // Overtaken while the player was starting it. A newer song in the same player replaces it
             // there; otherwise the stop sent when it was overtaken may have reached the player before
@@ -1470,6 +1591,11 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
         }, error => {
             timings.statusMs = performance.now() - seededAt;
             console.warn('[ExternalPlayback] Initial player status unavailable', error);
+        });
+        // Judged once the wait is over: that read is what says whether the player has the song, went
+        // on to another one, or is still on the track it was leaving behind.
+        void seed.then(() => {
+            if (session?.attempt === attempt && !session.startPending && !session.seekPending && isExternalRoute()) schedulePoll(0);
         });
         schedulePoll(STATUS_INTERVAL_MS);
     })();
@@ -1530,6 +1656,9 @@ export async function adoptExternalPlayback(song: SongResult): Promise<ExternalT
     clock.sync({ positionSec: 0, paused: true });
     session = {
         song, songKey, attempt, clock, durationSec,
+        // Taken over as it stands: nothing is asked of the player, so no read is a start's leftover.
+        playerMediaId: null, startPending: false, startedAtMs: 0, startLeftoverNoted: false,
+        leftoverMediaId: null, leftoverSongKey: null, leftoverShown: null,
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false,
         // The traits are read as the take-over starts and held for the session, as a start holds them:
         // what is followed is the way of playing this song was picked up from.

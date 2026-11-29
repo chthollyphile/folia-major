@@ -508,9 +508,17 @@ const startStillOnItsWay = (current: Attempt): boolean => {
  * The song Folia asked for, still loading in the app: the reading of the track the app is leaving
  * behind says nothing about it, and it must not be taken for one the listener moved to. Said as
  * loading, so the route waits for the app rather than reading the leftover as the song's position.
+ *
+ * The track it names is the one the app reports, never the one Folia asked for. Those are two
+ * different things for as long as the start is on its way, and naming the asked-for song here made
+ * every read of that wait look like the song on screen: a real drift was hidden for as long as the
+ * wait lasted, and the host could not tell a leftover of its own start from a track the listener
+ * picked in the app's window. The host knows its own start is on its way (`startPending`) and reads
+ * a track that is not the song as that leftover until the start lands.
  */
-const stillLoadingStatus = (current: Attempt, degraded: boolean): FoliumSourceExternalStatus => ({
-    mediaId: current.id, isPlaying: false, ended: false, starting: true,
+const stillLoadingStatus = (current: Attempt, data: SpotifyWireClientStatus, degraded: boolean): FoliumSourceExternalStatus => ({
+    // The coarse channel carries no track id at all: it names none, and the loading reading says so.
+    mediaId: degraded ? '' : data.id, isPlaying: false, ended: false, starting: true,
     positionMs: current.positionMs, durationMs: current.durationMs, degraded,
 });
 
@@ -566,7 +574,7 @@ export const statusOfClient = (data: SpotifyWireClientStatus): FoliumSourceExter
         // stands for this song. It is judged before hasPlayed, which is false until the app itself
         // says it sounds this song: the first read after a start is exactly the one that must not be
         // taken for it.
-        if (startStillOnItsWay(current)) return stillLoadingStatus(current, true);
+        if (startStillOnItsWay(current)) return stillLoadingStatus(current, data, true);
         if (current.hasPlayed && namesAnotherTrack(current, data)) {
             // How far this song had got is no sign of what became of it: the coarse position is the
             // session's own, and a song that ran out and one the listener left behind read the same
@@ -614,7 +622,7 @@ export const statusOfClient = (data: SpotifyWireClientStatus): FoliumSourceExter
         // The app has not shown the song Folia asked for yet, so every read before it names the track
         // it is leaving behind. Nothing is read out of that one: not its end, not a step of Folia's
         // queue, and not a track the listener picked. The song is said to be loading, which it is.
-        return stillLoadingStatus(current, false);
+        return stillLoadingStatus(current, data, false);
     }
     if (id && current.hasPlayed && current.nextIds[0] === id) {
         // The app moved on to the song Folia put next: the asked-for song is over. That song is now
@@ -699,7 +707,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         const id = songIdOf(song);
         return id !== null && (handoffId === id || Boolean(attempt?.hasPlayed && attempt.nextIds[0] === id));
     },
-    async prepareNext(song, upcoming, options) {
+    async prepareNext(song, upcoming, options): Promise<void> {
         const current = attempt;
         if (!current || current.id !== songIdOf(song)) return;
         // The media session names no track: what the app would move on to cannot be checked, so
@@ -744,7 +752,8 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         if (ids.join() === current.nextIds.join()) return;
         const answer = await writeClientQueue(ids);
         // A play of a newer song owns the app's queue now, and a write that was dropped says nothing
-        // about what the app holds.
+        // about what the app holds: none of these songs is in its queue, and the host is told so that
+        // the same list is written again rather than read as prepared.
         if (!answer || attempt !== current) return;
         recordTail(current, ids, answer);
     },
