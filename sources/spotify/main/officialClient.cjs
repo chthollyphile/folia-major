@@ -803,7 +803,7 @@ function createPageConnection({ fetch, portOf }) {
         const page = Array.isArray(list) ? list.find(target => target.type === 'page' && /xpui/.test(String(target.url))) : null;
         if (!page?.webSocketDebuggerUrl) throw spotifyError('unavailable', 'Spotify has no page open yet');
         // The socket is named outside the walk: a walk that is given up while its handshake hangs has
-        // to close the socket it made, which is a live connection all the same. `cancel` is what the
+        // to close the socket it made, which is a live connection all the same. `walking` is what the
         // walk's own limit reaches for, and what a handshake finishing afterwards finds already set.
         const ws = new WebSocket(page.webSocketDebuggerUrl);
         let abandoned = false;
