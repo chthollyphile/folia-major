@@ -191,7 +191,7 @@ import { useVisualizerRendererModel } from './components/visualizer/useVisualize
 import { useVisualizerTunings } from './components/visualizer/useVisualizerTunings';
 import { usePlaybackRuntimeRefs } from './components/app/playback/usePlaybackRuntimeRefs';
 import { useElectronWindowChrome } from './hooks/useElectronWindowChrome';
-import { runTransportButtonAction, useTransportCommandRefs } from './components/app/playback/bridges/useTransportCommandRefs';
+import { runTransportButtonAction, runTransportCommand, useTransportCommandRefs } from './components/app/playback/bridges/useTransportCommandRefs';
 import { useAccountReads } from './hooks/useAccountReads';
 import { useAudioOutputDevice } from './hooks/useAudioOutputDevice';
 import { useThemeQuickEditorContext } from './hooks/useThemeQuickEditorContext';
@@ -1420,7 +1420,9 @@ export default function App() {
     // The system media keys, held while a player asks for them: one press runs Folia's transport and
     // queue on whatever route the song on screen sounds.
     useMediaKeyTakeoverBridge({
-        runTransportAction: (action) => runTransportButtonAction({ ...transportCommandRefs, isNowPlayingControlDisabledRef, audioRef }, action),
+        // The media keys are answered on whatever route the song sounds: an external player has no deck
+        // here, so the window's own deck check is not asked of them (see runTransportCommand).
+        runTransportAction: (action) => runTransportCommand({ ...transportCommandRefs, isNowPlayingControlDisabledRef, audioRef }, action),
         playSong,
     });
 
