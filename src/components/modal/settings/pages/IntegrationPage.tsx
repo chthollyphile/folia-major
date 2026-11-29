@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePlaybackReportReady } from '../../../../services/onlineMusic/playbackReportGate';
-import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
+import { usePlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../../services/onlineMusic/playbackReportGate';
+import { useAudioSettingsStore, isPlaybackReportEnabled } from '../../../../stores/useAudioSettingsStore';
 import { useDesktopSettingsStore } from '../../../../stores/useDesktopSettingsStore';
 import { usePlayerChromeSettingsStore } from '../../../../stores/usePlayerChromeSettingsStore';
 import { useStageSettingsStore } from '../../../../stores/useStageSettingsStore';
@@ -44,10 +44,15 @@ const IntegrationPage: React.FC = () => {
     const restartConsent = useExternalPlayerRestartConsent();
     // The rows are drawn where the player they steer exists at all: the Windows build.
     const wakesExternalPlayer = isElectron && window.electron?.platform === 'win32';
-    const scrobbleEnabled = useAudioSettingsStore(state => state.neteaseScrobbleEnabled);
-    const setScrobbleEnabled = useAudioSettingsStore(state => state.handleToggleNeteaseScrobble);
     // Subscribed to, so the row follows the reporting account signing in or out while the page is open.
     const canScrobble = usePlaybackReportReady();
+    // The setting is stored per source (Folium 2.0 S1); the one row is the setting of the source that takes reports.
+    const scrobbleSourceId = getPlaybackReportSettingProviderId();
+    const scrobbleEnabled = useAudioSettingsStore(state => isPlaybackReportEnabled(state, scrobbleSourceId));
+    const handleSetPlaybackReport = useAudioSettingsStore(state => state.handleSetPlaybackReport);
+    const setScrobbleEnabled = (enable: boolean) => {
+        if (scrobbleSourceId) handleSetPlaybackReport(scrobbleSourceId, enable);
+    };
 
     return (
         <>

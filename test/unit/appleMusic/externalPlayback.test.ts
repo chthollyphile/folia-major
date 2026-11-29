@@ -29,7 +29,11 @@ const omniMock = vi.hoisted(() => ({
     })),
     isExternalPlaybackStatusForSong: vi.fn((_song: unknown, _status: ProviderExternalPlaybackStatus) => true),
     adoptExternalPlayback: vi.fn((_song: unknown) => {}),
+    // What the provider declared about how its player plays (playback.external@1.traits): nothing, as Apple Music
+    // declares. The route reads it once a session, and reads `playsOnSurface` beside it for a player of the app's own
+    // page (playback.surface@1), which this one is not.
     externalPlaybackTraits: vi.fn(() => traits.declared),
+    playsOnSurface: vi.fn(() => false),
 }));
 
 vi.mock('@/services/onlineMusic/omni', () => ({ omni: omniMock }));

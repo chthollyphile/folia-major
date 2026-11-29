@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Run the exact isolated-page queue operations without audio, tokens or a browser account.
 const require = createRequire(import.meta.url);
-const { requestExpression, validateRequest } = require('../../../electron/appleMusic/companionRequests.cjs');
+const { requestExpression, validateRequest } = require('../../../sources/appleMusic/main/companionRequests.cjs');
 const item = (id: string) => ({ id, attributes: { playParams: { catalogId: id } } });
 function player() {
     const queue = { items: [item('123')], position: 0, clearAfterCurrent: vi.fn(async () => { queue.items = queue.items.slice(0, queue.position + 1); }) };
@@ -21,6 +21,8 @@ function player() {
 describe('Apple Music prepared queue', () => {
     it('validates a bounded, distinct catalog-only tail', () => {
         expect(validateRequest({ id: '1', operation: 'prepareNext', params: { catalogId: '123', nextIds: ['456', '789'] } })).not.toBeNull();
+        // The sounding song may be an upload; its tail is still catalog songs only.
+        expect(validateRequest({ id: '1', operation: 'prepareNext', params: { catalogId: 'i.upload', nextIds: ['456'] } })).not.toBeNull();
         for (const nextIds of [['i.library'], ['123'], ['456', '456'], ['1', '2', '3']]) {
             expect(validateRequest({ id: '1', operation: 'prepareNext', params: { catalogId: '123', nextIds } })).toBeNull();
         }

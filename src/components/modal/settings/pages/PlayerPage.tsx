@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { getActiveLibrarySuiteId, isWallLibrarySuite, useActiveLibrarySuiteId } from '../../../../library/app/librarySuiteChoice';
-import { PLAYER_CONTROL_SLOT_OPTIONS } from '../../../floating-player/playerControlSlotActions';
 import FastColorPicker from '../../../shared/FastColorPicker';
 import { useColorPreviewThrottle } from '../../../shared/useColorPreviewThrottle';
 import { playerBottomBarLiveOffset } from '../../../../stores/motionSignals';
@@ -18,8 +17,9 @@ import { useStageSettingsStore } from '../../../../stores/useStageSettingsStore'
 import { useTypographySettingsStore } from '../../../../stores/useTypographySettingsStore';
 import { ensureVideoLayerFileRestored, useVideoLayerSettingsStore, VIDEO_LAYER_OPACITY_BOUNDS } from '../../../../stores/useVideoLayerSettingsStore';
 import { PLAYER_BOTTOM_BAR_BASE_OFFSET_PX, resolvePlayerBottomBarMaxOffset } from '../../../../utils/playerBottomBarLayout';
-import { Button, FoldedGroup, Group, PictureChoice, Reveal, Row, Segmented, Select, Slider, TextField, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { Button, FoldedGroup, Group, PictureChoice, Reveal, Row, Segmented, Slider, TextField, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { EntryViewPicture } from './pictures';
+import PlayerControlLayoutEditor from './player/PlayerControlLayoutEditor';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/PlayerPage.tsx
@@ -36,6 +36,9 @@ const PLAYER_UI: SettingsGroupDef = { id: 'labPlayerUi', titleKey: 'options.labP
 
 const O = {
     entryView: option(VIEW, 'playbackEntryViewChoice', 'options.playbackEntryView'),
+    wallForm: option(VIEW, 'latticeWallForm', 'options.latticeWallForm'),
+    radioHideUpcoming: option(VIEW, 'latticeRadioHideUpcoming', 'options.latticeRadioHideUpcoming'),
+    autoFocusOnSongChange: option(VIEW, 'latticeAutoFocusOnSongChange', 'options.latticeAutoFocusOnSongChange'),
     vignette: option(VIEW, 'latticeSettings', 'options.latticeVignette'),
     tint: option(VIEW, 'latticePosterTint', 'options.latticePosterTint'),
     tintCustomColor: option(VIEW, 'latticePosterTintCustomColor', 'options.latticePosterTintCustomColor'),
@@ -48,6 +51,7 @@ const O = {
     barOffset: option(BAR, 'playerBottomBarOffset', 'options.playerBottomBarOffset'),
     barReposition: option(BAR, 'playerBottomBarReposition', 'options.playerBottomBarReposition'),
     controlSlots: option(BAR, 'playerControlSlots', 'options.playerControlSlots'),
+    chorusMarker: option(BAR, 'progressBarChorusMarker', 'options.progressBarChorusMarker'),
     cardMode: option(CARD, 'stageTrackPillMode', 'options.stageTrackPillMode'),
     cardTimeout: option(CARD, 'stageTrackPillTimeout', 'options.stageTrackPillTimeout'),
     cardPosition: option(CARD, 'stageTrackPillReposition', 'options.stageTrackPillReposition'),
@@ -80,27 +84,32 @@ const PlayerPage: React.FC = () => {
         setPlaybackEntryView: state.setPlaybackEntryView,
     })));
     const lattice = useLatticeSettingsStore(useShallow(state => ({
+        wallForm: state.latticeWallForm,
+        radioHideUpcoming: state.latticeRadioHideUpcoming,
         vignette: state.latticeVignette,
         tintEnabled: state.latticePosterTintEnabled,
         tintUseCustomColor: state.latticePosterTintUseCustomColor,
         tintColor: state.latticePosterTintColor,
         tintIntensity: state.latticePosterTintIntensity,
         badgeCurrentOnly: state.latticeBadgeCurrentOnly,
+        autoFocusOnSongChange: state.autoFocusOnSongChange,
+        setWallForm: state.handleSetLatticeWallForm,
+        setRadioHideUpcoming: state.handleToggleLatticeRadioHideUpcoming,
         setVignette: state.handleToggleLatticeVignette,
         setTintEnabled: state.handleToggleLatticePosterTint,
         setTintUseCustomColor: state.handleToggleLatticePosterTintCustomColor,
         setTintColor: state.handleSetLatticePosterTintColor,
         setTintIntensity: state.handleSetLatticePosterTintIntensity,
         setBadgeCurrentOnly: state.handleToggleLatticeBadgeCurrentOnly,
+        setAutoFocusOnSongChange: state.handleToggleAutoFocusOnSongChange,
     })));
     const chrome = usePlayerChromeSettingsStore(useShallow(state => ({
         autoHide: state.autoHidePlayerChrome,
         autoHideCursor: state.autoHideCursorWithPlayerChrome,
         hideCursorWhenIdle: state.hideCursorWhenIdle,
         barOffset: state.playerBottomBarOffset,
-        slotPrimary: state.playerControlSlotPrimary,
-        slotSecondary: state.playerControlSlotSecondary,
         hideProgressBar: state.hidePlayerProgressBar,
+        chorusMarker: state.progressBarChorusMarker,
         hidePanelButton: state.hidePlayerRightPanelButton,
         alwaysBackButton: state.alwaysShowPlayerBackButton,
         alwaysTrackSwitch: state.alwaysShowTrackSwitchButtons,
@@ -110,8 +119,9 @@ const PlayerPage: React.FC = () => {
         setAutoHideCursor: state.handleToggleAutoHideCursorWithPlayerChrome,
         setHideCursorWhenIdle: state.handleToggleHideCursorWhenIdle,
         setBarOffset: state.handleSetPlayerBottomBarOffset,
-        setSlot: state.handleSetPlayerControlSlot,
+        resetControlLayout: state.handleResetPlayerControlLayout,
         setHideProgressBar: state.handleToggleHidePlayerProgressBar,
+        setChorusMarker: state.handleToggleProgressBarChorusMarker,
         setHidePanelButton: state.handleToggleHidePlayerRightPanelButton,
         setAlwaysBackButton: state.handleToggleAlwaysShowPlayerBackButton,
         setAlwaysTrackSwitch: state.handleToggleAlwaysShowTrackSwitchButtons,
@@ -169,10 +179,6 @@ const PlayerPage: React.FC = () => {
         playerBottomBarLiveOffset.set(next);
     };
     const canReposition = hasCurrentSong && !chrome.hideProgressBar;
-    const slotOptions = useMemo(
-        () => PLAYER_CONTROL_SLOT_OPTIONS.map(slot => ({ value: slot.id, label: t(slot.labelKey) })),
-        [t],
-    );
 
     // The URL commits on blur/Enter, so a half-typed address never reaches the <video>.
     const [urlDraft, setUrlDraft] = useState(video.url);
@@ -204,6 +210,26 @@ const PlayerPage: React.FC = () => {
                         ]}
                         onChange={setPlaybackEntryView}
                     />
+                </Row>
+                <Row option={O.wallForm} note={t('options.latticeWallFormDesc')}>
+                    <Segmented
+                        value={lattice.wallForm}
+                        options={[
+                            { value: 'poster', label: t('options.latticeWallForm_poster') },
+                            { value: 'radio', label: t('options.latticeWallForm_radio') },
+                        ]}
+                        onChange={lattice.setWallForm}
+                    />
+                </Row>
+                <Reveal when={lattice.wallForm === 'radio'}>
+                    <Row sub option={O.radioHideUpcoming} hint={t('options.latticeRadioHideUpcomingDesc')}>
+                        <Toggle checked={lattice.radioHideUpcoming} onChange={lattice.setRadioHideUpcoming} />
+                    </Row>
+                </Reveal>
+                {/* 只有海报墙跟随切歌（PosterWall 的 useLatticePlaybackFocus），但探索页的墙不论墙面形态都是海报墙，所以这一行一直显示。
+                    墙上工具面板与命令面板也能切换同一个设置。 */}
+                <Row option={O.autoFocusOnSongChange} note={t('options.latticeAutoFocusOnSongChangeDesc')}>
+                    <Toggle checked={lattice.autoFocusOnSongChange} onChange={lattice.setAutoFocusOnSongChange} />
                 </Row>
                 <Row option={O.vignette} note={t('options.latticeVignetteDesc')}>
                     <Toggle checked={lattice.vignette} onChange={lattice.setVignette} />
@@ -249,6 +275,9 @@ const PlayerPage: React.FC = () => {
                 <Row option={O.idleCursorHide} note={t('options.hideCursorWhenIdleDesc')}>
                     <Toggle checked={chrome.hideCursorWhenIdle} onChange={chrome.setHideCursorWhenIdle} />
                 </Row>
+                <Row option={O.chorusMarker} note={t('options.progressBarChorusMarkerDesc')}>
+                    <Toggle checked={chrome.chorusMarker} onChange={chrome.setChorusMarker} />
+                </Row>
                 <Row option={O.barOffset} note={t('options.playerBottomBarOffsetDesc')}>
                     <Button
                         icon={RotateCcw}
@@ -270,19 +299,14 @@ const PlayerPage: React.FC = () => {
                     onClick={requestPositioning}
                     disabled={!canReposition}
                 />
-                <Row option={O.controlSlots} note={t('options.playerControlSlotsDesc')}>
-                    <Select
-                        name={t('options.playerControlSlotPrimary')}
-                        value={chrome.slotPrimary}
-                        options={slotOptions}
-                        onChange={next => chrome.setSlot('primary', next)}
-                    />
-                    <Select
-                        name={t('options.playerControlSlotSecondary')}
-                        value={chrome.slotSecondary}
-                        options={slotOptions}
-                        onChange={next => chrome.setSlot('secondary', next)}
-                    />
+                {/* 右侧两个按钮和胶囊上方浮出的那一排合在一起摆（像 iOS 控制中心那样拖）。 */}
+                <Row
+                    option={O.controlSlots}
+                    hint={t('options.playerControlSlotsHint')}
+                    note={t('options.playerControlSlotsDesc')}
+                    below={<PlayerControlLayoutEditor />}
+                >
+                    <Button variant="quiet" icon={RotateCcw} onClick={chrome.resetControlLayout}>{t('options.playerControlLayoutReset')}</Button>
                 </Row>
             </Group>
 

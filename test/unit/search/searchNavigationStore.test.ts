@@ -1,21 +1,30 @@
+// @builtin-sources
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveCommandPaletteSearchSource, useSearchNavigationStore } from '@/stores/useSearchNavigationStore';
-import { neteaseApi } from '@/services/onlineMusic/netease/netease';
+import {
+    UNSET_SEARCH_SOURCE,
+    getSearchKinds,
+    isLibrarySearchCollection,
+    resolveCommandPaletteSearchSource,
+    setLocalSearchCollectionsReader,
+    useSearchNavigationStore,
+} from '@/stores/useSearchNavigationStore';
+import { neteaseApi } from '../../../sources/netease/core/netease';
 import { getNavidromeConfig, navidromeApi } from '@/services/navidromeService';
 import type { LocalLibraryAssignment, LocalLibraryEntity } from '@/types/localLibrary';
 
-vi.mock('@/services/onlineMusic/netease/netease', () => ({
-    neteaseApi: {
-        cloudSearch: vi.fn(),
-        normalizeSongResult: vi.fn((raw: unknown) => raw),
-    },
-}));
+// The module's own pure helpers stay real (the source reads songs through them); the search is mocked.
+vi.mock('../../../sources/netease/core/netease', async (importOriginal) => {
+    const original = await importOriginal<{ neteaseApi: object }>();
+    return { ...original, neteaseApi: { ...original.neteaseApi, cloudSearch: vi.fn() } };
+});
 
 vi.mock('@/services/navidromeService', () => ({
     getNavidromeConfig: vi.fn(() => null),
     navidromeApi: {
         search: vi.fn(),
         toNavidromeSong: vi.fn(),
+        getPlaylists: vi.fn(),
+        getCoverArtUrl: vi.fn((_config: unknown, id: string) => `cover:${id}`),
     },
 }));
 
@@ -24,6 +33,7 @@ describe('useSearchNavigationStore', () => {
     const getNavidromeConfigMock = vi.mocked(getNavidromeConfig);
     const navidromeSearchMock = vi.mocked(navidromeApi.search);
     const toNavidromeSongMock = vi.mocked(navidromeApi.toNavidromeSong);
+    const navidromePlaylistsMock = vi.mocked(navidromeApi.getPlaylists);
     const deps = {
         localSongs: [],
         t: (_key: string, fallback?: string) => fallback || '',
@@ -35,6 +45,7 @@ describe('useSearchNavigationStore', () => {
         getNavidromeConfigMock.mockReturnValue(null);
         navidromeSearchMock.mockReset();
         toNavidromeSongMock.mockReset();
+        navidromePlaylistsMock.mockReset();
         useSearchNavigationStore.setState({
             homeViewTab: 'playlist',
             searchQuery: '',
@@ -54,6 +65,7 @@ describe('useSearchNavigationStore', () => {
             hasMore: false,
             scrollTop: 0,
             searchCache: {},
+            searchHistory: [],
         });
     });
 
@@ -65,7 +77,22 @@ describe('useSearchNavigationStore', () => {
             album: { id: 1, name: '' },
             durationMs: 1,
         }, 'netease', 'kugou')).toBe('kugou');
-        expect(resolveCommandPaletteSearchSource(null, 'netease', 'kugou')).toBe('kugou');
+        // No search has picked a source yet: the platform in effect (there is no default platform).
+        expect(resolveCommandPaletteSearchSource(null, UNSET_SEARCH_SOURCE, 'kugou')).toBe('kugou');
+        // A source a search picked stays the palette's, NetEase like any other.
+        expect(resolveCommandPaletteSearchSource(null, 'netease', 'kugou')).toBe('netease');
+        expect(resolveCommandPaletteSearchSource(null, 'qq', 'kugou')).toBe('qq');
+    });
+
+    // Folium 2.0 方案 §7：零音源（或存着的平台此刻不在）时不去搜，走空状态，不报错。
+    it('sends no search to an online source that is not registered', async () => {
+        const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+        const didSearch = await useSearchNavigationStore.getState().submitSearch({ query: 'test', sourceTab: 'not-registered-source', deps });
+        expect(didSearch).toBe(false);
+        expect(cloudSearchMock).not.toHaveBeenCalled();
+        expect(useSearchNavigationStore.getState().isSearchOpen).toBe(false);
+        expect(useSearchNavigationStore.getState().searchError).toBeNull();
+        info.mockRestore();
     });
 
     it('searches albums through omni, keeps the kind and caches the page apart from the songs', async () => {
@@ -79,7 +106,7 @@ describe('useSearchNavigationStore', () => {
         expect(cloudSearchMock).toHaveBeenLastCalledWith('jay', 30, 0, 10);
         expect(state.searchKind).toBe('album');
         expect(state.searchResults).toEqual([]);
-        expect(state.collectionResults).toEqual([expect.objectContaining({ providerId: 'netease', id: 18909, type: 'album' })]);
+        expect(state.collectionResults).toEqual([expect.objectContaining({ providerId: 'netease', id: '18909', type: 'album' })]);
         expect(state).toMatchObject({ resultTotal: 40, hasMore: true, offset: 1 });
 
         // Songs of the same query are another search; going back to the albums restores them from the cache.
@@ -90,7 +117,7 @@ describe('useSearchNavigationStore', () => {
         useSearchNavigationStore.getState().restoreSearch({ query: 'jay', sourceTab: 'netease', kind: 'album' });
         state = useSearchNavigationStore.getState();
         expect(state.searchKind).toBe('album');
-        expect(state.collectionResults).toEqual([expect.objectContaining({ id: 18909 })]);
+        expect(state.collectionResults).toEqual([expect.objectContaining({ id: '18909' })]);
         expect(state.resultTotal).toBe(40);
     });
 
@@ -141,13 +168,69 @@ describe('useSearchNavigationStore', () => {
         expect(state.isSearching).toBe(false);
     });
 
-    it('searches songs where the source has no album or playlist search', async () => {
-        useSearchNavigationStore.setState({ searchKind: 'playlist' });
+    it('offers songs, albums and playlists for local and Navidrome', () => {
+        expect(getSearchKinds('local')).toEqual(['song', 'album', 'playlist']);
+        expect(getSearchKinds('navidrome')).toEqual(['song', 'album', 'playlist']);
+    });
 
-        await useSearchNavigationStore.getState().submitSearch({ query: 'world', sourceTab: 'local', deps });
+    it('pages local song results like online ones', async () => {
+        const localSongs = Array.from({ length: 70 }, (_, index) => ({
+            id: `local-${index}`,
+            fileName: `track-${index}.mp3`,
+            filePath: `/track-${index}.mp3`,
+            title: `Track ${index}`,
+            importedMetadata: { artistNames: ['Artist'], albumName: 'Album' },
+        })) as any;
+        const localDeps = { ...deps, localSongs };
 
-        expect(useSearchNavigationStore.getState().searchKind).toBe('song');
-        expect(cloudSearchMock).not.toHaveBeenCalled();
+        await useSearchNavigationStore.getState().submitSearch({ query: 'track', sourceTab: 'local', deps: localDeps });
+        expect(useSearchNavigationStore.getState()).toMatchObject({ hasMore: true, offset: 30, resultTotal: 70 });
+        expect(useSearchNavigationStore.getState().searchResults).toHaveLength(30);
+
+        await useSearchNavigationStore.getState().loadMoreSearchResults({ deps: localDeps });
+        await useSearchNavigationStore.getState().loadMoreSearchResults({ deps: localDeps });
+        const state = useSearchNavigationStore.getState();
+        expect(state.searchResults).toHaveLength(70);
+        expect(state.searchResults?.[69]?.localRef?.songId).toBe('local-69');
+        expect(state).toMatchObject({ hasMore: false, offset: 70 });
+    });
+
+    it('stops paging when a page says there is more but brings nothing', async () => {
+        cloudSearchMock
+            .mockResolvedValueOnce({ result: { songs: [{ id: 1, name: 'A', artists: [], album: { id: 1, name: '' }, durationMs: 1 }], songCount: 999 } } as any)
+            .mockResolvedValueOnce({ result: { songs: [], songCount: 999 } } as any);
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'song', deps });
+        const { offset } = useSearchNavigationStore.getState();
+        expect(useSearchNavigationStore.getState().hasMore).toBe(true);
+
+        // Asked again for the same offset forever otherwise: scrolling to the end loads the next page by itself.
+        await useSearchNavigationStore.getState().loadMoreSearchResults({ deps });
+        expect(useSearchNavigationStore.getState()).toMatchObject({ hasMore: false, offset });
+    });
+
+    it('searches local playlists by name from the library groups', async () => {
+        const getLocalCollections = vi.fn((kind: 'album' | 'playlist') => kind === 'playlist'
+            ? [
+                { source: 'local', type: 'playlist', id: 'playlist-1', name: 'Night Drive', songIds: [] },
+                { source: 'local', type: 'playlist', id: 'playlist-2', name: 'Morning', songIds: [] },
+            ] as any
+            : []);
+
+        setLocalSearchCollectionsReader(getLocalCollections);
+        await useSearchNavigationStore.getState().submitSearch({
+            query: 'night',
+            sourceTab: 'local',
+            kind: 'playlist',
+            deps,
+        });
+        setLocalSearchCollectionsReader(null);
+
+        const state = useSearchNavigationStore.getState();
+        expect(getLocalCollections).toHaveBeenCalledWith('playlist');
+        expect(state.searchKind).toBe('playlist');
+        expect(state.collectionResults?.map(item => item.id)).toEqual(['playlist-1']);
+        expect(isLibrarySearchCollection(state.collectionResults![0])).toBe(true);
+        expect(state).toMatchObject({ hasMore: false, resultTotal: 1 });
     });
 
     it('submits a local search and opens the overlay', async () => {
@@ -294,6 +377,52 @@ describe('useSearchNavigationStore', () => {
             name: 'Navidrome Track',
             isNavidrome: true,
         }));
+    });
+
+    it('pages Navidrome songs with songOffset until a page comes back short', async () => {
+        getNavidromeConfigMock.mockReturnValue({ baseUrl: 'https://navi.test' } as any);
+        const page = (from: number, count: number) => ({
+            song: Array.from({ length: count }, (_, index) => ({ id: `song-${from + index}` })),
+        }) as any;
+        navidromeSearchMock.mockResolvedValueOnce(page(0, 30)).mockResolvedValueOnce(page(30, 5));
+        toNavidromeSongMock.mockImplementation((_config, song: any) => ({ id: song.id, isNavidrome: true }) as any);
+
+        await useSearchNavigationStore.getState().submitSearch({ query: 'navi', sourceTab: 'navidrome', deps });
+        expect(useSearchNavigationStore.getState()).toMatchObject({ hasMore: true, offset: 30 });
+
+        await useSearchNavigationStore.getState().loadMoreSearchResults({ deps });
+        expect(navidromeSearchMock).toHaveBeenLastCalledWith(expect.anything(), 'navi', 0, 0, 30, 30);
+        const state = useSearchNavigationStore.getState();
+        expect(state.searchResults).toHaveLength(35);
+        expect(state).toMatchObject({ hasMore: false, offset: 35 });
+    });
+
+    it('searches Navidrome albums through search3 and playlists by name', async () => {
+        getNavidromeConfigMock.mockReturnValue({ baseUrl: 'https://navi.test' } as any);
+        navidromeSearchMock.mockResolvedValue({
+            album: [{ id: 'al-1', name: 'Blue', artist: 'Band', artistId: 'ar-1', coverArt: 'c1', songCount: 9, duration: 1, created: '', year: 2001 }],
+        } as any);
+
+        await useSearchNavigationStore.getState().submitSearch({ query: 'blue', sourceTab: 'navidrome', kind: 'album', deps });
+        expect(navidromeSearchMock).toHaveBeenLastCalledWith(expect.anything(), 'blue', 0, 30, 0, 0, 0);
+        expect(useSearchNavigationStore.getState().collectionResults?.[0]).toMatchObject({
+            source: 'navidrome',
+            type: 'album',
+            id: 'al-1',
+            coverUrl: 'cover:c1',
+            artists: [{ id: 'ar-1', name: 'Band' }],
+            albumYear: 2001,
+        });
+        expect(useSearchNavigationStore.getState().hasMore).toBe(false);
+
+        navidromePlaylistsMock.mockResolvedValue([
+            { id: 'pl-1', name: 'Blue Monday', songCount: 3, duration: 1, owner: 'me' },
+            { id: 'pl-2', name: 'Red', songCount: 3, duration: 1 },
+        ] as any);
+        await useSearchNavigationStore.getState().submitSearch({ query: 'blue', sourceTab: 'navidrome', kind: 'playlist', deps });
+        const state = useSearchNavigationStore.getState();
+        expect(state.collectionResults?.map(item => item.id)).toEqual(['pl-1']);
+        expect(state.collectionResults?.[0]).toMatchObject({ source: 'navidrome', type: 'playlist', editable: true });
     });
 
     it('attaches stable local artist and album entity ids to local results', async () => {
@@ -491,5 +620,37 @@ describe('useSearchNavigationStore', () => {
         useSearchNavigationStore.setState({ searchSourceTab: 'local' });
         useSearchNavigationStore.getState().keepSearchSourceWithin(['netease'], 'netease');
         expect(useSearchNavigationStore.getState()).toMatchObject({ searchSourceTab: 'netease', searchKind: 'song' });
+    });
+
+    describe('search history', () => {
+        const submitLocal = (query: string) => useSearchNavigationStore.getState().submitSearch({ query, sourceTab: 'local', deps });
+
+        it('records every submitted search, whichever entry point submitted it', async () => {
+            await submitLocal('  first  ');
+            // 命令面板走的也是 submitSearch（kind: 'song'、returnView: 'player'），不再需要各入口自己记。
+            await useSearchNavigationStore.getState().submitSearch({ query: 'from palette', sourceTab: 'local', kind: 'song', deps, returnView: 'player' });
+            expect(useSearchNavigationStore.getState().searchHistory).toEqual(['from palette', 'first']);
+        });
+
+        it('records a search whose request failed: the word was still searched', async () => {
+            cloudSearchMock.mockRejectedValueOnce(new Error('offline'));
+            const didSearch = await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', deps });
+            expect(didSearch).toBe(true);
+            expect(useSearchNavigationStore.getState().searchHistory).toEqual(['jay']);
+        });
+
+        it('does not record an empty search', async () => {
+            expect(await submitLocal('   ')).toBe(false);
+            expect(useSearchNavigationStore.getState().searchHistory).toEqual([]);
+        });
+
+        it('forgets one word and clears the rest', async () => {
+            await submitLocal('a');
+            await submitLocal('b');
+            useSearchNavigationStore.getState().forgetSearchHistoryQuery('A');
+            expect(useSearchNavigationStore.getState().searchHistory).toEqual(['b']);
+            useSearchNavigationStore.getState().clearSearchHistory();
+            expect(useSearchNavigationStore.getState().searchHistory).toEqual([]);
+        });
     });
 });

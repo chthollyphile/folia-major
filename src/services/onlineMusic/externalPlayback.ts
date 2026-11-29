@@ -168,6 +168,11 @@ type ExternalSession = {
      */
     replaying: boolean;
     handedOver: boolean;
+    /**
+     * A surface player (plan §4.2) dies with this window, so the next window cannot take it over: it is paused
+     * when handed over and starts again there. True when it was sounding then, to sound again if taken back.
+     */
+    surfaceResumes: boolean;
     preparedQueueKey: string;
     /**
      * How many moves the listener has asked for: an ask for the position that was already on its way
@@ -251,6 +256,7 @@ let reclaimTimer: ReturnType<typeof setTimeout> | null = null;
  * take-over that restore ends with lands handed over (`handOverExternalPlaybackDuringRestore`).
  */
 let handOverOnAdoption = false;
+const handingOnAtAdoption = (): boolean => handOverOnAdoption;
 let pollRunning = false;
 let installed = false;
 let ownWriteDepth = 0;
@@ -796,7 +802,11 @@ const markPaused = (positionSec: number, holdLimitSec?: number) => {
     emit({ type: 'status' });
 };
 
-/** Single loop, outside Personal FM (which never repeats a song): the track plays again rather than the queue moving on. */
+/**
+ * Single loop, outside Personal FM: the station decides what comes next there, so a track handed to the player's own
+ * repeat would leave the station unable to move on. Everywhere else the track plays again rather than the queue
+ * moving on, as it does on the app's own decks.
+ */
 const loopsCurrentTrack = () => (
     useAudioSettingsStore.getState().loopMode === 'one' && !usePlaybackStore.getState().isFmMode
 );
@@ -839,7 +849,7 @@ const replayEndedTrack = (current: ExternalSession) => {
 /**
  * Hands the player its own single repeat when it has one (`setRepeatOne`), as the hifi route sets
  * mpv's loop-file: the player then goes round by itself with no gap. Sent on every start and on
- * every change of the loop mode or of Personal FM; a player without it is left to `replayEndedTrack`.
+ * every change of the loop mode; a player without it is left to `replayEndedTrack`.
  */
 function syncExternalRepeatOne(): void {
     const current = session;
@@ -1376,7 +1386,7 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
     const loopOne = singleLoop ?? isRepeatOneSong();
     const startsLooping = loopOne && traits.loopsTrackNatively;
     session = {
-        song, songKey, attempt, clock, durationSec, traits,
+        song, songKey, attempt, clock, durationSec, traits, surfaceResumes: false,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false,
         // What the player holds of its repeat is unknown here even where this start asked for one of
         // its own: an ask is not an answer, and a player may refuse it. The record stays unknown and
@@ -1384,7 +1394,6 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
         // carry the ask, that sync asks for the same value again and the player, already repeating
         // the track, writes nothing.
         advertisement: false, degraded: false, trackRepeat: null, trackRepeatAsked: false, trackRepeatPending: false, handedOver: false, preparedQueueKey: '', positionRevision: 0, seekPending: false, seekBeforeSec: null, seeking: false, afterSeek: false, seekSettledAtSec: null, seekSettledFromSec: null, seekSettledLandedMs: 0, seekSettledAskedMs: 0, staleReadAtSec: null, staleReadRunningSinceMs: null, staleReadPlayingSinceMs: null, staleReadGivenUp: false, landingHoldSec: null, moveHeldUntilMs: 0, staleReadNoted: false, lastPlayerPositionSec: null, seekCount: 0, seekFollowAtSec: null, seekFollowLandedMs: 0, seekLanded: false, replacedLandingSec: null, replacedLandingAtMs: 0, replaying: false,
-
     };
     failureNoted = false;
     pollFailures = 0;
@@ -1524,8 +1533,7 @@ export async function adoptExternalPlayback(song: SongResult): Promise<ExternalT
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false,
         // The traits are read as the take-over starts and held for the session, as a start holds them:
         // what is followed is the way of playing this song was picked up from.
-        advertisement: false, degraded: false, traits: omni.externalPlaybackTraits(song), trackRepeat: null, trackRepeatAsked: false, trackRepeatPending: false, handedOver: false, preparedQueueKey: '', positionRevision: 0, seekPending: false, seekBeforeSec: null, seeking: false, afterSeek: false, seekSettledAtSec: null, seekSettledFromSec: null, seekSettledLandedMs: 0, seekSettledAskedMs: 0, staleReadAtSec: null, staleReadRunningSinceMs: null, staleReadPlayingSinceMs: null, staleReadGivenUp: false, landingHoldSec: null, moveHeldUntilMs: 0, staleReadNoted: false, lastPlayerPositionSec: null, seekCount: 0, seekFollowAtSec: null, seekFollowLandedMs: 0, seekLanded: false, replacedLandingSec: null, replacedLandingAtMs: 0, replaying: false,
-
+        advertisement: false, degraded: false, traits: omni.externalPlaybackTraits(song), trackRepeat: null, trackRepeatAsked: false, trackRepeatPending: false, handedOver: false, surfaceResumes: false, preparedQueueKey: '', positionRevision: 0, seekPending: false, seekBeforeSec: null, seeking: false, afterSeek: false, seekSettledAtSec: null, seekSettledFromSec: null, seekSettledLandedMs: 0, seekSettledAskedMs: 0, staleReadAtSec: null, staleReadRunningSinceMs: null, staleReadPlayingSinceMs: null, staleReadGivenUp: false, landingHoldSec: null, moveHeldUntilMs: 0, staleReadNoted: false, lastPlayerPositionSec: null, seekCount: 0, seekFollowAtSec: null, seekFollowLandedMs: 0, seekLanded: false, replacedLandingSec: null, replacedLandingAtMs: 0, replaying: false,
     };
     failureNoted = false;
     externalMediaShim.beginTrack(songKey);
@@ -1604,6 +1612,18 @@ export function handOverExternalPlayback(): void {
     stopTimer();
     current.handedOver = true;
     startReclaimTimer();
+    if (omni.playsOnSurface(current.song)) {
+        // A surface player is this window's own page: it goes with the window, and the next window starts the
+        // song again where the snapshot says (restartSurfaceAfterHandoff). Paused now, so the two never sound
+        // at once in the second or two before this window is gone. The transport is not told: the snapshot
+        // already says playing, and a window that was not replaced resumes it (reclaimExternalPlayback).
+        current.surfaceResumes = current.playing;
+        void omni.pauseExternalPlayback(current.song).catch((error: unknown) => {
+            console.warn('[ExternalPlayback] the surface player could not be paused as it was handed over', error);
+        });
+        console.info('[ExternalPlayback] handed the surface song over: the next window starts it again', { songKey: current.songKey });
+        return;
+    }
     console.info('[ExternalPlayback] handed the player over to the next window', { songKey: current.songKey });
 }
 
@@ -1634,10 +1654,58 @@ export function reclaimExternalPlayback(reason: string): void {
     if (!current?.handedOver) return;
     current.handedOver = false;
     console.info('[ExternalPlayback] took the player back: the window was not replaced', { reason, songKey: current.songKey });
+    if (current.surfaceResumes) {
+        // The surface player was paused for the window that did not come: it sounds again, and is followed once
+        // it took the resume (an answer read before that would say paused).
+        current.surfaceResumes = false;
+        appliedRepeatOne = null;
+        syncExternalRepeatOne();
+        void omni.resumeExternalPlayback(current.song).catch((error: unknown) => {
+            console.warn('[ExternalPlayback] the surface player could not be resumed as it was taken back', error);
+            if (session === current) markPaused(current.clock.read());
+        }).finally(() => {
+            if (session === current && !current.handedOver && isExternalRoute()) schedulePoll(0);
+        });
+        return;
+    }
     // The loop mode may have changed while it was handed over: its repeat is said again.
     appliedRepeatOne = null;
     syncExternalRepeatOne();
     if (isExternalRoute()) schedulePoll(0);
+}
+
+/**
+ * A surface song handed over by a window that is gone (plan §4.2, §13): its player went with that window, so
+ * nothing is taken over; the song starts again here at `startSec`, where the snapshot left it, when the
+ * snapshot says it was playing. The song is already on screen (the restore put it there): the start is
+ * announced at once, as an adoption is. Not while this window is itself being replaced in the middle of its
+ * restore (`handOverExternalPlaybackDuringRestore`): the window after it starts the song from the same
+ * snapshot. Answers whether it started; one that failed leaves the song paused, as the play path does.
+ */
+export async function restartSurfaceAfterHandoff(song: SongResult, startSec: number, stillWanted: () => boolean): Promise<boolean> {
+    installExternalPlayback();
+    if (!omni.playsOnSurface(song)) return false;
+    if (handOverOnAdoption) {
+        console.info('[ExternalPlayback] not starting the handed-over surface song: this window is being replaced too');
+        return false;
+    }
+    console.info('[ExternalPlayback] starting the handed-over surface song again', { songKey: getPlaybackSongKey(song), startSec });
+    try {
+        await beginExternalPlayback(song, Math.max(0, startSec));
+    } catch (error) {
+        console.warn('[ExternalPlayback] the handed-over surface song could not be started again', error);
+        return false;
+    }
+    if (!stillWanted() || session?.songKey !== getPlaybackSongKey(song) || !isExternalRoute()) return false;
+    announceExternalPlayback();
+    // Read again: the flag may have been set during the start (the await above), which a narrowed read misses.
+    if (handingOnAtAdoption()) {
+        // This window began to be replaced while the song started: it goes with this window, paused now, and
+        // the window after it starts it again from the snapshot (taken back with the reclaim if none came).
+        handOverOnAdoption = false;
+        handOverExternalPlayback();
+    }
+    return true;
 }
 
 /**
@@ -1754,6 +1822,8 @@ export function yieldExternalPlayback(reason: string, takeover?: ExternalTakeOve
 export const pauseExternalPlayback = (): boolean => {
     const current = session;
     if (!current) return false;
+    // Paused by the listener while handed over: a window that was not replaced does not start it again.
+    current.surfaceResumes = false;
     markPaused(current.clock.read());
     void omni.pauseExternalPlayback(current.song).then(() => {
         // The player took the command: it is there.

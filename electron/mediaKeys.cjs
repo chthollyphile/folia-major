@@ -2,7 +2,8 @@
 // The system media keys, held by Folia so that a press stays Folia's.
 // Windows hands a media key to the media session that played last, and a program that keeps its own
 // session between Folia's songs takes a key Folia lets go: it resumes, and moves on in its own queue.
-// Why that session outlasts the song, and how it was measured: docs/spotify-official-client.md.
+// Why that session outlasts the song, and how it was measured: a player that keeps its own session between
+// Folia's songs is described in the declaring source mod's own notes.
 // Which players ask for the keys, and why, is theirs to declare (the external playback capability in
 // src/types/onlineMusic.ts, answered through omni from the renderer); this module only holds the
 // three keys while the renderer says so, and reports each press as one transport action. It names no

@@ -13,41 +13,59 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const request = vi.hoisted(() => vi.fn(async (operation: string): Promise<unknown> => (
     operation === 'client_play' ? 'loaded' : { available: true }
 )));
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
+const errors = vi.hoisted(() => ({
+    // A source's error as folium.sources.error makes it: its code, its sentence, and the desktop side's own word
+    // where it has one, riding on it as its cause.
+    spotifyError: (code: string, message: string, reason?: string) => {
+        const error = Object.assign(new Error(message), { code });
+        if (reason) Object.defineProperty(error, 'cause', { value: { reason }, enumerable: false });
+        return error;
+    },
+    spotifyCodeOf: (error: unknown) => (error instanceof Error && typeof (error as unknown as { code?: unknown }).code === 'string'
+        ? { code: String((error as unknown as { code: unknown }).code), message: error.message } : null),
+    spotifyReasonOf: (error: unknown) => {
+        const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+        return typeof cause === 'object' && cause !== null && typeof (cause as { reason?: unknown }).reason === 'string'
+            ? String((cause as { reason: unknown }).reason) : null;
+    },
+}));
+vi.mock('../../../sources/spotify/client/spotifyTransport', () => ({
     requestSpotify: request,
     getSpotifyTransportAvailability: () => ({ configured: true }),
+    ...errors,
 }));
 import { OnlineProviderError } from '@/types/onlineMusic';
-import { describeSpotifyFailure } from '@/services/onlineMusic/spotify/spotifyFailure';
+import { describeSpotifyFailure } from '../../../sources/spotify/client/spotifyFailure';
 import { onlineFailureOf } from '@/services/onlineMusic/failure/onlineFailureCase';
-import { normalizeSpotifySong } from '@/services/onlineMusic/spotify/spotifyNormalize';
+import { spotifySongOf } from '../../../sources/spotify/client/spotifyNormalize';
+import { spotifyError, spotifyReasonOf } from '../../../sources/spotify/client/spotifyTransport';
 import {
     PREPARED_SONGS, PREPARED_SONGS_UNCLEARABLE,
     canSteerSpotifyApp, resetSpotifyClientPlayback, spotifyClientAttempt, spotifyClientPlayback,
     spotifyClientWrittenTrackIds, statusOfClient,
-} from '@/services/onlineMusic/spotify/spotifyClientPlayback';
-import { spotifyExternalPlayback } from '@/services/onlineMusic/spotify/spotifyExternalPlayback';
-import { readSpotifyPlaybackMode, setSpotifyPlaybackMode } from '@/services/onlineMusic/spotify/spotifySoloistPlayback';
-import type { SongResult } from '@/types';
+} from '../../../sources/spotify/client/spotifyClientPlayback';
+import { spotifyExternalPlayback } from '../../../sources/spotify/client/spotifyExternalPlayback';
+import { readSpotifyPlaybackMode, setSpotifyPlaybackMode } from '../../../sources/spotify/client/spotifySoloistPlayback';
+import type { FoliumSourceSong } from '@folia/folium';
 
 // The page's own queue code, run here as the app runs it: the two layers are mocked apart in every
 // other case, and a song written twice is exactly what the seam between them can produce.
-const { MAX_QUEUED, QUEUE_SOURCE, START_QUEUE_SOURCE } = createRequire(import.meta.url)('../../../electron/spotify/officialClient.cjs') as {
+const { MAX_QUEUED, QUEUE_SOURCE, START_QUEUE_SOURCE } = createRequire(import.meta.url)('../../../sources/spotify/main/officialClient.cjs') as {
     MAX_QUEUED: number;
     QUEUE_SOURCE: string;
     START_QUEUE_SOURCE: string;
 };
 
 const id = (letter: string) => letter.repeat(22);
-const songOf = (letter: string): SongResult => normalizeSpotifySong({
+const songOf = (letter: string): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name: `Song ${letter}`,
     artists: { items: [{ uri: `spotify:artist:${id('r')}`, profile: { name: 'Artist' } }] },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 /** A song Spotify lists two artists for: its media session names only the leading one. */
-const duetOf = (letter: string): SongResult => normalizeSpotifySong({
+const duetOf = (letter: string): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name: `Song ${letter}`,
     artists: { items: [
         { uri: `spotify:artist:${id('r')}`, profile: { name: 'Artist' } },
@@ -55,15 +73,15 @@ const duetOf = (letter: string): SongResult => normalizeSpotifySong({
     ] },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 /** A song of the given title and artists, whose artist names the media session may show a part of. */
-const named = (letter: string, name: string, artists: string[]): SongResult => normalizeSpotifySong({
+const named = (letter: string, name: string, artists: string[]): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name,
     artists: { items: artists.map((artist, index) => ({ uri: `spotify:artist:${id(String.fromCharCode(114 + index))}`, profile: { name: artist } })) },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 const playing = (mediaId: string, extra: Record<string, unknown> = {}) => ({
     id: mediaId, ad: false, isPaused: false, isBuffering: false, positionMs: 1000, durationMs: 200000, ...extra,
@@ -576,11 +594,12 @@ describe('a start and where it stopped', () => {
     it('reports a song Spotify will not play as the case Folia already has for a taken-down song', async () => {
         request.mockResolvedValueOnce({ available: true })
             .mockResolvedValueOnce({ answer: 'unavailable', code: 'ONE_TRACK_UNPLAYABLE', reasons: ['NOT_AVAILABLE'] });
-        await expect(spotifyClientPlayback.play!(songOf('a'), 0)).rejects.toMatchObject({
-            code: 'not-playable', cause: 'track-unavailable',
-        });
+        const failed = await spotifyClientPlayback.play!(songOf('a'), 0).then(() => null, (error: unknown) => error);
+        expect(failed).toMatchObject({ code: 'not-playable' });
+        // The desktop side's word for why rides on the error as its reason, which spotifyFailure reads.
+        expect(spotifyReasonOf(failed)).toBe('track-unavailable');
         // The song is taken down rather than missing its audio: Folia shows it as it shows one.
-        expect(describeSpotifyFailure('audio', new OnlineProviderError('not-playable', 'x', 'spotify', 'track-unavailable')))
+        expect(describeSpotifyFailure('audio', spotifyError('not-playable', 'x', 'track-unavailable')))
             .toEqual({ case: 'taken-down', skipAtOnce: true });
         expect(canSteerSpotifyApp()).toBe(true);
     });
@@ -590,14 +609,14 @@ describe('a start and where it stopped', () => {
         // shows it with the words it has for a song that needs a membership.
         request.mockResolvedValueOnce({ available: true })
             .mockResolvedValueOnce({ answer: 'premium-only', code: 'ONE_TRACK_UNPLAYABLE', reasons: ['NOT_AVAILABLE_IN_NON_PREMIUM'] });
-        await expect(spotifyClientPlayback.play!(songOf('a'), 0)).rejects.toMatchObject({
-            code: 'not-playable', cause: 'premium-only',
-        });
+        const failed = await spotifyClientPlayback.play!(songOf('a'), 0).then(() => null, (error: unknown) => error);
+        expect(failed).toMatchObject({ code: 'not-playable' });
+        expect(spotifyReasonOf(failed)).toBe('premium-only');
         expect(canSteerSpotifyApp()).toBe(true);
     });
 
     it('marks both ways Spotify refuses a track as one to skip at once', () => {
-        const failure = (reason: string) => describeSpotifyFailure('audio', new OnlineProviderError('not-playable', 'x', 'spotify', reason));
+        const failure = (reason: string) => describeSpotifyFailure('audio', spotifyError('not-playable', 'x', reason));
         expect(failure('track-unavailable')).toEqual({ case: 'taken-down', skipAtOnce: true });
         expect(failure('premium-only')).toEqual({ case: 'subscription-required', skipAtOnce: true });
     });
@@ -606,7 +625,12 @@ describe('a start and where it stopped', () => {
         request.mockResolvedValueOnce({ available: true }).mockResolvedValueOnce('not-loaded');
         const failed = await spotifyClientPlayback.play!(songOf('a'), 0).then(() => null, (error: unknown) => error);
         expect(failed).toMatchObject({ code: 'not-playable' });
-        expect(onlineFailureOf({ operation: 'audio', providerId: 'spotify' }, { error: failed }).case).toBe('no-audio');
+        // What the host reads of a source's failed request: its own sentence for the failure, then the case.
+        expect(onlineFailureOf({ operation: 'audio', providerId: 'spotify' }, {
+            error: failed,
+            // The source's answer is the host's own detail, member for member (the adapter passes it through).
+            detail: describeSpotifyFailure('audio', failed) as unknown as Parameters<typeof onlineFailureOf>[1]['detail'],
+        }).case).toBe('no-audio');
     });
 
     it('keeps steering when an advance of its own could not reach the app', async () => {
@@ -621,8 +645,10 @@ describe('a start and where it stopped', () => {
 describe('an app that is not there', () => {
     it('fails the song with a reason that opens the setup checklist, and never plays it in Folia', async () => {
         request.mockResolvedValueOnce({ available: false });
-        await expect(spotifyClientPlayback.play!(songOf('a'), 0)).rejects.toMatchObject({ code: 'unavailable', cause: 'client-missing' });
-        expect(describeSpotifyFailure('audio', new OnlineProviderError('unavailable', 'x', 'spotify', 'client-missing'))).toEqual({ case: 'not-configured' });
+        const missing = await spotifyClientPlayback.play!(songOf('a'), 0).then(() => null, (error: unknown) => error);
+        expect(missing).toMatchObject({ code: 'unavailable' });
+        expect(spotifyReasonOf(missing)).toBe('client-missing');
+        expect(describeSpotifyFailure('audio', spotifyError('unavailable', 'x', 'client-missing'))).toEqual({ case: 'not-configured' });
         // Nothing but the question was sent to the app.
         expect(request).toHaveBeenCalledTimes(1);
         expect(request).toHaveBeenCalledWith('client_probe');
@@ -630,7 +656,8 @@ describe('an app that is not there', () => {
 
     it('asks again for the next song: installing the app later is enough, no restart of Folia', async () => {
         request.mockResolvedValueOnce({ available: false });
-        await expect(spotifyClientPlayback.play!(songOf('a'), 0)).rejects.toMatchObject({ cause: 'client-missing' });
+        const again = await spotifyClientPlayback.play!(songOf('a'), 0).then(() => null, (error: unknown) => error);
+        expect(spotifyReasonOf(again)).toBe('client-missing');
         request.mockResolvedValueOnce({ available: true }).mockResolvedValueOnce('loaded');
         await expect(spotifyClientPlayback.play!(songOf('a'), 0)).resolves.toBeUndefined();
         expect(request).toHaveBeenCalledWith('client_play', expect.objectContaining({ id: id('a') }));
@@ -696,7 +723,7 @@ describe('a track the app is still playing after the window that started it', ()
 
 describe('the songs that follow, kept three deep and written once', () => {
     /** The write Folia makes on its own clock: the first one asks the app what it can do, the next fills the tail in. */
-    const prepare = async (song: SongResult, following: SongResult[]) => {
+    const prepare = async (song: FoliumSourceSong, following: FoliumSourceSong[]) => {
         await spotifyClientPlayback.prepareNext!(song, following);
         await spotifyClientPlayback.prepareNext!(song, following);
     };
@@ -888,7 +915,7 @@ describe('the queue a window writes into the app own player', () => {
     };
 
     /** The write Folia makes on its own clock, twice: the first asks the app, the second fills the tail in. */
-    const prepare = async (song: SongResult, following: SongResult[]) => {
+    const prepare = async (song: FoliumSourceSong, following: FoliumSourceSong[]) => {
         await spotifyClientPlayback.prepareNext!(song, following);
         await spotifyClientPlayback.prepareNext!(song, following);
     };
@@ -1242,7 +1269,7 @@ describe('the queue a window writes into the app own player', () => {
 
 describe('the media keys and the failures that stop an advance', () => {
     it('declares that a song started here keeps the keys with Folia', () => {
-        expect(spotifyClientPlayback.holdsMediaKeysWhilePlaying).toBe(true);
+        expect(spotifyClientPlayback.traits?.holdsMediaKeysWhilePlaying).toBe(true);
     });
 
     it('counts only the app being out of reach as unreachable', () => {
@@ -1251,7 +1278,7 @@ describe('the media keys and the failures that stop an advance', () => {
         expect(unreachable(new OnlineProviderError('network', 'Spotify desktop request failed', 'spotify'))).toBe(true);
         // A song the app will not play, a call it refuses, and the app not being there are other cases.
         expect(unreachable(new OnlineProviderError('not-playable', 'Not a Spotify track', 'spotify'))).toBe(false);
-        expect(unreachable(new OnlineProviderError('unavailable', 'The Spotify app is not installed', 'spotify', 'client-missing'))).toBe(false);
+        expect(unreachable(spotifyError('unavailable', 'The Spotify app is not installed', 'client-missing'))).toBe(false);
         expect(unreachable(new OnlineProviderError('invalid-response', 'Invalid Spotify seek position', 'spotify'))).toBe(false);
         expect(unreachable(new Error('something else'))).toBe(false);
     });
@@ -1260,17 +1287,17 @@ describe('the media keys and the failures that stop an advance', () => {
         // Soloist takes no keys: its own program registers no media session with a queue of its own.
         request.mockResolvedValueOnce({ mode: 'soloist', soloist: true, client: true });
         await readSpotifyPlaybackMode();
-        expect(spotifyExternalPlayback.holdsMediaKeysWhilePlaying).toBe(false);
+        expect(spotifyExternalPlayback.traits?.holdsMediaKeysWhilePlaying).toBe(false);
         expect(spotifyExternalPlayback.stopsAutoAdvanceWhenUnreachable?.()).toBe(false);
 
         request.mockResolvedValueOnce({ mode: 'client', soloist: true, client: true });
         await readSpotifyPlaybackMode();
-        expect(spotifyExternalPlayback.holdsMediaKeysWhilePlaying).toBe(true);
+        expect(spotifyExternalPlayback.traits?.holdsMediaKeysWhilePlaying).toBe(true);
         expect(spotifyExternalPlayback.stopsAutoAdvanceWhenUnreachable?.()).toBe(true);
 
         // The standard way has no external player at all.
         await setSpotifyPlaybackMode('standard');
-        expect(spotifyExternalPlayback.holdsMediaKeysWhilePlaying).toBe(false);
+        expect(spotifyExternalPlayback.traits?.holdsMediaKeysWhilePlaying).toBe(false);
     });
 });
 
@@ -1405,7 +1432,7 @@ describe('the state a session restore reads', () => {
     const reads = (answer: () => Record<string, unknown>) => request.mockImplementation(async (operation: string) => (
         operation === 'client_status_found' ? answer() : { available: true }
     ));
-    const readAfterTheSecondLook = async (song: SongResult) => {
+    const readAfterTheSecondLook = async (song: FoliumSourceSong) => {
         vi.useFakeTimers();
         try {
             const answer = spotifyClientPlayback.runningStatus!(song);
@@ -1712,7 +1739,7 @@ describe('repeat one carried out by the app\'s own repeat of the track', () => {
         // it did: the record of this attempt stays as it was made.
         expect(spotifyClientAttempt()?.id).toBe(id('b'));
         expect(spotifyClientAttempt()?.nativeRepeat).toBe(false);
-        expect(b.name).toBe('Song b');
+        expect(b.title).toBe('Song b');
     });
 
     it('leaves a start in repeat one to the app\'s repeat only where the app says it holds it', async () => {

@@ -25,7 +25,13 @@ vi.mock('@/services/onlinePlayback', () => ({
     },
 }));
 vi.mock('@/stores/useOnlineProviderAccountStore', () => ({
-    useOnlineProviderAccountStore: { getState: () => ({ accounts: {} }) },
+    // Nobody is signed in: the store is read for an account and subscribed to for changes, and answers both.
+    useOnlineProviderAccountStore: {
+        getState: () => ({ accounts: {} }),
+        subscribe: () => () => undefined,
+    },
+    // The store also answers which source a song plays from (Folium 2.0: a chosen source over the one it came from).
+    resolveEffectiveProviderId: (_chosen: unknown, _registered: unknown, fallback: unknown) => fallback,
 }));
 vi.mock('@/stores/usePlaybackStore', () => ({
     setCachedCoverUrl: () => undefined,

@@ -1,36 +1,36 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// @builtin-sources
+import { afterEach, describe, expect, it } from 'vitest';
+import { answerSpotifyRequests, hostSpotifySong, lazySpotifyProvider } from '../helpers/spotifySource';
 
-// test/unit/spotify/externalPlaybackTraits.test.ts — what each provider declares about how its
-// external player plays (src/types/onlineMusic.ts, OnlineExternalPlaybackProvider): a real spectrum
-// that needs the machine's own sound, a start the interface does not wait on, spaced-out status
-// polls, the keys held while a song of Folia's sounds, and how long a move of the player may take.
-// omni.externalPlaybackTraits reads them and answers false, with no limit, for anything a provider
-// left out.
-
-const requestSpotify = vi.fn();
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
-    requestSpotify: (operation: string, params?: unknown) => requestSpotify(operation, params),
-    querySpotify: vi.fn(),
-    getSpotifyTransportAvailability: () => ({ configured: true }),
-}));
-vi.mock('@/services/onlineMusic/appleMusic/appleMusicTransport', () => ({
-    requestAppleMusic: vi.fn(),
-    getAppleMusicTransportAvailability: () => ({ configured: true }),
-}));
+// test/unit/spotify/externalPlaybackTraits.test.ts — what the Spotify source declares about how its external player
+// plays (playback.external@1.traits, sources/spotify/client/spotifyExternalPlayback.ts): a real spectrum that needs
+// the machine's own sound, a start the interface does not wait on, spaced-out status polls, the keys held while a
+// song of Folia's sounds, and how long a move of the player may take. omni.externalPlaybackTraits reads them and
+// answers false, with no limit, for anything a source left out.
 
 const { omni } = await import('@/services/onlineMusic/omni');
-const { spotifyExternalPlayback } = await import('@/services/onlineMusic/spotify/spotifyExternalPlayback');
-const { spotifyClientPlayback } = await import('@/services/onlineMusic/spotify/spotifyClientPlayback');
-const { spotifySoloistPlayback } = await import('@/services/onlineMusic/spotify/spotifySoloistPlayback');
-const { appleMusicProvider } = await import('@/services/onlineMusic/appleMusic/appleMusicProvider');
+const { spotifyClientPlayback } = await import('../../../sources/spotify/client/spotifyClientPlayback');
+const { spotifySoloistPlayback } = await import('../../../sources/spotify/client/spotifySoloistPlayback');
 
-const songOn = (providerId: string) => ({
-    id: 'track',
+// The main entry the source asks: every way it can play is offered, and this test picks one.
+const { request } = answerSpotifyRequests();
+request.mockImplementation(async (operation: string) => (
+    operation === 'playback_mode' ? { mode: 'soloist', soloist: true, client: true } : null
+));
+
+// The source is registered by the setup files (test/unit/helpers/builtinSources.ts) through the adapter, so what the
+// host reads of it is the adapter's own assembly.
+const spotifyProvider = lazySpotifyProvider;
+const providerSong = () => spotifyProvider().id;
+
+/** The host's song of this source, as the app keeps it: the adapter's own assembly is what omni reads. */
+const song = () => hostSpotifySong({
+    __typename: 'Track',
+    uri: 'spotify:track:' + 'a'.repeat(22),
     name: 'Song',
-    artists: [{ id: '', name: 'Artist' }],
-    album: { id: '', name: 'Album' },
-    durationMs: 200000,
-    sourceRef: { kind: 'online' as const, providerId, mediaId: 'track', providerData: {} },
+    artists: { items: [{ uri: 'spotify:artist:' + 'r'.repeat(22), profile: { name: 'Artist' } }] },
+    albumOfTrack: { uri: 'spotify:album:' + 'm'.repeat(22), name: 'Album', coverArt: { sources: [] } },
+    duration: { totalMilliseconds: 200000 },
 });
 
 const NONE = {
@@ -44,19 +44,22 @@ const NONE = {
 };
 
 const pickWay = async (mode: 'soloist' | 'client') => {
-    requestSpotify.mockImplementation(async (operation: string) => (
+    request.mockImplementation(async (operation: string) => (
         operation === 'playback_mode' ? { mode, soloist: true, client: true } : null
     ));
-    await (await import('@/services/onlineMusic/spotify/spotifySoloistPlayback')).setSpotifyPlaybackMode(mode);
+    const { setSpotifyPlaybackMode } = await import('../../../sources/spotify/client/spotifySoloistPlayback');
+    // The provider is read once, so the source is registered and its own way of playing is the one the pick sets.
+    void providerSong();
+    await setSpotifyPlaybackMode(mode);
 };
 
 afterEach(() => {
-    requestSpotify.mockReset();
+    request.mockReset();
 });
 
-describe('what the providers declare', () => {
+describe('what the source declares', () => {
     it('the official app declares all of them, and the eight seconds its every call is given', () => {
-        expect(spotifyClientPlayback).toMatchObject({
+        expect(spotifyClientPlayback.traits).toMatchObject({
             capturesSystemAudio: true,
             startsWithoutWaiting: true,
             backsOffStatusPolls: true,
@@ -68,82 +71,22 @@ describe('what the providers declare', () => {
         });
     });
 
-    it('Soloist declares that a real spectrum needs the machine\'s own sound, and no limit for a move', () => {
-        expect(spotifySoloistPlayback.capturesSystemAudio).toBe(true);
-        expect(spotifySoloistPlayback.startsWithoutWaiting).toBeUndefined();
-        expect(spotifySoloistPlayback.backsOffStatusPolls).toBeUndefined();
-        expect(spotifySoloistPlayback.holdsMediaKeysWhilePlaying).toBeUndefined();
-        // A seek waits its turn behind a play in electron/spotify/soloist.cjs, which is how long the
-        // play before it may hold it: nothing here is how long a move itself takes.
-        expect(spotifySoloistPlayback.seekLimitMs).toBeUndefined();
-        // Folia steers Soloist alone, so repeat one stays Folia's own replay there.
-        expect(spotifySoloistPlayback.loopsTrackNatively).toBeUndefined();
-        expect(spotifySoloistPlayback.setTrackRepeat).toBeUndefined();
-        // Folia steers Soloist alone, so a change made in the program is not the listener's doing.
-        expect(spotifySoloistPlayback.followsPlayerChanges).toBeUndefined();
-    });
-
-    it('Apple Music\'s own player declares nothing of them', () => {
-        expect(appleMusicProvider.externalPlayback?.capturesSystemAudio).toBeUndefined();
-        expect(appleMusicProvider.externalPlayback?.startsWithoutWaiting).toBeUndefined();
-        expect(appleMusicProvider.externalPlayback?.backsOffStatusPolls).toBeUndefined();
-        expect(appleMusicProvider.externalPlayback?.holdsMediaKeysWhilePlaying).toBeUndefined();
-        // The twenty seconds createRequestDispatcher in electron/appleMusic/companionRequests.cjs
-        // waits are the ceiling on the whole request, not how long a move of the song takes.
-        expect(appleMusicProvider.externalPlayback?.seekLimitMs).toBeUndefined();
-        // Nothing of repeat one reaches a player that has not declared a repeat of its own.
-        expect(appleMusicProvider.externalPlayback?.loopsTrackNatively).toBeUndefined();
-        expect(appleMusicProvider.externalPlayback?.setTrackRepeat).toBeUndefined();
-        expect(appleMusicProvider.externalPlayback?.followsPlayerChanges).toBeUndefined();
-    });
-});
-
-describe('omni.externalPlaybackTraits', () => {
-    it('reads the official app\'s declarations and its limit while that is the way Spotify plays', async () => {
-        await pickWay('client');
-        expect(omni.externalPlaybackTraits(songOn('spotify'))).toEqual({
-            capturesSystemAudio: true,
-            startsWithoutWaiting: true,
-            backsOffStatusPolls: true,
-            holdsMediaKeysWhilePlaying: true,
-            seekLimitMs: 8000,
-            loopsTrackNatively: true,
-            followsPlayerChanges: true,
-        });
-    });
-
-    it('reads Soloist\'s one and no limit while that is the way Spotify plays', async () => {
+    it('Soloist declares nothing of its own: the pick adds the machine\'s own sound for both ways', async () => {
+        // Soloist declares no traits at all: both ways sound the song outside the app, and the pick says so.
+        expect(spotifySoloistPlayback.traits).toBeUndefined();
         await pickWay('soloist');
-        expect(omni.externalPlaybackTraits(songOn('spotify'))).toEqual({ ...NONE, capturesSystemAudio: true });
+        expect(omni.externalPlaybackTraits(song())).toEqual({ ...NONE, capturesSystemAudio: true });
     });
 
-    it('answers false everywhere, with no limit, for Apple Music', () => {
-        expect(omni.externalPlaybackTraits(songOn('appleMusic'))).toEqual(NONE);
-    });
-
-    it('answers false everywhere, with no limit, for a song no provider owns', () => {
-        expect(omni.externalPlaybackTraits(songOn('no-such-provider'))).toEqual(NONE);
-    });
-});
-
-describe('the Spotify facade follows the way that is on', () => {
-    it('hands every one of them to whichever program plays now', async () => {
+    it('the official app\'s answers are the pick\'s while it is the way Spotify plays', async () => {
         await pickWay('client');
-        expect(spotifyExternalPlayback.capturesSystemAudio).toBe(true);
-        expect(spotifyExternalPlayback.startsWithoutWaiting).toBe(true);
-        expect(spotifyExternalPlayback.seekLimitMs).toBe(8000);
-        expect(spotifyExternalPlayback.loopsTrackNatively).toBe(true);
-        expect(spotifyExternalPlayback.followsPlayerChanges).toBe(true);
+        expect(omni.externalPlaybackTraits(song())).toEqual({ ...NONE, ...spotifyClientPlayback.traits, seekLimitMs: 8000 });
+    });
 
+    it('a source that declares nothing answers false everywhere and no limit', async () => {
         await pickWay('soloist');
-        expect(spotifyExternalPlayback.capturesSystemAudio).toBe(true);
-        expect(spotifyExternalPlayback.startsWithoutWaiting).toBe(false);
-        expect(spotifyExternalPlayback.backsOffStatusPolls).toBe(false);
-        expect(spotifyExternalPlayback.holdsMediaKeysWhilePlaying).toBe(false);
-        // Only the official app declares a limit for a move, so the facade has none to hand on here.
-        expect(spotifyExternalPlayback.seekLimitMs).toBeUndefined();
-        // Repeat one is Folia's own replay while Soloist is the program that plays.
-        expect(spotifyExternalPlayback.loopsTrackNatively).toBe(false);
-        expect(spotifyExternalPlayback.followsPlayerChanges).toBe(false);
+        // Apple Music's own player declares nothing of them; the host reads that as false everywhere.
+        const other = { ...song(), sourceRef: { kind: 'online' as const, providerId: 'appleMusic', mediaId: 'x', providerData: {} } };
+        expect(omni.externalPlaybackTraits(other)).toEqual(NONE);
     });
 });

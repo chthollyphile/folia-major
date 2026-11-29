@@ -128,9 +128,15 @@ export const onlineFailureOf = (
     const { error } = source;
     const detail = source.detail ?? (typeof error === 'object' && error !== null ? describedErrors.get(error) : undefined) ?? {};
     // 抛出的错自己带着的 HTTP 状态和要求等多久（transport 读出来时放在错上），provider 没说时用它们。
-    const thrown = error instanceof OnlineProviderError ? error : undefined;
-    const status = detail.httpStatus ?? thrown?.httpStatus;
-    const wait = detail.retryAfterMs ?? thrown?.retryAfterMs;
+    // A Folium 2 source's own errors (folium.sources.error) carry their code the same way, so a code no
+    // OnlineProviderError names is read off the object.
+    const thrownErrorOf = error instanceof OnlineProviderError
+        ? error
+        : (typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
+            ? error as { code: ProviderErrorCode; httpStatus?: number; retryAfterMs?: number }
+            : undefined);
+    const status = detail.httpStatus ?? thrownErrorOf?.httpStatus;
+    const wait = detail.retryAfterMs ?? thrownErrorOf?.retryAfterMs;
     const facts = withoutEmpty<OnlineFailureFacts>({
         // 点的名不在表里就是原因不明。
         case: detail.case === undefined ? undefined : Object.hasOwn(CASES, detail.case) ? detail.case : 'unknown',
@@ -145,7 +151,7 @@ export const onlineFailureOf = (
         skipAtOnce: detail.skipAtOnce === true ? true : undefined,
         playerCause: detail.playerCause && PLAYER_CAUSES.has(detail.playerCause) ? detail.playerCause : undefined,
         // 共用的代号是几个固定的词；一个 mod 自己造的错可以在这里放任何东西，只收字符串和数。
-        errorCode: thrown ? codeText(thrown.code) as ProviderErrorCode | undefined : undefined,
+        errorCode: thrownErrorOf ? codeText(thrownErrorOf.code) as ProviderErrorCode | undefined : undefined,
         timedOut: error instanceof OnlineRequestTimeout ? true : undefined,
     });
     return withoutEmpty({ case: caseIdOf(facts), operation: at.operation, providerId: at.providerId, facts });

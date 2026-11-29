@@ -14,6 +14,8 @@ import type { ProviderExternalPlaybackStatus, ExternalPlaybackTraits, ExternalTr
 // lands nowhere. The last block pins the limits the Spotify transport puts on the app's own status,
 // level and queue calls, which is what makes a wedged page fail instead of holding the queue.
 
+const { connectSpotifyTransport } = await import('../../../sources/spotify/client/spotifyTransport');
+
 const omniMock = vi.hoisted(() => {
     /** What a way of playing that declared nothing about its moves answers (`omni.externalPlaybackTraits`). */
     const NONE_DECLARED = {
@@ -1854,15 +1856,20 @@ describe('the limits the Spotify transport puts on the app own calls', () => {
         delete (window as unknown as { electron?: unknown }).electron;
     });
 
+    // What the client entry hands the transport: one call into the main entry, and the host's own error maker.
     const bridge = (answer: (operation: string) => Promise<unknown>) => {
-        const spotifyRequest = vi.fn(answer);
-        (window as unknown as { electron?: unknown }).electron = { spotifyRequest };
-        return spotifyRequest;
+        const call = vi.fn(answer);
+        connectSpotifyTransport({
+            // One call into the main entry: the operation, then its parameters.
+            call: <T,>(_name: string, ...args: unknown[]) => (call as (...a: unknown[]) => Promise<T>)(args[0], args[1]),
+            error: (code, message) => Object.assign(new Error(message), { code }) as never,
+        });
+        return call;
     };
 
     it('fails a status read the app never answers, and says so once', async () => {
         vi.useFakeTimers();
-        const { requestSpotify } = await import('@/services/onlineMusic/spotify/spotifyTransport');
+        const { requestSpotify } = await import('../../../sources/spotify/client/spotifyTransport');
         bridge(() => new Promise(() => {}));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -1886,7 +1893,7 @@ describe('the limits the Spotify transport puts on the app own calls', () => {
 
     it('fails a repeat write the app never answers, so repeat one is not held by a wedged page', async () => {
         vi.useFakeTimers();
-        const { requestSpotify } = await import('@/services/onlineMusic/spotify/spotifyTransport');
+        const { requestSpotify } = await import('../../../sources/spotify/client/spotifyTransport');
         bridge(() => new Promise(() => {}));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -1906,7 +1913,7 @@ describe('the limits the Spotify transport puts on the app own calls', () => {
 
     it('gives a queue write the longer limit the app needs for it', async () => {
         vi.useFakeTimers();
-        const { requestSpotify } = await import('@/services/onlineMusic/spotify/spotifyTransport');
+        const { requestSpotify } = await import('../../../sources/spotify/client/spotifyTransport');
         bridge(() => new Promise(() => {}));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -1923,7 +1930,7 @@ describe('the limits the Spotify transport puts on the app own calls', () => {
 
     it('leaves the call the app loads a song on to the limit the main process already keeps', async () => {
         vi.useFakeTimers();
-        const { requestSpotify } = await import('@/services/onlineMusic/spotify/spotifyTransport');
+        const { requestSpotify } = await import('../../../sources/spotify/client/spotifyTransport');
         const spotifyRequest = bridge(() => new Promise(() => {}));
         vi.spyOn(console, 'warn').mockImplementation(() => {});
 

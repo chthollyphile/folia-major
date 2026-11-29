@@ -10,21 +10,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const request = vi.hoisted(() => vi.fn(async (operation: string): Promise<unknown> => (
     operation === 'client_play' ? 'loaded' : { available: true }
 )));
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
+vi.mock('../../../sources/spotify/client/spotifyTransport', () => ({
     requestSpotify: request,
     getSpotifyTransportAvailability: () => ({ configured: true }),
 }));
-import { normalizeSpotifySong } from '@/services/onlineMusic/spotify/spotifyNormalize';
-import { resetSpotifyClientPlayback, spotifyClientPlayback } from '@/services/onlineMusic/spotify/spotifyClientPlayback';
-import type { SongResult } from '@/types';
+import { spotifySongOf } from '../../../sources/spotify/client/spotifyNormalize';
+import { resetSpotifyClientPlayback, spotifyClientPlayback } from '../../../sources/spotify/client/spotifyClientPlayback';
+import type { FoliumSourceSong } from '@folia/folium';
 
 const id = (letter: string) => letter.repeat(22);
-const songOf = (letter: string, name: string, artist: string): SongResult => normalizeSpotifySong({
+const songOf = (letter: string, name: string, artist: string): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name,
     artists: { items: [{ uri: `spotify:artist:${id('r')}`, profile: { name: artist } }] },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 /** The media session's answer: no track id, and the title and artist it shows. */
 const degraded = (extra: Record<string, unknown> = {}) => ({

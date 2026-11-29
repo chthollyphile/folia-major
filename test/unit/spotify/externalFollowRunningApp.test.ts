@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 // the merge changes what `spotifyIsRunning` answers, not this reading of its answer.
 
 const require = createRequire(import.meta.url);
-const { spotifyRuns } = require('../../../electron/spotify/officialClient.cjs') as {
+const { spotifyRuns } = require('../../../sources/spotify/main/officialClient.cjs') as {
     spotifyRuns: (answer: boolean | string | null | undefined) => boolean;
 };
 

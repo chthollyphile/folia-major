@@ -22,18 +22,20 @@ export const REGISTERED_SITES = [
             "Property[key.name='state'] > ConditionalExpression.value > Literal[value='unavailable']",
             "AssignmentExpression[left.property.name='state'] > Literal.right[value='unavailable']",
         ],
-        include: ['src/**', 'electron/**'],
+        // Folium 2.0：平台逐家搬进 sources/<id>/（S5），一起查。
+        include: ['src/**', 'electron/**', 'sources/**'],
         allowFiles: [
             { path: 'src/types/**', why: '类型与契约' },
             { path: 'src/services/onlineMusic/failure/onlineFailureCase.ts', why: '失败种类的行为表，不判断是不是下架' },
             { path: 'src/services/onlineMusic/failure/onlineFailureTexts.ts', why: '文案表' },
-            { path: 'src/services/onlineMusic/spotify/spotifyFailure.ts', why: 'Spotify 自己的播放器报 ONE_TRACK_UNPLAYABLE、理由是 NOT_AVAILABLE_*：平台自己说了这首放不了，这张表只是把那个理由翻成失败种类，不自己判断' },
+            { path: 'sources/spotify/client/spotifyFailure.ts', why: 'Spotify 自己的播放器报 ONE_TRACK_UNPLAYABLE、理由是 NOT_AVAILABLE_*：平台自己说了这首放不了，这张表只是把那个理由翻成失败种类，不自己判断' },
             { path: 'src/mods/folium/**', why: 'Folium 的契约和 DTO：把已经确定的状态原样透传给模组' },
             { path: 'src/mods/runtime/omni/omniDto.ts', why: '把已经确定的可用性映射成模组看到的值，不自己判断' },
         ],
         sites: {
-            'src/services/onlineMusic/netease/netease.ts': { resolveNeteaseSongAvailability: 'privilege.st 是网易云的下架码（NETEASE_TAKEN_DOWN_ST），且没有可播的音质、不是云盘' },
-            'src/services/onlineMusic/bodian/bodianProvider.ts': { getAvailability: '波点自己标的 off-shelf' },
+            'sources/netease/core/netease.ts': { resolveNeteaseSongAvailability: 'privilege.st 是网易云的下架码（NETEASE_TAKEN_DOWN_ST），且没有可播的音质、不是云盘' },
+            'sources/bodian/client/bodianProvider.ts': { bodianSongAvailability: '波点自己标的 off-shelf（offline / online 0，normalizeBodianSong 记成 availability）' },
+            'sources/qq/core/qqAvailability.ts': { qqSongAvailabilityOf: 'QQ 歌曲条目 action.switch 的 bit 27（0x8000000），normalizeQqSong 记成 data.takenDown；对照官方客户端，带这一位的歌各端都放不了' },
             'src/components/app/playback/start/usePlaybackQueueController.ts': { playSong: '只在 isSongUnavailable(song) 为真时：那是 provider 依据平台记录给的静态可用性，这里只是呈现' },
         },
     },
@@ -41,10 +43,10 @@ export const REGISTERED_SITES = [
         code: 'D120',
         message: 'provider 只有真正读完了才能回 whole: true；中途某页失败、只读了一部分要抛 OnlineProviderError 或回 whole: false（#874、#1069），否则没读到的数据会被当成已删除',
         selectors: ["Property[key.name='whole'] > Literal.value[value=true]"],
-        include: ['src/services/onlineMusic/**'],
+        include: ['src/services/onlineMusic/**', 'sources/**'],
         sites: {
-            'src/services/onlineMusic/kugou/kugouProvider.ts': { getLikedSongIds: 'getKugouLikedPlaylistTracks 读到底，读不完就抛错' },
-            'src/services/onlineMusic/netease/neteaseProvider.ts': { getLikedSongIds: '一次请求就是整张列表；出错的答复先抛 OnlineProviderError' },
+            'sources/kugou/core/kugouProvider.ts': { getLikedSongIds: 'getKugouLikedPlaylistTracks 读到底，读不完就抛错' },
+            'sources/netease/core/neteaseProvider.ts': { getLikedSongIds: '一次请求就是整张列表；出错的答复先抛 neteaseError（宿主收到的是同一种 OnlineProviderError）' },
         },
     },
     {

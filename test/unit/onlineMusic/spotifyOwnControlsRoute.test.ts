@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SongResult } from '@/types';
+import type { FoliumSourceSong } from '@folia/folium';
+import { toHostSong } from '@/mods/folium/registries/sourceDtos';
 import type { ExternalPlaybackTraits } from '@/types/onlineMusic';
 
 // test/unit/onlineMusic/spotifyOwnControlsRoute.test.ts
@@ -12,9 +13,26 @@ import type { ExternalPlaybackTraits } from '@/types/onlineMusic';
 const request = vi.hoisted(() => vi.fn(async (operation: string): Promise<unknown> => (
     operation === 'client_play' ? 'loaded' : { available: true }
 )));
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
+const errors = vi.hoisted(() => ({
+    // A source's error as folium.sources.error makes it: its code, its sentence, and the desktop side's own word
+    // where it has one, riding on it as its cause.
+    spotifyError: (code: string, message: string, reason?: string) => {
+        const error = Object.assign(new Error(message), { code });
+        if (reason) Object.defineProperty(error, 'cause', { value: { reason }, enumerable: false });
+        return error;
+    },
+    spotifyCodeOf: (error: unknown) => (error instanceof Error && typeof (error as unknown as { code?: unknown }).code === 'string'
+        ? { code: String((error as unknown as { code: unknown }).code), message: error.message } : null),
+    spotifyReasonOf: (error: unknown) => {
+        const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+        return typeof cause === 'object' && cause !== null && typeof (cause as { reason?: unknown }).reason === 'string'
+            ? String((cause as { reason: unknown }).reason) : null;
+    },
+}));
+vi.mock('../../../sources/spotify/client/spotifyTransport', () => ({
     requestSpotify: request,
     getSpotifyTransportAvailability: () => ({ configured: true }),
+    ...errors,
 }));
 
 const omniMock = vi.hoisted(() => ({
@@ -29,8 +47,8 @@ const omniMock = vi.hoisted(() => ({
     setExternalPlaybackRepeatOne: vi.fn(async () => {}),
     setExternalTrackRepeat: vi.fn(async () => undefined),
     getExternalPlaybackStatus: vi.fn(async () => ({ mediaId: '', isPlaying: false, positionMs: 0, durationMs: 0, ended: false }) as never),
-    isExternalPlaybackStatusForSong: vi.fn((song: SongResult, status: { mediaId: string }) => (
-        status.mediaId !== '' && status.mediaId === (song.sourceRef?.kind === 'online' ? String(song.sourceRef.mediaId) : '')
+    isExternalPlaybackStatusForSong: vi.fn((song: FoliumSourceSong, status: { mediaId: string }) => (
+        status.mediaId !== '' && status.mediaId !== '' && status.mediaId === String((song as unknown as { sourceRef?: { mediaId?: unknown } }).sourceRef?.mediaId ?? '')
     )),
     adoptExternalPlayback: vi.fn(() => {}),
     externalPlaybackTraits: vi.fn((): ExternalPlaybackTraits => ({
@@ -47,20 +65,20 @@ const omniMock = vi.hoisted(() => ({
 vi.mock('@/services/onlineMusic/omni', () => ({ omni: omniMock }));
 
 const engine = await import('@/services/onlineMusic/externalPlayback');
-const { normalizeSpotifySong } = await import('@/services/onlineMusic/spotify/spotifyNormalize');
-const { resetSpotifyClientPlayback, spotifyClientPlayback, statusOfClient } = await import('@/services/onlineMusic/spotify/spotifyClientPlayback');
+const { spotifySongOf } = await import('../../../sources/spotify/client/spotifyNormalize');
+const { resetSpotifyClientPlayback, spotifyClientPlayback, statusOfClient } = await import('../../../sources/spotify/client/spotifyClientPlayback');
 type SpotifyWireClientStatus = Parameters<typeof statusOfClient>[0];
 const { usePlaybackStore } = await import('@/stores/usePlaybackStore');
 const { PlayerState } = await import('@/types');
 const { useAudioSettingsStore } = await import('@/stores/useAudioSettingsStore');
 
 const id = (letter: string) => letter.repeat(22);
-const songOf = (letter: string): SongResult => normalizeSpotifySong({
+const songOf = (letter: string): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name: `Song ${letter}`,
     artists: { items: [{ uri: `spotify:artist:${id('r')}`, profile: { name: 'Artist' } }] },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 const wire = (mediaId: string, extra: Record<string, unknown> = {}): SpotifyWireClientStatus => ({
     id: mediaId, ad: false, isPaused: false, isBuffering: false, positionMs: 1000, durationMs: 200000, ...extra,
@@ -84,7 +102,7 @@ describe('a track the listener picked in Spotify itself, as the route reads it',
         const song = songOf('a');
         usePlaybackStore.setState({
             playbackRoute: 'web', audioSrc: null, playerState: PlayerState.IDLE, duration: 0,
-            currentSong: song, playQueue: [song], isFmMode: false,
+            currentSong: toHostSong('spotify', song), playQueue: [toHostSong('spotify', song)], isFmMode: false,
         });
         omniMock.playSongExternally.mockClear();
         omniMock.pauseExternalPlayback.mockClear();
@@ -105,7 +123,7 @@ describe('a track the listener picked in Spotify itself, as the route reads it',
         await spotifyClientPlayback.play!(songOf('a'), 0);
         let answers: SpotifyWireClientStatus[] = [wire(id('a'), { positionMs: 10000 }), wire(id('a'), { positionMs: 11000 })];
         omniMock.getExternalPlaybackStatus.mockImplementation(async () => statusOfClient(answers.shift() ?? wire(id('a'))) as never);
-        const start = engine.startExternalPlayback(songOf('a'), 0);
+        const start = engine.startExternalPlayback(toHostSong('spotify', songOf('a')), 0);
         engine.announceExternalPlayback();
         await start.seeded;
         await vi.advanceTimersByTimeAsync(600);
@@ -131,7 +149,7 @@ describe('a track the listener picked in Spotify itself, as the route reads it',
         await spotifyClientPlayback.play!(songOf('a'), 0);
         let answers: SpotifyWireClientStatus[] = [wire(id('a'), { positionMs: 10000 }), wire(id('a'), { positionMs: 11000 })];
         omniMock.getExternalPlaybackStatus.mockImplementation(async () => statusOfClient(answers.shift() ?? wire(id('a'))) as never);
-        const start = engine.startExternalPlayback(songOf('a'), 0);
+        const start = engine.startExternalPlayback(toHostSong('spotify', songOf('a')), 0);
         engine.announceExternalPlayback();
         await start.seeded;
         await vi.advanceTimersByTimeAsync(600);

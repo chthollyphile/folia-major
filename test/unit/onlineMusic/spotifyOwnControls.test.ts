@@ -9,21 +9,38 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const request = vi.hoisted(() => vi.fn(async (operation: string): Promise<unknown> => (
     operation === 'client_play' ? 'loaded' : { available: true }
 )));
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
+const errors = vi.hoisted(() => ({
+    // A source's error as folium.sources.error makes it: its code, its sentence, and the desktop side's own word
+    // where it has one, riding on it as its cause.
+    spotifyError: (code: string, message: string, reason?: string) => {
+        const error = Object.assign(new Error(message), { code });
+        if (reason) Object.defineProperty(error, 'cause', { value: { reason }, enumerable: false });
+        return error;
+    },
+    spotifyCodeOf: (error: unknown) => (error instanceof Error && typeof (error as unknown as { code?: unknown }).code === 'string'
+        ? { code: String((error as unknown as { code: unknown }).code), message: error.message } : null),
+    spotifyReasonOf: (error: unknown) => {
+        const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+        return typeof cause === 'object' && cause !== null && typeof (cause as { reason?: unknown }).reason === 'string'
+            ? String((cause as { reason: unknown }).reason) : null;
+    },
+}));
+vi.mock('../../../sources/spotify/client/spotifyTransport', () => ({
     requestSpotify: request,
     getSpotifyTransportAvailability: () => ({ configured: true }),
+    ...errors,
 }));
-import { normalizeSpotifySong } from '@/services/onlineMusic/spotify/spotifyNormalize';
-import { resetSpotifyClientPlayback, spotifyClientPlayback, statusOfClient } from '@/services/onlineMusic/spotify/spotifyClientPlayback';
-import type { SongResult } from '@/types';
+import { spotifySongOf } from '../../../sources/spotify/client/spotifyNormalize';
+import { resetSpotifyClientPlayback, spotifyClientPlayback, statusOfClient } from '../../../sources/spotify/client/spotifyClientPlayback';
+import type { FoliumSourceSong } from '@folia/folium';
 
 const id = (letter: string) => letter.repeat(22);
-const songOf = (letter: string): SongResult => normalizeSpotifySong({
+const songOf = (letter: string): FoliumSourceSong => spotifySongOf({
     __typename: 'Track', uri: `spotify:track:${id(letter)}`, name: `Song ${letter}`,
     artists: { items: [{ uri: `spotify:artist:${id('r')}`, profile: { name: 'Artist' } }] },
     albumOfTrack: { uri: `spotify:album:${id('m')}`, name: 'Album', coverArt: { sources: [] } },
     duration: { totalMilliseconds: 200000 },
-} as never);
+} as never)!;
 
 const playing = (mediaId: string, extra: Record<string, unknown> = {}) => ({
     id: mediaId, ad: false, isPaused: false, isBuffering: false, positionMs: 1000, durationMs: 200000, ...extra,

@@ -19,13 +19,13 @@ const require = createRequire(import.meta.url);
 const {
     PLAY_STATE_SOURCE, QUEUE_SOURCE, RELEASE_STATE_SOURCE, REPEAT_TRACK_SOURCE, RESTORE_STATE_SOURCE, START_QUEUE_SOURCE, START_WAIT_SOURCE,
     createSpotifyOfficialClient, isAdvertisementItem, repeatModeOf, repeatWordsOf, statusFromMediaSession, statusFromPlayerState,
-} = require('../../../electron/spotify/officialClient.cjs');
-const { createSpotifyApiBridge, SPOTIFY_OPERATIONS } = require('../../../electron/spotify/spotifyApiBridge.cjs');
-const { spotifyError } = require('../../../electron/spotify/errors.cjs');
+} = require('../../../sources/spotify/main/officialClient.cjs');
+const { createSpotifyApiBridge, SPOTIFY_OPERATIONS } = require('../../../sources/spotify/main/spotifyApiBridge.cjs');
+const { spotifyError } = require('../../../sources/spotify/main/errors.cjs');
 
-import { OnlineProviderError } from '@/types/onlineMusic';
 import { onlineFailureOf, stopsPlayback } from '@/services/onlineMusic/failure/onlineFailureCase';
-import { describeSpotifyFailure } from '@/services/onlineMusic/spotify/spotifyFailure';
+import { describeSpotifyFailure } from '../../../sources/spotify/client/spotifyFailure';
+import { connectSpotifyTransport, spotifyError as clientSpotifyError } from '../../../sources/spotify/client/spotifyTransport';
 
 const TRACK = '4uLU6hMCjMI75M1A2tKUQC';
 // A call that cannot reach the page costs three connections: the call itself, the look again with
@@ -1797,18 +1797,30 @@ describe('the bridge over the official client', () => {
 });
 
 describe('what the app\'s failures mean for Folia', () => {
+    // A failure the desktop side gave the reason word for, as the transport makes one out of its answer: the reason
+    // rides on the error's `cause` (spotifyTransport's SpotifyReason), which the host keeps when it names the source
+    // on the error, and which only the real transport's owner registers.
+    const failedRequest = (reason: string) => {
+        connectSpotifyTransport({
+            call: async (): Promise<never> => {
+                throw Object.assign(new Error('refused'), { code: 'unavailable' });
+            },
+            error: (code, message, details) => Object.assign(new Error(message), { code, ...details }) as never,
+        });
+        return clientSpotifyError('unavailable', 'x', reason);
+    };
     it('says the player was not found inside the app apart from the app not being installed', () => {
-        expect(describeSpotifyFailure('audio', new OnlineProviderError('unavailable', 'x', 'spotify', 'player-not-found')))
+        expect(describeSpotifyFailure('audio', failedRequest('player-not-found')))
             .toEqual({ case: 'unreachable', playerCause: 'player-not-found' });
-        expect(describeSpotifyFailure('audio', new OnlineProviderError('unavailable', 'x', 'spotify', 'player-not-installed')))
+        expect(describeSpotifyFailure('audio', failedRequest('player-not-installed')))
             .toEqual({ case: 'not-configured', playerCause: 'player-not-installed' });
         // The app not being on this computer is the same answer it always was: a source not set up.
-        expect(describeSpotifyFailure('audio', new OnlineProviderError('unavailable', 'x', 'spotify', 'client-missing')))
+        expect(describeSpotifyFailure('audio', failedRequest('client-missing')))
             .toEqual({ case: 'not-configured' });
     });
 
     it('says the listener has not agreed to close their Spotify, and stops where it is', () => {
-        const said = describeSpotifyFailure('audio', new OnlineProviderError('unavailable', 'x', 'spotify', 'player-restart-consent'));
+        const said = describeSpotifyFailure('audio', failedRequest('player-restart-consent'));
         expect(said).toEqual({ case: 'not-configured', playerCause: 'player-restart-consent' });
         const shown = onlineFailureOf({ operation: 'audio', providerId: 'spotify' }, { detail: said! });
         expect(shown.facts.playerCause).toBe('player-restart-consent');
@@ -1824,9 +1836,11 @@ describe('what the app\'s failures mean for Folia', () => {
 });
 
 describe('closing Spotify at the quit', () => {
-    // main.cjs cannot be imported (requiring it boots the app), so what it hands the bridges is read
-    // from the file itself, the way test/unit/electron/ipcSecurity.test.ts pins its own wiring.
-    const mainCjs = readFileSync(join(import.meta.dirname, '../../../electron/main.cjs'), 'utf8');
+    // The mod's main entry cannot be imported without a host api, so what it hands the bridge is read
+    // from the file itself, the way test/unit/electron/ipcSecurity.test.ts pins its own wiring. The
+    // listener's own switch is the host's (the renderer writes it through `save-settings`), and the
+    // main entry reads it for the bridge.
+    const mainEntry = readFileSync(join(import.meta.dirname, '../../../sources/spotify/main/index.ts'), 'utf8');
 
     it('closes the player at the quit for a listener who never set the switch', async () => {
         const client = {
@@ -1835,12 +1849,11 @@ describe('closing Spotify at the quit', () => {
             seek: vi.fn(async () => true), setVolume: vi.fn(async () => true), status: vi.fn(async () => ({ id: TRACK })),
             available: vi.fn(() => ({ available: true })), closeForQuit: vi.fn(async () => true), close: vi.fn(async () => {}),
         };
-        // The switch is the main process's to read, and a listener who never set it reads as on:
-        // only a stored false turns it off.
-        const site = mainCjs.match(/const closePlayerOnQuit = store\.get\(CLOSE_EXTERNAL_PLAYER_ON_QUIT_SETTING_KEY\)[^;]*;/)?.[0] ?? '';
-        expect(site).not.toBe('');
-        expect(site).toContain('!== false');
-        expect(site).not.toContain('=== true');
+        // The main entry asks the host for the listener's switch (the row is the host's, named for what it
+        // does rather than for one player) and hands the answer to `shutdown` at the quit: it is read there,
+        // not kept, so a row moved while the app runs is followed. A listener who never set it reads as on:
+        // the host answers true unless the store holds an explicit false.
+        expect(mainEntry).toMatch(/bridge\.shutdown\(\{ closePlayerOnQuit: api\.host\.closeExternalPlayerOnQuit \}\)/);
         // And a session held for it is the one that closes the app.
         const bridge = createSpotifyApiBridge({
             store: { get: () => undefined, set: () => {}, delete: () => {} }, safeStorage: {}, fetch: vi.fn(),
@@ -1850,8 +1863,15 @@ describe('closing Spotify at the quit', () => {
         expect(client.closeForQuit).toHaveBeenCalled();
     });
 
-    it('keeps the store key the renderer writes', () => {
-        expect(mainCjs).toContain("const CLOSE_EXTERNAL_PLAYER_ON_QUIT_SETTING_KEY = 'CLOSE_EXTERNAL_PLAYER_ON_QUIT';");
+    it('keeps the store key the renderer writes, and hands its value out as api.host', () => {
+        // The key is the host's own (electron/main.cjs), and the source asks for its value through api.host:
+        // the host reads the same store the renderer's row writes, and answers a source mod at the call.
+        const hostMain = readFileSync(join(import.meta.dirname, '../../../electron/main.cjs'), 'utf8');
+        expect(hostMain).toContain("const CLOSE_EXTERNAL_PLAYER_ON_QUIT_SETTING_KEY = 'CLOSE_EXTERNAL_PLAYER_ON_QUIT';");
+        expect(hostMain).toContain('getCloseExternalPlayerOnQuit: () => store.get(CLOSE_EXTERNAL_PLAYER_ON_QUIT_SETTING_KEY) !== false');
+        const modApi = readFileSync(join(import.meta.dirname, '../../../electron/modSystem/modApi.cjs'), 'utf8');
+        expect(modApi).toContain("Object.defineProperty(hostInfo, 'closeExternalPlayerOnQuit'");
+        expect(mainEntry).toContain('api.host.closeExternalPlayerOnQuit');
     });
 });
 

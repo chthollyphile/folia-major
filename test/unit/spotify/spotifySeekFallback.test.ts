@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // each returning in 8-29 ms, one of them refused by the player and answered by the media session.
 
 const require = createRequire(import.meta.url);
-const { createSpotifyOfficialClient } = require('../../../electron/spotify/officialClient.cjs');
+const { createSpotifyOfficialClient } = require('../../../sources/spotify/main/officialClient.cjs');
 
 type Outcome = { value?: unknown; details?: string; error?: string };
 

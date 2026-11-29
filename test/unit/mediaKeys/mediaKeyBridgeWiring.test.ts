@@ -12,9 +12,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mounting the bridge asks the desktop side whether this way of playing (Soloist / the official
 // client) wants the keys, so this gives it an answer it can use.
-vi.mock('@/services/onlineMusic/spotify/spotifyTransport', () => ({
-    requestSpotify: vi.fn(async () => ({ available: true })),
+const request = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ available: true })));
+const errors = vi.hoisted(() => ({
+    // A source's error as folium.sources.error makes it: its code, its sentence, and the desktop side's own word
+    // where it has one, riding on it as its cause.
+    spotifyError: (code: string, message: string, reason?: string) => {
+        const error = Object.assign(new Error(message), { code });
+        if (reason) Object.defineProperty(error, 'cause', { value: { reason }, enumerable: false });
+        return error;
+    },
+    spotifyCodeOf: (error: unknown) => (error instanceof Error && typeof (error as unknown as { code?: unknown }).code === 'string'
+        ? { code: String((error as unknown as { code: unknown }).code), message: error.message } : null),
+    spotifyReasonOf: (error: unknown) => {
+        const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+        return typeof cause === 'object' && cause !== null && typeof (cause as { reason?: unknown }).reason === 'string'
+            ? String((cause as { reason: unknown }).reason) : null;
+    },
+}));
+vi.mock('../../../sources/spotify/client/spotifyTransport', () => ({
+    requestSpotify: request,
     getSpotifyTransportAvailability: () => ({ configured: true }),
+    ...errors,
 }));
 
 const { useMediaSessionBridge } = await import('@/hooks/useMediaSessionBridge');
