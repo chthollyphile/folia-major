@@ -342,8 +342,8 @@ export const settingsCommands: CommandPaletteCommand[] = [
     createToggleCommand(
         'external-player-hold-media-keys',
         'settings',
-        'Hold the media keys with the official app',
-        'Toggle keeping the system media keys in Folia while the external player app runs',
+        'Hold the media keys for the external player',
+        'Toggle holding the system media keys only while the external player sounds a song Folia started or took over',
         ['media keys', 'media key', 'play pause key', 'next track key', 'takeover', '媒体键', '多媒体键', '播放暂停键', '接管媒体键'],
         // Read here rather than through the palette's context: it is one stored switch, and the
         // context carries no entry for it (scratchpadCommands.ts flips its own switch the same way).

@@ -1174,7 +1174,7 @@ export default {
       "obs-toggle-track-card": { "title": "OBS: hiện thẻ bài đang phát", "description": "Bật/tắt vẽ thẻ bài đang phát trong nguồn trình duyệt OBS" },
       "external-player-wake-on-launch": { "title": "Đánh thức trình phát ngoài khi mở Folia", "description": "Bật/tắt việc khởi động trình phát phát nhạc khi mở Folia" },
       "external-player-close-on-quit": { "title": "Đóng trình phát ngoài khi thoát Folia", "description": "Bật/tắt việc đóng trình phát ngoài do Folia khởi động khi thoát Folia" },
-    "external-player-hold-media-keys": { "title": "Giữ phím media khi dùng ứng dụng chính thức", "description": "Bật/tắt việc chỉ giữ phím media hệ thống khi trình phát ngoài phát bài do Folia khởi động hoặc đã tiếp quản" },
+      "external-player-hold-media-keys": { "title": "Giữ phím media cho trình phát ngoài", "description": "Bật/tắt việc chỉ giữ phím media hệ thống khi trình phát ngoài phát bài do Folia khởi động hoặc đã tiếp quản" },
       "external-player-system-audio-spectrum": { "title": "Phổ thật cho trình phát bên ngoài", "description": "Bật/tắt việc vẽ phổ từ âm thanh của máy hay mô phỏng theo tiến độ phát" },
       "desktop-toggle-lyric-api": { "title": "API lời bài hát", "description": "Bật/tắt endpoint lời bài hát nội bộ không cần xác thực" },
       "settings-obs-copy-css": { "title": "Sao chép CSS OBS", "description": "Sao chép CSS tùy chỉnh nguồn OBS kèm tài nguyên đã tải lên" },
