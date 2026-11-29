@@ -1878,14 +1878,13 @@ describe('the DevTools connection', () => {
     // A socket that opened just as the limit cut the walk short is a live connection with nothing
     // behind it: it is closed as well, and the next call opens its own.
     it('closes a socket that opened after its connection was already given up', async () => {
-        let late: FakeSocket | null = null;
         FakeSocket.silent = true;
         mediaAnswers.pause = true;
         const app = makeClient({ running: true, portAnswers: true });
         const paused = app.client.pause();
         // The first walk is given up while its socket is still silent.
         for (let attempt = 0; attempt < 3; attempt += 1) await vi.runOnlyPendingTimersAsync();
-        late = FakeSocket.sockets[0] ?? null;
+        const late: FakeSocket | null = FakeSocket.sockets[0] ?? null;
         expect(late).not.toBeNull();
         // Its handshake finishes late: the socket is open and nobody is going to use it.
         late!.onopen?.();
@@ -2522,11 +2521,6 @@ describe('the media session helper', () => {
 // run that only rebuilds the helper after a network timeout never leaves that state, and every
 // status read that falls back to the media session fails for the rest of the run.
 describe('the media session helper that finds no session', () => {
-    // The helper answers what the test put under an op, unless the op is one it has no session for.
-    const answers = (table: Record<string, { ok: boolean; data?: unknown; error?: string }>) => {
-        for (const [op, answer] of Object.entries(table)) mediaAnswers[op] = answer;
-    };
-
     it('keeps a helper that said once there is no session: that answer is not a broken helper', async () => {
         // The script was started while Spotify was closed: its first command answers no-session.
         mediaAnswers.pause = { ok: false, error: 'no-session' };
