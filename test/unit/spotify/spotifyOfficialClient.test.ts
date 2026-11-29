@@ -1745,6 +1745,60 @@ describe('letting the player go', () => {
         await app.client.close();
     });
 
+    // Leaving this way of playing and coming back uses the same object, so what it learned about the
+    // app must not outlive the run it learned it in. A port kept from before is a port that may not
+    // answer now, and a search budget spent before would leave the way back with none.
+    it('forgets the port it found, and searches for it again after the player is let go', async () => {
+        handle = () => ({ value: true });
+        const app = makeClient({ running: true, port: 0, netstat: '', portAnswers: false, listOk: false, appDirectory: makeLauncherDirectory() });
+        // Two searches are a run's whole budget for a session restore.
+        await app.client.statusWithPortSearch();
+        await vi.advanceTimersByTimeAsync(3100);
+        await app.client.statusWithPortSearch();
+        const searches = () => app.runFile.mock.calls.filter(call => String(call[0]).includes('netstat')).length;
+        const spent = searches();
+        expect(spent).toBeGreaterThan(0);
+        // A third one inside the same run finds nothing to spend.
+        await vi.advanceTimersByTimeAsync(3100);
+        await app.client.statusWithPortSearch();
+        expect(searches()).toBe(spent);
+
+        // Let go and taken up again: the way back looks for the port afresh rather than trusting one
+        // found before it left.
+        await app.client.release();
+        await vi.advanceTimersByTimeAsync(3100);
+        await app.client.statusWithPortSearch();
+        expect(searches()).toBeGreaterThan(spent);
+        await app.client.close();
+    });
+
+    // Whether the app can empty its queue is asked by a run's first queue write and kept after, so a
+    // player that says no is not asked on every write. Letting the player go ends that run: the app
+    // taken up again may be another build, and its queue has to be asked about afresh.
+    it('asks the app again about emptying its queue after the player is let go', async () => {
+        // Whether the app can empty its queue is asked by a run's first queue write and kept after, so
+        // a player that says no is not asked on every write. Letting the player go ends that run: the
+        // app taken up again may be another build, so the question is open once more.
+        const app = makeClient({ running: true, portAnswers: true });
+        // A queue that only grows: the question is answered false once and kept for the run.
+        handle = expression => (expression.includes('window.__foliaPlay')
+            ? { value: { cleared: false, canClear: false, written: [], read: [] } }
+            : { value: true });
+        await app.client.queue({ ids: [idOfTrack('b')] });
+        const questions = () => FakeSocket.sockets.flatMap(socket => socket.expressions)
+            .map(expression => /const probed = (null|true|false);/.exec(expression)?.[1])
+            .filter((probed): probed is string => probed !== undefined);
+        expect(questions()).toEqual(['null']);
+        // The answer is kept: the next write of the same run is told what the app said.
+        await app.client.queue({ ids: [idOfTrack('c')] });
+        expect(questions()).toEqual(['null', 'false']);
+        // Let go and taken up again: the question is open once more.
+        await app.client.release();
+        await app.client.queue({ ids: [idOfTrack('d')] });
+        expect(questions()).toEqual(['null', 'false', 'null']);
+        await app.client.close();
+    });
+
     it('lets go of what was never started without failing', async () => {
         const app = makeClient({ running: false, portAnswers: false });
         await expect(app.client.release()).resolves.toBeUndefined();

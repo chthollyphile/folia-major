@@ -2042,11 +2042,28 @@ function createSpotifyOfficialClient({
         //
         // A release that could not reach the app still lets everything go: the record of what was
         // changed stays, so a later `restoreUserState` (or the quit) puts it back.
+        //
+        // What this run learned about the app goes with it: the port it found (a port found before is
+        // not a port that answers now), the queue it asked about, and the searches it has spent. The
+        // way back into this way of playing uses the same object, and a record kept out of the run it
+        // was made in would leave it trusting a dead port, or believing it has no search left.
         async release() {
             await this.restoreUserState();
             page.close();
             mediaSession?.close();
             stopWindowWatch();
+            foundPort = null;
+            foundPortFrom = '';
+            nextScanAt = 0;
+            scanFailures = 0;
+            restorePortSearches = 0;
+            restorePortSearchedAt = 0;
+            followPortSearches = 0;
+            followPortSearchedAt = 0;
+            followRunningCheckedAt = 0;
+            queueClearable = null;
+            // The repeat and the shuffle it changed stay recorded: they are the listener's, waiting to
+            // be put back, and a later restore (or the quit) still owes them.
         },
 
         // The app is quitting: the page connection and the media session helper are let go. Nothing in
