@@ -844,7 +844,7 @@ function createPageConnection({ fetch, portOf }) {
 
     // The target list and the handshake are bounded together: a port that never answers is not a
     // connection to wait on. A failed walk leaves nothing open behind it — the socket included.
-    const connect = () => withLimit(open(), CONNECT_LIMIT_MS, 'Spotify').catch(error => {
+    const connect = (limitMs = CONNECT_LIMIT_MS) => withLimit(open(), Math.min(limitMs, CONNECT_LIMIT_MS), 'Spotify').catch(error => {
         const cancel = walking;
         walking = null;
         cancel?.();
@@ -853,9 +853,11 @@ function createPageConnection({ fetch, portOf }) {
         throw error;
     });
 
-    async function connection() {
+    // A connection already being made is joined; a new one waits its own limit, or less where the
+    // caller has less left of its own wait than that.
+    async function connection(limitMs) {
         if (socket) return socket;
-        opening ||= connect().finally(() => { opening = null; });
+        opening ||= connect(limitMs).finally(() => { opening = null; });
         return opening;
     }
 
@@ -863,7 +865,7 @@ function createPageConnection({ fetch, portOf }) {
         async evaluate(expression, { limitMs = CALL_LIMIT_MS } = {}) {
             let ws;
             try {
-                ws = await connection();
+                ws = await connection(limitMs);
             } catch (error) {
                 // Nothing was sent: whatever the call is, it cannot have run on the page, so a caller that
                 // may only run it again when it certainly did not (see `evaluateInPage`) may do so.
@@ -1469,6 +1471,12 @@ function createSpotifyOfficialClient({
         let findDeadline = 0;
         let lastError = null;
         let rounds = 0;
+        // Whether a page ever answered a script in this start, and whether one of them said it had
+        // finished loading. The two are what tell the failures apart: a page that loaded and holds no
+        // player is a build Folia cannot steer (Spotify changed); an app that never answered, or whose
+        // page never finished loading, is the app not coming up.
+        let answered = false;
+        let loaded = false;
         try {
             while (Date.now() < (findDeadline || deadline)) {
                 rounds += 1;
@@ -1476,22 +1484,40 @@ function createSpotifyOfficialClient({
                 // window 0.5-1.1 s after the alias is run, so a sweep at 1.4 s is a window on the screen for
                 // the whole of the load before it.
                 if (spawned && rounds === 2) await sweepSpotifyWindows(skipPids);
+                // Each round is given what is left of the wait, not a call's whole limit: a page that
+                // stops answering mid-wait must not hold the failure a connection limit past the wait
+                // it was promised. A round with no time left is the wait being over.
+                const left = Math.min(findDeadline || deadline, deadline) - Date.now();
+                if (left <= 0) break;
                 try {
-                    if (await page.evaluate(`Boolean(${FIND_APIS})`)) {
+                    // The whole round is bounded by what is left, not each look inside it: a call that
+                    // is looked at twice (the player dropped and found again) would otherwise spend
+                    // two limits of its own and hold the failure past the wait it was promised.
+                    if (await withLimit(page.evaluate(`Boolean(${FIND_APIS})`, { limitMs: left }), left, 'Spotify')) {
                         if (spawned) await sweepSpotifyWindows(skipPids);
                         return;
                     }
                     // A page answered a script, so what a round before it failed with is stale: a start
                     // that ends on a wait of its own is the player not being found, not a connection
                     // that has worked ever since.
+                    answered = true;
                     lastError = null;
                     // A page that answers a script is not a page that is ready, and which of the two
                     // waits the player is looked for under is decided by the app's own interface
                     // having finished loading.
-                    if (!findDeadline && await page.evaluate(PAGE_LOADED)) findDeadline = Date.now() + PLAYER_FIND_WAIT_MS;
+                    if (!findDeadline && await page.evaluate(PAGE_LOADED, { limitMs: left })) {
+                        loaded = true;
+                        findDeadline = Date.now() + PLAYER_FIND_WAIT_MS;
+                    }
                 } catch (error) {
+                    // A connection that never opened is a page that cannot be reached: nothing has
+                    // answered, whatever a round before it saw.
+                    if (error?.notDelivered === true) answered = false;
                     lastError = error;
                     page.close();
+                    // A round that has used the whole of the wait ends it: waiting again would spend
+                    // another call's limit on a page that is not answering.
+                    if (Date.now() >= Math.min(findDeadline || deadline, deadline)) break;
                 }
                 await waitFor(700);
             }
@@ -1499,8 +1525,26 @@ function createSpotifyOfficialClient({
             // The start is over, hidden window or not: the watcher goes with it.
             stopWindowWatch();
         }
-        if (findDeadline) log(`[SpotifyClient] Spotify loaded its page and answered no player in ${PLAYER_FIND_WAIT_MS / 1000} s`);
-        throw lastError ?? spotifyError('unavailable', 'Spotify\'s player was not found', undefined, 'player-not-found');
+        // Which of the two failures this is, in the log: the app that never came up, or a page that
+        // loaded and holds no player Folia can steer (a Spotify whose build changed). The renderer is
+        // told the same thing by the reason word that goes with the error.
+        // The app finished loading its page and that page held no player: Spotify's own build is what
+        // did not answer, and a later version of it may mend that. This word is what the renderer turns
+        // into "{{platform}} changed, and Folia cannot steer it for now" with its way back, and it is
+        // the only one of the two failures that says so.
+        if (loaded) {
+            log(`[SpotifyClient] Spotify loaded its page and held no player in ${PLAYER_FIND_WAIT_MS / 1000} s: its build may have changed`);
+            throw spotifyError('unavailable', 'Spotify\'s player was not found', 'the page loaded and held no player Folia can steer', 'player-not-found');
+        }
+        // Nothing of the app came up: no page of it answered, or none finished loading inside the
+        // wait (it was closed straight away, its port was taken by another program, it is too slow,
+        // or it is not there any more). That is not a build that changed, so the renderer is told the
+        // app could not be reached, and the reason says which of the two it was.
+        log(`[SpotifyClient] Spotify did not come up in ${LAUNCH_WAIT_MS / 1000} s: ${answered ? 'its page never finished loading' : 'no page of it answered'}`);
+        // What the last look failed with is what a caller falls back on, so it is kept where there is
+        // one; it is a connection that never opened, which the renderer drops the external way for.
+        if (lastError && lastError.code === 'network' && !answered) throw lastError;
+        throw spotifyError('network', 'Spotify did not come up', answered ? 'its page never finished loading' : 'no page of it answered');
     }
 
     // A start that was given up because the restart was never agreed to is not a start that failed:

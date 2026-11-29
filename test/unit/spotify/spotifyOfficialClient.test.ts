@@ -1616,13 +1616,74 @@ describe('what a call may do to Spotify', () => {
         await app.client.close();
     });
 
-    it('keeps its long wait for a page that never loads', async () => {
+    // 页面一直在加载、始终没说完：这是 app 没能就绪，不是「版本改了、找不到播放器」。前者可以说
+    // 「连不上，再试一次」，后者才该劝人换一种播放方式，所以两者的失败不是同一句话。
+    it('keeps its long wait for a page that never loads, and says the app was not reached', async () => {
         FakeSocket.failuresLeft = FAILED_CONNECTIONS;
         playerNeverFound(() => false);
         const app = makeClient({ running: false, portAnswers: false, appDirectory: makeLauncherDirectory() });
         const startedAt = Date.now();
-        await expect(app.client.launch()).rejects.toMatchObject({ code: 'unavailable', reason: 'player-not-found' });
+        const failure = await app.client.launch().then(() => null, (error: any) => error);
+        expect(failure).toMatchObject({ code: 'network' });
+        expect(failure.reason).toBeUndefined();
         expect(Date.now() - startedAt).toBeGreaterThanOrEqual(20000);
+        await app.client.close();
+    });
+
+    // A wait that is promised to end in eight seconds ends in eight seconds: each round of the wait
+    // is given what is left of it, not the whole of a call's own limit. A page that stops answering
+    // mid-wait must not push the failure a further connection limit out (CONNECT_LIMIT_MS, 4 s).
+    it('spends no more than its wait on a page that stopped answering during it', async () => {
+        FakeSocket.failuresLeft = FAILED_CONNECTIONS;
+        let asked = 0;
+        let loadedAt = 0;
+        handle = expression => {
+            if (expression.includes('window.__foliaPlay')) return { details: 'Error: player-unavailable' };
+            if (expression.includes('document.readyState')) {
+                if (!loadedAt) loadedAt = Date.now();
+                return { value: true };
+            }
+            asked += 1;
+            // The first look says the page has no player; from then on the page answers nothing, as a
+            // CEF that stopped responding does.
+            if (asked > 1) FakeSocket.silent = true;
+            return { value: false };
+        };
+        const app = makeClient({ running: false, portAnswers: false, appDirectory: makeLauncherDirectory() });
+        await expect(app.client.play({ id: TRACK, startMs: 0 })).rejects.toMatchObject({ code: 'unavailable' });
+        // The eight seconds of the player find, counted from the page, and nothing of another
+        // connection's own limit on top of it.
+        expect(loadedAt).toBeGreaterThan(0);
+        expect(Date.now() - loadedAt).toBeLessThan(9200);
+        await app.client.close();
+    });
+
+    // The two ways a start can end without its player are not the same failure, and the log says which
+    // one it was: the app that never came up, and the app whose page loaded and shows no player (a
+    // Spotify whose build changed).
+    it('says in the log which of the two ways the player was not found', async () => {
+        FakeSocket.failuresLeft = FAILED_CONNECTIONS;
+        playerNeverFound(() => true);
+        const app = makeClient({ running: false, portAnswers: false, appDirectory: makeLauncherDirectory() });
+        await expect(app.client.play({ id: TRACK, startMs: 0 })).rejects.toMatchObject({ code: 'unavailable', reason: 'player-not-found' });
+        const said = app.log.mock.calls.map(call => String(call[0])).join('\n');
+        expect(said).toContain('loaded its page and held no player');
+        await app.client.close();
+    });
+
+    // The other way: nothing of the app came up at all, and that is not a build that changed. The
+    // renderer is told the app could not be reached rather than that Spotify changed, so the listener
+    // is not sent to change the way it plays over an app that simply did not start.
+    it('tells a Spotify that never came up apart from one whose player was not found', async () => {
+        FakeSocket.failuresLeft = FAILED_CONNECTIONS;
+        playerNeverFound(() => false);
+        const app = makeClient({ running: false, portAnswers: false, appDirectory: makeLauncherDirectory() });
+        const failure = await app.client.play({ id: TRACK, startMs: 0 }).then(() => null, (error: any) => error);
+        expect(failure).toMatchObject({ code: 'network' });
+        expect(failure.reason).toBeUndefined();
+        const said = app.log.mock.calls.map(call => String(call[0])).join('\n');
+        expect(said).toContain('did not come up');
+        expect(said).not.toContain('held no player');
         await app.client.close();
     });
 
