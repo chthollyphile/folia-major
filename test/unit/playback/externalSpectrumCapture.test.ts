@@ -9,12 +9,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type FakeTrack = {
     kind: string;
     stop: () => void;
-    // A real track is an EventTarget: the capture listens for the stream ending on its own.
+    // A real track is an EventTarget: the capture listens for the stream ending on its own, and has to
+    // be able to stop listening again — a listener left on a track outlives the capture that put it there.
     addEventListener: (type: string, listener: () => void) => void;
+    removeEventListener: (type: string, listener: () => void) => void;
+    /** How many listeners of `type` are on this track right now. */
+    listenersOf: (type: string) => number;
+    /** Ends the track the way a revoked sharing session does. */
+    end: () => void;
 };
 
 const makeStream = (kinds: string[]) => {
-    const tracks: FakeTrack[] = kinds.map(kind => ({ kind, stop: vi.fn(), addEventListener: vi.fn() }));
+    const tracks: FakeTrack[] = kinds.map(kind => {
+        const listeners = new Set<() => void>();
+        return {
+            kind,
+            stop: vi.fn(),
+            addEventListener: vi.fn((type: string, listener: () => void) => {
+                if (type === 'ended') listeners.add(listener);
+            }),
+            removeEventListener: vi.fn((type: string, listener: () => void) => {
+                if (type === 'ended') listeners.delete(listener);
+            }),
+            listenersOf: (type: string) => (type === 'ended' ? listeners.size : 0),
+            end: () => { for (const listener of [...listeners]) listener(); },
+        };
+    });
     const stream = {
         getTracks: () => tracks,
         getAudioTracks: () => tracks.filter(track => track.kind === 'audio'),
@@ -62,7 +82,10 @@ type Harness = {
     arm: ReturnType<typeof vi.fn>;
     stopped: ReturnType<typeof vi.fn>;
     getDisplayMedia: ReturnType<typeof vi.fn>;
+    /** The stream the last grant answered with; every grant is a stream of its own, as Chromium's are. */
     granted: ReturnType<typeof makeStream>;
+    /** Every stream granted so far, in the order they were handed over. */
+    grants: ReturnType<typeof makeStream>[];
     resolveGrant: () => void;
 };
 
@@ -114,10 +137,20 @@ const install = (options: InstallOptions = {}): Harness => {
     };
     (window as unknown as { AudioContext: unknown }).AudioContext = AudioContextStub;
 
-    // The picture half of the request comes back too: kept, never read.
+    // The picture half of the request comes back too: kept, never read. Each grant is a stream of its
+    // own, as Chromium's are: a second capture does not hand back the tracks of the first.
     const audioTracks = Array.from({ length: options.audioTracks ?? 1 }, () => 'audio');
+    const grants: ReturnType<typeof makeStream>[] = [];
     const granted = makeStream(['video', ...audioTracks]);
+    grants.push(granted);
     let pending: ((grantedStream: MediaStream) => void) | null = null;
+    const grant = () => {
+        const next = makeStream(['video', ...audioTracks]);
+        grants.push(next);
+        granted.stream = next.stream;
+        granted.tracks = next.tracks;
+        return next.stream;
+    };
     const getDisplayMedia = vi.fn(async () => {
         if (options.defer) {
             return new Promise<MediaStream>(resolve => {
@@ -125,7 +158,7 @@ const install = (options: InstallOptions = {}): Harness => {
             });
         }
         if (options.refuse !== undefined) throw options.refuse;
-        return granted.stream;
+        return grant();
     });
     Object.defineProperty(navigator, 'mediaDevices', { value: { getDisplayMedia }, configurable: true });
 
@@ -145,7 +178,8 @@ const install = (options: InstallOptions = {}): Harness => {
         stopped,
         getDisplayMedia,
         granted,
-        resolveGrant: () => pending?.(granted.stream),
+        grants,
+        resolveGrant: () => pending?.(grant()),
     };
 };
 
@@ -510,6 +544,50 @@ describe('externalSpectrumCapture', () => {
         for (const track of harness.granted.tracks) expect(track.stop).toHaveBeenCalledOnce();
         expect(harness.context.close).toHaveBeenCalledOnce();
         expect(capture.readCapturedExternalSpectrum()).toBeNull();
+    });
+
+    // A listener left on a track outlives the capture that put it there: a new song stops the old
+    // tracks, Chromium sends 'ended' on them, and that listener would release the capture of the song
+    // now playing. One more listener per song would also pile up on the same module-level release.
+    it('takes its ended listener off the tracks it lets go, so a new capture is never released by the old one', async () => {
+        const harness = install();
+        harness.data[10] = 140;
+        const capture = await importCapture();
+        const wants = factsOf();
+
+        capture.syncExternalSpectrumForRoute(wants, true);
+        await vi.waitFor(() => expect(capture.readCapturedExternalSpectrum()).not.toBeNull());
+        const first = harness.granted.tracks;
+        for (const track of first) expect(track.listenersOf('ended')).toBe(1);
+
+        // The route leaves and comes back: the first capture's tracks are let go.
+        capture.syncExternalSpectrumForRoute({ ...wants, route: 'standard' }, false);
+        for (const track of first) expect(track.listenersOf('ended')).toBe(0);
+
+        // A track of the old capture ending now must not release the capture of this one.
+        capture.syncExternalSpectrumForRoute(wants, true);
+        await vi.waitFor(() => expect(capture.readCapturedExternalSpectrum()).not.toBeNull());
+        const toldSoFar = harness.stopped.mock.calls.length;
+        for (const track of first) track.end();
+        expect(harness.stopped.mock.calls.length).toBe(toldSoFar);
+        expect(capture.readCapturedExternalSpectrum()).not.toBeNull();
+
+        capture.stopExternalSpectrumCapture();
+    });
+
+    it('releases once when the track does end on its own, and leaves no listener behind', async () => {
+        const harness = install();
+        harness.data[10] = 140;
+        const capture = await importCapture();
+        capture.syncExternalSpectrumForRoute(factsOf(), true);
+        await vi.waitFor(() => expect(capture.readCapturedExternalSpectrum()).not.toBeNull());
+
+        // A revoked sharing session: the track ends by itself and the capture goes with it.
+        for (const track of harness.granted.tracks) track.end();
+        expect(capture.readCapturedExternalSpectrum()).toBeNull();
+        for (const track of harness.granted.tracks) expect(track.stop).toHaveBeenCalledOnce();
+        expect(harness.context.close).toHaveBeenCalledOnce();
+        for (const track of harness.granted.tracks) expect(track.listenersOf('ended')).toBe(0);
     });
 
     it('owes the main process nothing when the route leaves while the sound is handed over', async () => {

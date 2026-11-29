@@ -95,8 +95,29 @@ const stopTracks = (target: MediaStream | null) => {
     }
 };
 
+/**
+ * What a capture listens for on the tracks it holds, so the same function is taken off again: a track
+ * that is stopped still has its listeners, and one left on it releases the capture of a later song.
+ */
+const onTrackEnded = () => {
+    release();
+};
+
+/** Takes the 'ended' listener off the tracks of a capture that is being let go. */
+const stopListeningToTracks = (target: MediaStream | null) => {
+    if (!target) return;
+    for (const track of target.getTracks()) {
+        try {
+            track.removeEventListener('ended', onTrackEnded);
+        } catch (error) {
+            console.warn('[ExternalSpectrum] Could not stop listening to a capture track', error);
+        }
+    }
+};
+
 /** Stops the captured tracks and closes the context, whether the attempt failed or the route left. */
 const closeCaptureResources = (heldStream: MediaStream | null, heldContext: AudioContext | null) => {
+    stopListeningToTracks(heldStream);
     stopTracks(heldStream);
     if (!heldContext) return;
     try {
@@ -285,9 +306,11 @@ export const startExternalSpectrumCapture = async (): Promise<void> => {
         retryAfterMs = 0;
         failureLogged = false;
         // The capture can end on its own (a revoked sharing session, a device that went away): the
-        // next frame finds nothing to read and the simulated bands take over.
+        // next frame finds nothing to read and the simulated bands take over. The same listener is
+        // taken off again by `closeCaptureResources`, so a track let go of never releases a later
+        // capture and the listeners do not pile up on the same function.
         for (const track of granted.getTracks()) {
-            track.addEventListener('ended', release);
+            track.addEventListener('ended', onTrackEnded);
         }
         console.log('[ExternalSpectrum] Analysing the machine\'s sound');
     } catch (error) {
