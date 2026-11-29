@@ -164,6 +164,7 @@ let spawnError = false;
 const makeSpawn = () => {
     const spawned: string[] = [];
     const procs: any[] = [];
+    let procPid = 1000;
     const spawnProcess = vi.fn((file: string) => {
         spawned.push(file);
         const proc: any = Object.assign(new EventEmitter(), {
@@ -178,7 +179,11 @@ const makeSpawn = () => {
                     queueMicrotask(() => proc.stdout.emit('data', JSON.stringify({ id: command.id, ok: true, data }) + NEWLINE));
                 },
             }),
-            kill: vi.fn(),
+            // Node's own shape: a process that started has a pid and is not killed until it is, and
+            // one whose start failed has neither.
+            pid: spawnError ? undefined : (procPid += 1),
+            killed: false,
+            kill: vi.fn(() => { proc.killed = true; }),
             unref: vi.fn(),
         });
         if (spawnError) queueMicrotask(() => proc.emit('error', new Error('powershell.exe was not found')));
@@ -2350,6 +2355,42 @@ describe('the media session helper', () => {
         const app = makeClient({ running: true, portAnswers: false, listOk: false });
         await expect(app.client.pause()).resolves.toBe(true);
         expect(app.spawned[0]).toMatch(/System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/);
+    });
+
+    // A helper that never started is not a process to end: killing it is a call Windows' own tooling
+    // answers with another failure, and that failure was counted as one more bad start.
+    it('does not kill a helper whose start failed, and counts that failure once', async () => {
+        spawnError = true;
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        await vi.advanceTimersByTimeAsync(10);
+        expect(app.procs).toHaveLength(1);
+        expect(app.procs[0].kill).not.toHaveBeenCalled();
+        // One failed start, one line in the log: the same error is not written again.
+        expect(app.warn.mock.calls.filter(call => String(call[0]).includes('could not be started'))).toHaveLength(1);
+        // And one failure, not two: the first backoff is all it waits out.
+        await vi.advanceTimersByTimeAsync(20000);
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(2);
+        await app.client.close();
+    });
+
+    // A process that is already let go answers nothing, and its own late failure is not a second one:
+    // counting it would push the retry it is already behind further out for no reason.
+    it('does not count a late failure of a helper it already let go', async () => {
+        spawnError = true;
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        await vi.advanceTimersByTimeAsync(10);
+        // The same process fails again after it was dropped: its input went away with it.
+        app.procs[0].stdin.emit('error', new Error('EPIPE'));
+        app.procs[0].emit('error', new Error('powershell.exe was not found'));
+        await vi.advanceTimersByTimeAsync(10);
+        // The first backoff is still the one it waits out: twenty seconds and the helper is started again.
+        await vi.advanceTimersByTimeAsync(20000);
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(2);
+        await app.client.close();
     });
 });
 

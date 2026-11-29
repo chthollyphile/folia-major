@@ -936,13 +936,21 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
     // The helper is let go whole: its pending answers fail, its process ends and the next command
     // starts a new one. Its buffer goes too, so half a line of the old helper never reaches the new
     // one's answers.
+    //
+    // A helper is ended once. A process that never started is not ended at all — there is nothing to
+    // end, and Windows answers a kill with a failure of its own — and an 'exit' from one already let
+    // go is not counted as another bad start.
     const drop = error => {
         const proc = child;
         child = null;
         buffer = '';
         for (const { reject } of pending.values()) reject(error);
         pending.clear();
-        try { proc?.kill(); } catch { /* ended already */ }
+        end(proc);
+    };
+    const end = proc => {
+        if (!proc || proc.killed || proc.pid === undefined) return;
+        try { proc.kill(); } catch { /* ended already */ }
     };
 
     const start = () => {
@@ -986,14 +994,17 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
             pending.clear();
         });
         // A start that failed: the same error is written once, not on every status read that tries it.
+        // Only the helper that is still the current one is ended by it: a process that already failed
+        // once is gone, and its second failure is not one more bad start to back off from.
         proc.on('error', error => {
+            if (child !== proc) return;
             noteFailure();
             const line = String(error?.message ?? error);
             if (line !== notedStartFailure) {
                 notedStartFailure = line;
                 warn('[SpotifyClient] the media session helper could not be started', error);
             }
-            if (child === proc) drop(spotifyError('unavailable', 'The media session helper could not be started'));
+            drop(spotifyError('unavailable', 'The media session helper could not be started'));
         });
         child = proc;
         return proc;
@@ -1030,7 +1041,7 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
             return answer;
         },
         close() {
-            try { child?.kill(); } catch { /* ended already */ }
+            end(child);
             child = null;
             buffer = '';
         },
