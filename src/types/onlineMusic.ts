@@ -584,6 +584,9 @@ export interface ExternalPlaybackStartOptions {
 /**
  * What a prepared queue is asked for besides the songs themselves.
  */
+/** What a queue write came to: the player took the songs, or a newer play took it while they were written. */
+export type ProviderQueueWriteAnswer = 'prepared' | 'dropped';
+
 export interface PrepareNextOptions {
     /**
      * The songs that follow go on to nothing (repeat one): what an earlier write left in the player's
@@ -689,8 +692,11 @@ export interface OnlineExternalPlaybackProvider {
     setTrackRepeat?(on: boolean): Promise<ExternalTrackRepeatAnswer | undefined>;
     /** False only for songs this external route already knows it cannot start; no network reads. */
     canPlay?(song: SongResult): boolean;
-    /** Prepare a bounded successor queue without interrupting the current song. */
-    prepareNext?(song: SongResult, upcoming: SongResult[], options?: PrepareNextOptions): Promise<void>;
+    /** Prepare a bounded successor queue without interrupting the current song. The answer says
+     * whether the player took the songs (`'prepared'`) or dropped the write, in which case none of
+     * them is in its queue and the same list is written again at the next trigger (`'dropped'`). A
+     * provider that answers nothing is read as having taken them, as every write was before this. */
+    prepareNext?(song: SongResult, upcoming: SongResult[], options?: PrepareNextOptions): Promise<ProviderQueueWriteAnswer | void>;
     /** Whether a handoff can reuse an already prepared successor (not a guarantee of buffered audio). */
     isPrepared?(song: SongResult): boolean;
     /** Starts `song` in the player at `startSec`, replacing whatever it played; resolves once started. */

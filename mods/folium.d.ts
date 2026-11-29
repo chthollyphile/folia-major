@@ -3695,11 +3695,20 @@ export interface FoliumSourceTrackRepeatAnswer {
 }
 
 /** Folium 2: `playback.external@1`, a player of the source's own that the host drives and follows. */
+/** What a prepared-queue write came to (`playback.external@1.prepareNext`). */
+export type FoliumSourceQueueWriteAnswer = 'prepared' | 'dropped';
+
 export interface FoliumSourceExternalPlayback {
     /** False for a song it knows it cannot start. Synchronous, no request. */
     canPlay?(song: FoliumSourceSong): boolean;
-    /** Prepares what follows without interrupting the song now. */
-    prepareNext?(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options?: FoliumSourcePrepareNextOptions): Promise<void>;
+    /**
+     * Prepares what follows without interrupting the song now. Answers whether the player took the
+     * songs (`'prepared'`) or dropped the write (`'dropped'`), the latter being a play of a newer song
+     * that took the player's page while they were written: the host then writes that same list again at
+     * the next trigger instead of reading the songs behind this one as prepared. Answering nothing is
+     * read as `'prepared'`.
+     */
+    prepareNext?(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options?: FoliumSourcePrepareNextOptions): Promise<FoliumSourceQueueWriteAnswer | void>;
     /** Whether a prepared successor is there for `song`. Synchronous. */
     isPrepared?(song: FoliumSourceSong): boolean;
     /** Starts `song` at `startSec`; resolves once started. */

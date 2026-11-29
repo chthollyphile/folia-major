@@ -628,6 +628,15 @@ const refreshPreparedQueue = () => {
     current.preparedQueueKey = key;
     // Only repeat one asks for a take-back: every other call is the plain one, with no options to read.
     const preparation = omni.prepareExternalPlaybackQueue(current.song, next, retract ? { retract: true } : undefined);
+    // A write the player dropped is no preparation at all: none of those songs is in its queue. The
+    // key is given up, and the next trigger writes that same list again rather than leaving the songs
+    // behind this one never written for the rest of it.
+    void preparation.then(answer => {
+        if (session !== current || current.preparedQueueKey !== key) return;
+        if (answer !== 'dropped') return;
+        current.preparedQueueKey = '';
+        console.info('[ExternalPlayback] the player dropped the prepared queue; it is written again at the next change', { songKey: current.songKey });
+    }, () => undefined);
     void preparation.catch((error: unknown) => {
         // A newer song dropped this queued preparation: nothing went wrong.
         if (session !== current) return;

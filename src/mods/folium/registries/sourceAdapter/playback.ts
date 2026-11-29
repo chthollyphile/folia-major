@@ -227,7 +227,10 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
         ...(canPlay ? { canPlay: kit.sync('canPlay', (song: SongResult) => canPlay(toSourceSong(song)), () => false) } : {}),
         ...(prepareNext ? {
             prepareNext: async (song, upcoming) => {
-                await kit.run('prepareNext', () => prepareNext(toSourceSong(song), upcoming.map(toSourceSong)));
+                // The source answers whether the player took the songs; the host reads that answer as
+                // the write's own (see the contract), and nothing is said where it answers nothing.
+                const answer = await kit.run('prepareNext', () => prepareNext(toSourceSong(song), upcoming.map(toSourceSong)));
+                return answer === 'dropped' || answer === 'prepared' ? answer : undefined;
             },
         } : {}),
         ...(isPrepared ? { isPrepared: kit.sync('isPrepared', (song: SongResult) => isPrepared(toSourceSong(song)), () => false) } : {}),

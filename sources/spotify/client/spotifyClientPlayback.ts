@@ -1,5 +1,5 @@
 import type {
-    FoliumSourceExternalPlayback, FoliumSourceExternalStatus, FoliumSourceSong,
+    FoliumSourceExternalPlayback, FoliumSourceExternalStatus, FoliumSourceQueueWriteAnswer, FoliumSourceSong,
 } from '@folia/folium';
 import { requireSpotifySong } from './spotifyNormalize';
 import { requestSpotify, spotifyCodeOf, spotifyError, spotifyReasonOf } from './spotifyTransport';
@@ -707,7 +707,11 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         const id = songIdOf(song);
         return id !== null && (handoffId === id || Boolean(attempt?.hasPlayed && attempt.nextIds[0] === id));
     },
-    async prepareNext(song, upcoming, options): Promise<void> {
+    // Answers whether the app dropped the write instead of taking it: a newer play took its page while
+    // the queue was being written, and none of those songs is in the app's queue. The host gives up its
+    // prepared-queue key on that answer, so the songs behind this one are written again at the next
+    // trigger rather than never.
+    async prepareNext(song, upcoming, options): Promise<FoliumSourceQueueWriteAnswer | void> {
         const current = attempt;
         if (!current || current.id !== songIdOf(song)) return;
         // The media session names no track: what the app would move on to cannot be checked, so
@@ -741,7 +745,8 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
             // A play of a newer song owns the app now: this one leaves the queue to it.
             if (options?.retract !== true || writtenIds.length === 0 || attempt !== current) return;
             const takenBack = await writeClientQueue([]);
-            if (!takenBack || attempt !== current) return;
+            if (!takenBack) return attempt === current ? 'dropped' as const : undefined;
+            if (attempt !== current) return;
             // A queue that could not be emptied still holds them, and the record keeps naming them:
             // the app going on to one of them is then read as the end of this song, the handoff it
             // would have been before repeat one was asked for, and not as the listener pressing next.
@@ -754,8 +759,10 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         // A play of a newer song owns the app's queue now, and a write that was dropped says nothing
         // about what the app holds: none of these songs is in its queue, and the host is told so that
         // the same list is written again rather than read as prepared.
-        if (!answer || attempt !== current) return;
+        if (!answer) return attempt === current ? 'dropped' as const : undefined;
+        if (attempt !== current) return;
         recordTail(current, ids, answer);
+        return 'prepared' as const;
     },
     async play(song, startSec, options = {}) {
         const id = songIdOf(song);
