@@ -135,8 +135,6 @@ type ExternalSession = {
      * when the call that plays the song returns - with a limit for one that never does.
      */
     startPending: boolean;
-    /** When that ask was made, by performance.now(): how long its leftover is waited through. */
-    startedAtMs: number;
     /**
      * How much of that wait an advertisement has already taken: none of it is spent there, since the
      * call that plays the song waits the advertisement out itself (see `waitedOutStart`).
@@ -1581,7 +1579,7 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
         song, songKey, attempt, clock, durationSec, traits, surfaceResumes: false,
         // The start below asks the player for this song: until that call returns, what the player
         // answers still names the track it was on before (see the session's own words).
-        playerMediaId: leftBehind.mediaId, startPending: true, startedAtMs: askedAt, startWaitedMs: 0, startWaitedAtMs: askedAt,
+        playerMediaId: leftBehind.mediaId, startPending: true, startWaitedMs: 0, startWaitedAtMs: askedAt,
         startLeftoverNoted: false, takenOver: false,
         leftoverMediaId: leftBehind.mediaId, leftoverSongKey: leftBehind.songKey, leftoverShown: leftBehind.shown,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false,
@@ -1737,7 +1735,7 @@ export async function adoptExternalPlayback(song: SongResult): Promise<ExternalT
     session = {
         song, songKey, attempt, clock, durationSec,
         // Taken over as it stands: nothing is asked of the player, so no read is a start's leftover.
-        playerMediaId: null, startPending: false, startedAtMs: 0, startWaitedMs: 0, startWaitedAtMs: 0, startLeftoverNoted: false,
+        playerMediaId: null, startPending: false, startWaitedMs: 0, startWaitedAtMs: 0, startLeftoverNoted: false,
         leftoverMediaId: null, leftoverSongKey: null, leftoverShown: null, takenOver: true,
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false,
         // The traits are read as the take-over starts and held for the session, as a start holds them:
