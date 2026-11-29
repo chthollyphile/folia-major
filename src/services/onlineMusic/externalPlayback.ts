@@ -1310,10 +1310,10 @@ async function poll(): Promise<void> {
         // nothing this window acts on either.
         if (session !== current || current.handedOver || !isExternalRoute() || current.positionRevision !== revisionAtAsk) return;
 
-        if (quietStop || !stillSoundsExternally(current)) {
-            // The source took this song's way of playing away (or the session is being given up for it):
-            // an answer that cannot be asked says nothing about the song, and the listener is not told
-            // it failed. The session itself is given up by the watch in `installExternalPlayback`.
+        if (quietStop) {
+            // The session is being given up because the source took this song's way of playing away: an
+            // answer that cannot be asked says nothing about the song, and the listener is not told it
+            // failed. The session itself goes with that same giving up.
             return;
         }
         pollFailures += 1;
@@ -1618,11 +1618,9 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
             timings.statusMs = performance.now() - seededAt;
             console.warn('[ExternalPlayback] Initial player status unavailable', error);
         });
-        // Judged once the wait is over: that read is what says whether the player has the song, went
-        // on to another one, or is still on the track it was leaving behind.
-        void seed.then(() => {
-            if (session?.attempt === attempt && !session.startPending && !session.seekPending && isExternalRoute()) schedulePoll(0);
-        });
+        // The ordinary next ask is the judgment once the wait is over: the start call has returned, so
+        // what that read says is the player's own word rather than its leftover - and it comes half a
+        // second after the start, not seventy.
         schedulePoll(STATUS_INTERVAL_MS);
     })();
     // The queue may be written again once this start lands, whether it took the song or not.
