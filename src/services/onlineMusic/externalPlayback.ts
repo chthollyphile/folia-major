@@ -87,18 +87,29 @@ const STATUS_SEEK_LIMIT_MS = 3000;
 const SEEK_TARGET_APART_SEC = 0.5;
 
 /**
- * How long a start of Folia's own may hold the player's reads as its own leftover when its call never
- * answers. The call that plays a song is limited on the desktop side (the start's own limit there), so
- * this only covers one that never returns at all: past it the reads are the player's again, and a
- * track the listener picked meanwhile is adopted rather than waited through for the rest of the song.
+ * How long a start of Folia's own may hold the player's reads as its own leftover once its call has
+ * come back. That call is what the wait is for, so this window begins where it returns rather than
+ * where the song was asked for: a start whose call takes half a minute is one still working, and every
+ * read it gives meanwhile names the track before this song. Counting that stretch ended the wait while
+ * the player was still on the track the press had just left, and the read of that leftover was then
+ * taken for a pick of the listener's - which put the screen and the queue back there.
  *
- * An advertisement the player sounds meanwhile is not counted: a free account's start waits one out
- * inside the call that plays the song (START_CALL_LIMIT_MS on the desktop side is the advertisement's
- * own wait and one ordinary call on top of it), and that is the call working, not one that never
- * answers. Counting it ended the wait while the player was still on the track before this song, and
- * the read of that leftover was taken for a pick of the listener's.
+ * An advertisement the player sounds meanwhile is not counted either: a free account's start waits one
+ * out inside the call that plays the song (START_CALL_LIMIT_MS on the desktop side is the
+ * advertisement's own wait and one ordinary call on top of it), and that is the call working, not one
+ * that never answers. What is left for this window is the player answering, then taking its time
+ * naming the song: the leftover read of its own before that.
  */
 const START_PENDING_LIMIT_MS = 15_000;
+/**
+ * How long that call may be out before the wait is taken for one that never comes back. A source that
+ * steers a player of its own gives that call the advertisement's wait and one ordinary call on top of
+ * it (START_CALL_LIMIT_MS on the desktop side, 68s), and waits 70s itself for the answer
+ * (START_ANSWER_LIMIT_MS where it asked), so no honest start runs past this. Past it the wait is over
+ * whether the call settled or not: one that never does must not hold the player's own track as a
+ * leftover for the rest of the song.
+ */
+const START_CALL_LIMIT_MS = 70_000;
 
 
 
@@ -135,12 +146,19 @@ type ExternalSession = {
      * when the call that plays the song returns - with a limit for one that never does.
      */
     startPending: boolean;
+    /** When that ask was made, by performance.now(): how long its call may be out (see `waitedOutStart`). */
+    startAskedAtMs: number;
+    /**
+     * That call has returned: whether it took the song, refused it or failed. Only from here is the
+     * wait one the reads are counted against - while it is out, the call is what the wait is for.
+     */
+    startCallReturned: boolean;
     /**
      * How much of that wait an advertisement has already taken: none of it is spent there, since the
      * call that plays the song waits the advertisement out itself (see `waitedOutStart`).
      */
     startWaitedMs: number;
-    /** When the part of the wait that counts began: the start's own moment, and after every advertisement. */
+    /** When the part of the wait that counts began: the call's return, and after every advertisement. */
     startWaitedAtMs: number;
     /** The log line saying the player still names the track before this one has been written. */
     startLeftoverNoted: boolean;
@@ -427,31 +445,53 @@ export const subscribeExternalPlayback = (listener: (event: ExternalPlaybackEven
 };
 
 /**
- * How long of the wait for a start of Folia's has really gone by: every read banks the time since the
- * one before it, except while an advertisement sounds - that is the player working through what the
- * call that plays the song waits out itself (START_CALL_LIMIT_MS on the desktop side), not a call that
- * never answers. Counted, it ended the wait while the player was still on the track before this song,
- * and the read of that leftover was then taken for a pick of the listener's.
+ * How long of the wait for a start of Folia's has really gone by, once its call has come back: every
+ * read banks the time since the one before it, except while an advertisement sounds - that is the
+ * player working through what the call that plays the song waits out itself (START_CALL_LIMIT_MS on
+ * the desktop side), not a call that never answers. Counted, it ended the wait while the player was
+ * still on the track before this song, and the read of that leftover was then taken for a pick of the
+ * listener's.
+ *
+ * While the call is still out nothing is banked: the call is the start's own limit, and the reads it
+ * gives meanwhile name the track before this song whatever it is doing.
  */
 const waitedSinceLastRead = (current: ExternalSession): number => {
     const now = performance.now();
-    if (!current.advertisement) current.startWaitedMs += Math.max(0, now - current.startWaitedAtMs);
+    if (current.startCallReturned && !current.advertisement) {
+        current.startWaitedMs += Math.max(0, now - current.startWaitedAtMs);
+    }
     current.startWaitedAtMs = now;
     return current.startWaitedMs;
 };
 
 /**
- * That start the session is waiting for, as long as its limit is not spent: false where the call that
- * plays the song has had its whole allowance, and the session is told so there - the reads are the
+ * Whether that call has been out too long to be one still working. It gives up the wait itself on the
+ * desktop side (START_CALL_LIMIT_MS there), and the source that asked for the song gives up its own
+ * answer a little after that (START_ANSWER_LIMIT_MS): a call that runs past both never settles, so the
+ * reads from here are the player's own - a track the listener picked is adopted rather than waited
+ * through for the rest of the song.
+ */
+const startCallOverdue = (current: ExternalSession): boolean => (
+    !current.startCallReturned && performance.now() - current.startAskedAtMs > START_CALL_LIMIT_MS
+);
+
+/**
+ * That start the session is waiting for, as long as its limit is not spent: false where the reads have
+ * spent the window it has once its call is back, and the session is told so there - the reads are the
  * player's own from that point, so a track the listener picked is adopted rather than waited through
  * for the rest of the song.
  */
 const waitedOutStart = (current: ExternalSession): boolean => {
+    if (startCallOverdue(current)) {
+        current.startPending = false;
+        console.warn('[ExternalPlayback] the start never came back; the reads are the player\'s own again', { songKey: current.songKey });
+        return false;
+    }
     if (current.startWaitedMs <= START_PENDING_LIMIT_MS) return true;
-    // A start whose call never came back is not waited through for the rest of the song: past its
-    // limit the reads are the player's own again, so a track the listener picked is adopted.
+    // The player answered and then took its time naming this song: past the window the reads are its
+    // own again, so a track the listener picked is adopted.
     current.startPending = false;
-    console.warn('[ExternalPlayback] the start never came back; the reads are the player\'s own again', { songKey: current.songKey });
+    console.warn('[ExternalPlayback] the start never landed; the reads are the player\'s own again', { songKey: current.songKey });
     return false;
 };
 
@@ -1331,7 +1371,6 @@ async function poll(): Promise<void> {
     const current = session;
     if (!current || current.handedOver || pollRunning || !isExternalRoute()) return;
     if (current.seekPending) { schedulePoll(STATUS_INTERVAL_MS); return; }
-    const positionRevision = current.positionRevision;
     pollRunning = true;
     const startedAt = performance.now();
     const revisionAtAsk = current.positionRevision;
@@ -1579,7 +1618,7 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
         song, songKey, attempt, clock, durationSec, traits, surfaceResumes: false,
         // The start below asks the player for this song: until that call returns, what the player
         // answers still names the track it was on before (see the session's own words).
-        playerMediaId: leftBehind.mediaId, startPending: true, startWaitedMs: 0, startWaitedAtMs: askedAt,
+        playerMediaId: leftBehind.mediaId, startPending: true, startAskedAtMs: askedAt, startCallReturned: false, startWaitedMs: 0, startWaitedAtMs: askedAt,
         startLeftoverNoted: false, takenOver: false,
         leftoverMediaId: leftBehind.mediaId, leftoverSongKey: leftBehind.songKey, leftoverShown: leftBehind.shown,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false,
@@ -1624,6 +1663,11 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
                 userAction,
                 ...(replaceQueue ? { replaceQueue: true } : {}),
                 ...(startsLooping ? { singleLoop: true } : {}),
+            }).finally(() => {
+                // That call is what the wait for this start was: from here the reads are counted against
+                // the window it has left (see `waitedOutStart`), whether it took the song or not.
+                const asked = currentSession();
+                if (asked?.attempt === attempt) asked.startCallReturned = true;
             });
         } catch (error) {
             timings.playMs = performance.now() - playAskedAt;
@@ -1735,7 +1779,7 @@ export async function adoptExternalPlayback(song: SongResult): Promise<ExternalT
     session = {
         song, songKey, attempt, clock, durationSec,
         // Taken over as it stands: nothing is asked of the player, so no read is a start's leftover.
-        playerMediaId: null, startPending: false, startWaitedMs: 0, startWaitedAtMs: 0, startLeftoverNoted: false,
+        playerMediaId: null, startPending: false, startAskedAtMs: 0, startCallReturned: true, startWaitedMs: 0, startWaitedAtMs: 0, startLeftoverNoted: false,
         leftoverMediaId: null, leftoverSongKey: null, leftoverShown: null, takenOver: true,
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false,
         // The traits are read as the take-over starts and held for the session, as a start holds them:
