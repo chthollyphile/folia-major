@@ -141,7 +141,10 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
         mark: { letter: 'S', color: '#22c55e' },
         describeFailure: describeSpotifyFailure,
         // Through Soloist the host steers that program (playback.external@1); else playback.audio@1 gives a URL.
-        routeOf: () => (spotifyPlaysExternally() ? 'external' : 'audio'),
+        // Spotify's three ways of playing are the account's, not a song's: every song goes the way the account
+        // plays now. The song is taken all the same, as the contract signs it (docs/folium/sources.md §3), so
+        // a host asking per song gets this source's answer for it rather than a member of another shape.
+        routeOf: (_song: FoliumSourceSong) => (spotifyPlaysExternally() ? 'external' : 'audio'),
         capabilities: {
             // Searching needs the account, as it did the built-in provider.
             'search@1': {
