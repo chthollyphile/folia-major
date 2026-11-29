@@ -19,7 +19,7 @@ import type { ThemeCacheSongKey } from '../../../../services/themeCache';
 import { loadOnlineLyricsState } from '../../../../utils/onlineLyricsState';
 import { PlayerState, type StageExternalPlayRequest, type StagePlayerQueueDiffOp, type StagePlayerQueueRequest, type StagePlayerSnapshot } from '../../../../types';
 import type { LocalSong, QueueAddBehavior, SongResult, StatusMessage, UnifiedSong } from '../../../../types';
-import type { AudioQualityPreference, MediaId, OnlineFailureCaseId } from '../../../../types/onlineMusic';
+import type { MediaId, OnlineFailureCaseId } from '../../../../types/onlineMusic';
 import type { NextTrackOptions, PlaybackNavigationOptions, UnavailableReplacementRequest, ExternalPlayerRestartRequest } from '../../../../types/appPlayback';
 import type { NavidromeSong } from '../../../../types/navidrome';
 import type { FoliaPlaylistSummary } from '../../../../types/foliaPlaylist';
@@ -1689,12 +1689,9 @@ export function usePlaybackQueueController({
     // current song starts over from its beginning, as the notes of a way of playing an external player
     // promises of "previous" at the head of a list. Nothing plays a song it is already on from the
     // start twice, so the step simply does not move the queue.
-    // `replayCurrentAtStart` is kept for the callers that ask for exactly that (the external player's
-    // pull-back when the player was stepped back by its own controls): it is the same replay, said out
-    // loud, and it is what the head of a list does whether it is asked for or not.
     // A play of a song of this queue clears the end-of-list mark on its way (playSong above); the
     // presses at the end of a played-out list are the media key bridge's to read (isQueuePlayedOut).
-    const handlePrevTrack = useCallback((options?: { replayCurrentAtStart?: boolean }) => {
+    const handlePrevTrack = useCallback(() => {
         if (isNowPlayingStageActive) return;
         if (!currentSong || playQueue.length === 0) return;
 

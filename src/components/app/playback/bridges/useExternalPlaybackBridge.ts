@@ -63,7 +63,7 @@ const showTakenTrack = async (
 
 type UseExternalPlaybackBridgeParams = {
     handleNextTrack: (options?: NextTrackOptions) => Promise<void> | void;
-    handlePrevTrack: (options?: { replayCurrentAtStart?: boolean }) => void;
+    handlePrevTrack: () => void;
     /**
      * The lyrics a taken-over track is shown with, set the way every other song change sets them
      * (the line rules and the extension transform of the picture run there). Left out, the store's
@@ -139,7 +139,7 @@ export function useExternalPlaybackBridge({
                     // The player was stepped back by its own controls: Folia's queue steps back, and at
                     // the head of the queue the current song starts over rather than the player staying
                     // on the track it moved to.
-                    latestRef.current.handlePrevTrack({ replayCurrentAtStart: true });
+                    latestRef.current.handlePrevTrack();
                     return;
                 }
                 if (event.skipped === 'next') {

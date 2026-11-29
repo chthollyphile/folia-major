@@ -41,7 +41,7 @@ import {
     type MediaKeyHoldFacts,
 } from '@/components/app/playback/bridges/useMediaKeyTakeoverBridge';
 import {
-    SAME_PRESS_MS, createMediaKeyPressGate, isRepeatedMediaKeyPress,
+    createMediaKeyPressGate, isRepeatedMediaKeyPress,
 } from '@/utils/mediaKeyPressGate';
 
 const require = createRequire(import.meta.url);

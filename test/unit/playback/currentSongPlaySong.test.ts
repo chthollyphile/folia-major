@@ -532,7 +532,7 @@ describe('playSong and the current song (online)', () => {
 
         // The player's own step back (pulled to Folia's queue) asks for the same replay, and gets it.
         env.externalStarts.mockClear();
-        queue.handlePrevTrack({ replayCurrentAtStart: true });
+        queue.handlePrevTrack();
         await vi.waitFor(() => expect(env.externalStarts).toHaveBeenCalledTimes(1));
         expect(env.externalStarts).toHaveBeenCalledWith(songA, 0, { userAction: true });
     });
@@ -543,7 +543,7 @@ describe('playSong and the current song (online)', () => {
         const { queue } = mount();
         env.externalStarts.mockClear();
 
-        queue.handlePrevTrack({ replayCurrentAtStart: true });
+        queue.handlePrevTrack();
         await vi.waitFor(() => expect(env.externalStarts).toHaveBeenCalledTimes(1));
         expect(env.externalStarts).toHaveBeenCalledWith(songA, 0, { userAction: true });
     });

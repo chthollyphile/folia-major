@@ -267,7 +267,7 @@ describe('播放器自己放到一首的结尾时', () => {
         expect(env.next).not.toHaveBeenCalled();
         expect(env.prev).toHaveBeenCalledTimes(1);
         // 队首没有更早的歌时才从头放这一首，这里照旧交给上一首那条路。
-        expect(env.prev).toHaveBeenCalledWith({ replayCurrentAtStart: true });
+        expect(env.prev).toHaveBeenCalledWith();
     });
 
     it('这一首真放过才重播', () => {
