@@ -45,10 +45,23 @@ export const spotifyExternalPlayback: FoliumSourceExternalPlayback = {
     },
     canPlay: song => current().canPlay?.(song) ?? true,
     isPrepared: song => current().isPrepared?.(song) ?? false,
-    async prepareNext(song, upcoming, options) {
-        await current().prepareNext?.(song, upcoming, options);
+    // What the host has to say about the songs that follow and about a start belongs to the official app's
+    // provider alone (Folium 2.2): Soloist keeps no queue of its own and plays the same way whatever the host is
+    // doing, so a way of Spotify's that does not take the options is asked with the plain members below.
+    async prepareNextWith(song, upcoming, options) {
+        const player = current();
+        if (player.prepareNextWith) await player.prepareNextWith(song, upcoming, options);
+        else await player.prepareNext?.(song, upcoming);
     },
-    play: (song, startSec, options) => current().play(song, startSec, options),
+    async playWith(song, startSec, options) {
+        const player = current();
+        if (player.playWith) await player.playWith(song, startSec, options);
+        else await player.play(song, startSec);
+    },
+    async prepareNext(song, upcoming) {
+        await current().prepareNext?.(song, upcoming);
+    },
+    play: (song, startSec) => current().play(song, startSec),
     adopt: song => current().adopt?.(song),
     pause: () => current().pause(),
     resume: () => current().resume(),

@@ -89,6 +89,11 @@ const wire = (mediaId: string, extra: Record<string, unknown> = {}): SpotifyWire
     id: mediaId, ad: false, isPaused: false, isBuffering: false, positionMs: 1000, durationMs: 200000, ...extra,
 } as SpotifyWireClientStatus);
 
+/** The media session's answer: no track id at all, and the title and artist it shows instead. */
+const coarse = (title: string, extra: Record<string, unknown> = {}): SpotifyWireClientStatus => wire('', {
+    fallback: true, durationMs: 0, title, artist: 'Artist', ...extra,
+});
+
 /** What the app answers a read right now. */
 let readOfApp: () => SpotifyWireClientStatus = () => wire('');
 
@@ -133,7 +138,7 @@ describe('the listener presses previous, then pause, while the app still sounds 
         omniMock.getExternalPlaybackStatus.mockImplementation(async () => statusOfClient(readOfApp()) as never);
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.pauseExternalPlayback.mockClear();
         useAudioSettingsStore.setState({ volume: 1, isMuted: false, loopMode: 'all' });
@@ -224,6 +229,88 @@ describe('the listener presses previous, then pause, while the app still sounds 
         await vi.advanceTimersByTimeAsync(600);
         unsubscribe();
         expect(events).toEqual(['track-changed']);
+        held.release();
+    });
+});
+
+// The coarse channel names no track id at all, so a name that happens to be the song asked for is not
+// the track the app reports: it is what the media session shows, and until the start lands that is the
+// song before it. Ending the wait on such a name let the leftover of the start through, and the reader
+// below took the track the app was still on for a pick of the listener's, which put the screen and the
+// queue back on the song "previous" had just left. Under this channel the wait is therefore left to
+// what already ends it: the call that plays the song, or its own limit.
+describe('the same press on the coarse channel, whose names are no track id', () => {
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        request.mockReset();
+        request.mockImplementation(async (operation: string) => (
+            operation === 'client_play' ? 'loaded' : operation === 'client_status' ? readOfApp() : { available: true }
+        ));
+        resetSpotifyClientPlayback();
+        engine.installExternalPlayback();
+        engine.stopExternalPlayback('test reset');
+        readOfApp = () => wire('');
+        omniMock.getExternalPlaybackStatus.mockReset();
+        omniMock.getExternalPlaybackStatus.mockImplementation(async () => statusOfClient(readOfApp()) as never);
+        omniMock.playSongExternally.mockReset();
+        omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
+        });
+        omniMock.pauseExternalPlayback.mockClear();
+        useAudioSettingsStore.setState({ volume: 1, isMuted: false, loopMode: 'all' });
+
+        // The app sounds song b, and the screen is on it: the queue is [a, b, c].
+        await spotifyClientPlayback.play!(songOf('b'), 0);
+        readOfApp = () => wire(id('b'), { positionMs: 30_000 });
+        const queue = [toHostSong('spotify', songOf('a')), toHostSong('spotify', songOf('b')), toHostSong('spotify', songOf('c'))];
+        usePlaybackStore.setState({
+            playbackRoute: 'web', audioSrc: null, playerState: PlayerState.PLAYING, duration: 200,
+            currentSong: queue[1], playQueue: queue, isFmMode: false,
+        });
+        const first = engine.startExternalPlayback(queue[1], 30);
+        engine.announceExternalPlayback();
+        await first.seeded;
+        await vi.advanceTimersByTimeAsync(600);
+        expect(shownName()).toBe('Song b');
+    });
+
+    afterEach(() => {
+        engine.stopExternalPlayback('test end');
+        usePlaybackStore.setState({ playbackRoute: 'web', audioSrc: null, playerState: PlayerState.IDLE, playQueue: [] });
+        resetSpotifyClientPlayback();
+        vi.useRealTimers();
+    });
+
+    it('does not end the wait on a name the media session shows, and does not pull the song back on the pause after it', async () => {
+        const queue = usePlaybackStore.getState().playQueue;
+        usePlaybackStore.setState({ currentSong: queue[0] });
+        const held = holdNextStart();
+        const start = engine.startExternalPlayback(queue[0], 0);
+        engine.announceExternalPlayback();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(held.asked()).toBe(true);
+        expect(startPending()).toBe(true);
+
+        // The port is down: the media session answers, and what it shows is song a - the song Folia has
+        // just asked for, since the app is still on the one before it. No track id comes with it.
+        readOfApp = () => coarse('Song a', { positionMs: 0 });
+        const { events, unsubscribe } = recordEvents();
+        await vi.advanceTimersByTimeAsync(600);
+        // The name alone is no landing: the wait stands.
+        expect(startPending()).toBe(true);
+
+        // The pause pressed right after, then another read of the same leftover.
+        usePlaybackStore.setState({ playerState: PlayerState.PAUSED });
+        engine.pauseExternalPlayback();
+        await vi.advanceTimersByTimeAsync(600);
+        await vi.advanceTimersByTimeAsync(600);
+        unsubscribe();
+
+        // Nothing was taken over and nothing moved: the screen and the queue are where "previous" put them.
+        expect(events).toEqual([]);
+        expect(shownName()).toBe('Song a');
+        expect(queuedNames()).toEqual(['Song a', 'Song b', 'Song c']);
+        void start;
         held.release();
     });
 });

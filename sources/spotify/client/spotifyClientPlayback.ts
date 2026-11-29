@@ -304,43 +304,6 @@ const namesAnotherTrack = (current: Attempt, data: SpotifyWireClientStatus): boo
 };
 
 /**
- * A title taken as it is written, with only the case and the spacing folded: no credit is cut off.
- * Closing a start of Folia's on a name is an answer that this is the song asked for, and a title
- * that merely loses its bracketed notes is another track as readily as it is the same one.
- */
-const exactTitle = (text: unknown): string => plainName(text).replace(/\s+/gu, ' ');
-
-/**
- * The whole artist names one side writes, with the case and the spacing folded. Both sides keep them
- * as a list joined by commas - the song's own artists, and the media session's one string - so that
- * is where each name ends: an entry is never cut into a part of another one.
- */
-const wholeArtistNames = (joined: string): string[] => (
-    joined.split(',')
-        .map(name => plainName(name).replace(/\s+/gu, ' '))
-        .filter(Boolean)
-        .sort()
-);
-
-/**
- * Whether the coarse channel shows this very song: the title Folia asked for, exactly, and the same
- * artists. That channel carries no track id, so the names are the only way it can say the app got to
- * the song at all - and the only sign that a start of Folia's has landed on it. Since closing the
- * window on a wrong answer lets the leftover of the start through, every side has to answer: a read
- * that names no artist says nothing about which song it shows, and a name that merely holds another
- * one inside it - a shorter act inside a longer one - is a different artist, not this song's.
- */
-const namesThisSongCoarsely = (current: Attempt, data: SpotifyWireClientStatus): boolean => {
-    const title = (data.title ?? '').trim();
-    if (!title || !current.name) return false;
-    if (exactTitle(title) !== exactTitle(current.name)) return false;
-    const shown = wholeArtistNames((data.artist ?? '').trim());
-    const own = wholeArtistNames(current.artist);
-    if (shown.length === 0 || own.length === 0) return false;
-    return shown.length === own.length && shown.every((name, at) => name === own[at]);
-};
-
-/**
  * Every whole artist name the media session's one string can hold: the string itself, and the names
  * it joins with a comma, a slash or an ampersand, or writes a collaboration with as "A x B". A name
  * is never cut: "DJ" is not a part of "DJ Snake".
@@ -352,21 +315,14 @@ const shownArtistNames = (shown: string): string[] => {
 };
 
 /**
- * Whether the title and the artist the media session shows are this song's. Both are needed: that
- * answer names no track id. The session reports only the leading artist of a track - measured, a
- * song of two artists shows one - so one of the song's own names being one of the names shown is
- * enough. Names are compared whole, never as a part of each other. A song whose title or artists
- * are not known here is never taken for it.
- */
-/**
  * Whether the media session shows this song, by the names it gives: the title alike and one of the
  * song's own artist names among the names shown. The one-name rule is measured, not assumed - the
  * session reports only the leading artist of a track, so a song of two artists would never be named at
  * all by requiring the whole set (docs/spotify-official-client.md, the manual reads of it) - and the
  * names are compared whole, never as parts of each other, so "DJ" does not stand for "DJ Snake".
- * `namesThisSongCoarsely` is the stricter rule, used where a start of Folia's is closed on a name and a
- * wrong yes would swallow a real drift; it needs the whole set and is only ever asked of a track the
- * app has been seen on. Read the two as answering two questions, not as one being right.
+ * This never closes a start of Folia's: the names a channel without a track id gives belong to the
+ * track the app was on before that start just as readily, so a wait ended on one of them lets the
+ * leftover through (see `statusOfClient`).
  */
 const namesThatSong = (song: FoliumSourceSong, data: SpotifyWireClientStatus): boolean => {
     const title = (data.title ?? '').trim();
@@ -380,7 +336,6 @@ const namesThatSong = (song: FoliumSourceSong, data: SpotifyWireClientStatus): b
         .filter(Boolean)
         .some(artist => shown.includes(artist));
 };
-
 
 /** The one line of a read refused: what the app shows, and what Folia holds, so a pasted log says why. */
 const logAnotherTrack = (song: FoliumSourceSong, data: SpotifyWireClientStatus): void => {
@@ -423,16 +378,6 @@ const tailAfter = (list: string[], id: string): string[] => {
 };
 
 /**
- * The songs that follow, written into the app's queue once. Answers the app's own answer, or null
- * where a play of a newer song took the app while the write was in flight: that write is not
- * recorded, so the next one asks again instead of leaving the app short of a song.
- *
- * What the app read back is used for the log and for whether its queue can be emptied; what Folia
- * has written and not seen played is what decides whether a song is written at all. Every song that
- * comes back written joins that record, and it is given up only where the app emptied its queue
- * first, because a player that cannot empty one keeps every song it was ever given.
- */
-/**
  * A queue write the app dropped: a play of a newer song took its page while the songs were in flight,
  * and none of them is in its queue. Said as a failed preparation - not as a write that stands - so the
  * route writes that same list again at the next change rather than reading the songs behind this one
@@ -442,6 +387,16 @@ const droppedWrite = (stillTheSong: boolean) => (stillTheSong
     ? spotifyError('unavailable', 'A newer play took the Spotify app while the songs that follow were written', 'preparation-dropped')
     : spotifyError('unavailable', 'A newer play took the Spotify app while the songs that follow were written', 'preparation-preempted'));
 
+/**
+ * The songs that follow, written into the app's queue once. Answers the app's own answer, or null
+ * where a play of a newer song took the app while the write was in flight: that write is not
+ * recorded, so the next one asks again instead of leaving the app short of a song.
+ *
+ * What the app read back is used for the log and for whether its queue can be emptied; what Folia
+ * has written and not seen played is what decides whether a song is written at all. Every song that
+ * comes back written joins that record, and it is given up only where the app emptied its queue
+ * first, because a player that cannot empty one keeps every song it was ever given.
+ */
 const writeClientQueue = async (ids: string[]): Promise<SpotifyClientQueueAnswer | null> => {
     const answer = await requestSpotify<SpotifyClientQueueAnswer>('client_queue', { ids, queued: writtenIds });
     if (answer.aborted === true) {
@@ -575,12 +530,15 @@ export const statusOfClient = (data: SpotifyWireClientStatus): FoliumSourceExter
         // take-over of the route as the song it shows, and Folia plays nothing of its own queue
         // into the app over it. A coarse read carries no id, so that take-over can find the song
         // only by these names; nothing is ended here for it either way.
-        // The names this channel shows are this song's: the app has got to the song Folia asked for,
-        // so nothing of that start is left to wait for. Said before the window below is judged, since
-        // this channel carries no id and the branch that closes the window on the app's own player
-        // never runs here - a start still waited for would swallow the listener's next pick.
-        const showsThisSong = namesThisSongCoarsely(current, data);
-        if (showsThisSong) current.startPending = false;
+        // The names this channel shows are not the song it has. It names no track id, so the title and
+        // the artist it gives this song's are read off a player Folia is still waiting for: the same
+        // ones belong to the track it was on before this start just as readily - the song left behind
+        // is the one whose names came first here. Closing the wait on them let the leftover of the
+        // start through, and the read of it was then taken for a pick of the listener's, which put the
+        // screen and the queue back on the song just left. The wait therefore ends the way it does
+        // everywhere else: with the call that plays the song, or with its own limit - and until then
+        // every answer of this channel is this start's own leftover.
+        //
         // The app moved on to a song Folia wrote into its queue: that is this song ending and Folia's
         // own queue taking the next one, and it has to be read as that whatever a start of Folia's is
         // doing. A start still on its way would otherwise swallow the handoff, and the queue would
@@ -732,7 +690,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
     // the queue was being written, and none of those songs is in the app's queue. The host gives up its
     // prepared-queue key on that answer, so the songs behind this one are written again at the next
     // trigger rather than never.
-    async prepareNext(song, upcoming, options): Promise<void> {
+    async prepareNextWith(song, upcoming, options): Promise<void> {
         const current = attempt;
         if (!current || current.id !== songIdOf(song)) return;
         // The media session names no track: what the app would move on to cannot be checked, so
@@ -764,7 +722,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         // of this song is what covers that case.
         if (ids.length === 0) {
             // A play of a newer song owns the app now: this one leaves the queue to it.
-            if (options?.retract !== true || writtenIds.length === 0 || attempt !== current) return;
+            if (options.retract !== true || writtenIds.length === 0 || attempt !== current) return;
             const takenBack = await writeClientQueue([]);
             if (!takenBack) throw droppedWrite(attempt === current);
             if (attempt !== current) return;
@@ -788,7 +746,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         if (attempt !== current) return;
         recordTail(current, ids, answer);
     },
-    async play(song, startSec, options = {}) {
+    async playWith(song, startSec, options) {
         const id = songIdOf(song);
         if (!id) throw spotifyError('not-playable', 'Not a Spotify track');
         if (!(await probeSpotifyClientApp())) {
@@ -913,6 +871,15 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         }
         console.info('[SpotifyClient] The app plays the song');
     },
+    // The two plain members, for a caller with nothing to say about the songs that follow or about the
+    // start (Folium 2.2): the same calls with nothing in their options, so a host that asks either one
+    // gets the same behaviour.
+    prepareNext(song, upcoming) {
+        return spotifyClientPlayback.prepareNextWith?.(song, upcoming, {}) ?? Promise.resolve();
+    },
+    play(song, startSec) {
+        return spotifyClientPlayback.playWith?.(song, startSec, {}) ?? Promise.resolve();
+    },
     // The attempt of the window that started the song died with it: a fresh one lets prepareNext
     // write the app's queue again, and lets the app's own advance be read as this song's end, for the
     // track it is still playing. Nothing is started here. A window that takes a track over while it
@@ -1001,17 +968,17 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         // Nothing of the app's own repeat is assumed while the call is in flight: a read that lands
         // before it answers belongs to whatever the app held then, and a turn of this song is read
         // as the app's own only once that value is known to be the track's.
-        if (owner) owner.nativeRepeat = false;
+        owner.nativeRepeat = false;
         try {
             const answer = await requestSpotify<{ read?: boolean; changed?: boolean; now?: number | null } | null>('client_repeat', { on });
             // The repeat the app holds afterwards is the only sign that it repeats this song by
             // itself: a write it refused, a read that could not be made and the listener's own value
             // all leave another one, and repeat one is then Folia's own replay of the song.
-            if (attempt === owner && owner) owner.nativeRepeat = on && answer?.now === 2;
+            if (attempt === owner) owner.nativeRepeat = on && answer?.now === 2;
         } catch (error) {
             // The song still plays and Folia's own replay still covers repeat one: said once here
             // rather than failing the song.
-            if (attempt === owner && owner) owner.nativeRepeat = false;
+            if (attempt === owner) owner.nativeRepeat = false;
             console.warn('[SpotifyClient] repeat one could not be turned over to the app\'s own repeat', error);
         }
     },

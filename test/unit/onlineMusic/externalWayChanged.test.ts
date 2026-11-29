@@ -104,7 +104,7 @@ describe('the way a source plays changes under a song that is already sounding',
         omniMock.pauseExternalPlayback.mockClear();
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song = toHostSong('spotify', songOf('a')), startSec = 0, options?: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         useAudioSettingsStore.setState({ volume: 1, isMuted: false, loopMode: 'all' });
         const a = toHostSong('spotify', songOf('a'));

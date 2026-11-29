@@ -189,7 +189,7 @@ describe('Folia starting a song while the app still answers about the one before
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
             // The host hands the route its own song; the source is given the Folium 2 song the adapter makes of it.
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         useAudioSettingsStore.setState({ volume: 1, isMuted: false, loopMode: 'all' });
     });
@@ -338,7 +338,7 @@ describe('a start of Folia\'s the app answers through its coarse channel', () =>
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.getExternalPlaybackStatus.mockReset();
         omniMock.getExternalPlaybackStatus.mockImplementation((asked?: SongResult) => hostStatus(asked));
@@ -414,12 +414,13 @@ describe('a start of Folia\'s the app answers through its coarse channel', () =>
         held.release();
     });
 
-    it('adopts at once what the listener picks after a coarse answer named this very song', async () => {
+    it('keeps waiting after a coarse answer named this very song, and takes a pick once that start has landed', async () => {
         // A start whose answer the app keeps for a while: the media session names this song meanwhile.
+        let release: (() => void) | null = null;
         request.mockImplementation(async (operation: string) => {
             if (operation === 'client_status') return readOfApp();
             if (operation !== 'client_play') return { available: true };
-            return await new Promise(resolve => { setTimeout(() => resolve('loaded'), 5000); });
+            return await new Promise(resolve => { release = () => resolve('loaded'); });
         });
         const started = engine.startExternalPlayback(toHostSong('spotify', songOf('b')), 0);
         engine.announceExternalPlayback();
@@ -429,7 +430,14 @@ describe('a start of Folia\'s the app answers through its coarse channel', () =>
         // Read the way the route reads it, whatever the call that plays the song is still doing.
         statusOfClient(readOfApp());
 
-        // The coarse channel named this song: the start is over, whatever the app answers the call.
+        // The names this channel gives are no track id: they belong to the track the app was on before
+        // the start just as readily, so the wait stands until the call itself answers.
+        expect(startPending()).toBe(true);
+
+        // The app took the call: nothing of the start is waited for any more.
+        (release as (() => void) | null)?.();
+        await started.started;
+        await vi.advanceTimersByTimeAsync(0);
         expect(startPending()).toBe(false);
 
         // So a track the listener picks now is theirs, and is taken over straight away.
@@ -444,7 +452,6 @@ describe('a start of Folia\'s the app answers through its coarse channel', () =>
         expect(events.map(event => event.type)).toEqual(['track-changed']);
         expect(events[0].status?.shownTrack).toEqual({ title: 'Song c', artist: 'Artist' });
         expect(statusOfClient(picked).shownTrack).toEqual({ title: 'Song c', artist: 'Artist' });
-        void started;
     });
 });
 
@@ -465,7 +472,7 @@ describe('the window a start of Folia\'s opens', () => {
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.getExternalPlaybackStatus.mockReset();
         omniMock.getExternalPlaybackStatus.mockImplementation((asked?: SongResult) => hostStatus(asked));
@@ -551,7 +558,7 @@ describe('a start of Folia\'s the app answers on its own player', () => {
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.getExternalPlaybackStatus.mockReset();
         omniMock.getExternalPlaybackStatus.mockImplementation((asked?: SongResult) => hostStatus(asked));
@@ -620,7 +627,7 @@ describe('the names that close a start of Folia\'s window on the coarse channel'
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.getExternalPlaybackStatus.mockReset();
         omniMock.getExternalPlaybackStatus.mockImplementation((asked?: SongResult) => hostStatus(asked));
@@ -699,18 +706,19 @@ describe('the names that close a start of Folia\'s window on the coarse channel'
         held.release();
     });
 
-    it('is closed by the same title and the same artist, whatever the case and the spacing', async () => {
+    it('is not closed by the same title and the same artist either, whatever the case and the spacing', async () => {
         const { held, start } = await startOfBOnItsWay();
         const read = coarse({ positionMs: 150000, title: '  song   B  ', artist: 'ARTIST' });
         readOfApp = () => read;
 
         const status = statusOfClient(read);
 
-        // The app names this very song: the start has landed, so the window is over and the read is
-        // this song's own, its position included, rather than the leftover of the one before it.
-        expect(status.starting).toBe(false);
-        expect(status.positionMs).toBe(150000);
-        expect(startPending()).toBe(false);
+        // However alike the names are, this channel names no track id: they are as much the track the
+        // app was on before this start as the one Folia asked for, so the wait stands and the read is
+        // still the start's own leftover rather than this song's position.
+        expect(status.starting).toBe(true);
+        expect(status.positionMs).toBe(0);
+        expect(startPending()).toBe(true);
         void start;
         held.release();
     });
@@ -738,7 +746,7 @@ describe('a start of Folia\'s whose window is open when the app moves to the son
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song: SongResult, startSec: number, options: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.getExternalPlaybackStatus.mockReset();
         omniMock.getExternalPlaybackStatus.mockImplementation((asked?: SongResult) => hostStatus(asked));

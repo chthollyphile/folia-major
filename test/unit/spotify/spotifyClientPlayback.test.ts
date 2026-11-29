@@ -526,7 +526,7 @@ describe('the fallback answer', () => {
         // Steered coarsely from here: nothing is written, and the retract leaves the queue as it is.
         statusOfClient(degraded({ title: 'Song a', artist: 'Artist' }));
         request.mockClear();
-        await spotifyClientPlayback.prepareNext!(a, [], { retract: true });
+        await spotifyClientPlayback.prepareNextWith!(a, [], { retract: true });
 
         const status = statusOfClient(degraded({ title: 'Song b', artist: 'Artist' }));
         expect(status.ended).toBe(true);
@@ -573,7 +573,7 @@ describe('the fallback answer', () => {
 
 describe('a start and where it stopped', () => {
     it('tells the desktop side that no one pressed play for an advance of its own', async () => {
-        await spotifyClientPlayback.play!(songOf('a'), 0, { userAction: false });
+        await spotifyClientPlayback.playWith!(songOf('a'), 0, { userAction: false });
         expect(request).toHaveBeenCalledWith('client_play', { id: id('a'), startMs: 0, userAction: false, written: [], replaceQueue: false });
     });
 
@@ -636,7 +636,7 @@ describe('a start and where it stopped', () => {
     it('keeps steering when an advance of its own could not reach the app', async () => {
         request.mockResolvedValueOnce({ available: true })
             .mockRejectedValueOnce(new OnlineProviderError('unavailable', 'Spotify runs without its DevTools port', 'spotify'));
-        await expect(spotifyClientPlayback.play!(songOf('a'), 0, { userAction: false })).rejects.toMatchObject({ code: 'unavailable' });
+        await expect(spotifyClientPlayback.playWith!(songOf('a'), 0, { userAction: false })).rejects.toMatchObject({ code: 'unavailable' });
         // No one pressed play: the next press may still start the app, so the route is not given up.
         expect(canSteerSpotifyApp()).toBe(true);
     });
@@ -948,7 +948,7 @@ describe('the queue a window writes into the app own player', () => {
         // Folia's and their own, and none of them is put back.
         const app = fakeApp({ clear: 'works', start: [id('u'), id('b'), id('v')] });
         answerInPage(app);
-        await spotifyClientPlayback.play!(songOf('a'), 0, { replaceQueue: true });
+        await spotifyClientPlayback.playWith!(songOf('a'), 0, { replaceQueue: true });
 
         expect(request).toHaveBeenCalledWith('client_play', expect.objectContaining({ replaceQueue: true }));
         expect(app.queue).toEqual([]);
@@ -972,7 +972,7 @@ describe('the queue a window writes into the app own player', () => {
         expect(app.queue).toEqual([id('b')]);
         request.mockClear();
 
-        await spotifyClientPlayback.play!(b, 0, { replaceQueue: true });
+        await spotifyClientPlayback.playWith!(b, 0, { replaceQueue: true });
 
         expect(request).toHaveBeenCalledWith('client_play', expect.objectContaining({ id: id('b'), replaceQueue: true }));
         expect(app.queue).toEqual([]);
@@ -988,7 +988,7 @@ describe('the queue a window writes into the app own player', () => {
         const [a] = ['a'].map(songOf);
         const filtered = ['f', 'g'].map(songOf);
 
-        await spotifyClientPlayback.play!(a, 0, { replaceQueue: true });
+        await spotifyClientPlayback.playWith!(a, 0, { replaceQueue: true });
         expect(app.queue).toEqual([]);
         await spotifyClientPlayback.prepareNext!(a, filtered);
         await prepare(a, filtered);
@@ -1186,7 +1186,7 @@ describe('the queue a window writes into the app own player', () => {
 
         // Repeat one, where the app cannot empty its queue: what Folia wrote stays behind this one,
         // and Folia has nothing left to put there.
-        await spotifyClientPlayback.prepareNext!(a, [], { retract: true });
+        await spotifyClientPlayback.prepareNextWith!(a, [], { retract: true });
         expect(app.queue).toEqual([id('b')]);
 
         // The app goes on to the first of them by itself. That song is Folia's own queue, so this is
@@ -1231,7 +1231,7 @@ describe('the queue a window writes into the app own player', () => {
 
         // Repeat one, where the page is asked to empty what Folia wrote: the songs behind this one
         // would play after it wherever the app can be steered on, and repeat one goes on to nothing.
-        await spotifyClientPlayback.prepareNext!(a, [], { retract: true });
+        await spotifyClientPlayback.prepareNextWith!(a, [], { retract: true });
 
         expect(app.queue).toEqual([]);
         expect(spotifyClientAttempt()?.nextIds).toEqual([]);
@@ -1587,7 +1587,7 @@ describe('repeat one carried out by the app\'s own repeat of the track', () => {
         // Repeat one: the song that followed was written and then taken back, so nothing Folia wrote
         // is behind this one, and the app repeats this track itself.
         await spotifyClientPlayback.prepareNext!(a, [b]);
-        await spotifyClientPlayback.prepareNext!(a, [], { retract: true });
+        await spotifyClientPlayback.prepareNextWith!(a, [], { retract: true });
         await spotifyClientPlayback.setTrackRepeat!(true);
         statusOfClient(playing(id('a'), { positionMs: 30000 }));
 
@@ -1751,7 +1751,7 @@ describe('repeat one carried out by the app\'s own repeat of the track', () => {
             if (operation === 'client_queue') return queueTaken(params);
             return { available: true };
         });
-        await spotifyClientPlayback.play!(a, 0, { singleLoop: true });
+        await spotifyClientPlayback.playWith!(a, 0, { singleLoop: true });
         statusOfClient(playing(id('a'), { positionMs: 60000 }));
 
         const status = statusOfClient(playing(id('a'), { positionMs: 0 }));
@@ -1767,7 +1767,7 @@ describe('repeat one carried out by the app\'s own repeat of the track', () => {
             if (operation === 'client_queue') return queueTaken(params);
             return { available: true };
         });
-        await spotifyClientPlayback.play!(a, 0, { singleLoop: true });
+        await spotifyClientPlayback.playWith!(a, 0, { singleLoop: true });
         statusOfClient(playing(id('a'), { positionMs: 60000 }));
 
         const status = statusOfClient(playing(id('a'), { positionMs: 0 }));

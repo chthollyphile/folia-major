@@ -110,7 +110,7 @@ describe('a queue write the app dropped', () => {
         });
         omniMock.playSongExternally.mockReset();
         omniMock.playSongExternally.mockImplementation(async (song = toHostSong('spotify', songOf('a')), startSec = 0, options?: unknown) => {
-            await spotifyClientPlayback.play!(toSourceSong(song), startSec, options as never);
+            await spotifyClientPlayback.playWith!(toSourceSong(song), startSec, options as never);
         });
         omniMock.prepareExternalPlaybackQueue.mockImplementation(async (song?: SongResult, upcoming?: SongResult[]) => (
             spotifyClientPlayback.prepareNext!(toSourceSong(song!), (upcoming ?? []).map(toSourceSong))
