@@ -784,20 +784,46 @@ function createPageConnection({ fetch, portOf }) {
         pending.clear();
     };
 
+    // A socket that is let go is closed and nothing is left listening on it: a DevTools connection
+    // Spotify holds open is not given back by forgetting the object, and an answer arriving on one
+    // would be answered by a caller that has already been failed.
+    const shut = ws => {
+        try { ws?.close(); } catch { /* closed already */ }
+        if (!ws) return;
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onopen = null;
+        ws.onerror = null;
+    };
+
     const open = async () => {
         const port = await portOf();
         if (!port) throw spotifyError('unavailable', 'Spotify has no DevTools port Folia can reach', 'no port was found');
         const list = await (await fetch(`http://${CDP_HOST}:${port}/json/list`)).json();
         const page = Array.isArray(list) ? list.find(target => target.type === 'page' && /xpui/.test(String(target.url))) : null;
         if (!page?.webSocketDebuggerUrl) throw spotifyError('unavailable', 'Spotify has no page open yet');
+        // The socket is named outside the walk: a walk that is given up while its handshake hangs has
+        // to close the socket it made, which is a live connection all the same. `cancel` is what the
+        // walk's own limit reaches for, and what a handshake finishing afterwards finds already set.
         const ws = new WebSocket(page.webSocketDebuggerUrl);
-        // A socket that closes before it opened is a refused connection, not a connection: it rejects
-        // here, and the walk is over.
-        await new Promise((resolve, reject) => {
-            ws.onopen = resolve;
-            ws.onerror = () => reject(spotifyError('network', 'Spotify refused the DevTools connection'));
-            ws.onclose = () => reject(spotifyError('network', 'Spotify closed the DevTools connection before it opened'));
-        });
+        let abandoned = false;
+        walking = () => { abandoned = true; shut(ws); };
+        try {
+            // A socket that closes before it opened is a refused connection, not a connection: it rejects
+            // here, and the walk is over.
+            await new Promise((resolve, reject) => {
+                ws.onopen = resolve;
+                ws.onerror = () => reject(spotifyError('network', 'Spotify refused the DevTools connection'));
+                ws.onclose = () => reject(spotifyError('network', 'Spotify closed the DevTools connection before it opened'));
+            });
+        } catch (error) {
+            walking = null;
+            shut(ws);
+            throw error;
+        }
+        // The walk was given up while its handshake was in flight: this connection is nobody's, and it
+        // is not kept as the page's own.
+        if (abandoned) throw spotifyError('network', 'the DevTools connection was given up before it opened');
         ws.onmessage = message => {
             let answer;
             try { answer = JSON.parse(String(message.data)); } catch { return; }
@@ -808,12 +834,20 @@ function createPageConnection({ fetch, portOf }) {
         };
         ws.onclose = () => { if (socket === ws) drop(); };
         socket = ws;
+        walking = null;
         return ws;
     };
 
+    // What ends the socket of the walk under way, if there is one: a walk given up while its handshake
+    // hangs is a socket Spotify holds open, and forgetting it here would leak one per connection.
+    let walking = null;
+
     // The target list and the handshake are bounded together: a port that never answers is not a
-    // connection to wait on. A failed walk leaves nothing open behind it.
+    // connection to wait on. A failed walk leaves nothing open behind it — the socket included.
     const connect = () => withLimit(open(), CONNECT_LIMIT_MS, 'Spotify').catch(error => {
+        const cancel = walking;
+        walking = null;
+        cancel?.();
         socket = null;
         opening = null;
         throw error;
@@ -858,6 +892,11 @@ function createPageConnection({ fetch, portOf }) {
         // Whether a page is open right now: a connection still being made is no page to ask anything.
         connected: () => socket !== null,
         close() {
+            // A walk still under way is given back as well: its socket is a connection Spotify holds,
+            // and the caller that asked for it is not going to be answered any more.
+            const cancel = walking;
+            walking = null;
+            cancel?.();
             try { socket?.close(); } catch { /* closed already */ }
             socket = null;
             opening = null;

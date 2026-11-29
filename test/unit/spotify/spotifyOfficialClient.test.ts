@@ -1729,6 +1729,47 @@ describe('the DevTools connection', () => {
         expect(vi.getTimerCount()).toBe(0);
         await app.client.close();
     });
+
+    // A socket whose handshake never finished is still a socket Spotify holds open: a connection given
+    // up has to be closed, or every walk of the page leaves one behind and the app's DevTools
+    // connections fill up until every call fails for the rest of the run.
+    it('closes the socket a connection gave up on, and dispatches nothing more through it', async () => {
+        FakeSocket.silent = true;
+        mediaAnswers.pause = true;
+        const app = makeClient({ running: true, portAnswers: true });
+        let settled = false;
+        const paused = app.client.pause().then((value: unknown) => { settled = true; return value; });
+        for (let attempt = 0; attempt < 20 && !settled; attempt += 1) await vi.runOnlyPendingTimersAsync();
+        await expect(paused).resolves.toBe(true);
+        // Each walk of the page made its own socket, and every one of them was closed again: a socket
+        // left open is a DevTools connection Spotify holds for the rest of the run.
+        expect(FakeSocket.sockets.length).toBeGreaterThan(0);
+        expect(FakeSocket.sockets.filter(socket => !socket.closed)).toEqual([]);
+        // Nothing is still listening on one of them: a late answer cannot reach a caller.
+        for (const socket of FakeSocket.sockets) expect(socket.onmessage).toBeNull();
+        await app.client.close();
+    });
+
+    // A socket that opened just as the limit cut the walk short is a live connection with nothing
+    // behind it: it is closed as well, and the next call opens its own.
+    it('closes a socket that opened after its connection was already given up', async () => {
+        let late: FakeSocket | null = null;
+        FakeSocket.silent = true;
+        mediaAnswers.pause = true;
+        const app = makeClient({ running: true, portAnswers: true });
+        const paused = app.client.pause();
+        // The first walk is given up while its socket is still silent.
+        for (let attempt = 0; attempt < 3; attempt += 1) await vi.runOnlyPendingTimersAsync();
+        late = FakeSocket.sockets[0] ?? null;
+        expect(late).not.toBeNull();
+        // Its handshake finishes late: the socket is open and nobody is going to use it.
+        late!.onopen?.();
+        for (let attempt = 0; attempt < 20; attempt += 1) await vi.runOnlyPendingTimersAsync();
+        await expect(paused).resolves.toBe(true);
+        expect(late!.closed).toBe(true);
+        expect(FakeSocket.sockets.filter(socket => !socket.closed)).toEqual([]);
+        await app.client.close();
+    });
 });
 
 describe('the bridge over the official client', () => {
