@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 1 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -3699,11 +3699,27 @@ export interface FoliumSourceExternalPlayback {
     /** False for a song it knows it cannot start. Synchronous, no request. */
     canPlay?(song: FoliumSourceSong): boolean;
     /** Prepares what follows without interrupting the song now. */
-    prepareNext?(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options?: FoliumSourcePrepareNextOptions): Promise<void>;
+    prepareNext?(song: FoliumSourceSong, upcoming: FoliumSourceSong[]): Promise<void>;
+    /**
+     * The same preparation as `prepareNext`, with what the host has to say about the songs that follow (Folium 2.2,
+     * see FoliumSourcePrepareNextOptions): a player that keeps a queue of its own behind the current song reads
+     * `retract` there, and takes back what an earlier write left in it. The host asks this one wherever it has
+     * something to say and `prepareNext` where it has nothing, so a source implements whichever it needs and the one
+     * it implements is the one used: a source that keeps no queue of its own needs neither.
+     */
+    prepareNextWith?(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options: FoliumSourcePrepareNextOptions): Promise<void>;
     /** Whether a prepared successor is there for `song`. Synchronous. */
     isPrepared?(song: FoliumSourceSong): boolean;
     /** Starts `song` at `startSec`; resolves once started. */
-    play(song: FoliumSourceSong, startSec: number, options?: FoliumSourceStartOptions): Promise<void>;
+    play(song: FoliumSourceSong, startSec: number): Promise<void>;
+    /**
+     * The same start as `play`, with what the host has to say about it (Folium 2.2, see FoliumSourceStartOptions):
+     * whether this start is an advance of the host's own rather than the listener pressing play, whether a whole list
+     * replaces the host's queue, and whether the host is in repeat one. The host asks this one wherever it has
+     * something to say and `play` where it has nothing, so a source implements whichever it needs and the one it
+     * implements is the one used.
+     */
+    playWith?(song: FoliumSourceSong, startSec: number, options: FoliumSourceStartOptions): Promise<void>;
     /** The player already has `song` (from a window that is gone): take it as the current one. Synchronous. */
     adopt?(song: FoliumSourceSong): void;
     /** Pauses. */

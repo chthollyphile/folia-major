@@ -210,6 +210,8 @@ const buildMount = (kit: SourceAdapterKit, surface: FoliumSourceSurfacePlayback)
 export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExternalPlayback | FoliumSourceSurfacePlayback): OnlineExternalPlaybackProvider => {
     const canPlay = external.canPlay?.bind(external);
     const prepareNext = external.prepareNext?.bind(external);
+    const prepareNextWith = external.prepareNextWith?.bind(external);
+    const playWith = external.playWith?.bind(external);
     const isPrepared = external.isPrepared?.bind(external);
     const adopt = external.adopt?.bind(external);
     const setVolume = external.setVolume?.bind(external);
@@ -225,14 +227,28 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
     const switchToStandardPlayback = external.useStandardPlayback?.bind(external);
     return {
         ...(canPlay ? { canPlay: kit.sync('canPlay', (song: SongResult) => canPlay(toSourceSong(song)), () => false) } : {}),
-        ...(prepareNext ? {
+        // A source that says what its caller had to say about the songs that follow is asked with it
+        // (`prepareNextWith`, Folium 2.2); one that keeps no queue of its own keeps `prepareNext`, and
+        // the host asks the one it implements.
+        ...(prepareNextWith ? {
+            prepareNext: async (song, upcoming, options) => {
+                await kit.run('prepareNext', () => prepareNextWith(toSourceSong(song), upcoming.map(toSourceSong), options ?? {}));
+            },
+        } : prepareNext ? {
             prepareNext: async (song, upcoming) => {
                 await kit.run('prepareNext', () => prepareNext(toSourceSong(song), upcoming.map(toSourceSong)));
             },
         } : {}),
         ...(isPrepared ? { isPrepared: kit.sync('isPrepared', (song: SongResult) => isPrepared(toSourceSong(song)), () => false) } : {}),
-        play: async (song, startSec) => {
-            await kit.run('play', () => external.play(toSourceSong(song), startSec));
+        // As the preparation above: a source that takes what the host has to say about a start is
+        // asked with it (`playWith`, Folium 2.2), and one that plays the same way whatever the host is
+        // doing keeps `play`.
+        play: async (song, startSec, options) => {
+            if (!playWith) {
+                await kit.run('play', () => external.play(toSourceSong(song), startSec));
+                return;
+            }
+            await kit.run('play', () => playWith(toSourceSong(song), startSec, options ?? {}));
         },
         ...(adopt ? { adopt: kit.sync('adopt', (song: SongResult) => { adopt(toSourceSong(song)); }, () => undefined) } : {}),
         pause: async () => {
@@ -366,16 +382,16 @@ export const dispatchExternal = (
     };
     return {
         canPlay: (song) => of(song).canPlay?.(song) !== false,
-        prepareNext: async (song, upcoming) => {
-            await of(song).prepareNext?.(song, upcoming);
+        prepareNext: async (song, upcoming, options) => {
+            await of(song).prepareNext?.(song, upcoming, options);
         },
         isPrepared: (song) => of(song).isPrepared?.(song) === true,
-        play: async (song, startSec) => {
+        play: async (song, startSec, options) => {
             const target = of(song);
             const left = current === target ? null : current;
             current = target;
             if (left) await quiet(left, 'the player left for the other one could not be paused');
-            await target.play(song, startSec);
+            await target.play(song, startSec, options);
             if (current !== target) await quiet(target, 'a start overtaken by the other player could not be paused');
         },
         adopt: (song) => {

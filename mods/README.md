@@ -1766,6 +1766,22 @@ const { body, accountKey } = await platform.request('netease', 'user_record', { 
 - 模组停掉之后，它原来那个 `folium` 对象的 `register` 和 `events.on` 不再生效；挂载结束之后经 `ctx` 订的监听同样不再生效。
 - 监听属于订阅它的那一次挂载：同一个函数在两处挂载里各订一次，每次变化各调用一次。
 
+**Folium 2.2 的变化**（只加不改，为 2.0、2.1 写的模组不用改）：
+
+- 外部播放器的两个调用多了一个「宿主有话要说」的版本，原来那两个一字不动：`prepareNextWith(song, upcoming, options)`
+  与 `playWith(song, startSec, options)`（`playback.external@1` 和 `playback.surface@1` 都有）。宿主有话说时问新的那个，
+  没话说时问原来的 `prepareNext` / `play`，所以**实现哪个用哪个**，只写原来那两个的模组照旧。
+  `FoliumSourcePrepareNextOptions` 现在带 `retract`（重复一首：把先前写进播放器自己队列的歌收回来），
+  `FoliumSourceStartOptions` 带 `userAction`、`replaceQueue`、`singleLoop`。
+  另有只是新增的成员：`setTrackRepeat`、`warmUp`、`runningPositionMs` / `runningStatus` / `runningTrack`、
+  `stopsAutoAdvanceWhenUnreachable` / `isUnreachableFailure`、`useStandardPlayback`，以及 `traits`
+  （`FoliumSourceExternalTraits`：整机声音采集、起播不等确认、慢轮询、接管媒体键、移动上限、自带单曲循环、跟随用户换歌）；
+  `getStatus` 的答案多了 `advertisement`、`degraded`、`shownTrack`、`replayed`、`skipped`；
+  `FoliumSourceFailureDetail` 多了 `skipAtOnce`、`playerCause`；`FoliumSourceSetupStep` 多了 `more`；
+  `api.host` 多了 `closeExternalPlayerOnQuit`、`externalPlayerRestartConsented`。
+- 为什么不是给 `prepareNext` / `play` 加第三个可选参数：那样改的是**已有的稳定行**，而 2.x 内只增不改
+  （见上面「版本与演进」）。新增成员才是只增，老的实现与老的调用方都不受影响。
+
 **Folium 2.1 的变化**（只加不改，为 2.0 写的模组不用改）：
 
 - 清单加两个可选字段 `repository`、`bugs`（https 链接，只限 `folium: 2`），「设置 → 模组」的详情与出错提示旁的「向作者反馈」用它们，让用户把模组的问题带给作者，而不是 Folia 主仓库。

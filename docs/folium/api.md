@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.1**。
+当前契约版本：**Folium 2.2**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -2904,9 +2904,11 @@ Folium 2: `playback.external@1`, a player of the source's own that the host driv
 | 成员 | 类型 | 说明 |
 | --- | --- | --- |
 | `canPlay?()` | `(song: FoliumSourceSong): boolean` | False for a song it knows it cannot start. Synchronous, no request. |
-| `prepareNext?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options?: FoliumSourcePrepareNextOptions): Promise<void>` | Prepares what follows without interrupting the song now. |
+| `prepareNext?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[]): Promise<void>` | Prepares what follows without interrupting the song now. |
+| `prepareNextWith?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options: FoliumSourcePrepareNextOptions): Promise<void>` | The same preparation as `prepareNext`, with what the host has to say about the songs that follow (Folium 2.2, see FoliumSourcePrepareNextOptions): a player that keeps a queue of its own behind the current song reads `retract` there, and takes back what an earlier write left in it. The host asks this one wherever it has something to say and `prepareNext` where it has nothing, so a source implements whichever it needs and the one it implements is the one used: a source that keeps no queue of its own needs neither. |
 | `isPrepared?()` | `(song: FoliumSourceSong): boolean` | Whether a prepared successor is there for `song`. Synchronous. |
-| `play()` | `(song: FoliumSourceSong, startSec: number, options?: FoliumSourceStartOptions): Promise<void>` | Starts `song` at `startSec`; resolves once started. |
+| `play()` | `(song: FoliumSourceSong, startSec: number): Promise<void>` | Starts `song` at `startSec`; resolves once started. |
+| `playWith?()` | `(song: FoliumSourceSong, startSec: number, options: FoliumSourceStartOptions): Promise<void>` | The same start as `play`, with what the host has to say about it (Folium 2.2, see FoliumSourceStartOptions): whether this start is an advance of the host's own rather than the listener pressing play, whether a whole list replaces the host's queue, and whether the host is in repeat one. The host asks this one wherever it has something to say and `play` where it has nothing, so a source implements whichever it needs and the one it implements is the one used. |
 | `adopt?()` | `(song: FoliumSourceSong): void` | The player already has `song` (from a window that is gone): take it as the current one. Synchronous. |
 | `pause()` | `(): Promise<void>` | Pauses. |
 | `resume()` | `(): Promise<void>` | Resumes. |
@@ -2950,9 +2952,11 @@ interface FoliumSourceSurfacePlayback extends FoliumSourceExternalPlayback
 | --- | --- | --- |
 | `mount()` | `(container: HTMLElement, context: { readonly song: FoliumSourceSong }): FoliumDisposer` | Puts the picture of `context.song` into `container` (a fresh element filling the box, in a ShadowRoot, pointer-free); returns what takes it out. Called as the host takes the song, before `play`; taken out when another song or engine takes over, the song stops, or the window goes. Moving one `<video>` between containers keeps it playing; never throws (a throw leaves the box empty, the sound goes on). |
 | `canPlay?()` | `(song: FoliumSourceSong): boolean` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。False for a song it knows it cannot start. Synchronous, no request. |
-| `prepareNext?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options?: FoliumSourcePrepareNextOptions): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Prepares what follows without interrupting the song now. |
+| `prepareNext?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[]): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Prepares what follows without interrupting the song now. |
+| `prepareNextWith?()` | `(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options: FoliumSourcePrepareNextOptions): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。The same preparation as `prepareNext`, with what the host has to say about the songs that follow (Folium 2.2, see FoliumSourcePrepareNextOptions): a player that keeps a queue of its own behind the current song reads `retract` there, and takes back what an earlier write left in it. The host asks this one wherever it has something to say and `prepareNext` where it has nothing, so a source implements whichever it needs and the one it implements is the one used: a source that keeps no queue of its own needs neither. |
 | `isPrepared?()` | `(song: FoliumSourceSong): boolean` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Whether a prepared successor is there for `song`. Synchronous. |
-| `play()` | `(song: FoliumSourceSong, startSec: number, options?: FoliumSourceStartOptions): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Starts `song` at `startSec`; resolves once started. |
+| `play()` | `(song: FoliumSourceSong, startSec: number): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Starts `song` at `startSec`; resolves once started. |
+| `playWith?()` | `(song: FoliumSourceSong, startSec: number, options: FoliumSourceStartOptions): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。The same start as `play`, with what the host has to say about it (Folium 2.2, see FoliumSourceStartOptions): whether this start is an advance of the host's own rather than the listener pressing play, whether a whole list replaces the host's queue, and whether the host is in repeat one. The host asks this one wherever it has something to say and `play` where it has nothing, so a source implements whichever it needs and the one it implements is the one used. |
 | `adopt?()` | `(song: FoliumSourceSong): void` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。The player already has `song` (from a window that is gone): take it as the current one. Synchronous. |
 | `pause()` | `(): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Pauses. |
 | `resume()` | `(): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Resumes. |
@@ -4173,7 +4177,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 1 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 2 })
 ```
 
 ### FoliumId
