@@ -95,5 +95,5 @@ Folia 内置的 Spotify 音源模组（Folium 2.0）。原来是 `src/services/o
 | `client/spotifySoloistPlayback.ts`、`spotifySetup.ts` | 播放方式与 Soloist（外部播放器）、登录窗口里的 Soloist 配置清单 |
 | `client/spotifyFailure.ts`、`spotifyLoginFailure.ts` | main 入口的错误与原因的意思 |
 | `main/index.ts` | main 入口：分区、音频路由、缓存、Soloist 的目录、登录存储接到 `api.*` |
-| `main/*.cjs` | 原 `electron/spotify/` 的文件 |
+| `main/*.cjs` | main 入口用到的 `.cjs`：`officialClient.cjs`（官方客户端）、`spotifyApiBridge.cjs`（IPC 桥）、`soloist*.cjs`、`session.cjs`、`errors.cjs`、`audio*.cjs`、`signIn.cjs`、`powershellScripts.cjs` 与 `scripts/` 下的 PowerShell |
 | `locales/` | 短名、登录窗口、Soloist、探索页的字，`pageLanguage`、`dateLocale`；`zh-TW.json` 由构建生成 |

@@ -143,6 +143,7 @@
   - **它在放别的歌，但暂停着**：同样换成当前歌曲，显示它的位置（仍是暂停），不接管；按播放从那里接着放。
   - **连不上它的调试端口**（比如 Spotify 是你自己开的、没带调试端口）：就只剩系统媒体会话可问，那里没有 track id，只有标题和一个歌手名——多歌手的歌只报主歌手，所以按"标题相同、至少一个歌手名整体对得上"认——歌手名不做子串比对，"DJ" 不算 "DJ Snake"，"Earth, Wind & Fire" 也不算 "Fire"；标题只去掉 (feat. …)、(ft. …)、(featuring …) 括注，(with …) 属于标题本身：认得出记住的那首，就同步它的进度（仍是暂停，精度到秒级）；认不出就什么都不动，并记一行日志说明两边各是什么。这时**跟随不了别的歌**，要靠调试端口拿到 track id 才行。
   - **放着广告、查不到这首、接管失败**：保持原样，不按播放、不暂停、不跳转，也不动 Spotify；广告期间既不写进度也不接管。
+  - **降到媒体会话时，Folia 自己发起的起播要等它落地**：这条路拿不到 track id，只有标题和一个歌手名，而这两个名字在起播落地之前属于**上一首**（甚至正是刚按「上一首」要的那一首）。所以降级期间不能靠名字提前认定「这就是我要的那首」：一直等到这次起播的调用回来，或者等到它自己的上限（`START_PENDING_LIMIT_MS`，15 秒，广告期间不计），期间读到的一律算这次起播的残留。提前按名字结束等待，残留就会被下面的轮询当成「你在 Spotify 里切了歌」采纳，把屏上和队列拉回刚离开的那一首。
   - 接管本身不按播放、不跳转、不暂停，也**不动 Spotify 的队列和音量**：接管后到你在 Folia 里点歌之前，Spotify 队列里后面的歌和它当下的音量都是你自己的（见下面"会改动 Spotify 的哪些状态"）。你在 Folia 里点一首歌之后才进入正常播放方式：音量跟随 Folia 的音量滑块，后面的歌写进 Spotify 自己的队列（能清空时排三首、替换它自己排的队列；清不掉时只补一首，App 里原有的尾巴留着不重写，同一首不会写两次）。
   - 接管前会为这次运行搜端口（只读：读 Spotify 写下的端口文件、探本机监听端口），**这是会话恢复自己的一份额度**：一次运行最多搜 2 次、两次至少隔 3 秒，找到和没找到都写一行日志；找到就记住，之后不再搜。没装 Spotify 时不搜。搜不到就只同步进度，**不会为了这个重启 Spotify**。它和上面跟随轮询那份慢额度各自独立，谁也不会用掉谁的：会话恢复是「重开 Folia 时做一次」的动作，跟随轮询则整个运行期都在读。
   - 接管之后 Spotify 就是这次运行正在用的播放器：如果开着"退出 Folia 时关闭 Spotify"，退出时它也会被关掉（规则同上一条）。
@@ -223,6 +224,7 @@
   - 免费账号点歌时常常先放一段广告，再放点的那首。
   - 等起播时广告的时间不算在 5 秒的等待里（整段等待最多 60 秒），广告结束后点的那首出现就算起播成功。
   - 广告长到 60 秒还没结束时，这次起播按"已接受、广告中"交给状态轮询接着跟，既不报成这首放不了，也不会触发"无法播放时自动跳过"。
+  - 渲染侧等这次起播也有它自己的上限（`START_PENDING_LIMIT_MS`，15 秒），那是给"调用永远不回来"准备的，不是给广告准备的：广告期间这段时间不计，所以起播的等待要一直等到调用回来、或者等到 Spotify 报出这首，才结束。把广告算进去会让等待在 Spotify 还停在上一首时就到期，那之后读到的残留就会被当成你切了歌。
 - **Spotify 的页面结构会变**：播放器是在页面的 React 树里找到的，Spotify 改版后可能找不到，这时会退到媒体会话，精度降低。
 
 ## 真机复测（待补）
@@ -242,9 +244,9 @@
 
 ## 实现
 
-- 主进程：`electron/spotify/officialClient.cjs`（启动、调试端口与端口发现、播放器调用、媒体会话）、`spotifyApiBridge.cjs`（`playback_mode`、`client_*` 操作、退出时关闭）、`../quitShutdown.cjs`（哪一次退出去问各个 bridge 关闭）。
+- 主进程：`sources/spotify/main/officialClient.cjs`（启动、调试端口与端口发现、播放器调用、媒体会话）、`sources/spotify/main/spotifyApiBridge.cjs`（`playback_mode`、`client_*` 操作、退出时关闭）、`electron/quitShutdown.cjs`（哪一次退出去问各个 bridge 关闭）。
 - **媒体键是通用的**，不在这个目录里：`electron/mediaKeys.cjs`（与 `quitShutdown.cjs` 同级）只管在 `globalShortcut` 上占住三个键并把手势交给渲染进程；要不要占、按键做什么由下面这条通用 bridge 决定。
-- 页面：`src/services/onlineMusic/spotify/spotifyClientPlayback.ts`（外部播放路由的实现）、`spotifyExternalPlayback.ts`（按当前方式在 Soloist 和官方客户端之间分派，并声明这种方式在放 Folia 的歌时占着媒体键）、`spotifySetup.ts`（配置清单）。
+- 页面：`sources/spotify/client/spotifyClientPlayback.ts`（外部播放路由的实现）、`sources/spotify/client/spotifyExternalPlayback.ts`（按当前方式在 Soloist 和官方客户端之间分派，并声明这种方式在放 Folia 的歌时占着媒体键）、`sources/spotify/client/spotifySetup.ts`（配置清单）。
 - 公共部分：`src/components/app/playback/bridges/useMediaKeyTakeoverBridge.ts`（通用的媒体键接管：问 omni 要不要占、按一次键跑播放暂停和上一首下一首、队列放完时重新开始、外部停了之后重新唤起都在这里，与路由无关）。
   - `externalPlayback.ts` 里的 `skipped`：播放器被它自己的控件换了歌；同一处还有降级状态。
   - `externalPlayerWake.ts`：启动时唤起。

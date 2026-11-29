@@ -11,13 +11,12 @@ import type { TransportButtonAction } from './useTransportCommandRefs';
 // src/components/app/playback/bridges/useMediaKeyTakeoverBridge.ts
 // The system media keys while Folia holds them: whether to hold them at all, and what one press runs.
 // Holding is the only way to keep a press: a key Folia lets go goes to the other program's own media
-// session (electron/mediaKeys.cjs; why that session outlasts the song is in
-// (a player that keeps its own media session between songs is described in the notes of the source mod that
-// declares it). Who may ask for them is the provider's own declaration, answered
-// through omni: Folia knows only that some player asks, never which one. Held, a press runs Folia's own
-// transport and queue on whatever route the song on screen sounds: that program's player, this app's
-// decks, or mpv. Where no provider declares them, nothing is held and the app's own media session
-// behaves exactly as it did before this route existed.
+// session, which is why that session lives on between songs - measured, and written up in the notes of
+// the source mod that declares one (electron/mediaKeys.cjs holds and releases the keys). Who may ask
+// for them is the provider's own declaration, answered through omni: Folia knows only that some player
+// asks, never which one. Held, a press runs Folia's own transport and queue on whatever route the song
+// on screen sounds: that program's player, this app's decks, or mpv. Where no provider declares them,
+// nothing is held and the app's own media session behaves exactly as it did before this route existed.
 
 type PlaySong = (
     song: SongResult,
