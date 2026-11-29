@@ -50,7 +50,7 @@ const omniMock = vi.hoisted(() => ({
     setExternalPlaybackVolume: vi.fn(async () => {}),
     setExternalPlaybackRepeatOne: vi.fn(async () => {}),
     setExternalTrackRepeat: vi.fn(async () => undefined),
-    getExternalPlaybackStatus: vi.fn(async (_song?: SongResult) => ({ mediaId: '', isPlaying: false, positionMs: 0, durationMs: 0, ended: false }) as never),
+    getExternalPlaybackStatus: vi.fn(async () => ({ mediaId: '', isPlaying: false, positionMs: 0, durationMs: 0, ended: false }) as never),
     isExternalPlaybackStatusForSong: vi.fn((song: FoliumSourceSong, status: { mediaId: string }) => (
         status.mediaId !== '' && status.mediaId === String((song as unknown as { sourceRef?: { mediaId?: unknown } }).sourceRef?.mediaId ?? '')
     )),
@@ -119,7 +119,7 @@ let readOfApp: () => SpotifyWireClientStatus = () => wire('');
  * source naming the song itself where only its names are known (the coarse channel).
  */
 // The source's own status read, as omni asks it: the song the route is following, in the source's terms.
-let hostStatus: (asked?: SongResult) => Promise<never> = async asked => spotifyClientPlayback.getStatus!(toSourceSong(asked ?? toHostSong('spotify', songOf('a')))) as never;
+const hostStatus = async (asked?: SongResult): Promise<never> => spotifyClientPlayback.getStatus!(toSourceSong(asked ?? toHostSong('spotify', songOf('a')))) as never;
 
 /** The app is on the track the test names, as every read of the route answers. */
 const appOn = (letter: string, extra: Record<string, unknown> = {}) => {

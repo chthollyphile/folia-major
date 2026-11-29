@@ -40,15 +40,15 @@ const omniMock = vi.hoisted(() => ({
     canPlaySong: vi.fn(() => true),
     // The route hands its songs, which are the host's own: the source is given the Folium 2 songs the
     // adapter makes of them, and its answer (the write the app dropped) is the route's to read.
-    prepareExternalPlaybackQueue: vi.fn(async (song?: SongResult, upcoming?: SongResult[]): Promise<'prepared' | 'dropped' | void> => undefined),
-    playSongExternally: vi.fn(async (_song?: SongResult, _startSec?: number, _options?: unknown) => {}),
+    prepareExternalPlaybackQueue: vi.fn<(song?: SongResult, upcoming?: SongResult[]) => Promise<void>>(async () => undefined),
+    playSongExternally: vi.fn<(song?: SongResult, startSec?: number, options?: unknown) => Promise<void>>(async () => {}),
     pauseExternalPlayback: vi.fn(async () => {}),
     resumeExternalPlayback: vi.fn(async () => {}),
     seekExternalPlayback: vi.fn(async () => {}),
     setExternalPlaybackVolume: vi.fn(async () => {}),
     setExternalPlaybackRepeatOne: vi.fn(async () => {}),
     setExternalTrackRepeat: vi.fn(async () => undefined),
-    getExternalPlaybackStatus: vi.fn(async (_song?: SongResult) => ({ mediaId: '', isPlaying: false, positionMs: 0, durationMs: 0, ended: false }) as never),
+    getExternalPlaybackStatus: vi.fn(async () => ({ mediaId: '', isPlaying: false, positionMs: 0, durationMs: 0, ended: false }) as never),
     isExternalPlaybackStatusForSong: vi.fn((song: FoliumSourceSong, status: { mediaId: string }) => (
         status.mediaId !== '' && status.mediaId === String((song as unknown as { sourceRef?: { mediaId?: unknown } }).sourceRef?.mediaId ?? '')
     )),
@@ -136,9 +136,12 @@ describe('a queue write the app dropped', () => {
         vi.useRealTimers();
     });
 
-    it('answers the source that the songs were dropped', async () => {
-        const answer = await spotifyClientPlayback.prepareNext!(songOf('a'), [songOf('b'), songOf('c')]);
-        expect(answer).toBe('dropped');
+    it('says the write failed rather than that the songs were prepared', async () => {
+        // The preparation itself answers nothing on a write the app took (its contract is a Promise of
+        // void); a write the app dropped is a failure of the preparation, which is what the route reads
+        // as "this list is not prepared" and writes again.
+        await expect(spotifyClientPlayback.prepareNext!(songOf('a'), [songOf('b'), songOf('c')]))
+            .rejects.toThrow(/newer play took the Spotify app/);
     });
 
     it('writes the same list again at the next turn of the poll rather than reading it as prepared', async () => {

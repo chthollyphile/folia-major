@@ -42,7 +42,7 @@ const omniMock = vi.hoisted(() => ({
     canPlayExternally: vi.fn(() => true),
     canPlaySong: vi.fn(() => true),
     prepareExternalPlaybackQueue: vi.fn(async () => {}),
-    playSongExternally: vi.fn(async (_song?: SongResult, _startSec?: number, _options?: unknown) => {}),
+    playSongExternally: vi.fn<(song?: SongResult, startSec?: number, options?: unknown) => Promise<void>>(async () => {}),
     pauseExternalPlayback: vi.fn(async () => {}),
     resumeExternalPlayback: vi.fn(async () => {}),
     seekExternalPlayback: vi.fn(async () => {}),

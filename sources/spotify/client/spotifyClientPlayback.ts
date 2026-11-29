@@ -1,5 +1,5 @@
 import type {
-    FoliumSourceExternalPlayback, FoliumSourceExternalStatus, FoliumSourceQueueWriteAnswer, FoliumSourceSong,
+    FoliumSourceExternalPlayback, FoliumSourceExternalStatus, FoliumSourceSong,
 } from '@folia/folium';
 import { requireSpotifySong } from './spotifyNormalize';
 import { requestSpotify, spotifyCodeOf, spotifyError, spotifyReasonOf } from './spotifyTransport';
@@ -432,6 +432,16 @@ const tailAfter = (list: string[], id: string): string[] => {
  * comes back written joins that record, and it is given up only where the app emptied its queue
  * first, because a player that cannot empty one keeps every song it was ever given.
  */
+/**
+ * A queue write the app dropped: a play of a newer song took its page while the songs were in flight,
+ * and none of them is in its queue. Said as a failed preparation - not as a write that stands - so the
+ * route writes that same list again at the next change rather than reading the songs behind this one
+ * as prepared for the rest of the song (_externalPlayback_'s prepared-queue key).
+ */
+const droppedWrite = (stillTheSong: boolean) => (stillTheSong
+    ? spotifyError('unavailable', 'A newer play took the Spotify app while the songs that follow were written', 'preparation-dropped')
+    : spotifyError('unavailable', 'A newer play took the Spotify app while the songs that follow were written', 'preparation-preempted'));
+
 const writeClientQueue = async (ids: string[]): Promise<SpotifyClientQueueAnswer | null> => {
     const answer = await requestSpotify<SpotifyClientQueueAnswer>('client_queue', { ids, queued: writtenIds });
     if (answer.aborted === true) {
@@ -722,7 +732,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
     // the queue was being written, and none of those songs is in the app's queue. The host gives up its
     // prepared-queue key on that answer, so the songs behind this one are written again at the next
     // trigger rather than never.
-    async prepareNext(song, upcoming, options): Promise<FoliumSourceQueueWriteAnswer | void> {
+    async prepareNext(song, upcoming, options): Promise<void> {
         const current = attempt;
         if (!current || current.id !== songIdOf(song)) return;
         // The media session names no track: what the app would move on to cannot be checked, so
@@ -756,7 +766,7 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
             // A play of a newer song owns the app now: this one leaves the queue to it.
             if (options?.retract !== true || writtenIds.length === 0 || attempt !== current) return;
             const takenBack = await writeClientQueue([]);
-            if (!takenBack) return attempt === current ? 'dropped' as const : undefined;
+            if (!takenBack) throw droppedWrite(attempt === current);
             if (attempt !== current) return;
             // A queue that could not be emptied still holds them, and the record keeps naming them:
             // the app going on to one of them is then read as the end of this song, the handoff it
@@ -770,14 +780,13 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         // A play of a newer song owns the app's queue now, and a write that was dropped says nothing
         // about what the app holds: none of these songs is in its queue, and the host is told so that
         // the same list is written again rather than read as prepared.
-        if (!answer) return attempt === current ? 'dropped' as const : undefined;
+        // A play of a newer song took the app while the songs were being written: nothing of this write
+        // is in its queue, and that is said as a failure of the preparation rather than as a write that
+        // stands. The route answers a failed preparation by forgetting that this list was prepared, so
+        // the songs behind this one are written again at the next change instead of never.
+        if (!answer) throw droppedWrite(attempt === current);
         if (attempt !== current) return;
         recordTail(current, ids, answer);
-        // A queue the app emptied and then refused the songs of is answered rather than thrown: the
-        // songs of the listener's that were there are gone, and writing again would empty the app's
-        // queue once more. The write is said to stand as it is, so nothing is written again for this
-        // song - the one case where "prepared" is not the write's own word.
-        return answer.restored === false ? undefined : 'prepared' as const;
     },
     async play(song, startSec, options = {}) {
         const id = songIdOf(song);
