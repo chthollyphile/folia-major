@@ -293,7 +293,7 @@ contextBridge.exposeInMainWorld('electron', {
     // No argument reads whether the listener already agreed; true records the agreement.
     externalPlayerRestartConsent: (grant) => ipcRenderer.invoke('external-player-restart-consent', grant),
     onExternalMediaKey: (callback) => {
-        const listener = (_event, action) => callback(action);
+        const listener = (_event, press) => callback(press);
         ipcRenderer.on('external-media-key', listener);
         return () => ipcRenderer.removeListener('external-media-key', listener);
     },

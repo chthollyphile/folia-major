@@ -209,14 +209,15 @@ export function useMediaKeyTakeoverBridge({ runTransportAction, playSong }: UseM
             });
         };
 
-        const stopListening = onExternalMediaKey(action => {
+        const stopListening = onExternalMediaKey(press => {
             // The app's own media session may receive the same press (useMediaSessionBridge): the two
-            // paths share this record, so the press runs once.
-            if (!mediaKeyPressGate.claim(action)) {
+            // paths share this record, so that one press runs once. Its number is what says so - two
+            // presses of the listener's own carry two numbers, however fast they come.
+            if (!mediaKeyPressGate.claim(press.action, press.pressId)) {
                 console.info('[MediaKeys] the same press arrived twice; only the first one runs');
                 return;
             }
-            runPress(action);
+            runPress(press.action);
         });
 
         // Sent whatever it is at the mount: the main process may hold what a window before this one

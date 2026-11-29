@@ -7885,8 +7885,10 @@ ipcMain.handle('external-media-keys-set', (event, enabled) => {
   }
   externalMediaKeys ??= createMediaKeyTakeover({
     globalShortcut,
-    onKey: (action) => {
-      sendToMainWindow('external-media-key', action);
+    // The press's own number goes with the action (electron/mediaKeys.cjs): the renderer runs one
+    // physical press once, whatever number of paths heard it, and two presses of the listener's twice.
+    onKey: (action, pressId) => {
+      sendToMainWindow('external-media-key', { action, pressId });
     },
   });
   return externalMediaKeys.set(enabled === true);

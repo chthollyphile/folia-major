@@ -20,10 +20,15 @@ const MEDIA_KEYS = Object.freeze({
 /**
  * Holds and lets go of the media keys on `globalShortcut`. `set(true)` registers the ones not held
  * yet (a key another program took is tried again on the next call), `set(false)` lets all go.
- * `onKey` gets 'previous', 'play-pause' or 'next'.
+ * `onKey` gets 'previous', 'play-pause' or 'next', and the number of that press: every key the system
+ * hands over is numbered in order, so the renderer can tell one physical press arriving on two paths
+ * (this one and the app's own media session) from two presses of the listener's own, which no window
+ * of time can tell apart.
  */
 function createMediaKeyTakeover({ globalShortcut, onKey, log = (...args) => console.log(...args), warn = (...args) => console.warn(...args) }) {
     const held = new Set();
+    /** The number of the last press handed over: one per physical key, counting from the first. */
+    let lastPressId = 0;
 
     const release = () => {
         for (const accelerator of held) {
@@ -47,7 +52,10 @@ function createMediaKeyTakeover({ globalShortcut, onKey, log = (...args) => cons
                 if (held.has(accelerator)) continue;
                 let ok = false;
                 try {
-                    ok = globalShortcut.register(accelerator, () => onKey(action));
+                    ok = globalShortcut.register(accelerator, () => {
+                        lastPressId += 1;
+                        onKey(action, lastPressId);
+                    });
                 } catch (error) {
                     warn('[MediaKeys] register threw', accelerator, error);
                 }

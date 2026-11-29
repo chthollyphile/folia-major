@@ -174,26 +174,29 @@ describe('what one press runs', () => {
 });
 
 describe('one press arriving twice', () => {
-    it('drops the second of the two, and only the same key', () => {
-        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000 }, 'play-pause', 1060)).toBe(true);
-        // Far enough apart to be two presses of the listener's.
-        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000 }, 'play-pause', 1200)).toBe(false);
-        // next straight after play is two different presses.
-        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000 }, 'next', 1005)).toBe(false);
-        expect(isRepeatedMediaKeyPress(null, 'next', 1005)).toBe(false);
+    it('drops the second of the two, and only the same press', () => {
+        // The main process numbers every press: the same number on both paths is one physical key.
+        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000, pressId: 7 }, 'play-pause', 7, 1001)).toBe(true);
+        // Another number is another press of the listener's - even this soon after the first.
+        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000, pressId: 7 }, 'play-pause', 8, 1001)).toBe(false);
+        // A press the media session reports alone carries no number: the window is all that path has.
+        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000, pressId: 7 }, 'play-pause', null, 1060)).toBe(true);
+        expect(isRepeatedMediaKeyPress({ action: 'play-pause', atMs: 1000, pressId: 7 }, 'play-pause', null, 1200)).toBe(false);
+        expect(isRepeatedMediaKeyPress(null, 'next', null, 1005)).toBe(false);
     });
 
     it('lets one press run once across both paths that can receive it', () => {
         let nowMs = 1000;
         const gate = createMediaKeyPressGate(() => nowMs);
-        // One press: the global shortcut the main process holds comes first, and the app's own media
-        // session receives it in the same instant.
-        expect(gate.claim('play-pause')).toBe(true);
-        expect(gate.claim('play-pause')).toBe(false);
-        // Another action, or the same one long enough after, is another press.
-        expect(gate.claim('next')).toBe(true);
-        nowMs += SAME_PRESS_MS;
-        expect(gate.claim('next')).toBe(true);
+        // One press: the shortcut the main process holds takes it, numbered, and the app's own media
+        // session hears the same physical key a moment later without a number of its own.
+        expect(gate.claim('play-pause', 12)).toBe(true);
+        expect(gate.claim('play-pause', null)).toBe(false);
+        // A second press of the listener's is numbered apart and runs, however soon it comes.
+        nowMs += 40;
+        expect(gate.claim('play-pause', 13)).toBe(true);
+        // And the media session hearing that one is that press again.
+        expect(gate.claim('play-pause', null)).toBe(false);
     });
 });
 

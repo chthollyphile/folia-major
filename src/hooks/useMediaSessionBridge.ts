@@ -81,7 +81,8 @@ export const useMediaSessionBridge = ({
                 return;
             }
             // While the main process holds the media keys (useMediaKeyTakeoverBridge) the same press may land
-            // here too: the two paths share this record, so it runs once.
+            // here too: it was numbered there, and that path recorded it, so this one is the same press
+            // inside the fallback window and runs nothing. A press heard here alone has no number.
             if (!mediaKeyPressGate.claim('play-pause')) {
                 return;
             }
