@@ -88,7 +88,10 @@ const lrcTimestamp = (timestampMs: number): string => {
 /** Whether this definition can name the song at all: a Spotify track with an id of its own. */
 const canPlaySpotifySong = (song: FoliumSourceSong): boolean => {
     try {
-        return requireSpotifySong(song) !== null;
+        // What this asks is that naming the song does not throw: the reader answers the song itself and
+        // never a missing one, so its answer is not looked at here.
+        requireSpotifySong(song);
+        return true;
     } catch {
         return false;
     }

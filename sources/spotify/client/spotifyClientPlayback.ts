@@ -811,7 +811,8 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         const singleLoop = options.singleLoop === true;
         // The attempt this start belongs to, kept across the wait: a newer start replaces it, and the
         // answer that lands afterwards is then about a song the app no longer plays.
-        const owner = attempt;
+        // Nothing was asked of an app this run has no attempt for.
+        const owner = spotifyClientAttempt();
         if (!owner) return;
         // Whatever the app answers, the wait is over with this call: a start it refused, one that
         // never got there and one that ran out of time are all no start still on its way, and a newer

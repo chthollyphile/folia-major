@@ -302,9 +302,9 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
             return traitsOf(external.traits).followsPlayerChanges;
         },
         ...(warmUp ? { warmUp: async () => { await kit.run('warmUp', () => warmUp()); } } : {}),
-        ...(stopsAutoAdvance ? { stopsAutoAdvanceWhenUnreachable: kit.sync('stopsAutoAdvanceWhenUnreachable', () => stopsAutoAdvance() ?? false, () => false) } : {}),
+        ...(stopsAutoAdvance ? { stopsAutoAdvanceWhenUnreachable: kit.sync('stopsAutoAdvanceWhenUnreachable', () => declaredBoolean(stopsAutoAdvance()), () => false) } : {}),
         ...(isUnreachable ? {
-            isUnreachableFailure: kit.sync('isUnreachableFailure', (error: unknown) => isUnreachable(error) ?? false, () => false),
+            isUnreachableFailure: kit.sync('isUnreachableFailure', (error: unknown) => declaredBoolean(isUnreachable(error)), () => false),
         } : {}),
         ...(runningPositionMs ? {
             runningPositionMs: async (song: SongResult) => await kit.run('runningPositionMs', () => runningPositionMs(toSourceSong(song))) as number | null,
@@ -322,6 +322,13 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
         ...('mount' in external && typeof external.mount === 'function' ? { mount: buildMount(kit, external) } : {}),
     };
 };
+
+/**
+ * What a source answered where the contract declares a boolean. A mod is JavaScript and may answer nothing at all, and
+ * the host reads that as "no": the answer is read here by its own value rather than by the declared type, which says it
+ * cannot be missing.
+ */
+const declaredBoolean = (answer: boolean | null | undefined): boolean => answer ?? false;
 
 /**
  * A source's traits (FoliumSourceExternalTraits) as the host's ExternalPlaybackTraits: false everywhere, and no limit,
