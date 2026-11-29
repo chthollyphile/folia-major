@@ -164,12 +164,15 @@ describe('what one press runs', () => {
         expect(planMediaKeyAction('previous', true)).toBe('replay-last');
     });
 
-    it('calls a queue played out only where it ended, not a pause or an empty queue', () => {
-        expect(isQueuePlayedOut({ playerState: PlayerState.IDLE, currentSong: song, playQueue: [song] })).toBe(true);
-        expect(isQueuePlayedOut({ playerState: PlayerState.PLAYING, currentSong: song, playQueue: [song] })).toBe(false);
-        // Paused is the listener's, not the end: play resumes where it is.
-        expect(isQueuePlayedOut({ playerState: PlayerState.PAUSED, currentSong: song, playQueue: [song] })).toBe(false);
-        expect(isQueuePlayedOut({ playerState: PlayerState.IDLE, currentSong: null, playQueue: [] })).toBe(false);
+    it('reads the end of the list from the mark that end writes, not from the transport state', () => {
+        // The queue stopped at its own end and said so.
+        expect(isQueuePlayedOut({ queuePlayedOut: true })).toBe(true);
+        // A pause in the middle of a list, and a song that is sounding: no mark, no end.
+        expect(isQueuePlayedOut({ queuePlayedOut: false })).toBe(false);
+        expect(isQueuePlayedOut({})).toBe(false);
+        // The external route leaves a paused song at the end of a played-out list: the mark stands
+        // whatever the transport says, which is what reading playerState alone could never do.
+        expect(isQueuePlayedOut({ queuePlayedOut: true, playerState: PlayerState.PAUSED } as never)).toBe(true);
     });
 });
 

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { PlayerState } from '../../../../types';
 import type { SongResult } from '../../../../types';
 import type { PlaybackNavigationOptions } from '../../../../types/appPlayback';
 import { getExternalSong, subscribeExternalPlayback } from '../../../../services/onlineMusic/externalPlayback';
@@ -66,12 +65,15 @@ export const shouldHoldMediaKeys = (facts: MediaKeyHoldFacts): boolean => (
 
 /**
  * Whether the queue has played itself out: the last song ended with no next one, which is what
- * stopAtQueueEnd leaves (usePlaybackQueueController) - idle, with the song and the queue still there
- * for the listener to see. A step of the queue keeps its state from this moment on.
+ * stopAtQueueEnd leaves (usePlaybackQueueController) - it says so itself, with the song and the queue
+ * still there for the listener to see.
+ *
+ * The flag rather than `playerState`: a pause is PAUSED and the end of a list in an external player
+ * is written the same way, so reading the transport state made "the queue played out, then the
+ * listener paused" tell apart from "the listener paused in the middle of a list" by nothing at all -
+ * and a press there went to a transport with nowhere to go instead of starting the list again.
  */
-export const isQueuePlayedOut = (state: { playerState: PlayerState; currentSong: SongResult | null; playQueue: SongResult[] }): boolean => (
-    state.playerState === PlayerState.IDLE && state.currentSong !== null && state.playQueue.length > 0
-);
+export const isQueuePlayedOut = (state: { queuePlayedOut?: boolean }): boolean => state.queuePlayedOut === true;
 
 /** What one press runs: the ordinary transport, or one of the two presses at the end of a list. */
 export type MediaKeyActionPlan = 'transport' | 'restart-list' | 'replay-last';

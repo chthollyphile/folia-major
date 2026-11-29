@@ -66,7 +66,7 @@ import { createLocalSearchCollectionsReader } from '../../search/localSearchColl
 import { playbackFade } from '../../../../services/playbackFade';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { setStatusMessage as setStatusMsg, beginStatusLoading, completeStatusLoading, failStatusLoading, cancelStatusLoading, reviseStatusLoading, withStatusLoadingResult } from '../../../../stores/useStatusMessageStore';
-import { setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
+import { setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, setQueuePlayedOut, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDroppedSoFar, providerDropsSoFar, providerPlaysDroppedSoFar, showSong, startOfAskedSong, startPlay, withdrawAsk } from '../currentSong';
 import { personalFmEndingsSoFar } from '../personalFmEndings';
 import { loadOnlineSongAudio } from '../source/songAudioSource';
@@ -676,6 +676,8 @@ export function usePlaybackQueueController({
         }
 
         // The play starts here: from now on a newer play, or a drop of the plays in flight, ends it.
+        // The list has somewhere to go again: a press at its end is a transport press from here on.
+        setQueuePlayedOut(false);
         const isLatestPlaybackRequest = startPlay(getOnlineProviderIdForSong(song));
         // A play that does not land puts the FM state back as it was before it: left as it wrote it, it
         // would not go with the song that still plays and its queue, and the next track would be picked in
@@ -1528,6 +1530,9 @@ export function usePlaybackQueueController({
 
         const stopAtQueueEnd = () => {
             pauseWhatIsSounding(audioRef.current);
+            // The list is over, said as its own fact: a press here starts it again (useMediaKeyTakeoverBridge),
+            // whether the transport ends IDLE or the external route leaves it PAUSED.
+            setQueuePlayedOut(true);
             setPlayerState(PlayerState.IDLE);
             // A scene on the player page gets its queueEnd (the hall's lights come up), only when the
             // last track played to its end: a failed one stopping the queue is no end of the show.
@@ -1680,9 +1685,15 @@ export function usePlaybackQueueController({
         }
     }, [audioRef, currentSong, endHeldTransition, getDisplaySong, isFmMode, isNowPlayingStageActive, loopMode, playQueue, playSong, setPlayQueue, setPlayerState, shouldNavigateToPlayerOnTrackChange]);
 
-    // `replayCurrentAtStart`: asked by the external player's pull-back when the player was stepped
-    // back by its own controls. With no song before this one, the current song starts over from its
-    // beginning, so the player is not left on the track it moved to by itself.
+    // With no song before this one - the first of the queue, the first of a Personal FM station - the
+    // current song starts over from its beginning, as docs/spotify-official-client.md promises of
+    // "previous" at the head of a list. Nothing plays a song it is already on from the start twice, so
+    // the step simply does not move the queue.
+    // `replayCurrentAtStart` is kept for the callers that ask for exactly that (the external player's
+    // pull-back when the player was stepped back by its own controls): it is the same replay, said out
+    // loud, and it is what the head of a list does whether it is asked for or not.
+    // A play of a song of this queue clears the end-of-list mark on its way (playSong above); the
+    // presses at the end of a played-out list are the media key bridge's to read (isQueuePlayedOut).
     const handlePrevTrack = useCallback((options?: { replayCurrentAtStart?: boolean }) => {
         if (isNowPlayingStageActive) return;
         if (!currentSong || playQueue.length === 0) return;
@@ -1701,10 +1712,13 @@ export function usePlaybackQueueController({
                 shouldNavigateToPlayer: shouldNavigateToPlayerOnTrackChange,
                 manualQueueStep: true,
             });
-        } else if (options?.replayCurrentAtStart === true) {
+        } else {
+            // The head of the list: the song on screen starts over, which is the one thing a press here
+            // can mean. Personal FM included: its station has nothing behind this song either.
             void playSong(heldSong ?? currentSong, playQueue, isFmMode, {
                 shouldNavigateToPlayer: shouldNavigateToPlayerOnTrackChange,
                 startAtSec: 0,
+                manualQueueStep: true,
             });
         }
     }, [currentSong, endHeldTransition, getDisplaySong, isFmMode, isNowPlayingStageActive, loopMode, playQueue, playSong, shouldNavigateToPlayerOnTrackChange]);

@@ -517,18 +517,21 @@ describe('playSong and the current song (online)', () => {
     });
 
 
-    it('starts the current external song over from the beginning when the player was stepped back and no song is before it', async () => {
+    it('starts the current external song over from the beginning at the head of the queue', async () => {
         env.external = true;
         usePlaybackStore.setState({ currentSong: songA, playQueue: [songA, songB] });
         const { queue } = mount();
         env.externalStarts.mockClear();
 
-        // An ordinary press of previous at the head of the queue goes nowhere.
+        // A press of previous at the head of the queue replays the song on screen from its start: that
+        // is what docs/spotify-official-client.md promises of "previous" there, and the player is left
+        // on this song either way.
         queue.handlePrevTrack();
-        await Promise.resolve();
-        expect(env.externalStarts).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(env.externalStarts).toHaveBeenCalledTimes(1));
+        expect(env.externalStarts).toHaveBeenCalledWith(songA, 0, { userAction: true });
 
-        // The player's own step back (pulled to Folia's queue) starts the current song over, not at the shown position.
+        // The player's own step back (pulled to Folia's queue) asks for the same replay, and gets it.
+        env.externalStarts.mockClear();
         queue.handlePrevTrack({ replayCurrentAtStart: true });
         await vi.waitFor(() => expect(env.externalStarts).toHaveBeenCalledTimes(1));
         expect(env.externalStarts).toHaveBeenCalledWith(songA, 0, { userAction: true });
