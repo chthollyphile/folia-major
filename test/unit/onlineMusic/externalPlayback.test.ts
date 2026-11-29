@@ -222,6 +222,27 @@ describe('a player taken over, before the listener picks a song of their own', (
         engine.stopExternalPlayback('the listener left this way of playing');
         expect(engine.isExternalTakeoverPending()).toBe(false);
     });
+
+    it('leaves the song the listener was sounding in the player alone where the route is left', async () => {
+        // The player was following the listener's own song, not one of Folia's: another song started in
+        // this window - of another platform, or a local one - is no reason to stop it there.
+        await engine.adoptExternalPlayback(song);
+        engine.stopExternalPlayback('another song started');
+
+        expect(engine.getExternalSong()).toBeNull();
+        expect(omniMock.pauseExternalPlayback).not.toHaveBeenCalled();
+    });
+
+    it('stops a song Folia started itself where the route is left, as it always did', async () => {
+        const start = engine.startExternalPlayback(song, 0);
+        engine.announceExternalPlayback();
+        await start.seeded;
+        omniMock.pauseExternalPlayback.mockClear();
+
+        engine.stopExternalPlayback('another song started');
+
+        expect(omniMock.pauseExternalPlayback).toHaveBeenCalledWith(song);
+    });
 });
 
 describe('a start that runs on after the interface', () => {

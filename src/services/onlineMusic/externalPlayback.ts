@@ -134,6 +134,11 @@ type ExternalSession = {
     /** The log line saying the player still names the track before this one has been written. */
     startLeftoverNoted: boolean;
     /**
+     * This session is a player taken over in place, not a song this app started in it: what the player
+     * sounds is the listener's, and leaving the route does not stop it (see `stopExternalPlayback`).
+     */
+    takenOver: boolean;
+    /**
      * The track the player was on when this start was asked for - by the id it gave, or through its
      * song where it named none. A read naming that track while the start is on its way is this
      * start's leftover; a read naming any other one is the listener's pick in the player's window and
@@ -1352,6 +1357,13 @@ const settingsVolume = () => {
  * slider or pressing a volume key here. A player that was only taken over keeps the listener's own
  * level, so the first is held back until a song of Folia's is started; the second is the listener
  * asking for it in Folia, and is passed on.
+ *
+ * The second is deliberately not held back, whatever the take-over says (A3's review asked for it):
+ * the level the app follows by itself is the one an earlier run left in the settings, and putting that
+ * over the player is the thing a take-over must not do; a drag of the slider or a press of the volume
+ * keys is the listener acting in this window on the song they see, and a player this app has taken over
+ * is the one they see. Holding it back would make Folia's own slider do nothing while its screen shows
+ * a song it is following.
  */
 export type ExternalVolumeSource = 'sync' | 'user';
 
@@ -1366,7 +1378,7 @@ export function setExternalPlaybackVolume(level = settingsVolume(), source: Exte
     // The player was only taken over: the level it sounds at is the listener's own, set in the
     // player's window, and a take-over does not put Folia's over it. A start of Folia's own does,
     // and so does the listener moving the level here: that is their own action, taken in Folia.
-    if (takeoverPending && source === 'sync') return;
+    if ((takeoverPending || current.takenOver) && source === 'sync') return;
     if (sendingVolume !== null) {
         wantedVolume = level;
         wantedSource = source;
@@ -1524,7 +1536,7 @@ export function startExternalPlayback(song: SongResult, startSec = 0, { userActi
         song, songKey, attempt, clock, durationSec, traits, surfaceResumes: false,
         // The start below asks the player for this song: until that call returns, what the player
         // answers still names the track it was on before (see the session's own words).
-        playerMediaId: leftBehind.mediaId, startPending: true, startedAtMs: askedAt, startLeftoverNoted: false,
+        playerMediaId: leftBehind.mediaId, startPending: true, startedAtMs: askedAt, startLeftoverNoted: false, takenOver: false,
         leftoverMediaId: leftBehind.mediaId, leftoverSongKey: leftBehind.songKey, leftoverShown: leftBehind.shown,
         announced: false, playing: false, starting: false, sampledPosition: Math.max(0, startSec), prefetchReady: false, live: false, ended: false, foreign: false,
         // What the player holds of its repeat is unknown here even where this start asked for one of
@@ -1681,7 +1693,7 @@ export async function adoptExternalPlayback(song: SongResult): Promise<ExternalT
         song, songKey, attempt, clock, durationSec,
         // Taken over as it stands: nothing is asked of the player, so no read is a start's leftover.
         playerMediaId: null, startPending: false, startedAtMs: 0, startLeftoverNoted: false,
-        leftoverMediaId: null, leftoverSongKey: null, leftoverShown: null,
+        leftoverMediaId: null, leftoverSongKey: null, leftoverShown: null, takenOver: true,
         announced: false, playing: false, starting: false, sampledPosition: null, prefetchReady: false, live: false, ended: false, foreign: false,
         // The traits are read as the take-over starts and held for the session, as a start holds them:
         // what is followed is the way of playing this song was picked up from.
@@ -1925,6 +1937,8 @@ export function announceExternalPlayback(): void {
 /** Leaves the external route and stops its player. The route itself is the caller's to set. */
 export function stopExternalPlayback(reason: string): void {
     const current = session;
+    // Read before the flag is given up: a session that was only taken over is not Folia's to stop.
+    const takenOver = current?.takenOver === true;
     // No page of a session that is gone is loading anything for this app.
     startPendingAttempt = null;
     // What was only taken over is nobody's from here: the next song starts from nothing.
@@ -1937,12 +1951,19 @@ export function stopExternalPlayback(reason: string): void {
     if (!current) return;
     emit({ type: 'status' });
     console.info('[ExternalPlayback] left the external player', { reason, songKey: current.songKey });
+    // A player that was only taken over was never Folia's: the song sounding in it is the listener's
+    // own, and leaving this route - another song of another platform, a local one, the way of playing
+    // changed - is no reason to pause it. Only a song this app started is stopped here.
     // Stopped even when handed over: nothing of a window's teardown comes here, only a listener's
     // stop or another song in this window, and a window that was not replaced after all would
     // otherwise leave the player sounding with nobody to stop it.
-    void omni.pauseExternalPlayback(current.song).catch(error => {
-        console.warn('[ExternalPlayback] the player could not be paused as the route is left', error);
-    });
+    if (!takenOver) {
+        void omni.pauseExternalPlayback(current.song).catch(error => {
+            console.warn('[ExternalPlayback] the player could not be paused as the route is left', error);
+        });
+    } else {
+        console.info('[ExternalPlayback] the player was only taken over; what it sounds is the listener\'s and is left as it is', { songKey: current.songKey });
+    }
     // Its own repeat is not left on behind Folia (Soloist is a Connect device other apps may play to).
     if (appliedRepeatOne === true) {
         void omni.setExternalPlaybackRepeatOne(current.song, false).catch((error: unknown) => {

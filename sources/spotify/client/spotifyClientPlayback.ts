@@ -358,6 +358,16 @@ const shownArtistNames = (shown: string): string[] => {
  * enough. Names are compared whole, never as a part of each other. A song whose title or artists
  * are not known here is never taken for it.
  */
+/**
+ * Whether the media session shows this song, by the names it gives: the title alike and one of the
+ * song's own artist names among the names shown. The one-name rule is measured, not assumed - the
+ * session reports only the leading artist of a track, so a song of two artists would never be named at
+ * all by requiring the whole set (docs/spotify-official-client.md, the manual reads of it) - and the
+ * names are compared whole, never as parts of each other, so "DJ" does not stand for "DJ Snake".
+ * `namesThisSongCoarsely` is the stricter rule, used where a start of Folia's is closed on a name and a
+ * wrong yes would swallow a real drift; it needs the whole set and is only ever asked of a track the
+ * app has been seen on. Read the two as answering two questions, not as one being right.
+ */
 const namesThatSong = (song: FoliumSourceSong, data: SpotifyWireClientStatus): boolean => {
     const title = (data.title ?? '').trim();
     const shownArtist = (data.artist ?? '').trim();
@@ -370,6 +380,7 @@ const namesThatSong = (song: FoliumSourceSong, data: SpotifyWireClientStatus): b
         .filter(Boolean)
         .some(artist => shown.includes(artist));
 };
+
 
 /** The one line of a read refused: what the app shows, and what Folia holds, so a pasted log says why. */
 const logAnotherTrack = (song: FoliumSourceSong, data: SpotifyWireClientStatus): void => {
