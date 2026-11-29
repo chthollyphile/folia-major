@@ -8,6 +8,7 @@ import { setExternalRouteMedia } from '../hifi/hifiMediaShim';
 import { leaveHifiRoute } from '../hifi/hifiRouteGuard';
 import { MediaShim } from '../mediaShim';
 import { omni } from './omni';
+import { subscribeOnlineMusicProviderRegistry } from './providerRegistry';
 import { externalQueueSuccessors } from './externalQueue';
 import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 
@@ -297,6 +298,13 @@ let handOverOnAdoption = false;
 const handingOnAtAdoption = (): boolean => handOverOnAdoption;
 let pollRunning = false;
 let installed = false;
+/** The watches the install set up, so a second install after a teardown starts from nothing. */
+const stopInstalledWatches: Array<() => void> = [];
+/**
+ * The session is being given up because nothing of this route belongs to the source any more: the poll
+ * that comes back unsupported says nothing about the song and is not reported as its failure.
+ */
+let quietStop = false;
 let ownWriteDepth = 0;
 let failureNoted = false;
 /** How many answers in a row did not come: each one pushes the next ask further out. */
@@ -1306,6 +1314,12 @@ async function poll(): Promise<void> {
         // nothing this window acts on either.
         if (session !== current || current.handedOver || !isExternalRoute() || current.positionRevision !== revisionAtAsk) return;
 
+        if (quietStop || !stillSoundsExternally(current)) {
+            // The source took this song's way of playing away (or the session is being given up for it):
+            // an answer that cannot be asked says nothing about the song, and the listener is not told
+            // it failed. The session itself is given up by the watch in `installExternalPlayback`.
+            return;
+        }
         pollFailures += 1;
         delay = retryDelayFor(current, pollFailures);
         if (!failureNoted) {
@@ -2089,6 +2103,21 @@ export const seekExternalPlayback = (timeSec: number, { resume = false }: { resu
     return true;
 };
 
+/**
+ * Whether the song of this session still sounds where Folia put it: its provider is registered, still
+ * declares an external player, and still answers that this song goes there. A source that changed the
+ * way it plays (or was signed out, or turned off) answers no, and the session - its poll, its commands,
+ * its hold on the media keys - is about a player nothing here steers any more.
+ */
+const stillSoundsExternally = (current: ExternalSession): boolean => {
+    try {
+        return omni.canPlayExternally(current.song) && isExternalRoute();
+    } catch (error) {
+        console.warn('[ExternalPlayback] whether the song still sounds in its player could not be asked', error);
+        return false;
+    }
+};
+
 /** Mounts the clock, the shim and the route guard once; repeated calls do nothing. */
 export const installExternalPlayback = (): void => {
     if (installed) return;
@@ -2108,6 +2137,27 @@ export const installExternalPlayback = (): void => {
         if (state.isMuted !== previous.isMuted) setExternalPlaybackMuted();
         else if (state.volume !== previous.volume) setExternalPlaybackVolume();
     });
+    // The way a source plays can change under a song that is already sounding: a listener switching it
+    // to the standard way, signing out, or the source going away. That is not a failure of the player -
+    // nothing of this route is that source's any more - so the session is given up here, quietly, with
+    // its poll and its commands: left standing, every answer of the next poll came back unsupported and
+    // the listener was told the song had failed while it had not.
+    const stopSourceWatch = subscribeOnlineMusicProviderRegistry(() => {
+        const current = session;
+        if (!current || current.announced === false) return;
+        if (stillSoundsExternally(current)) return;
+        console.info('[ExternalPlayback] the source no longer plays this song in its own player; the session is given up', { songKey: current.songKey });
+        quietStop = true;
+        try {
+            stopExternalPlayback('the way of playing changed');
+        } finally {
+            quietStop = false;
+        }
+        if (usePlaybackStore.getState().playbackRoute === 'external') {
+            withoutRouteGuard(() => setPlaybackRoute('web'));
+        }
+    });
+    stopInstalledWatches.push(stopSourceWatch);
     usePlaybackStore.subscribe((state, previous) => {
         if (ownWriteDepth > 0) return;
         // Any other engine taking the song (a web source, mpv, the stage) makes the player yield.
