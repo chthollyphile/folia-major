@@ -1686,9 +1686,9 @@ export function usePlaybackQueueController({
     }, [audioRef, currentSong, endHeldTransition, getDisplaySong, isFmMode, isNowPlayingStageActive, loopMode, playQueue, playSong, setPlayQueue, setPlayerState, shouldNavigateToPlayerOnTrackChange]);
 
     // With no song before this one - the first of the queue, the first of a Personal FM station - the
-    // current song starts over from its beginning, as docs/spotify-official-client.md promises of
-    // "previous" at the head of a list. Nothing plays a song it is already on from the start twice, so
-    // the step simply does not move the queue.
+    // current song starts over from its beginning, as the notes of a way of playing an external player
+    // promises of "previous" at the head of a list. Nothing plays a song it is already on from the
+    // start twice, so the step simply does not move the queue.
     // `replayCurrentAtStart` is kept for the callers that ask for exactly that (the external player's
     // pull-back when the player was stepped back by its own controls): it is the same replay, said out
     // loud, and it is what the head of a list does whether it is asked for or not.

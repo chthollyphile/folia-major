@@ -762,7 +762,11 @@ export const spotifyClientPlayback: FoliumSourceExternalPlayback = {
         if (!answer) return attempt === current ? 'dropped' as const : undefined;
         if (attempt !== current) return;
         recordTail(current, ids, answer);
-        return 'prepared' as const;
+        // A queue the app emptied and then refused the songs of is answered rather than thrown: the
+        // songs of the listener's that were there are gone, and writing again would empty the app's
+        // queue once more. The write is said to stand as it is, so nothing is written again for this
+        // song - the one case where "prepared" is not the write's own word.
+        return answer.restored === false ? undefined : 'prepared' as const;
     },
     async play(song, startSec, options = {}) {
         const id = songIdOf(song);
