@@ -1176,6 +1176,7 @@ export default {
       "external-player-close-on-quit": { "title": "Đóng trình phát ngoài khi thoát Folia", "description": "Bật/tắt việc đóng trình phát ngoài do Folia khởi động khi thoát Folia" },
       "external-player-hold-media-keys": { "title": "Giữ phím media cho trình phát ngoài", "description": "Bật/tắt việc chỉ giữ phím media hệ thống khi trình phát ngoài phát bài do Folia khởi động hoặc đã tiếp quản" },
       "external-player-system-audio-spectrum": { "title": "Phổ thật cho trình phát bên ngoài", "description": "Bật/tắt việc vẽ phổ từ âm thanh của máy hay mô phỏng theo tiến độ phát" },
+      "external-player-restart-consent": { "title": "Cho phép Folia khởi động lại trình phát ngoài", "description": "Bật/tắt việc Folia được đóng rồi mở lại trình phát mà nó điều khiển, bài đang phát sẽ bị ngắt" },
       "desktop-toggle-lyric-api": { "title": "API lời bài hát", "description": "Bật/tắt endpoint lời bài hát nội bộ không cần xác thực" },
       "settings-obs-copy-css": { "title": "Sao chép CSS OBS", "description": "Sao chép CSS tùy chỉnh nguồn OBS kèm tài nguyên đã tải lên" },
       "settings-storage": { "title": "Cài đặt lưu trữ", "description": "Mở cài đặt bộ nhớ đệm và lưu trữ" },

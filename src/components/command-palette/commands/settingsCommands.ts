@@ -18,6 +18,7 @@ import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface
 import { libraryWallLookCommands } from './libraryWallLookCommands';
 import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
 import { copyText } from '../../../utils/system/clipboard';
+import { grantExternalPlayerRestartConsent, readExternalPlayerRestartConsent, revokeExternalPlayerRestartConsent } from '../../../services/onlineMusic/failure/externalPlayerConsent';
 
 // src/components/command-palette/commands/settingsCommands.ts
 // Commands in the `settings` group: settings subviews, app toggles, theme, sync, and desktop-only switches.
@@ -353,6 +354,34 @@ export const settingsCommands: CommandPaletteCommand[] = [
         },
         { platform: ['win'] },
     ),
+    // The one switch of that player that is an answer kept by the main process rather than a stored
+    // boolean (electron/restartConsent.cjs), so it is read back and flipped instead of toggled from a
+    // store: the same row the connection page draws, offered here like the four switches above it.
+    defineCommand({
+        id: 'external-player-restart-consent',
+        platform: ['win'],
+        group: 'settings',
+        title: 'Let Folia restart the external player',
+        description: 'Toggle allowing Folia to close and reopen the player it steers over its DevTools port, which interrupts what it was playing',
+        keywords: [
+            'restart player', 'reopen player', 'restart consent', 'close and reopen',
+            '重启播放器', '重新打开播放器', '允许重启', '同意重启',
+        ],
+        execute: async (_input, context) => {
+            const consented = await readExternalPlayerRestartConsent();
+            // Neither "agreed" nor "not agreed": say so instead of turning into a grant nobody asked for.
+            if (consented === null) {
+                context.shared.setStatusMsg({
+                    type: 'error',
+                    text: context.shared.t('options.externalPlayerRestartConsentUnread', 'The current state could not be read, so this cannot be changed for now'),
+                });
+                return false;
+            }
+            if (consented) await revokeExternalPlayerRestartConsent();
+            else await grantExternalPlayerRestartConsent();
+            return true;
+        },
+    }),
     {
         id: 'desktop-toggle-lyric-api',
         platform: ['electron'],

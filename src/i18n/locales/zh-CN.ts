@@ -1176,6 +1176,7 @@ export default {
       "external-player-close-on-quit": { "title": "Folia 退出时关闭外部播放器", "description": "切换 Folia 退出时是否关闭它启动的外部播放器" },
       "external-player-hold-media-keys": { "title": "接管外部播放器的媒体键", "description": "切换只在外部播放器放 Folia 发起或已接管的歌时接管系统媒体键" },
       "external-player-system-audio-spectrum": { "title": "外部播放器的真实频谱", "description": "切换频谱按整机声音绘制，还是按播放进度模拟" },
+      "external-player-restart-consent": { "title": "允许 Folia 重启外部播放器", "description": "切换是否允许 Folia 关掉并重新打开它控制的外部播放器，正在放的歌会被中断" },
       "desktop-toggle-lyric-api": { "title": "歌词接口", "description": "切换本地免鉴权歌词接口" },
       "settings-obs-copy-css": { "title": "复制 OBS CSS", "description": "复制 OBS 浏览器源的自定义 CSS，把上传的背景/立绘等资产带到 OBS" },
       "settings-storage": { "title": "存储设置", "description": "打开缓存和存储设置" },

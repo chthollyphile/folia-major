@@ -1176,6 +1176,7 @@ export default {
       "external-player-close-on-quit": { "title": "Close the external player when Folia quits", "description": "Toggle closing the external player Folia started when the app quits" },
       "external-player-hold-media-keys": { "title": "Hold the media keys for the external player", "description": "Toggle holding the system media keys only while the external player sounds a song Folia started or took over" },
       "external-player-system-audio-spectrum": { "title": "Real spectrum for the external player", "description": "Toggle drawing the bars from the machine's own sound or from the playing position" },
+      "external-player-restart-consent": { "title": "Let Folia restart the external player", "description": "Toggle letting Folia close and reopen the player it steers, which interrupts what it was playing" },
       "desktop-toggle-lyric-api": { "title": "Lyrics API", "description": "Toggle the local unauthenticated lyrics endpoint" },
       "settings-obs-copy-css": { "title": "Copy OBS CSS", "description": "Copy the OBS Browser Source Custom CSS carrying uploaded assets" },
       "settings-storage": { "title": "Storage settings", "description": "Open cache and storage settings" },

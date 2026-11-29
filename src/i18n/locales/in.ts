@@ -1176,6 +1176,7 @@ export default {
       "external-player-close-on-quit": { "title": "Tutup pemutar eksternal saat Folia keluar", "description": "Atur apakah pemutar eksternal yang dijalankan Folia ditutup saat Folia keluar" },
       "external-player-hold-media-keys": { "title": "Pegang tombol media untuk pemutar eksternal", "description": "Atur apakah tombol media sistem dipegang hanya selama pemutar eksternal membunyikan lagu yang dijalankan atau diambil alih Folia" },
       "external-player-system-audio-spectrum": { "title": "Spektrum asli untuk pemutar eksternal", "description": "Atur apakah spektrum digambar dari suara komputer atau dari posisi pemutaran" },
+      "external-player-restart-consent": { "title": "Izinkan Folia memulai ulang pemutar eksternal", "description": "Atur apakah Folia boleh menutup lalu membuka lagi pemutar yang dikendalikannya, dan lagu yang sedang diputar terputus" },
       "desktop-toggle-lyric-api": { "title": "API Lirik", "description": "Alihkan endpoint lirik lokal tanpa autentikasi" },
       "settings-obs-copy-css": { "title": "Salin CSS OBS", "description": "Salin Custom CSS OBS Browser Source yang membawa aset unggahan" },
       "settings-storage": { "title": "Pengaturan penyimpanan", "description": "Buka pengaturan cache dan penyimpanan" },
