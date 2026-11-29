@@ -7,13 +7,32 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
 function Await($op, [Type]$type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $task.Wait(-1) | Out-Null; $task.Result }
 [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null
-$manager = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+# The manager is asked for again whenever it names no session of ours: a manager taken once keeps the
+# sessions it knew when it was taken, so a Spotify that was closed then, or one restarted since, is
+# invisible to it for the whole life of this script. Asking again is what finds it - and one ask is
+# cheap next to a command that has nothing to steer either way.
+function Get-Manager() { Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]) }
+function Get-Session($manager) {
+  if ($manager) {
+    $found = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match 'Spotify' } | Select-Object -First 1
+    if ($found) { return $found }
+  }
+  return $null
+}
+$manager = Get-Manager
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($null -eq $line) { break }
   try {
     $command = $line | ConvertFrom-Json
-    $session = $manager.GetSessions() | Where-Object { $_.SourceAppUserModelId -match 'Spotify' } | Select-Object -First 1
+    $session = Get-Session $manager
+    if (-not $session) {
+      # Nothing of ours in what this manager knows: it is asked for the sessions of right now, once,
+      # and the command is then answered from that. A Spotify still not there answers no-session, as
+      # it should; a manager that cannot be asked again keeps the one it has.
+      try { $manager = Get-Manager } catch { }
+      $session = Get-Session $manager
+    }
     if (-not $session) { [Console]::Out.WriteLine((@{ id = $command.id; ok = $false; error = 'no-session' } | ConvertTo-Json -Compress)); continue }
     $data = $null
     switch ($command.op) {

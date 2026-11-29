@@ -2586,6 +2586,33 @@ describe('the media session helper that finds no session', () => {
     });
 });
 
+// The script is what knows about sessions, so what it does with a manager that names none is what
+// keeps a Spotify started later reachable at all. Its own ask is read from the file: PowerShell cannot
+// be run here (a test machine may have none, and a PowerShell is never started for a unit test).
+describe('the media session script', () => {
+    const script = readFileSync(join(import.meta.dirname, '../../../sources/spotify/main/scripts/mediaSession.ps1'), 'utf8');
+
+    it('asks for the session manager again when the one it holds names no session', () => {
+        // Taken once, a manager keeps the sessions it knew: a Spotify that was closed when Folia
+        // started, or one restarted since, stays invisible to it for the whole life of the script.
+        expect(script).toContain('function Get-Manager() { Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync())');
+        expect(script).toContain('$manager = Get-Manager\nwhile ($true) {');
+        // A command that finds nothing asks again, once, and is answered from what it found then.
+        expect(script).toContain('try { $manager = Get-Manager } catch { }');
+        // Nothing of ours in either answer is still an answer, and the same word as before.
+        expect(script).toContain("error = 'no-session'");
+    });
+
+    it('answers one line per command, whatever the manager said', () => {
+        // Every path through the loop writes one line: a command that is neither answered nor failed
+        // holds the caller until its own limit runs out.
+        const loop = script.slice(script.indexOf('while ($true) {'));
+        const answers = loop.split('\n').filter(line => line.includes('[Console]::Out.WriteLine'));
+        expect(answers.length).toBeGreaterThanOrEqual(3);
+        for (const line of answers) expect(line).toContain('ConvertTo-Json');
+    });
+});
+
 describe('without the DevTools port, off Windows', () => {
     it('is not steered', async () => {
         const client = createSpotifyOfficialClient({ platform: 'linux', fetch: () => Promise.reject(new TypeError('fetch failed')) });
