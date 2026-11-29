@@ -175,8 +175,13 @@ const makeSpawn = () => {
                     proc.lines.push(line);
                     const command = JSON.parse(line);
                     if (heldOp === command.op) return;
-                    const data = command.op in mediaAnswers ? mediaAnswers[command.op] : true;
-                    queueMicrotask(() => proc.stdout.emit('data', JSON.stringify({ id: command.id, ok: true, data }) + NEWLINE));
+                    const answer: any = command.op in mediaAnswers ? mediaAnswers[command.op] : true;
+                    // An answer the script itself refuses with (`ok:false`) is put here as it is:
+                    // `mediaSession.ps1` answers one line either way.
+                    const reply = answer && typeof answer === 'object' && answer.ok === false
+                        ? { id: command.id, ok: false, error: answer.error }
+                        : { id: command.id, ok: true, data: answer };
+                    queueMicrotask(() => proc.stdout.emit('data', JSON.stringify(reply) + NEWLINE));
                 },
             }),
             // Node's own shape: a process that started has a pid and is not killed until it is, and
@@ -2390,6 +2395,84 @@ describe('the media session helper', () => {
         await vi.advanceTimersByTimeAsync(20000);
         await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
         expect(app.helperSpawns()).toBe(2);
+        await app.client.close();
+    });
+});
+
+// --- the helper that answers "there is no session right now" ----------------------------------
+//
+// The media session script asks WinRT for a session manager once, when it starts, and looks a
+// session up on every command: a Spotify that was closed when Folia started, or one that was
+// restarted, answers `ok:false, error:'no-session'` until the script itself is started again. A
+// run that only rebuilds the helper after a network timeout never leaves that state, and every
+// status read that falls back to the media session fails for the rest of the run.
+describe('the media session helper that finds no session', () => {
+    // The helper answers what the test put under an op, unless the op is one it has no session for.
+    const answers = (table: Record<string, { ok: boolean; data?: unknown; error?: string }>) => {
+        for (const [op, answer] of Object.entries(table)) mediaAnswers[op] = answer;
+    };
+
+    it('keeps a helper that said once there is no session: that answer is not a broken helper', async () => {
+        // The script was started while Spotify was closed: its first command answers no-session.
+        mediaAnswers.pause = { ok: false, error: 'no-session' };
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(1);
+        // One such answer ends nothing and starts nothing: the helper is kept and asked again.
+        expect(app.procs[0].kill).not.toHaveBeenCalled();
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(1);
+        await app.client.close();
+    });
+
+    it('rebuilds a helper that keeps finding no session, and finds the one started since', async () => {
+        mediaAnswers.pause = { ok: false, error: 'no-session' };
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        // The run of no-session answers that ends the helper: the script re-asks WinRT when it starts.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        }
+        expect(app.procs[0].kill).toHaveBeenCalled();
+        // A restart is not made on the next read: a Spotify that is closed for the run must not cost a
+        // PowerShell per status read. It waits the same backoff a helper that failed does.
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(1);
+        // Past the backoff the script is started again, and that one asks WinRT for the session anew.
+        await vi.advanceTimersByTimeAsync(20000);
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(2);
+        // A Spotify that is there now is found by it.
+        mediaAnswers.pause = true;
+        await expect(app.client.pause()).resolves.toBe(true);
+        await app.client.close();
+    });
+
+    it('does not rebuild the helper for an answer that is about the command, not the session', async () => {
+        // A command the script refused for its own reason is no reason to start the script again: a
+        // helper that answers at all is a helper that works.
+        mediaAnswers.pause = { ok: false, error: 'the session refused the call' };
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+            await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        }
+        expect(app.helperSpawns()).toBe(1);
+        expect(app.procs[0].kill).not.toHaveBeenCalled();
+        await app.client.close();
+    });
+
+    it('takes an answer after a run of "no session" as the helper working again', async () => {
+        mediaAnswers.pause = { ok: false, error: 'no-session' };
+        const app = makeClient({ running: true, portAnswers: false, listOk: false });
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        mediaAnswers.pause = true;
+        await expect(app.client.pause()).resolves.toBe(true);
+        // The run of no-session answers is forgotten: the helper is not ended a few commands later.
+        mediaAnswers.pause = { ok: false, error: 'no-session' };
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        await vi.advanceTimersByTimeAsync(30000);
+        await expect(app.client.pause()).rejects.toMatchObject({ code: 'unavailable' });
+        expect(app.helperSpawns()).toBe(1);
         await app.client.close();
     });
 });

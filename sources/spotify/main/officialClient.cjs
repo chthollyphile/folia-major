@@ -907,6 +907,21 @@ function createPageConnection({ fetch, portOf }) {
 
 // A helper that answers nothing within its limit is ended and started again.
 const HELPER_RETRY_MS = Object.freeze([20000, 60000, 300000]);
+// How many answers in a row of "there is no session right now" a helper may give before it is started
+// again. Its script asks WinRT for a session manager once, when it starts, so a Spotify that was
+// closed then - or one restarted since - is never found by the helper already running: only a new
+// script asks again. One such answer is the ordinary case (nothing is playing), so the helper is not
+// restarted on it; a run of them is the session that is not there, and it is.
+const HELPER_NO_SESSION_LIMIT = 3;
+// What that script answers when it has no session at all: its own word (scripts/mediaSession.ps1).
+const NO_SESSION = 'no-session';
+// That answer as the renderer is told it: an unreachable media session, which is what a run falling
+// back to the page reads anyway. The mark is this process's own, for counting the run (see
+// HELPER_NO_SESSION_LIMIT); it is not a code the renderer has to know.
+const noSessionError = () => Object.assign(
+    spotifyError('unavailable', 'The media session has no session to steer', NO_SESSION),
+    { noSession: true },
+);
 
 // The PowerShell that speaks to the media session; started on first use, again after it ends. A
 // helper that could not be started is not started again at once: each start that failed in a row
@@ -921,6 +936,9 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
     let retryAt = 0;
     // The start failure already written to the log: the same one is not written again.
     let notedStartFailure = '';
+    // Answers in a row that said there is no session right now, which is what a helper started while
+    // Spotify was closed keeps saying (see HELPER_NO_SESSION_LIMIT).
+    let noSessionAnswers = 0;
     const pending = new Map();
 
     const noteFailure = () => {
@@ -931,6 +949,24 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
         failures = 0;
         retryAt = 0;
         notedStartFailure = '';
+    };
+    // A helper that says there is no session right now is a helper that works: nothing is backed off,
+    // and only a run of those answers ends it, so the script asks WinRT for the session again. The
+    // answers that are about one command rather than the session are not counted.
+    const noteNoSession = error => {
+        if (error?.noSession === true) {
+            noSessionAnswers += 1;
+            if (noSessionAnswers < HELPER_NO_SESSION_LIMIT || !child) return;
+            noSessionAnswers = 0;
+            // The helper is restarted so its script asks for a session again, and the restart waits
+            // out the same backoff a broken one does: a Spotify that is closed for a whole run must
+            // not cost a PowerShell every three status reads.
+            noteFailure();
+            drop(spotifyError('unavailable', 'The media session helper is looking again', NO_SESSION));
+            return;
+        }
+        // Any other answer is the helper working: the run of those answers is over.
+        if (error?.code === 'unavailable') noSessionAnswers = 0;
     };
 
     // The helper is let go whole: its pending answers fail, its process ends and the next command
@@ -974,6 +1010,7 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
                 // The helper works: the next one that has to be started starts at once.
                 noteAnswer();
                 if (answer.ok) entry.resolve(answer.data);
+                else if (answer.error === NO_SESSION) entry.reject(noSessionError());
                 else entry.reject(spotifyError('unavailable', 'The media session did not answer', String(answer.error ?? '')));
             }
         });
@@ -1038,7 +1075,15 @@ function createMediaSession({ spawnProcess, warn, scriptPath, shellPath = 'power
                     drop(spotifyError('unavailable', 'The media session helper was restarted'));
                 }
             });
-            return answer;
+            // Only an answer that was a value says the session was there: an answer the script
+            // refused is no answer about a session, and the run of those is counted here.
+            return answer.then(value => {
+                noSessionAnswers = 0;
+                return value;
+            }, error => {
+                noteNoSession(error);
+                throw error;
+            });
         },
         close() {
             end(child);
