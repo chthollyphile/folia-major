@@ -78,6 +78,15 @@ describe('Spotify rows', () => {
         expect(spotifySongOf(null)).toBeNull();
     });
 
+    it('answers a song\'s route by the way the account plays, the song taken as the contract signs it', () => {
+        const song = hostSpotifySong(track('a'));
+        // The route is asked with the song (docs/folium/sources.md §3), and answers for it: Spotify's
+        // three ways of playing are the account's, so every song goes the way the account plays now.
+        expect(spotifyProvider.routeOf!(song)).toBe('audio');
+        const other = hostSpotifySong(track('b'));
+        expect(spotifyProvider.routeOf!(other)).toBe(spotifyProvider.routeOf!(song));
+    });
+
     it('turns a playlist row into a card: plain description, the owner, and "own" where the account may edit it', () => {
         expect(spotifyPlaylistOf(playlist('p'))).toEqual({
             id: id('p'), type: 'playlist', name: 'List p', coverUrl: 'https://i.scdn.co/image/list',

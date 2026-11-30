@@ -232,10 +232,17 @@ const createModApi = (context) => {
         userFolders.legacy = context.sourceApi.legacyPath;
     }
 
-    // A source mod reads the host's language as it is at the call (`api.host.locale`).
+    // A source mod reads the host's language as it is at the call (`api.host.locale`), and the listener's switch for
+    // closing a player outside the app as it is now (`api.host.closeExternalPlayerOnQuit`).
     const hostInfo = cloneJson(context.hostInfo);
     if (context.sourceApi) {
         Object.defineProperty(hostInfo, 'locale', { get: () => context.getLocale(), enumerable: true });
+        Object.defineProperty(hostInfo, 'closeExternalPlayerOnQuit', {
+            get: () => context.getCloseExternalPlayerOnQuit?.() !== false, enumerable: true,
+        });
+        Object.defineProperty(hostInfo, 'externalPlayerRestartConsented', {
+            get: () => context.getExternalPlayerRestartConsented?.() === true, enumerable: true,
+        });
     }
 
     // Folium 1.6 only: the members Folium 2 removed, added back (deprecated.cjs).

@@ -90,13 +90,33 @@ type TransportButtonRefs = {
     audioRef: RefObject<HTMLAudioElement | null>;
 };
 
-// Runs one press of a previous / play-pause / next button, ignored while there is nothing to drive
-// (no track, no audio element, or now-playing controls disabled during a video export).
-export const runTransportButtonAction = (
+/**
+ * Whether the window's own buttons can drive the transport: there is a track on screen and a deck to
+ * play it. Kept apart from the media keys on purpose - a press of a system key is answered on whatever
+ * route the song sounds (an external player has no deck of its own here), so the deck it would play is
+ * no part of that answer (see `runTransportCommand`).
+ */
+export const canDriveWindowControls = (refs: TransportButtonRefs): boolean => (
+    !refs.isNowPlayingControlDisabledRef.current && refs.audioRef.current !== null && refs.taskbarHasTrackRef.current
+);
+
+/**
+ * Runs one transport action: previous, play-pause or next, for the song on screen. The one gate the
+ * window's buttons and the media keys share is the now-playing controls being switched off (a video
+ * export owns the transport then); a press it stops is said in the log, so a key that did nothing is
+ * never a mystery. Whether there is a deck to play is the window's own question, asked before this
+ * (`canDriveWindowControls`).
+ */
+export const runTransportCommand = (
     refs: TransportButtonRefs,
     action: TransportButtonAction,
 ) => {
-    if (refs.isNowPlayingControlDisabledRef.current || !refs.audioRef.current || !refs.taskbarHasTrackRef.current) {
+    if (refs.isNowPlayingControlDisabledRef.current) {
+        console.info('[Transport] the now-playing controls are off; the press is not run', { action });
+        return;
+    }
+    if (!refs.taskbarHasTrackRef.current) {
+        console.info('[Transport] there is no track to drive; the press is not run', { action });
         return;
     }
 
@@ -115,4 +135,13 @@ export const runTransportButtonAction = (
     } else {
         void refs.mediaSessionPlayRef.current();
     }
+};
+
+// The window's own buttons: they need a deck to play, and the same shared gate as a key.
+export const runTransportButtonAction = (
+    refs: TransportButtonRefs,
+    action: TransportButtonAction,
+) => {
+    if (!canDriveWindowControls(refs)) return;
+    runTransportCommand(refs, action);
 };

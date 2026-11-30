@@ -14,8 +14,10 @@ import { resetSpotifyRecommendations, spotifyRecommendations } from './spotifyRe
 import { describeSpotifyLoginFailure, spotifyLoginFailure } from './spotifyLoginFailure';
 import { describeSpotifyFailure } from './spotifyFailure';
 import {
-    readSpotifyPlaybackMode, spotifyPlaybackMode, spotifyPlaysThroughSoloist, spotifySoloistOffered, spotifySoloistPlayback,
+    readSpotifyPlaybackMode, spotifyClientOffered, spotifyPlaybackMode, spotifyPlaysExternally, spotifyPlaysThroughSoloist,
+    spotifySoloistOffered,
 } from './spotifySoloistPlayback';
+import { spotifyExternalPlayback } from './spotifyExternalPlayback';
 import { checkSpotifyAfterLogin, connectSpotifySetup, getSpotifySetup, runSpotifySetupAction } from './spotifySetup';
 
 // sources/spotify/client/spotifyProvider.ts
@@ -25,8 +27,9 @@ import { checkSpotifyAfterLogin, connectSpotifySetup, getSpotifySetup, runSpotif
 // The host's switches follow from the capabilities implemented (the adapter's parts.ts), as the built-in
 // provider's hand-written table had them: albums, artists, playlists, the account's albums, likes, playlist edits,
 // saving albums and other people's playlists; line-timed lyrics only; a radio tab (a personal FM, daily songs and
-// playlists) and an explore tab. It plays two ways (spotifySoloistPlayback.ts): the audio route by default, the
-// external one (Soloist) when the desktop side keeps that way; `routeOf` says which.
+// playlists) and an explore tab. It plays three ways (spotifySoloistPlayback.ts): the audio route by default, and the
+// external one when the desktop side keeps that way - Soloist's program, or Spotify's own desktop app
+// (spotifyExternalPlayback.ts, which picks between them); `routeOf` says which.
 
 /** What the definition needs of the host besides the transport. */
 export interface SpotifySourceEnv {
@@ -82,6 +85,18 @@ const lrcTimestamp = (timestampMs: number): string => {
     return `[${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}]`;
 };
 
+/** Whether this definition can name the song at all: a Spotify track with an id of its own. */
+const canPlaySpotifySong = (song: FoliumSourceSong): boolean => {
+    try {
+        // What this asks is that naming the song does not throw: the reader answers the song itself and
+        // never a missing one, so its answer is not looked at here.
+        requireSpotifySong(song);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 /** The source of the manifest's `sources[0]` (id `spotify`). */
 export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
     const searchWalks = new Map<string, SearchWalk>();
@@ -123,10 +138,11 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
     void readSpotifyPlaybackMode();
 
     // The two ways of signing in: the same sign-in in the browser (the library, the lyrics and the
-    // search need it either way), and then one of the two ways Spotify plays (spotifySoloistPlayback.ts).
+    // search need it either way), and then one of the ways Spotify plays (spotifySoloistPlayback.ts).
     const loginMethods = (): FoliumSourceLoginMethod[] => [
         { id: 'standard', label: env.text('soloist.method.standard'), note: env.text('soloist.method.standardNote') },
         { id: 'soloist', label: env.text('soloist.method.soloist'), note: env.text('soloist.method.soloistNote') },
+        { id: 'client', label: env.text('soloist.method.client'), note: env.text('soloist.method.clientNote') },
     ];
 
     return {
@@ -137,7 +153,11 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
         mark: { letter: 'S', color: '#22c55e' },
         describeFailure: describeSpotifyFailure,
         // Through Soloist the host steers that program (playback.external@1); else playback.audio@1 gives a URL.
-        routeOf: () => (spotifyPlaysThroughSoloist() ? 'external' : 'audio'),
+        // Spotify's three ways of playing are the account's, not a song's: every song goes the way the account
+        // plays now. The song is taken all the same, as the contract signs it (docs/folium/sources.md §3) - a
+        // song this source cannot name at all has no way to play here either - so a host asking per song gets an
+        // answer about that song rather than a member of another shape.
+        routeOf: (song: FoliumSourceSong) => (canPlaySpotifySong(song) && spotifyPlaysExternally() ? 'external' : 'audio'),
         capabilities: {
             // Searching needs the account, as it did the built-in provider.
             'search@1': {
@@ -217,7 +237,8 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
                 keepAudio: (url: string) => requestSpotify<boolean>('audio_keep', { url }),
                 hasKeptAudio: (url: string) => requestSpotify<boolean>('audio_kept', { url }),
             },
-            'playback.external@1': spotifySoloistPlayback,
+            // Soloist's program or Spotify's own desktop app, by the way Spotify plays (spotifyExternalPlayback.ts).
+            'playback.external@1': spotifyExternalPlayback,
             'lyrics@1': {
                 access: 'account' as const,
                 // A lyric source of the match windows and the automatic pick: timed by line only, no chorus.
@@ -257,10 +278,17 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
                 // Two ways only where Soloist is offered (the desktop side says so); else the one sign-in.
                 // The way it plays now is picked to begin with: signing in again does not change it unasked.
                 async resolveLoginMethods() {
+                    // The ways offered are those the desktop side says it can do (Soloist; Spotify's own app on
+                    // Windows); with none besides the standard way there is the one sign-in. The way it plays now is
+                    // picked to begin with: signing in again does not change it unasked.
                     const answer = await readSpotifyPlaybackMode();
-                    if (!(answer?.soloist ?? spotifySoloistOffered())) return [];
+                    const soloist = answer?.soloist ?? spotifySoloistOffered();
+                    const client = answer?.client ?? spotifyClientOffered();
+                    if (!soloist && !client) return [];
                     const now = answer?.mode ?? spotifyPlaybackMode();
-                    return loginMethods().map(method => ({ ...method, preferred: method.id === now }));
+                    return loginMethods()
+                        .filter(method => method.id === 'standard' || (method.id === 'soloist' ? soloist : client))
+                        .map(method => ({ ...method, preferred: method.id === now }));
                 },
                 // The way picked goes with the sign-in: the desktop side keeps it once Spotify approves.
                 async startLogin(methodId?: string) {

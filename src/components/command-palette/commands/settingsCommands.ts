@@ -3,7 +3,7 @@ import { isSyncConfigured } from '../../../services/sync/syncConfig';
 import { buildObsCustomCss } from '../../../services/obs/obsCustomCss';
 import { hasUploadedObsAsset } from '../../../services/obs/visualSettingsConfig';
 import type { CommandPaletteCommand, CommandPaletteContext } from '../types';
-import type { GpuPreference } from '../../../stores/useDesktopSettingsStore';
+import { useDesktopSettingsStore, type GpuPreference } from '../../../stores/useDesktopSettingsStore';
 import { createToggleCommand, createAppLanguageCommand, createSettingsCommand, createSettingsAnchorCommand, defineCommand } from '../commandFactories';
 import { nowPlayingCardPositionCommand } from './nowPlayingCardPositionCommand';
 import { sleepTimerCommand } from './sleepTimerCommand';
@@ -18,6 +18,7 @@ import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface
 import { libraryWallLookCommands } from './libraryWallLookCommands';
 import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
 import { copyText } from '../../../utils/system/clipboard';
+import { grantExternalPlayerRestartConsent, readExternalPlayerRestartConsent, revokeExternalPlayerRestartConsent } from '../../../services/onlineMusic/failure/externalPlayerConsent';
 
 // src/components/command-palette/commands/settingsCommands.ts
 // Commands in the `settings` group: settings subviews, app toggles, theme, sync, and desktop-only switches.
@@ -301,6 +302,86 @@ export const settingsCommands: CommandPaletteCommand[] = [
         ['obs card', 'now playing card', 'browser source card', 'track card', 'obs 卡片', '歌曲信息卡片', '浏览器源卡片', '直播卡片'],
         context => context.settings.toggleTrackCardInObs(),
     ),
+    // The player that sounds the songs is another program (Windows), so the row is the desktop app's.
+    createToggleCommand(
+        'external-player-wake-on-launch',
+        'settings',
+        'Wake the external player with Folia',
+        'Toggle starting the player that sounds your songs when Folia opens',
+        ['wake player', 'launch player', 'external player', 'auto start player', '唤起播放器', '启动播放器', '随应用启动播放器', 'hqwq'],
+        context => context.settings.toggleWakeExternalPlayersOnLaunch(),
+        { platform: ['win'] },
+    ),
+    // The same external player, at the other end of the run: it is closed with Folia.
+    createToggleCommand(
+        'external-player-close-on-quit',
+        'settings',
+        'Close the external player when Folia quits',
+        'Toggle closing the player Folia started when Folia quits',
+        ['close player', 'quit player', 'close on quit', '释放端口', '退出时关闭播放器', '关闭外部播放器', 'tuichu guanbi'],
+        context => context.settings.toggleCloseExternalPlayerOnQuit(),
+        { platform: ['win'] },
+    ),
+    // The bars of that same route: from the machine's own sound, which is everything the machine
+    // sounds, so it stays off until the listener asks for it (externalSpectrumCapture.ts). The strings
+    // here are the fallback the registry's own text is resolved over (`commandText.ts`), written like
+    // the commands around them: no em dash, no curly apostrophe, the same phrase as the settings row.
+    createToggleCommand(
+        'external-player-system-audio-spectrum',
+        'settings',
+        'Real spectrum for the external player',
+        'Toggle drawing the bars from the machine\'s own sound or from the playing position',
+        ['real spectrum', 'system audio', 'spectrum', 'visualizer', '真实频谱', '系统声音', '频谱', '采集'],
+        context => context.settings.toggleExternalSystemAudioSpectrum(),
+        { platform: ['win'] },
+    ),
+    // The same player's media keys: while such a song of Folia's sounds in it the keys stay Folia's,
+    // so a press never reaches that app's own queue (electron/mediaKeys.cjs,
+    // useMediaKeyTakeoverBridge.ts). Switching this off leaves them to the upstream media session on
+    // every route, a song in that player included. That app is the Windows one, so this command is
+    // the Windows build's.
+    createToggleCommand(
+        'external-player-hold-media-keys',
+        'settings',
+        'Hold the media keys for the external player',
+        'Toggle holding the system media keys only while the external player sounds a song Folia started or took over',
+        ['media keys', 'media key', 'play pause key', 'next track key', 'takeover', '媒体键', '多媒体键', '播放暂停键', '接管媒体键'],
+        // Read here rather than through the palette's context: it is one stored switch, and the
+        // context carries no entry for it (scratchpadCommands.ts flips its own switch the same way).
+        () => {
+            const desktop = useDesktopSettingsStore.getState();
+            desktop.handleToggleHoldMediaKeysForExternalPlayer(!desktop.holdMediaKeysForExternalPlayer);
+        },
+        { platform: ['win'] },
+    ),
+    // The one switch of that player that is an answer kept by the main process rather than a stored
+    // boolean (electron/restartConsent.cjs), so it is read back and flipped instead of toggled from a
+    // store: the same row the connection page draws, offered here like the four switches above it.
+    defineCommand({
+        id: 'external-player-restart-consent',
+        platform: ['win'],
+        group: 'settings',
+        title: 'Let Folia restart the external player',
+        description: 'Toggle allowing Folia to close and reopen the player it steers over its DevTools port, which interrupts what it was playing',
+        keywords: [
+            'restart player', 'reopen player', 'restart consent', 'close and reopen',
+            '重启播放器', '重新打开播放器', '允许重启', '同意重启',
+        ],
+        execute: async (_input, context) => {
+            const consented = await readExternalPlayerRestartConsent();
+            // Neither "agreed" nor "not agreed": say so instead of turning into a grant nobody asked for.
+            if (consented === null) {
+                context.shared.setStatusMsg({
+                    type: 'error',
+                    text: context.shared.t('options.externalPlayerRestartConsentUnread', 'The current state could not be read, so this cannot be changed for now'),
+                });
+                return false;
+            }
+            if (consented) await revokeExternalPlayerRestartConsent();
+            else await grantExternalPlayerRestartConsent();
+            return true;
+        },
+    }),
     {
         id: 'desktop-toggle-lyric-api',
         platform: ['electron'],

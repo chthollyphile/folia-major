@@ -2753,9 +2753,6 @@
     }
   },
   "src/components/app/playback/restore/restorePlaybackSource.ts": {
-    "@typescript-eslint/no-deprecated": {
-      "count": 5
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     }
@@ -2870,7 +2867,7 @@
       "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 1
@@ -9952,7 +9949,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 9
+      "count": 7
     },
     "@typescript-eslint/unbound-method": {
       "count": 1

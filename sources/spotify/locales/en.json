@@ -28,13 +28,17 @@
             "standard": "Standard",
             "standardNote": "Sign in to Spotify in the browser; Folia plays the songs itself. The equalizer, Automix and the effects that move with the music all work.",
             "soloist": "Soloist",
-            "soloistNote": "Sign in to Spotify in the browser; Spotify's own Soloist program plays the songs. For accounts that get no audio key. Soloist is downloaded separately, and its API key is made with a Premium account."
+            "soloistNote": "Sign in to Spotify in the browser; Spotify's own Soloist program plays the songs. For accounts that get no audio key. Soloist is downloaded separately, and its API key is made with a Premium account.",
+            "client": "Spotify app",
+            "clientNote": "Sign in to Spotify in the browser; the Spotify desktop app on this computer plays the songs, free accounts included. The desktop app has to be installed. Folia starts it with a debugging port on this computer only (127.0.0.1) to steer it. Its sound does not pass through Folia, so the equalizer and effects do not apply. Windows only."
         },
         "setup": {
             "title": "Spotify Soloist setup",
             "note": "Soloist is Spotify's own player, a program on this computer that sends its sound to the system output itself; Folia steers it and follows its position for the lyrics. Folia's equalizer, Automix and the effects that move with the music do not reach its sound.",
             "titleStandard": "How Spotify plays",
-            "noteStandard": "Folia plays Spotify's songs itself now. If this account gets no audio key and songs fail with \"cannot play here\", you can switch to Spotify's own Soloist."
+            "noteStandard": "Folia plays Spotify's songs itself now. If this account gets no audio key and songs fail with \"cannot play here\", you can switch to Spotify's own Soloist.",
+            "clientNote": "Its sound does not pass through Folia, so the equalizer and Automix do not apply; the real spectrum can be turned on in the settings. It is steered over a 127.0.0.1-only debug port.",
+            "clientTitle": "Spotify app setup"
         },
         "noKey": {
             "title": "This account gets no audio key from Spotify",
@@ -45,12 +49,16 @@
             "key": "API key",
             "pair": "Pair the device",
             "modeStandard": "Plays: standard",
-            "modeSoloist": "Plays: Soloist"
+            "modeSoloist": "Plays: Soloist",
+            "clientApp": "Spotify desktop app",
+            "modeClient": "Plays: Spotify app"
         },
         "mode": {
             "standardNote": "Folia plays Spotify's songs itself.",
             "soloistNote": "Soloist plays Spotify's songs.",
-            "noKeyNote": "Folia's own way cannot play this account's songs."
+            "noKeyNote": "Folia's own way cannot play this account's songs.",
+            "clientNote": "The Spotify desktop app plays Spotify's songs.",
+            "freeNote": "This is a free account: Spotify does not let Folia play its songs itself."
         },
         "program": {
             "todo": "Download Soloist for this computer from Spotify's page, unpack it and pick the soloist program inside (soloist.exe on Windows). Folia does not include it.",
@@ -85,7 +93,8 @@
             "download": "Official downloads",
             "keyPage": "Open the developer dashboard",
             "saveKey": "Save the key",
-            "reconnect": "Reconnect"
+            "reconnect": "Reconnect",
+            "useClient": "Play through the Spotify app"
         },
         "message": {
             "picked": "Program picked.",
@@ -96,6 +105,16 @@
             "keyShape": "That is not a key: it should be one run of characters without spaces.",
             "startFailed": "Soloist did not start.",
             "failed": "That did not work; the runtime log says why."
+        },
+        "clientApp": {
+            "more": "Risks",
+            "moreNote": "This way of playing depends on Spotify's unpublished internals, so a Spotify update may break it; the standard way (Folia playing the songs itself) is the way back if it does. Using it may break Spotify's terms of service, at your own risk.\n\nSpotify state it changes: it takes back only the songs Folia wrote into its queue (the songs you queued yourself stay where they are); with repeat-one it turns the app's own track repeat off while that song plays and restores it after; and Folia closes the Spotify it started with its debug port when it quits (this row can be turned off in the settings).",
+            "missing": "The Spotify desktop app was not found. Install it from spotify.com/download or the Microsoft Store, then play again.",
+            "ready": "The Spotify desktop app was found."
+        },
+        "free": {
+            "note": "Spotify lets only Premium accounts play in Folia. A free account can play through the Spotify desktop app instead: Folia steers it and its sound comes from the app. The desktop app has to be installed; Windows only.",
+            "title": "This is a free account"
         }
     }
 }

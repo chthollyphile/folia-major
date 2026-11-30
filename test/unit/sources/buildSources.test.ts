@@ -174,17 +174,33 @@ describe('dev/sources/build.mjs builds a source directory into a mod directory',
         expect(probe.resolved).toBe(path.join(copy, asarName, 'node_modules', 'fixture-asar-dep', 'module', 'alpha.cjs'));
     });
 
+    // `require('electron')` answers the path of the binary, and when that binary is not there it starts
+    // downloading it inside this test process - which on a machine without it means the suite hangs on a
+    // download nobody asked for. So the install is looked at on disk first, and the case is skipped
+    // where it is not there (a CI image with Electron installed takes the same path as before).
     const electronBinary = (() => {
         try {
-            const binary = requireHere('electron') as unknown;
-            return typeof binary === 'string' && fs.existsSync(binary) ? binary : null;
+            const packageDir = path.dirname(requireHere.resolve('electron/package.json'));
+            const pathFile = path.join(packageDir, 'path.txt');
+            if (!fs.existsSync(pathFile)) return null;
+            const binary = path.join(packageDir, 'dist', fs.readFileSync(pathFile, 'utf8').trim());
+            return fs.existsSync(binary) ? binary : null;
         } catch {
             return null;
         }
     })();
-    it.skipIf(!electronBinary)('runs under Electron\'s Node mode, reading the real .asar file (main and worker)', () => {
+    // Electron's download can also be redirected elsewhere, as this repository's own full run does
+    // (ELECTRON_OVERRIDE_DIST_PATH): the binary that would run is the one from there, and it counts only
+    // where it is really on disk.
+    const electronToRun = (electronBinary ?? (process.env.ELECTRON_OVERRIDE_DIST_PATH
+        ? path.join(process.env.ELECTRON_OVERRIDE_DIST_PATH, process.platform === 'win32' ? 'electron.exe' : 'electron')
+        : null));
+    const runnableElectron = electronToRun && fs.existsSync(electronToRun) ? electronToRun : null;
+    // Skipped, with the reason, where this machine has no Electron binary: the case reads the real .asar
+    // through Electron's own Node mode, and asking for the binary is what would download it.
+    it.skipIf(!runnableElectron)('runs under Electron\'s Node mode, reading the real .asar file (main and worker)', () => {
         // ELECTRON_RUN_AS_NODE: no window and no GPU process, only Node with Electron's asar support.
-        const { titles, probe } = runMain(electronBinary as string, outDir, { ELECTRON_RUN_AS_NODE: '1' });
+        const { titles, probe } = runMain(runnableElectron as string, outDir, { ELECTRON_RUN_AS_NODE: '1' });
         expect(titles).toContain('晴天 · worker:bundle:晴天:2');
         expect(probe.depsFrom).toBe(path.join(outDir, asarName, 'node_modules', 'fixture-asar-dep', 'index.cjs'));
         expect(probe.resolved).toBe(path.join(outDir, asarName, 'node_modules', 'fixture-asar-dep', 'module', 'alpha.cjs'));

@@ -5,6 +5,7 @@ import type {
     OnlineMusicProvider,
     OnlinePlaybackProvider,
     OnlineSearchProvider,
+    ExternalPlaybackTraits,
     ProviderAudioSource,
     ProviderItemKind,
     ProviderPlaybackRoute,
@@ -14,6 +15,7 @@ import type {
     FoliumSourceAudioPlayback,
     FoliumSourceDef,
     FoliumSourceExternalPlayback,
+    FoliumSourceExternalTraits,
     FoliumSourceReports,
     FoliumSourceSearch,
     FoliumSourceSongs,
@@ -208,21 +210,45 @@ const buildMount = (kit: SourceAdapterKit, surface: FoliumSourceSurfacePlayback)
 export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExternalPlayback | FoliumSourceSurfacePlayback): OnlineExternalPlaybackProvider => {
     const canPlay = external.canPlay?.bind(external);
     const prepareNext = external.prepareNext?.bind(external);
+    const prepareNextWith = external.prepareNextWith?.bind(external);
+    const playWith = external.playWith?.bind(external);
     const isPrepared = external.isPrepared?.bind(external);
     const adopt = external.adopt?.bind(external);
     const setVolume = external.setVolume?.bind(external);
     const setRepeatOne = external.setRepeatOne?.bind(external);
     const isStatusForSong = external.isStatusForSong.bind(external);
+    const warmUp = external.warmUp?.bind(external);
+    const stopsAutoAdvance = external.stopsAutoAdvanceWhenUnreachable?.bind(external);
+    const isUnreachable = external.isUnreachableFailure?.bind(external);
+    const runningPositionMs = external.runningPositionMs?.bind(external);
+    const runningStatus = external.runningStatus?.bind(external);
+    const runningTrack = external.runningTrack?.bind(external);
+    const setTrackRepeat = external.setTrackRepeat?.bind(external);
+    const switchToStandardPlayback = external.useStandardPlayback?.bind(external);
     return {
         ...(canPlay ? { canPlay: kit.sync('canPlay', (song: SongResult) => canPlay(toSourceSong(song)), () => false) } : {}),
-        ...(prepareNext ? {
+        // A source that says what its caller had to say about the songs that follow is asked with it
+        // (`prepareNextWith`, Folium 2.2); one that keeps no queue of its own keeps `prepareNext`, and
+        // the host asks the one it implements.
+        ...(prepareNextWith ? {
+            prepareNext: async (song, upcoming, options) => {
+                await kit.run('prepareNext', () => prepareNextWith(toSourceSong(song), upcoming.map(toSourceSong), options ?? {}));
+            },
+        } : prepareNext ? {
             prepareNext: async (song, upcoming) => {
                 await kit.run('prepareNext', () => prepareNext(toSourceSong(song), upcoming.map(toSourceSong)));
             },
         } : {}),
         ...(isPrepared ? { isPrepared: kit.sync('isPrepared', (song: SongResult) => isPrepared(toSourceSong(song)), () => false) } : {}),
-        play: async (song, startSec) => {
-            await kit.run('play', () => external.play(toSourceSong(song), startSec));
+        // As the preparation above: a source that takes what the host has to say about a start is
+        // asked with it (`playWith`, Folium 2.2), and one that plays the same way whatever the host is
+        // doing keeps `play`.
+        play: async (song, startSec, options) => {
+            if (!playWith) {
+                await kit.run('play', () => external.play(toSourceSong(song), startSec));
+                return;
+            }
+            await kit.run('play', () => playWith(toSourceSong(song), startSec, options ?? {}));
         },
         ...(adopt ? { adopt: kit.sync('adopt', (song: SongResult) => { adopt(toSourceSong(song)); }, () => undefined) } : {}),
         pause: async () => {
@@ -247,7 +273,77 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
         // The status is the host's to hand on: its shape is the contract's FoliumSourceExternalStatus.
         getStatus: async (song) => await kit.run('getStatus', () => external.getStatus(toSourceSong(song))) as Awaited<ReturnType<OnlineExternalPlaybackProvider['getStatus']>>,
         isStatusForSong: kit.sync('isStatusForSong', (song: SongResult, status: Parameters<FoliumSourceExternalPlayback['isStatusForSong']>[1]) => isStatusForSong(toSourceSong(song), status), () => false),
+        // What the source declared of how its player plays (playback.external@1.traits), read now: the answers are the
+        // host's own flags, and a trait the source left out answers what the host does when nothing is declared.
+        // Each is also given flat, under the name the internal contract had them: the host reads them there when a
+        // source declares no `traits`.
+        get traits() {
+            return traitsOf(external.traits);
+        },
+        get capturesSystemAudio() {
+            return traitsOf(external.traits).capturesSystemAudio;
+        },
+        get startsWithoutWaiting() {
+            return traitsOf(external.traits).startsWithoutWaiting;
+        },
+        get backsOffStatusPolls() {
+            return traitsOf(external.traits).backsOffStatusPolls;
+        },
+        get holdsMediaKeysWhilePlaying() {
+            return traitsOf(external.traits).holdsMediaKeysWhilePlaying;
+        },
+        get seekLimitMs() {
+            return traitsOf(external.traits).seekLimitMs ?? undefined;
+        },
+        get loopsTrackNatively() {
+            return traitsOf(external.traits).loopsTrackNatively;
+        },
+        get followsPlayerChanges() {
+            return traitsOf(external.traits).followsPlayerChanges;
+        },
+        ...(warmUp ? { warmUp: async () => { await kit.run('warmUp', () => warmUp()); } } : {}),
+        ...(stopsAutoAdvance ? { stopsAutoAdvanceWhenUnreachable: kit.sync('stopsAutoAdvanceWhenUnreachable', () => declaredBoolean(stopsAutoAdvance()), () => false) } : {}),
+        ...(isUnreachable ? {
+            isUnreachableFailure: kit.sync('isUnreachableFailure', (error: unknown) => declaredBoolean(isUnreachable(error)), () => false),
+        } : {}),
+        ...(runningPositionMs ? {
+            runningPositionMs: async (song: SongResult) => await kit.run('runningPositionMs', () => runningPositionMs(toSourceSong(song))) as number | null,
+        } : {}),
+        ...(runningStatus ? {
+            runningStatus: async (song: SongResult) => await kit.run('runningStatus', () => runningStatus(toSourceSong(song))) as Awaited<ReturnType<NonNullable<OnlineExternalPlaybackProvider['runningStatus']>>>,
+        } : {}),
+        ...(runningTrack ? {
+            runningTrack: async () => await kit.run('runningTrack', () => runningTrack()) as Awaited<ReturnType<NonNullable<OnlineExternalPlaybackProvider['runningTrack']>>>,
+        } : {}),
+        ...(setTrackRepeat ? {
+            setTrackRepeat: async (on: boolean) => await kit.run('setTrackRepeat', () => setTrackRepeat(on)) as Awaited<ReturnType<NonNullable<OnlineExternalPlaybackProvider['setTrackRepeat']>>>,
+        } : {}),
+        ...(switchToStandardPlayback ? { useStandardPlayback: async () => { await kit.run('useStandardPlayback', () => switchToStandardPlayback()); } } : {}),
         ...('mount' in external && typeof external.mount === 'function' ? { mount: buildMount(kit, external) } : {}),
+    };
+};
+
+/**
+ * What a source answered where the contract declares a boolean. A mod is JavaScript and may answer nothing at all, and
+ * the host reads that as "no": the answer is read here by its own value rather than by the declared type, which says it
+ * cannot be missing.
+ */
+const declaredBoolean = (answer: boolean | null | undefined): boolean => answer ?? false;
+
+/**
+ * A source's traits (FoliumSourceExternalTraits) as the host's ExternalPlaybackTraits: false everywhere, and no limit,
+ * for one it left out.
+ */
+const traitsOf = (declared: FoliumSourceExternalTraits | undefined): ExternalPlaybackTraits => {
+    const own = declared ?? {};
+    return {
+        capturesSystemAudio: own.capturesSystemAudio === true,
+        startsWithoutWaiting: own.startsWithoutWaiting === true,
+        backsOffStatusPolls: own.backsOffStatusPolls === true,
+        holdsMediaKeysWhilePlaying: own.holdsMediaKeysWhilePlaying === true,
+        seekLimitMs: typeof own.seekLimitMs === 'number' && Number.isFinite(own.seekLimitMs) && own.seekLimitMs > 0 ? own.seekLimitMs : null,
+        loopsTrackNatively: own.loopsTrackNatively === true,
+        followsPlayerChanges: own.followsPlayerChanges === true,
     };
 };
 
@@ -293,16 +389,16 @@ export const dispatchExternal = (
     };
     return {
         canPlay: (song) => of(song).canPlay?.(song) !== false,
-        prepareNext: async (song, upcoming) => {
-            await of(song).prepareNext?.(song, upcoming);
+        prepareNext: async (song, upcoming, options) => {
+            await of(song).prepareNext?.(song, upcoming, options);
         },
         isPrepared: (song) => of(song).isPrepared?.(song) === true,
-        play: async (song, startSec) => {
+        play: async (song, startSec, options) => {
             const target = of(song);
             const left = current === target ? null : current;
             current = target;
             if (left) await quiet(left, 'the player left for the other one could not be paused');
-            await target.play(song, startSec);
+            await target.play(song, startSec, options);
             if (current !== target) await quiet(target, 'a start overtaken by the other player could not be paused');
         },
         adopt: (song) => {
@@ -324,6 +420,58 @@ export const dispatchExternal = (
         } : {}),
         getStatus: (song) => of(song).getStatus(song),
         isStatusForSong: (song, status) => of(song).isStatusForSong(song, status),
+        // What a player declared of how it plays is the playing player's: a song's own way decides which one that is,
+        // and a declaration that is a getter is read again here. Each is also given flat, under the name the internal
+        // contract had them.
+        get traits() {
+            return (playerFor() as { traits?: ExternalPlaybackTraits }).traits;
+        },
+        get capturesSystemAudio() {
+            return playerFor().capturesSystemAudio === true;
+        },
+        get startsWithoutWaiting() {
+            return playerFor().startsWithoutWaiting === true;
+        },
+        get backsOffStatusPolls() {
+            return playerFor().backsOffStatusPolls === true;
+        },
+        get holdsMediaKeysWhilePlaying() {
+            return playerFor().holdsMediaKeysWhilePlaying === true;
+        },
+        get seekLimitMs() {
+            return playerFor().seekLimitMs;
+        },
+        get loopsTrackNatively() {
+            return playerFor().loopsTrackNatively === true;
+        },
+        get followsPlayerChanges() {
+            return playerFor().followsPlayerChanges === true;
+        },
+        // The members that are the source's rather than one player's go to the one the last song was played in.
+        ...(external.warmUp || surface.warmUp ? {
+            warmUp: async () => { await playerFor().warmUp?.(); },
+        } : {}),
+        ...(external.stopsAutoAdvanceWhenUnreachable || surface.stopsAutoAdvanceWhenUnreachable ? {
+            stopsAutoAdvanceWhenUnreachable: () => playerFor().stopsAutoAdvanceWhenUnreachable?.() === true,
+        } : {}),
+        ...(external.isUnreachableFailure || surface.isUnreachableFailure ? {
+            isUnreachableFailure: (error: unknown) => playerFor().isUnreachableFailure?.(error) === true,
+        } : {}),
+        ...(external.useStandardPlayback || surface.useStandardPlayback ? {
+            useStandardPlayback: async () => { await playerFor().useStandardPlayback?.(); },
+        } : {}),
+        ...(external.setTrackRepeat || surface.setTrackRepeat ? {
+            setTrackRepeat: async (on: boolean) => await playerFor().setTrackRepeat?.(on),
+        } : {}),
+        ...(external.runningPositionMs || surface.runningPositionMs ? {
+            runningPositionMs: async (song: SongResult) => (await of(song).runningPositionMs?.(song)) ?? null,
+        } : {}),
+        ...(external.runningStatus || surface.runningStatus ? {
+            runningStatus: async (song: SongResult) => (await of(song).runningStatus?.(song)) ?? null,
+        } : {}),
+        ...(external.runningTrack || surface.runningTrack ? {
+            runningTrack: async () => (await playerFor().runningTrack?.()) ?? null,
+        } : {}),
         ...(surface.mount ? { mount: (container: HTMLElement, song: SongResult) => surface.mount?.(container, song) ?? (() => undefined) } : {}),
     };
 };

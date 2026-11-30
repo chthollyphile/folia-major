@@ -28,13 +28,17 @@
             "standard": "Tiêu chuẩn",
             "standardNote": "Đăng nhập Spotify trong trình duyệt; Folia tự phát bài hát. Bộ cân bằng, Automix và các hiệu ứng theo nhạc đều hoạt động.",
             "soloist": "Soloist",
-            "soloistNote": "Đăng nhập Spotify trong trình duyệt; chương trình Soloist chính thức của Spotify phát bài hát. Dành cho tài khoản không nhận được khóa âm thanh. Soloist được tải riêng, và khóa API của nó được tạo bằng tài khoản Premium."
+            "soloistNote": "Đăng nhập Spotify trong trình duyệt; chương trình Soloist chính thức của Spotify phát bài hát. Dành cho tài khoản không nhận được khóa âm thanh. Soloist được tải riêng, và khóa API của nó được tạo bằng tài khoản Premium.",
+            "client": "Ứng dụng Spotify",
+            "clientNote": "Đăng nhập Spotify trong trình duyệt; ứng dụng Spotify trên máy này phát bài hát, kể cả tài khoản miễn phí. Cần cài sẵn ứng dụng Spotify cho máy tính. Folia khởi chạy nó với một cổng gỡ lỗi chỉ trên máy này (127.0.0.1) để điều khiển. Âm thanh không đi qua Folia nên bộ cân bằng và hiệu ứng không có tác dụng. Chỉ dành cho Windows."
         },
         "setup": {
             "title": "Thiết lập Spotify Soloist",
             "note": "Soloist là trình phát chính thức của Spotify, một chương trình trên máy này tự gửi âm thanh ra đầu ra của hệ thống; Folia điều khiển nó và theo vị trí của nó để hiện lời bài hát. Bộ cân bằng, Automix và các hiệu ứng theo nhạc của Folia không xử lý âm thanh của nó.",
             "titleStandard": "Cách Spotify phát nhạc",
-            "noteStandard": "Hiện Folia tự phát bài hát Spotify. Nếu tài khoản này không nhận được khóa âm thanh và bài hát không phát được, bạn có thể chuyển sang Soloist chính thức của Spotify."
+            "noteStandard": "Hiện Folia tự phát bài hát Spotify. Nếu tài khoản này không nhận được khóa âm thanh và bài hát không phát được, bạn có thể chuyển sang Soloist chính thức của Spotify.",
+            "clientNote": "Âm thanh không đi qua Folia nên bộ cân bằng và Automix không áp dụng; phổ thật có thể bật trong Cài đặt - Kết nối và tích hợp. Nó được điều khiển qua cổng gỡ lỗi chỉ 127.0.0.1.",
+            "clientTitle": "Thiết lập ứng dụng Spotify"
         },
         "noKey": {
             "title": "Tài khoản này không nhận được khóa âm thanh từ Spotify",
@@ -45,12 +49,16 @@
             "key": "Khóa API",
             "pair": "Ghép nối thiết bị",
             "modeStandard": "Cách phát: tiêu chuẩn",
-            "modeSoloist": "Cách phát: Soloist"
+            "modeSoloist": "Cách phát: Soloist",
+            "clientApp": "Ứng dụng Spotify cho máy tính",
+            "modeClient": "Cách phát: ứng dụng Spotify"
         },
         "mode": {
             "standardNote": "Folia tự phát bài hát Spotify.",
             "soloistNote": "Soloist phát bài hát Spotify.",
-            "noKeyNote": "Cách phát của Folia không phát được bài hát của tài khoản này."
+            "noKeyNote": "Cách phát của Folia không phát được bài hát của tài khoản này.",
+            "clientNote": "Ứng dụng Spotify phát bài hát Spotify.",
+            "freeNote": "Đây là tài khoản miễn phí: Spotify không cho Folia tự phát bài hát."
         },
         "program": {
             "todo": "Tải Soloist cho máy này từ trang của Spotify, giải nén rồi chọn chương trình soloist bên trong (soloist.exe trên Windows). Folia không kèm theo chương trình này.",
@@ -85,7 +93,8 @@
             "download": "Trang tải chính thức",
             "keyPage": "Mở bảng điều khiển nhà phát triển",
             "saveKey": "Lưu khóa",
-            "reconnect": "Kết nối lại"
+            "reconnect": "Kết nối lại",
+            "useClient": "Phát qua ứng dụng Spotify"
         },
         "message": {
             "picked": "Đã chọn chương trình.",
@@ -96,6 +105,16 @@
             "keyShape": "Đó không phải khóa: khóa là một chuỗi ký tự liền, không có dấu cách.",
             "startFailed": "Soloist không khởi động được.",
             "failed": "Thao tác không thành công; nhật ký vận hành có ghi lý do."
+        },
+        "clientApp": {
+            "more": "Rủi ro",
+            "moreNote": "Cách phát này dựa vào cấu trúc nội bộ chưa công bố của Spotify, nên bản cập nhật của Spotify có thể làm nó hỏng; khi đó có thể đổi về cách tiêu chuẩn (Folia tự phát bài hát). Dùng nó có thể vi phạm điều khoản dịch vụ của Spotify, bạn tự chịu rủi ro.\n\nTrạng thái Spotify bị thay đổi: chỉ thu hồi những bài Folia ghi vào hàng đợi của nó (bài bạn tự xếp vẫn ở nguyên chỗ); khi lặp một bài, chế độ lặp của ứng dụng được tắt tạm thời rồi khôi phục sau đó; và Folia đóng Spotify do nó khởi động bằng cổng gỡ lỗi khi thoát (dòng này có thể tắt trong cài đặt).",
+            "missing": "Không tìm thấy ứng dụng Spotify cho máy tính. Hãy cài từ spotify.com/download hoặc Microsoft Store rồi phát lại.",
+            "ready": "Đã tìm thấy ứng dụng Spotify cho máy tính."
+        },
+        "free": {
+            "note": "Spotify chỉ cho tài khoản Premium phát trong Folia. Tài khoản miễn phí có thể phát qua ứng dụng Spotify cho máy tính: Folia điều khiển và âm thanh phát ra từ ứng dụng đó. Cần cài sẵn ứng dụng; chỉ dành cho Windows.",
+            "title": "Đây là tài khoản miễn phí"
         }
     }
 }

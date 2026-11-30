@@ -309,6 +309,19 @@ export interface FoliumSourceMainApi extends FoliumMainApi {
 export interface FoliumSourceHostInfo extends FoliumHostInfo {
     /** The host's UI language now. */
     readonly locale: string;
+    /**
+     * The listener's switch for closing a player outside the app when the app quits, read as it is now. A source whose
+     * playback drives a program of its own reads it for what it does at `onBeforeQuit`: it is the host's row in
+     * Settings (Connections and integrations), named for what it does rather than for one player. Unset reads as on,
+     * as the row does: only a stored false turns it off.
+     */
+    readonly closeExternalPlayerOnQuit: boolean;
+    /**
+     * Whether the listener agreed to the app closing and starting again a player of theirs that runs outside it, read
+     * as it is now. Asked once, the first time such a player has to be restarted, and kept by the host afterwards; a
+     * source that drives such a player reads this rather than keeping an answer of its own.
+     */
+    readonly externalPlayerRestartConsented: boolean;
 }
 
 /** Folium 2: `api.paths` of a source mod. */
