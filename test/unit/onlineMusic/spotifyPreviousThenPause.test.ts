@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// 这套用例讲的是 Windows 桌面版转控 Spotify 窗口，系统由这里钉住，不跟着跑测试的机器走。
+import '../helpers/spotifyClientPlatform';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoliumSourceSong } from '@folia/folium';
 import type { SongResult } from '@/types';
