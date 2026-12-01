@@ -1071,6 +1071,10 @@ export interface FoliumSourcePreferences {
 export interface FoliumSourceRecommendations {
     /** The personal FM takes a mode and a scene (`getPersonalFm`'s options). */
     readonly personalFmModes?: boolean;
+    /** The source's name for its liked-playlist radio. Offer together with getLikedRadioSongs. */
+    readonly likedRadioName?: FoliumText;
+    /** Recommendations following seedId in playlistId. startId is the first liked song of this run. */
+    getLikedRadioSongs?(options: { playlistId: string; seedId: string; startId: string }): Promise<FoliumSourceSong[]>;
     /** The modes of the personal FM, or of the extra radio `station`. */
     getPersonalFmCatalog?(station?: string): Promise<FoliumSourceFmCatalog>;
     /** Today's songs. */

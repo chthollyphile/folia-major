@@ -61,7 +61,7 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
         'getArtistDetail', 'getSubscriptionStatus',
     ],
     recommendations: [
-        'personalFmModes', 'getPersonalFmCatalog', 'getDailySongs', 'getPersonalFm', 'getRecommendedCollections',
+        'likedRadioName', 'getLikedRadioSongs', 'personalFmModes', 'getPersonalFmCatalog', 'getDailySongs', 'getPersonalFm', 'getRecommendedCollections',
         'getHistoryEntries', 'getHistoryDates', 'getHistorySongs', 'dislikeSong', 'getDailyStyleGroups',
         'getDailyStyleSongs', 'setDailyStyle', 'preferenceEntries', 'getRecommendationPreferences',
         'saveRecommendationPreferences',

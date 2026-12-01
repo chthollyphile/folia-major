@@ -6,6 +6,7 @@ import type {
     DailyStyleGroup,
     DailyStyleSelection,
     DailyStyleSongs,
+    LikedRadioRequest,
     LoginStep,
     MediaId,
     OmniAudioSource,
@@ -1125,6 +1126,18 @@ export const omni = {
     /** The mode choices of one of the provider's extra radios; null where the provider has no such radio. */
     async getPersonalFmStationCatalog(providerId: OmniProviderId, station: string): Promise<PersonalFmCatalog | null> {
         return (await requireOnlineMusicProvider(providerId).recommendations?.getPersonalFmCatalog?.(station)) ?? null;
+    },
+
+    getLikedRadioName(providerId: OmniProviderId) {
+        return getOnlineMusicProvider(providerId)?.recommendations?.likedRadioName;
+    },
+
+    async getLikedRadioSongs(providerId: OmniProviderId, options: LikedRadioRequest): Promise<UnifiedSong[]> {
+        const provider = requireOnlineMusicProvider(providerId);
+        if (!provider.recommendations?.getLikedRadioSongs) {
+            throw new OnlineProviderError('unsupported', 'Liked-song radio is unavailable', providerId);
+        }
+        return provider.recommendations.getLikedRadioSongs(options);
     },
 
     async getPersonalFm(options?: PersonalFmRequestOptions): Promise<UnifiedSong[]> {
