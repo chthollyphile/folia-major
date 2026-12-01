@@ -312,6 +312,12 @@ test('the liked playlist starts Heartbeat and the player cycles through four dis
         await expect(button.locator('svg').first()).toHaveClass(new RegExp(`lucide-${icon}(?: |$)`));
     };
     await expectMode('Heartbeat', 'heart-pulse');
+    await page.evaluate(() => {
+        const audio = Array.from(document.querySelectorAll('audio')).find(element => !element.paused);
+        if (!audio) throw new Error('Missing audible track');
+        audio.currentTime = 35;
+    });
+    const beforeCycle = await snapshot(page);
     const remote = await page.context().newPage();
     await installBaseState(remote, { remotePlayback: true, preserveNativeMediaQueries: true });
     await remote.goto('/?remote=1');
@@ -332,4 +338,8 @@ test('the liked playlist starts Heartbeat and the player cycles through four dis
     await remoteMode('Loop one').evaluate(element => (element as HTMLButtonElement).click());
     await expectMode('Heartbeat', 'heart-pulse');
     await expect.poll(async () => (await snapshot(page)).active).toBe(true);
+    const resumed = await snapshot(page);
+    expect(resumed.songId).toBe(beforeCycle.songId);
+    expect(resumed.audioSrc).toBe(beforeCycle.audioSrc);
+    expect(resumed.audio!.time).toBeGreaterThanOrEqual(beforeCycle.audio!.time);
 });

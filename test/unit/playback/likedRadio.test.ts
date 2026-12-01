@@ -59,22 +59,24 @@ it('drops a pending start after the listener clears their queue', async () => {
     expect(playback().playQueue).toEqual([]);
 });
 
-it('keeps the original bookmark when a restart is cancelled while returning', async () => {
+it.each([0, 2])('resumes the same station without playing again, including when the original cursor was the seed (%i)', async index => {
+    usePlaybackStore.setState({ playQueue: [songs[index]], currentSong: songs[index] });
     expect(await start()).toBe(true);
+    const queue = playback().playQueue;
     exitLikedRadio();
-    const returning = useLikedRadio.getState().session;
-    const release = delayNextBatch();
-    const restarting = start();
-    await vi.waitFor(() => expect(getBatch).toHaveBeenCalledTimes(2));
-    expect(radioPlaysSequentially(useLikedRadio.getState())).toBe(true);
+    const play = vi.fn();
+    expect(await startLikedRadio(play)).toBe(true);
+    expect(play).not.toHaveBeenCalled();
+    expect(getBatch).toHaveBeenCalledTimes(1);
+    expect(playback().playQueue).toEqual(queue);
     exitLikedRadio();
-    release();
-    expect(await restarting).toBe(false);
-    expect(useLikedRadio.getState().session).toBe(returning);
-    expect(prepareLikedRadioPlay(songs[2], playback().playQueue, false)).toEqual([songs[2]]);
-    expect(useLikedRadio.getState().session).toBe(returning);
-    playback().setCurrentSong(songs[2]);
-    expect(useLikedRadio.getState().session).toBeNull();
+    expect(prepareLikedRadioPlay(songs[index], playback().playQueue, false)).toEqual(
+        index === 0 ? playback().playQueue : [songs[index]],
+    );
+    if (index !== 0) {
+        playback().setCurrentSong(songs[index]);
+        expect(useLikedRadio.getState().session).toBeNull();
+    }
 });
 
 it('ends once when the seed was already playing outside an empty queue', async () => {

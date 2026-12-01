@@ -16,8 +16,11 @@ import { forgetPlaybackCache, persistPlaybackCache } from './persistPlaybackCach
 
 // A source's liked-song radio borrows the ordinary queue. The bookmark belongs to this window and account.
 type Bookmark = { queue: SongResult[]; song: SongResult | null; drops: number };
-type Return = { phase: 'returning'; run: Run; queue: SongResult[]; song: SongResult };
-type Run = { priorReturn: Return | null; providerId: string; userId: string; name: string; bookmark: Bookmark; writes: number; initialQueue: SongResult[] };
+type Return = {
+    phase: 'returning'; run: Run; queue: SongResult[]; song: SongResult; finishTrack: boolean;
+    radioQueue: SongResult[]; request: LikedRadioRequest;
+};
+type Run = { providerId: string; userId: string; name: string; bookmark: Bookmark; writes: number; initialQueue: SongResult[] };
 type Session =
     | { phase: 'loading'; run: Run }
     | { phase: 'starting' | 'playing'; run: Run; request: LikedRadioRequest; queue: SongResult[] }
@@ -27,7 +30,7 @@ export const useLikedRadio = create<{ session: Session | null }>(() => ({ sessio
 const session = () => useLikedRadio.getState().session;
 const setSession = (next: Session | null) => useLikedRadio.setState({ session: next });
 export const radioPlaysSequentially = ({ session: held }: { session: Session | null }) =>
-    Boolean(held && (held.phase === 'playing' || held.phase === 'returning' || held.run.priorReturn));
+    held?.phase === 'playing' || (held?.phase === 'returning' && held.finishTrack);
 const playback = usePlaybackStore.getState;
 const notice = (key: string) => setStatusMessage({ type: 'error', text: i18n.t(`likedRadio.${key}`) });
 
@@ -92,7 +95,8 @@ export function watchLikedRadio() {
         const queueChangedBeforeStart = (held.phase === 'loading' || held.phase === 'starting')
             && live.playQueue !== held.run.initialQueue
             && !(held.phase === 'starting' && samePlaybackKeySequence(live.playQueue, held.queue));
-        const resumed = held.phase === 'returning' && !isSamePlaybackSong(live.currentSong, held.song);
+        const resumed = held.phase === 'returning' && (!isSamePlaybackSong(live.currentSong, held.song)
+            || !samePlaybackKeySequence(live.playQueue, held.queue));
         if (queueChangedBeforeStart || resumed || who?.providerId !== held.run.providerId || who.userId !== held.run.userId
             || (held.phase === 'playing' && !playback().playQueue.length)
             || held.run.writes !== wholeQueueWritesSoFar() || playback().activePlaybackContext !== 'main') {
@@ -117,8 +121,21 @@ export async function startLikedRadio(playSong: (song: SongResult, queue: SongRe
     if (!name) return false;
     const original = playback();
     const previous = session();
+    // Cycling back before the audible track changes restores its station in place. A new
+    // playSong call would replace the audio source and rewind it even if it picked the same song.
+    if (previous?.phase === 'returning' && isSamePlaybackSong(previous.song, original.currentSong)
+        && samePlaybackKeySequence(original.playQueue, previous.queue)
+        && previous.radioQueue.some(song => isSamePlaybackSong(song, original.currentSong))) {
+        dropPlaysInFlight();
+        noteWholeQueueWrite();
+        const queue = keepSongsOfProvidersStanding(previous.radioQueue, previous.run.bookmark.drops);
+        const run = { ...previous.run, writes: wholeQueueWritesSoFar() };
+        setSession({ phase: 'playing', run, request: previous.request, queue });
+        original.replacePlayQueue(queue, false);
+        saveQueue(original.currentSong, queue);
+        return true;
+    }
     const run: Run = {
-        priorReturn: previous?.phase === 'returning' ? previous : null,
         providerId: who.providerId, userId: who.userId, name,
         bookmark: previous?.run.bookmark ?? { queue: original.playQueue, song: original.currentSong, drops: providerDropsSoFar() },
         writes: wholeQueueWritesSoFar(), initialQueue: original.playQueue,
@@ -165,12 +182,8 @@ export async function startLikedRadio(playSong: (song: SongResult, queue: SongRe
 
 /** A play through this queue keeps the run. A different queue, including FM, takes ownership. */
 export function prepareLikedRadioPlay(song: SongResult, queue: SongResult[], fm: boolean): SongResult[] {
-    let held = session();
+    const held = session();
     if (!held) return queue;
-    if ((held.phase === 'loading' || (held.phase === 'starting' && queue !== held.queue)) && held.run.priorReturn) {
-        held = held.run.priorReturn;
-        setSession(held);
-    }
     const live = playback().playQueue;
     if (!fm) {
         if (held.phase === 'starting' && queue === held.queue) return queue;
@@ -225,20 +238,24 @@ function saveQueue(song: SongResult | null, queue: SongResult[]) {
 export function exitLikedRadio() {
     const held = session();
     if (!held || held.phase === 'returning') return;
-    setSession(held.phase === 'playing' ? null : held.run.priorReturn);
+    setSession(null);
     if (held.phase === 'loading') return;
     dropPlaysInFlight();
     if (held.phase === 'starting') return;
-    const { currentSong } = playback();
+    const { currentSong, playQueue: radioQueue } = playback();
     const bookmark = held.run.bookmark;
     const original = keepSongsOfProvidersStanding(bookmark.queue, bookmark.drops);
     noteWholeQueueWrite();
     let queue = original;
-    if (currentSong && (!original.length || !isSamePlaybackSong(currentSong, bookmark.song))) {
+    const finishTrack = !original.length || !isSamePlaybackSong(currentSong, bookmark.song);
+    if (currentSong && finishTrack) {
         queue = original.filter(song => !isSamePlaybackSong(song, currentSong));
         const cursor = queue.findIndex(song => isSamePlaybackSong(song, bookmark.song));
         queue.splice(Math.max(0, cursor), 0, currentSong);
-        setSession({ phase: 'returning', run: { ...held.run, priorReturn: null, writes: wholeQueueWritesSoFar() }, queue, song: currentSong });
+    }
+    if (currentSong) {
+        setSession({ phase: 'returning', run: { ...held.run, writes: wholeQueueWritesSoFar() }, queue,
+            song: currentSong, finishTrack, radioQueue, request: held.request });
     }
     playback().replacePlayQueue(queue, false);
     saveQueue(currentSong, queue);
