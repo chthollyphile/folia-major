@@ -18,6 +18,7 @@ export type { PlayerControlSlotActionId };
 /** 槽位渲染所需的全部输入；由 buildAppOverlaysModel 组装，全部来自已有 handler。 */
 export type PlayerControlSlotContext = {
     loopMode: 'off' | 'all' | 'one';
+    radioName?: string | null;
     onToggleLoop: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -53,6 +54,7 @@ export type ResolvedPlayerControlSlot = {
     /** anchor 是点下的那个按钮的位置：「记下这个时刻」把小框弹在它上方，其余动作用不上。 */
     onActivate: (anchor?: DOMRect) => void;
     labelKey: string;
+    label?: string;
 };
 
 /** 设置下拉里的静态展示项：图标固定取一个代表态，不需要运行时状态。 */
@@ -113,9 +115,10 @@ export const resolvePlayerControlSlot = (
         case 'loop':
             return {
                 // 循环按钮的图标和提示文本反映当前模式，是这批动作里唯一的三态图标。
-                icon: loopModeIcon(context.loopMode),
+                icon: loopModeIcon(context.loopMode, context.radioName),
+                label: context.radioName ?? undefined,
                 filled: false,
-                active: context.loopMode !== 'off',
+                active: Boolean(context.radioName) || context.loopMode !== 'off',
                 disabled: false,
                 onActivate: () => {
                     // 切循环本身会弹一条模式提示，这一条要在它之后才盖得住。

@@ -4,9 +4,10 @@ import { omni } from '@/services/onlineMusic/omni';
 import { isSongUnavailable } from '@/services/onlineMusic/songAvailability';
 import { noteWholeQueueWrite, wholeQueueWritesSoFar } from '@/services/wholeQueueWrites';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
+import { useAudioSettingsStore } from '@/stores/useAudioSettingsStore';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { setStatusMessage } from '@/stores/useStatusMessageStore';
-import type { SongResult } from '@/types';
+import type { SongResult, StageLoopMode } from '@/types';
 import type { LikedRadioRequest } from '@/types/onlineMusic';
 import { getPlaybackSourceRef, isSamePlaybackSong, samePlaybackKeySequence } from '@/utils/appPlaybackGuards';
 import { freshFmSongs } from '@/utils/fmQueue';
@@ -46,6 +47,39 @@ export function canStartLikedRadio(): boolean {
     const who = owner();
     const phase = session()?.phase;
     return Boolean(who && (!phase || phase === 'returning') && playback().activePlaybackContext === 'main' && likedRadioName(who.providerId));
+}
+
+// The loop on the audio element stays off until the departing recommendation finishes.
+// Controls show the selected mode immediately, including in the remote window.
+export function usePlaybackModeIndicator(effectiveLoopMode: StageLoopMode) {
+    const held = useLikedRadio(state => state.session);
+    const savedLoop = useAudioSettingsStore(state => state.loopMode);
+    return {
+        radioName: held && held.phase !== 'returning' ? held.run.name : null,
+        loopMode: held?.phase === 'returning' ? savedLoop : effectiveLoopMode,
+    };
+}
+
+export function cyclePlaybackMode(playSong: (song: SongResult, queue: SongResult[]) => void | Promise<void>) {
+    const live = playback();
+    if (live.activePlaybackContext !== 'main') return;
+    const audio = useAudioSettingsStore.getState();
+    const held = session();
+    if (held && held.phase !== 'returning') {
+        exitLikedRadio();
+        audio.handleSetLoopMode('off');
+    } else if (!live.isFmMode && audio.loopMode === 'one' && canStartLikedRadio()) {
+        // The saved repeat preference is still the one to restore after an explicit Exit.
+        // An empty or refused station must not trap the mode button on Repeat One.
+        void startLikedRadio(playSong).then(started => {
+            if (!started && !session() && playback().playQueue === live.playQueue
+                && useAudioSettingsStore.getState().loopMode === 'one') {
+                useAudioSettingsStore.getState().handleSetLoopMode('off');
+            }
+        });
+    } else {
+        audio.handleToggleLoopMode(live.isFmMode);
+    }
 }
 
 /** A queue write, provider change, logout or Stage takeover retires the bookmark synchronously. */

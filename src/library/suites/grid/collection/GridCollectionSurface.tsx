@@ -48,6 +48,7 @@ const GridCollectionSurface: React.FC<LibraryCollectionSurfaceProps> = ({
             trackPlaybackMark={stayPlayback.markFor}
             onAddTrackToQueue={playback.enqueueTrack}
             onPlayAll={playback.playAll}
+            likedRadio={collection.source === 'online' && collection.isLiked ? { providerId: collection.providerId, play: playback.playTrack } : undefined}
             onShufflePlayAll={declares('shuffle-scope') ? tracks => playback.playAll(tracks, { shuffle: true }) : undefined}
             onAddAllToQueue={playback.enqueueAll}
             collectTrack={declares('collect') ? collect : undefined}

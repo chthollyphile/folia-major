@@ -161,6 +161,8 @@
 .bravais-split-button > .bravais-chrome-button.is-split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
 .bravais-split-button > .bravais-chrome-button.is-split-side { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; padding: 0 12px; }
 /* 悬停哪一半，外框都整颗一起亮（两半的边框接成一个圆角框），鼠标所在的那一半底色再深一档，看得出点下去是哪个。 */
+.bravais-split-button > .is-split-side:has(+ [data-liked-radio-toggle]) { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+.bravais-split-button [aria-pressed="true"] { color: var(--st-accent); }
 .bravais-split-button:hover > .bravais-chrome-button:not(:disabled) { border-color: color-mix(in srgb, currentColor 26%, transparent); }
 .bravais-split-button > .bravais-chrome-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 26%, transparent); }
 .bravais-split-button > .bravais-poster-button.is-split-main { border-right-width: 0; }

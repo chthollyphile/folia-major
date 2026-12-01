@@ -1,3 +1,4 @@
+import { LikedRadioButton, type LikedRadioTarget } from '../../../../components/app/playback/LikedRadioButton';
 import { useWindowButtonsAtTopLeft } from '../../../../hooks/useWindowButtonsAtTopLeft';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls, useIsPresent } from 'framer-motion';
@@ -114,6 +115,7 @@ interface GridViewProps {
     onPlayAll?: (songs: SongResult[]) => void;
     /** 随机播放当前范围（声明了 shuffle-scope 才给）：给了，信息面板的「播放全部」切成两半，右边一格是它。 */
     onShufflePlayAll?: (songs: SongResult[]) => void;
+    likedRadio?: LikedRadioTarget;
     onAddAllToQueue?: (songs: SongResult[], options?: { suppressToast?: boolean }) => number | void;
     /** 收进速记簿：聚焦卡片与曲目侧栏行上的一首（suite 声明了 collect 才给）。出处由这里按显示的集合名补上。 */
     collectTrack?: (songs: SongResult[], origin?: LibraryCollectOrigin) => void;
@@ -264,6 +266,7 @@ export const GridView: React.FC<GridViewProps> = ({
     collection,
     onPlayAll,
     onShufflePlayAll,
+    likedRadio,
     onAddAllToQueue,
     collectTrack,
     collectScope,
@@ -2057,6 +2060,8 @@ export const GridView: React.FC<GridViewProps> = ({
                                             <Shuffle size={14} />
                                         </button>
                                     )}
+                                    {likedRadio && <LikedRadioButton target={likedRadio} size={14}
+                                        className="shrink-0 border-l border-current/30 px-4 aria-pressed:text-[var(--st-accent)]" />}
                                 </div>
                                 <button
                                     onClick={() => {

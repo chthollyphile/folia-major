@@ -41,7 +41,7 @@ const PlayerControlSlotButton: React.FC<PlayerControlSlotButtonProps> = ({
     const slot = resolvePlayerControlSlot(actionId, context);
     const Icon = slot.icon;
     const disabled = slot.disabled || controlsDisabled;
-    const label = t(slot.labelKey);
+    const label = slot.label ?? t(slot.labelKey);
     const longPressRef = useRef<{ timer: number; x: number; y: number; } | null>(null);
     // 长按已经打开了浮层，紧跟着的那次 click 和 contextmenu 不能再当成一次点按。
     const suppressClickRef = useRef(false);
@@ -143,6 +143,7 @@ const PlayerControlSlotButton: React.FC<PlayerControlSlotButtonProps> = ({
             }}
             title={canCustomize ? `${label}\n${t('player.slotCustomizeHint')}` : label}
             aria-label={label}
+            aria-pressed={actionId === 'loop' ? slot.active : undefined}
         >
             <Icon
                 size={20}

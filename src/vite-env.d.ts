@@ -238,6 +238,7 @@ declare global {
   }
 
   interface ElectronRemoteControlSnapshot {
+    likedRadioName?: string | null;
     remoteActions?: import('./types/remoteControl').RemoteActionsSnapshot;
     hasTrack: boolean;
     trackKey: string | null;

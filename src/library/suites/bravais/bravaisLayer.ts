@@ -1,3 +1,4 @@
+import type { LikedRadioTarget } from '../../../components/app/playback/LikedRadioButton';
 import type { BravaisLayerEntries, BravaisLayerWall, BravaisSeamAlbum, BravaisSeamArtist, BravaisSeamArtistSongs, BravaisSeamCollection, BravaisSeamFilter } from './bravaisSeamModels';
 import type { BravaisHomeLayer, BravaisHomeSeam } from './bravaisHomeModels';
 import type { LibraryHomeSpecialKind } from '../../core/home/homeSpecialCards';
@@ -89,6 +90,7 @@ export type BravaisSeamModel = {
     onPlayScope?: () => void;
     /** 随机播放当前范围（core 的 shuffle-scope）：给了，「播放全部」就切成两半，右边一格是它（BravaisSeamPlayScope）。 */
     onShuffleScope?: () => void;
+    likedRadio?: LikedRadioTarget;
     onEnqueueScope?: () => void;
     /** 歌手页：打开这位歌手的「全部歌曲」（#918，倾斜信息条上的按钮）；没声明或不可用时不给。 */
     onOpenAllSongs?: () => void;

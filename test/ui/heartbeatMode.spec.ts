@@ -82,17 +82,17 @@ async function cachePlayableSongs(page: Page) {
     }, { bytes: Array.from(audio.subarray(0, fixture.length)), length: audio.length, ids: [...songs, ...ordinarySongs].map(song => song.id) });
 }
 
-async function openHeartbeatApp(page: Page, mode: 'logged-in' | 'guest' = 'logged-in') {
+async function openHeartbeatApp(page: Page, mode: 'logged-in' | 'guest' = 'logged-in', tab: 'radio' | 'playlist' = 'radio') {
     const calls: HeartbeatCall[] = [];
-    await installBaseState(page, { neteaseMode: mode });
-    await page.addInitScript(() => {
-        localStorage.setItem('last_home_view_tab', 'radio');
+    await installBaseState(page, { neteaseMode: mode, preserveNativeMediaQueries: true, remotePlayback: tab === 'playlist' });
+    await page.addInitScript(initialTab => {
+        localStorage.setItem('last_home_view_tab', initialTab);
         localStorage.setItem('playback_entry_view', 'player');
         localStorage.setItem('playback_entry_view_chosen', 'true');
         localStorage.setItem('visualizer_mode', 'classic');
         localStorage.setItem('auto_use_best_lyric', 'false');
         localStorage.setItem('player_loop_mode', 'one');
-    });
+    }, tab);
     await mockNeteaseApi(page, mode);
     await page.route('**/__mock_netease__/**', async route => {
         const url = new URL(route.request().url());
@@ -293,4 +293,43 @@ test('switching to an authenticated unsupported provider removes Heartbeat entry
     await searchCommand(page, 'heartbeat');
     await expect(palette(page).getByText('Start liked-song radio', { exact: true })).toHaveCount(0);
     expect(calls).toHaveLength(0);
+});
+
+test('the liked playlist starts Heartbeat and the player cycles through four distinct modes', async ({ page }) => {
+    await openHeartbeatApp(page, 'logged-in', 'playlist');
+    await page.getByTestId('dev-library-renderer-switch').locator('[data-renderer="bravais"]').click();
+    await page.locator('[data-bravais-shortcut="liked"]:visible').first().click();
+    const playlistButton = page.locator('[data-bravais-seam-action="shuffle-scope"] + [data-liked-radio-toggle]:visible').first();
+    await expect(playlistButton).toHaveAccessibleName('Heartbeat');
+    await page.screenshot({ path: test.info().outputPath('heartbeat-playlist.png'), animations: 'disabled' });
+    await playlistButton.click();
+    await expect.poll(async () => (await snapshot(page)).active).toBe(true);
+    await expect.poll(async () => (await snapshot(page)).playerState).toBe('PLAYING');
+    await page.locator('[data-ponder="player-bar"]:visible').first().hover();
+    const button = page.locator('[data-ponder-slot="loop"]:visible').first();
+    const expectMode = async (label: string, icon: string) => {
+        await expect(button).toHaveAccessibleName(label);
+        await expect(button.locator('svg').first()).toHaveClass(new RegExp(`lucide-${icon}(?: |$)`));
+    };
+    await expectMode('Heartbeat', 'heart-pulse');
+    const remote = await page.context().newPage();
+    await installBaseState(remote, { remotePlayback: true, preserveNativeMediaQueries: true });
+    await remote.goto('/?remote=1');
+    const remoteMode = (name: string) => remote.getByRole('button', { name, exact: true });
+    await expect(remoteMode('Heartbeat')).toBeAttached();
+    await expect(remoteMode('Heartbeat').locator('svg')).toHaveClass(/lucide-heart-pulse/);
+    await page.screenshot({ path: test.info().outputPath('heartbeat-player.png'), animations: 'disabled' });
+    await remoteMode('Heartbeat').evaluate(element => (element as HTMLButtonElement).click());
+    await page.locator('[data-ponder="player-bar"]:visible').first().hover();
+    await expectMode('Loop off', 'repeat-off');
+    await expect.poll(async () => (await snapshot(page)).returning).toBe(true);
+    await button.click();
+    await expectMode('Loop all', 'repeat');
+    await expect(remoteMode('Loop all').locator('svg')).toHaveClass(/lucide-repeat(?: |$)/);
+    await button.click();
+    await expectMode('Loop one', 'repeat-1');
+    await expect(remoteMode('Loop one').locator('svg')).toHaveClass(/lucide-repeat-1/);
+    await remoteMode('Loop one').evaluate(element => (element as HTMLButtonElement).click());
+    await expectMode('Heartbeat', 'heart-pulse');
+    await expect.poll(async () => (await snapshot(page)).active).toBe(true);
 });

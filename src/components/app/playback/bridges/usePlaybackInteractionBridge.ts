@@ -4,7 +4,7 @@ import type { MotionValue } from 'framer-motion';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { playbackFade } from '../../../../services/playbackFade';
 import { PlayerState } from '../../../../types';
-import type { ReplayGainMode, SongResult, StageLoopMode, StatusMessage } from '../../../../types';
+import type { ReplayGainMode, SongResult, StatusMessage } from '../../../../types';
 import { getReplayGainModeLabel } from '../../../../utils/appPlaybackHelpers';
 import { isMacPlatform as isMac } from '../../../../utils/platform';
 import { effectiveKeyCode, hasBlockingWindow, hasOpenSheet, isSliderKey, isTextEntryTarget } from '../../../../utils/keyboardTargets';
@@ -14,7 +14,6 @@ import { useStableActionSurface } from '../../../../hooks/useStableCallbacks';
 import { selectDisplayDuration, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { setIsPanelOpen, useAppViewStore } from '../../../../stores/useAppViewStore';
 import { setIsDevDebugOverlayVisible, setIsMemoryMonitorVisible } from '../../../../stores/useAppChromeStore';
-import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
 import { currentTime } from '../../../../stores/motionSignals';
 import { errorFields } from '../../../../utils/errorText';
 import { hifiTransport, isHifiRoute } from '../../../../services/hifi/hifiPlayback';
@@ -109,7 +108,6 @@ export function usePlaybackInteractionBridge({
     // The length of the track ON SCREEN. Mid-blend the raw duration already holds the ARRIVING
     // track's, so clamping an arrow-key seek against it would land past the end of the one heard.
     const duration = usePlaybackStore(selectDisplayDuration);
-    const handleToggleLoopMode = useAudioSettingsStore(state => state.handleToggleLoopMode);
 
     // resumePlayback rethrows after showing the error toast so awaiting callers can react, but
     // togglePlay is fire-and-forget: without this the rejection escapes as an unhandled promise
@@ -191,15 +189,6 @@ export function usePlaybackInteractionBridge({
             }
         }
     }, [activePlaybackContext, audioRef, audioSrc, isNowPlayingStageActive, isTransitionAudible, pausePlayback, playerState, startPlaybackFromInteraction, stageActiveEntryKind]);
-
-    const toggleLoop = useCallback((event?: React.MouseEvent) => {
-        event?.stopPropagation();
-        if (isNowPlayingStageActive) {
-            return;
-        }
-
-        handleToggleLoopMode(isFmMode);
-    }, [handleToggleLoopMode, isFmMode, isNowPlayingStageActive]);
 
     const handleChangeReplayGainMode = useCallback((mode: ReplayGainMode) => {
         setReplayGainMode(mode);
@@ -414,7 +403,6 @@ export function usePlaybackInteractionBridge({
     // in App.tsx from ever holding - see useStableCallbacks.ts.
     return useStableActionSurface({
         togglePlay,
-        toggleLoop,
         handleChangeReplayGainMode,
         handleContainerClick,
         handleFmTrash,

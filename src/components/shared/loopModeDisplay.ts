@@ -1,11 +1,12 @@
-import { Repeat, Repeat1, RepeatOff } from 'lucide-react';
+import { HeartPulse, Repeat, Repeat1, RepeatOff } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { StageLoopMode } from '../../types';
 // src/components/shared/loopModeDisplay.ts
 // How the repeat button shows each repeat mode: its icon and the name of its label. Used by the
 // side panel's song actions, the player bar's slot and the remote window.
 
-export const loopModeIcon = (loopMode: StageLoopMode): LucideIcon => {
+export const loopModeIcon = (loopMode: StageLoopMode, radioName?: string | null): LucideIcon => {
+    if (radioName) return HeartPulse;
     if (loopMode === 'off') return RepeatOff;
     if (loopMode === 'one') return Repeat1;
     return Repeat;

@@ -107,6 +107,7 @@ export type RemoteControlCommand =
     | RemoteActionActivation;
 
 export interface RemoteControlSnapshot {
+    likedRadioName?: string | null;
     hasTrack: boolean;
     /** 当前曲目标识，遥控窗口据此判断"换歌了"并触发过渡 */
     trackKey: string | null;
