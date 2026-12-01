@@ -1,3 +1,4 @@
+import { exitLikedRadio, useLikedRadio } from '../app/playback/likedRadio';
 import React from 'react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { ListEnd, ListMusic, ListPlus, NotebookPen, PanelsTopLeft, Shuffle, Trash2 } from 'lucide-react';
@@ -145,6 +146,7 @@ const QueueTab: React.FC<QueueTabProps> = ({
     isDaylight = false,
 }) => {
     const { t } = useTranslation();
+    const radio = useLikedRadio(state => state.session);
     const reduced = useKitReducedMotion();
     const currentSongKey = currentSong ? getPlaybackSongKey(currentSong) : null;
     // As tall as its rows up to the most it shows; never under two rows, so in a very low window
@@ -250,6 +252,11 @@ const QueueTab: React.FC<QueueTabProps> = ({
                         {t('queue.title')}
                         <span className="ml-1.5 font-normal text-[color:var(--st-t3)]">{playQueue.length}</span>
                     </span>
+                    {radio?.phase === 'playing' && (
+                        <Button variant="quiet" onClick={exitLikedRadio}>
+                            {t('likedRadio.exit', { name: radio.run.name })}
+                        </Button>
+                    )}
                     {canSavePlaylist && (
                         <Button variant="quiet" onClick={handleSavePlaylist}>
                             {t('localMusic.saveQueueAsPlaylist')}

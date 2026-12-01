@@ -36,6 +36,7 @@ vi.mock('../../../sources/netease/core/netease', async (importOriginal) => {
             getArtistSongs: vi.fn(),
             getPersonalizedPlaylists: vi.fn(),
             getLikedSongs: vi.fn(),
+            getHeartbeatSongs: vi.fn(),
             getUserPlaylists: vi.fn(),
             getUserRecord: vi.fn(),
             checkQr: vi.fn(),
@@ -67,6 +68,17 @@ const song: UnifiedSong = {
 
 describe('neteaseProvider', () => {
     beforeEach(() => vi.clearAllMocks());
+
+    it('reads the song inside a Heartbeat recommendation and preserves account refusals', async () => {
+        const request = { playlistId: '12', seedId: '41', startId: '40' };
+        vi.mocked(neteaseApi.getHeartbeatSongs).mockResolvedValueOnce({ code: 200, data: [{ id: 99, songInfo: { id: 42, name: 'A' } }] });
+        const recommendations = neteaseProvider.recommendations!;
+        const tracks = await recommendations.getLikedRadioSongs!(request);
+        expect(tracks[0].sourceRef).toMatchObject({ providerId: 'netease', mediaId: '42' });
+        expect(neteaseApi.getHeartbeatSongs).toHaveBeenCalledWith('12', '41', '40');
+        vi.mocked(neteaseApi.getHeartbeatSongs).mockResolvedValueOnce({ code: 301 });
+        await expect(recommendations.getLikedRadioSongs!(request)).rejects.toMatchObject({ code: 'auth-required' });
+    });
 
     it('maps semantic high quality to the NetEase exhigh value', async () => {
         vi.mocked(neteaseApi.getSongUrl).mockResolvedValue({ data: [{ url: 'http://music.test/song.mp3' }] } as any);

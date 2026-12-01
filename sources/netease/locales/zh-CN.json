@@ -25,6 +25,7 @@
         "description": "网易云音乐云盘"
     },
     "fm": {
+        "heartbeat": "心动模式",
         "mode": {
             "DEFAULT": "默认",
             "FAMILIAR": "熟悉",

@@ -34,6 +34,7 @@ const createPort = (patch: Partial<LibraryHomePort> = {}) => {
             });
         }),
         getPersonalFm: vi.fn(async () => [{ id: 'fm-1' }, { id: 'fm-2' }] as unknown as SongResult[]),
+        startLikedRadio: vi.fn(async () => true),
         playPersonalFm: vi.fn(),
         describeOnlineCollection: vi.fn((collection, providerId) => ({ ...collection, source: 'online', providerId }) as unknown as LibraryCollectionDescriptor),
         describeLocalGroup: vi.fn(group => ({ source: 'local', id: group.id }) as unknown as LibraryCollectionDescriptor),

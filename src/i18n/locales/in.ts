@@ -1,6 +1,13 @@
 
 
 export default {
+  "likedRadio": {
+    "description": "Rekomendasi dari lagu yang disukai",
+    "exit": "Keluar dari {{name}}",
+    "emptyLikes": "Tidak ada lagu yang dapat diputar di daftar favorit",
+    "emptyBatch": "Tidak ada rekomendasi baru dari sumber ini",
+    "failed": "Gagal memuat rekomendasi dari lagu yang disukai"
+  },
   "sourcesSettings": {
     "groupList": "Sumber",
     "groupNotices": "Pengambilalihan dan penggantian",
@@ -1118,6 +1125,8 @@ export default {
       "queue": { "title": "Antrean", "description": "Cari antrean; gunakan @ untuk metadata dan -- untuk aksi massal" },
       "playback-volume": { "title": "Volume", "description": "Atur volume pemutaran" },
       "playback-fm-mode": { "title": "Mode FM Pribadi", "description": "Ganti mode atau suasana FM Pribadi" },
+      "liked-radio-start": {"title": "Mulai radio lagu favorit", "description": "Rekomendasi dari lagu yang disukai"},
+      "liked-radio-exit": {"title": "Keluar dari radio lagu favorit", "description": "Selesaikan lagu ini lalu kembali ke antrean sebelumnya"},
       "playback-station-mode": { "title": "Mode radio", "description": "Ganti mode atau suasana radio yang sedang diputar" },
       "playback-recommendation-preferences": { "title": "Preferensi", "description": "Atur preferensi di akun Anda yang memengaruhi rekomendasi" },
       "settings-help": { "title": "Buka Bantuan", "description": "Buka panduan dan pintasan" },

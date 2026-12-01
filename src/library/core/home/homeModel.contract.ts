@@ -232,6 +232,7 @@ export interface LibraryHomePort {
     /** 订阅扫描进度；返回退订函数。 */
     subscribeScanProgress(listener: (progress: LibraryHomeScanProgress | null) => void): () => void;
     getPersonalFm(selection?: PersonalFmLaunch, providerId?: string): Promise<SongResult[]>;
+    startLikedRadio(providerId: string): Promise<boolean>;
     playPersonalFm(song: SongResult, queue: SongResult[]): void;
     describeOnlineCollection(collection: Record<string, unknown>, providerId: string): LibraryCollectionDescriptor;
     describeLocalGroup(group: LocalLibraryGroup): LibraryCollectionDescriptor;

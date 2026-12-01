@@ -50,6 +50,8 @@ exports[`command palette registry contract > keeps the registered command order 
   "playback-volume",
   "playback-fm-mode",
   "playback-station-mode",
+  "liked-radio-start",
+  "liked-radio-exit",
   "playback-recommendation-preferences",
   "playback-replaygain-off",
   "playback-replaygain-track",

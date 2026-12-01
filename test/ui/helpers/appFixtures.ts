@@ -259,6 +259,7 @@ export async function installBaseState(
     Object.defineProperty(window, 'electron', {
       configurable: true,
       value: {
+        setMainWindowClickThroughUnlockHover: async () => {},
         getAudioCacheUsage: async () => 0,
         clearAudioCache: async () => {},
         getAudioCacheStats: async () => ({ size: 0, count: 0 }),

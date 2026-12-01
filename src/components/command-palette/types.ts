@@ -157,6 +157,10 @@ export type CommandPaletteSearchContext = {
 };
 
 export type CommandPalettePlaybackContext = {
+    readonly canStartLikedRadio: boolean;
+    readonly canExitLikedRadio: boolean;
+    startLikedRadio(): Promise<boolean>;
+    exitLikedRadio(): void;
     volume: number;
     isMuted: boolean;
     setVolume: (volume: number) => void;

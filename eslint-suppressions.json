@@ -2121,7 +2121,7 @@
       "count": 2
     },
     "@typescript-eslint/no-misused-promises": {
-      "count": 25
+      "count": 24
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 8

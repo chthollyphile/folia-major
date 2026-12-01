@@ -50,6 +50,7 @@ export const resolveLibraryHomeSpecial = (card: SpecialCardFields, source: Libra
         case 'online':
             // A provider's extra radio (its card says which station it starts) is not the Personal FM: it gets its
             // own entry, and the Personal FM keeps its own.
+            if (card.type === 'liked-song-radio') return 'fm-station';
             if (isStationCard(card)) return 'fm-station';
             if (isPersonalFmCard(card)) return 'personal-fm';
             if (card.type === 'daily_recommendations' && card.id === DAILY_RECOMMENDATIONS_CARD_ID) return 'daily';

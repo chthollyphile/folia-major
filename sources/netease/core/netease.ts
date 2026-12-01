@@ -1114,6 +1114,11 @@ export const neteaseApi = {
         return fetchDefaultFm();
     },
 
+    getHeartbeatSongs: (playlistId: string, seedId: string, startId: string) => {
+        const params = new URLSearchParams({ pid: playlistId, id: seedId, sid: startId, timestamp: String(Date.now()) });
+        return fetchWithCreds(`/playmode/intelligence/list?${params}`);
+    },
+
     getDailyRecommendedSongs: async (afresh = false) => {
         const res = await fetchWithCreds(`/recommend/songs?afresh=${afresh}&timestamp=${Date.now()}`);
         const rawSongs = res.data?.dailySongs || res.data?.songs || res.recommendData?.dailySongs || res.songs || [];

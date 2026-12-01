@@ -1,3 +1,4 @@
+import { omni } from '../../../../services/onlineMusic/omni';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryHomeCard, LibraryHomeResources } from '../homeModel.contract';
@@ -42,9 +43,14 @@ export const useLibraryHomeOnline = (
 
     const playlistCards = useMemo(() => buildOnlinePlaylistCards(online.collections, t), [online.collections, t]);
     const albumCards = useMemo(() => buildOnlineAlbumCards(favoriteAlbums.data, t), [favoriteAlbums.data, t]);
+    const label = online.accountView === 'authenticated' ? omni.getLikedRadioName(online.providerId) : null;
+    const name = label && t(label.labelKey, label.labelFallback);
+    const likedCover = online.collections.find(item => item.isLiked)?.coverUrl;
     const radioCards = useMemo(
-        () => buildOnlineRadioCards(radioFeed.data, { t, personalFmModeLabel }),
-        [personalFmModeLabel, radioFeed.data, t],
+        () => buildOnlineRadioCards(radioFeed.data, { t, personalFmModeLabel, likedRadio: name ? {
+            id: 'liked-song-radio', type: 'liked-song-radio', name, coverUrl: likedCover, description: t('likedRadio.description'),
+        } : undefined }),
+        [name, likedCover, personalFmModeLabel, radioFeed.data, t],
     );
 
     const items = tab === 'playlist' ? playlistCards : tab === 'albums' ? albumCards : tab === 'radio' ? radioCards : NO_CARDS;

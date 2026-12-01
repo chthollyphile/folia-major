@@ -140,6 +140,7 @@ export const createLibraryHomeActions = (port: LibraryHomePort): LibraryHomeActi
         playPersonalFm,
 
         openOnlineCard: async (card: LibraryHomeCard, providerId: string, open: LibraryHomeOpenCollection) => {
+            if (card.type === 'liked-song-radio') return await port.startLikedRadio(providerId) ? OK : FAILED;
             if (isPersonalFmCard(card)) return playPersonalFm((card.raw as { personalFm?: PersonalFmLaunch } | undefined)?.personalFm, providerId);
             open(port.describeOnlineCollection(onlineCardCollection(card), providerId));
             return OK;

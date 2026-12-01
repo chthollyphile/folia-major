@@ -35,7 +35,7 @@ export type HomeModelDeps = {
     /** controller 快照里的当前平台摘要（未变时身份稳定）；首页的账户与在线歌单优先取它。 */
     activeProvider?: ProviderAccountSummary;
     // App's playSong: its 4th argument is navigation options, not the surface's `from`, so it is wrapped below.
-    playSong: (song: SongResult, queue?: SongResult[], isFmCall?: boolean) => void;
+    playSong: (song: SongResult, queue?: SongResult[], isFmCall?: boolean) => void | Promise<void>;
     navigateToPlayer: HomeSurfaceProps['onBackToPlayer'];
     navigateToLattice: NonNullable<HomeSurfaceProps['onOpenLattice']>;
     /** fb3：暂停 / 继续（应用的 togglePlay；useHomeModel 给它稳定身份）。 */
@@ -127,7 +127,7 @@ export const buildHomeModel = ({
             onPlaySong: (song, queue, isFmCall, from) => {
                 // (A song played with no queue of its own joins the queue there is.)
                 if (queue?.length) noteQueueStarted(from ?? null, [song, ...queue]);
-                playSong(song, queue, isFmCall);
+                return playSong(song, queue, isFmCall);
             },
             onBackToPlayer: navigateToPlayer,
             onOpenLattice: navigateToLattice,

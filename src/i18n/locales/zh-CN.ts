@@ -1,6 +1,13 @@
 
 
 export default {
+  "likedRadio": {
+    "description": "从喜欢的歌曲继续听推荐",
+    "exit": "退出{{name}}",
+    "emptyLikes": "喜欢歌单里没有可用歌曲",
+    "emptyBatch": "音源没有返回新的推荐歌曲",
+    "failed": "获取喜欢歌曲的推荐失败"
+  },
   "sourcesSettings": {
     "groupList": "音源",
     "groupNotices": "接管与覆盖",
@@ -1118,6 +1125,8 @@ export default {
       "queue": { "title": "队列", "description": "搜索队列；使用 @ 筛选元数据，使用 -- 批量操作" },
       "playback-volume": { "title": "音量条", "description": "调整播放音量" },
       "playback-fm-mode": { "title": "私人 FM 模式", "description": "切换私人 FM 的模式或场景" },
+      "liked-radio-start": {"title": "开启喜欢歌曲电台", "description": "从喜欢的歌曲继续听推荐"},
+      "liked-radio-exit": {"title": "退出喜欢歌曲电台", "description": "播完当前歌曲后接回原队列"},
       "playback-station-mode": { "title": "电台模式", "description": "切换正在播的电台的模式或场景" },
       "playback-recommendation-preferences": { "title": "偏好设置", "description": "调整保存在账号上、影响推荐的偏好" },
       "settings-help": { "title": "打开帮助", "description": "打开帮助和快捷键" },

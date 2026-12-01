@@ -67,7 +67,7 @@ type RadioSource = {
  */
 export const buildOnlineRadioCards = (
     feed: LibraryHomeRadioFeed | null,
-    { t, personalFmModeLabel = '' }: { t: TFunction; personalFmModeLabel?: string },
+    { t, personalFmModeLabel = '', likedRadio }: { t: TFunction; personalFmModeLabel?: string; likedRadio?: LibraryHomeCard },
 ): LibraryHomeCard[] => {
     if (!feed) return [];
     const sources: RadioSource[] = [
@@ -98,7 +98,7 @@ export const buildOnlineRadioCards = (
             };
         }),
     ];
-    return sources.map(source => ({
+    const cards = sources.map(source => ({
         id: source.id,
         name: source.name,
         coverUrl: source.coverUrl,
@@ -112,6 +112,7 @@ export const buildOnlineRadioCards = (
                 : 'playlist',
         raw: source,
     }));
+    return likedRadio ? [likedRadio, ...cards] : cards;
 };
 
 /** 这张卡是私人 FM（直接播放，不打开集合）。 */
