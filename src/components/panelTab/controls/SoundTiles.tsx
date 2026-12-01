@@ -7,6 +7,7 @@ import { useAudioSettingsStore } from '../../../stores/useAudioSettingsStore';
 import { openHifiSignalPath } from '../../hifi/hifiPanelStore';
 import { signalPathTone, verdictLabel } from '../../hifi/hifiSignalText';
 import { useHifiSignalPath } from '../../hifi/useHifiSignalPath';
+import { usePlaybackModeIndicator } from '../../app/playback/likedRadio';
 import { loopModeIcon, loopModeLabelName } from '../../shared/loopModeDisplay';
 import { QuickTile } from './QuickTile';
 
@@ -28,16 +29,17 @@ const SoundTiles: React.FC<SoundTilesProps> = ({ loopMode, onToggleLoop, loopTog
     const toggleAutomix = useAutomixSettingsStore(state => state.handleToggleAutomix);
     // 不在 HiFi 路线上时为 null。HiFi 上智能过渡和效果器都被绕过，两块换成一块打开信号链路面板的格子。
     const hifiSignalPath = useHifiSignalPath();
-    const LoopIcon = loopModeIcon(loopMode);
+    const mode = usePlaybackModeIndicator(loopMode);
+    const LoopIcon = loopModeIcon(mode.loopMode, mode.radioName);
 
     return (
         <div className="mt-2 grid grid-cols-3 gap-2">
             <QuickTile
                 kind="toggle"
                 icon={<LoopIcon size={18} />}
-                iconKey={loopMode}
-                label={t(`player.${loopModeLabelName(loopMode)}`)}
-                lit={loopMode !== 'off'}
+                iconKey={mode.radioName ?? mode.loopMode}
+                label={mode.radioName ?? t(`player.${loopModeLabelName(mode.loopMode)}`)}
+                lit={Boolean(mode.radioName) || mode.loopMode !== 'off'}
                 disabled={loopToggleDisabled}
                 onClick={(event) => {
                     onToggleLoop(event);

@@ -25,6 +25,7 @@
         "description": "Ổ đĩa NetEase Cloud Music"
     },
     "fm": {
+        "heartbeat": "Chế độ nhịp tim",
         "mode": {
             "DEFAULT": "Mặc định",
             "FAMILIAR": "Quen thuộc",

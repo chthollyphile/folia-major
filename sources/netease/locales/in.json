@@ -25,6 +25,7 @@
         "description": "NetEase Cloud Music Drive"
     },
     "fm": {
+        "heartbeat": "Mode Detak Jantung",
         "mode": {
             "DEFAULT": "Bawaan",
             "FAMILIAR": "Familier",

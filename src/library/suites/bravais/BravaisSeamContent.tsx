@@ -1,3 +1,4 @@
+import { LikedRadioButton } from '../../../components/app/playback/LikedRadioButton';
 import React, { useCallback, useMemo } from 'react';
 import { ChevronLeft, FoldHorizontal, ListFilter, ListPlus, Maximize2, Play, Shuffle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -164,6 +165,7 @@ const SpineSeam: React.FC<{ layer: BravaisLayer; actions: BravaisSeamActions }> 
                     <Shuffle aria-hidden />
                 </button>
             )}
+            {seam.onShuffleScope && seam.likedRadio && <LikedRadioButton target={seam.likedRadio} className="bravais-seam-icon" />}
             <button type="button" className="bravais-seam-icon" data-bravais-seam-action="expand" onClick={() => actions.setLevel('full')}
                 aria-label={t('libraryBravais.seamExpand')} title={t('libraryBravais.seamExpand')}>
                 <Maximize2 aria-hidden />

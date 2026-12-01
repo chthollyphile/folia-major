@@ -2121,7 +2121,7 @@
       "count": 2
     },
     "@typescript-eslint/no-misused-promises": {
-      "count": 25
+      "count": 24
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 8
@@ -2680,7 +2680,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
       "count": 1
@@ -8406,7 +8406,7 @@
       "count": 2
     },
     "@typescript-eslint/unbound-method": {
-      "count": 7
+      "count": 6
     }
   },
   "src/library/suites/grid/collection/GridView.tsx": {

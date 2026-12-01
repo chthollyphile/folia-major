@@ -1,6 +1,13 @@
 // Vietnamese (vi) interface text, laid out line for line like en.ts.
 
 export default {
+  "likedRadio": {
+    "description": "Đề xuất từ các bài hát yêu thích",
+    "exit": "Thoát {{name}}",
+    "emptyLikes": "Danh sách yêu thích không có bài nào phát được",
+    "emptyBatch": "Nguồn nhạc không có đề xuất mới",
+    "failed": "Không tải được đề xuất từ các bài hát yêu thích"
+  },
   "sourcesSettings": {
     "groupList": "Nguồn",
     "groupNotices": "Tiếp quản và thay thế",
@@ -1118,6 +1125,8 @@ export default {
       "queue": { "title": "Hàng đợi", "description": "Tìm trong hàng đợi; dùng @ cho siêu dữ liệu và -- cho thao tác hàng loạt" },
       "playback-volume": { "title": "Âm lượng", "description": "Điều chỉnh âm lượng phát" },
       "playback-fm-mode": { "title": "Chế độ FM cá nhân", "description": "Chuyển chế độ hoặc ngữ cảnh FM cá nhân" },
+      "liked-radio-start": {"title": "Bắt đầu radio nhạc yêu thích", "description": "Đề xuất từ các bài hát yêu thích"},
+      "liked-radio-exit": {"title": "Thoát radio nhạc yêu thích", "description": "Phát hết bài hiện tại rồi trở lại hàng đợi trước đó"},
       "playback-station-mode": { "title": "Chế độ đài", "description": "Chuyển chế độ hoặc ngữ cảnh của đài đang phát" },
       "playback-recommendation-preferences": { "title": "Sở thích", "description": "Điều chỉnh sở thích lưu trong tài khoản, ảnh hưởng đến những gì được gợi ý" },
       "settings-help": { "title": "Mở Trợ giúp", "description": "Mở trợ giúp và phím tắt" },

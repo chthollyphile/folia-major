@@ -190,6 +190,7 @@ export async function installBaseState(
     navidromeEnabled?: boolean;
     localImportFixture?: typeof localImportFixture;
     preserveNativeMediaQueries?: boolean;
+    remotePlayback?: boolean;
   } = {},
 ) {
   await page.addInitScript((payload: {
@@ -202,6 +203,7 @@ export async function installBaseState(
     guideVersionStorageKey: string;
     motionSurfaces: string[];
     preserveNativeMediaQueries: boolean;
+    remotePlayback: boolean;
   }) => {
     const createMatchMediaResult = (query: string) => ({
       matches: query.includes('light'),
@@ -256,9 +258,25 @@ export async function installBaseState(
       localStorage.setItem('netease_cookie', 'fixture-cookie');
     }
 
+    // The two browser pages exercise the actual remote publisher and command handler across a mock IPC transport.
+    const bridge = payload.remotePlayback ? new BroadcastChannel('fixture-remote-playback') : null;
+    const subscribe = (kind: string, listener: (value: unknown) => void) => {
+      const receive = (event: MessageEvent) => { if (event.data.kind === kind) listener(event.data.value); };
+      bridge?.addEventListener('message', receive);
+      return () => bridge?.removeEventListener('message', receive);
+    };
     Object.defineProperty(window, 'electron', {
       configurable: true,
       value: {
+        ...(bridge ? {
+          getPlaybackSyncBridgeStatus: async () => ({ remoteControlOpen: true }),
+          reportDevicePixelRatio: async () => {},
+          publishRemoteControlSnapshot: async (value: unknown) => bridge.postMessage({ kind: 'snapshot', value }),
+          sendRemoteControlCommand: async (value: unknown) => bridge.postMessage({ kind: 'command', value }),
+          onRemoteControlSnapshot: (listener: (value: unknown) => void) => subscribe('snapshot', listener),
+          onRemoteControlCommand: (listener: (value: unknown) => void) => subscribe('command', listener),
+        } : {}),
+        setMainWindowClickThroughUnlockHover: async () => {},
         getAudioCacheUsage: async () => 0,
         clearAudioCache: async () => {},
         getAudioCacheStats: async () => ({ size: 0, count: 0 }),
@@ -417,6 +435,7 @@ export async function installBaseState(
     });
   }, {
     navidromeServer: NAVIDROME_SERVER,
+    remotePlayback: options.remotePlayback ?? false,
     neteaseMode: options.neteaseMode ?? 'guest',
     navidromeEnabled: options.navidromeEnabled ?? false,
     navidromeConfig: navidromeFixtures.config,

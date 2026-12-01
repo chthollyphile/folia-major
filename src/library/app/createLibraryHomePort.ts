@@ -1,3 +1,4 @@
+import { startLikedRadio } from '../../components/app/playback/likedRadio';
 import i18n from '../../i18n/config';
 import type { LibraryHomePort, LibraryHomeScanProgress } from '../core/home/homeModel.contract';
 import type { HomeSurfaceProps } from '../../components/app/home/homeSurfaceTypes';
@@ -117,6 +118,7 @@ export const createLibraryHomePort = (getSurface: () => HomePortSurface): Librar
             if (songs.length > 0) launched = { songs, providerId, station: stationSelection ? station : null, selection: stationSelection };
             return songs;
         },
+        startLikedRadio: providerId => startLikedRadio((song, queue) => getSurface().onPlaySong(song, queue, false), providerId),
         playPersonalFm: (song, queue) => {
             const launch = launched?.songs === queue ? launched : null;
             launched = null;
@@ -125,7 +127,7 @@ export const createLibraryHomePort = (getSurface: () => HomePortSurface): Librar
                 if (launch.station && launch.selection) modes.startStation(launch.providerId, launch.station, launch.selection);
                 else modes.endStation(launch.providerId);
             });
-            getSurface().onPlaySong(song, queue, true);
+            void getSurface().onPlaySong(song, queue, true);
         },
         describeOnlineCollection: (collection, providerId) => createOnlineGridViewCollection(collection, providerId),
         describeLocalGroup: group => createLocalGridViewCollection(group),

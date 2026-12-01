@@ -1,3 +1,4 @@
+import { usePlaybackModeIndicator } from '../playback/likedRadio';
 import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { MotionValue } from 'framer-motion';
@@ -50,6 +51,7 @@ type Props = {
 };
 
 export default function LatticePlaybackProvider({ actions, currentSong, queue, lyrics, currentTime, lyricCurrentTime, duration, onSeek, isDaylight, children }: Props) {
+    const mode = usePlaybackModeIndicator(actions.loopMode);
     const [timelineOpen, setTimelineOpen] = useState(false);
     // The timeline highlights and seeks on the lyric clock; a click is turned back into media time
     // here (see resolveLyricSeekMediaTime for a line outside a preview clip).
@@ -63,7 +65,8 @@ export default function LatticePlaybackProvider({ actions, currentSong, queue, l
         const neighbors = resolvePlaybackNeighbors({ playQueue: queue, currentSong, loopMode: actions.loopMode,
             isFmMode: actions.playback.isFmMode, isStageActive: Boolean(actions.isStageActive) });
         return {
-            loopMode: actions.loopMode,
+            loopMode: mode.loopMode,
+            radioName: mode.radioName,
             onToggleLoop: actions.playback.toggleLoop,
             onPrev: actions.playback.prev,
             onNext: actions.playback.next,
@@ -82,7 +85,7 @@ export default function LatticePlaybackProvider({ actions, currentSong, queue, l
             onDislike: actions.fmDislike,
             canDislike: actions.playback.isFmMode && !actions.disabled && !actions.isStageActive && canDislikeCurrentSong(currentSong),
         };
-    }, [actions, currentSong, lyrics, queue]);
+    }, [actions, currentSong, lyrics, mode.loopMode, mode.radioName, queue]);
     return <PlaybackContext.Provider value={context}>
         {children}
         {timelineOpen && createPortal(<Suspense fallback={null}>

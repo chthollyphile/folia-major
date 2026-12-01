@@ -13,6 +13,7 @@ import { openAddToPlaylist, useAddToPlaylistStore } from '../../../stores/useAdd
 import { useInteractionSettingsStore } from '../../../stores/useInteractionSettingsStore';
 import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
+import { canStartLikedRadio, exitLikedRadio, startLikedRadio, useLikedRadio } from '../playback/likedRadio';
 import { openHifiSignalPath } from '../../hifi/hifiPanelStore';
 
 // src/components/app/command-palette-context/buildAppOwnedCommandContext.ts
@@ -65,6 +66,13 @@ export const buildPlaybackCommandContext = (
     const interaction = useInteractionSettingsStore.getState();
     return {
         ...deps,
+        get canStartLikedRadio() { return canStartLikedRadio(); },
+        get canExitLikedRadio() {
+            const held = useLikedRadio.getState().session;
+            return Boolean(held && held.phase !== 'returning');
+        },
+        exitLikedRadio,
+        startLikedRadio: () => startLikedRadio(deps.playSong),
         queuePaletteKeepOpen: interaction.queuePaletteKeepOpen,
         setQueuePaletteKeepOpen: interaction.setQueuePaletteKeepOpen,
         // Queue selection follows the surface that owns playback at execution time.

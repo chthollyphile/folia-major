@@ -860,6 +860,22 @@ export const createNeteaseSource = (): FoliumSourceDef => {
             'recommendations@1': {
                 // The personal FM takes NetEase's modes and scenes: the host hands the stored pick when none is asked.
                 personalFmModes: true,
+                likedRadioName: neteaseTextKey('fm.heartbeat'),
+                async getLikedRadioSongs({ playlistId, seedId, startId }) {
+                    if (![playlistId, seedId, startId].every(id => songIdOf(id))) {
+                        throw neteaseError('invalid-response', 'Heartbeat needs valid playlist and song IDs');
+                    }
+                    const response = await neteaseApi.getHeartbeatSongs(playlistId, seedId, startId);
+                    if (Number(response.code) !== 200) throw neteaseAnswerError(response, 'heartbeat recommendations');
+                    if (!Array.isArray(response.data)) throw neteaseError('invalid-response', 'Missing Heartbeat song list');
+                    // The outer id can identify the recommendation rather than the song.
+                    const songs = response.data.flatMap((entry: unknown) => {
+                        const song = asAnswer(asAnswer(entry).songInfo);
+                        return songIdOf(String(song.id)) ? [normalizeNeteaseSong(song)] : [];
+                    });
+                    if (response.data.length && !songs.length) throw neteaseError('invalid-response', 'Missing Heartbeat song details');
+                    return songs;
+                },
                 // NetEase has no extra radios, so a station is none of its own.
                 getPersonalFmCatalog(station) {
                     if (station) return Promise.reject(neteaseError('unsupported', 'NetEase has no such station'));

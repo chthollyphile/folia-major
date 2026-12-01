@@ -203,6 +203,7 @@ import { useFoliumAnimationIntensity } from './mods/runtime/visualizer/hostAnima
 import { refreshPrefetchAfterQueueEdit } from './services/prefetchService';
 import { FoliumStageLayerSlot } from './mods/folium/registries/stageLayers';
 import { runsOnWindows } from './utils/platform';
+import { cyclePlaybackMode, useLikedRadio, radioPlaysSequentially } from './components/app/playback/likedRadio';
 
 const LOCAL_MUSIC_UPDATED_EVENT = 'folia-local-music-updated';
 const DEV_DEBUG_SHORTCUT_LABEL = 'Alt+Shift+D';
@@ -438,7 +439,6 @@ export default function App() {
         loopMode,
         volume,
         isMuted,
-        handleToggleLoopMode,
     } = useAudioSettingsStore(useShallow(selectAudioSettingsSnapshot));
     const {
         preventDisplaySleepDuringPlayback,
@@ -570,7 +570,8 @@ export default function App() {
     const effectiveLyricTimelineOffsetMs = lyricTimelineOffsetMs + globalLyricTimelineOffsetMs;
 
     // Personal FM shows loop-all as off (nothing to go round to); single loop works there as anywhere.
-    const effectiveLoopMode: StageLoopMode = shownLoopMode(loopMode, isFmMode);
+    const radioSequential = useLikedRadio(radioPlaysSequentially);
+    const effectiveLoopMode: StageLoopMode = radioSequential ? 'off' : shownLoopMode(loopMode, isFmMode);
 
     const getTargetPlaybackVolume = useCallback(() => (isMuted ? 0 : volume), [isMuted, volume]);
 
@@ -1453,7 +1454,10 @@ export default function App() {
 
     useStagePlayerSearchBridge();
     // Stable for the remote-command listener's deps; the cycle skips loop-all in Personal FM.
-    const cycleLoopModeFromRemote = useCallback(() => handleToggleLoopMode(isFmMode), [handleToggleLoopMode, isFmMode]);
+    const toggleLoop = useCallback((event?: React.MouseEvent) => {
+        event?.stopPropagation();
+        if (!isNowPlayingStageActive) cyclePlaybackMode(playSong);
+    }, [isNowPlayingStageActive, playSong]);
 
     const {
         publishStagePlayerPlaybackUpdate,
@@ -1484,7 +1488,7 @@ export default function App() {
         lyricTimelineOffsetMs: effectiveLyricTimelineOffsetMs,
         onRemoteExportCommand: handleExportCommand,
         onExternalPlayRequest: handleStageExternalPlayRequest,
-        onRemoteCycleLoopMode: cycleLoopModeFromRemote,
+        onRemoteCycleLoopMode: toggleLoop,
         onRemoteTransitionSeek: seekDuringTransition,
         publishTrackTransition: automixEnabled,
         isTrackTransitionAudible: automix.isTransitionAudible,
@@ -1520,7 +1524,6 @@ export default function App() {
 
     const {
         togglePlay,
-        toggleLoop,
         handleChangeReplayGainMode,
         handleContainerClick,
         handleFmTrash,

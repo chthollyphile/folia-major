@@ -82,6 +82,7 @@ export const buildRecommendations = (kit: SourceAdapterKit, recommendations: Fol
     const r = recommendations;
     const getPersonalFmCatalog = r.getPersonalFmCatalog?.bind(r);
     const getDailySongs = r.getDailySongs?.bind(r);
+    const getLikedRadioSongs = r.getLikedRadioSongs?.bind(r);
     const getPersonalFm = r.getPersonalFm?.bind(r);
     const getRecommendedCollections = r.getRecommendedCollections?.bind(r);
     const getHistoryEntries = r.getHistoryEntries?.bind(r);
@@ -94,6 +95,10 @@ export const buildRecommendations = (kit: SourceAdapterKit, recommendations: Fol
     const getRecommendationPreferences = r.getRecommendationPreferences?.bind(r);
     const saveRecommendationPreferences = r.saveRecommendationPreferences?.bind(r);
     const built: OnlineRecommendationProvider = {
+        ...(getLikedRadioSongs && r.likedRadioName ? {
+            likedRadioName: kit.labelOf(r.likedRadioName, 'likedRadioName'),
+            getLikedRadioSongs: async options => kit.songs(await kit.run('getLikedRadioSongs', () => getLikedRadioSongs({ ...options }))),
+        } : {}),
         ...(getPersonalFmCatalog ? {
             getPersonalFmCatalog: async (station) => fmCatalogOf(kit, await kit.run('getPersonalFmCatalog', () => getPersonalFmCatalog(station))),
         } : {}),

@@ -1,3 +1,4 @@
+import { usePlaybackModeIndicator } from '../likedRadio';
 import { useRemoteSeekRevision } from '../../../remote/useRemoteSeekRevision';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
@@ -300,6 +301,7 @@ export const useElectronPlaybackBridge = ({
         });
     };
 
+    const { loopMode: controlLoopMode, radioName } = usePlaybackModeIndicator(effectiveLoopMode);
     const buildRemoteSnapshot = (options: { includeLyrics?: boolean; includeQueue?: boolean } = {}): RemoteControlSnapshot => {
         const snapshot = buildRemoteControlSnapshotFromPlaybackSyncBridge(
             buildPlaybackSyncBridgeModelFromCurrentState(),
@@ -316,6 +318,8 @@ export const useElectronPlaybackBridge = ({
         const heldSong = usePlaybackStore.getState().currentSong;
         return {
             ...snapshot,
+            loopMode: controlLoopMode,
+            likedRadioName: radioName,
             clockRevision: remoteClockRevision.current,
             remoteLyricLayout,
             ...(options.includeQueue
@@ -569,7 +573,7 @@ export const useElectronPlaybackBridge = ({
             window.removeEventListener('resize', handleResize);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [cachedCoverUrl, coverUrl, currentSong, duration, effectiveLoopMode, exportState, isDaylight, isFmMode, isNowPlayingStageActive, isPlayerChromeHidden, playerChromeVisibilityMode, lyrics, lyricTimelineOffsetMs, mainWindowClickThroughEnabled, playbackRoute, playbackSyncBridgeStatus, playQueue, playerState, showTransparentWindowBorder, subtitleContentMode, remoteLyricLayout, transparentPlayerBackground, isLiked]);
+    }, [cachedCoverUrl, controlLoopMode, coverUrl, currentSong, duration, effectiveLoopMode, radioName, exportState, isDaylight, isFmMode, isNowPlayingStageActive, isPlayerChromeHidden, playerChromeVisibilityMode, lyrics, lyricTimelineOffsetMs, mainWindowClickThroughEnabled, playbackRoute, playbackSyncBridgeStatus, playQueue, playerState, showTransparentWindowBorder, subtitleContentMode, remoteLyricLayout, transparentPlayerBackground, isLiked]);
 
     useEffect(() => {
         if (!playbackSyncBridgeStatus.discordPresenceEnabled || !window.electron?.publishDiscordPresenceSnapshot) {

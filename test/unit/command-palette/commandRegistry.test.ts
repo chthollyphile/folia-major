@@ -33,6 +33,10 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             searchHistory: () => [],
         },
         playback: {
+            canStartLikedRadio: false,
+            canExitLikedRadio: false,
+            startLikedRadio: vi.fn(async () => false),
+            exitLikedRadio: vi.fn(),
             volume: 0.5,
             isMuted: false,
             setVolume: vi.fn(),

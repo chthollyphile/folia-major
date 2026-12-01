@@ -1023,7 +1023,15 @@ export interface RecommendationPreferencesSaveResult {
 /** Where the app offers the account's recommendation preferences. */
 export type RecommendationPreferenceEntry = 'explore' | 'personal-fm' | 'daily';
 
+export interface LikedRadioRequest {
+    playlistId: string;
+    seedId: string;
+    startId: string;
+}
+
 export interface OnlineRecommendationProvider {
+    likedRadioName?: { labelKey: string; labelFallback: string };
+    getLikedRadioSongs?(options: LikedRadioRequest): Promise<UnifiedSong[]>;
     /** The mode choices of the Personal FM, or of the extra radio `station` when one is asked for. */
     getPersonalFmCatalog?(station?: string): Promise<PersonalFmCatalog>;
     getDailySongs?(refresh?: boolean): Promise<UnifiedSong[]>;

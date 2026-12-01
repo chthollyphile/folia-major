@@ -1,3 +1,4 @@
+import { LikedRadioButton } from '../../../components/app/playback/LikedRadioButton';
 import React from 'react';
 import { Play, Shuffle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,7 @@ import type { BravaisSeamModel } from './bravaisLayer';
 // 左边照常从头播放当前范围，右边一格随机播放（当前范围打乱后成为队列）；没给时还是原来的一颗按钮。
 
 type BravaisSeamPlayScopeProps = {
-    seam: Pick<BravaisSeamModel, 'onPlayScope' | 'onShuffleScope' | 'scopeLabels'>;
+    seam: Pick<BravaisSeamModel, 'onPlayScope' | 'onShuffleScope' | 'likedRadio' | 'scopeLabels'>;
     /** 这一处按钮的样式类（缝里是 bravais-chrome-button，海报上是 bravais-poster-button）。 */
     buttonClassName: string;
 };
@@ -32,6 +33,7 @@ const BravaisSeamPlayScope: React.FC<BravaisSeamPlayScopeProps> = ({ seam, butto
                 onClick={seam.onShuffleScope} aria-label={shuffleLabel} title={shuffleLabel}>
                 <Shuffle aria-hidden />
             </button>
+            {seam.likedRadio && <LikedRadioButton target={seam.likedRadio} className={`${buttonClassName} is-primary is-split-side`} />}
         </span>
     );
 };

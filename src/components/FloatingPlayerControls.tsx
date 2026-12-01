@@ -7,6 +7,7 @@ import ProgressBar from './ProgressBar';
 import { PlayerState, LyricData, Theme } from '../types';
 import LyricsTimelineModal from './modal/LyricsTimelineModal';
 import TrackTitleNavigator from './floating-player/TrackTitleNavigator';
+import { usePlaybackModeIndicator } from './app/playback/likedRadio';
 import PlayerControlSlotButton from './floating-player/PlayerControlSlotButton';
 import PlayerBottomBarPositioner from './floating-player/PlayerBottomBarPositioner';
 import PlayerControlSlotPicker from './floating-player/PlayerControlSlotPicker';
@@ -586,9 +587,11 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     );
 
     // 槽位上下文：调用方给的那份，加上胶囊自己掌握的循环模式、歌词时间轴和相邻曲目可用性。
+    const mode = usePlaybackModeIndicator(loopMode);
     const resolvedSlotContext = useMemo<PlayerControlSlotContext>(() => ({
         ...slotContext,
-        loopMode,
+        loopMode: mode.loopMode,
+        radioName: mode.radioName,
         onToggleLoop,
         onToggleTimeline: () => setIsTimelineOpen(true),
         hasLyrics: !!lyrics,
@@ -596,7 +599,7 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
         canNext: !!trackNavigation?.canNext,
         onPrev: trackNavigation?.onPrev ?? (() => { }),
         onNext: trackNavigation?.onNext ?? (() => { }),
-    }), [lyrics, loopMode, onToggleLoop, slotContext, trackNavigation]);
+    }), [lyrics, mode.loopMode, mode.radioName, onToggleLoop, slotContext, trackNavigation]);
 
     useEffect(() => {
         return () => {

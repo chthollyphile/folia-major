@@ -1,4 +1,5 @@
 import { registerPersonalFmLanding, takePersonalFmLanding } from './personalFmLanding';
+import { finishEmptyRadioReturn, landLikedRadio, prepareLikedRadioPlay, radioPlaysSequentially, refillLikedRadio, useLikedRadio, watchLikedRadio } from '../likedRadio';
 import { usePersonalFmLookahead } from './usePersonalFmLookahead';
 import { usePersonalFmModeStore } from '@/stores/usePersonalFmModeStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -314,7 +315,11 @@ export function usePlaybackQueueController({
     // i18n, and App.tsx was naming 15 of them purely to hand them straight back.
     const { t } = useTranslation();
     const audioQuality = useAudioSettingsStore(state => state.audioQuality);
-    const loopMode = useAudioSettingsStore(state => state.loopMode);
+    const radioPhase = useLikedRadio(state => state.session?.phase);
+    const storedLoopMode = useAudioSettingsStore(state => state.loopMode);
+    const radioSequential = useLikedRadio(radioPlaysSequentially);
+    const loopMode = radioSequential ? 'off' : storedLoopMode;
+    useEffect(watchLikedRadio, []);
     const activePlaybackContext = usePlaybackStore(state => state.activePlaybackContext);
     const currentSong = usePlaybackStore(state => state.currentSong);
     const playQueue = usePlaybackStore(state => state.playQueue);
@@ -322,6 +327,17 @@ export function usePlaybackQueueController({
     const isFmMode = usePlaybackStore(state => state.isFmMode);
     // 私人 FM 的当前曲目落到队列最后两首就提前续歌，不只在「下一首」时（直接点了后面的一首也续上）。
     usePersonalFmLookahead(isNowPlayingStageActive);
+    const lastRadioLookahead = useRef<{ run: object; key: string } | null>(null);
+    useEffect(() => {
+        const held = useLikedRadio.getState().session;
+        if (held?.phase !== 'playing' || !currentSong || isNowPlayingStageActive) return;
+        const index = queueIndexOf(playQueue, currentSong);
+        if (index < 0 || !fmNeedsTopUpAt(playQueue.length, index)) return;
+        const key = getPlaybackSongKey(currentSong);
+        if (lastRadioLookahead.current?.run === held.run && lastRadioLookahead.current.key === key) return;
+        lastRadioLookahead.current = { run: held.run, key };
+        void refillLikedRadio();
+    }, [radioPhase, currentSong, playQueue, isNowPlayingStageActive]);
     const searchQuery = useSearchNavigationStore(state => state.searchQuery);
     const searchSourceTab = useSearchNavigationStore(state => state.searchSourceTab);
     const searchReturnView = useSearchNavigationStore(state => state.searchReturnView);
@@ -533,6 +549,8 @@ export function usePlaybackQueueController({
         // The hook is async, so a later playSong may finish its hook first; this call then drops
         // out instead of replacing the song the user picked last.
         // An automix advance skips the hook (see `isAutomixAdvance`).
+        const requestedQueue = queue;
+        queue = prepareLikedRadioPlay(requestedSong, queue, isFmCall);
         const onFmLanding = takePersonalFmLanding(queue);
         const playSongCallId = ++playSongCallIdRef.current;
         // A route that empties the player while this play waits drops it too (`dropPlaysInFlight`), and so
@@ -555,19 +573,19 @@ export function usePlaybackQueueController({
         // the store (a playlist's song) is kept as it was given. The queue panel hands a copy with the local
         // library's display (playerDisplayQueue, a new array each time), so it is kept too. Read before the
         // hook's wait, as the caller saw it.
-        const queueFollowsStore = queue.length === 0 || queue === usePlaybackStore.getState().playQueue;
+        const queueFollowsStore = requestedQueue.length === 0 || requestedQueue === usePlaybackStore.getState().playQueue;
         // A play of a queue of its own, or one that turns Personal FM on or off, starts something new: the FM
         // batches still on their way (a mode switch, a home card) are dropped for it. See queueStarts.ts.
         const storeAtCall = usePlaybackStore.getState();
         if (isFmCall !== storeAtCall.isFmMode
-            || !(queueFollowsStore || samePlaybackKeySequence(queue, storeAtCall.playQueue))) {
+            || !(queueFollowsStore || samePlaybackKeySequence(requestedQueue, storeAtCall.playQueue))) {
             noteQueueStart();
         }
         // Read before the hook's wait too: the whole-queue writes this play must not write over.
         const queueWritesAtStart = wholeQueueWritesSoFar();
         const storeQueueAtStart = usePlaybackStore.getState().playQueue;
         // The queue this play was given is the store's, or a copy of it (the queue panel's display copy, the Stage API's select).
-        const yieldsToStore = () => queue.length === 0 || queue === storeQueueAtStart || samePlaybackKeySequence(queue, storeQueueAtStart);
+        const yieldsToStore = () => requestedQueue.length === 0 || samePlaybackKeySequence(requestedQueue, storeQueueAtStart);
         // A whole-queue write (a mod's replaceQueue, its undo) came while this play waited, and this play's queue was the store's.
         const queueRewritten = () => wholeQueueWritesSoFar() !== queueWritesAtStart && yieldsToStore();
         const allowedSong = !options.isAutomixAdvance && hasBeforePlayHook()
@@ -1052,6 +1070,7 @@ export function usePlaybackQueueController({
         }
 
         if (isLatestPlaybackRequest() && playSongCallIdRef.current === playSongCallId) {
+            if (!queueRewritten()) landLikedRadio(queue);
             if (usePlaybackStore.getState().isFmMode && !queueRewritten()) onFmLanding?.();
             else if (fmModeToRestore && !usePlaybackStore.getState().isFmMode) usePersonalFmModeStore.getState().resetStationSelections();
         }
@@ -1354,6 +1373,7 @@ export function usePlaybackQueueController({
         const stopAtQueueEnd = () => {
             pauseWhatIsSounding(audioRef.current);
             setPlayerState(PlayerState.IDLE);
+            finishEmptyRadioReturn();
             // A scene on the player page gets its queueEnd (the hall's lights come up), only when the
             // last track played to its end: a failed one stopping the queue is no end of the show.
             if (options?.playedToEnd) announceQueueEnd();
@@ -1468,10 +1488,30 @@ export function usePlaybackQueueController({
             return;
         }
 
-        const nextIndex = nextPlayableQueueIndex(playQueue, currentIndex, indexLoopMode, isQueueSongPlayable);
+        let nextQueue = playQueue;
+        let stepIndex = currentIndex;
+        const radio = useLikedRadio.getState().session;
+        if (radio?.phase === 'playing' && currentIndex === playQueue.length - 1) {
+            const call = playSongCallIdRef.current;
+            let release = () => {};
+            const interrupted = new Promise<void>(resolve => {
+                release = useLikedRadio.subscribe(state => { if (state.session !== radio) resolve(); });
+            });
+            try { await Promise.race([refillLikedRadio(), interrupted]); }
+            finally { release(); }
+            if (call !== playSongCallIdRef.current) return;
+            const now = useLikedRadio.getState().session;
+            const live = usePlaybackStore.getState();
+            const from = heldSong ?? options?.fromSong ?? currentSong;
+            if (now !== radio && !(now?.phase === 'returning' && now.run.bookmark === radio.run.bookmark
+                && isSamePlaybackSong(live.currentSong, from))) return;
+            nextQueue = live.playQueue;
+            stepIndex = queueIndexOf(nextQueue, from);
+        }
+        const nextIndex = nextPlayableQueueIndex(nextQueue, stepIndex, indexLoopMode, isQueueSongPlayable);
 
         if (nextIndex >= 0) {
-            void playSong(playQueue[nextIndex], playQueue, isFmMode, {
+            void playSong(nextQueue[nextIndex], nextQueue, isFmMode, {
                 shouldNavigateToPlayer,
                 unavailableSkipCount: options?.unavailableSkipCount,
                 isAutomixAdvance: options?.isAutomixAdvance,

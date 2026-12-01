@@ -99,7 +99,7 @@ const CapsuleQuickActions: React.FC<CapsuleQuickActionsProps> = ({
                 <div className={inline ? 'flex min-w-0 flex-1 items-center justify-between' : 'contents'}>
                     {actions.map(button => {
                         const Icon = button.icon;
-                        const title = t(button.labelKey);
+                        const title = button.label ?? t(button.labelKey);
                         return (
                             <button
                                 key={button.id}

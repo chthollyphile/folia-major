@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 1 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -4046,6 +4046,10 @@ export interface FoliumSourcePreferences {
 export interface FoliumSourceRecommendations {
     /** The personal FM takes a mode and a scene (`getPersonalFm`'s options). */
     readonly personalFmModes?: boolean;
+    /** The source's name for its liked-playlist radio. Offer together with getLikedRadioSongs. */
+    readonly likedRadioName?: FoliumText;
+    /** Recommendations following seedId in playlistId. startId is the first liked song of this run. */
+    getLikedRadioSongs?(options: { playlistId: string; seedId: string; startId: string }): Promise<FoliumSourceSong[]>;
     /** The modes of the personal FM, or of the extra radio `station`. */
     getPersonalFmCatalog?(station?: string): Promise<FoliumSourceFmCatalog>;
     /** Today's songs. */

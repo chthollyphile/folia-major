@@ -1,6 +1,13 @@
 
 
 export default {
+  "likedRadio": {
+    "description": "Recommendations from your liked songs",
+    "exit": "Exit {{name}}",
+    "emptyLikes": "No playable songs in your liked playlist",
+    "emptyBatch": "No new recommendations from this source",
+    "failed": "Could not load recommendations from your liked songs"
+  },
   "sourcesSettings": {
     "groupList": "Sources",
     "groupNotices": "Takeovers and overrides",
@@ -1118,6 +1125,8 @@ export default {
       "queue": { "title": "Queue", "description": "Search the queue; use @ for metadata and -- for batch actions" },
       "playback-volume": { "title": "Volume", "description": "Adjust playback volume" },
       "playback-fm-mode": { "title": "Personal FM mode", "description": "Switch the Personal FM mode or scene" },
+      "liked-radio-start": {"title": "Start liked-song radio", "description": "Recommendations from your liked songs"},
+      "liked-radio-exit": {"title": "Exit liked-song radio", "description": "Finish this track and return to your queue"},
       "playback-station-mode": { "title": "Radio mode", "description": "Switch the mode or scene of the radio on air" },
       "playback-recommendation-preferences": { "title": "Preferences", "description": "Adjust the preferences kept on your account that steer what is recommended" },
       "settings-help": { "title": "Open Help", "description": "Open help and shortcuts" },

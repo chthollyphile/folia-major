@@ -94,7 +94,8 @@ const RemoteKeyRow: React.FC<RemoteKeyRowProps> = ({
     };
 
     const isPlaying = snapshot.playerState === PlayerState.PLAYING;
-    const LoopIcon = loopModeIcon(snapshot.loopMode);
+    const repeatActive = Boolean(snapshot.likedRadioName) || snapshot.loopMode !== 'off';
+    const LoopIcon = loopModeIcon(snapshot.loopMode, snapshot.likedRadioName);
     const likeUnavailableReason = snapshot.likeUnavailableProvider
         ? t('status.providerLikeUnavailable', { provider: snapshot.likeUnavailableProvider })
         : null;
@@ -179,15 +180,15 @@ const RemoteKeyRow: React.FC<RemoteKeyRowProps> = ({
                     </span>
                     <button
                         type="button"
-                        aria-label={t(`remote.${loopModeLabelName(snapshot.loopMode)}`)}
-                        aria-pressed={snapshot.loopMode !== 'off'}
-                        data-on={snapshot.loopMode !== 'off'}
+                        aria-label={snapshot.likedRadioName ?? t(`remote.${loopModeLabelName(snapshot.loopMode)}`)}
+                        aria-pressed={repeatActive}
+                        data-on={repeatActive}
                         disabled={primaryDisabled}
                         className="remote-key remote-key--small"
                         onClick={() => sendRemoteCommand({ type: 'cycle-loop-mode' })}
                     >
                         <LoopIcon size={15} />
-                        {snapshot.loopMode !== 'off' && <span className="remote-key__dot" />}
+                        {repeatActive && <span className="remote-key__dot" />}
                     </button>
                     <button
                         type="button"
