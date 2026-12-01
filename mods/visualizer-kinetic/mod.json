@@ -1,0 +1,13 @@
+{
+  "folium": 1,
+  "id": "visualizer-kinetic",
+  "name": "文字PV",
+  "version": "1.0.1",
+  "author": "Folia 自用版",
+  "description": "JIZURA 原版文字 PV 引擎：逐字排版、十二套风格（noir / crimson / caution / magenta / paper / hud / mint / specimen / transit / blueprint / rouge / mono）。样式设置面板右侧有「文字PV 操作台」按钮，一键打开整页编辑台；歌词、主题四色与字体由 Folia 自动推入，工程按歌曲自动保存，回到播放页即生效。",
+  "client": "client.mjs",
+  "preview": "preview.jpg",
+  "permissions": [
+    "playback.control"
+  ]
+}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>提示词</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body { -webkit-user-select: none; user-select: none; }
+  #fallback {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    font: 500 clamp(2rem, 5.4vw, 5.6rem) / 1.2 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: rgba(244, 244, 245, 0.86); letter-spacing: 0.02em;
+    text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35);
+  }
+</style>
+</head>
+<body>
+<div id="fallback"></div>
+<script src="./stage.js"></script>
+</body>
+</html>

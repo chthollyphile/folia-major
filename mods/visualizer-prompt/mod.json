@@ -1,0 +1,11 @@
+{
+  "folium": 1,
+  "id": "visualizer-prompt",
+  "name": "提示词",
+  "version": "1.0.0",
+  "author": "Folia 自用版",
+  "description": "「提示词」歌词样式：一句一个小窗，逐词打字并划下划线，唱到的词带着残影飞出去，镜头跟着唱到的位置推近、横移。渲染沿用主程序那套 Pixi 运行时，单独装进一个页面，由 Folia 推歌词、主题与时间。",
+  "client": "client.mjs",
+  "permissions": [],
+  "preview": "preview.jpg"
+}

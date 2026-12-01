@@ -11,6 +11,12 @@ import path from 'path';
 // (folium-compound: tools/sign.mjs), or this suite fails. The samples listed in
 // BETA_SAMPLES are signed with the beta-channel key instead and must verify as
 // beta; every other sample must verify as officially verified.
+//
+// A mod submitted from outside cannot carry a signature: the private key lives in
+// folium-compound and signing is the maintainer's step. Directories without a
+// folium.sig.json are therefore left out of the signature case only - the manifest,
+// entry and activate-form cases above still run on them, and a signature that does
+// exist is still required to verify.
 
 const require = createRequire(import.meta.url);
 const { validateManifest } = require('../../../electron/modSystem/manifest.cjs');
@@ -21,6 +27,8 @@ const BETA_SAMPLES = new Set(['sample-beta-hello']);
 const modDirectories = fs.readdirSync(MODS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
     .map((entry) => path.join(MODS_DIR, entry.name));
+const signedDirectories = modDirectories
+    .filter((directory) => fs.existsSync(path.join(directory, 'folium.sig.json')));
 
 describe('repository sample mods', () => {
     it('has samples to check', () => {
@@ -40,7 +48,7 @@ describe('repository sample mods', () => {
         }
     });
 
-    it.each(modDirectories.map((directory) => [path.basename(directory), directory]))('%s carries a valid signature of its channel', (name, directory) => {
+    it.each(signedDirectories.map((directory) => [path.basename(directory), directory]))('%s carries a valid signature of its channel', (name, directory) => {
         const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'mod.json'), 'utf8'));
         expect(verifyModSignature(directory, manifest)).toMatchObject({ status: BETA_SAMPLES.has(name) ? 'beta' : 'verified' });
     });

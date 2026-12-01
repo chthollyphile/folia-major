@@ -26,6 +26,8 @@ Folium 是 Folia 的模组平台，形状参照 Minecraft Forge：模组通过**
 | `sample-aurora-visualizer` | 歌词动画模式（visualizers），纯 client |
 | `visualizer52hz` | 「52Hz」PixiJS 歌词动画：逐字点亮，按节拍沿字形轮廓发出年轮，纯音乐时从随机髓心生长；visualizers + settings + `ctx.audio` + 思索教程（`ponder.targets`，通用骨架 + 双语字幕）+ 模组自带第三方库 |
 | `k3panel` | 给内置模式「商籁」调参（tunings），纯 client |
+| `visualizer-kinetic` | 「文字PV」：JIZURA 引擎的整页编辑台装在 settingsPanel 打开的全屏浮层里，歌词、主题四色与字体由 Folia 推入，工程按歌曲存 storage 并即时回到播放页生效；模组自带第三方引擎（MIT，见目录内 `THIRD_PARTY_NOTICES.md`） |
+| `visualizer-prompt` | 「提示词」：PixiJS 舞台页由 rolldown 打成单文件运行时，用 iframe srcdoc 装载；一句一个小窗，逐词打字并划下划线，镜头跟着唱到的位置推近 |
 | `sample-transparent-mov-export` | client 注册命令，经 rpc 交给 main 调导出服务 |
 | `sample-progress-bar` | 改造进度条：按钮、样式、外部动态数据图层、设置分区、net.fetch、storage |
 | `more-progress-buttons` | 进度条两侧加「打乱队列」「音量」「喜爱」按钮，可分别关闭；用 `--folium-player-bar-extra` 把胶囊加宽补回轨道长度 |
