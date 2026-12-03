@@ -1,0 +1,9 @@
+{
+  "name": "folia-api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "2.24.0",
+    "@yakult-green-tea/qq-music-api": "3.3.9"
+  }
+}
