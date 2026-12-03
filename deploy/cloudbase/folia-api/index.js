@@ -11,6 +11,20 @@ import segmentLyrics from './api/segment-lyrics.js';
 
 const PORT = Number(process.env.PORT || 9000);
 const QQ_PREFIX = '/api/qq';
+const CORS_ORIGIN = (process.env.FOLIA_CORS_ORIGIN || '').trim();
+
+// The static hosting domain calls this gateway cross-origin, so every answer carries CORS headers.
+// The gateway route's safe-domain check is off for /api to avoid a second, duplicated header set;
+// the origin is fixed by FOLIA_CORS_ORIGIN when set, otherwise the caller's Origin is echoed.
+const applyCors = (req, res) => {
+    const origin = CORS_ORIGIN || req.headers.origin;
+    if (!origin) return;
+    res.setHeader('access-control-allow-origin', origin);
+    res.setHeader('access-control-allow-credentials', 'true');
+    res.setHeader('access-control-allow-headers', 'Content-Type, X-QQ-Session, Authorization, X-Requested-With, Cache-Control');
+    res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('vary', 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers');
+};
 
 const readBody = async req => {
     const chunks = [];
@@ -124,6 +138,8 @@ const writeJson = (res, status, body) => {
 const route = async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const { pathname } = url;
+
+    applyCors(req, res);
 
     if (req.method === 'OPTIONS') {
         if (pathname === '/api/lyric-proxy') {

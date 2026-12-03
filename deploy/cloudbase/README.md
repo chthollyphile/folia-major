@@ -6,7 +6,8 @@ CloudBase 部署由三部分组成：
 - HTTP 函数 `folia-api`：承接前端使用的相对 `/api/*` 路径，复用仓库内的 `api/` 与 `shared/`。
 - HTTP 函数 `folia-kugou`：承接前端酷狗登录与曲库请求的相对 `/kugou/*` 路径，运行 Docker 版同源的 `KuGouMusicApi`。
 
-前端不写死 CloudBase 域名，所有请求保持相对路径；同域网关把 `/api` 与 `/kugou` 转发给各自的函数，其余路径落到静态托管。
+前端不写死 CloudBase 域名。页面由静态托管域名提供，接口地址在构建后写入 `runtime-config.js`；
+静态托管默认域名不能挂函数路由，所以 `/api` 与 `/kugou` 通过该配置指向同域网关的绝对地址。
 
 ## 构建
 
@@ -16,10 +17,14 @@ $env:VITE_AI_PROVIDER = 'google'
 $env:VITE_QQ_API_BASE = '/api/qq'
 $env:VITE_KUGOU_API_BASE = '/kugou'
 npm run build
+$env:FOLIA_API_BASE = 'https://<env-id>-<app-id>.ap-shanghai.app.tcloudbase.com'
 node deploy/cloudbase/prepare-static.mjs
 ```
 
 `VITE_KUGOU_API_BASE` 是酷狗二维码与登录的前提：不设置时前端在发请求前就会以 `VITE_KUGOU_API_BASE is not configured` 失败，二维码不会出现。
+
+`FOLIA_API_BASE` 是 CloudBase 同域网关域名。`prepare-static.mjs` 会把它写进 `dist/runtime-config.js`，
+页面加载后 `/api` 与 `/kugou` 改走该网关；不设置时保持同源，适用于自带反代的 Docker 部署。
 
 `npm run build` 会先生成 `api/*.js`（来自 `api-ts/`），再产出 `dist/`。`prepare-static.mjs` 从 `dist/index.html` 生成 `dist/obs/index.html`，让 OBS 浏览器源的 `/obs` 直链可访问。`dist/` 被 `.gitignore` 忽略，只用于上传。
 
@@ -76,13 +81,26 @@ Windows 上 CLI 偶尔识别不到 `scf_bootstrap`，此时改用本地 CloudBas
 
 ## 静态托管与网关
 
-1. 将 `dist/` 上传到静态托管。
+1. 将 `dist/` 上传到静态托管：`tcb hosting deploy dist -e <env-id>`。
 2. 在同域网关添加路由：
    - `/` → 静态托管
-   - `/api` → `folia-api`，开启路径透传
-   - `/kugou` → `folia-kugou`，关闭路径透传（上游 Express 需要收到 `/login/qr/key` 这类不带 `/kugou` 前缀的路径）
+   - `/api` → `folia-api`，开启路径透传，关闭安全域名校验（CORS 由函数统一返回，避免重复头）
+   - `/kugou` → `folia-kugou`，关闭路径透传（上游 Express 需要收到 `/login/qr/key` 这类不带 `/kugou` 前缀的路径），关闭安全域名校验
 
-静态托管默认域名不能直接挂函数路由；需要使用同域网关域名访问。
+### 为什么入口用静态域名
+
+CloudBase 静态托管默认域名只服务静态文件，`/kugou`、`/api` 会直接 404，并且该域名是系统内部域名，
+`tcb routes add` 无法为它挂函数路由。同域网关域名虽然接口可用，但官方默认域名策略会在浏览器导航时
+插入“风险提醒 / 当前访问量已达上限”中间页，非导航请求还会返回 `Content-Disposition: attachment`；
+移除该行为的唯一途径是绑定已备案的自定义域名，体验版套餐也不能通过 `tcb cors add` 绕过。
+
+因此当前部署形态是：入口固定用 `https://<env-id>-<app-id>.tcloudbaseapp.com/`，
+页面通过 `runtime-config.js` 里的 `apiBase` 跨域调用网关，CORS 由 `folia-api` 统一处理。
+
+`FOLIA_CORS_ORIGIN` 可选：设置后固定允许的来源，不设置时回显请求的 `Origin`。
+
+静态文件上传后，若浏览器仍加载旧资源，先确认 `https://<静态域名>/runtime-config.js` 已包含
+`apiBase`；PWA 的 Service Worker 会在下一次导航时接管新版本。
 
 `prepare-static.mjs` 生成的 `/obs` 与 `/obs/` 只是 OBS 浏览器源的渲染入口。歌词事件流 `/obs/events` 由桌面端 Electron 主进程提供，CloudBase 纯 Web 部署没有这个 SSE 服务，因此网页里的 `/obs` 会停在连接状态；OBS 浏览器源仍应使用桌面端 Folia 给出的地址。
 

@@ -54,6 +54,31 @@ describe('CloudBase HTTP function adapter', () => {
         await expect(response.json()).resolves.toEqual({ ok: true, service: 'folia-api' });
     });
 
+    it('answers a cross-origin request with CORS headers', async () => {
+        const response = await fetch(`${baseUrl}/api/health`, {
+            headers: { Origin: 'https://static.example.com' },
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.headers.get('access-control-allow-origin')).toBe('https://static.example.com');
+        expect(response.headers.get('access-control-allow-credentials')).toBe('true');
+    });
+
+    it('answers a cross-origin preflight with 204 and the requested headers', async () => {
+        const response = await fetch(`${baseUrl}/api/qq/login/status`, {
+            method: 'OPTIONS',
+            headers: {
+                Origin: 'https://static.example.com',
+                'Access-Control-Request-Method': 'GET',
+                'Access-Control-Request-Headers': 'x-qq-session',
+            },
+        });
+
+        expect(response.status).toBe(204);
+        expect(response.headers.get('access-control-allow-origin')).toBe('https://static.example.com');
+        expect(response.headers.get('access-control-allow-headers')).toContain('X-QQ-Session');
+    });
+
     it('returns a JSON 404 for unknown routes', async () => {
         const response = await fetch(`${baseUrl}/api/nope`);
 

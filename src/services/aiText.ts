@@ -1,7 +1,7 @@
 import { DualTheme } from "../types";
 import { applyStoredAnimationIntensityToDualTheme } from "./themePreferences";
 import { sanitizeDualTheme } from "./themeSanitizer";
-import { getWebAiProvider, type WebAiProvider } from "./runtimeConfig";
+import { getWebAiProvider, resolveWebApiUrl, type WebAiProvider } from "./runtimeConfig";
 export {
   AI_PROVIDER_PRESETS,
   inferAiProviderFromUrl,
@@ -43,7 +43,7 @@ const THEME_ROUTES: Record<WebAiProvider, string> = {
 };
 
 /** Anything that is not a service of the table goes to Gemini's route. */
-const themeRoute = (provider: WebAiProvider) => THEME_ROUTES[provider] ?? THEME_ROUTES.gemini;
+const themeRoute = (provider: WebAiProvider) => resolveWebApiUrl(THEME_ROUTES[provider] ?? THEME_ROUTES.gemini);
 
 /** Our web route for the segmentation ask. The route picks the service itself. */
 const SEGMENTATION_ROUTE = '/api/segment-lyrics';
@@ -157,7 +157,7 @@ export const requestLyricSegmentation = async (lines: string[], signal?: AbortSi
     return bridge.segmentLyrics(lines);
   }
 
-  const response = await fetch(SEGMENTATION_ROUTE, {
+  const response = await fetch(resolveWebApiUrl(SEGMENTATION_ROUTE), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ lines }),
