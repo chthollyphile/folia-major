@@ -30,7 +30,7 @@ export const resolveWebApiUrl = (path: string): string => {
     return base ? `${base}${path.startsWith('/') ? path : `/${path}`}` : path;
 };
 
-/** 平台接口地址：同源路径（`/kugou`）在配置了 apiBase 时改走该网关。 */
+/** 平台接口地址：配置为同源路径时改走 apiBase 指向的网关。 */
 export const resolveWebApiBase = (configured: string): string => {
     const base = configured.trim().replace(/\/+$/, '');
     if (!base) return '';
