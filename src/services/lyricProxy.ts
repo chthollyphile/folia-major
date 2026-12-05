@@ -1,3 +1,5 @@
+import { resolveWebApiUrl } from './runtimeConfig';
+
 // src/services/lyricProxy.ts
 
 /**
@@ -20,7 +22,7 @@ type LyricProxyBridge = NonNullable<Window['electron']>['fetchLyricProxy'];
 
 /** The relay's address on the web for one target URL. */
 export const lyricProxyWebUrl = (targetUrl: string): string => (
-    `/api/lyric-proxy?url=${encodeURIComponent(targetUrl)}`
+    resolveWebApiUrl(`/api/lyric-proxy?url=${encodeURIComponent(targetUrl)}`)
 );
 
 /**

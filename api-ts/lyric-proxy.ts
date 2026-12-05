@@ -38,7 +38,66 @@ const IGNORED_FORWARD_HEADERS = [
 function isAllowedLyricProxyHost(hostname: string): boolean {
   return hostname === 'qq.com' || hostname.endsWith('.qq.com') ||
     hostname === 'y.gtimg.cn' ||
-    hostname === 'kugou.com' || hostname.endsWith('.kugou.com');
+    hostname === 'kugou.com' || hostname.endsWith('.kugou.com') ||
+    hostname === 'kgimg.com' || hostname.endsWith('.kgimg.com');
+}
+
+const MAX_PROXY_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function isAllowedProxyTarget(url: URL): boolean {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (url.port && url.port !== (url.protocol === 'https:' ? '443' : '80')) return false;
+  return isAllowedLyricProxyHost(url.hostname);
+}
+
+function proxyErrorResponse(status: number, error: string): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+}
+
+async function fetchWithAllowedRedirects(initialUrl: URL, init: RequestInit): Promise<Response> {
+  let currentUrl = initialUrl;
+  let currentInit = init;
+
+  for (let redirects = 0; ; redirects += 1) {
+    const response = await fetch(currentUrl.toString(), { ...currentInit, redirect: 'manual' });
+    if (!REDIRECT_STATUSES.has(response.status)) return response;
+
+    const location = response.headers.get('location');
+    if (!location) return response;
+    if (redirects >= MAX_PROXY_REDIRECTS) {
+      return proxyErrorResponse(502, 'Too many redirects');
+    }
+
+    let nextUrl: URL;
+    try {
+      nextUrl = new URL(location, currentUrl);
+    } catch {
+      return proxyErrorResponse(403, 'Forbidden: Redirect domain not allowed');
+    }
+
+    if (!isAllowedProxyTarget(nextUrl)) {
+      return proxyErrorResponse(403, 'Forbidden: Redirect domain not allowed');
+    }
+
+    if (nextUrl.origin !== currentUrl.origin) {
+      const headers = new Headers(currentInit.headers);
+      headers.delete('cookie');
+      headers.delete('authorization');
+      currentInit = { ...currentInit, headers };
+    }
+
+    if (response.status === 303 ||
+      ((response.status === 301 || response.status === 302) &&
+        currentInit.method && !['GET', 'HEAD'].includes(currentInit.method))) {
+      currentInit = { ...currentInit, method: 'GET', body: undefined };
+    }
+
+    currentUrl = nextUrl;
+  }
 }
 
 export default async function handler(req: any, res: any) {
@@ -61,9 +120,7 @@ export default async function handler(req: any, res: any) {
     const hostname = targetUrl.hostname;
 
     // Security check: only allow proxying to known lyric provider domains
-    const isAllowed = isAllowedLyricProxyHost(hostname);
-
-    if (!isAllowed) {
+    if (!isAllowedProxyTarget(targetUrl)) {
       return res.status(403).json({ error: 'Forbidden: Domain not allowed' });
     }
 
@@ -95,7 +152,7 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const response = await fetch(targetUrl.toString(), fetchOptions);
+    const response = await fetchWithAllowedRedirects(targetUrl, fetchOptions);
 
     const contentType = response.headers.get('content-type') || '';
 

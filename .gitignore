@@ -113,3 +113,7 @@ public/nebbia-strokes.json
 .coven/
 # ignore workbuddy
 .workbuddy/
+
+# CloudBase 函数构建产物（deploy/cloudbase/build-function.mjs 生成）
+deploy/cloudbase/.build/
+/.build/

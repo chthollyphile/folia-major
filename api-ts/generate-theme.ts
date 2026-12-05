@@ -79,7 +79,7 @@ export default async function handler(req: any, res: any) {
       return res.status(500).json({ error: 'Server configuration error' });
     }
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 120_000 } });
 
     // Limit text to avoid token limits if lyrics are huge
     const snippet = lyricsText.slice(0, 2000);

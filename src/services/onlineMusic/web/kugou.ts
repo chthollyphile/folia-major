@@ -2,6 +2,7 @@ import md5 from 'blueimp-md5';
 import source from 'virtual:folia-source/kugou';
 import { COVER_HOSTS, createSource } from '../../../../sources/kugou/core';
 import { lyricProxyWebUrl } from '../../lyricProxy';
+import { resolveWebApiBase } from '../../runtimeConfig';
 import { registerFoliumWebSource } from './foliumWebSource';
 
 // src/services/onlineMusic/web/kugou.ts
@@ -12,8 +13,10 @@ import { registerFoliumWebSource } from './foliumWebSource';
 
 // The configured address. Unit tests set it on process.env (Vite's own env is fixed when a test file loads).
 const getWebApiBase = (): string => (
-    (import.meta.env.MODE !== 'test' ? String(import.meta.env.VITE_KUGOU_API_BASE || '') : '')
-    || (typeof process !== 'undefined' ? (process.env.VITE_KUGOU_API_BASE || '') : '')
+    resolveWebApiBase(
+        (import.meta.env.MODE !== 'test' ? String(import.meta.env.VITE_KUGOU_API_BASE || '') : '')
+        || (typeof process !== 'undefined' ? (process.env.VITE_KUGOU_API_BASE || '') : ''),
+    )
 );
 
 /** Registers the source on the web; hands back its host ids. */

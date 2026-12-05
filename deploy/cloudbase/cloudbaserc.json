@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "version": "2.0",
+  "envId": "workbuddy-d8gdwbpy8f3195f49",
+  "region": "ap-shanghai",
+  "functionRoot": ".",
+  "functions": [
+    {
+      "name": "folia-api",
+      "type": "HTTP",
+      "runtime": "Nodejs20.19",
+      "dir": ".build/folia-api",
+      "timeout": 130,
+      "memorySize": 512,
+      "installDependency": true
+    },
+    {
+      "name": "folia-kugou",
+      "type": "HTTP",
+      "runtime": "Nodejs20.19",
+      "dir": ".build/folia-kugou",
+      "timeout": 130,
+      "memorySize": 512,
+      "installDependency": false
+    }
+  ]
+}

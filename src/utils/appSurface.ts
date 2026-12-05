@@ -6,9 +6,10 @@
 // `location` is checked too: unit tests stub a bare `window` without one.
 const pageLocation = typeof window === 'undefined' ? undefined : (window.location as Location | undefined);
 const searchParams = new URLSearchParams(pageLocation?.search ?? '');
+const obsPathnames = new Set(['/obs', '/obs/', '/obs/index.html']);
 
 export const isObsBrowserSourceSurface = typeof window !== 'undefined'
-    && (searchParams.get('obs') === '1' || pageLocation?.pathname === '/obs');
+    && (searchParams.get('obs') === '1' || obsPathnames.has(pageLocation?.pathname ?? ''));
 
 export const obsSourceKind = searchParams.get('obsSource');
 
