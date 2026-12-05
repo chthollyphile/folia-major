@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { libraryLayerOf } from '../../../dev/mcp/ts-code-map/libraryLayers.mjs';
 import { getStoredVisualizerTunings } from '../../../src/components/visualizer/tuningRegistry';
+import { storageKeysInFiles } from '../../../dev/dedicatus/storageKeys/scanStorageKeys.mjs';
 
 // test/unit/stores/storeContract.test.ts
 // Guards the invariants the settings-store split can silently break.
@@ -53,7 +54,26 @@ const VISUALIZER_DIR = path.resolve(__dirname, '../../../src/components/visualiz
 const tuningFiles = readdirSync(VISUALIZER_DIR, { recursive: true, encoding: 'utf8' })
     .filter(name => /(^|[\\/])(tuning|settings)\.ts$/.test(name))
     .map(name => path.join(VISUALIZER_DIR, name));
-const STORAGE_CALL = /localStorage\.(?:get|set|remove)Item\(\s*'([^']+)'/g;
+// The keys come from the repo's shared scan (dev/dedicatus/storageKeys/scanStorageKeys.mjs, the one
+// D507 uses), which settingsCatalogCoverage.test.ts reads with too. Reading both from one place is
+// the point: when a scan goes blind to a key, the key is in neither the snapshot nor the catalog and
+// nothing is red. Every store file and every tuning file is scanned; the visualizer tunings add
+// their own keys below, from the registry rather than from the source text.
+// Files that store settings but are not stores themselves. The equalizer's key is written through
+// helpers in utils/audioEqualizer.ts, so a scan of the store files alone cannot see it.
+const COMPANION_FILES = [path.resolve(REPO_ROOT, 'src/utils/audioEqualizer.ts')];
+const storeAndTuningKeys = () => {
+    const keys = new Set<string>();
+    const files = [
+        ...[...storeFiles, ...tuningFiles]
+            .map(file => path.resolve(REPO_ROOT, storeDirOf.get(file) ?? '', file)),
+        ...COMPANION_FILES,
+    ].map(file => path.relative(REPO_ROOT, file).replace(/\\/g, '/'));
+    for (const found of storageKeysInFiles(REPO_ROOT, files).values()) {
+        for (const key of found) keys.add(key);
+    }
+    return keys;
+};
 
 /**
  * The stores the settings store reaches through the styles' and the backgrounds' folders. It
@@ -85,23 +105,7 @@ const SETTINGS_STORE = 'useVisualizerSettingsStore';
 
 describe('store contract', () => {
     it('keeps every localStorage key the stores read or write', () => {
-        const keys = new Set<string>();
-        for (const name of storeFiles) {
-            const source = readStore(name);
-            for (const match of source.matchAll(STORAGE_CALL)) {
-                keys.add(match[1]);
-            }
-            // Keys held in a constant, which is how most of them are written.
-            for (const match of source.matchAll(/^(?:export )?const \w*(?:KEY|Key) = '([^']+)';$/gm)) {
-                keys.add(match[1]);
-            }
-        }
-        for (const file of tuningFiles) {
-            const source = readFileSync(file, 'utf8');
-            for (const match of source.matchAll(STORAGE_CALL)) {
-                keys.add(match[1]);
-            }
-        }
+        const keys = storeAndTuningKeys();
         for (const { storage } of getStoredVisualizerTunings()) {
             keys.add(storage.key);
             storage.olderKeys?.forEach(key => keys.add(key));
