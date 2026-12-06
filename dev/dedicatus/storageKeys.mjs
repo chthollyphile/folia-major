@@ -39,7 +39,10 @@ export const STORAGE_KEYS = [
     'main:OPENAI_API_TEMPERATURE',
     'main:OPENAI_API_URL',
     'main:PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK',
+    // 汽水的两个键：内置汽水音源已移除（2026-12），宿主只剩 electron/qishuiRetiredNotice.cjs 查它在不在、用户没选存档版时删掉；
+    // 模组市场里官方签名的存档版接管后经 api.legacy.store 照旧读写（受信表 builtinSources.cjs 的 retired 行）。
     'main:QISHUI_DEVICE_ID',
+    'main:QISHUI_RETIRED_NOTICE_SHOWN',
     'main:QISHUI_SESSION_V1',
     'main:QQ_API_AUTH_SESSION_V1',
     'main:REMOTE_CONTROL_ALWAYS_ON_TOP',

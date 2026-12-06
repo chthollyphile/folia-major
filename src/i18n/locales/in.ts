@@ -41,6 +41,7 @@ export default {
     "notice_claim-signature-invalid": "Berkas \"{{mod}}\" berubah setelah ditandatangani, jadi ia tidak dapat mengambil alih sumber lain dan hanya berjalan dengan namanya sendiri.",
     "notice_claim-unknown-source": "{{source}} yang diklaim \"{{mod}}\" tidak ada di tabel tepercaya sumber bawaan; tidak dapat diambil alih.",
     "notice_claim-outside-row": "Data lama yang diklaim \"{{mod}}\" melebihi milik {{source}}; tidak dapat diambil alih.",
+    "notice_claim-not-official": "{{source}} yang diklaim \"{{mod}}\" tidak lagi bawaan: hanya versi arsip yang ditandatangani resmi yang boleh mengambil alih dan memakai login lama, jadi \"{{mod}}\" berjalan dengan namanya sendiri.",
     "notice_override-unconfirmed": "Folder mod berisi v{{version}} dari \"{{mod}}\" (ditandatangani resmi, lebih baru dari bawaan); setelah dikonfirmasi ia menggantikan salinan bawaan.",
     "notice_override-not-verified": "v{{version}} dari \"{{mod}}\" di folder mod tidak lolos pemeriksaan tanda tangan resmi; salinan bawaan tetap dipakai.",
     "notice_override-not-newer": "v{{version}} dari \"{{mod}}\" di folder mod tidak lebih baru dari salinan bawaan; salinan bawaan tetap dipakai.",
@@ -66,6 +67,7 @@ export default {
       "no-electron-bridge": "Hanya aplikasi desktop yang dapat melakukannya",
       "mod-content-unverifiable": "Berkas mod tidak dapat dibaca",
       "claim-signature-invalid": "Tanda tangan tidak cocok dengan berkas",
+      "claim-not-official": "hanya versi arsip yang ditandatangani resmi yang boleh mengambil alih",
       "mod-does-not-claim": "Mod ini tidak mengklaimnya",
       "source-is-carried": "Instalasi membawa sumber ini; mod lain tidak dapat mengambil alihnya",
       "unknown": "Alasan tidak diketahui"
@@ -6128,6 +6130,23 @@ export default {
     "done": "Selesai",
     "mismatch": "Lagu dari \"{{folder}}\" tidak ada di folder yang dipilih. Pilih folder aslinya.",
     "clickAgain": "Klik sekali lagi untuk memilih folder \"{{folder}}\"."
+  },
+  "qishuiRetired": {
+    "title": "Qishui Music bawaan telah dihapus",
+    "description": "Pustaka pihak ketiga yang dipakai sumber Qishui Music telah dihapus oleh pembuatnya. Sebagian fitur sudah tidak berfungsi dan sumber ini tidak bisa dipelihara lagi, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan. Selanjutnya:",
+    "keepTitle": "Pertahankan Qishui lama (tidak bisa dipelihara lagi)",
+    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Karena pustaka aslinya sudah tidak ada, versi arsip tidak bisa diperbarui dan masalahnya tidak bisa diperbaiki.",
+    "keepAction": "Pasang dan aktifkan",
+    "keepInstalling": "Memasang dari pasar mod…",
+    "keepFailed": "Versi arsip tidak terpasang: {{reason}}. Login Qishui di komputer ini disimpan dulu; Anda akan ditanya lagi saat Folia dimulai berikutnya.",
+    "smtcTitle": "Pasang mod SMTC Bridge",
+    "smtcBody": "Mod komunitas, khusus Windows. Tetap putar di aplikasi resmi Qishui Music; Folia membaca lagu yang sedang diputar dari sesi media sistem dan menampilkan liriknya di Mode Stage.",
+    "smtcAction": "Lihat di pasar mod",
+    "awesomeTitle": "Cari mod sumber di Awesome-Folia",
+    "awesomeBody": "Bagian Awesome-Folia di pasar mod berisi mod sumber yang dipelihara penulis pihak ketiga. Silakan jelajahi sendiri.",
+    "awesomeAction": "Buka Awesome-Folia",
+    "signedOutHint": "Jika Anda tidak mempertahankan versi lama, login Qishui di komputer ini akan dihapus.",
+    "close": "Mengerti"
   },
   "librarySuiteOnboarding": {
     "title": "Pustaka mau tampil seperti apa?",

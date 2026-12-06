@@ -227,7 +227,7 @@ describe.each([
 });
 
 describe('a source used only for matching, beyond the lists (review of the first pass)', () => {
-    const ALL = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic', 'lxmusic'];
+    const ALL = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'];
 
     it('is not in effect even when no other source is shown: nothing is', () => {
         useOnlineProviderAccountStore.getState().setActiveProviderId(SAMPLE);
@@ -358,9 +358,9 @@ describe('the screens follow a switch at once', () => {
     });
 });
 
-describe('the nine built-in platforms', () => {
+describe('the built-in platforms', () => {
     it('can be used only for matching where they match anonymously (the window checks, the main process stores)', async () => {
-        expect(['netease', 'qq', 'kugou', 'qishui'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou', 'qishui']);
+        expect(['netease', 'qq', 'kugou'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou']);
         await expect(switchSourceState('spotify', 'matching')).resolves.toMatchObject({ ok: false, error: 'source-cannot-match-only' });
         await expect(switchSourceState('qq', 'matching')).resolves.toMatchObject({ ok: true });
         expect(invokeSetSourceState).toHaveBeenCalledWith('qq', 'matching');
@@ -387,7 +387,7 @@ describe('the nine built-in platforms', () => {
     });
 
     it('all show, as before, while nobody switched any', () => {
-        expect(shownIds()).toEqual(expect.arrayContaining(['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic']));
+        expect(shownIds()).toEqual(expect.arrayContaining(['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic']));
         expect(omni.getMatchingProviderSummaries().map(summary => summary.providerId)).toEqual(shownIds());
     });
 });

@@ -44,7 +44,6 @@ describe('what each platform declares for the sign-in window', () => {
             fnmusic: { letter: '飞', color: '#0891b2' },
             ytm: { letter: 'Y', color: '#e11d48' },
             spotify: { letter: 'S', color: '#22c55e' },
-            qishui: { letter: '汽', color: '#19a58c' },
             appleMusic: { letter: 'A', color: '#fa243c' },
             lxmusic: { letter: '洛', color: '#2f9e6e' },
         });
@@ -68,7 +67,6 @@ describe('what each platform declares for the sign-in window', () => {
             // The test runs where no browser tells the system: the note is the one for Windows and Linux.
             ytm: { title: 'folium-mod/ytm:login.title', note: 'folium-mod/ytm:login.note' },
             spotify: { title: 'folium-mod/spotify:login.title', note: 'folium-mod/spotify:login.note' },
-            qishui: { title: 'folium-mod/qishui:login.title', note: 'folium-mod/qishui:login.note' },
             appleMusic: { title: 'folium-mod/apple-music:login.title', note: 'folium-mod/apple-music:login.note' },
         });
     });

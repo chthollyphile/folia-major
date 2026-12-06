@@ -41,6 +41,7 @@ export default {
     "notice_claim-signature-invalid": "Tệp của \"{{mod}}\" đã thay đổi sau khi ký, nên nó không thể tiếp quản nguồn khác và chỉ chạy dưới tên riêng.",
     "notice_claim-unknown-source": "{{source}} mà \"{{mod}}\" muốn tiếp quản không có trong bảng tin cậy của các nguồn tích hợp; không thể tiếp quản.",
     "notice_claim-outside-row": "Dữ liệu cũ mà \"{{mod}}\" muốn tiếp quản vượt quá những gì {{source}} có; không thể tiếp quản.",
+    "notice_claim-not-official": "{{source}} mà \"{{mod}}\" muốn tiếp quản không còn được tích hợp: chỉ bản lưu trữ có chữ ký chính thức mới được tiếp quản và dùng thông tin đăng nhập cũ, nên \"{{mod}}\" chạy dưới tên riêng của nó.",
     "notice_override-unconfirmed": "Thư mục mod có v{{version}} của \"{{mod}}\" (ký chính thức, mới hơn bản tích hợp); sau khi xác nhận nó sẽ thay bản tích hợp.",
     "notice_override-not-verified": "v{{version}} của \"{{mod}}\" trong thư mục mod không qua kiểm tra chữ ký chính thức; vẫn dùng bản tích hợp.",
     "notice_override-not-newer": "v{{version}} của \"{{mod}}\" trong thư mục mod không mới hơn bản tích hợp; vẫn dùng bản tích hợp.",
@@ -66,6 +67,7 @@ export default {
       "no-electron-bridge": "Chỉ ứng dụng máy tính làm được",
       "mod-content-unverifiable": "Không đọc được tệp của mod",
       "claim-signature-invalid": "Chữ ký không khớp với tệp",
+      "claim-not-official": "chỉ bản lưu trữ có chữ ký chính thức mới được tiếp quản",
       "mod-does-not-claim": "Mod này không khai báo tiếp quản nó",
       "source-is-carried": "Bản cài có sẵn nguồn này; mod khác không thể tiếp quản",
       "unknown": "Không rõ lý do"
@@ -6130,6 +6132,23 @@ export default {
     "done": "Xong",
     "mismatch": "Không tìm thấy bài hát của \"{{folder}}\" trong thư mục đã chọn. Hãy chọn thư mục gốc.",
     "clickAgain": "Bấm thêm một lần để chọn thư mục của \"{{folder}}\"."
+  },
+  "qishuiRetired": {
+    "title": "Qishui Music tích hợp đã bị gỡ bỏ",
+    "description": "Thư viện bên thứ ba mà nguồn Qishui Music dựa vào đã bị tác giả xóa. Một số chức năng đã ngừng hoạt động và nguồn này không thể được duy trì nữa, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại. Tiếp theo:",
+    "keepTitle": "Giữ Qishui cũ (không thể duy trì được nữa)",
+    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Thư viện gốc không còn nữa nên bản lưu trữ không thể cập nhật, có lỗi cũng không sửa được.",
+    "keepAction": "Cài và bật",
+    "keepInstalling": "Đang cài từ kho mod…",
+    "keepFailed": "Chưa cài được bản lưu trữ: {{reason}}. Thông tin đăng nhập Qishui trên máy này được giữ lại; lần khởi động Folia sau bạn sẽ được hỏi lại.",
+    "smtcTitle": "Cài mod SMTC Bridge",
+    "smtcBody": "Mod cộng đồng, chỉ dành cho Windows. Tiếp tục phát trong ứng dụng Qishui Music chính thức; Folia đọc bài đang phát từ phiên phương tiện của hệ thống và hiển thị lời bài hát trong Chế độ Sân khấu.",
+    "smtcAction": "Xem trong kho mod",
+    "awesomeTitle": "Tìm mod nguồn trong Awesome-Folia",
+    "awesomeBody": "Mục Awesome-Folia trong kho mod liệt kê các mod nguồn do tác giả bên thứ ba duy trì. Hãy tự khám phá.",
+    "awesomeAction": "Mở Awesome-Folia",
+    "signedOutHint": "Nếu không giữ bản cũ, thông tin đăng nhập Qishui trên máy này sẽ bị xóa.",
+    "close": "Đã hiểu"
   },
   "librarySuiteOnboarding": {
     "title": "Giao diện thư viện mong muốn?",

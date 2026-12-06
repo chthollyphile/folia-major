@@ -7,8 +7,14 @@
 // ever renamed: an older Folia reads the same keys, so going back keeps the sign-in.
 //
 // Which sources an installation carries is the app's own declaration, `foliaBundledSources` in the app's
-// package.json (written at build time, like `foliaReleaseChannel`). Without it the installation carries all
-// nine.
+// package.json (written at build time, like `foliaReleaseChannel`). Without it the installation carries every
+// source of the table that is not retired.
+//
+// A built-in source removed for good keeps its row, marked `retired` (Qishui, 2026-12: its upstream library was
+// archived): no installation carries it any more, so it is not among BUILTIN_SOURCE_IDS (nor the fallback below), and
+// only an officially signed copy (signature status 'verified') may take its short id and its old data over
+// (sourceOwnership.cjs). That is how the archived copy the mod market offers keeps the sign-in it had; an unsigned
+// copy claiming the row runs under its own id without the old data.
 
 'use strict';
 
@@ -63,12 +69,15 @@ const BUILTIN_SOURCE_TABLE = Object.freeze({
         userDataDirs: [],
         native: [],
     }),
+    // Retired (see the top of this file): the built-in source was removed in 2026-12; the archived official copy in
+    // the mod market claims it. electron/qishuiRetiredNotice.cjs reads and clears these keys.
     qishui: Object.freeze({
         sources: ['qishui'],
         storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'],
         partitions: [],
         userDataDirs: [],
         native: [],
+        retired: true,
     }),
     ytm: Object.freeze({
         sources: ['ytm'],
@@ -117,8 +126,8 @@ const BUILTIN_SOURCE_TABLE = Object.freeze({
     }),
 });
 
-/** Every short source id the table knows, in the table's order. */
-const BUILTIN_SOURCE_IDS = Object.freeze(Object.values(BUILTIN_SOURCE_TABLE).flatMap((row) => row.sources));
+/** Every short source id of the table's rows that are not retired, in the table's order. */
+const BUILTIN_SOURCE_IDS = Object.freeze(Object.values(BUILTIN_SOURCE_TABLE).filter((row) => !row.retired).flatMap((row) => row.sources));
 
 /** The row of `modId`, or null. */
 const builtinSourceRow = (modId) => (Object.hasOwn(BUILTIN_SOURCE_TABLE, modId) ? BUILTIN_SOURCE_TABLE[modId] : null);
@@ -131,8 +140,9 @@ const builtinModOfSource = (sourceId) => (
 /*
  * The short source ids this installation carries: `foliaBundledSources` of the app's package.json. A
  * missing or unreadable field reads as all of BUILTIN_SOURCE_IDS (every installation before Folium 2.0
- * carries the nine); a field that is not a list of strings counts as missing too, so a broken declaration
- * can never open the takeover of a source the installation does carry. `readFile` is for tests.
+ * carries all of them; a retired row's source is in none now); a field that is not a list of strings counts as
+ * missing too, so a broken declaration can never open the takeover of a source the installation does carry.
+ * `readFile` is for tests.
  */
 const readBundledSources = (appPath, { readFile = (file) => fs.readFileSync(file, 'utf8') } = {}) => {
     try {

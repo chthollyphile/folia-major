@@ -29,7 +29,7 @@ import type { OnlineMusicProvider } from '@/types/onlineMusic';
 // test/unit/onlineMusic/crossSource.test.ts
 // Folium 2.0 plan §7.1 and the S1 gate: the one rule for the cross-source features (crossSource.ts), its five
 // states, and the three features - federated search, metadata match, lyric match across sources - with each of
-// the nine platforms taken away in turn: none of them throws, the platform is left out as `not-enabled`, and
+// the built-in platforms taken away in turn: none of them throws, the platform is left out as `not-enabled`, and
 // the stored choices (the preferred lyric source, a local song's online metadata source) are not written over.
 
 vi.mock('../../../sources/qq/core/qqLyricProvider', () => ({ searchQQLyrics: vi.fn(async () => []), fetchQQLyrics: vi.fn(async () => null) }));
@@ -39,7 +39,7 @@ vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     searchAmllDbSongs: vi.fn(async () => []),
 }));
 
-const NINE = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic'] as const;
+const BUILT_IN = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic'] as const;
 
 const declaration = (overrides: Partial<CrossSourceDeclaration> = {}): CrossSourceDeclaration => ({
     sourceId: 'alpha',
@@ -98,14 +98,14 @@ describe('crossSource · the five states (plan §7.1)', () => {
 
 describe('crossSource · what the sources declare today (the S1 seam)', () => {
     it('declares the lyric sources in their registry order, and the metadata match as NetEase, QQ, KuGou', () => {
-        expect(declaredParticipants('lyrics').map(entry => entry.sourceId)).toEqual(['netease', 'amll', 'qq', 'kugou', 'qishui', 'spotify', 'appleMusic']);
+        expect(declaredParticipants('lyrics').map(entry => entry.sourceId)).toEqual(['netease', 'amll', 'qq', 'kugou', 'spotify', 'appleMusic']);
         expect(declaredParticipants('lyrics').find(entry => entry.sourceId === 'amll')?.hostOwned).toBe(true);
         expect(declaredParticipants('metadata').map(entry => entry.sourceId)).toEqual(['netease', 'qq', 'kugou']);
         // Folium 2.0: Bodian, a source mod now, keeps its place from before it moved (the registry order).
-        expect(declaredParticipants('search').map(entry => entry.sourceId)).toEqual([...NINE, 'lxmusic']);
+        expect(declaredParticipants('search').map(entry => entry.sourceId)).toEqual([...BUILT_IN, 'lxmusic']);
     });
 
-    it('with all nine there and nobody signed in: the lyric sources that need an account are skipped, the rest ready', () => {
+    it('with all the built-in ones there and nobody signed in: the lyric sources that need an account are skipped, the rest ready', () => {
         const lyrics = participants('lyrics');
         expect(lyrics.ready).toEqual(expect.arrayContaining(['netease', 'amll', 'qq', 'kugou']));
         expect(lyrics.skipped).toEqual(expect.arrayContaining([
@@ -136,7 +136,7 @@ const localSong = (overrides: Partial<LocalSong> = {}): LocalSong => ({
     ...overrides,
 } as unknown as LocalSong);
 
-describe('crossSource · each of the nine platforms taken away (the S1 gate)', () => {
+describe('crossSource · each of the built-in platforms taken away (the S1 gate)', () => {
     const removed = new Map<string, OnlineMusicProvider>();
     const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -166,10 +166,10 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
         unregisterOnlineMusicProvider(providerId);
     };
 
-    it.each(NINE)('without %s: the federated search, the metadata match and the lyric match run and leave it out', async (providerId) => {
+    it.each(BUILT_IN)('without %s: the federated search, the metadata match and the lyric match run and leave it out', async (providerId) => {
         // Everyone signed in, so that only the missing platform is left out.
         useOnlineProviderAccountStore.setState({
-            accounts: Object.fromEntries(NINE.map(id => [id, {
+            accounts: Object.fromEntries(BUILT_IN.map(id => [id, {
                 status: 'authenticated', user: { id: 1, nickname: id }, collections: [], likedSongIds: [], wantedLikes: {}, hydration: 'ready', freshness: 'fresh',
             }])),
         });

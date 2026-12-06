@@ -864,6 +864,13 @@ declare global {
       getBackgroundThrottlingState?: () => Promise<{ active: boolean; hidden: boolean }>;
       onBackgroundThrottlingChanged?: (callback: (state: { active: boolean; hidden: boolean }) => void) => () => void;
       setAppLocale: (localeKey: 'en' | 'zh-CN' | 'zh-TW' | 'in' | 'vi') => Promise<string>;
+      /** Whether the one-time notice that the built-in Qishui source was removed is owed (a saved Qishui sign-in, not shown yet). */
+      checkQishuiRetiredNotice?: () => Promise<{ owed: boolean }>;
+      /**
+       * The user answered the notice: records it, and unless `keepSignIn` (the archived Qishui mod was installed)
+       * clears the saved Qishui sign-in and device id.
+       */
+      answerQishuiRetiredNotice?: (keepSignIn: boolean) => Promise<{ ok: boolean }>;
       getCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
       chooseCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
       resetCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;

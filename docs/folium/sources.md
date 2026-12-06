@@ -205,13 +205,15 @@ worker、子进程、本机 HTTP 服务用 Node 自带的。凭据（cookie、to
 - **覆盖**：`userData/mods` 里同 id 的副本要官方签名校验通过、版本更高、`folia` 范围满足、用户确认过一次，才替代内置副本。
 - **接管**：安装包没带某个内置音源时（安装包自己声明带了哪些），外部模组可以在 `sources[].claims` 里写明要接的短 id 和旧数据，
   经用户确认后以那个短 id 出现，旧登录、队列里的歌接着用。`claims` 不能超出受信表那一行；签名不匹配的不让接管；一个 id 只给先确认的那个模组。
+  彻底移除的内置音源（汽水，2026-12）在受信表里留着那一行、标成 `retired`：任何安装包都不带它，只有官方签名（`verified`）的副本能接管，
+  未签名、预览签名的只能以自己的名字运行（「设置 → 音源」提示 `claim-not-official`）。
   内置音源自己的旧媒体协议（如 `folia-fnmusic://`）只交给内置副本：接管的模组拿到短 id 后，存下来的这类旧地址回 404。
   安装包不带的音源也不带它的原生件：接管副本的 `api.native` 解析到自己目录里的 `native/<名字>/<platform>-<arch>/<入口>`（入口由宿主按名字定），
   名字要清单 `native` 与那一行 `native` 都写了；路上有符号链接或出了模组目录答 `native-unsafe-path`，没带本系统那份答
   `native-not-in-mod:<名字>:<系统>`。确认窗口会说它带着自己的原生程序。
 - **打包**：仓库里的内置音源用 `npm run sources:pack -- <id>` 打成能「从 zip 安装」的包：清单补上受信表那一行的 `claims`，给了私钥就带
-  `folium.sig.json`，声明了原生件的按系统带上那一份（`--system`；Apple Music 伴侣程序只有 Windows 的）。未签名的包只能接管，官方签名、
-  版本更高的才能覆盖。各家装上后能跑到哪一步见 [`dev/sources/README.md`](../../dev/sources/README.md) 的「打成 zip」。
+  `folium.sig.json`，声明了原生件的按系统带上那一份（`--system`；Apple Music 伴侣程序只有 Windows 的）。未签名的包只能接管（`retired` 那一行连接管也要官方签名），
+  官方签名、版本更高的才能覆盖。各家装上后能跑到哪一步见 [`dev/sources/README.md`](../../dev/sources/README.md) 的「打成 zip」。
 
 ### 分发
 

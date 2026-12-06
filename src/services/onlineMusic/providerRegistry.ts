@@ -10,15 +10,15 @@ import { announceCacheLimit } from '../audioCache';
 const providers = new Map<OnlineProviderId, OnlineMusicProvider>();
 
 /*
- * The order every list of sources follows (Folium 2.0 plan §10, the remaining stages, step 2): the nine built-in
+ * The order every list of sources follows (Folium 2.0 plan §10, the remaining stages, step 2): the built-in
  * platforms in the order the host registered them statically before any moved to a source mod, then every other
  * source in the order it registered. A built-in platform keeps its place whether the host registers it at load
  * or its source mod registers it once the mod's client starts, so the switcher, the sign-in window and the search
  * commands do not reorder each time one more platform moves to a mod or the mods start in another order.
  */
-const BUILT_IN_SOURCE_ORDER: readonly OnlineProviderId[] = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic', 'lxmusic'];
+const BUILT_IN_SOURCE_ORDER: readonly OnlineProviderId[] = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'];
 
-// When each id registered (a later registration of the same id counts anew), for the sources after the nine.
+// When each id registered (a later registration of the same id counts anew), for the sources after the built-in ones.
 const registeredAt = new Map<OnlineProviderId, number>();
 let registrationCount = 0;
 // The ordered list, rebuilt after a change only when someone reads it.
@@ -41,7 +41,7 @@ const announceRegistryChange = () => {
 };
 
 export const registerOnlineMusicProvider = (provider: OnlineMusicProvider): void => {
-    // `?noSources` (dev only): none of the nine built-in platforms is registered (their source mods, and the web build's
+    // `?noSources` (dev only): none of the built-in platforms is registered (their source mods, and the web build's
     // registerWebSources), to see the app with no platform at all.
     if (startsWithoutSources && BUILT_IN_SOURCE_ORDER.includes(provider.id)) return;
     if (!providers.has(provider.id)) {
@@ -80,7 +80,7 @@ export const listOnlineMusicProviders = (): OnlineMusicProvider[] => {
 };
 
 /**
- * `ids` in the order of listOnlineMusicProviders: the nine built-in platforms in their place, then the other
+ * `ids` in the order of listOnlineMusicProviders: the built-in platforms in their place, then the other
  * registered sources by registration, then the ids not registered now (a source mod switched off), as given.
  */
 export const sortOnlineMusicSourceIds = (ids: readonly OnlineProviderId[]): OnlineProviderId[] => {

@@ -12,7 +12,6 @@ Folium 2.0 起每个平台是仓库内的一个音源模组（`sources/<id>/`）
 | 波点 | [`sources/bodian/README.md`](../../../sources/bodian/README.md) |
 | YouTube Music | [`sources/ytm/README.md`](../../../sources/ytm/README.md) |
 | Spotify | [`sources/spotify/README.md`](../../../sources/spotify/README.md) |
-| 汽水音乐 | [`sources/qishui/README.md`](../../../sources/qishui/README.md) |
 | Apple Music | [`sources/appleMusic/README.md`](../../../sources/appleMusic/README.md) |
 | 飞牛音乐 | [`sources/fnmusic/README.md`](../../../sources/fnmusic/README.md) |
 | 洛雪音源（用户导入的自定义源脚本） | [`sources/lxmusic/README.md`](../../../sources/lxmusic/README.md) |

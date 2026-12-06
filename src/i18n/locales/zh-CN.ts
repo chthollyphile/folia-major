@@ -41,6 +41,7 @@ export default {
     "notice_claim-signature-invalid": "「{{mod}}」签名之后文件被改过，不能接管别的音源，只能以它自己的名字运行。",
     "notice_claim-unknown-source": "「{{mod}}」要接管的{{source}}不在内置音源的受信表里，不能接管。",
     "notice_claim-outside-row": "「{{mod}}」要接管的旧数据超出了{{source}}本来的那些，不能接管。",
+    "notice_claim-not-official": "「{{mod}}」要接管的{{source}}已经不再内置，只有官方签名的存档版能接管它、用上原来的登录；「{{mod}}」只能以它自己的名字运行。",
     "notice_override-unconfirmed": "模组目录里有「{{mod}}」的 v{{version}}（官方签名，比内置的新），确认后替代内置副本。",
     "notice_override-not-verified": "模组目录里「{{mod}}」的 v{{version}} 没有通过官方签名校验，继续用内置副本。",
     "notice_override-not-newer": "模组目录里「{{mod}}」的 v{{version}} 不比内置副本新，继续用内置副本。",
@@ -66,6 +67,7 @@ export default {
       "no-electron-bridge": "只有桌面版能做",
       "mod-content-unverifiable": "读不出模组的文件",
       "claim-signature-invalid": "签名和文件对不上",
+      "claim-not-official": "只有官方签名的存档版能接管它",
       "mod-does-not-claim": "这个模组没有声明接管它",
       "source-is-carried": "安装包带着这个音源，不能由别的模组接管",
       "unknown": "未知原因"
@@ -6128,6 +6130,23 @@ export default {
     "done": "完成",
     "mismatch": "选的文件夹里找不到「{{folder}}」的歌，请选原来的文件夹。",
     "clickAgain": "再点一次就能选「{{folder}}」的文件夹。"
+  },
+  "qishuiRetired": {
+    "title": "内置汽水音乐已移除",
+    "description": "汽水音乐音源依赖的第三方接口库已被上游作者删库，现在已经有功能出了问题，我们也没法再维护它，所以这一版移除了内置的汽水音乐音源。之前加进歌单、队列和速记簿的汽水歌曲仍然保留。接下来可以：",
+    "keepTitle": "保留旧版汽水（无法再维护）",
+    "keepBody": "从模组市场安装官方签名的汽水存档版，沿用本机已有的汽水登录。上游已经没有了，存档版无法再更新，出了问题也没法修。",
+    "keepAction": "安装并启用",
+    "keepInstalling": "正在从模组市场安装…",
+    "keepFailed": "存档版没有装上：{{reason}}。本机的汽水登录先留着，下次启动会再问你。",
+    "smtcTitle": "安装「SMTC Bridge」模组",
+    "smtcBody": "社区模组，仅限 Windows。继续用官方汽水音乐客户端播放，Folia 从系统媒体会话读取正在播放的歌，在舞台模式里跟着显示歌词。",
+    "smtcAction": "在模组市场查看",
+    "awesomeTitle": "在 Awesome-Folia 里找音源模组",
+    "awesomeBody": "模组市场的 Awesome-Folia 分组收录了第三方作者维护的音源模组，可以自己去看看。",
+    "awesomeAction": "打开 Awesome-Folia",
+    "signedOutHint": "不保留旧版的话，本机的汽水登录会被清除。",
+    "close": "知道了"
   },
   "librarySuiteOnboarding": {
     "title": "资料库用哪种界面？",

@@ -158,10 +158,9 @@ describe('QR login diagnostic report', () => {
                 }).map(line => diagnosticLine`${line.label}: ${line.value}`),
             };
             const declaring = listOnlineMusicProviders().filter(provider => provider.auth?.getLoginDiagnostics).map(provider => provider.id);
-            // Every platform is a source mod now (Folium 2.0 S5), registered here through the adapter. Qishui's lines
-            // (safe stage/code fields only) are exercised in qishui/adapter.test.ts and qishui/failure.test.ts; NetEase's
+            // Every platform is a source mod now (Folium 2.0 S5), registered here through the adapter. NetEase's
             // and QQ's are built above from their source mods' own writers.
-            expect([...Object.keys(builders), 'qishui'].sort()).toEqual(declaring.sort());
+            expect(Object.keys(builders).sort()).toEqual(declaring.sort());
             for (const [providerId, build] of Object.entries(builders)) {
                 const report = reportOf(build());
                 expect(report, providerId).toContain('2873651094');
