@@ -15,6 +15,7 @@ const { unzipSync } = require('fflate');
 const { validateManifest } = require('./manifest.cjs');
 const { verifyModSignature, computeSignedDigest } = require('./modSignature.cjs');
 const { isAllowedWithoutCommunity } = require('./communityMods.cjs');
+const { builtinSourceRow } = require('./builtinSources.cjs');
 
 // Staged installs and their rollback copies live under this directory inside
 // the user mods folder; discovery skips it (and every other dot-directory).
@@ -176,8 +177,18 @@ const createZipInstall = ({ app, isModSystemEnabled, isCommunityModsEnabled = ()
      * The catalog is only a list; the signature checked here is what vouches for the files.
      * `expect` ({ id, version, unsigned: true }) is an Awesome-Folia release the market read from GitHub: only
      * the id and version are held to the catalog (its SHA-256 was checked on the download); it installs as any
-     * zip does, signed or not.
+     * zip does, signed or not, except under a built-in source's id or over a copy signed by Folium.
      */
+    // The signature state of the copy in the user mods folder, or null (none there, or no readable manifest).
+    const signatureOfInstalled = (directory) => {
+        try {
+            const validation = validateManifest(JSON.parse(fs.readFileSync(path.join(directory, 'mod.json'), 'utf8')));
+            return validation.ok ? verifyModSignature(directory, validation.value).status : null;
+        } catch {
+            return null;
+        }
+    };
+
     const installModFromZip = async (zipPath, { expect = null } = {}) => {
         if (!isModSystemEnabled()) {
             return { ok: false, error: 'mod-system-disabled' };
@@ -266,6 +277,17 @@ const createZipInstall = ({ app, isModSystemEnabled, isCommunityModsEnabled = ()
                 }
                 if (expect.version !== undefined && validation.value.version !== expect.version) {
                     throw new Error('market-version-mismatch');
+                }
+            }
+            if (expect?.unsigned === true) {
+                // A release is someone's unsigned files: never under a built-in source's id (its row holds that
+                // source's sign-in), and never over a copy Folium signed (that one came from the market).
+                if (builtinSourceRow(modId)) {
+                    throw new Error('market-release-reserved');
+                }
+                const installedSignature = signatureOfInstalled(target);
+                if (installedSignature === 'verified' || installedSignature === 'beta') {
+                    throw new Error('market-release-replaces-signed');
                 }
             }
             if (expect && expect.unsigned !== true) {

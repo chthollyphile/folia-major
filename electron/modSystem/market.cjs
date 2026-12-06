@@ -130,11 +130,18 @@ const normalizeAwesomeDownload = (download, id, repositoryUrl) => {
     const fileName = `${id}-${version}.zip`;
     const prefix = `/${repository.toLowerCase()}/releases/download/`;
     const pathname = url.pathname.toLowerCase();
-    if (url.hostname !== 'github.com' || url.search || url.hash || !pathname.startsWith(prefix)) return null;
+    if (url.origin !== 'https://github.com' || url.search || url.hash || !pathname.startsWith(prefix)) return null;
     // <tag>/<file>: one path segment for the tag, then the agreed file name.
     const rest = url.pathname.slice(prefix.length).split('/');
-    if (rest.length !== 2 || !rest[0] || decodeURIComponent(rest[1]) !== fileName) return null;
-    const tag = text(download.tag, TEXT_LIMITS.short) ?? decodeURIComponent(rest[0]);
+    let tagSegment;
+    let fileSegment;
+    try {
+        [tagSegment, fileSegment] = rest.map((part) => decodeURIComponent(part));
+    } catch {
+        return null; // a malformed escape: this entry only, not the whole catalog
+    }
+    if (rest.length !== 2 || !tagSegment || fileSegment !== fileName) return null;
+    const tag = text(download.tag, TEXT_LIMITS.short) ?? tagSegment;
     return {
         url: url.href,
         sha256,

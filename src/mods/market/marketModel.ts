@@ -71,9 +71,17 @@ export const compareModVersions = (left: string | null | undefined, right: strin
 const UPDATABLE_TIERS = new Set(['user', 'override']);
 
 /*
+ * Whether an Awesome-Folia release may stand for an installed mod of its id: only an unsigned copy in the user
+ * folder (the main process refuses the rest too: a built-in source's id, a copy Folium signed).
+ */
+const releaseCanReplace = (mod: ModRuntimeInfo): boolean => (
+    (mod.tier ?? 'user') === 'user' && (mod.signature.status === 'unsigned' || mod.signature.status === 'invalid')
+);
+
+/*
  * The version an installed mod could be updated to, or null: the market's (for a mod in the user folder or an
  * override of a built-in one, and not one this Folia is too old for), else its Awesome-Folia entry's GitHub
- * release (only for a mod in the user folder: a release never replaces a built-in source).
+ * release (only for an unsigned copy in the user folder, and while the community mods switch lets it in).
  */
 export const availableUpdateOf = (mod: ModRuntimeInfo, catalog: ModMarketCatalog | null): string | null => {
     if (!catalog) return null;
@@ -82,8 +90,9 @@ export const availableUpdateOf = (mod: ModRuntimeInfo, catalog: ModMarketCatalog
         return UPDATABLE_TIERS.has(mod.tier ?? 'user') && compareModVersions(market.version, mod.version) > 0
             && market.hostRange !== 'too-old' && market.hostRange !== 'invalid' ? market.version : null;
     }
-    const release = catalog.awesome.find((entry) => entry.id === mod.id)?.download ?? null;
-    return release && (mod.tier ?? 'user') === 'user' && compareModVersions(release.version, mod.version) > 0 ? release.version : null;
+    const entry = catalog.awesome.find((item) => item.id === mod.id) ?? null;
+    const release = entry && releaseCanReplace(mod) && !entry.communityBlocked ? entry.download : null;
+    return release && compareModVersions(release.version, mod.version) > 0 ? release.version : null;
 };
 
 const words = (...values: Array<string | null | undefined | string[]>): string => values
@@ -104,7 +113,7 @@ export const buildModViewItems = (
     const seen = new Set<string>();
     for (const mod of installed) {
         const market = marketById.get(mod.id) ?? null;
-        const awesomeRelease = market ? null : releaseById.get(mod.id) ?? null;
+        const awesomeRelease = market || !releaseCanReplace(mod) ? null : releaseById.get(mod.id) ?? null;
         const updateVersion = availableUpdateOf(mod, catalog);
         const builtin = mod.tier === 'builtin' || mod.signature.status === 'builtin';
         const category = market?.category ?? null;
@@ -163,8 +172,8 @@ export const buildModViewItems = (
         });
     }
     for (const awesome of catalog?.awesome ?? []) {
-        // Installed from its release (or so named): the installed mod's line stands for it.
-        if (awesome.download && seen.has(awesome.id) && !marketById.has(awesome.id)) continue;
+        // Installed from its release (an unsigned user copy of that id): the installed mod's line stands for it.
+        if (awesome.download && items.some((item) => item.installed && item.awesomeRelease === awesome)) continue;
         items.push({
             key: `awesome:${awesome.id}`,
             id: awesome.id,

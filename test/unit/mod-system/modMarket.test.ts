@@ -151,13 +151,15 @@ describe('reading a catalog', () => {
             entry('too-big', release('https://github.com/me/outside/releases/download/v2.0.0/too-big-2.0.0.zip', { size: 500 * 1024 * 1024 })),
             entry('a-tool', release('https://github.com/me/outside/releases/download/v2.0.0/a-tool-2.0.0.zip'), { kind: 'tool' }),
             entry('not-github', release('https://gitlab.com/me/outside/releases/download/v2.0.0/not-github-2.0.0.zip'), { url: 'https://gitlab.com/me/outside' }),
+            entry('a-port', release('https://github.com:444/me/outside/releases/download/v2.0.0/a-port-2.0.0.zip')),
+            entry('bad-escape', release('https://github.com/me/outside/releases/download/v%E0/bad-escape-2.0.0.zip')),
         ] }), ORIGIN)!;
         const downloads = Object.fromEntries(catalog.awesome.map((item: { id: string; download: unknown }) => [item.id, item.download]));
         expect(downloads.outside).toEqual({
             url: good, sha256: 'c'.repeat(64), size: 2048, version: '2.0.0', tag: 'v2.0.0', publishedAt: null,
             releasePage: 'https://github.com/me/outside/releases/tag/v2.0.0',
         });
-        for (const id of ['elsewhere', 'other-repo', 'wrong-name', 'deeper', 'bad-hash', 'too-big', 'a-tool', 'not-github']) {
+        for (const id of ['elsewhere', 'other-repo', 'wrong-name', 'deeper', 'bad-hash', 'too-big', 'a-tool', 'not-github', 'a-port', 'bad-escape']) {
             expect(downloads[id], id).toBeNull();
         }
     });
@@ -402,6 +404,14 @@ describe('the installer checks what the market expects', () => {
             .toEqual({ ok: false, error: 'market-version-mismatch' });
         expect(await zipInstall.installModFromZip(writeZip(manifest), { expect: { id: 'outside', version: '1.2.0', unsigned: true } }))
             .toEqual({ ok: false, error: 'market-id-mismatch' });
+    });
+
+    it("never installs a release under a built-in source's id", async () => {
+        const { zipInstall, userData } = installer();
+        const builtin = { ...manifest, id: 'netease' };
+        expect(await zipInstall.installModFromZip(writeZip(builtin), { expect: { id: 'netease', version: '1.2.0', unsigned: true } }))
+            .toEqual({ ok: false, error: 'market-release-reserved' });
+        expect(fs.existsSync(path.join(userData, 'mods', 'netease'))).toBe(false);
     });
 
     it('refuses unsigned files the market said were signed', async () => {

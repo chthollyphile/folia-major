@@ -181,6 +181,12 @@ describe('the merged list', () => {
         const override = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', tier: 'override' })], catalogOf([], [release]));
         expect(override[0].hasUpdate).toBe(false);
 
+        // A copy Folium signed is not the release's to replace; nor is an update offered while community mods are off.
+        const signed = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', signature: { status: 'verified' } as ModRuntimeInfo['signature'] })], catalogOf([], [release]));
+        expect(signed.map((item) => [item.key, item.hasUpdate, Boolean(item.awesomeRelease)])).toEqual([['mod:outside', false, false], ['awesome:outside', false, true]]);
+        const off = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([], [{ ...release, communityBlocked: true }]));
+        expect(off[0].hasUpdate).toBe(false);
+
         // A market mod of the same id wins: its version, not the release's.
         const both = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([marketMod({ id: 'outside', version: '1.5.0' })], [release]));
         expect(both[0]).toMatchObject({ updateVersion: '1.5.0', awesomeRelease: null });
