@@ -94,7 +94,8 @@ export class BitTerminal {
 
     constructor(private readonly els: BitTerminalElements) {}
 
-    update(input: BitTerminalInput) {
+    /** 返回 true 表示还在收尾（暂停后频谱条还在往下落），调用方要接着推帧。 */
+    update(input: BitTerminalInput): boolean {
         const { lines, time, tick } = input;
         const clock = formatBitClock(time);
         if (clock !== this.lastClock) {
@@ -127,7 +128,7 @@ export class BitTerminal {
             const masked = bitEncryptedPlaceholder(row.text, tick + row.offset);
             if (row.node.textContent !== masked) row.node.textContent = masked;
         }
-        if (this.bars.length > 0) this.updateBars(input);
+        return this.bars.length > 0 ? this.updateBars(input) : false;
     }
 
     private updateActive(active: ActiveText, time: number, tick: number) {
@@ -163,8 +164,9 @@ export class BitTerminal {
         }
     }
 
-    private updateBars(input: BitTerminalInput) {
-        if (input.staticMode) return;
+    /** 返回 true：没在走、条还没落到底。 */
+    private updateBars(input: BitTerminalInput): boolean {
+        if (input.staticMode) return false;
         const sample = input.moving ? createAudioSpectrumSampler(input.audioBands) : null;
         for (let i = 0; i < this.barHeights.length; i += 1) {
             const v = this.barHeights[i];
@@ -172,6 +174,7 @@ export class BitTerminal {
             this.barHeights[i] = sample ? bitBarStep(v, bitSpectrumTarget(i, sample)) : Math.max(6, v * 0.85);
         }
         this.paintBars();
+        return !sample && this.barHeights.some(height => height > 6);
     }
 
     private paintBars() {

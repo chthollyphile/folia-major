@@ -79,6 +79,10 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     let scrambleTick = 0;
     /** 预览里连画到这个时刻（PREVIEW_HOLD_MS）。 */
     let previewHoldUntil = 0;
+    /** 终端还在收尾（暂停后频谱条往下落）：落到底前接着推帧。 */
+    let terminalSettling = false;
+    /** 刚被 wake 叫醒：这一帧终端一定更新（拖进度要跟上）。 */
+    let woken = true;
     let cssW = 0;
     let cssH = 0;
     let pixelW = 0;
@@ -88,6 +92,9 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     let still: boolean | null = null;
     /** 上一帧画的 tuning：变了（换色、调滑杆）暂停时也重画一帧。 */
     let drawnTuning: BitTuning | null = null;
+    /** 上一帧是不是在走、用的分辨率挡位：一停下就补画一帧暂停态（小人站定、冒 Zzz），停着时改挡位也重画。 */
+    let drawnMoving: boolean | null = null;
+    let drawnScale: number | null = null;
 
     const reportFirstFrame = () => {
         if (firstFrameSent) return;
@@ -148,8 +155,12 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
         const palette = BIT_PALETTES[tuning.phosphor];
         const moving = !props.paused && !props.staticMode;
         if (moving) sceneTime += dt;
-        if (tuning !== drawnTuning) {
+        // 刚停下：这一帧终端也要更新，频谱条才开始往下落（不然循环先停了）
+        if (moving !== drawnMoving) woken = true;
+        if (tuning !== drawnTuning || moving !== drawnMoving || props.renderScale !== drawnScale) {
             drawnTuning = tuning;
+            drawnMoving = moving;
+            drawnScale = props.renderScale;
             dirty = true;
         }
 
@@ -194,11 +205,12 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             dirty = false;
         }
 
-        // 终端约每秒 30 次；停着时每次被叫醒都更新（拖进度要跟上）。乱码计数每次走 2，和原来隔帧取帧号一样快
-        if (!moving || lastTerminalTs === null || ts - lastTerminalTs >= TERMINAL_INTERVAL_MS - 1) {
+        // 终端约每秒 30 次；被叫醒的那帧一定更新（拖进度要跟上）。乱码计数每次走 2，和原来隔帧取帧号一样快
+        if (woken || lastTerminalTs === null || ts - lastTerminalTs >= TERMINAL_INTERVAL_MS - 1) {
+            woken = false;
             lastTerminalTs = ts;
             if (moving) scrambleTick += 2;
-            terminal.update({
+            terminalSettling = terminal.update({
                 lines: props.lines,
                 currentLineIndex: props.currentLineIndex,
                 time: props.currentTime.get(),
@@ -219,7 +231,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             stage.classList.toggle('is-still', still);
         }
         // 尺寸为 0（藏着）时不为补画空转，有尺寸后 ResizeObserver 会叫醒
-        if (moving || previewHold || (dirty && cssW > 0 && cssH > 0)) {
+        if (moving || previewHold || terminalSettling || (dirty && cssW > 0 && cssH > 0)) {
             rafId = window.requestAnimationFrame(frame);
         } else {
             // 停下：下次叫醒时 dt 从 0 算，场景不跳
@@ -228,6 +240,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     }
     function wake() {
         if (disposed || rafId) return;
+        woken = true;
         rafId = window.requestAnimationFrame(frame);
     }
     wake();
