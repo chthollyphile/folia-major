@@ -1,5 +1,6 @@
 import type { MotionValue } from 'framer-motion';
-import type { AudioBands, Line } from '../../../types';
+import type { AudioBands, Line, LyricRenderScale } from '../../../types';
+import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { createBitCity, stepBitCity, type BitCity } from './bitCity';
 import { BIT_PALETTES } from './bitPalette';
 import { BitRenderer } from './bitRenderer';
@@ -11,6 +12,8 @@ import type { BitTuning } from './types';
 // 比特的运行时：一条 requestAnimationFrame 循环推三层——WebGL 城市（BitRenderer）、2D 像素精灵、DOM 终端。
 // 每帧的时间只在这里读 currentTime，不进 React state；React 外壳只在 props 变了时把新值放进 getProps 读到的 ref。
 // 场景时间只在播放（不暂停、不是静态模式）时往前走；不走的帧不重画 WebGL 和精灵（画布保留上一帧），只更新终端。
+// 不走、也没有要补画的东西时循环停下（宿主约定暂停就静止）；props 变了、拖进度、尺寸变了、换种子时 wake() 再推一帧。
+// 终端按时间约每秒更新 30 次，乱码和频谱条的快慢不跟屏幕刷新率走。
 // 建不出 WebGL2 时只画终端；上下文丢了就丢掉渲染器，恢复后重建。
 
 export interface BitRuntimeProps {
@@ -22,8 +25,10 @@ export interface BitRuntimeProps {
     staticMode: boolean;
     showText: boolean;
     showTranslation: boolean;
-    /** 选择器小图：分辨率压到 1 倍。 */
+    /** 预览：停着时也连画几秒，给选择器拍小图。 */
     isPreviewMode: boolean;
+    /** 「动画与性能」里的歌词画布分辨率挡位（预览固定 1）。 */
+    renderScale: LyricRenderScale;
     monoFontStack: string;
     tuning: BitTuning;
     audioBands: AudioBands;
@@ -43,8 +48,18 @@ export interface BitRuntimeOptions {
 export interface BitRuntime {
     /** 换歌：按新种子重建城市和精灵。 */
     setSeed: (seed: string | number) => void;
+    /** 循环停着时再推一帧：props 变了、拖了进度。 */
+    wake: () => void;
     dispose: () => void;
 }
+
+/** 终端两次更新之间至少隔这么久（约 30 次每秒）。 */
+const TERMINAL_INTERVAL_MS = 1000 / 30;
+/**
+ * 预览里补画之后再连画这么久：选择器把 WebGL 画布拷成小图，只有画的那一帧读得到内容（frozenPicture.ts，
+ * 最多等 4 秒）。常驻的预览（歌词样式窗口）停着时过了这段就不再画。
+ */
+const PREVIEW_HOLD_MS = 4500;
 
 export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     const { stage, glCanvas, spriteCanvas, getProps } = options;
@@ -59,9 +74,11 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     let rafId = 0;
     let lastTs: number | null = null;
     let sceneTime = 0;
-    let tick = 0;
-    /** 乱码跳动用的计数：静态模式下不走，终端不再每秒改几十次 DOM。 */
+    let lastTerminalTs: number | null = null;
+    /** 乱码跳动用的计数：只在场景走着时往前走，暂停和静态模式下终端不再改 DOM。 */
     let scrambleTick = 0;
+    /** 预览里连画到这个时刻（PREVIEW_HOLD_MS）。 */
+    let previewHoldUntil = 0;
     let cssW = 0;
     let cssH = 0;
     let pixelW = 0;
@@ -91,6 +108,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
         }
         pixelW = 0;
         dirty = true;
+        wake();
     };
 
     const handleContextLost = (event: Event) => {
@@ -109,6 +127,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             cssW = box.width;
             cssH = box.height;
             dirty = true;
+            wake();
         }
     });
     observer.observe(stage);
@@ -118,13 +137,13 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
 
     attachRenderer();
 
-    const frame = (ts: number) => {
+    // 函数声明（会提升）：attachRenderer 在循环定义之前就要叫醒它
+    function frame(ts: number) {
         rafId = 0;
         if (disposed) return;
         const props = getProps();
         const dt = lastTs === null ? 0 : Math.max(0, Math.min(0.1, (ts - lastTs) / 1000));
         lastTs = ts;
-        tick += 1;
         const { tuning } = props;
         const palette = BIT_PALETTES[tuning.phosphor];
         const moving = !props.paused && !props.staticMode;
@@ -134,10 +153,10 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             dirty = true;
         }
 
-        // 预览里静止时也每帧重画：选择器把 WebGL 画布拷成小图，只有画的那一帧读得到内容（frozenPicture.ts）。
-        // 预览舞台拍完就拆掉，这点开销只在拍图的一两秒里。
-        if (cssW > 0 && cssH > 0 && (moving || dirty || props.isPreviewMode)) {
-            const dpr = props.isPreviewMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+        if (dirty && props.isPreviewMode) previewHoldUntil = ts + PREVIEW_HOLD_MS;
+        const previewHold = props.isPreviewMode && ts < previewHoldUntil;
+        if (cssW > 0 && cssH > 0 && (moving || dirty || previewHold)) {
+            const dpr = resolveLyricPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5), props.renderScale);
             const w = Math.max(2, Math.round(cssW * dpr));
             const h = Math.max(2, Math.round(cssH * dpr));
             if (w !== pixelW || h !== pixelH) {
@@ -175,9 +194,10 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             dirty = false;
         }
 
-        // 终端隔帧更新：乱码每秒跳 30 次足够，暂停时拖进度也跟得上
-        if (tick % 2 === 0 || tick === 1) {
-            if (!props.staticMode) scrambleTick = tick;
+        // 终端约每秒 30 次；停着时每次被叫醒都更新（拖进度要跟上）。乱码计数每次走 2，和原来隔帧取帧号一样快
+        if (!moving || lastTerminalTs === null || ts - lastTerminalTs >= TERMINAL_INTERVAL_MS - 1) {
+            lastTerminalTs = ts;
+            if (moving) scrambleTick += 2;
             terminal.update({
                 lines: props.lines,
                 currentLineIndex: props.currentLineIndex,
@@ -198,16 +218,28 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             still = !moving;
             stage.classList.toggle('is-still', still);
         }
+        // 尺寸为 0（藏着）时不为补画空转，有尺寸后 ResizeObserver 会叫醒
+        if (moving || previewHold || (dirty && cssW > 0 && cssH > 0)) {
+            rafId = window.requestAnimationFrame(frame);
+        } else {
+            // 停下：下次叫醒时 dt 从 0 算，场景不跳
+            lastTs = null;
+        }
+    }
+    function wake() {
+        if (disposed || rafId) return;
         rafId = window.requestAnimationFrame(frame);
-    };
-    rafId = window.requestAnimationFrame(frame);
+    }
+    wake();
 
     return {
         setSeed: seed => {
             city = createBitCity(seed);
             sprites = createBitSpriteLayer(seed);
             dirty = true;
+            wake();
         },
+        wake,
         dispose: () => {
             disposed = true;
             if (rafId) window.cancelAnimationFrame(rafId);

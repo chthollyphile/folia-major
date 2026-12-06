@@ -301,7 +301,7 @@
 .bit-sub {
     margin-top: 0.8cqmin;
     font-family: var(--bit-translation-font);
-    font-weight: var(--bit-lyric-weight-dim);
+    font-weight: var(--bit-translation-weight);
     font-size: calc(2.5cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
     letter-spacing: 0.04em;
     opacity: 0.64;
@@ -426,6 +426,7 @@
     padding-left: 1.1cqmin;
     border-left: 2px solid var(--bit-dim);
     font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
     font-size: calc(2cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
     letter-spacing: 0.04em;
     opacity: 0.74;
@@ -563,6 +564,7 @@
 .bit-k-sub {
     margin-top: -1.6cqmin;
     font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
     font-size: calc(2cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
     opacity: 0.65;
 }
@@ -605,6 +607,7 @@
     gap: 1.1cqmin;
     margin-top: 0.9cqmin;
     font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
     font-size: calc(2.1cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
     color: var(--bit-accent);
     opacity: 0.84;

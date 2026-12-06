@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { BUILTIN_FONT_STACKS, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import type { VisualizerSharedProps } from '../definition';
+import { useLyricRenderQuality } from '../renderQuality/useLyricRenderQuality';
 import { useFirstFrameDrawn } from '../styleTransition/firstFrame';
 import VisualizerShell from '../VisualizerShell';
 import { ensureBitFontSheets, resolveBitFontStacks } from './bitFonts';
@@ -49,6 +50,8 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
     const progressRef = useRef<HTMLSpanElement>(null);
     const runtimeRef = useRef<BitRuntime | null>(null);
     const firstFrameDrawn = useFirstFrameDrawn();
+    // 「动画与性能」的分辨率挡位；预览的小图保持原来的像素密度
+    const renderQuality = useLyricRenderQuality();
 
     const monoFontStack = BUILTIN_FONT_STACKS.mono;
     const runtimeProps: BitRuntimeProps = {
@@ -61,18 +64,23 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
         showText,
         showTranslation: !hideTranslationSubtitle,
         isPreviewMode,
+        renderScale: isPreviewMode ? 1 : renderQuality.scale,
         monoFontStack,
         tuning: bitTuning,
         audioBands,
     };
     // 运行时每帧从这个 ref 读最新 props（渲染后写入，不在渲染中改 ref）
     const propsRef = useRef(runtimeProps);
+    // 循环停着时（暂停、静态）props 变了要叫醒它画一帧
     useEffect(() => {
         propsRef.current = runtimeProps;
+        runtimeRef.current?.wake();
     });
+    // 暂停时拖进度：时间变了也叫醒
+    useEffect(() => currentTime.on('change', () => runtimeRef.current?.wake()), [currentTime]);
 
-    // 运行时只建一次（建时用当时的种子）；之后种子变了走 setSeed
-    const initialSeedRef = useRef(seed);
+    // 运行时建时用最近一次的种子（lastSeedRef，下面的 effect 维护）；之后种子变了走 setSeed
+    const lastSeedRef = useRef(seed);
     useEffect(() => {
         const stage = stageRef.current;
         const glCanvas = glCanvasRef.current;
@@ -86,7 +94,7 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
             glCanvas,
             spriteCanvas,
             terminal: { body, clock, progress },
-            seed: initialSeedRef.current,
+            seed: lastSeedRef.current,
             getProps: () => propsRef.current,
             onFirstFrame: firstFrameDrawn,
         });
@@ -97,7 +105,6 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
         };
     }, [firstFrameDrawn]);
 
-    const lastSeedRef = useRef(seed);
     useEffect(() => {
         if (lastSeedRef.current === seed) return;
         lastSeedRef.current = seed;
@@ -124,8 +131,10 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
         '--bit-mono': monoFontStack,
         '--bit-lyric-font': fonts.lyric,
         '--bit-translation-font': fonts.translation,
-        '--bit-lyric-weight': fonts.bitmap ? 400 : resolveThemeFontWeight(theme, 700),
-        '--bit-lyric-weight-dim': fonts.bitmap ? 400 : resolveThemeFontWeight(theme, 500),
+        // 用户设了字重就照用户的；没设时点阵字体用它唯一的 400（bitFonts.ts），别的字体当前行 700、其余 500
+        '--bit-lyric-weight': resolveThemeFontWeight(theme, fonts.bitmap ? 400 : 700),
+        '--bit-lyric-weight-dim': resolveThemeFontWeight(theme, fonts.bitmap ? 400 : 500),
+        '--bit-translation-weight': resolveThemeFontWeight(subtitleTheme ?? theme, fonts.bitmap ? 400 : 500),
         '--bit-lyrics-scale': lyricsFontScale,
         '--bit-subtitle-scale': subtitleFontScale,
     } as React.CSSProperties;
