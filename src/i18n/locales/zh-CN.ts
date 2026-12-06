@@ -6124,6 +6124,18 @@ export default {
     "mismatch": "选的文件夹里找不到「{{folder}}」的歌，请选原来的文件夹。",
     "clickAgain": "再点一次就能选「{{folder}}」的文件夹。"
   },
+  "qishuiRetired": {
+    "title": "内置汽水音乐已移除",
+    "description": "汽水音乐所依赖的第三方接口库已经停止维护，大多数歌曲已经放不了，所以这一版移除了内置的汽水音乐音源。之前加进歌单、队列和速记簿的汽水歌曲仍然保留，只是显示为无法播放。想继续听汽水，可以试试下面两种方式：",
+    "smtcTitle": "安装「SMTC Bridge」模组",
+    "smtcBody": "社区模组。继续用官方汽水音乐客户端播放，Folia 从系统媒体会话读取正在播放的歌，在舞台模式里跟着显示歌词。",
+    "smtcAction": "在模组市场查看",
+    "awesomeTitle": "在 Awesome-Folia 里找音源模组",
+    "awesomeBody": "模组市场的 Awesome-Folia 分组收录了第三方作者维护的音源模组，可以自己去看看。",
+    "awesomeAction": "打开 Awesome-Folia",
+    "signedOutHint": "本机保存的汽水登录已经清除。这条说明只出现一次。",
+    "close": "知道了"
+  },
   "librarySuiteOnboarding": {
     "title": "资料库用哪种界面？",
     "description": "首页、歌单、专辑与歌手页都用这里选的界面浏览。两种能做的事一样，只是浏览的方式不同。",

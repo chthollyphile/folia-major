@@ -10,7 +10,7 @@ import {
 } from '../../../sources/ytm/client/ytmNormalize';
 import { setBuiltinSourceRpc } from './builtinSources';
 // test/unit/helpers/ytmSource.ts
-// YouTube Music 音源模组（sources/ytm/）在单测里的样子，照 qishuiSource.ts：它由 setupFiles（builtinSources.ts）经适配层注册，
+// YouTube Music 音源模组（sources/ytm/）在单测里的样子，照 bodianSource.ts：它由 setupFiles（builtinSources.ts）经适配层注册，
 // 测试拿到的是宿主的 provider。到 main 入口的 `request` 由 answerYtmRequests 的 vi.fn 接住：回的值当作桥的 data，抛的错当作桥的
 // { code, message, reason? }（没有 code 的算 invalid-response），和 ytmApiBridge.cjs 交给窗口的一样。
 

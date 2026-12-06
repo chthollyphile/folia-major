@@ -6124,6 +6124,18 @@ export default {
     "mismatch": "Lagu dari \"{{folder}}\" tidak ada di folder yang dipilih. Pilih folder aslinya.",
     "clickAgain": "Klik sekali lagi untuk memilih folder \"{{folder}}\"."
   },
+  "qishuiRetired": {
+    "title": "Qishui Music bawaan telah dihapus",
+    "description": "Pustaka pihak ketiga yang dipakai Qishui Music tidak lagi dipelihara dan sebagian besar lagu sudah tidak bisa diputar, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan, ditandai tidak bisa diputar. Untuk terus mendengarkan Qishui, coba salah satu cara ini:",
+    "smtcTitle": "Pasang mod SMTC Bridge",
+    "smtcBody": "Mod komunitas. Tetap putar di aplikasi resmi Qishui Music; Folia membaca lagu yang sedang diputar dari sesi media sistem dan menampilkan liriknya di Mode Stage.",
+    "smtcAction": "Lihat di pasar mod",
+    "awesomeTitle": "Cari mod sumber di Awesome-Folia",
+    "awesomeBody": "Bagian Awesome-Folia di pasar mod berisi mod sumber yang dipelihara penulis pihak ketiga. Silakan jelajahi sendiri.",
+    "awesomeAction": "Buka Awesome-Folia",
+    "signedOutHint": "Login Qishui yang tersimpan di komputer ini telah dihapus. Pemberitahuan ini hanya muncul sekali.",
+    "close": "Mengerti"
+  },
   "librarySuiteOnboarding": {
     "title": "Pustaka mau tampil seperti apa?",
     "description": "Beranda, playlist, album, dan halaman artis dijelajahi dengan antarmuka yang Anda pilih di sini. Keduanya bisa melakukan hal yang sama, hanya cara menjelajahnya berbeda.",

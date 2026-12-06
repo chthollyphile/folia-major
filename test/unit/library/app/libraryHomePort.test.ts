@@ -23,7 +23,7 @@ const stationCard = { mode: 'DEFAULT' as const, scene: null, station: 'radio' };
 const songs = [{ id: 's1' }] as SongResult[];
 const explore = { mode: 'EXPLORE' as const, scene: null };
 const familiar = { mode: 'FAMILIAR' as const, scene: null };
-const selected = () => selectProviderPersonalFm(usePersonalFmModeStore.getState(), 'qishui');
+const selected = () => selectProviderPersonalFm(usePersonalFmModeStore.getState(), 'ytm');
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(done => { resolve = done; });
@@ -36,7 +36,7 @@ const setup = () => {
 };
 beforeEach(() => {
     vi.clearAllMocks();
-    useOnlineProviderAccountStore.setState({ activeProviderId: 'qishui' });
+    useOnlineProviderAccountStore.setState({ activeProviderId: 'ytm' });
     usePersonalFmModeStore.setState({ catalogs: {}, providerSelections: {}, stations: {}, stationCatalogs: {}, fmRuns: {} });
     api.getPersonalFmCatalog.mockResolvedValue(catalog);
     api.getPersonalFmStationCatalog.mockResolvedValue(stationCatalog);
@@ -48,7 +48,7 @@ describe('home radio provider binding', () => {
         const second = deferred<SongResult[]>();
         api.getPersonalFm.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
         const { actions, play } = setup();
-        const open = () => actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'qishui', vi.fn());
+        const open = () => actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'ytm', vi.fn());
         const earlier = open();
         await vi.waitFor(() => expect(api.getPersonalFm).toHaveBeenCalledTimes(1));
         const latest = open();
@@ -65,8 +65,8 @@ describe('home radio provider binding', () => {
         const pending = deferred<SongResult[]>();
         api.getPersonalFm.mockReturnValueOnce(pending.promise).mockResolvedValueOnce([]);
         const { actions, play } = setup();
-        const open = () => actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'qishui', vi.fn());
-        usePersonalFmModeStore.setState({ providerSelections: { qishui: explore } });
+        const open = () => actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'ytm', vi.fn());
+        usePersonalFmModeStore.setState({ providerSelections: { ytm: explore } });
         const earlier = open();
         await vi.waitFor(() => expect(api.getPersonalFm).toHaveBeenCalledTimes(1));
         await open();
@@ -77,27 +77,27 @@ describe('home radio provider binding', () => {
         expect(selected()).toEqual(explore);
     });
     it('puts the earlier selection back when the scene returns no songs', async () => {
-        usePersonalFmModeStore.setState({ providerSelections: { qishui: explore } });
+        usePersonalFmModeStore.setState({ providerSelections: { ytm: explore } });
         api.getPersonalFm.mockResolvedValueOnce([]);
         const { port } = setup();
         expect(await port.getPersonalFm(selection)).toEqual([]);
         expect(selected()).toEqual(explore);
     });
     it('puts the earlier selection back when the songs fail to come', async () => {
-        usePersonalFmModeStore.setState({ providerSelections: { qishui: explore } });
+        usePersonalFmModeStore.setState({ providerSelections: { ytm: explore } });
         api.getPersonalFm.mockRejectedValueOnce(new Error('network'));
         const { port } = setup();
         await expect(port.getPersonalFm(selection)).rejects.toThrow('network');
         expect(selected()).toEqual(explore);
     });
     it('keeps a mode picked elsewhere while the scene was loading, though the scene returns nothing', async () => {
-        usePersonalFmModeStore.setState({ providerSelections: { qishui: explore } });
+        usePersonalFmModeStore.setState({ providerSelections: { ytm: explore } });
         const pending = deferred<SongResult[]>();
         api.getPersonalFm.mockReturnValueOnce(pending.promise);
         const { port } = setup();
         const result = port.getPersonalFm(selection);
         await vi.waitFor(() => expect(api.getPersonalFm).toHaveBeenCalled());
-        usePersonalFmModeStore.getState().setProviderSelection('qishui', familiar);
+        usePersonalFmModeStore.getState().setProviderSelection('ytm', familiar);
         pending.resolve([]);
         expect(await result).toEqual([]);
         expect(selected()).toEqual(familiar);
@@ -111,7 +111,7 @@ describe('home radio provider binding', () => {
         pending.resolve(catalog);
         expect(await earlier).toEqual([]);
         expect(api.getPersonalFm).toHaveBeenCalledTimes(1);
-        expect(usePersonalFmModeStore.getState().providerSelections.qishui).toEqual({ mode: 'DEFAULT', scene: null });
+        expect(usePersonalFmModeStore.getState().providerSelections.ytm).toEqual({ mode: 'DEFAULT', scene: null });
     });
     it('keeps a selected scene and starts its own stream when the provider stays put', async () => {
         const { port } = setup();
@@ -133,7 +133,7 @@ describe('home radio provider binding', () => {
         const pending = deferred<SongResult[]>();
         api.getPersonalFm.mockReturnValue(pending.promise);
         const { actions, play } = setup();
-        const result = actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'qishui', vi.fn());
+        const result = actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'ytm', vi.fn());
         await vi.waitFor(() => expect(api.getPersonalFm).toHaveBeenCalled());
         useOnlineProviderAccountStore.setState({ activeProviderId: 'netease' });
         pending.resolve(songs);
@@ -147,7 +147,7 @@ describe('home radio provider binding', () => {
         const pending = deferred<SongResult[]>();
         api.getPersonalFm.mockReturnValue(pending.promise);
         const { actions, play } = setup();
-        const result = actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'qishui', vi.fn());
+        const result = actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'ytm', vi.fn());
         await vi.waitFor(() => expect(api.getPersonalFm).toHaveBeenCalled());
         during();
         pending.resolve(songs);
@@ -157,14 +157,14 @@ describe('home radio provider binding', () => {
     it('does not reinterpret a stale card as belonging to the new provider', async () => {
         useOnlineProviderAccountStore.setState({ activeProviderId: 'netease' });
         const { actions, play } = setup();
-        await actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'qishui', vi.fn());
+        await actions.openOnlineCard({ id: 'scene-33', name: 'Driving', type: 'radio', raw: { personalFm: selection } }, 'ytm', vi.fn());
         expect(api.getPersonalFmCatalog).not.toHaveBeenCalled();
         expect(api.getPersonalFm).not.toHaveBeenCalled();
         expect(play).not.toHaveBeenCalled();
     });
 });
 describe('home radio stations', () => {
-    const active = () => selectActiveStation(usePersonalFmModeStore.getState(), 'qishui');
+    const active = () => selectActiveStation(usePersonalFmModeStore.getState(), 'ytm');
     const otherSongs = [{ id: 'other' }] as SongResult[];
     /** The play landed: the queue is on air as FM, its first song current. */
     const land = (queue: SongResult[]) => {
@@ -183,7 +183,7 @@ describe('home radio stations', () => {
     it('starts a station with its own catalogue, and puts it on air once its songs play', async () => {
         const { port, play } = setup();
         await launch(port, stationCard);
-        expect(api.getPersonalFmStationCatalog).toHaveBeenCalledWith('qishui', 'radio');
+        expect(api.getPersonalFmStationCatalog).toHaveBeenCalledWith('ytm', 'radio');
         expect(api.getPersonalFm).toHaveBeenCalledWith({ mode: 'DEFAULT', submode: null, station: 'radio' });
         expect(play).toHaveBeenCalledWith(songs[0], songs, true);
         // Not before the player took the songs.
@@ -192,12 +192,12 @@ describe('home radio stations', () => {
         expect(active()).toEqual({ id: 'radio', selection: { mode: 'DEFAULT', scene: null } });
     });
     it('keeps the stored Personal FM mode, and stores nothing of the station', async () => {
-        usePersonalFmModeStore.setState({ providerSelections: { qishui: explore } });
+        usePersonalFmModeStore.setState({ providerSelections: { ytm: explore } });
         const { port } = setup();
         await launch(port, { mode: 'SCENE_RCMD', scene: '33', station: 'radio' });
         land(songs);
         expect(selected()).toEqual(explore);
-        expect(usePersonalFmModeStore.getState().providerSelections).toEqual({ qishui: explore });
+        expect(usePersonalFmModeStore.getState().providerSelections).toEqual({ ytm: explore });
         expect(api.getPersonalFmCatalog).not.toHaveBeenCalled();
         expect(active()?.selection).toEqual({ mode: 'SCENE_RCMD', scene: '33' });
     });

@@ -6126,6 +6126,18 @@ export default {
     "mismatch": "Không tìm thấy bài hát của \"{{folder}}\" trong thư mục đã chọn. Hãy chọn thư mục gốc.",
     "clickAgain": "Bấm thêm một lần để chọn thư mục của \"{{folder}}\"."
   },
+  "qishuiRetired": {
+    "title": "Qishui Music tích hợp đã bị gỡ bỏ",
+    "description": "Thư viện bên thứ ba mà Qishui Music dựa vào đã ngừng được duy trì và hầu hết bài hát không còn phát được, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại, hiển thị là không phát được. Để tiếp tục nghe Qishui, hãy thử một trong hai cách sau:",
+    "smtcTitle": "Cài mod SMTC Bridge",
+    "smtcBody": "Mod cộng đồng. Tiếp tục phát trong ứng dụng Qishui Music chính thức; Folia đọc bài đang phát từ phiên phương tiện của hệ thống và hiển thị lời bài hát trong Chế độ Sân khấu.",
+    "smtcAction": "Xem trong kho mod",
+    "awesomeTitle": "Tìm mod nguồn trong Awesome-Folia",
+    "awesomeBody": "Mục Awesome-Folia trong kho mod liệt kê các mod nguồn do tác giả bên thứ ba duy trì. Hãy tự khám phá.",
+    "awesomeAction": "Mở Awesome-Folia",
+    "signedOutHint": "Thông tin đăng nhập Qishui lưu trên máy này đã được xóa. Thông báo này chỉ xuất hiện một lần.",
+    "close": "Đã hiểu"
+  },
   "librarySuiteOnboarding": {
     "title": "Giao diện thư viện mong muốn?",
     "description": "Trang chủ, danh sách phát, album và nghệ sĩ đều duyệt theo giao diện bạn chọn ở đây. Cả hai đều đủ tính năng, chỉ khác cách duyệt.",

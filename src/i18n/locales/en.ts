@@ -6126,6 +6126,18 @@ export default {
     "mismatch": "The songs of \"{{folder}}\" aren't in the folder you picked. Pick the original folder.",
     "clickAgain": "Click once more to pick the folder of \"{{folder}}\"."
   },
+  "qishuiRetired": {
+    "title": "Built-in Qishui Music has been removed",
+    "description": "The third-party library Qishui Music relied on is no longer maintained and most songs could no longer play, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept, shown as unplayable. To keep listening to Qishui, try one of these:",
+    "smtcTitle": "Install the SMTC Bridge mod",
+    "smtcBody": "A community mod. Keep playing in the official Qishui Music app; Folia reads what's playing from the system media session and follows along with lyrics in Stage Mode.",
+    "smtcAction": "View in the mod market",
+    "awesomeTitle": "Find a source mod in Awesome-Folia",
+    "awesomeBody": "The Awesome-Folia section of the mod market lists source mods maintained by third-party authors. Have a look around.",
+    "awesomeAction": "Open Awesome-Folia",
+    "signedOutHint": "The Qishui sign-in saved on this computer has been cleared. This notice appears only once.",
+    "close": "Got it"
+  },
   "librarySuiteOnboarding": {
     "title": "How should your library look?",
     "description": "The home screen, playlists, albums and artist pages are all browsed in the interface you pick here. Both do the same things; they just browse differently.",

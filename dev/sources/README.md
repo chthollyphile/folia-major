@@ -149,7 +149,7 @@ v1、固定格式的签名消息、Ed25519），签完先用宿主的验签在�
 
 | 音源 | 包里带的 | 接管时 | 覆盖时 |
 | --- | --- | --- | --- |
-| bodian、qishui、fnmusic | 入口（上游库打进 `index.cjs`） | 能跑；fnmusic 存下的 `folia-fnmusic://` 旧地址回 404（旧协议只交给内置副本） | 能跑 |
+| bodian、fnmusic | 入口（上游库打进 `index.cjs`） | 能跑；fnmusic 存下的 `folia-fnmusic://` 旧地址回 404（旧协议只交给内置副本） | 能跑 |
 | ytm | 入口 + `vendor.<指纹>.mjs` | 能跑 | 能跑 |
 | netease、kugou、qq | 入口 + `deps.<指纹>.asar`（netease 约 49 MB，zip 约 21 MB；kugou、qq 各十几 MB） | 能跑：归档随包装进 `userData/mods/<id>/`，入口照旧用 `createRequire` 从归档里取上游库 | 能跑 |
 | spotify | 入口（`ws` 打进去）+ 本系统的 librespot | 能跑：librespot 用包里那份，旧缓存目录 `spotify` 经 claims 认领；darwin-x64、musl 上没有 librespot，整首播放不能用 | 能跑：拿应用带的那份 |

@@ -39,7 +39,9 @@ export const STORAGE_KEYS = [
     'main:OPENAI_API_TEMPERATURE',
     'main:OPENAI_API_URL',
     'main:PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK',
+    // 汽水的两个键：内置汽水音源已移除（2026-12），只剩 electron/qishuiRetiredNotice.cjs 查它在不在、弹过说明后删掉，不再写。
     'main:QISHUI_DEVICE_ID',
+    'main:QISHUI_RETIRED_NOTICE_SHOWN',
     'main:QISHUI_SESSION_V1',
     'main:QQ_API_AUTH_SESSION_V1',
     'main:REMOTE_CONTROL_ALWAYS_ON_TOP',

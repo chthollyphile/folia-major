@@ -7,8 +7,11 @@
 // ever renamed: an older Folia reads the same keys, so going back keeps the sign-in.
 //
 // Which sources an installation carries is the app's own declaration, `foliaBundledSources` in the app's
-// package.json (written at build time, like `foliaReleaseChannel`). Without it the installation carries all
-// nine.
+// package.json (written at build time, like `foliaReleaseChannel`). Without it the installation carries every
+// source of the table.
+//
+// Rows are taken out only when a built-in source is removed for good (Qishui, 2026-12: its upstream library was
+// archived). The keys of a removed row are no longer reached by any mod; electron/qishuiRetiredNotice.cjs clears Qishui's.
 
 'use strict';
 
@@ -59,13 +62,6 @@ const BUILTIN_SOURCE_TABLE = Object.freeze({
     bodian: Object.freeze({
         sources: ['bodian'],
         storeKeys: ['BODIAN_SESSION_V2', 'BODIAN_DEVICE_ID'],
-        partitions: [],
-        userDataDirs: [],
-        native: [],
-    }),
-    qishui: Object.freeze({
-        sources: ['qishui'],
-        storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'],
         partitions: [],
         userDataDirs: [],
         native: [],
@@ -131,7 +127,7 @@ const builtinModOfSource = (sourceId) => (
 /*
  * The short source ids this installation carries: `foliaBundledSources` of the app's package.json. A
  * missing or unreadable field reads as all of BUILTIN_SOURCE_IDS (every installation before Folium 2.0
- * carries the nine); a field that is not a list of strings counts as missing too, so a broken declaration
+ * carries all of them); a field that is not a list of strings counts as missing too, so a broken declaration
  * can never open the takeover of a source the installation does carry. `readFile` is for tests.
  */
 const readBundledSources = (appPath, { readFile = (file) => fs.readFileSync(file, 'utf8') } = {}) => {

@@ -27,11 +27,11 @@ const row = (sourceId: string, extra: Partial<ModSourceStateRow> = {}): ModSourc
     ...extra,
 });
 
-// The nine as a fresh install lists them: two kept for matching, one still registered by the host.
-const NINE: ModSourceStateRow[] = [
+// The eight as a fresh install lists them: two kept for matching, one still registered by the host.
+const EIGHT: ModSourceStateRow[] = [
     row('netease', { keepForMatching: true }),
     row('qq', { keepForMatching: true }),
-    row('kugou'), row('bodian'), row('qishui'), row('spotify'), row('appleMusic'), row('fnmusic'),
+    row('kugou'), row('bodian'), row('spotify'), row('appleMusic'), row('fnmusic'),
     row('ytm', { modId: null, tier: 'host' }),
 ];
 
@@ -56,12 +56,12 @@ describe('the rows the page lists', () => {
     it('lists the built-in copies and their overrides, never a takeover or a third-party source', async () => {
         const { pickOnboardingSources } = await load();
         const listed = pickOnboardingSources([
-            ...NINE,
+            ...EIGHT,
             row('folium.radio.station', { modId: 'radio', tier: 'user' }),
             row('kuwo', { modId: 'kuwo-mod', tier: 'user', takeover: true }),
             row('spotify', { tier: 'override' }),
         ]);
-        expect(listed.map(source => source.sourceId)).toEqual([...NINE.map(source => source.sourceId), 'spotify']);
+        expect(listed.map(source => source.sourceId)).toEqual([...EIGHT.map(source => source.sourceId), 'spotify']);
         expect(listed.filter(source => source.keepForMatching).map(source => source.sourceId)).toEqual(['netease', 'qq']);
     });
 
@@ -90,18 +90,18 @@ describe('a source that starts off', () => {
 describe('what the ticks mean', () => {
     it('ticked → enabled; unticked and kept for matching → matching; any other unticked → disabled', async () => {
         const { pickOnboardingSources, resolveSourcesOnboardingChoices } = await load();
-        const sources = pickOnboardingSources(NINE);
+        const sources = pickOnboardingSources(EIGHT);
         expect(resolveSourcesOnboardingChoices(sources, new Set(['qq', 'spotify']))).toEqual({
-            netease: 'matching', qq: 'enabled', kugou: 'disabled', bodian: 'disabled', qishui: 'disabled',
+            netease: 'matching', qq: 'enabled', kugou: 'disabled', bodian: 'disabled',
             spotify: 'enabled', appleMusic: 'disabled', fnmusic: 'disabled', ytm: 'disabled',
         });
     });
 
-    it('none ticked: the two kept for matching are used only for matching, the other seven are disabled', async () => {
+    it('none ticked: the two kept for matching are used only for matching, the other six are disabled', async () => {
         const { pickOnboardingSources, resolveSourcesOnboardingChoices } = await load();
-        const choices = resolveSourcesOnboardingChoices(pickOnboardingSources(NINE), new Set());
+        const choices = resolveSourcesOnboardingChoices(pickOnboardingSources(EIGHT), new Set());
         expect(Object.entries(choices).filter(([, state]) => state === 'matching').map(([id]) => id)).toEqual(['netease', 'qq']);
-        expect(Object.values(choices).filter(state => state === 'disabled')).toHaveLength(7);
+        expect(Object.values(choices).filter(state => state === 'disabled')).toHaveLength(6);
     });
 });
 
@@ -139,12 +139,12 @@ describe('reading and answering', () => {
 
     it('hands the ticks over once, as the main process wants them', async () => {
         const module = await load();
-        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: NINE, hasSourceMods: true, sourcesOnboarding: true });
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: EIGHT, hasSourceMods: true, sourcesOnboarding: true });
         ipc.invokeAnswerSourcesOnboarding.mockResolvedValue({ ok: true, states: {}, sources: [] });
         await module.loadSourcesOnboarding();
         const store = module.useSourcesOnboardingStore;
         expect(store.getState().status).toBe('owed');
-        expect(store.getState().sources).toHaveLength(9);
+        expect(store.getState().sources).toHaveLength(8);
         store.getState().toggle('kugou');
         store.getState().toggle('ytm');
         store.getState().toggle('ytm');
