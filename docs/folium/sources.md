@@ -220,6 +220,13 @@ worker、子进程、本机 HTTP 服务用 Node 自带的。凭据（cookie、to
 它会出现在应用里模组市场的「Awesome-Folia · 外部作品」一段，用户点「前往仓库」下载，拖进「设置 → 模组」安装（要先打开「社区模组」），
 有问题也去你的仓库反馈。清单里写上 `repository` 和 `bugs`，模组详情里就有这两个链接。
 
+**应用内安装（推荐）**：仓库在 GitHub 上的话，登记时把「应用内安装」选成「提供」，然后每次发版建一个**正式 Release**
+（不是草稿或预发布），tag 写 `v<版本>` 或 `<版本>`（x.y.z，与 `mod.json` 的 `version` 一致），附上名为 `<模组 id>-<版本>.zip`
+的文件（和拖进来安装的 zip 一样，`mod.json` 在根目录或唯一的一层目录里，`id` 就是登记 id）。folium-compound 每隔几小时读一次你的
+最新 Release，记下版本和 SHA-256；之后用户在模组市场里点「安装」或「更新」，Folia 直接从 GitHub 下载这个文件，核对 SHA-256、
+id 和版本后按未签名的模组安装（启用时照常要用户确认）。发新版不用再开 issue。资产名对不上、或者最新 Release 里没有它时，
+市场里退回只有「前往仓库」。已经登记过的条目要开通，再开一个登记 issue、填同一个 id、选「提供」即可。
+
 ## 7. 从实验接口 `omni.providers` 迁过来
 
 Folium 1 的实验接口 `omni.providers`（[FoliumOmniProviderDef](api.md#foliumomniproviderdef)）还能用，它现在是新注册表上的一层薄壳。

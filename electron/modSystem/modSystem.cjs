@@ -1770,6 +1770,8 @@ ${partition}`;
                     hostRange: entry.folia ? classifyHostRange(hostVersion, entry.folia) : 'ok',
                     communityBlocked: !communityOn && !(entry.origin === 'official' && entry.channel === 'release' && entry.kind === 'source'),
                 })),
+                // An Awesome-Folia release installs unsigned: the community mods switch must be on for it.
+                awesome: result.catalog.awesome.map((entry) => ({ ...entry, communityBlocked: !communityOn })),
             },
         };
     };

@@ -174,6 +174,9 @@ const createZipInstall = ({ app, isModSystemEnabled, isCommunityModsEnabled = ()
      * files must be that mod at that version (an altered catalog cannot pass an older signed package off as the
      * update it announces), signed by a key this app trusts for that channel, with that signed digest.
      * The catalog is only a list; the signature checked here is what vouches for the files.
+     * `expect` ({ id, version, unsigned: true }) is an Awesome-Folia release the market read from GitHub: only
+     * the id and version are held to the catalog (its SHA-256 was checked on the download); it installs as any
+     * zip does, signed or not.
      */
     const installModFromZip = async (zipPath, { expect = null } = {}) => {
         if (!isModSystemEnabled()) {
@@ -264,6 +267,8 @@ const createZipInstall = ({ app, isModSystemEnabled, isCommunityModsEnabled = ()
                 if (expect.version !== undefined && validation.value.version !== expect.version) {
                     throw new Error('market-version-mismatch');
                 }
+            }
+            if (expect && expect.unsigned !== true) {
                 const wanted = expect.channel === 'beta' ? 'beta' : 'verified';
                 if (signature.status !== wanted) {
                     throw new Error(signature.status === 'invalid' ? `market-signature-invalid:${signature.reason ?? 'invalid'}` : `market-signature:${signature.status}`);
