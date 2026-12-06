@@ -52,6 +52,8 @@ const offendersOf = (
     .map(specifier => `${file} -> ${specifier}`));
 
 const CORE = 'src/library/core';
+/** 全量设置导出的键名单：它按名字声明哪些键跟着走、哪些不跟着走，自己不读写任何一个。 */
+const SETTINGS_CATALOG = 'src/services/settingsTransfer/settingsCatalog.ts';
 const CORE_FILES = listSources(CORE);
 /** 一个仓库内路径（解析过的说明符）在 core 的哪一层；不在 core 里是 null。 */
 const layerOf = (target: string) => libraryLayerOf(target);
@@ -196,7 +198,11 @@ describe('library core layer boundaries', () => {
             /\/(gridMapBatch|gridMapSearch|gridItemVisibility)\.ts$/.test(file)
         ))).toEqual([]);
         // 隐藏表只有一个持有者：core 的隐藏 store（网格滑条与 GridMap 都经它读写）。
-        expect(listSources('src').filter(file => read(file).includes("'hidden_grid_playlists'")))
+        // 全量设置导出的排除名单要写明这个键为什么不跟着走，那是提到它，不是持有它：名单里写下的
+        // 键没有一个被读写（settingsCatalog 只声明），键的读写仍只在 store 里。
+        expect(listSources('src')
+            .filter(file => file !== SETTINGS_CATALOG)
+            .filter(file => read(file).includes("'hidden_grid_playlists'")))
             .toEqual([`${CORE}/collection/useHiddenCollectionsStore.ts`]);
     }, 30_000);
 
@@ -210,8 +216,10 @@ describe('library core layer boundaries', () => {
         ), allSpecifiersOf);
         expect(offenders).toEqual([]);
         expect(listSources('src/library/suites/grid/home').filter(file => /\/(localGrid3DModel|useNavidromeGridLibrary)\.ts$/.test(file))).toEqual([]);
-        // Navidrome section 记忆只有一个持有者：core 的 store。
-        expect(listSources('src').filter(file => read(file).includes("'folia_navidrome_last_section'")))
+        // Navidrome section 记忆只有一个持有者：core 的 store。排除名单只提到这个键（同上）。
+        expect(listSources('src')
+            .filter(file => file !== SETTINGS_CATALOG)
+            .filter(file => read(file).includes("'folia_navidrome_last_section'")))
             .toEqual([`${CORE}/home/navidrome/useNavidromeHomeSectionStore.ts`]);
     }, 30_000);
 
