@@ -233,6 +233,19 @@ describe('handing a taken-over id to another mod', () => {
     });
 });
 
+describe('a takeover of a retired source (Qishui, 2026-12)', () => {
+    it('is refused to a copy without the official signature, before any confirmation', async () => {
+        // An installation of today: the retired source is in no declaration, so nothing marks it as carried.
+        writeAppPackage({});
+        writeMod('user', sourceManifest('qishui', [{ id: 'qishui', claims: { id: 'qishui', storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'] } }]));
+        const system = launch();
+        const asked = dialogs.length;
+        expect(await system.assignSourceClaim('qishui', 'qishui')).toEqual({ ok: false, error: 'claim-not-official' });
+        expect(dialogs.length).toBe(asked);
+        expect(persisted.get('mods.sourceClaims') ?? {}).toEqual({});
+    });
+});
+
 describe('a takeover that claims a cache folder of before', () => {
     it('lists it with the old data in its confirmation', async () => {
         writeAppPackage({ foliaBundledSources: [] });

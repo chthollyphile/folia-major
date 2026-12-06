@@ -16,6 +16,7 @@ const readyState = {
     isPonderOnboardingOpen: false,
     needsLocalFolderAccessPrompt: false,
     isLocalFolderAccessPromptOpen: false,
+    isLocalFolderAccessPending: false,
     needsQishuiRetiredPrompt: false,
     isQishuiRetiredPromptOpen: false,
 };
@@ -116,5 +117,7 @@ describe('startup experience gate', () => {
         expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, needsLocalFolderAccessPrompt: true })).toBe('local-folder-access');
         expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPromptOpen: true })).toBeNull();
         expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isQishuiRetiredPromptOpen: true })).toBeNull();
+        // The folder check has not answered yet: its page may still come first, so the notice waits for it.
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPending: true })).toBeNull();
     });
 });

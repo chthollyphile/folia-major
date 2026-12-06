@@ -116,8 +116,9 @@ describe('the packed manifest', () => {
             expect(claims.partitions ?? []).toEqual(row.partitions);
             expect(claims.userDataDirs ?? []).toEqual(row.userDataDirs);
             expect(claims.legacyCacheDirs ?? []).toEqual(row.legacyCacheDirs ?? []);
-            // What the host checks a takeover's claims against (sourceOwnership.cjs).
-            expect(claimRefusal(claims, (shortId: string) => builtinSourceRow(builtinModOfSource(shortId)))).toBeNull();
+            // What the host checks a takeover's claims against (sourceOwnership.cjs); a retired row (Qishui) also wants
+            // the official signature the release pipeline gives the archived copy.
+            expect(claimRefusal(claims, (shortId: string) => builtinSourceRow(builtinModOfSource(shortId)), { status: 'verified' })).toBeNull();
         }
     });
 

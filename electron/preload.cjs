@@ -156,9 +156,9 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('background-throttling-changed', listener);
     },
     setAppLocale: (localeKey) => ipcRenderer.invoke('set-app-locale', localeKey),
-    // 内置汽水音源移除后的一次性说明（electron/qishuiRetiredNotice.cjs）：要不要弹，弹出来之后记下并清掉汽水登录。
+    // 内置汽水音源移除后的一次性说明（electron/qishuiRetiredNotice.cjs）：要不要弹；用户作答后记下，没选存档版就清掉汽水登录。
     checkQishuiRetiredNotice: () => ipcRenderer.invoke('qishui-retired-notice-check'),
-    markQishuiRetiredNoticeShown: () => ipcRenderer.invoke('qishui-retired-notice-shown'),
+    answerQishuiRetiredNotice: (keepSignIn) => ipcRenderer.invoke('qishui-retired-notice-answer', { keepSignIn: keepSignIn === true }),
     getCacheDirectory: () => ipcRenderer.invoke('get-cache-directory'),
     chooseCacheDirectory: () => ipcRenderer.invoke('choose-cache-directory'),
     resetCacheDirectory: () => ipcRenderer.invoke('reset-cache-directory'),

@@ -213,6 +213,8 @@ describe('the trusted table of the built-in sources (§5.1)', () => {
             kugou: [constant('sources/kugou/main/kugouApiBridge.cjs', 'SESSION_KEY')!, constant('sources/kugou/main/kugouApiBridge.cjs', 'LEGACY_SESSION_KEY')!],
             qq: [constant('sources/qq/main/qqAuthSessionRepository.cjs', 'SESSION_KEY')!],
             bodian: [constant('sources/bodian/main/session.cjs', 'SESSION_KEY')!, constant('sources/bodian/main/session.cjs', 'DEVICE_KEY')!],
+            // Retired (2026-12): the built-in source is gone; the removal notice reads and clears the same two keys.
+            qishui: [constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_SESSION_KEY')!, constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_DEVICE_KEY')!],
             ytm: [constant('sources/ytm/main/session.cjs', 'SESSION_KEY')!, constant('sources/ytm/main/webSignIn.cjs', 'WEB_SESSION_KEY')!],
             spotify: [
                 constant('sources/spotify/main/session.cjs', 'SESSION_KEY')!,
@@ -225,7 +227,7 @@ describe('the trusted table of the built-in sources (§5.1)', () => {
         Object.entries(expected).forEach(([modId, keys]) => {
             expect(BUILTIN_SOURCE_TABLE[modId].storeKeys, modId).toEqual(keys);
         });
-        expect(Object.keys(BUILTIN_SOURCE_TABLE)).toEqual(['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'apple-music', 'fnmusic', 'lxmusic']);
+        expect(Object.keys(BUILTIN_SOURCE_TABLE)).toEqual(['netease', 'kugou', 'qq', 'bodian', 'qishui', 'ytm', 'spotify', 'apple-music', 'fnmusic', 'lxmusic']);
     });
 
     it('names the partitions and userData folders main.cjs gives the platforms', () => {

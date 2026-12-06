@@ -41,6 +41,7 @@ export default {
     "notice_claim-signature-invalid": "The files of \"{{mod}}\" changed after it was signed, so it cannot take over another source and runs under its own name only.",
     "notice_claim-unknown-source": "{{source}}, which \"{{mod}}\" claims, is not in the trusted table of built-in sources; it cannot be taken over.",
     "notice_claim-outside-row": "The old data \"{{mod}}\" claims goes beyond what {{source}} had; it cannot take it over.",
+    "notice_claim-not-official": "{{source}}, which \"{{mod}}\" claims, is no longer built in: only its officially signed archived version may take it over and use the old sign-in, so \"{{mod}}\" runs under its own name.",
     "notice_override-unconfirmed": "The mods folder holds v{{version}} of \"{{mod}}\" (officially signed, newer than the built-in one); once confirmed it replaces the built-in copy.",
     "notice_override-not-verified": "v{{version}} of \"{{mod}}\" in the mods folder did not pass the official signature check; the built-in copy stays.",
     "notice_override-not-newer": "v{{version}} of \"{{mod}}\" in the mods folder is not newer than the built-in copy; the built-in copy stays.",
@@ -66,6 +67,7 @@ export default {
       "no-electron-bridge": "Only the desktop app can do this",
       "mod-content-unverifiable": "The mod's files could not be read",
       "claim-signature-invalid": "The signature does not match the files",
+      "claim-not-official": "only its officially signed archived version may take it over",
       "mod-does-not-claim": "This mod does not claim it",
       "source-is-carried": "The installation carries this source; no other mod can take it over",
       "unknown": "Unknown reason"
@@ -6128,14 +6130,19 @@ export default {
   },
   "qishuiRetired": {
     "title": "Built-in Qishui Music has been removed",
-    "description": "The third-party library Qishui Music relied on is no longer maintained and most songs could no longer play, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept, shown as unplayable. To keep listening to Qishui, try one of these:",
+    "description": "The third-party library Qishui Music relied on is no longer maintained, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept, shown as unplayable while no Qishui source is available. What next:",
+    "keepTitle": "Keep the old Qishui (no longer maintained)",
+    "keepBody": "Install the officially signed archived Qishui from the mod market; it keeps the Qishui sign-in saved on this computer. The archived version gets no updates, and nothing gets fixed if it breaks.",
+    "keepAction": "Install and turn on",
+    "keepInstalling": "Installing from the mod market…",
+    "keepFailed": "The archived version was not installed: {{reason}}. The Qishui sign-in on this computer is kept for now; you will be asked again next time Folia starts.",
     "smtcTitle": "Install the SMTC Bridge mod",
-    "smtcBody": "A community mod. Keep playing in the official Qishui Music app; Folia reads what's playing from the system media session and follows along with lyrics in Stage Mode.",
+    "smtcBody": "A community mod, Windows only. Keep playing in the official Qishui Music app; Folia reads what's playing from the system media session and follows along with lyrics in Stage Mode.",
     "smtcAction": "View in the mod market",
     "awesomeTitle": "Find a source mod in Awesome-Folia",
     "awesomeBody": "The Awesome-Folia section of the mod market lists source mods maintained by third-party authors. Have a look around.",
     "awesomeAction": "Open Awesome-Folia",
-    "signedOutHint": "The Qishui sign-in saved on this computer has been cleared. This notice appears only once.",
+    "signedOutHint": "Choosing anything but the archived version, or closing this, clears the Qishui sign-in saved on this computer. This notice appears only once.",
     "close": "Got it"
   },
   "librarySuiteOnboarding": {

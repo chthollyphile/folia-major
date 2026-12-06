@@ -97,7 +97,7 @@ describe('the override of a built-in copy (pure rules)', () => {
 });
 
 describe('the compliance plan (pure rules)', () => {
-    it('1. reads foliaBundledSources, and all nine without it', () => {
+    it('1. reads foliaBundledSources, and every source not retired without it', () => {
         expect(readBundledSources('/app', { readFile: () => JSON.stringify({ foliaBundledSources: ['netease'] }) })).toEqual({ ids: ['netease'], declared: true });
         expect(readBundledSources('/app', { readFile: () => JSON.stringify({ name: 'folia' }) })).toEqual({ ids: BUILTIN_SOURCE_IDS, declared: false });
         expect(readBundledSources('/app', { readFile: () => { throw new Error('none'); } }).ids).toEqual(BUILTIN_SOURCE_IDS);
@@ -152,6 +152,41 @@ describe('the compliance plan (pure rules)', () => {
         expect(result.refused.has('qq-community')).toBe(false);
         expect(result.notes.get('qq-community')).toEqual(['claim-signature-invalid']);
         expect(result.sources.get('qq-community')![0]).toMatchObject({ sourceId: 'folium.qq-community.main', legacy: null, takeover: false });
+    });
+
+    // Qishui (2026-12): the built-in source was removed for good; its row stays, retired, so the archived official copy
+    // in the mod market (mod id `qishui`, no built-in copy) keeps the old sign-in. No other copy may reach it.
+    it('3a. lets only an officially signed copy take over a retired row and its old data', () => {
+        expect(builtinSourceRow('qishui')).toMatchObject({ retired: true, storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'] });
+        // No installation carries it: not among the ids an undeclared installation carries.
+        expect(BUILTIN_SOURCE_IDS).not.toContain('qishui');
+        expect(readBundledSources('/app', { readFile: () => JSON.stringify({ name: 'folia' }) }).ids).not.toContain('qishui');
+
+        // An installation of today: every other source carried, with its built-in copy; none of Qishui.
+        const carried = (BUILTIN_SOURCE_IDS as string[]).map((id) => builtin(builtinModOfSource(id)));
+        const archived = (status: string) => candidate('qishui', { status, sources: [{ id: 'qishui', name: 'Qishui', claims: rowClaims('qishui') }] });
+        const signed = resolve(carried, [archived('verified')], { claims: { qishui: 'qishui' } });
+        expect(signed.brokenInstall).toEqual([]);
+        expect(signed.refused.size).toBe(0);
+        expect(signed.notes.size).toBe(0);
+        expect(signed.claimHolders.get('qishui')).toBe('qishui');
+        expect(signed.sources.get('qishui')).toEqual([{
+            localId: 'qishui', sourceId: 'qishui', takeover: true, keepForMatching: false, offByDefault: false,
+            legacy: { storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'], partitions: [], userDataDirs: [], native: [], ownNative: [] },
+        }]);
+
+        // Unsigned, signed for previews only, or changed after signing: runs under its own id, without the sign-in,
+        // even with a holder record naming it.
+        for (const status of ['unsigned', 'beta', 'invalid']) {
+            const result = resolve(carried, [archived(status)], { claims: { qishui: 'qishui' } });
+            expect(result.claimHolders.has('qishui'), status).toBe(false);
+            expect(result.notes.get('qishui'), status).toEqual([status === 'invalid' ? 'claim-signature-invalid' : 'claim-not-official']);
+            expect(result.sources.get('qishui')![0], status).toMatchObject({ sourceId: 'folium.qishui.qishui', legacy: null, takeover: false });
+        }
+        // Another mod's copy claiming it unsigned is no different.
+        const other = resolve(carried, [candidate('qishui-community', { claims: 'qishui' })], { claims: { qishui: 'qishui-community' } });
+        expect(other.notes.get('qishui-community')).toEqual(['claim-not-official']);
+        expect(other.claimHolders.size).toBe(0);
     });
 
     it('4. gives one short id to one mod: the recorded holder, the one whose confirmation named the takeover', () => {

@@ -44,6 +44,8 @@ type StartupExperienceState = {
      */
     needsLocalFolderAccessPrompt: boolean;
     isLocalFolderAccessPromptOpen: boolean;
+    /** Whether the folders are still being checked (a page may yet be owed): what comes after it waits. */
+    isLocalFolderAccessPending: boolean;
     /**
      * The one-time notice that the built-in Qishui source was removed is owed: a Qishui sign-in is saved on this
      * computer (qishuiRetiredNotice.ts). Not gated by the release: shown after everything else, once.
@@ -66,6 +68,7 @@ export const resolveStartupExperienceStep = ({
     isPonderOnboardingOpen,
     needsLocalFolderAccessPrompt,
     isLocalFolderAccessPromptOpen,
+    isLocalFolderAccessPending,
     needsQishuiRetiredPrompt,
     isQishuiRetiredPromptOpen,
 }: StartupExperienceState): StartupExperienceStep => {
@@ -86,7 +89,7 @@ export const resolveStartupExperienceStep = ({
     }
     if (releaseDue && !hasSeenPonder) return 'ponder';
     if (needsLocalFolderAccessPrompt) return 'local-folder-access';
-    return needsQishuiRetiredPrompt ? 'qishui-retired' : null;
+    return needsQishuiRetiredPrompt && !isLocalFolderAccessPending ? 'qishui-retired' : null;
 };
 
 const readLastSeenReleaseNotesVersion = (): string | null => (
@@ -98,7 +101,8 @@ const readLastSeenReleaseNotesVersion = (): string | null => (
 /**
  * Runs the first-launch sequence: release notes, the choice prompt (the sources a fresh profile uses, library
  * interface, then playback destination), then the Ponder shortcut gate, then the one-time page asking again for
- * imported folders that can no longer be reached, and last the one-time notice that the built-in Qishui source was removed. The prompt is gated by the playback
+ * imported folders that can no longer be reached, and last (once that check has answered) the one-time notice that
+ * the built-in Qishui source was removed. The prompt is gated by the playback
  * choice alone, so installs that answered the older single-page prompt are not asked again.
  */
 export const useStartupExperienceGate = () => {
@@ -113,6 +117,7 @@ export const useStartupExperienceGate = () => {
     const needsSourcesPrompt = sourcesOnboardingStatus === 'owed';
     const needsLocalFolderAccessPrompt = useLocalFolderAccessStore(state => state.status === 'owed');
     const isLocalFolderAccessPromptOpen = useLocalFolderAccessStore(state => state.isOpen);
+    const isLocalFolderAccessPending = useLocalFolderAccessStore(state => state.status === 'unknown');
     const needsQishuiRetiredPrompt = useQishuiRetiredStore(state => state.status === 'owed');
     const isQishuiRetiredPromptOpen = useQishuiRetiredStore(state => state.isOpen);
     const [lastSeenReleaseNotesVersion, setLastSeenReleaseNotesVersion] = useState(readLastSeenReleaseNotesVersion);
@@ -133,6 +138,7 @@ export const useStartupExperienceGate = () => {
         isPonderOnboardingOpen,
         needsLocalFolderAccessPrompt,
         isLocalFolderAccessPromptOpen,
+        isLocalFolderAccessPending,
         needsQishuiRetiredPrompt,
         isQishuiRetiredPromptOpen,
     });
