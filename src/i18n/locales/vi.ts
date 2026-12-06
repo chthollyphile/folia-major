@@ -6130,9 +6130,9 @@ export default {
   },
   "qishuiRetired": {
     "title": "Qishui Music tích hợp đã bị gỡ bỏ",
-    "description": "Thư viện bên thứ ba mà Qishui Music dựa vào đã ngừng được duy trì, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại, hiển thị là không phát được khi không có nguồn Qishui nào. Tiếp theo:",
-    "keepTitle": "Giữ Qishui cũ (không còn được duy trì)",
-    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Bản lưu trữ không được cập nhật, hỏng cũng không được sửa.",
+    "description": "Thư viện bên thứ ba mà nguồn Qishui Music dựa vào đã bị tác giả xóa. Một số chức năng đã ngừng hoạt động và nguồn này không thể được duy trì nữa, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại. Tiếp theo:",
+    "keepTitle": "Giữ Qishui cũ (không thể duy trì được nữa)",
+    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Thư viện gốc không còn nữa nên bản lưu trữ không thể cập nhật, có lỗi cũng không sửa được.",
     "keepAction": "Cài và bật",
     "keepInstalling": "Đang cài từ kho mod…",
     "keepFailed": "Chưa cài được bản lưu trữ: {{reason}}. Thông tin đăng nhập Qishui trên máy này được giữ lại; lần khởi động Folia sau bạn sẽ được hỏi lại.",
@@ -6142,7 +6142,7 @@ export default {
     "awesomeTitle": "Tìm mod nguồn trong Awesome-Folia",
     "awesomeBody": "Mục Awesome-Folia trong kho mod liệt kê các mod nguồn do tác giả bên thứ ba duy trì. Hãy tự khám phá.",
     "awesomeAction": "Mở Awesome-Folia",
-    "signedOutHint": "Chọn cách khác ngoài bản lưu trữ, hoặc đóng thông báo này, sẽ xóa thông tin đăng nhập Qishui đã lưu trên máy. Thông báo này chỉ xuất hiện một lần.",
+    "signedOutHint": "Nếu không giữ bản cũ, thông tin đăng nhập Qishui trên máy này sẽ bị xóa.",
     "close": "Đã hiểu"
   },
   "librarySuiteOnboarding": {

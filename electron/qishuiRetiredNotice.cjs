@@ -14,11 +14,19 @@ const QISHUI_SESSION_KEY = 'QISHUI_SESSION_V1';
 const QISHUI_DEVICE_KEY = 'QISHUI_DEVICE_ID';
 // 说明已经答过：之后即使旧版本又存进汽水登录，也不再弹。
 const NOTICE_SHOWN_KEY = 'QISHUI_RETIRED_NOTICE_SHOWN';
+// 模组系统记的「哪个短 id 由哪个模组接管」（modSystem.cjs 的 SOURCE_CLAIMS_KEY），这里只读。
+const SOURCE_CLAIMS_KEY = 'mods.sourceClaims';
 
-/** 还欠不欠这次说明：本机存着汽水登录，而且还没答过。 */
-const isQishuiRetiredNoticeOwed = (store) => (
-    store.get(NOTICE_SHOWN_KEY) !== true && store.has(QISHUI_SESSION_KEY)
-);
+/**
+ * 还欠不欠这次说明：本机存着汽水登录、还没答过，而且没有模组接管着 qishui。没走这个说明、直接从模组市场装上存档版并登录的人，
+ * 那份登录是存档版在用的：不弹，免得关掉说明时把它删了。
+ */
+const isQishuiRetiredNoticeOwed = (store) => {
+    if (store.get(NOTICE_SHOWN_KEY) === true || !store.has(QISHUI_SESSION_KEY)) return false;
+    const claims = store.get(SOURCE_CLAIMS_KEY);
+    const holder = claims && typeof claims === 'object' && !Array.isArray(claims) ? claims.qishui : null;
+    return typeof holder !== 'string' || holder.length === 0;
+};
 
 /**
  * 用户答了：`keepSignIn` 为 true（装上了存档版）时登录和设备 id 都留着；否则先删掉它们，再记下已答过

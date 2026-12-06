@@ -6130,9 +6130,9 @@ export default {
   },
   "qishuiRetired": {
     "title": "Built-in Qishui Music has been removed",
-    "description": "The third-party library Qishui Music relied on is no longer maintained, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept, shown as unplayable while no Qishui source is available. What next:",
-    "keepTitle": "Keep the old Qishui (no longer maintained)",
-    "keepBody": "Install the officially signed archived Qishui from the mod market; it keeps the Qishui sign-in saved on this computer. The archived version gets no updates, and nothing gets fixed if it breaks.",
+    "description": "The third-party library the Qishui Music source relies on was deleted by its author. Parts of the source have already stopped working and it can no longer be maintained, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept. What next:",
+    "keepTitle": "Keep the old Qishui (can no longer be maintained)",
+    "keepBody": "Install the officially signed archived Qishui from the mod market; it keeps the Qishui sign-in saved on this computer. With the upstream library gone, the archived version can't be updated, and problems can't be fixed.",
     "keepAction": "Install and turn on",
     "keepInstalling": "Installing from the mod market…",
     "keepFailed": "The archived version was not installed: {{reason}}. The Qishui sign-in on this computer is kept for now; you will be asked again next time Folia starts.",
@@ -6142,7 +6142,7 @@ export default {
     "awesomeTitle": "Find a source mod in Awesome-Folia",
     "awesomeBody": "The Awesome-Folia section of the mod market lists source mods maintained by third-party authors. Have a look around.",
     "awesomeAction": "Open Awesome-Folia",
-    "signedOutHint": "Choosing anything but the archived version, or closing this, clears the Qishui sign-in saved on this computer. This notice appears only once.",
+    "signedOutHint": "If you don't keep the old version, the Qishui sign-in on this computer is cleared.",
     "close": "Got it"
   },
   "librarySuiteOnboarding": {

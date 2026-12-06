@@ -244,6 +244,18 @@ describe('a takeover of a retired source (Qishui, 2026-12)', () => {
         expect(dialogs.length).toBe(asked);
         expect(persisted.get('mods.sourceClaims') ?? {}).toEqual({});
     });
+
+    it('enabled without the official signature, runs under its own id and records no holder', async () => {
+        writeAppPackage({});
+        writeMod('user', sourceManifest('qishui', [{ id: 'qishui', claims: { id: 'qishui', storeKeys: ['QISHUI_SESSION_V1', 'QISHUI_DEVICE_ID'] } }]));
+        const system = launch();
+        dialogAnswer.response = 1;
+        expect(await system.setModEnabled('qishui', true)).toMatchObject({ ok: true });
+        expect(dialogs.at(-1)!.detail).not.toContain('QISHUI_SESSION_V1');
+        expect(stateOf(system, 'qishui')).toMatchObject({ status: 'loaded', sources: [expect.objectContaining({ id: 'folium.qishui.qishui', takeover: false })] });
+        expect(persisted.get('mods.sourceClaims') ?? {}).toEqual({});
+        expect(system.describeSourceData('folium.qishui.qishui')).toMatchObject({ ok: true, storeKeys: [] });
+    });
 });
 
 describe('a takeover that claims a cache folder of before', () => {

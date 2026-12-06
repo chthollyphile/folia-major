@@ -35,6 +35,15 @@ describe('the Qishui removal notice (main process)', () => {
         expect(isQishuiRetiredNoticeOwed(memoryStore({ QISHUI_SESSION_V1: 'sealed', QISHUI_DEVICE_ID: 'd' }))).toBe(true);
     });
 
+    it('is not owed while a mod holds the Qishui takeover: that sign-in is in use by the archived copy', () => {
+        // Installed from the market without the notice (or the answer was not recorded), then signed in.
+        const held = memoryStore({ QISHUI_SESSION_V1: 'sealed', 'mods.sourceClaims': { qishui: 'qishui' } });
+        expect(isQishuiRetiredNoticeOwed(held)).toBe(false);
+        // A record for another source, or a broken record, does not count.
+        expect(isQishuiRetiredNoticeOwed(memoryStore({ QISHUI_SESSION_V1: 'sealed', 'mods.sourceClaims': { qq: 'qq-copy' } }))).toBe(true);
+        expect(isQishuiRetiredNoticeOwed(memoryStore({ QISHUI_SESSION_V1: 'sealed', 'mods.sourceClaims': ['qishui'] }))).toBe(true);
+    });
+
     it('answered without the archived mod, clears the sign-in and the device id and is never owed again', () => {
         const store = signedIn();
         expect(answerQishuiRetiredNotice(store, { keepSignIn: false })).toEqual({ hadSession: true });

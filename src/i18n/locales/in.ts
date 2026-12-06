@@ -6128,9 +6128,9 @@ export default {
   },
   "qishuiRetired": {
     "title": "Qishui Music bawaan telah dihapus",
-    "description": "Pustaka pihak ketiga yang dipakai Qishui Music tidak lagi dipelihara, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan, ditandai tidak bisa diputar selama tidak ada sumber Qishui. Selanjutnya:",
-    "keepTitle": "Pertahankan Qishui lama (tidak lagi dipelihara)",
-    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Versi arsip tidak diperbarui, dan tidak diperbaiki jika rusak.",
+    "description": "Pustaka pihak ketiga yang dipakai sumber Qishui Music telah dihapus oleh pembuatnya. Sebagian fitur sudah tidak berfungsi dan sumber ini tidak bisa dipelihara lagi, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan. Selanjutnya:",
+    "keepTitle": "Pertahankan Qishui lama (tidak bisa dipelihara lagi)",
+    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Karena pustaka aslinya sudah tidak ada, versi arsip tidak bisa diperbarui dan masalahnya tidak bisa diperbaiki.",
     "keepAction": "Pasang dan aktifkan",
     "keepInstalling": "Memasang dari pasar mod…",
     "keepFailed": "Versi arsip tidak terpasang: {{reason}}. Login Qishui di komputer ini disimpan dulu; Anda akan ditanya lagi saat Folia dimulai berikutnya.",
@@ -6140,7 +6140,7 @@ export default {
     "awesomeTitle": "Cari mod sumber di Awesome-Folia",
     "awesomeBody": "Bagian Awesome-Folia di pasar mod berisi mod sumber yang dipelihara penulis pihak ketiga. Silakan jelajahi sendiri.",
     "awesomeAction": "Buka Awesome-Folia",
-    "signedOutHint": "Memilih selain versi arsip, atau menutup pemberitahuan ini, menghapus login Qishui yang tersimpan di komputer ini. Pemberitahuan ini hanya muncul sekali.",
+    "signedOutHint": "Jika Anda tidak mempertahankan versi lama, login Qishui di komputer ini akan dihapus.",
     "close": "Mengerti"
   },
   "librarySuiteOnboarding": {
