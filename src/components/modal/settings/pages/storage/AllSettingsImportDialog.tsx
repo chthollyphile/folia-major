@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { SheetButton } from '../../../../shared/Sheet';
 import ThemedDialog from '../../../../shared/ThemedDialog';
 import type { SettingsGroupId } from '../../../../../services/settingsTransfer/settingsCatalog';
-import type { SettingsImportPlan } from '../../../../../services/settingsTransfer/settingsImportPlan';
+import { plannedChangeTotal, type SettingsImportPlan } from '../../../../../services/settingsTransfer/settingsImportPlan';
 
 // src/components/modal/settings/pages/storage/AllSettingsImportDialog.tsx
 // What a whole-settings bundle would change, before any of it is written.
@@ -72,8 +72,9 @@ export const AllSettingsImportDialog: React.FC<AllSettingsImportDialogProps> = (
     const groups = useMemo(() => {
         const list: Array<{ group: ImportGroupId; count: number }> = (plan?.groups ?? [])
             .map(group => ({ group: group.group, count: group.changes.length }));
-        if (plan?.appearance && (plan.appearanceChangeCount ?? 0) > 0) {
-            list.push({ group: 'visualConfig', count: plan.appearanceChangeCount! });
+        const appearanceChangeCount = plan?.appearanceChangeCount ?? 0;
+        if (plan?.appearance && appearanceChangeCount > 0) {
+            list.push({ group: 'visualConfig', count: appearanceChangeCount });
         }
         return list;
     }, [plan]);
@@ -101,6 +102,10 @@ export const AllSettingsImportDialog: React.FC<AllSettingsImportDialogProps> = (
             return next;
         });
     };
+
+    // The bundle's own count covers the settings groups only; the visual config was planned in the
+    // component layer and comes back as a count. Summed the same way the confirm button sums it.
+    const totalChanged = plan ? plannedChangeTotal(plan) : 0;
 
     const checkedCount = groups.filter(group => selected.has(group.group)).length;
     const allChecked = groups.length > 0 && checkedCount === groups.length;
@@ -148,7 +153,7 @@ export const AllSettingsImportDialog: React.FC<AllSettingsImportDialogProps> = (
 
                 {groups.length > 0 && (
                     <div className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-xs ${rowClass} ${mutedColor}`}>
-                        <span>{t('options.allSettingsImportSummary', { groups: groups.length, n: plan?.totalChanged ?? 0 })}</span>
+                        <span>{t('options.allSettingsImportSummary', { groups: groups.length, n: totalChanged })}</span>
                         <button
                             type="button"
                             onClick={() => setSelected(allChecked ? new Set<SettingsGroupId>() : new Set(groups.map(group => group.group)))}

@@ -9,7 +9,7 @@ import {
     readStoredSetting,
     serializeSettingsBundle,
 } from '../../../src/services/settingsTransfer/settingsBundle';
-import { allPlannedGroups, applySettingsImport, planSettingsImport } from '../../../src/services/settingsTransfer/settingsImportPlan';
+import { allPlannedGroups, applySettingsImport, plannedChangeTotal, planSettingsImport } from '../../../src/services/settingsTransfer/settingsImportPlan';
 
 // test/unit/settingsTransfer/settingsBundle.test.ts
 // The whole-settings document: what it carries, what it refuses, and what taking one writes.
@@ -318,5 +318,35 @@ describe('taking a bundle', () => {
         const appearance = { visualizer_mode: 'sonnet' };
         const plan = planSettingsImport(JSON.stringify({ ...stamp, settings: {}, appearance }));
         expect(plan.appearance).toEqual(appearance);
+    });
+
+    // The dialog's summary line and its confirm button both read this one number. They used to be
+    // two expressions, and the one that ignored the visual config made the summary say no setting
+    // would change while the button beside it offered to write one.
+    it('counts the visual config in the plan total, and not only the settings groups', () => {
+        const plan = planSettingsImport(JSON.stringify({
+            ...stamp,
+            settings: {},
+            appearance: { visualizer_mode: 'sonnet' },
+        }));
+        plan.appearanceChangeCount = 1;
+        expect(plan.totalChanged).toBe(0);
+        expect(plannedChangeTotal(plan)).toBe(1);
+    });
+
+    it('counts a settings change and a visual config change together', () => {
+        seed({ video_layer_enabled: 'false' });
+        const plan = planSettingsImport(JSON.stringify({
+            ...stamp,
+            settings: { player: { video_layer_enabled: true } },
+            appearance: { visualizer_mode: 'sonnet' },
+        }));
+        plan.appearanceChangeCount = 2;
+        expect(plannedChangeTotal(plan)).toBe(3);
+    });
+
+    it('counts nothing for a file that changes neither', () => {
+        const plan = planSettingsImport(JSON.stringify({ ...stamp, settings: {} }));
+        expect(plannedChangeTotal(plan)).toBe(0);
     });
 });
