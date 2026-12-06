@@ -11,6 +11,7 @@ import {
 import type { SettingsGroupId } from '../../../../../services/settingsTransfer/settingsCatalog';
 import {
     applySettingsImport,
+    plannedChangeTotal,
     planSettingsImport,
     type SettingsImportPlan,
 } from '../../../../../services/settingsTransfer/settingsImportPlan';
@@ -161,7 +162,7 @@ export const AllSettingsTransferRows: React.FC = () => {
             if (written === 0) {
                 setStatusMessage({
                     type: 'success',
-                    text: t(pendingPlan.totalChanged === 0 ? 'options.allSettingsImportNothing' : 'options.allSettingsImportNothingPicked'),
+                    text: t(plannedChangeTotal(pendingPlan) === 0 ? 'options.allSettingsImportNothing' : 'options.allSettingsImportNothingPicked'),
                 });
                 setPendingPlan(null);
                 return;

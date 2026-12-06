@@ -158,5 +158,15 @@ export const applySettingsImport = (plan: SettingsImportPlan, chosenGroups: Sett
     return written;
 };
 
+/**
+ * How many settings taking the whole plan would write: the bundle's own count plus the visual
+ * config's, which the component layer plans separately and only reports back as a count. Kept here
+ * rather than in the dialog because it is the number the dialog's summary line and its confirm
+ * button both have to agree on, and two expressions drifting apart is exactly how one of them ends
+ * up saying "0 settings" beside a button that offers to write one.
+ */
+export const plannedChangeTotal = (plan: Pick<SettingsImportPlan, 'totalChanged' | 'appearanceChangeCount'>): number =>
+    plan.totalChanged + (plan.appearanceChangeCount ?? 0);
+
 /** The group every change of a plan belongs to, for a caller that wants all of them. */
 export const allPlannedGroups = (plan: SettingsImportPlan): SettingsGroupId[] => plan.groups.map(group => group.group);
