@@ -235,7 +235,14 @@ export function useSessionRestoreController({
                 let outcome: RestorePlaybackSourceOutcome = 'failed';
                 handedToSourceRestore = true;
                 try {
-                    outcome = await restorePlaybackSourceForSong(lastSong, sourceRestoreOptions);
+                    outcome = await restorePlaybackSourceForSong(lastSong, {
+                        ...sourceRestoreOptions,
+                        // The remembered song's player outlived the app that quit: where it is on
+                        // that song is what the session shows, paused, for the press of play - or, a
+                        // track it is sounding, the player itself, taken over.
+                        resumeExternalPosition: true,
+                        shouldAutoPlayRef,
+                    });
                 } catch (error) {
                     console.warn('Failed to restore audio/lyrics for last session', error);
                 }

@@ -59,6 +59,8 @@ const VALUES: Record<string, unknown> = {
     backend: { name: 'x', version: '1' },
     reservedParams: [],
     credentialFields: [],
+    // What a player declares about how it plays (FoliumSourceExternalTraits): an object read as it is, not a call.
+    traits: { capturesSystemAudio: true, followsPlayerChanges: true },
 };
 
 /* A source that implements every member of every capability this host implements. */
@@ -147,7 +149,9 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         // the host took in S6 for playback.surface after the matrix was made (routeOf, itemKinds, externalPlayback.mount).
         // And the two of songs@1 that name a counterpart of another source's song (counterpartSources, getCounterparts),
         // and the words in place of the quality pick list (audioQualityNoticeKey, playback.audio@1.audioQualityNotice).
-        expect(count).toBe(165 + 3 + 2 + 1);
+        // Then the external player's own declarations and readings (playback.external@1: traits and the ten members of
+        // FoliumSourceExternalTraits beside warmUp, setTrackRepeat, the three running reads and useStandardPlayback).
+        expect(count).toBe(165 + 3 + 2 + 1 + 15);
         // No sub-interface of the provider is left out of the table.
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))
@@ -215,6 +219,7 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
             OnlineRawRequestProvider: provider.raw,
             ProviderCapabilities: provider.capabilities,
         };
+        console.log('DBG ext', JSON.stringify(Object.keys(objectOf.OnlineExternalPlaybackProvider ?? {})));
         for (const [name, destinations] of Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS)) {
             if (name === 'OnlineSongMetadataProvider') continue;
             const object = objectOf[name] as Record<string, unknown> | undefined;

@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 1 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -3574,6 +3574,124 @@ export interface FoliumSourceExternalStatus {
     seeking?: boolean;
     /** It accepted a start and is still buffering. */
     starting?: boolean;
+    /**
+     * The player is sounding an advertisement between songs. The host only recognises it, so that it is never
+     * taken for the song's end or for a track it did not ask for: nothing about the advertisement is shown,
+     * muted or otherwise changed.
+     */
+    advertisement?: boolean;
+    /**
+     * The answer came from a coarser channel of the player than the one that can be steered precisely: the song
+     * is followed all the same, coarsely. Said once per episode.
+     */
+    degraded?: boolean;
+    /**
+     * With `degraded`: the title and artist the coarse channel shows, where they name another song than the one
+     * the host asked for. That channel gives no track id, so the song it holds is found again by these names
+     * alone, and the player is taken over on them or not at all.
+     */
+    shownTrack?: { title: string; artist: string };
+    /**
+     * With a player that repeats the track itself (`loopsTrackNatively`): the song is on its way round again
+     * from its start, and this answer is that turn. The song is the same one, so nothing is ended and nothing
+     * steps on; the position it carries is where the new turn is.
+     */
+    replayed?: boolean;
+    /**
+     * With `ended`: the player was moved off the track by its own controls rather than by running out, and the
+     * queue takes the step in this direction instead of its usual advance.
+     */
+    skipped?: 'next' | 'previous';
+}
+
+/**
+ * Folium 2: what an external player declared about how it plays. Each answer is read for the host's own decisions
+ * only; nothing here starts, pauses or asks the player anything.
+ */
+export interface FoliumSourceExternalTraits {
+    /**
+     * The player sounds the song outside every page of the app, so nothing there can measure it: a real spectrum
+     * of the song has to be taken from the machine's own sound, captured as a whole. Off where the audio passes
+     * through the app, and nothing is captured.
+     */
+    capturesSystemAudio?: boolean;
+    /**
+     * The interface may show the song as playing as soon as the start is asked for, without waiting for the player
+     * to confirm it took it. Off for a player whose confirmation arrives with the start.
+     */
+    startsWithoutWaiting?: boolean;
+    /**
+     * The status polls space themselves out while this player is the one sounding the song: its answers arrive
+     * slowly or cost it something. Off keeps them at the app's own cadence.
+     */
+    backsOffStatusPolls?: boolean;
+    /**
+     * The system media keys belong to the app while a song this route started sounds here, even where the player
+     * registers no media session of its own: a key the app let go would reach nothing. Off leaves the keys to the
+     * rules they follow everywhere.
+     */
+    holdsMediaKeysWhilePlaying?: boolean;
+    /**
+     * How long this way of playing may take to move its player, in milliseconds: the limit its main entry puts on
+     * the call, so a move asked for by dragging the bar is not read as over before it has answered. Absent keeps
+     * the second every other player gets.
+     */
+    seekLimitMs?: number;
+    /**
+     * The player repeats one song by itself, so repeat one is left to it: the host turns the player's own repeat
+     * of the track on while repeat one is on and puts back the value it found when it goes off, and writes
+     * nothing of the songs that follow into the player's queue meanwhile.
+     */
+    loopsTrackNatively?: boolean;
+    /**
+     * The listener changes what this player plays from the player's own window, and the host follows those changes
+     * instead of stopping them: a track started there is taken over as it stands. Off for a player the app alone
+     * steers, and for one whose changes stop the playback.
+     */
+    followsPlayerChanges?: boolean;
+}
+
+/**
+ * What the host tells a player about the songs it prepares to follow. Every member may be left out, and a player
+ * that keeps a queue of its own behind the current song has a use for them.
+ */
+export interface FoliumSourcePrepareNextOptions {
+    /**
+     * The songs that follow go on to nothing (repeat one): what an earlier write left in the player's own queue is
+     * to be taken back where the player can be emptied, so it does not go on to a song the host is no longer
+     * stepping to.
+     */
+    retract?: boolean;
+}
+
+/** What the host tells a player about a start. Every member may be left out. */
+export interface FoliumSourceStartOptions {
+    /**
+     * The start is an advance the host made by itself (the track ended, the queue moved on), not the listener
+     * pressing play: a player that has to be started or restarted for a song is not started for this one.
+     */
+    userAction?: boolean;
+    /**
+     * The listener is playing a whole list, which replaces the host's queue: a player keeping a queue of its own
+     * empties it whole for this start, and what it held behind this song belongs to the queue that was replaced.
+     */
+    replaceQueue?: boolean;
+    /**
+     * The host is in repeat one: a player that declared `loopsTrackNatively` keeps or turns on its own repeat of
+     * the track in this same call, so a song started in repeat one is never turned off and on again around it.
+     */
+    singleLoop?: boolean;
+}
+
+/**
+ * What a player answered a repeat of the track: whether the repeat could be read at all, whether this call
+ * changed the value the caller found, and the repeat the player holds afterwards in its own numbers (0 off,
+ * 1 the list, 2 the track) or null where it could not be read.
+ */
+export interface FoliumSourceTrackRepeatAnswer {
+    read: boolean;
+    changed: boolean;
+    now: number | null;
 }
 
 /** Folium 2: `playback.external@1`, a player of the source's own that the host drives and follows. */
@@ -3582,10 +3700,26 @@ export interface FoliumSourceExternalPlayback {
     canPlay?(song: FoliumSourceSong): boolean;
     /** Prepares what follows without interrupting the song now. */
     prepareNext?(song: FoliumSourceSong, upcoming: FoliumSourceSong[]): Promise<void>;
+    /**
+     * The same preparation as `prepareNext`, with what the host has to say about the songs that follow (Folium 2.2,
+     * see FoliumSourcePrepareNextOptions): a player that keeps a queue of its own behind the current song reads
+     * `retract` there, and takes back what an earlier write left in it. The host asks this one wherever it has
+     * something to say and `prepareNext` where it has nothing, so a source implements whichever it needs and the one
+     * it implements is the one used: a source that keeps no queue of its own needs neither.
+     */
+    prepareNextWith?(song: FoliumSourceSong, upcoming: FoliumSourceSong[], options: FoliumSourcePrepareNextOptions): Promise<void>;
     /** Whether a prepared successor is there for `song`. Synchronous. */
     isPrepared?(song: FoliumSourceSong): boolean;
     /** Starts `song` at `startSec`; resolves once started. */
     play(song: FoliumSourceSong, startSec: number): Promise<void>;
+    /**
+     * The same start as `play`, with what the host has to say about it (Folium 2.2, see FoliumSourceStartOptions):
+     * whether this start is an advance of the host's own rather than the listener pressing play, whether a whole list
+     * replaces the host's queue, and whether the host is in repeat one. The host asks this one wherever it has
+     * something to say and `play` where it has nothing, so a source implements whichever it needs and the one it
+     * implements is the one used.
+     */
+    playWith?(song: FoliumSourceSong, startSec: number, options: FoliumSourceStartOptions): Promise<void>;
     /** The player already has `song` (from a window that is gone): take it as the current one. Synchronous. */
     adopt?(song: FoliumSourceSong): void;
     /** Pauses. */
@@ -3598,10 +3732,62 @@ export interface FoliumSourceExternalPlayback {
     setVolume?(volume: number): Promise<void>;
     /** The player's own single-track repeat. */
     setRepeatOne?(enabled: boolean): Promise<void>;
+    /**
+     * The player's own repeat of the track, on or off, for a player that declared `loopsTrackNatively`: what it
+     * found is kept in the same record a start uses, so only a value the player still holds as this route wrote it
+     * is written over, and one the listener set themselves is left as theirs. The answer says what the player holds
+     * afterwards, which is what tells a repeat the player carries out itself from one it never took.
+     */
+    setTrackRepeat?(on: boolean): Promise<FoliumSourceTrackRepeatAnswer | undefined>;
     /** The player's state now, from no cache. */
     getStatus(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus>;
     /** Whether the player's loaded track is `song`. Synchronous; asked twice a second. */
     isStatusForSong(song: FoliumSourceSong, status: FoliumSourceExternalStatus): boolean;
+    /**
+     * What this player declared about how it plays (see FoliumSourceExternalTraits). Read synchronously, no
+     * request: a trait that is a getter is read again where the answer may change with the way the source plays.
+     */
+    readonly traits?: FoliumSourceExternalTraits;
+    /**
+     * Where the player is on `song` right now, in milliseconds, or null where it is not running that song. For a
+     * song restored while the player kept sounding it through a restart. A read only: nothing is started, resumed
+     * or paused for it. Absent where the player cannot be asked without being steered.
+     */
+    runningPositionMs?(song: FoliumSourceSong): Promise<number | null>;
+    /**
+     * What the player has for `song` when the session restored at launch asks: one read, nothing cached. A provider
+     * that may be playing a song nobody here started overrides it. An answer from a coarse channel may still name
+     * `song` where the track it shows is that song, by the title and the artist it shows; that answer is
+     * `degraded`.
+     */
+    runningStatus?(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus | null>;
+    /**
+     * The track this player is on now, whoever asked for it: no song of this app is compared with it, so it answers
+     * for a player the app is not steering at all. Absent where the player can only be steered from here.
+     */
+    runningTrack?(): Promise<FoliumSourceExternalStatus | null>;
+    /**
+     * The player has to be running before anything can sound in it: start it now, for the listener's setting that
+     * wakes it with the app. Absent where the player needs no start.
+     */
+    warmUp?(): Promise<void>;
+    /**
+     * Whether an advance the app made by itself (the track ended, the queue moved on) that this player cannot take
+     * stops the playback where it is with one line said, instead of failing the song. True for a player that would
+     * have to be started again for it; absent or false elsewhere.
+     */
+    stopsAutoAdvanceWhenUnreachable?(): boolean;
+    /**
+     * Whether `error` means the player itself could not be reached, as opposed to a song it will not play or a
+     * setting that is missing. Read only where `stopsAutoAdvanceWhenUnreachable` is true.
+     */
+    isUnreachableFailure?(error: unknown): boolean;
+    /**
+     * Puts this source's songs back on its standard way of playing (the way that gives the app an audio address),
+     * for a listener whose external player cannot be steered any more - not installed, a build this app no longer
+     * finds its player in. The source changes its own way and nothing else; absent where it has no other way.
+     */
+    useStandardPlayback?(): Promise<void>;
 }
 
 /**
@@ -3784,6 +3970,18 @@ export interface FoliumSourceFailureDetail {
     likelyCause?: 'sign-in' | 'subscription' | 'region';
     /** No account was signed in when it was asked. */
     signedOut?: boolean;
+    /**
+     * Trying again gets the same answer, and the source says so itself (a song taken down, one only a paying account
+     * may play): with the host's setting to skip what cannot play, such a failure skips at once instead of counting
+     * down.
+     */
+    skipAtOnce?: boolean;
+    /**
+     * The case a player of the source's own failed in, where it is the player rather than the song: the machine has
+     * no such program, the program is there but the part the host steers was not found in it, or the listener has
+     * one open in a way the host cannot steer and has not agreed to it being closed.
+     */
+    playerCause?: 'player-not-installed' | 'player-not-found' | 'player-restart-consent';
 }
 
 /** Folium 2: where a sign-in is (`auth@1.checkLogin`). */
@@ -3855,6 +4053,11 @@ export interface FoliumSourceSetupStep {
     state: 'done' | 'todo' | 'warn' | 'error';
     /** A fact shown as it is (a path, a version). */
     detail?: string;
+    /**
+     * A longer explanation kept folded away: the list shows `label` and unfolds this note on it. For what does not
+     * fit in a line without pushing the list out of its window.
+     */
+    more?: { label: FoliumText; note: FoliumText };
     /** A password box; `saved`: one is stored. */
     secret?: { label: FoliumText; saved: boolean };
     /** What can be done. */
@@ -4483,6 +4686,19 @@ export interface FoliumSourceMainApi extends FoliumMainApi {
 export interface FoliumSourceHostInfo extends FoliumHostInfo {
     /** The host's UI language now. */
     readonly locale: string;
+    /**
+     * The listener's switch for closing a player outside the app when the app quits, read as it is now. A source whose
+     * playback drives a program of its own reads it for what it does at `onBeforeQuit`: it is the host's row in
+     * Settings (Connections and integrations), named for what it does rather than for one player. Unset reads as on,
+     * as the row does: only a stored false turns it off.
+     */
+    readonly closeExternalPlayerOnQuit: boolean;
+    /**
+     * Whether the listener agreed to the app closing and starting again a player of theirs that runs outside it, read
+     * as it is now. Asked once, the first time such a player has to be restarted, and kept by the host afterwards; a
+     * source that drives such a player reads this rather than keeping an answer of its own.
+     */
+    readonly externalPlayerRestartConsented: boolean;
 }
 
 /** Folium 2: `api.paths` of a source mod. */

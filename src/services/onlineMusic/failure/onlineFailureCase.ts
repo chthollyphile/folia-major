@@ -1,5 +1,5 @@
 import { OnlineProviderError } from '../../../types/onlineMusic';
-import type { OnlineFailureCaseId, OnlineFailureDetail, OnlineFailureOperation, OnlineProviderId, ProviderErrorCode } from '../../../types/onlineMusic';
+import type { OnlineFailureCaseId, OnlineFailureDetail, OnlineFailureOperation, OnlinePlayerFailureCause, OnlineProviderId, ProviderErrorCode } from '../../../types/onlineMusic';
 import { codeText } from '../../../utils/errorText';
 import { OnlineRequestTimeout } from './onlineRequestLimit';
 
@@ -109,6 +109,9 @@ export const noteOnlineFailure = (error: unknown, detail: OnlineFailureDetail | 
 
 const LIKELY_CAUSES = new Set<NonNullable<OnlineFailureDetail['likelyCause']>>(['sign-in', 'subscription', 'region']);
 
+// 本机播放器这条路自己的原因，是几个固定的词：provider 说别的一律当作没说。
+const PLAYER_CAUSES = new Set<OnlinePlayerFailureCause>(['player-not-installed', 'player-not-found', 'player-restart-consent']);
+
 const withoutEmpty = <T extends object>(value: T): T => (
     Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as T
 );
@@ -125,9 +128,15 @@ export const onlineFailureOf = (
     const { error } = source;
     const detail = source.detail ?? (typeof error === 'object' && error !== null ? describedErrors.get(error) : undefined) ?? {};
     // 抛出的错自己带着的 HTTP 状态和要求等多久（transport 读出来时放在错上），provider 没说时用它们。
-    const thrown = error instanceof OnlineProviderError ? error : undefined;
-    const status = detail.httpStatus ?? thrown?.httpStatus;
-    const wait = detail.retryAfterMs ?? thrown?.retryAfterMs;
+    // A Folium 2 source's own errors (folium.sources.error) carry their code the same way, so a code no
+    // OnlineProviderError names is read off the object.
+    const thrownErrorOf = error instanceof OnlineProviderError
+        ? error
+        : (typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
+            ? error as { code: ProviderErrorCode; httpStatus?: number; retryAfterMs?: number }
+            : undefined);
+    const status = detail.httpStatus ?? thrownErrorOf?.httpStatus;
+    const wait = detail.retryAfterMs ?? thrownErrorOf?.retryAfterMs;
     const facts = withoutEmpty<OnlineFailureFacts>({
         // 点的名不在表里就是原因不明。
         case: detail.case === undefined ? undefined : Object.hasOwn(CASES, detail.case) ? detail.case : 'unknown',
@@ -138,8 +147,11 @@ export const onlineFailureOf = (
         retryAfterMs: typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? wait : undefined,
         likelyCause: detail.likelyCause && LIKELY_CAUSES.has(detail.likelyCause) ? detail.likelyCause : undefined,
         signedOut: at.signedOut === true || detail.signedOut === true ? true : undefined,
+        // 平台自己说的、再问也不会变的结果：这个标记跟着失败走到界面上，由播放的那一侧决定不再等。
+        skipAtOnce: detail.skipAtOnce === true ? true : undefined,
+        playerCause: detail.playerCause && PLAYER_CAUSES.has(detail.playerCause) ? detail.playerCause : undefined,
         // 共用的代号是几个固定的词；一个 mod 自己造的错可以在这里放任何东西，只收字符串和数。
-        errorCode: thrown ? codeText(thrown.code) as ProviderErrorCode | undefined : undefined,
+        errorCode: thrownErrorOf ? codeText(thrownErrorOf.code) as ProviderErrorCode | undefined : undefined,
         timedOut: error instanceof OnlineRequestTimeout ? true : undefined,
     });
     return withoutEmpty({ case: caseIdOf(facts), operation: at.operation, providerId: at.providerId, facts });

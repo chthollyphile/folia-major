@@ -28,13 +28,17 @@
             "standard": "Standar",
             "standardNote": "Masuk ke Spotify di peramban; Folia memutar lagunya sendiri. Ekualiser, Automix, dan efek yang mengikuti musik semuanya berfungsi.",
             "soloist": "Soloist",
-            "soloistNote": "Masuk ke Spotify di peramban; program Soloist resmi dari Spotify yang memutar lagunya. Untuk akun yang tidak mendapat kunci audio. Soloist diunduh terpisah, dan kunci API-nya dibuat dengan akun Premium."
+            "soloistNote": "Masuk ke Spotify di peramban; program Soloist resmi dari Spotify yang memutar lagunya. Untuk akun yang tidak mendapat kunci audio. Soloist diunduh terpisah, dan kunci API-nya dibuat dengan akun Premium.",
+            "client": "Aplikasi Spotify",
+            "clientNote": "Masuk ke Spotify di peramban; aplikasi desktop Spotify di komputer ini yang memutar lagunya, termasuk untuk akun gratis. Aplikasi desktop harus sudah terpasang. Folia menjalankannya dengan port debug hanya di komputer ini (127.0.0.1) untuk mengendalikannya. Suaranya tidak melewati Folia, jadi ekualiser dan efek tidak berlaku. Hanya Windows."
         },
         "setup": {
             "title": "Pengaturan Spotify Soloist",
             "note": "Soloist adalah pemutar resmi Spotify, program di komputer ini yang mengirim suaranya sendiri ke keluaran sistem; Folia mengendalikannya dan mengikuti posisinya untuk lirik. Ekualiser, Automix, dan efek Folia yang mengikuti musik tidak memproses suaranya.",
             "titleStandard": "Cara Spotify diputar",
-            "noteStandard": "Saat ini Folia memutar lagu Spotify sendiri. Jika akun ini tidak mendapat kunci audio dan lagu gagal diputar, Anda bisa beralih ke Soloist resmi dari Spotify."
+            "noteStandard": "Saat ini Folia memutar lagu Spotify sendiri. Jika akun ini tidak mendapat kunci audio dan lagu gagal diputar, Anda bisa beralih ke Soloist resmi dari Spotify.",
+            "clientNote": "Suaranya tidak melewati Folia, jadi ekualiser dan Automix tidak berlaku; spektrum asli bisa dinyalakan di pengaturan. Ia dikendalikan lewat port debug khusus 127.0.0.1.",
+            "clientTitle": "Pengaturan aplikasi Spotify"
         },
         "noKey": {
             "title": "Akun ini tidak mendapat kunci audio dari Spotify",
@@ -45,12 +49,16 @@
             "key": "Kunci API",
             "pair": "Pasangkan perangkat",
             "modeStandard": "Diputar: standar",
-            "modeSoloist": "Diputar: Soloist"
+            "modeSoloist": "Diputar: Soloist",
+            "clientApp": "Aplikasi desktop Spotify",
+            "modeClient": "Diputar: aplikasi Spotify"
         },
         "mode": {
             "standardNote": "Folia memutar lagu Spotify sendiri.",
             "soloistNote": "Soloist memutar lagu Spotify.",
-            "noKeyNote": "Cara Folia sendiri tidak bisa memutar lagu akun ini."
+            "noKeyNote": "Cara Folia sendiri tidak bisa memutar lagu akun ini.",
+            "clientNote": "Aplikasi desktop Spotify memutar lagu Spotify.",
+            "freeNote": "Ini akun gratis: Spotify tidak mengizinkan Folia memutar lagunya sendiri."
         },
         "program": {
             "todo": "Unduh Soloist untuk komputer ini dari halaman Spotify, ekstrak, lalu pilih program soloist di dalamnya (soloist.exe di Windows). Folia tidak menyertakannya.",
@@ -85,7 +93,8 @@
             "download": "Unduhan resmi",
             "keyPage": "Buka dasbor pengembang",
             "saveKey": "Simpan kunci",
-            "reconnect": "Sambungkan ulang"
+            "reconnect": "Sambungkan ulang",
+            "useClient": "Putar lewat aplikasi Spotify"
         },
         "message": {
             "picked": "Program dipilih.",
@@ -96,6 +105,16 @@
             "keyShape": "Itu bukan kunci: seharusnya satu deret karakter tanpa spasi.",
             "startFailed": "Soloist gagal berjalan.",
             "failed": "Tidak berhasil; log runtime menjelaskan sebabnya."
+        },
+        "clientApp": {
+            "more": "Risiko",
+            "moreNote": "Cara memutar ini bergantung pada struktur internal Spotify yang tidak dipublikasikan, jadi pembaruan Spotify bisa membuatnya berhenti bekerja; cara standar (Folia memutar lagunya sendiri) adalah jalan kembalinya. Memakainya bisa melanggar ketentuan layanan Spotify, risiko ditanggung sendiri.\n\nStatus Spotify yang diubah: hanya menarik kembali lagu yang Folia tulis ke antreannya (lagu yang Anda susun sendiri tetap di tempatnya); pada ulang-satu, pengulangan lagu milik aplikasi dimatikan sementara lalu dipulihkan setelahnya; dan Folia menutup Spotify yang dijalankannya dengan port debug saat keluar (baris ini bisa dimatikan di pengaturan).",
+            "missing": "Aplikasi desktop Spotify tidak ditemukan. Pasang dari spotify.com/download atau Microsoft Store, lalu putar lagi.",
+            "ready": "Aplikasi desktop Spotify ditemukan."
+        },
+        "free": {
+            "note": "Spotify hanya mengizinkan akun Premium memutar di Folia. Akun gratis bisa memutar lewat aplikasi desktop Spotify: Folia mengendalikannya dan suaranya keluar dari aplikasi itu. Aplikasi desktop harus sudah terpasang; hanya Windows.",
+            "title": "Ini akun gratis"
         }
     }
 }

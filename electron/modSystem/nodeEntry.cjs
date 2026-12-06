@@ -66,7 +66,7 @@ const settleWithin = (guard, modId, where, set, limitMs) => {
 
 const createNodeEntryRuntime = ({
     app, guard, RETHROW, emitLog, hostInfo, getPublicSnapshot, sendToRenderer, secrets, getExportService, getRuntimeSnapshot,
-    sourceHost = null, getLocale = () => null,
+    sourceHost = null, getLocale = () => null, getCloseExternalPlayerOnQuit = null, getExternalPlayerRestartConsented = null,
 }) => {
     /*
      * `entries`: { dirPath } and, for a source mod (Folium 2.0), `source`: { sources } (the resolved ids and
@@ -168,6 +168,8 @@ const createNodeEntryRuntime = ({
             : null;
         context.sourceApi = sourceApi;
         context.getLocale = getLocale;
+        context.getCloseExternalPlayerOnQuit = getCloseExternalPlayerOnQuit;
+        context.getExternalPlayerRestartConsented = getExternalPlayerRestartConsented;
 
         const modApi = createModApi(context);
 

@@ -47,8 +47,12 @@ export interface SpotifyApiBridge {
     audioFiles: SpotifyAudioFiles | null;
     /** Pauses Soloist where it runs. */
     pauseSoloist(): Promise<unknown>;
-    /** Stops Soloist and waits for a token renewal under way: null with nothing to do, else a promise settled in 3 seconds at most. */
-    shutdown(): Promise<unknown> | null;
+    /**
+     * Stops Soloist and waits for a token renewal under way: null with nothing to do, else a promise settled in 3 seconds
+     * at most. `closePlayerOnQuit` is the listener's switch (api.host.closeExternalPlayerOnQuit): the Spotify this run
+     * started, or the one running with the DevTools port Folia opened, is closed with the app.
+     */
+    shutdown(options?: { closePlayerOnQuit?: boolean }): Promise<unknown> | null;
     /** Closes the sign-in's local port and the playback component's connection (after `shutdown`, when the source is turned off). */
     dispose(): void;
 }
@@ -63,6 +67,8 @@ export function createSpotifyApiBridge(options: {
     audioUrl?: (trackId: string, key: string) => string;
     /** Told of a token renewal under way, with a promise settled when it is over. */
     onRenewing?: (done: Promise<void>) => void;
+    /** Whether the listener agreed to Folia closing and reopening their own app (api.host.externalPlayerRestartConsented). */
+    restartConsented?: () => boolean;
     audioDirectory?: () => string;
     onAudioKept?: (limitBytes?: number) => unknown;
     soloistPaths?: { data(): string; cache(): string };

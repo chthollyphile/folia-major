@@ -62,7 +62,7 @@ export default function activate(api: FoliumSourceMainApi): void {
     const updateQuitHold = () => {
         const wanted = soloistActive || renewals.size > 0;
         if (wanted) {
-            quitHold ??= api.onBeforeQuit(async () => { await bridge.shutdown(); });
+            quitHold ??= api.onBeforeQuit(async () => { await bridge.shutdown({ closePlayerOnQuit: api.host.closeExternalPlayerOnQuit }); });
         } else if (quitHold) {
             const release = quitHold;
             quitHold = null;
@@ -80,6 +80,9 @@ export default function activate(api: FoliumSourceMainApi): void {
         },
         openExternal: url => api.shell.openExternal(url),
         language: () => api.host.locale,
+        // The listener's answer about closing and starting again their own Spotify: the host keeps it (its row in
+        // Settings, written through its own channel), so the source reads it instead of keeping one of its own.
+        restartConsented: () => api.host.externalPlayerRestartConsented,
         loadLibrespot: () => api.native.load('librespot'),
         audioUrl: (trackId, key) => `${api.media.url('audio', trackId)}?once=${encodeURIComponent(key)}`,
         onRenewing: done => {

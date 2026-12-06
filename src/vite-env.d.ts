@@ -177,6 +177,17 @@ declare global {
 
   type ElectronTaskbarControlAction = 'previous' | 'play-pause' | 'next';
 
+  /**
+   * One press of a system media key Folia holds: the transport action it runs, and the number the main
+   * process gives every press. One physical key reaches Folia on two paths (the held shortcut and the
+   * app's own media session) and carries the same number on both, so the two are one press; two presses
+   * of the listener's own are numbered apart, however quickly they follow each other.
+   */
+  interface ElectronExternalMediaKeyPress {
+    action: ElectronTaskbarControlAction;
+    pressId: number;
+  }
+
   type ElectronRemoteControlCommand =
     | { type: 'play-pause' }
     | { type: 'play' }
@@ -857,6 +868,13 @@ declare global {
       setWallpaperHitRegions?: (rects: Array<{ left: number; top: number; width: number; height: number }>) => void;
       setPlaybackDisplaySleepBlockingActive: (active: boolean) => Promise<boolean>;
       /**
+       * Arms the machine's own sound for the one getDisplayMedia call that follows it: the external
+       * playback route's real spectrum. Resolves to whether the main process now holds the arm.
+       */
+      armExternalSpectrumCapture?: (armed: boolean) => Promise<boolean>;
+      /** Reports that the capture that arm bought is over, so the window may be throttled again. */
+      noteExternalSpectrumCaptureStopped?: () => Promise<boolean>;
+      /**
        * The 后台节流 switch for the main window: `active` while it is on and not standing down
        * (wallpaper, video export, OBS browser source); `hidden` while it is and the window is
        * minimised or hidden to the tray.
@@ -974,6 +992,11 @@ declare global {
       getGlobalShortcutBackend: () => Promise<'native' | 'portal'>;
       setGlobalShortcuts: (accelerators: string[]) => Promise<{ backend: 'native' | 'portal'; results: Array<{ accelerator: string; registered: boolean }> }>;
       onGlobalShortcut: (callback: (accelerator: string) => void) => () => void;
+      /** Holds the system media keys (true) or gives them back (false), for the time an external player sounds the song. */
+      setExternalMediaKeys: (enabled: boolean) => Promise<{ enabled: boolean; held: string[] }>;
+    externalPlayerRestartConsent: (grant?: boolean) => Promise<boolean>;
+      /** One press of a key Folia holds: its transport action, and the number the main process gave that press. */
+      onExternalMediaKey: (callback: (press: ElectronExternalMediaKeyPress) => void) => () => void;
       updateTaskbarControls: (state: ElectronTaskbarControlState) => Promise<boolean>;
       onTaskbarControl: (callback: (action: ElectronTaskbarControlAction) => void) => () => void;
       openRemoteControl: () => Promise<boolean>;

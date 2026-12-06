@@ -3,20 +3,22 @@ import { requestSpotify, spotifyError } from './spotifyTransport';
 import { requireSpotifySong, spotifyUri } from './spotifyNormalize';
 
 // sources/spotify/client/spotifySoloistPlayback.ts
-// The two ways Spotify plays here, and the second of them. 'standard' is librespot in the desktop side (an audio
-// URL, playback.audio@1); 'soloist' is Spotify's own Soloist program on this computer, for accounts Spotify gives
-// no audio key: it plays to the system's output itself, and the host steers it as an external player
-// (playback.external@1) and follows its clock. Which one plays a song is the source's `routeOf`.
-// The way is kept by the desktop side (sources/spotify/main/spotifyApiBridge.cjs, `playback_mode`); it is read once
-// at start and after each change, and kept here so the route can be chosen at once. A change is told to the host
-// (`onModeChanged`), which reads the source again.
+// The ways Spotify plays here, and the second of them. 'standard' is librespot in the desktop side (an audio
+// URL, playback.audio@1); 'soloist' is Spotify's own Soloist program on this computer, for accounts Spotify
+// gives no audio key: it plays to the system's output itself, and the host steers it as an external player
+// (playback.external@1) and follows its clock. 'client' is the third, Spotify's own desktop app steered the
+// same way (spotifyClientPlayback.ts); spotifyExternalPlayback.ts picks the one of the two that is on.
+// Which one plays a song is the source's `routeOf`.
+// The way is kept by the desktop side (sources/spotify/main/spotifyApiBridge.cjs, `playback_mode`); it is read
+// once at start and after each change, and kept here so the route can be chosen at once. A change is told to the
+// host (`onModeChanged`), which reads the source again.
 // No `adopt` and no `mount`: when the main window is rebuilt, the new window finds Soloist still sounding by
 // `isStatusForSong` (its loaded track is the song's uri) and follows it without starting it again.
 
-export type SpotifyPlaybackMode = 'standard' | 'soloist';
+export type SpotifyPlaybackMode = 'standard' | 'soloist' | 'client';
 
-/** What the desktop side says of the way Spotify plays: the way, and whether Soloist is offered at all. */
-export interface SpotifyWirePlaybackMode { mode: SpotifyPlaybackMode; soloist: boolean }
+/** What the desktop side says of the way Spotify plays: the way, and which of the other two are offered at all. */
+export interface SpotifyWirePlaybackMode { mode: SpotifyPlaybackMode; soloist: boolean; client?: boolean }
 
 /** What Soloist plays now (sources/spotify/main/soloist.cjs `status`). */
 interface SoloistWireStatus {
@@ -31,6 +33,7 @@ interface SoloistWireStatus {
 
 let mode: SpotifyPlaybackMode = 'standard';
 let soloistOffered = false;
+let clientOffered = false;
 let reading: Promise<SpotifyWirePlaybackMode | null> | null = null;
 let onModeChanged: () => void = () => {};
 
@@ -38,11 +41,12 @@ let onModeChanged: () => void = () => {};
 export const connectSpotifyPlaybackMode = (changed: () => void): void => { onModeChanged = changed; };
 
 const keep = (answer: SpotifyWirePlaybackMode): SpotifyWirePlaybackMode => {
-    const next: SpotifyPlaybackMode = answer.mode === 'soloist' ? 'soloist' : 'standard';
+    const next: SpotifyPlaybackMode = answer.mode === 'soloist' || answer.mode === 'client' ? answer.mode : 'standard';
     const changed = next !== mode;
-    if (changed) console.info(`[Spotify] Plays through ${next === 'soloist' ? 'Soloist' : 'the standard way'}`);
+    if (changed) console.info(`[Spotify] Plays through ${next === 'soloist' ? 'Soloist' : next === 'client' ? 'the Spotify app' : 'the standard way'}`);
     mode = next;
     soloistOffered = answer.soloist === true;
+    clientOffered = answer.client === true;
     if (changed) onModeChanged();
     return answer;
 };
@@ -68,7 +72,12 @@ export const setSpotifyPlaybackMode = async (next: SpotifyPlaybackMode): Promise
 
 /** Whether Spotify plays through Soloist now (the source's `routeOf`). */
 export const spotifyPlaysThroughSoloist = (): boolean => mode === 'soloist';
+/** Whether Spotify plays on an external player now: through Soloist or through Spotify's own desktop app. */
+export const spotifyPlaysExternally = (): boolean => mode !== 'standard';
+/** Whether Spotify plays through Spotify's own desktop app now. */
+export const spotifyPlaysThroughClient = (): boolean => mode === 'client';
 export const spotifySoloistOffered = (): boolean => soloistOffered;
+export const spotifyClientOffered = (): boolean => clientOffered;
 export const spotifyPlaybackMode = (): SpotifyPlaybackMode => mode;
 
 export const spotifySoloistPlayback: FoliumSourceExternalPlayback = {

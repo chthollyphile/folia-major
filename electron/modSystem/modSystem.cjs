@@ -183,6 +183,13 @@ const createModSystem = ({
     nativePath = null,
     openExternal = null,
     sourceHostOverrides = {},
+    // The listener's switch for closing a player outside the app at the quit (api.host.closeExternalPlayerOnQuit of a
+    // source mod). main.cjs passes the reading of its settings store; without one every source reads it as on, the way
+    // the settings row itself defaults.
+    getCloseExternalPlayerOnQuit = null,
+    // The listener's agreement to the app closing and starting again a player of theirs that runs outside it, kept by
+    // the host (api.host.externalPlayerRestartConsented of a source mod).
+    getExternalPlayerRestartConsented = null,
     // The ffmpeg the transparent export uses (alphaExport/exportFfmpeg.cjs: the user's choice, then a search
     // that runs each candidate). Without it (tests, tools) only the fixed slots and PATH are looked in, unchecked.
     resolveExportFfmpeg = null,
@@ -441,6 +448,8 @@ const createModSystem = ({
         getRuntimeSnapshot: () => runtimeSnapshot,
         sourceHost,
         getLocale: () => (typeof getLocaleKey === 'function' ? getLocaleKey() : null),
+        getCloseExternalPlayerOnQuit: typeof getCloseExternalPlayerOnQuit === 'function' ? getCloseExternalPlayerOnQuit : null,
+        getExternalPlayerRestartConsented: typeof getExternalPlayerRestartConsented === 'function' ? getExternalPlayerRestartConsented : null,
     });
 
     // Whether a mod may run: the stored approval, bound to the mod's files, and the native
