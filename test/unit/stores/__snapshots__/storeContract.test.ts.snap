@@ -9,6 +9,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "auto_hide_player_chrome",
   "background_opacity",
   "background_throttling",
+  "bit_tuning",
   "cadenza_tuning",
   "cadenze_tuning",
   "cappella_tuning",
