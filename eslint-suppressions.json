@@ -1669,6 +1669,9 @@
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 4
     },
@@ -1681,7 +1684,7 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 19
+      "count": 20
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 6
@@ -1690,10 +1693,10 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 55
+      "count": 57
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 3
@@ -3065,9 +3068,6 @@
     }
   },
   "src/components/command-palette/commands/settingsCommands.ts": {
-    "@stylistic/indent": {
-      "count": 45
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
