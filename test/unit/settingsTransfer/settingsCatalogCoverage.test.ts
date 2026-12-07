@@ -8,13 +8,14 @@ import {
     SETTINGS_VISUAL_CONFIG_KEYS,
 } from '../../../src/services/settingsTransfer/settingsCatalog';
 import { storageKeysInFiles } from '../../../dev/dedicatus/storageKeys/scanStorageKeys.mjs';
+import { STORAGE_KEYS } from '../../../dev/dedicatus/storageKeys.mjs';
 
 // test/unit/settingsTransfer/settingsCatalogCoverage.test.ts
 // A setting that reaches another machine only if settingsCatalog.ts names it. One that is named
 // in neither the catalog nor the exclusion list does not fail anything by itself: the export keeps
 // working and quietly leaves that setting behind. This reads the stores' source the way
-// storeContract.test.ts does and fails on such a key, so adding a setting comes with a decision:
-// carry it, or say why it stays.
+// storeContract.test.ts does, adds every renderer key registered for D507, and fails on such a key,
+// so adding a setting comes with a decision: carry it, or say why it stays.
 //
 // Written against the source text rather than by importing the stores: several of them pull the
 // visualizer registry, which is deliberately kept out of node-environment tests.
@@ -54,6 +55,16 @@ const storeKeys = new Set<string>();
 for (const keys of storageKeysInFiles(REPO_ROOT, storeFiles.map(file => path.relative(REPO_ROOT, file).replace(/\\/g, '/'))).values()) {
     for (const key of keys) storeKeys.add(key);
 }
+// Plus every renderer key the repo registers for D507, wherever it is written: a setting kept in a
+// hook, a service or a component (localStorage written outside a store) is a setting all the same,
+// and scanning only the stores let those go unnoticed. D507 already fails on a key that is written
+// but not registered, so a new key anywhere in the renderer reaches this test. `provider:` keys are
+// the sources' sessions and `main:` keys the main process's store; neither is in this bundle's reach.
+const RENDERER_PREFIX = 'web:';
+const registeredRendererKeys = (STORAGE_KEYS as readonly string[])
+    .filter(key => key.startsWith(RENDERER_PREFIX))
+    .map(key => key.slice(RENDERER_PREFIX.length));
+for (const key of registeredRendererKeys) storeKeys.add(key);
 
 const catalogKeys = new Set(SETTINGS_CATALOG.map(entry => entry.key));
 const excludedKeys = new Set(SETTINGS_EXCLUDED.map(entry => entry.key));
@@ -72,6 +83,7 @@ describe('settings catalog coverage', () => {
     it('reads some keys from the stores, so a broken scan is not a silent pass', () => {
         expect(storeFiles.length).toBeGreaterThan(20);
         expect(storeKeys.size).toBeGreaterThan(100);
+        expect(registeredRendererKeys.length).toBeGreaterThan(100);
     });
 
     it('puts a key in exactly one of the three lists', () => {
@@ -103,7 +115,7 @@ describe('settings catalog coverage', () => {
             .sort();
         expect(
             unaccounted,
-            'A setting in src/stores is in neither SETTINGS_CATALOG nor SETTINGS_EXCLUDED: it would '
+            'A stored renderer key is in neither SETTINGS_CATALOG nor SETTINGS_EXCLUDED: it would '
             + 'be silently left out of an exported bundle. Add it to settingsCatalog.ts, or to the '
             + 'exclusion list with the reason it stays on this machine.',
         ).toEqual([]);

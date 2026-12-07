@@ -18,11 +18,14 @@
 // A setting reaches a listener's other machine only if it is listed in one of the three, so a new
 // setting that is in none of them is a silent loss. test/unit/settingsTransfer/
 // settingsCatalogCoverage.test.ts reads the stores' source — every use*Store.ts under src, plus the
-// persistence file the stores read through — and fails on such a key: that is the reminder to decide.
+// persistence file the stores read through — and every renderer key registered for D507
+// (dev/dedicatus/storageKeys.mjs), so a key written by a hook, a service or a component counts too.
+// It fails on a key in none of the three: that is the reminder to decide.
 //
 // Credentials are not a judgement call here: no token, cookie, API key or endpoint is stored under
-// a key in src/stores. Those live in the main process and in the mods' secret store, which this
-// module never reads. The exclusion list below is about device-local values, session state and
+// a key in src/stores. Most live in the main process and in the mods' secret store, which this
+// module never reads; the few renderer keys that hold one (older sign-in cookies, the Navidrome and
+// sync configs) are in SETTINGS_EXCLUDED. The exclusion list below is about device-local values, session state and
 // one-time confirmations, not about secrets.
 
 /** The group a setting is shown under when a bundle is read, and picked by when one is taken. */
@@ -85,6 +88,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     entry('default_theme_daylight', 'appearance', 'boolean'),
     // The theme the listener last picked by hand, kept apart from the one following the system.
     entry('custom_theme_preferred', 'appearance', 'boolean'),
+    // The lyric animation intensity (calm / normal / chaotic). Stored by services/themePreferences.ts
+    // rather than a store; the visual config's theme object names it but its import does not apply it.
+    entry('theme_animation_intensity', 'appearance', 'string', "'calm', 'normal' or 'chaotic'"),
     // The 3D scene and its room sound. Deliberately not in the visual config code either (the web
     // OBS page has no scene), so the wider bundle is their only way across.
     entry('scene_id', 'appearance', 'string'),
@@ -94,6 +100,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
 
     // 播放页
     entry('auto_hide_player_chrome', 'player', 'boolean'),
+    entry('player_chrome_visibility_mode', 'player', 'string', "'auto-hide', 'always-visible' or 'always-hidden'"),
     entry('player_bottom_bar_offset', 'player', 'number'),
     entry('player_control_slot_primary', 'player', 'string'),
     entry('player_control_slot_secondary', 'player', 'string'),
@@ -231,8 +238,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     entry('grid_command_palette_hotkey', 'interaction', 'boolean'),
     entry('queue_palette_keep_open', 'interaction', 'boolean'),
     entry('visualizer_picker_keep_open', 'interaction', 'boolean'),
+    entry('command_palette_pinned_commands_v1', 'interaction', 'json', 'the command ids pinned to the palette, in order'),
 
     // 通用
+    entry('folia_app_language', 'general', 'string', "'system' or a locale id"),
     entry('ponder_hint_visibility', 'general', 'string'),
     entry('ponder_touch_button', 'general', 'string'),
 
@@ -254,6 +263,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     entry('open_player_on_launch', 'desktop', 'boolean'),
     entry('ui_zoom_enabled', 'desktop', 'boolean'),
     entry('ui_zoom_step', 'desktop', 'string', 'one of the fixed interface scale percentages'),
+    // The remote window's own background look; it keeps it in its own storage, not the main process.
+    entry('remote_background_mode', 'desktop', 'string'),
 
     // 性能与动效
     entry('reduce_motion_follow_system', 'graphics', 'boolean'),
@@ -353,6 +364,59 @@ export const SETTINGS_EXCLUDED: ExcludedSettingsEntry[] = [
     { key: 'wallpaper_mode', reason: 'held by the main process, and it must not skip the first-entry confirmation' },
     // Turning the mod system on from a file would install and load someone else's mods unasked.
     { key: 'mod_system_enabled', reason: 'held by the main process; loading it would enable and load another machine\u2019s mods' },
+
+    // Keys stored outside the stores. The coverage test reads every renderer key registered for D507
+    // (dev/dedicatus/storageKeys.mjs), not only the ones the stores write, so each of these is named
+    // here with why it stays.
+    // 凭据与账户
+    { key: 'netease_cookie', reason: 'a sign-in cookie (an older name, migrated under online_provider:netease:)' },
+    { key: 'netease_anonymous_cookie', reason: 'an anonymous session cookie (an older name, migrated under online_provider:netease:)' },
+    { key: 'navidrome_config', reason: 'a Navidrome server address and sign-in' },
+    { key: 'navidrome_config_origin', reason: 'where this install\u2019s Navidrome server came from' },
+    { key: 'navidrome_enabled', reason: 'whether this install is connected to a Navidrome server' },
+    { key: 'navidrome_server_profile', reason: 'what this install\u2019s Navidrome server reported about itself' },
+    { key: 'navidrome_server_preset_dismissed', reason: 'one-time confirmation, not a preference' },
+    { key: 'folia_ytm_account', reason: 'the YouTube Music account this install is signed in to' },
+    { key: 'folia_folium_account_salt_v1', reason: 'a random salt of this install, used to key mod accounts' },
+    // 同步：本机的同步配置与状态，各台机器各有一份
+    { key: 'folia_sync_config_v1', reason: 'this install\u2019s sync server and sign-in' },
+    { key: 'folia_sync_status_v1', reason: 'sync state of this install' },
+    { key: 'folia_sync_local_settings_updated_at_v1', reason: 'sync state of this install' },
+    { key: 'folia_sync_theme_registry_v1', reason: 'sync state of this install' },
+    { key: 'folia_sync_theme_watermark_v1', reason: 'sync state of this install' },
+    // 本机设备
+    { key: 'audio_output_device_label', reason: 'display name of this machine\u2019s output device' },
+    { key: 'remote_video_export_preset_values', reason: 'window sizes for recording, chosen for this machine\u2019s screen' },
+    // 开发者与诊断
+    { key: 'console_log_capture', reason: 'a diagnostics switch of this install' },
+    { key: 'console_log_filters', reason: 'a diagnostics filter of this install' },
+    { key: 'debug_window_pos_*', reason: 'where a debug window was left on this screen' },
+    { key: 'folia.dev.beatFxDebug', reason: 'a developer switch' },
+    // 引导、提示与一次性确认
+    { key: 'folia_last_seen_guide_version', reason: 'onboarding progress of this install' },
+    { key: 'folia:gridPanelToggleHintSeen', reason: 'a hint already shown on this install' },
+    { key: 'folia_loop_shuffle_hint_count', reason: 'how often a hint was shown on this install' },
+    { key: 'song_notes_music_notes_hint', reason: 'a hint already shown on this install' },
+    { key: 'player_control_slot_suggestions_offered_v1', reason: 'a suggestion already offered on this install' },
+    { key: 'folia_perf_check_offered', reason: 'a suggestion already offered on this install' },
+    { key: 'folia_local_folder_access_checked', reason: 'one-time check of this machine\u2019s folder access' },
+    { key: 'folia_folium_fault_notice_muted_v1', reason: 'notices muted for the mods installed here' },
+    // 使用记录与运行态
+    { key: 'command_palette_frequency_v1', reason: 'how often each command was used here, not a preference' },
+    { key: 'command_palette_recent_functional_v1', reason: 'the commands run last here, not a preference' },
+    { key: 'folia_recent_plays', reason: 'listening history, not a preference' },
+    { key: 'folia_explore_memory', reason: 'what the explore feed already showed here' },
+    { key: 'folia_shuffle_round', reason: 'the shuffle round in progress' },
+    { key: 'folia_bravais_layout:v1:*', reason: 'camera and layout memory of a session (sessionStorage)' },
+    { key: 'folia_bravais_playing_card:v1', reason: 'the card that was playing on the wall' },
+    { key: 'folia_local_music_last_row', reason: 'where the local music list was left' },
+    { key: 'folia_settings_last_section', reason: 'which settings page was open last' },
+    { key: 'last_app_view', reason: 'which view was open last' },
+    { key: 'last_applied_theme_pointer', reason: 'which theme was applied last, by id on this install' },
+    { key: 'folia.sources.matchOnly', reason: 'what each source mod declared when it last loaded here' },
+    { key: 'i18nextLng', reason: 'a legacy language cache the app deletes on start; folia_app_language is the preference' },
+    // 用户数据
+    { key: 'lyric_timeline_offsets', reason: 'per-song lyric offsets: data about songs in this library, not a setting' },
 ];
 
 /**
@@ -370,6 +434,10 @@ export const SETTINGS_EXCLUDED: ExcludedSettingsEntry[] = [
  * leave this list behind.
  */
 const CARRIED_BY_VISUAL_CONFIG = 'carried by the visual config code; see dev/dedicatus/appearanceDestinations.mjs';
+// Carried by the visual config code too, but not stored by an appearance store, so D511's table does
+// not list them: the theme fields (buildCurrentConfig's theme controls), the mods' parameters and
+// the URL background list. visualConfigTransfer.ts is where each one is read and applied.
+const CARRIED_BY_VISUAL_CONFIG_FIELDS = 'carried by the visual config code\u2019s own fields; see visualConfigTransfer.ts';
 
 export const SETTINGS_VISUAL_CONFIG_KEYS: ExcludedSettingsEntry[] = [
     { key: 'background_opacity', reason: CARRIED_BY_VISUAL_CONFIG },
@@ -419,6 +487,13 @@ export const SETTINGS_VISUAL_CONFIG_KEYS: ExcludedSettingsEntry[] = [
     { key: 'visualizer_mode', reason: CARRIED_BY_VISUAL_CONFIG },
     { key: 'visualizer_opacity', reason: CARRIED_BY_VISUAL_CONFIG },
     { key: 'visualizer_smart_beat', reason: CARRIED_BY_VISUAL_CONFIG },
+    { key: 'custom_dual_theme', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'theme_auto_switch_enabled', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'theme_auto_generate_enabled', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'theme_generation_source', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'folia_folium_params_v1', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'url_background_list', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
+    { key: 'url_background_selected_id', reason: CARRIED_BY_VISUAL_CONFIG_FIELDS },
 ];
 
 const CATALOG_BY_KEY = new Map(SETTINGS_CATALOG.map(item => [item.key, item]));
