@@ -4409,7 +4409,7 @@ export default {
     "allSettingsImportPickNone": "Pilih kosong",
     "allSettingsImportPickAll": "Pilih semua",
     "allSettingsImportSummary": "{{groups}} grup - {{n}} pengaturan akan berubah",
-    "allSettingsImportNothing": "Berkas ini tidak memuat apa pun yang berbeda dari yang tersimpan di sini. Setelan yang tidak pernah diubah di mesin yang menulis berkas ini tidak ada di dalamnya.",
+    "allSettingsImportNothing": "Setelan di berkas ini sama dengan yang tersimpan di sini.",
     "allSettingsImportApply": "Terapkan {{n}} pengaturan",
     "allSettingsImportConfirmDesc": "Hanya grup yang kamu pilih yang ditulis. Kredensial, model, dan endpoint tidak pernah ada di berkas ini, tetapi alamat seperti host pemutar dan tautan lapisan video ada di dalamnya.",
     "allSettingsImportConfirmTitle": "Ambil pengaturan ini?",

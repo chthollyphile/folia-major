@@ -139,7 +139,12 @@ const readInstalledMods = async (): Promise<SettingsBundleMod[] | undefined> => 
     }));
 };
 
-/** What this Folia has stored, as a bundle. Every catalog entry that is set, grouped. */
+/**
+ * What this Folia has stored, as a bundle. Every catalog entry that is set, grouped; every group is
+ * written, an empty one as `{}`. An import restores the unnamed keys of a group it takes (D1), so a
+ * group whose settings all sit at their defaults here has to be in the file to mean "all defaults":
+ * left out, the other machine would keep its own values for that group.
+ */
 export const buildSettingsBundle = async (appearance?: Record<string, unknown>): Promise<SettingsBundle> => {
     const stored = new Map<SettingsGroupId, Record<string, unknown>>();
     for (const entry of SETTINGS_CATALOG) {
@@ -151,13 +156,9 @@ export const buildSettingsBundle = async (appearance?: Record<string, unknown>):
         bucket[entry.key] = value;
         stored.set(entry.group, bucket);
     }
-    // A group nothing is set in is noise in the file: it is left out rather than written empty.
     const settings: Partial<Record<SettingsGroupId, Record<string, unknown>>> = {};
     for (const group of SETTINGS_GROUPS) {
-        const bucket = stored.get(group);
-        if (bucket) {
-            settings[group] = bucket;
-        }
+        settings[group] = stored.get(group) ?? {};
     }
     const mods = await readInstalledMods();
     return {
@@ -208,6 +209,11 @@ export const parseSettingsBundle = (text: string): SettingsBundleReadResult => {
         if (!isRecord(values)) {
             skipped.push({ key: group, reason: 'group is not an object' });
             continue;
+        }
+        // A group the file names is kept even when it is empty: an empty group says "all defaults",
+        // and the import restores that group's keys (D1). Only a group this build knows is kept.
+        if ((SETTINGS_GROUPS as string[]).includes(group)) {
+            settings[group as SettingsGroupId] ??= {};
         }
         for (const [key, value] of Object.entries(values)) {
             const catalogEntry = settingsCatalogEntry(key);

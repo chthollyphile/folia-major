@@ -4409,7 +4409,7 @@ export default {
     "allSettingsImportPickNone": "Pick none",
     "allSettingsImportPickAll": "Pick all",
     "allSettingsImportSummary": "{{groups}} groups - {{n}} settings would change",
-    "allSettingsImportNothing": "This file holds nothing that differs from what is stored here. Settings never changed on the machine that wrote the file are not in it.",
+    "allSettingsImportNothing": "The settings in this file match what is stored here.",
     "allSettingsImportApply": "Apply {{n}} settings",
     "allSettingsImportConfirmDesc": "Only the groups you pick are written. Credentials, models and endpoints are never in this file, but addresses such as the player host and the video layer link are.",
     "allSettingsImportConfirmTitle": "Take these settings?",

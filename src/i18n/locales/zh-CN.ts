@@ -4410,7 +4410,7 @@ export default {
     "allSettingsImportPickNone": "全不选",
     "allSettingsImportPickAll": "全选",
     "allSettingsImportSummary": "{{groups}} 个分组 · {{n}} 项设置将被更改",
-    "allSettingsImportNothing": "这个文件里的设置与当前存储的一致。在写出这个文件的机器上从未改动过的设置，不包含在文件里。",
+    "allSettingsImportNothing": "这个文件里的设置与当前存储的一致。",
     "allSettingsImportApply": "应用 {{n}} 项设置",
     "allSettingsImportConfirmDesc": "只写入你选择的分组。凭据、模型和终结点不会出现在这个文件里，但播放器地址、视频层链接这类地址会。",
     "allSettingsImportConfirmTitle": "采用这些设置吗？",

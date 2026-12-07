@@ -79,8 +79,8 @@ describe('building a bundle', () => {
         expect(bundle.version).toBe(SETTINGS_BUNDLE_VERSION);
         expect(bundle.settings.appearance).toEqual({ default_theme_daylight: true });
         expect(bundle.settings.player).toEqual({ auto_hide_player_chrome: true });
-        // A group nothing is set in is left out rather than written empty.
-        expect(bundle.settings.lyrics).toBeUndefined();
+        // A group nothing is set in is written empty: on import that means "all defaults" (D1).
+        expect(bundle.settings.lyrics).toEqual({});
         // The web build has no mod system, so the list is absent rather than empty.
         expect(bundle.mods).toBeUndefined();
     });
@@ -108,7 +108,7 @@ describe('building a bundle', () => {
         }
         // The interface's own preference still travels; the desktop group has nothing left to carry.
         expect(bundle.settings.appearance).toEqual({ default_theme_daylight: true });
-        expect(bundle.settings.desktop).toBeUndefined();
+        expect(bundle.settings.desktop).toEqual({});
     });
 
     it('leaves the visual config code\u2019s own keys to the shortcode, so one setting travels one way', async () => {
@@ -281,6 +281,33 @@ describe('taking a bundle', () => {
         applySettingsImport(plan, ['player']);
         expect(localStorage.getItem('video_layer_enabled')).toBe('true');
         expect(localStorage.getItem('obs_keep_main_window_animation')).toBeNull();
+    });
+
+    it('resets a group the source machine left all at defaults, since the export writes it empty', async () => {
+        // The source machine: nothing set in the player group.
+        seed({ default_theme_daylight: 'true' });
+        const text = serializeSettingsBundle(await buildSettingsBundle());
+        // This machine changed a player setting; taking the file's player group restores it.
+        seed({ video_layer_enabled: 'true' });
+        const plan = planSettingsImport(text);
+        expect(plan.groups.find(group => group.group === 'player')?.changes).toEqual([
+            expect.objectContaining({ key: 'video_layer_enabled', kind: 'remove' }),
+        ]);
+        applySettingsImport(plan, ['player']);
+        expect(localStorage.getItem('video_layer_enabled')).toBeNull();
+    });
+
+    it('leaves a key alone when the file names it with a value of the wrong shape', () => {
+        seed({ video_layer_enabled: 'false', obs_keep_main_window_animation: 'true' });
+        const plan = planSettingsImport(JSON.stringify({
+            ...stamp,
+            settings: { player: { video_layer_enabled: true, obs_keep_main_window_animation: 'yes' } },
+        }));
+        expect(plan.skipped).toEqual([expect.objectContaining({ key: 'obs_keep_main_window_animation' })]);
+        const player = plan.groups.find(group => group.group === 'player');
+        expect(player?.changes.map(change => change.key)).toEqual(['video_layer_enabled']);
+        applySettingsImport(plan, ['player']);
+        expect(localStorage.getItem('obs_keep_main_window_animation')).toBe('true');
     });
 
     it('leaves an unmentioned key when its group is not picked', () => {

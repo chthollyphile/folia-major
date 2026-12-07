@@ -74,6 +74,10 @@ const sameValue = (left: unknown, right: unknown): boolean => {
 /** Reads a bundle and works out, group by group, what taking it would change. Throws on text that is not a bundle. */
 export const planSettingsImport = (text: string): SettingsImportPlan => {
     const { bundle, skipped } = parseSettingsBundle(text);
+    // A key the file names with a value of the wrong shape was skipped while reading. It is named in
+    // the file all the same, so D1 below must not read its absence as "back to default": a typo in a
+    // hand-edited file leaves the setting as it is, it does not reset it.
+    const namedButSkipped = new Set(skipped.map(entry => entry.key));
     const groups: SettingsGroupPlan[] = [];
     let totalChanged = 0;
 
@@ -105,7 +109,7 @@ export const planSettingsImport = (text: string): SettingsImportPlan => {
         // go back to their default, so a setting left at default on the source machine does not
         // silently keep a stale value on this one. Only groups present in the file are touched.
         for (const entry of settingsCatalogGroup(group)) {
-            if (entry.key in incoming) {
+            if (entry.key in incoming || namedButSkipped.has(entry.key)) {
                 continue;
             }
             const current = readStoredSetting(entry.key, entry.type);

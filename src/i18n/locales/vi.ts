@@ -4409,7 +4409,7 @@ export default {
     "allSettingsImportPickNone": "Bỏ chọn tất cả",
     "allSettingsImportPickAll": "Chọn tất cả",
     "allSettingsImportSummary": "{{groups}} nhóm - {{n}} cài đặt sẽ thay đổi",
-    "allSettingsImportNothing": "Tệp này không có gì khác với những gì đang lưu ở đây. Những cài đặt chưa từng được thay đổi trên máy đã tạo tệp thì không có trong tệp.",
+    "allSettingsImportNothing": "Các cài đặt trong tệp này giống với những gì đang lưu ở đây.",
     "allSettingsImportApply": "Áp dụng {{n}} cài đặt",
     "allSettingsImportConfirmDesc": "Chỉ những nhóm bạn chọn mới được ghi. Thông tin đăng nhập, mô hình và điểm cuối không bao giờ có trong tệp này, nhưng các địa chỉ như máy chủ trình phát và liên kết lớp video thì có.",
     "allSettingsImportConfirmTitle": "Áp dụng các cài đặt này?",
