@@ -5,7 +5,7 @@ import type { ModViewItem } from './marketModel';
 // pane draw it and modOperations.ts carries it out.
 
 export type ModPrimaryAction =
-    /** An awesome entry: open its repository. */
+    /** An awesome entry with no release to install: open its repository. */
     | { kind: 'open'; url: string }
     /** Being installed or updated. */
     | { kind: 'busy' }
@@ -21,7 +21,8 @@ export type ModPrimaryAction =
     | { kind: 'toggle' };
 
 export const primaryActionOf = (item: ModViewItem, busy: boolean): ModPrimaryAction => {
-    if (item.awesome) return { kind: 'open', url: item.awesome.url };
+    // An awesome entry without a release to install stays a link to its repository.
+    if (item.awesome && !item.awesomeRelease) return { kind: 'open', url: item.awesome.url };
     if (busy) return { kind: 'busy' };
     const market = item.market;
     if (item.installed) {
@@ -30,7 +31,7 @@ export const primaryActionOf = (item: ModViewItem, busy: boolean): ModPrimaryAct
         return { kind: 'toggle' };
     }
     if (market?.hostRange === 'too-old' || market?.hostRange === 'invalid') return { kind: 'needsFolia', range: market.folia };
-    if (market?.communityBlocked) return { kind: 'needsCommunity' };
+    if (market?.communityBlocked || (!market && item.awesomeRelease?.communityBlocked)) return { kind: 'needsCommunity' };
     return { kind: 'install' };
 };
 

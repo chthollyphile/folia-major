@@ -145,7 +145,7 @@ Folium 2 起一个平台就是一个**音源模组**：仓库里的放在 `sourc
 - `catalogRefs.ts`：歌曲、歌单、专辑、歌手的 provider-aware catalog 引用。
 - 应用自己的播放记录不在这个目录：`recentPlays.ts`、写它的 `useRecentPlaysRecorder.ts` 和用它做出探索页两栏的 `ownSections.ts` 都在探索页自己的目录 `src/components/app/home/explore/`（见上文“应用自己的两栏”）。
 - 探索页跨会话记住的两件事也不在这个目录，在探索页 store 的旁边 `src/stores/exploreFeedMemory.ts`（localStorage 键 `folia_explore_memory`）：每一页栏目标题的先后，和听众在应用里取消收藏的集合（七天）。只由 `src/stores/useExploreFeedStore.ts` 使用。
-- `exploreReads.ts`：各平台的探索页 adapter 共用的两样，不认平台（规则见 `EXPLORE_ADAPTER.md` 规则 3 和规则 10）。一，`createHandedOut()`：记前几次读取用过什么（一栏交过的条目、拿来问过的歌），按 adapter 自己定的范围记；`inTurn` 把候选排成“没用过的在前，其余最久以前用过的在前”，`note` 把这一次用的按先后记下（后记的算后用的，所以长短不一的列表都轮得匀）；每个范围最多 5000 个，超出时忘掉最久以前用过的；只在内存里。二，`stampCursor` / `cursorWords`：在游标前面写上、读出读取的序号，用来认出上一次读取的游标。用它的是 `sources/netease/core/neteaseExplore.ts`、`sources/ytm/client/ytmExplore.ts`、`sources/spotify/client/spotifyExplore.ts`，以及汽水模组的 `sources/qishui/client/qishuiExplore.ts`（经 `@folia/folium-source-kit`；Spotify 只用第一样：它的游标不带序号）；YouTube Music 只记问过的歌，它的栏不记交过的条目。
+- `exploreReads.ts`：各平台的探索页 adapter 共用的两样，不认平台（规则见 `EXPLORE_ADAPTER.md` 规则 3 和规则 10）。一，`createHandedOut()`：记前几次读取用过什么（一栏交过的条目、拿来问过的歌），按 adapter 自己定的范围记；`inTurn` 把候选排成“没用过的在前，其余最久以前用过的在前”，`note` 把这一次用的按先后记下（后记的算后用的，所以长短不一的列表都轮得匀）；每个范围最多 5000 个，超出时忘掉最久以前用过的；只在内存里。二，`stampCursor` / `cursorWords`：在游标前面写上、读出读取的序号，用来认出上一次读取的游标。用它的是 `sources/netease/core/neteaseExplore.ts`、`sources/ytm/client/ytmExplore.ts`、`sources/spotify/client/spotifyExplore.ts`（Spotify 只用第一样：它的游标不带序号；音源模组也可以经 `@folia/folium-source-kit` 用同样的两样）；YouTube Music 只记问过的歌，它的栏不记交过的条目。
 
 `omni.ts` 的 active-provider 调用带 request generation 检查：`withActiveProvider` 会丢弃 provider 切换后返回的旧响应，切换事务需要 `invalidateActiveRequests()`。不要在调用方重新实现一套取消/晚到响应防护。
 

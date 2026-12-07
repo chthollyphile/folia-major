@@ -162,12 +162,12 @@ describe('sourcesModel · takeover and override notes', () => {
     it('offers to confirm an override of a built-in copy, and only says why the other refusals keep it', () => {
         const notices = buildSourceNotices([
             mod({ id: 'bodian', tier: 'builtin', alternate: { tier: 'user', version: '2.0.0', dirPath: null, reason: 'override-unconfirmed' } }),
-            mod({ id: 'qishui', tier: 'builtin', alternate: { tier: 'user', version: '0.1.0', dirPath: null, reason: 'override-not-newer' } }),
+            mod({ id: 'kugou', tier: 'builtin', alternate: { tier: 'user', version: '0.1.0', dirPath: null, reason: 'override-not-newer' } }),
             mod({ id: 'fnmusic', tier: 'builtin', alternate: { tier: 'user', version: '9.0.0', dirPath: null, reason: null } }),
         ]);
         expect(notices.map(notice => [notice.kind, notice.modId, notice.version, notice.action])).toEqual([
             ['override-unconfirmed', 'bodian', '2.0.0', { kind: 'confirm-override', modId: 'bodian' }],
-            ['override-not-newer', 'qishui', '0.1.0', null],
+            ['override-not-newer', 'kugou', '0.1.0', null],
         ]);
     });
 

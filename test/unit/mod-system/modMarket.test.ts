@@ -137,6 +137,33 @@ describe('reading a catalog', () => {
         expect(catalog.awesome[1].kind).toBe('other');
     });
 
+    it('reads an awesome source mod\'s GitHub release only from the repository it links to', () => {
+        const release = (url: string, more: Record<string, unknown> = {}) => ({ url, sha256: 'c'.repeat(64), size: 2048, version: '2.0.0', tag: 'v2.0.0', ...more });
+        const good = 'https://github.com/Me/Outside/releases/download/v2.0.0/outside-2.0.0.zip';
+        const entry = (id: string, download: unknown, more: Record<string, unknown> = {}) => ({ id, kind: 'source', url: 'https://github.com/me/outside.git', owners: ['me'], download, ...more });
+        const catalog = market.normalizeCatalog(catalogOf([], { awesome: [
+            entry('outside', release(good)),
+            entry('elsewhere', release('https://evil.example/me/outside/releases/download/v2.0.0/elsewhere-2.0.0.zip')),
+            entry('other-repo', release('https://github.com/someone/else/releases/download/v2.0.0/other-repo-2.0.0.zip')),
+            entry('wrong-name', release('https://github.com/me/outside/releases/download/v2.0.0/something.zip')),
+            entry('deeper', release('https://github.com/me/outside/releases/download/v2.0.0/x/deeper-2.0.0.zip')),
+            entry('bad-hash', release('https://github.com/me/outside/releases/download/v2.0.0/bad-hash-2.0.0.zip', { sha256: 'nope' })),
+            entry('too-big', release('https://github.com/me/outside/releases/download/v2.0.0/too-big-2.0.0.zip', { size: 500 * 1024 * 1024 })),
+            entry('a-tool', release('https://github.com/me/outside/releases/download/v2.0.0/a-tool-2.0.0.zip'), { kind: 'tool' }),
+            entry('not-github', release('https://gitlab.com/me/outside/releases/download/v2.0.0/not-github-2.0.0.zip'), { url: 'https://gitlab.com/me/outside' }),
+            entry('a-port', release('https://github.com:444/me/outside/releases/download/v2.0.0/a-port-2.0.0.zip')),
+            entry('bad-escape', release('https://github.com/me/outside/releases/download/v%E0/bad-escape-2.0.0.zip')),
+        ] }), ORIGIN)!;
+        const downloads = Object.fromEntries(catalog.awesome.map((item: { id: string; download: unknown }) => [item.id, item.download]));
+        expect(downloads.outside).toEqual({
+            url: good, sha256: 'c'.repeat(64), size: 2048, version: '2.0.0', tag: 'v2.0.0', publishedAt: null,
+            releasePage: 'https://github.com/me/outside/releases/tag/v2.0.0',
+        });
+        for (const id of ['elsewhere', 'other-repo', 'wrong-name', 'deeper', 'bad-hash', 'too-big', 'a-tool', 'not-github', 'a-port', 'bad-escape']) {
+            expect(downloads[id], id).toBeNull();
+        }
+    });
+
     it('drops a mod whose package is not on the site, and keeps other links to the site', () => {
         const catalog = market.normalizeCatalog(catalogOf([
             modEntry({ id: 'elsewhere', download: { url: 'https://evil.example/downloads/x.zip', sha256: 'b'.repeat(64) } }),
@@ -273,6 +300,57 @@ describe('installing from the market', () => {
     });
 });
 
+describe('installing an Awesome-Folia release', () => {
+    const zipBytes = new TextEncoder().encode('pretend this is the author\'s zip');
+    const RELEASE_URL = 'https://github.com/me/outside/releases/download/v2.0.0/outside-2.0.0.zip';
+
+    const create = (answer: (url: string, init: { redirect: string }) => FakeResponse | Promise<FakeResponse>, installModFromZip: (zipPath: string, options: unknown) => Promise<Record<string, unknown>>, more: Record<string, unknown> = {}) => {
+        const calls: Array<{ url: string; redirect: string }> = [];
+        const catalog = catalogOf([], { awesome: [{
+            id: 'outside', kind: 'source', url: 'https://github.com/me/outside', owners: ['me'],
+            download: { url: RELEASE_URL, sha256: sha(zipBytes), size: zipBytes.length, version: '2.0.0', tag: 'v2.0.0', ...more },
+        }] });
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async (url: string, init: { redirect: string }) => {
+                calls.push({ url, redirect: init.redirect });
+                return url.endsWith('/catalog.json') ? respond(200, JSON.stringify(catalog)) : answer(url, init);
+            },
+            installModFromZip,
+        });
+        return { instance, calls };
+    };
+
+    it('downloads from GitHub, following its redirect, and installs it unsigned as that id and version', async () => {
+        const seen: unknown[] = [];
+        const { instance, calls } = create(() => respond(200, zipBytes), async (_zipPath, options) => {
+            seen.push(options);
+            return { ok: true, id: 'outside', mods: [] };
+        });
+        expect(await instance.install('outside')).toMatchObject({ ok: true });
+        expect(calls.at(-1)).toEqual({ url: RELEASE_URL, redirect: 'follow' });
+        expect(seen).toEqual([{ expect: { id: 'outside', version: '2.0.0', unsigned: true } }]);
+    });
+
+    it('refuses bytes that are not the recorded ones', async () => {
+        let installed = false;
+        const { instance } = create(() => respond(200, new TextEncoder().encode('swapped')), async () => {
+            installed = true;
+            return { ok: true };
+        });
+        expect(await instance.install('outside')).toEqual({ ok: false, error: 'market-checksum-mismatch' });
+        expect(installed).toBe(false);
+    });
+
+    it('says GitHub could not be reached, not the market', async () => {
+        const { instance } = create(() => { throw new Error('ETIMEDOUT'); }, async () => ({ ok: true }));
+        expect((await instance.install('outside')).error).toMatch(/^market-release-unreachable:market-offline:/);
+        const { instance: refused } = create(() => respond(404), async () => ({ ok: true }));
+        expect(await refused.install('outside')).toEqual({ ok: false, error: 'market-release-unreachable:market-http:404' });
+    });
+});
+
 describe('the installer checks what the market expects', () => {
     const writeZip = (manifest: Record<string, unknown>) => {
         const zipPath = path.join(work, `${String(manifest.id)}.zip`);
@@ -315,6 +393,25 @@ describe('the installer checks what the market expects', () => {
         const answer = await zipInstall.installModFromZip(writeZip(manifest), { expect: { id: 'nice-mod', version: '9.9.9', digest: DIGEST, channel: 'release' } });
         expect(answer).toEqual({ ok: false, error: 'market-version-mismatch' });
         expect(fs.existsSync(path.join(userData, 'mods', 'nice-mod'))).toBe(false);
+    });
+
+    it('installs an Awesome-Folia release unsigned, holding it to the id and version only', async () => {
+        const { zipInstall, userData } = installer();
+        expect(await zipInstall.installModFromZip(writeZip(manifest), { expect: { id: 'nice-mod', version: '1.2.0', unsigned: true } }))
+            .toMatchObject({ ok: true, id: 'nice-mod' });
+        expect(fs.existsSync(path.join(userData, 'mods', 'nice-mod', 'mod.json'))).toBe(true);
+        expect(await zipInstall.installModFromZip(writeZip(manifest), { expect: { id: 'nice-mod', version: '1.3.0', unsigned: true } }))
+            .toEqual({ ok: false, error: 'market-version-mismatch' });
+        expect(await zipInstall.installModFromZip(writeZip(manifest), { expect: { id: 'outside', version: '1.2.0', unsigned: true } }))
+            .toEqual({ ok: false, error: 'market-id-mismatch' });
+    });
+
+    it("never installs a release under a built-in source's id", async () => {
+        const { zipInstall, userData } = installer();
+        const builtin = { ...manifest, id: 'netease' };
+        expect(await zipInstall.installModFromZip(writeZip(builtin), { expect: { id: 'netease', version: '1.2.0', unsigned: true } }))
+            .toEqual({ ok: false, error: 'market-release-reserved' });
+        expect(fs.existsSync(path.join(userData, 'mods', 'netease'))).toBe(false);
     });
 
     it('refuses unsigned files the market said were signed', async () => {

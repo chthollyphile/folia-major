@@ -37,10 +37,6 @@ const AUTH_MEMBERS: Record<string, string[]> = {
         'cancelLogin', 'checkLogin', 'describeLoginFailure', 'getLoginStatus', 'getLoginTexts', 'getLoginTtlMs', 'logout', 'openLoginPage',
         'opensLoginPageItself', 'signInRanOut', 'startLogin',
     ],
-    qishui: [
-        'cancelLogin', 'checkLogin', 'createQr', 'describeLoginFailure', 'getLoginDiagnostics', 'getLoginStatus',
-        'getLoginTexts', 'getLoginTtlMs', 'logout', 'signInRanOut', 'startLogin',
-    ],
     // Signs in inside the companion window: no code to show, and the window is gone when the
     // attempt is cancelled, so there is no TTL of its own. The sign-in lives in the companion's
     // profile on this machine, so the kept account shows at app start.

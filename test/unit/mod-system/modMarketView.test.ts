@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isEmptyModsQuery, parseModsQuery, toggleModsQueryToken } from '@/mods/market/modsQuery';
 import { buildModViewItems, compareModVersions, searchModViewItems, sectionModViewItems } from '@/mods/market/marketModel';
+import { primaryActionOf } from '@/mods/market/modActions';
 import { COMPOUND_ISSUES_URL, FOLIA_ISSUES_URL, issuesUrlOf, modFeedbackOf } from '@/mods/market/modFeedback';
 import { parseReadme, parseReadmeInline } from '@/mods/market/readmeMarkdown';
 import type { ModAwesomeEntry, ModMarketCatalog, ModMarketEntry, ModRuntimeInfo } from '@/mods/types';
@@ -81,8 +82,19 @@ const awesomeEntry = (more: Partial<ModAwesomeEntry> = {}): ModAwesomeEntry => (
     tags: [],
     addedAt: null,
     updatedAt: '2026-10-01',
+    download: null,
     ...more,
 } as ModAwesomeEntry);
+
+const releaseOf = (version: string) => ({
+    url: `https://github.com/me/outside/releases/download/v${version}/outside-${version}.zip`,
+    sha256: 'c'.repeat(64),
+    size: 1024,
+    version,
+    tag: `v${version}`,
+    publishedAt: null,
+    releasePage: `https://github.com/me/outside/releases/tag/v${version}`,
+});
 
 const catalogOf = (mods: ModMarketEntry[], awesome: ModAwesomeEntry[] = []): ModMarketCatalog => ({
     version: 3,
@@ -145,6 +157,39 @@ describe('the merged list', () => {
         );
         expect(items.map((item) => item.key)).toEqual(['mod:nice-mod', 'mod:other-mod', 'awesome:nice-mod']);
         expect(items[0]).toMatchObject({ installed: expect.anything(), market: expect.anything(), version: '1.0.0', category: 'lyrics' });
+    });
+
+    it('offers an awesome entry\'s release: install when absent, update a user copy, never a built-in one', () => {
+        const release = awesomeEntry({ download: releaseOf('2.0.0'), communityBlocked: false });
+        const absent = buildModViewItems([], catalogOf([], [release, awesomeEntry({ id: 'link-only' })]));
+        expect(absent.map((item) => [item.key, item.version, Boolean(item.awesomeRelease)])).toEqual([
+            ['awesome:outside', '2.0.0', true],
+            ['awesome:link-only', null, false],
+        ]);
+        expect(primaryActionOf(absent[0], false)).toEqual({ kind: 'install' });
+        expect(primaryActionOf(absent[1], false)).toEqual({ kind: 'open', url: 'https://github.com/me/outside' });
+        const blocked = buildModViewItems([], catalogOf([], [{ ...release, communityBlocked: true }]));
+        expect(primaryActionOf(blocked[0], false)).toEqual({ kind: 'needsCommunity' });
+
+        // Installed: the mod's own line stands for the entry, and a newer release is an update.
+        const installed = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([], [release]));
+        expect(installed.map((item) => item.key)).toEqual(['mod:outside']);
+        expect(installed[0]).toMatchObject({ hasUpdate: true, updateVersion: '2.0.0' });
+        expect(primaryActionOf(installed[0], false)).toEqual({ kind: 'update' });
+        const current = buildModViewItems([installedMod({ id: 'outside', version: '2.0.0' })], catalogOf([], [release]));
+        expect(current[0]).toMatchObject({ hasUpdate: false, updateVersion: null });
+        const override = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', tier: 'override' })], catalogOf([], [release]));
+        expect(override[0].hasUpdate).toBe(false);
+
+        // A copy Folium signed is not the release's to replace; nor is an update offered while community mods are off.
+        const signed = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', signature: { status: 'verified' } as ModRuntimeInfo['signature'] })], catalogOf([], [release]));
+        expect(signed.map((item) => [item.key, item.hasUpdate, Boolean(item.awesomeRelease)])).toEqual([['mod:outside', false, false], ['awesome:outside', false, true]]);
+        const off = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([], [{ ...release, communityBlocked: true }]));
+        expect(off[0].hasUpdate).toBe(false);
+
+        // A market mod of the same id wins: its version, not the release's.
+        const both = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([marketMod({ id: 'outside', version: '1.5.0' })], [release]));
+        expect(both[0]).toMatchObject({ updateVersion: '1.5.0', awesomeRelease: null });
     });
 
     it('sections the list: updates, held back, installed, the market by category, awesome', () => {

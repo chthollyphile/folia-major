@@ -70,7 +70,7 @@ describe('the source states table', () => {
     });
 
     it('lets the platforms that match anonymously be matching-only (the S2 reading of the lyric registry)', () => {
-        expect(['netease', 'qq', 'kugou', 'qishui'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou', 'qishui']);
+        expect(['netease', 'qq', 'kugou'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou']);
         // 波点是注册着的音源模组（文件头的 @builtin-sources）：它不能只用于匹配，是它的声明说的，不是因为它不在。
         expect(getSourceDeclaration('bodian')).toBeDefined();
         expect(['spotify', 'appleMusic', 'ytm', 'bodian', 'fnmusic', 'amll'].filter(canSourceMatchOnly)).toEqual([]);
@@ -115,7 +115,7 @@ describe('the live features with QQ and NetEase only for matching', () => {
             providers: [
                 { providerId: 'netease', requiresAccount: false, availability: { configured: true }, status: 'anonymous' },
                 { providerId: 'kugou', requiresAccount: false, availability: { configured: true }, status: 'anonymous' },
-                // Any other platform the search page lists. (It was Bodian, then Qishui, until each became a source mod in
+                // Any other platform the search page lists. (It was Bodian until it became a source mod in
                 // Folium 2.0 S5 and is no longer registered here without `// @builtin-sources`; YouTube Music, now a source
                 // mod too, declares its search@1 `account` as its summary said before, so it is signed in here.)
                 { providerId: 'ytm', requiresAccount: true, availability: { configured: true }, status: 'authenticated' },

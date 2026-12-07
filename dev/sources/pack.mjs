@@ -291,6 +291,9 @@ const runtimeNotes = ({ manifest, files, sizes, signature, sourceVersion, native
     (row.legacyMediaSchemes ?? []).forEach((scheme) => {
         notes.push(`旧媒体协议 ${scheme}:// 只交给内置副本：接管时存下的这类地址回 404`);
     });
+    if (row.retired && signature?.status !== 'verified') {
+        notes.push('受信表里这一行已退役（retired）：没有官方签名不能接管，装上后只能以 folium.<模组 id>.<名字> 运行，拿不到旧登录');
+    }
     if (!signature) {
         notes.push('未签名：只能在安装包不带它时经确认接管；安装包带着它时不会覆盖内置副本（要官方签名）');
     } else if (signature.status !== 'verified') {
