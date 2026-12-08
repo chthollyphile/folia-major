@@ -56,6 +56,19 @@ const EXTRA_VISUAL_STORE_FILES = ['src/stores/visualizerSettingsPersistence.ts']
  * 字段 → 短键的对照，readEncodedConfigFields 读不到它。
  */
 const ENCODED_OUTSIDE_THE_FIELD_TABLE = ['theme'];
+/**
+ * 配置码带、但不是外观类 store 存的键：主题和随歌主题的开关（themePreferences、主题控制器）、模组参数（paramStore）、
+ * URL 背景（背景自己的 settings.ts）。visualConfigTransfer.ts 直接读写它们。其余 config 键都必须在外观类 store 里。
+ */
+const CONFIG_KEYS_OUTSIDE_VISUAL_STORES = [
+    'custom_dual_theme',
+    'theme_auto_switch_enabled',
+    'theme_auto_generate_enabled',
+    'theme_generation_source',
+    'folia_folium_params_v1',
+    'url_background_list',
+    'url_background_selected_id',
+];
 
 describe('D511 every appearance setting says where it goes', () => {
     const transfer = readFileSync(path.join(ROOT, TRANSFER), 'utf8');
@@ -79,6 +92,20 @@ describe('D511 every appearance setting says where it goes', () => {
             return destination.to === 'bundle' && !destination.notInConfig;
         }).map(([key, file]) => `${file} ${key}`);
         expect(missing, 'D511：新的外观设置要接进配置导入导出（settings-feature-integration），在 settingDestinations.ts 写 config(字段)；不进必须是用户的决定，写进 notInConfig').toEqual([]);
+    });
+
+    // 反过来：表里按外观设置登记的键（config，或带 notInConfig 的 bundle）还在外观类 store 里。visualConfigTransfer
+    // 不再导入某个 store、或者键挪去别的 store 时，表里的 config 就成了空话：配置码不带它，全部设置也不带它。
+    it('keeps every key registered as an appearance setting in a visual store', () => {
+        const outside = new Set(CONFIG_KEYS_OUTSIDE_VISUAL_STORES);
+        const stale = Object.entries(SETTING_DESTINATIONS)
+            .filter(([key, destination]) => (destination.to === 'config' && !outside.has(key))
+                || (destination.to === 'bundle' && destination.notInConfig !== undefined))
+            .map(([key]) => key)
+            .filter(key => !current.has(key));
+        expect(stale, 'D511：登记表里有已经不在外观类 store 里的键').toEqual([]);
+        expect(CONFIG_KEYS_OUTSIDE_VISUAL_STORES.filter(key => SETTING_DESTINATIONS[key]?.to !== 'config' || current.has(key)),
+            'D511：CONFIG_KEYS_OUTSIDE_VISUAL_STORES 只列配置码带、又不在外观类 store 里的键').toEqual([]);
     });
 
     it('sends each exported key to a field the config code carries', () => {

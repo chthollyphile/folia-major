@@ -15,9 +15,22 @@
 //   不进配置码的原因（bundle 的 notInConfig，或 local 的原因）。配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到
 //   的设置（用户 2026-11-08 定）；新的「不进」必须是用户明确的决定（skill settings-feature-integration），并在 store
 //   里写 @note。config 的字段必须是 compressConfig 编码的字段。
+//   外观类 store 是 visualConfigTransfer.ts 导入的 store，加上 visualizerSettingsPersistence.ts；新的外观 store 要接进
+//   visualConfigTransfer。外观 store 的键写成 local(原因) 时，那个原因同时就是不进配置码的原因，同样要是用户的决定。
+//   D511 也反过来查：带 notInConfig 的键和 config 键必须还在外观 store 里（不在外观 store 的几个 config 键单独列明）。
+//   初始名单是 2026-11-08 的现状：按名字对上配置码字段的记成 config，对不上的复核后写明去向；同日用户定配置码也用于
+//   web 版 OBS 链接，只加 OBS 页面看得到的，OBS 页面看不到的 37 个记成不进（各 store 头部有 @note）；看得到的三个渲染
+//   设置里，用户只加了歌词画布的分辨率与抗锯齿（lyricRenderQuality），帧率上限和辉光模糊量化不进。
 // - test/unit/settingsTransfer/settingsCatalogCoverage.test.ts：store 里读写的键和 D507 扫到的渲染进程键都在表里。
 //
 // 一个键只走一条路：配置码带的键不再进全部设置的分组，两份文件按任意顺序导入结果都一样。
+//
+// Credentials are not a judgement call here: no token, cookie, API key or endpoint is stored under
+// a key in src/stores. Most live in the main process and in the mods' secret store, which the bundle
+// never reads; the few renderer keys that hold one (older sign-in cookies, the Navidrome and sync
+// configs) are local() below. The rest of local() is about device-local values, session state and
+// one-time confirmations, not about secrets.
+//
 // 各歌词样式和背景自己的 tuning 键（*_tuning）经配置码的 visualizerTunings 整体导入导出，不在这张表里（D501 的
 // storeContract 快照管它们的名字）。
 
@@ -399,6 +412,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_mod_update_checked_at': local('when the background update check last ran'),
     'playback_entry_view': local('which view was open last'),
     'playback_entry_view_chosen': local('which view was chosen on this install'),
+    // D511（2026-11-08）：墙面工具的队列浮岛开没开，OBS 页面没有（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）
     'wall_tools_queue_island_open': local('a panel that happened to be open'),
     'folia_navidrome_last_section': local('which section of the Navidrome home was open last'),
     // 用户内容，不是设置
@@ -408,12 +422,14 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // A legacy key kept only so an install that never wrote its replacement still reads something:
     // the store reads it and never writes it, and the newer disable_home_dynamic_background wins
     // whenever it exists. Carrying it would give the bundle two answers to one question.
+    // D511（2026-11-08）：旧键：只在迁移成 disable_home_dynamic_background 时读一次（用户 2026-11-08 定：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的）
     'enable_home_dynamic_background': local('a fallback shadowed by disable_home_dynamic_background; never written'),
     // The listening report setting is now stored per source, under `folia_playback_report:<source id>`:
     // a key whose second half is the source's id, which a list of literal keys cannot name, and whose
     // set of ids is the source registry's. The one source that keeps a fixed key — NetEase, as
     // folia_netease_scrobble — is a bundle() key above and does travel; the others stay behind
     // until the export learns to carry a key with a variable part.
+    // Folium 2.0 S1 的听歌上报设置，每个音源一个键 `folia_playback_report:<音源 id>`（网易云沿用 folia_netease_scrobble）；S2 补登记。
     'folia_playback_report:': local('per source, under a key whose second half is the source id'),
     'folia_playback_report:*': local('the shared scanner writes a variable-key setting with a * (D507); its keys are per-source, named above'),
     // The lyric timeline offset is a per-machine audio latency compensation, measured where the
@@ -446,9 +462,8 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // Turning the mod system on from a file would install and load someone else's mods unasked.
     'mod_system_enabled': local('held by the main process; loading it would enable and load another machine\u2019s mods'),
 
-    // Keys stored outside the stores. The coverage test reads every renderer key registered for D507
-    // (dev/dedicatus/storageKeys.mjs), not only the ones the stores write, so each of these is named
-    // here with why it stays.
+    // Keys stored outside the stores. D507 reads every renderer key in use (its scan of the whole
+    // renderer, not only the stores), so each of these is named here with why it stays.
     // 凭据与账户
     // 网易云更早的版本存登录 cookie / 匿名 cookie 的旧名（之后放在 online_provider:netease: 下）：宿主的页面存储在建网易云的
     // 那一份时搬一次（src/mods/folium/registries/sourcePageStore.ts）；迁成模组之前由宿主的 provider 当旧键读。
@@ -496,6 +511,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_settings_last_section': local('which settings page was open last'),
     'last_app_view': local('which view was open last'),
     'last_applied_theme_pointer': local('which theme was applied last, by id on this install'),
+    // Folium 2.0（2026-11-20）：每个音源上次在本窗口加载时声明的能否只用于匹配（音源 id → 布尔），停用的音源靠它在设置与命令面板里仍给三态。
     'folia.sources.matchOnly': local('what each source mod declared when it last loaded here'),
     'i18nextLng': local('a legacy language cache the app deletes on start; folia_app_language is the preference'),
     // 用户数据
