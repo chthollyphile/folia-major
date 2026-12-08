@@ -3065,9 +3065,6 @@
     }
   },
   "src/components/command-palette/commands/settingsCommands.ts": {
-    "@stylistic/indent": {
-      "count": 45
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
