@@ -6180,7 +6180,7 @@ export default {
     "title": "Qishui Music tích hợp đã bị gỡ bỏ",
     "description": "Thư viện bên thứ ba mà nguồn Qishui Music dựa vào đã bị tác giả xóa và chúng tôi không thể duy trì nguồn này nữa, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại. Tiếp theo:",
     "keepTitle": "Giữ Qishui cũ (không còn được duy trì)",
-    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Bản lưu trữ đã sửa lỗi gần đây khiến không bài nào phát được. Đó là lần cập nhật cuối cùng: nếu Qishui lại thay đổi dịch vụ và bản này hỏng, sẽ không được sửa nữa.",
+    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Bản lưu trữ đã sửa lỗi gần đây khiến không bài nào phát được. Đây là lần cập nhật cuối cùng: nếu Qishui lại thay đổi dịch vụ và bản này hỏng, sẽ không được sửa nữa.",
     "keepAction": "Cài và bật",
     "keepInstalling": "Đang cài từ kho mod…",
     "keepFailed": "Chưa cài được bản lưu trữ: {{reason}}. Thông tin đăng nhập Qishui trên máy này được giữ lại; lần khởi động Folia sau bạn sẽ được hỏi lại.",

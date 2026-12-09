@@ -6178,7 +6178,7 @@ export default {
     "title": "Qishui Music bawaan telah dihapus",
     "description": "Pustaka pihak ketiga yang dipakai sumber Qishui Music telah dihapus oleh pembuatnya, dan kami tidak bisa memelihara sumber ini lagi, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan. Selanjutnya:",
     "keepTitle": "Pertahankan Qishui lama (tidak dipelihara lagi)",
-    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Versi arsip sudah memperbaiki masalah terbaru saat semua lagu tidak bisa diputar. Itu pembaruan terakhirnya: jika layanan Qishui berubah lagi dan rusak, tidak akan diperbaiki.",
+    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Versi arsip sudah memperbaiki masalah terbaru saat semua lagu tidak bisa diputar. Ini pembaruan terakhirnya: jika layanan Qishui berubah lagi dan rusak, tidak akan diperbaiki.",
     "keepAction": "Pasang dan aktifkan",
     "keepInstalling": "Memasang dari pasar mod…",
     "keepFailed": "Versi arsip tidak terpasang: {{reason}}. Login Qishui di komputer ini disimpan dulu; Anda akan ditanya lagi saat Folia dimulai berikutnya.",
