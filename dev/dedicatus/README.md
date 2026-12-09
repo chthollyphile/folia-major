@@ -30,6 +30,10 @@ Folia 的架构检查和 lint。检查发现的每个问题都带一个代码，
 - **目录归属存疑**（D190）的例外：用相对路径 `import.meta.glob` 收集同目录文件的注册表挪不了目录，登记在 [`rules.mjs`](rules.mjs) 的 `GLOB_PINNED_REGISTRIES`，指向它们的边不报 D190（现在只有 `tuningRegistry.ts`）。单测核对登记的文件还在用这种 glob。
 - **循环依赖**（D301）：只看模块加载时就会执行的导入。`import type`、只有动态 `import()` 的边不算。
 - **`@note` 注释被改动**（D506）：拿 diff 和比较基点比。AGENTS.md 规定，没有明确指令时不能删除、改写或翻译 `@note` 注释。保护范围是整条注释，包括 `@note` 那一行和紧跟在后面的注释续行。
+  - 得到明确指令的改动登记在 [`noteApprovals.json`](noteApprovals.json)，和改动放在同一个 PR 里：在 `approvals` 里加一条 `{ "file": "<改动后的路径>", "reason": "<改了什么>", "approvedBy": "<谁给的指令，PR 或 issue 链接>" }`，那个文件里的 `@note` 改动就不报 D506。删掉的文件写原路径。
+  - 只认这次 diff 新加的条目（和比较基点上的表比；改过任何字段的旧条目也算新加的，审查时一样要看），一条只放行它点名的一个文件；没点名的文件照报。合进 main 以后条目成了基点上的旧条目，不再放行以后的改动，留在表里当记录，嫌长可以清掉。
+  - 缺字段的条目不放行，报在登记表上；当前的表读不出 JSON 时也报在登记表上，一个文件都不放行；基点上的表读不出时分不出哪些是新加的，也一个都不放行。
+  - 不用提交信息里的 trailer：CI 检出的是 PR 的合并提交、只取两层历史，PR 自己的提交信息看不到，squash 合并时也会丢。
 - **账号凭据写入点**（D604）：代表“谁登录着”的 `token`、`userid`、`cookie` 只能在 [`credentialWriters.mjs`](credentialWriters.mjs) 登记过的函数里写，每个函数还限定能写哪几个键（`*` 只放行运行时才知道的键）。起因是 #1104：处理每个响应的函数都能改写登录账号。新加一处写入要先登记，并说明它是只在确认的登录之后调用，还是自己挡掉了账号项。
   - 检查得到：`writeProviderSessionValue`（含改名导入）、`localStorage.setItem(getProviderSessionKey(…))`，以及酷狗桥接层的会话对象（`sessionCookies`、`cookies`、`ensureCookies()` 和它们的别名，只在那个文件里认）的成员赋值、整个重新赋值和 `Object.assign`。
   - 检查不到：其他平台主进程里的会话仓库（spotify、ytm、bodian、fnmusic、QQ 包内部）、经中间变量拼出来的存储键、解构赋值、删除和清空。按函数名放行，登记过的函数里注册的回调也算在它名下。
