@@ -16,7 +16,7 @@ import {
 // build's OBS quick import, and its shape cannot grow (see utils/appearanceCodec.ts). This is a
 // JSON file a person keeps, so it can carry a version, the groups, and names for what it holds.
 //
-// What goes in is decided by settingsCatalog.ts alone; this file only moves values. A value is
+// What goes in is decided by settingDestinations.ts alone (read through settingsCatalog.ts); this file only moves values. A value is
 // written as the JSON shape the store reads it back as, not as the string localStorage holds, so
 // the file stays readable and a hand edit stays possible.
 

@@ -56,7 +56,7 @@ export const playbackReportStorageKey = (providerId: string): string => (
 /*
  * The stored listening report setting of `providerId`, read and written here only. The new keys are spelt
  * `PLAYBACK_REPORT_KEY_PREFIX + providerId` at the call, which is how the storage key registry
- * (dev/dedicatus/storageKeys.mjs, D507) reads a key with a variable part: as `folia_playback_report:*`.
+ * (src/services/settingsTransfer/settingDestinations.ts, D507) reads a key with a variable part: as `folia_playback_report:*`.
  */
 const readStoredPlaybackReport = (providerId: string): boolean => {
     const legacyKey = LEGACY_PLAYBACK_REPORT_KEYS[providerId];
