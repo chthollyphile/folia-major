@@ -62,7 +62,7 @@ describe('permission policy', () => {
     it('only takes what bash, PowerShell and cmd all read literally: double quotes and a character whitelist', () => {
         const run = command => decidePermission({ kind: 'execute', rawInput: { command } }, { ...readOnly, readCommands: [...readOnly.readCommands, '^rg( |$)'] }).allow;
         expect(splitReadCommand('git grep -n "a|b (c)" -- src/x')).toEqual(['git', 'grep', '-n', 'a|b (c)', '--', 'src/x']);
-        expect(run('git grep -n "browser-closed-early|ytm-sign-in" -- sources')).toBe(true);
+        expect(run('git grep -n "browser-closed-early|sign-in-failed" -- sources')).toBe(true);
         expect(run('git show HEAD:src/a.ts')).toBe(true);
         // 第二轮审查实测能跑任意程序的写法
         expect(run("rg x\\'; cat ~/.ssh/id_rsa; echo \\'")).toBe(false);
