@@ -95,6 +95,25 @@ describe('aeolian workbench', () => {
         expect(wb.commit(dir, 'unused', start)).toBe(git(dir, 'rev-parse', 'HEAD'));
     });
 
+    it('screens and reviews the same PR in two worktrees, in either order', () => {
+        const { bench: wb, setups } = bench();
+        git(root, 'mv', 'a.txt', 'b.txt');
+        git(root, ...IDENTITY, 'commit', '-q', '-m', 'rename');
+        const head = git(root, 'rev-parse', 'HEAD');
+        git(root, 'push', '-q', 'origin', `${head}:refs/pull/21/head`);
+        const pull = { number: 21, head, base: 'main', headRef: 'patch', crossRepo: false };
+        const item = { kind: 'pr', number: 21 };
+        const screened = wb.preparePr(item, pull, { sha: head, install: false });
+        // 改名的新旧路径都算
+        expect(wb.changedFiles(screened.dir, screened.base).sort()).toEqual(['a.txt', 'b.txt']);
+        const reviewed = wb.preparePr(item, pull, { sha: head, install: true });
+        expect(reviewed.dir).not.toBe(screened.dir);
+        expect(setups).toEqual([reviewed.dir]);
+        // 评审之后再 screen 一次（作者又推了）也不撞分支
+        expect(() => wb.preparePr(item, pull, { sha: head, install: false })).not.toThrow();
+        expect(() => wb.preparePr(item, pull, { sha: head, install: true })).not.toThrow();
+    });
+
     it('checks out a PR head without installing when asked', () => {
         const { bench: wb, setups } = bench();
         fs.writeFileSync(path.join(root, 'pr.txt'), 'pr\n');

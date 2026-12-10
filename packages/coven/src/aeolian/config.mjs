@@ -40,6 +40,8 @@ const DEFAULTS = {
         '^\\.github/', '^\\.husky/', '(^|/)\\.gitattributes$', '(^|/)\\.gitmodules$',
         '(^|/)(vite|vitest|vue|tsup|rollup|webpack|esbuild|babel|postcss|tailwind|eslint|prettier|electron-builder|playwright)\\.config\\.[cm]?[jt]s$',
         '(^|/)tsconfig[^/]*\\.json$', '(^|/)\\.(babelrc|eslintrc)', '(^|/)vitest\\.setup', '(^|/)setupTests\\.', '\\.(node|dll|so|dylib|exe|wasm)$',
+        // 提交进仓库的 node_modules 会盖掉装好的依赖（锁文件没变时不重装）；LFS 的配置决定检出时去哪下载
+        '(^|/)node_modules/', '(^|/)\\.lfsconfig$',
     ],
     readCommands: [],
     denyCommands: [],

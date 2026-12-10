@@ -36,10 +36,10 @@ export function fakeGitHub() {
             timelines.get(number).push({ event: 'unlabeled', actor: { login: by }, label: { name: label }, created_at: tick() });
         },
         /** 开一个 PR（也是一个 issue）。 */
-        openPull(number, { author = 'outsider', head = 'h1', files = ['src/a.ts'], crossRepo = true, canModify = true, ci = 'success' } = {}) {
+        openPull(number, { author = 'outsider', head = 'h1', files = ['src/a.ts'], crossRepo = true, canModify = true, ci = 'success', forkOwner = author } = {}) {
             gh.open(number, { author });
             issues.get(number).isPullRequest = true;
-            pulls.set(number, { number, title: `PR ${number}`, body: '修了个问题', state: 'open', merged: false, draft: false, author, head, headRef: 'patch', headRepo: crossRepo ? `${author}/r` : 'o/r', base: 'main', canModify, crossRepo, files, ci });
+            pulls.set(number, { number, title: `PR ${number}`, body: '修了个问题', state: 'open', merged: false, draft: false, author, head, headRef: 'patch', headRepo: crossRepo ? `${forkOwner}/r` : 'o/r', base: 'main', canModify, crossRepo, files, ci });
         },
         pulls,
         branches,

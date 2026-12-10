@@ -84,7 +84,11 @@ export function createWorkbench({ host, aeolian, log = () => {} }) {
             fetch(`pull/${pull.number}/head:refs/aeolian/pr-${pull.number}`, pull.base);
             const dir = install ? dirOf(item) : `${dirOf(item)}-screen`;
             ensureDir(dir, sha);
-            if (fresh) checkout(dir, branchOf(item), sha);
+            // screen 的目录用分离头：同一个分支不能同时在两个 worktree 里检出（评审的目录占着 aeolian/pr-<号>）
+            if (!install) {
+                git(dir, ['checkout', '--detach', '--force', sha]);
+                git(dir, ['clean', '-fd']);
+            } else if (fresh) checkout(dir, branchOf(item), sha);
             else {
                 git(dir, ['reset', '--hard']);
                 git(dir, ['clean', '-fd']);
@@ -96,8 +100,16 @@ export function createWorkbench({ host, aeolian, log = () => {} }) {
         /** 和基点比改到的文件（改名的新旧路径都算）。 */
         changedFiles(dir, base) {
             const mergeBase = git(dir, ['merge-base', base, 'HEAD']).trim();
-            const out = git(dir, ['-c', 'core.quotePath=false', 'diff', '--name-status', '-M', mergeBase, 'HEAD']);
-            return [...new Set(out.split('\n').filter(Boolean).flatMap(line => line.split('\t').slice(1)))];
+            // -z：路径原样输出（不然带引号、反斜杠、换行的文件名会被加引号转义，按路径的规则就对不上）
+            const parts = git(dir, ['diff', '-z', '--name-status', '-M', mergeBase, 'HEAD']).split('\0').filter(Boolean);
+            const files = [];
+            for (let index = 0; index < parts.length;) {
+                const status = parts[index++];
+                const count = /^[RC]/.test(status) ? 2 : 1;
+                files.push(...parts.slice(index, index + count));
+                index += count;
+            }
+            return [...new Set(files)];
         },
 
         /** 仓库根目录下的条目（目录以 / 结尾）：PR 评审的契约不限路径。 */

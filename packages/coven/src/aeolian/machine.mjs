@@ -35,12 +35,13 @@ export const WRITE_ACTIONS = new Set(['claim', 'reply', 'close', 'review', 'publ
  *   attempts: number, intakeRounds: number, verdict: any, seenAuthorAt: string|null,
  *   code: string|null, note: string|null, tokens: number,
  *   round: number, contract: any, risk: string|null, pr: number|null, head: string|null, built: string|null, feedback: string|null,
- *   question: string|null,
+ *   question: string|null, previousHead: string|null,
  * }} AeolianItem
  * round：实现到第几轮；contract：planner 的契约（PR 评审时由编排器按评审意见拼）；risk：风险级；
  * pr：PR 号（issue 这条路是 Aeolian 开的那个，PR 这条路就是它自己）；head：PR 上和这次评审绑定的提交（PR 这条路是 screen 过的头，
  * 推过修复以后是推上去的提交）；built：本地 verify 通过的提交；feedback：下一轮 generator 要处理的问题；
- * question：planner 要维护者决定的事（停在 waiting 时贴出来）。
+ * question：planner 要维护者决定的事（停在 waiting 时贴出来）；previousHead：推之前 PR 的头（GitHub 更新 PR 的头有延迟，
+ * 还看到它时等一下）。
  * @typedef {{ state: 'open'|'merged'|'closed', head: string, ci: 'pending'|'success'|'failure', risk: string|null, failing?: string[] }} PrFacts
  * @typedef {{ trigger: (Trigger & { byMaintainer: boolean })|null, open: boolean, lastAuthorAt: string|null, pr?: PrFacts|null }} ItemFacts
  * @typedef {{ maxAttempts: number, maxIntakeRounds: number, answerCloseConfidence: number, implement: boolean,
@@ -51,7 +52,7 @@ export const WRITE_ACTIONS = new Set(['claim', 'reply', 'close', 'review', 'publ
 export function newItem({ kind, number, trigger }) {
     return {
         key: `${kind}:${number}`, kind, number, trigger: { at: trigger.at, by: trigger.by }, phase: 'new', attempts: 0, intakeRounds: 0, verdict: null, seenAuthorAt: null, code: null, note: null, tokens: 0,
-        round: 0, contract: null, risk: null, pr: kind === 'pr' ? number : null, head: null, built: null, feedback: null, question: null,
+        round: 0, contract: null, risk: null, pr: kind === 'pr' ? number : null, head: null, previousHead: null, built: null, feedback: null, question: null,
     };
 }
 
@@ -77,10 +78,12 @@ export function decide(item, facts, limits = {}) {
     }
     if (!item || !sameTrigger(item, facts)) return facts.open ? { type: 'start' } : { type: 'idle', reason: 'closed' };
     if (!facts.open) return ACTIVE_PHASES.has(item.phase) ? { type: 'finish', reason: '条目已经关了' } : { type: 'idle', reason: 'closed' };
-    // Aeolian 开的 PR 被维护者合了、关了
-    if (item.kind === 'issue' && item.phase === 'ci' && facts.pr && facts.pr.state !== 'open') {
+    // Aeolian 开的 PR 被维护者合了、关了（不只是等 CI 的时候：CI 红了正在修下一轮时也一样）
+    if (item.kind === 'issue' && item.pr && ACTIVE_PHASES.has(item.phase) && facts.pr && facts.pr.state !== 'open') {
         return facts.pr.state === 'merged' ? { type: 'finish', reason: `PR #${item.pr} 已经合并` } : { type: 'stop', reason: `PR #${item.pr} 被关了` };
     }
+    // 刚推上去，GitHub 还没把 PR 的头更新过来（还是推之前的那个）：等一下，不算别人改了
+    if (facts.pr && item.previousHead && item.previousHead !== item.head && facts.pr.head === item.previousHead && HEAD_BOUND.has(item.phase)) return { type: 'idle', reason: 'head-sync' };
     // 评审的 PR 上有了别人的新提交：从头看。头是自己 verify 过、正要推（或推了还没记账）的那个提交不算
     if (item.kind === 'pr' && HEAD_BOUND.has(item.phase) && facts.pr && item.head && facts.pr.head !== item.head && facts.pr.head !== item.built) return { type: 'rescreen' };
     switch (item.phase) {
@@ -197,7 +200,10 @@ export function reduce(item, action, outcome, facts, limits) {
         case 'review':
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
             if (outcome.injection) return { ...item, tokens, attempts: 0, phase: 'blocked', code: 'D805', note: 'PR 里有像是在对代理下指令的内容' };
-            if (outcome.approve) return { ...item, tokens, attempts: 0, phase: 'ci', risk: maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0') };
+            // 评审直接通过：Aeolian 没改它，契约清掉（之前那一轮的评审意见不再算数）
+            if (outcome.approve) return { ...item, tokens, attempts: 0, phase: 'ci', contract: null, risk: maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0') };
+            // R4（项目规则、CI、依赖……）：评审意见已经贴出，不自动改别人的 PR
+            if (riskRank(maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0')) >= riskRank('R4')) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D853', risk: 'R4', note: `${tempoLabel('R4')}：评审意见已经贴出，不自动修改` };
             if (!outcome.canPush) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D855', note: '评审意见已经贴出；PR 分支推不上去，等作者或维护者改' };
             return { ...item, tokens, attempts: 0, phase: 'build', round: 1, contract: outcome.contract, risk: maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0'), feedback: outcome.feedback, built: null };
         case 'build':
@@ -210,7 +216,7 @@ export function reduce(item, action, outcome, facts, limits) {
             return { ...nextRound(item, limits, outcome.feedback ?? null, 'D811'), tokens };
         case 'publish':
             if (!outcome.ok) return failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal);
-            return { ...item, attempts: 0, phase: 'ci', pr: outcome.pr, head: outcome.head };
+            return { ...item, attempts: 0, phase: 'ci', pr: outcome.pr, head: outcome.head, previousHead: outcome.previousHead ?? null };
         case 'cifail': {
             const feedback = `CI 没过：${(facts.pr?.failing ?? []).join('、') || '见 PR 的检查'}`;
             // 评审直接通过的 PR 没有契约（Aeolian 没改过它）：CI 红了是作者的事，停下等作者或维护者
@@ -223,7 +229,7 @@ export function reduce(item, action, outcome, facts, limits) {
             if (!outcome.ok) return failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null);
             return { ...item, attempts: 0, phase: 'done', code: null, note: `PR #${item.pr} 已合并` };
         case 'rescreen':
-            return { ...item, attempts: 0, phase: 'screen', round: 0, feedback: null, built: null };
+            return { ...item, attempts: 0, phase: 'screen', round: 0, feedback: null, built: null, contract: null, previousHead: null };
         default:
             return item;
     }

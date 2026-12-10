@@ -96,13 +96,15 @@ function fakeBench(gh, { verifyOk = () => true } = {}) {
     };
 }
 
-function setup({ replies = [], verifyOk, limits = {}, dryRun = false } = {}) {
+function setup({ replies = [], verifyOk, limits = {}, dryRun = false, during = () => {} } = {}) {
     const { gh, tracker, claimIo } = fakeGitHub();
     tracker.dryRun = dryRun;
     const prompts = [];
     const queue = [...replies];
     const runRole = async ({ role, prompt, cwd }) => {
         prompts.push({ role, prompt, cwd });
+        // during：代理还在跑的时候 GitHub 上发生的事
+        during(role, gh);
         const next = queue.shift();
         if (!next) throw new Error(`假代理没有给 ${role} 准备回复`);
         const json = typeof next === 'function' ? next() : next;
@@ -397,6 +399,23 @@ describe('aeolian PR review', () => {
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
         expect(roles(prompts)).toEqual(['reviewer']);
+    });
+
+    it('screens a maintainer\'s PR whose branch lives in a contributor\'s fork', async () => {
+        const { gh, instance, prompts } = setup({ replies: [SAFE, APPROVE] });
+        gh.openPull(20, { author: 'm2', crossRepo: true, forkOwner: 'contributor', ci: 'pending' });
+        gh.label(20, LABELS.review, 'm');
+        await instance.pass();
+        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
+    });
+
+    it('posts no review when the label is removed while the reviewer runs', async () => {
+        const { gh, instance, state } = setup({ replies: [SAFE, CHANGES], during: (role, github) => role === 'reviewer' && github.unlabel(20, LABELS.review) });
+        gh.openPull(20);
+        gh.label(20, LABELS.review, 'm');
+        await instance.pass();
+        expect(commentsBy(gh, 20).some(comment => comment.body.includes('评审意见'))).toBe(false);
+        expect(state.items['pr:20'].phase).toBe('stopped');
     });
 
     it('ignores a review label added by a non-maintainer', async () => {

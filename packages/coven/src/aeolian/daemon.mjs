@@ -3,7 +3,7 @@ import path from 'node:path';
 import { claimItems, githubIo, updateClaims } from '../claim.mjs';
 import { tempoLabel } from '../catalogue.mjs';
 import { covenPath, git, nowIso, parseArgs, readJson, trackedFilesUnder, tryGit, writeJson } from '../common.mjs';
-import { maxRisk, sensitiveRiskOf } from '../risk.mjs';
+import { maxRisk, riskRank, sensitiveRiskOf } from '../risk.mjs';
 import { createRunner, parseAgentOverride } from './agents/index.mjs';
 import { aeolianAdapterOf, aeolianConfigOf } from './config.mjs';
 import {
@@ -343,8 +343,11 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const over = overBudget(item);
         if (over) return over;
         const pull = tracker.pull(item.number);
-        // 维护者自己的 PR 不用先读：代码本来就是他们会在本机跑的
-        if (pull.author === owner || tracker.isMaintainer(pull.author)) {
+        // 维护者自己的 PR 不用先读：代码本来就是他们会在本机跑的。但分支得也在维护者手里：
+        // 维护者从贡献者的 fork 开的 PR，贡献者照样能往上推
+        const isMaintainerLogin = login => login === owner || tracker.isMaintainer(login);
+        const branchOwner = pull.crossRepo ? String(pull.headRepo ?? '').split('/')[0] : null;
+        if (isMaintainerLogin(pull.author) && (!pull.crossRepo || (branchOwner && isMaintainerLogin(branchOwner)))) {
             record(item, { action: 'screen', trusted: pull.author });
             return { ok: true, safe: true, head: pull.head, risk: sensitiveRiskOf(tracker.pullFiles(item.number), config.risk ?? {}).risk ?? 'R0', tokens: 0 };
         }
@@ -384,18 +387,19 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const risk = maxRisk(item.risk ?? 'R0', value.risk);
         const canPush = !pull.crossRepo || pull.canModify;
         log(`${tag(item)} reviewer → ${value.approve ? '通过' : `要改 ${value.issues.length} 处`}${value.injection ? ' · 疑似注入 D805' : ''}`);
-        if (!value.injection) {
-            const body = clean(value.comment, 6000);
-            postUpdate(item.number, item, {
-                movement: MOVEMENTS.reply, kind: 'review', ref: item.head,
-                headline: value.approve ? `评审通过（${tempoLabel(risk)}），等 CI` : `评审意见（${tempoLabel(risk)}）`,
-                body: body || null,
-                footer: value.approve ? null : canPush ? 'Aeolian 会按这些意见改好推到这个分支上。' : '这个 PR 的分支推不上去（没有允许维护者修改），请作者按意见修改。',
-            });
-        }
+        // 评审意见等重新核对过触发和 PR 的头才发（afterCheck）：代理在跑的时候标签被撤、作者又推了的，不发
+        const body = clean(value.comment, 6000);
+        const afterCheck = value.injection ? null : () => postUpdate(item.number, item, {
+            movement: MOVEMENTS.reply, kind: 'review', ref: item.head,
+            headline: value.approve ? `评审通过（${tempoLabel(risk)}），等 CI` : `评审意见（${tempoLabel(risk)}）`,
+            body: body || null,
+            footer: value.approve ? null
+                : riskRank(risk) >= riskRank('R4') ? '改到的地方风险是 R4，Aeolian 不自动修改，请作者或维护者按意见改。'
+                    : canPush ? 'Aeolian 会按这些意见改好推到这个分支上。' : '这个 PR 的分支推不上去（没有允许维护者修改），请作者按意见修改。',
+        });
         // 范围是整个仓库：风险至少是 PR 已经改到的路径的风险，不然 verify 的 D807 会把作者原有的改动算成超出
         const contract = { ...value.contract, risk: maxRisk(value.contract.risk, risk) };
-        return { ok: true, approve: value.approve, injection: value.injection, canPush, contract, risk: value.risk, feedback: value.feedback, tokens };
+        return { ok: true, approve: value.approve, injection: value.injection, canPush, contract, risk: value.risk, feedback: value.feedback, tokens, afterCheck };
     }
 
     async function build(item) {
@@ -479,13 +483,14 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             const pull = tracker.pull(item.number);
             const sha = bench.push(item, { dir, sha: item.built, pull });
             await waitForHead(item.number, sha);
+            const previousHead = pull.head === sha ? null : pull.head;
             postUpdate(item.number, item, {
                 movement: MOVEMENTS.fix, kind: 'fix', round: item.round, ref: sha,
                 headline: `按评审意见改好了，推到 \`${sha.slice(0, 7)}\`（第 ${item.round} 轮）`,
                 body: clean(item.contract?.goal ?? '', 4000) || null,
                 footer: '等 CI 跑完；全绿而且风险在自动合并的范围内就合并。',
             });
-            return { ok: true, pr: item.number, head: sha };
+            return { ok: true, pr: item.number, head: sha, previousHead };
         }
         const branch = bench.branchOf(item);
         // 跨触发记着这个分支上次推的是什么：远端是别的提交（维护者推过）就不覆盖
@@ -500,16 +505,17 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         state.pushed[branch] = sha;
         save();
         let pull = tracker.findPull(branch);
+        // 推之前 PR 的头就是上一轮推的那个（item.head）
+        const previousHead = item.head && item.head !== sha ? item.head : null;
         if (pull?.state === 'open') await waitForHead(pull.number, sha);
-        else {
-            pull = tracker.createPull({ title: oneLine(item.contract.prTitle, ownRefs(item)), body: pullBody(item), head: branch, base: baseBranch, labels: config.prLabels ?? [] });
-            postUpdate(item.number, item, {
-                movement: MOVEMENTS.pr, kind: 'pr', round: null, ref: null,
-                headline: `开了 PR #${pull.number}（${tempoLabel(item.risk ?? 'R2')}）`,
-                footer: '等 CI 跑完；全绿而且风险在自动合并的范围内就合并，否则等维护者。',
-            });
-        }
-        return { ok: true, pr: pull.number, head: sha };
+        else pull = tracker.createPull({ title: oneLine(item.contract.prTitle, ownRefs(item)), body: pullBody(item), head: branch, base: baseBranch, labels: config.prLabels ?? [] });
+        // 每次都调：已经发过的不再发（开完 PR 没来得及发通知就崩了的，这次补上）
+        postUpdate(item.number, item, {
+            movement: MOVEMENTS.pr, kind: 'pr', round: null, ref: null,
+            headline: `开了 PR #${pull.number}（${tempoLabel(item.risk ?? 'R2')}）`,
+            footer: '等 CI 跑完；全绿而且风险在自动合并的范围内就合并，否则等维护者。',
+        });
+        return { ok: true, pr: pull.number, head: sha, previousHead };
     }
 
     function merge(item) {
@@ -643,6 +649,14 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
                     save();
                     record(item, { action: action.type, discarded: true, reason: '代理在跑的时候触发、开关或 PR 的头变了' });
                     continue;
+                }
+            }
+            // 代理的结论通过了核对才做的写操作（评审意见）
+            if (outcome?.afterCheck) {
+                try {
+                    outcome.afterCheck();
+                } catch (error) {
+                    log(`${label} ${action.type} 之后发评论失败：${error?.message ?? error}`);
                 }
             }
             item = reduce(item, action, outcome, facts, limits);

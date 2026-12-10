@@ -383,6 +383,27 @@ describe('aeolian build rounds', () => {
         expect(decide(publishing, { ...facts, pr: { state: 'open', head: 'x', ci: 'pending', risk: 'R0' } }, LIMITS_2).type).toBe('rescreen');
     });
 
+    it('waits for GitHub to catch up with its own push', () => {
+        const pushed = { ...newItem({ kind: 'issue', number: 1, trigger: facts.trigger }), phase: 'ci', pr: 9, head: 'c2', previousHead: 'c1', built: 'c2', risk: 'R1', contract: { c: 1 } };
+        expect(decide(pushed, { ...facts, pr: { state: 'open', head: 'c1', ci: 'success', risk: 'R0' } }, LIMITS_2)).toMatchObject({ type: 'idle', reason: 'head-sync' });
+        expect(decide(pushed, { ...facts, pr: { state: 'open', head: 'c2', ci: 'success', risk: 'R0' } }, LIMITS_2).type).toBe('merge');
+        expect(decide(pushed, { ...facts, pr: { state: 'open', head: 'x', ci: 'success', risk: 'R0' } }, LIMITS_2)).toMatchObject({ type: 'hold', code: 'D854' });
+    });
+
+    it('ends when the maintainer merges its PR while it is still fixing CI', () => {
+        const fixing = { ...newItem({ kind: 'issue', number: 1, trigger: facts.trigger }), phase: 'build', round: 2, pr: 9, head: 'c1', risk: 'R1', contract: { c: 1 } };
+        expect(decide(fixing, { ...facts, pr: { state: 'merged', head: 'c1', ci: 'failure', risk: 'R0' } }, LIMITS_2).type).toBe('finish');
+        expect(decide(fixing, { ...facts, pr: { state: 'closed', head: 'c1', ci: 'failure', risk: 'R0' } }, LIMITS_2).type).toBe('stop');
+    });
+
+    it('does not rewrite a PR when the review finds R4 changes, and forgets old findings on approval', () => {
+        const reviewing = { ...newItem({ kind: 'pr', number: 2, trigger: facts.trigger }), phase: 'review', head: 'h', risk: 'R1', contract: { old: true } };
+        const prFacts = { ...facts, pr: { state: 'open', head: 'h', ci: 'pending', risk: 'R0' } };
+        expect(reduce(reviewing, { type: 'review' }, { ok: true, approve: false, canPush: true, contract: { c: 1 }, risk: 'R4', feedback: 'f' }, prFacts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D853' });
+        expect(reduce(reviewing, { type: 'review' }, { ok: true, approve: true, risk: 'R1' }, prFacts, LIMITS_2)).toMatchObject({ phase: 'ci', contract: null });
+        expect(reduce({ ...reviewing, phase: 'ci' }, { type: 'rescreen' }, {}, prFacts, LIMITS_2)).toMatchObject({ phase: 'screen', contract: null });
+    });
+
     it('parks R4 plans and planner questions for a maintainer', () => {
         expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, contract: { c: 1 }, risk: 'R4' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D853' });
         expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, escalate: true, question: '选 A 还是 B？' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D812', question: '选 A 还是 B？' });

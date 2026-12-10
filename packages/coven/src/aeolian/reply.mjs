@@ -65,6 +65,8 @@ export function sanitizeReply(text, { linkPrefixes = [], allowedRefs = [], scrub
  * 只公开说明、通知时用；给代理看的原样留着。
  */
 export const redactLocalPaths = text => String(text ?? '')
+    // 带引号的路径里可以有空格
+    .replace(/(["'`])[A-Za-z]:[\\/][^"'`\n]*\1/g, '$1[本机路径]$1')
     .replace(/(?<![\w/])[A-Za-z]:[\\/][^\s'"`)\]>|]*/g, '[本机路径]')
     .replace(/\\\\[^\s'"`)\]>|]+/g, '[本机路径]')
     .replace(/(?<![\w.])\/(?:Users|home|tmp|var\/folders|private)\/[^\s'"`)\]>|]*/g, '[本机路径]');

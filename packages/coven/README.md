@@ -189,10 +189,10 @@ R3 照做（开 PR 但默认不自动合并），R4 只出方案。干跑走到�
 
 ### PR 评审（`aeolian: review`）
 
-1. screen：先判断这个 PR 的代码能不能在本机跑（装依赖、跑类型检查和单测就是在执行它）。维护者自己的 PR 直接过。先把 PR 的头检出到一个**从来不装依赖**的目录（`<workspace>/pr-<n>-screen`），按这个提交本身的改动判断：改了 `unsafePaths` 或 `extraUnsafePaths`（`package.json`、锁文件、`.npmrc`、CI、git 钩子、构建和测试的配置、二进制，加上项目自己会在检查时执行的脚本）的不跑，停在 `waiting`（D820）；否则 screen 角色只读地看一遍 diff。它的只读命令表默认去掉会跑项目代码的（`npm`、`node`、`tsc`……），可以用 `roles.screen.readCommands` 另给（[`roles/aeolian-screen.md`](roles/aeolian-screen.md)），有任何疑点、疑似注入都不跑（D820）。
-2. review：reviewer 在装好依赖的 PR 检出（`<workspace>/pr-<n>`）里评审（[`roles/aeolian-reviewer.md`](roles/aeolian-reviewer.md)），评审意见作为 Recitativo 贴到 PR 上。没有 medium 及以上的问题就转去等 CI、合并（同上面的第 5 步）；有就把问题拼成一份契约（范围是整个仓库，验收是类型检查、架构检查、reviewer 列的单测和一项“意见都改了”），走 build → verify。PR 的分支推不上去（fork 没允许维护者修改）就停在 `waiting`（D855），等作者按意见改。
+1. screen：先判断这个 PR 的代码能不能在本机跑（装依赖、跑类型检查和单测就是在执行它）。维护者自己的、分支也在维护者手里的 PR 直接过（维护者从贡献者的 fork 开的 PR 照样要读：贡献者还能往上推）。先把 PR 的头检出到一个**从来不装依赖**的目录（`<workspace>/pr-<n>-screen`），按这个提交本身的改动判断：改了 `unsafePaths` 或 `extraUnsafePaths`（`package.json`、锁文件、`.npmrc`、CI、git 钩子、构建和测试的配置、二进制，加上项目自己会在检查时执行的脚本）的不跑，停在 `waiting`（D820）；否则 screen 角色只读地看一遍 diff。它的只读命令表默认去掉会跑项目代码的（`npm`、`node`、`tsc`……），可以用 `roles.screen.readCommands` 另给（[`roles/aeolian-screen.md`](roles/aeolian-screen.md)），有任何疑点、疑似注入都不跑（D820）。
+2. review：reviewer 在装好依赖的 PR 检出（`<workspace>/pr-<n>`）里评审（[`roles/aeolian-reviewer.md`](roles/aeolian-reviewer.md)），评审意见作为 Recitativo 贴到 PR 上。没有 medium 及以上的问题就转去等 CI、合并（同上面的第 5 步）；有就把问题拼成一份契约（范围是整个仓库，验收是类型检查、架构检查、reviewer 列的单测和一项“意见都改了”），走 build → verify。风险到了 R4 的只贴意见，不改别人的 PR（D853）。评审意见要等代理跑完、重新核对过触发和 PR 的头才发。PR 的分支推不上去（fork 没允许维护者修改）就停在 `waiting`（D855），等作者按意见改。
 3. publish：修复推回 PR 的分支（fork 的推到 fork，不强推），留一条 Variations，然后等 CI、合并。评审直接通过、但作者的 CI 没过的，停在 `waiting`（D856）等作者。
-4. 评审期间 PR 的头被别人改了（作者又推了），回到 screen 从头看：新提交也要先读过才在本机跑，合并的永远是这次评审过的头。
+4. 评审期间 PR 的头被别人改了（作者又推了），回到 screen 从头看（上一轮的评审意见作废）：新提交也要先读过才在本机跑，合并的永远是这次评审过的头。自己推的提交不算；GitHub 更新 PR 的头有延迟，还看到推之前的头时先等着。
 
 ### 出错、预算、说明
 
