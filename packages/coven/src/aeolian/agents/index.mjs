@@ -12,6 +12,8 @@ export const ACCESSES = ['read-only', 'write'];
 export const DEFAULT_ACCESS = 'write';
 /** 默认只读的角色：screen 判断外部 PR 能不能在本机跑，它自己不能先跑。 */
 const READ_ONLY_ROLES = new Set(['screen']);
+/** 会执行工作区里的代码的命令（npm run 跑的是检出里的脚本）：screen 默认的只读命令表里去掉。 */
+const RUNS_PROJECT_CODE = /\b(npm|npx|pnpm|yarn|node|tsc|vitest|bun|deno)\b/;
 export const PROTOCOLS = ['acp', 'cli'];
 
 /**
@@ -45,6 +47,8 @@ export function roleSetup(aeolian, role, overrides = {}) {
         effort: switched ? agent.effort ?? null : roleConfig.effort ?? agent.effort ?? null,
         timeoutMs: (roleConfig.timeoutMinutes ?? 30) * 60_000,
         access: roleConfig.access ?? (READ_ONLY_ROLES.has(role) ? 'read-only' : DEFAULT_ACCESS),
+        // 只读命令表可以按角色给；screen 没给时用全局的表去掉会跑项目代码的那些
+        readCommands: roleConfig.readCommands ?? (READ_ONLY_ROLES.has(role) ? (aeolian.readCommands ?? []).filter(pattern => !RUNS_PROJECT_CODE.test(pattern)) : aeolian.readCommands ?? []),
     };
 }
 
@@ -69,7 +73,7 @@ export function createRunner({ aeolian, overrides = {}, log = () => {}, backends
         log(`${role} → ${setup.agentName}${setup.model ? `（${setup.model}${setup.effort ? `，${setup.effort}` : ''}）` : ''}`);
         const policy = {
             access: setup.access, roots, protectedPaths,
-            readCommands: aeolian.readCommands ?? [], denyCommands: aeolian.denyCommands ?? [], allowFetch: Boolean(aeolian.allowFetch),
+            readCommands: setup.readCommands, denyCommands: aeolian.denyCommands ?? [], allowFetch: Boolean(aeolian.allowFetch),
         };
         const result = agent.protocol === 'acp'
             ? await acp({ command: agent.command, args, env, cwd, prompt, model: setup.model, effort: setup.effort, mode: agent.modes?.[setup.access] ?? null, sessionMeta: agent.sessionMeta?.[setup.access] ?? null, followUp: askForJson, policy, timeoutMs: setup.timeoutMs, log: line => log(`  ${role}: ${line}`) })

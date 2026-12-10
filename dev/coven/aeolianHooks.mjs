@@ -132,7 +132,7 @@ export const aeolianHooks = {
         screen: () => ({
             screenNotes: [
                 'Folia 的单测用 vitest（`test/`），类型检查是 `vue-tsc`。`sources/<id>/` 是音源模组，正常会有对音乐平台的网络请求，但只在运行时（应用里）发，不在单测导入时发。',
-                '`scripts/`、`dev/` 下的脚本平时不会被单测和类型检查执行；改了它们照样要看，但重点是会被 vitest 收集或导入的文件。',
+                '评审时会跑 `npm run typecheck`（`tsc` 加 `dev/sources/typecheck.mjs`）、单测（vitest 收集 `test/` 和各处的 `*.test.*`）和 `npm run dedicatus`（`dev/dedicatus/`）：这些被执行的文件要重点看。`dev/`、`scripts/` 下的改动编排器已经先拦过，不会走到你这里。',
             ].join('\n'),
         }),
         reviewer: () => ({

@@ -121,6 +121,12 @@ describe('ciStateOf', () => {
         expect(ciStateOf({ runs: [], statuses: [] })).toMatchObject({ ci: 'pending' });
     });
 
+    it('waits for every required check to show up', () => {
+        const done = { runs: [run('Typecheck sync-server', 'completed', 'success')], statuses: [] };
+        expect(ciStateOf(done, [], ['^Run unit tests$', '^Typecheck sync-server$'])).toMatchObject({ ci: 'pending' });
+        expect(ciStateOf({ runs: [...done.runs, run('Run unit tests', 'completed', 'success')], statuses: [] }, [], ['^Run unit tests$', '^Typecheck sync-server$'])).toMatchObject({ ci: 'success' });
+    });
+
     it('reports failures and workflows waiting for approval', () => {
         expect(ciStateOf({ runs: [run('test', 'completed', 'failure'), run('lint', 'in_progress')], statuses: [] })).toMatchObject({ ci: 'failure', failing: ['test'] });
         expect(ciStateOf({ runs: [], statuses: [{ name: 'deploy', state: 'error' }] })).toMatchObject({ ci: 'failure', failing: ['deploy'] });

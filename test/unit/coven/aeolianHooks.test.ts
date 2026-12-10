@@ -27,6 +27,9 @@ describe('folia aeolian config', () => {
         for (const file of ['package.json', 'package-lock.json', '.github/workflows/ci.yml', 'vite.config.ts', 'vitest.config.mts']) expect(unsafe.some((rule: RegExp) => rule.test(file))).toBe(true);
         expect(unsafe.some((rule: RegExp) => rule.test('src/App.vue'))).toBe(false);
         expect(aeolian.ignoreChecks).toEqual(['^Vercel']);
+        const extra = aeolian.extraUnsafePaths.map((pattern: string) => new RegExp(pattern));
+        for (const file of ['dev/dedicatus/cli.mjs', 'dev/sources/typecheck.mjs', 'scripts/build.mjs']) expect(extra.some((rule: RegExp) => rule.test(file))).toBe(true);
+        expect(aeolian.requiredChecks).toEqual(['^Run unit tests$', '^Typecheck sync-server$']);
     });
 });
 

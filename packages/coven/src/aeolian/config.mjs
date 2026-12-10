@@ -30,6 +30,10 @@ const DEFAULTS = {
     mergeMethod: 'merge',
     // 不算进 CI 的检查（正则，不分大小写），比如额度被封、总是失败的第三方部署检查
     ignoreChecks: [],
+    // 必须出现并成功的检查（正则），比如分支保护要求的那些；空表示已经出现的检查全绿就算
+    requiredChecks: [],
+    // 项目自己的、会在类型检查或验收时自动执行的路径（正则），加在 unsafePaths 后面
+    extraUnsafePaths: [],
     // 外部 PR 改了这些路径就不在本机跑（装依赖、构建、跑测试时会自动执行的东西），正则
     unsafePaths: [
         '(^|/)package\\.json$', '(^|/)package-lock\\.json$', '(^|/)npm-shrinkwrap\\.json$', '(^|/)yarn\\.lock$', '(^|/)pnpm-lock\\.yaml$', '(^|/)\\.npmrc$', '(^|/)\\.yarnrc',
@@ -67,6 +71,7 @@ export function aeolianConfigOf(config) {
     }
     for (const [role, entry] of Object.entries(merged.roles ?? {})) {
         if (entry?.access !== undefined && !ACCESSES.includes(entry.access)) problems.push(`aeolian.roles.${role}.access 只能是 ${ACCESSES.join('、')}`);
+        if (entry?.readCommands !== undefined && (!Array.isArray(entry.readCommands) || entry.readCommands.some(pattern => typeof pattern !== 'string'))) problems.push(`aeolian.roles.${role}.readCommands 要是正则字符串的数组`);
     }
     if (!RISKS.includes(merged.autoMergeMaxRisk)) problems.push(`aeolian.autoMergeMaxRisk 只能是 ${RISKS.join('、')}`);
     for (const key of ['pollSeconds', 'maxAttempts', 'maxIntakeRounds', 'maxBuildRounds']) {
@@ -77,7 +82,7 @@ export function aeolianConfigOf(config) {
     for (const key of ['implement', 'review']) {
         if (typeof merged[key] !== 'boolean') problems.push(`aeolian.${key} 要是 true 或 false`);
     }
-    for (const key of ['readCommands', 'denyCommands', 'ignoreChecks', 'unsafePaths']) {
+    for (const key of ['readCommands', 'denyCommands', 'ignoreChecks', 'requiredChecks', 'unsafePaths', 'extraUnsafePaths']) {
         if (!Array.isArray(merged[key])) {
             problems.push(`aeolian.${key} 要是正则字符串的数组`);
             continue;

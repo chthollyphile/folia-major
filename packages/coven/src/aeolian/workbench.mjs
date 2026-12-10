@@ -76,12 +76,13 @@ export function createWorkbench({ host, aeolian, log = () => {} }) {
 
         /**
          * PR 这条路：取 PR 的头（refs/aeolian/pr-<号>），检出到 sha（必须是 PR 现在的头，或者之前推上去的那个）。
-         * install 为 false 时不装依赖（screen 只读，不执行 PR 的任何东西）。fresh 为 false 时接着本地分支上一轮的提交。
+         * install 为 false 时（screen）用另一个从来不装依赖的目录（<workspace>/pr-<号>-screen）：clean -fd 不清忽略的文件，
+         * 评审用的目录里还留着上一轮装好的 node_modules。fresh 为 false 时接着本地分支上一轮的提交。
          * @returns {{ dir: string, base: string, start: string }}
          */
         preparePr(item, pull, { sha, install, fresh = true }) {
             fetch(`pull/${pull.number}/head:refs/aeolian/pr-${pull.number}`, pull.base);
-            const dir = dirOf(item);
+            const dir = install ? dirOf(item) : `${dirOf(item)}-screen`;
             ensureDir(dir, sha);
             if (fresh) checkout(dir, branchOf(item), sha);
             else {
@@ -135,7 +136,8 @@ export function createWorkbench({ host, aeolian, log = () => {} }) {
         },
 
         /**
-         * 推送。issue 这条路推到本仓库的 aeolian/issue-<号>（上次推的是 expected；远端是别人推的就不覆盖）；
+         * 推送。issue 这条路推到本仓库的 aeolian/issue-<号>：远端已经是 sha 就不再推；远端有提交、又不是 Aeolian 上次推的
+         * （expected，跨触发记在账本里）就不覆盖，抛 code 为 D855 的错；
          * PR 这条路推回 PR 的分支（fork 的推到 fork），不强推。推的是 sha（verify 通过的那个提交），不是工作区现在的头。
          * @returns {string} 推上去的提交
          */
@@ -143,7 +145,10 @@ export function createWorkbench({ host, aeolian, log = () => {} }) {
             if (!pull) {
                 const branch = branchOf(item);
                 const remote = git(root, ['ls-remote', 'origin', `refs/heads/${branch}`]).split('\t')[0].trim();
-                if (expected && remote && remote !== expected) throw new Error(`${branch} 上有别人推的提交（${remote.slice(0, 7)}），不覆盖`);
+                if (remote === sha) return sha;
+                if (remote && remote !== expected) {
+                    throw Object.assign(new Error(`${branch} 上有别人推的提交（${remote.slice(0, 7)}），不覆盖`), { code: 'D855' });
+                }
                 git(dir, ['push', `--force-with-lease=refs/heads/${branch}:${remote}`, 'origin', `${sha}:refs/heads/${branch}`]);
                 return sha;
             }

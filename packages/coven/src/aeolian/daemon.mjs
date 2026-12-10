@@ -12,7 +12,7 @@ import {
 } from './implement.mjs';
 import { intakePrompt, validateVerdict } from './intake.mjs';
 import { ACTIVE_PHASES, closeIntended, decide, reduce } from './machine.mjs';
-import { MOVEMENTS, parseMarker, renderNote, renderReply, renderUpdate, sanitizeReply } from './reply.mjs';
+import { MOVEMENTS, parseMarker, redactLocalPaths, renderNote, renderReply, renderUpdate, sanitizeReply } from './reply.mjs';
 import { ciStateOf, createTracker, labeledAfter, triggerOf } from './tracker.mjs';
 import { createWorkbench } from './workbench.mjs';
 // packages/coven/src/aeolian/daemon.mjs
@@ -49,6 +49,7 @@ function publicReasonOf(code) {
     if (code === 'D813') return '这一条的用量到了上限。';
     if (code === 'D851') return '代理的输出不合格式，重试用完了。细节在维护者本机的日志里。';
     if (code === 'D854') return '干跑到此为止：不推送、不开 PR。';
+    if (code === 'D855') return 'Aeolian 的分支上有别人推的提交，不覆盖。要重来，先删掉这个分支再重新加标签。';
     return '处理出错，重试用完了。细节在维护者本机的日志里。';
 }
 
@@ -87,7 +88,13 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
     const baseBranch = config.baseBranch ?? 'main';
     const bench = workbench ?? createWorkbench({ host, aeolian, log });
     const tag = item => (item.kind === 'pr' ? `PR #${item.number}` : `#${item.number}`);
-    const clean = (text, maxChars, allowedRefs = []) => sanitizeReply(text, { linkPrefixes: aeolian.linkPrefixes, scrub: hooks.scrub, maxChars, allowedRefs });
+    // 发到 GitHub 上的模型文字、检查输出：清洗，再去掉本机路径
+    const clean = (text, maxChars, allowedRefs = []) => sanitizeReply(redactLocalPaths(text), { linkPrefixes: aeolian.linkPrefixes, scrub: hooks.scrub, maxChars, allowedRefs });
+    /** 一行的标题、提交信息：清洗后只留第一行；别的 issue 的编号去掉链接效果（合进默认分支时 closes #12 会关掉它）。 */
+    const oneLine = (text, allowedRefs) => clean(String(text ?? '').split('\n')[0], 100, allowedRefs).split('\n')[0].trim();
+    const ownRefs = item => (item.kind === 'issue' ? [item.number] : []);
+    const unsafePaths = [...aeolian.unsafePaths, ...aeolian.extraUnsafePaths];
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const filesUnder = entry => {
         try {
             return trackedFilesUnder(host.root, entry);
@@ -135,7 +142,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
     function prFactsOf(number) {
         const pull = tracker.pull(number);
         const files = tracker.pullFiles(number);
-        const { ci, failing, needsApproval } = ciStateOf(tracker.checks(pull.head), aeolian.ignoreChecks);
+        const { ci, failing, needsApproval } = ciStateOf(tracker.checks(pull.head), aeolian.ignoreChecks, aeolian.requiredChecks);
         if (needsApproval) warnOnce(`approve:${number}:${pull.head}`, `PR #${number} 的工作流要维护者批准才会跑（fork 来的 PR），CI 先等着`);
         return {
             state: pull.merged ? 'merged' : pull.state === 'closed' ? 'closed' : 'open',
@@ -336,26 +343,28 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const over = overBudget(item);
         if (over) return over;
         const pull = tracker.pull(item.number);
-        const files = tracker.pullFiles(item.number);
-        const pathRisk = sensitiveRiskOf(files, config.risk ?? {}).risk ?? 'R0';
         // 维护者自己的 PR 不用先读：代码本来就是他们会在本机跑的
         if (pull.author === owner || tracker.isMaintainer(pull.author)) {
             record(item, { action: 'screen', trusted: pull.author });
-            return { ok: true, safe: true, head: pull.head, risk: pathRisk, tokens: 0 };
+            return { ok: true, safe: true, head: pull.head, risk: sensitiveRiskOf(tracker.pullFiles(item.number), config.risk ?? {}).risk ?? 'R0', tokens: 0 };
         }
-        const risky = unsafeFiles(files, aeolian.unsafePaths);
+        // 只检出、不装依赖（单独的目录，从来不装）：screen 之前不执行这个 PR 的任何东西。
+        // 拦截看的是检出的这个提交本身改了什么，不是另一次 API 读到的文件列表（两次之间作者可能又推了）
+        const prepared = bench.preparePr(item, pull, { sha: pull.head, install: false, fresh: true });
+        const head = bench.head(prepared.dir);
+        const files = bench.changedFiles(prepared.dir, prepared.base);
+        const pathRisk = sensitiveRiskOf(files, config.risk ?? {}).risk ?? 'R0';
+        const risky = unsafeFiles(files, unsafePaths);
         if (risky.length > 0) {
             record(item, { action: 'screen', unsafeFiles: risky });
-            return { ok: true, safe: false, head: pull.head, reason: `改了装依赖、构建、跑测试时会自动执行的文件：${risky.slice(0, 5).map(file => `\`${file}\``).join('、')}`, tokens: 0 };
+            return { ok: true, safe: false, head, reason: `改了装依赖、构建、检查时会自动执行的文件：${risky.slice(0, 5).map(file => `\`${file}\``).join('、')}`, tokens: 0 };
         }
-        // 只检出、不装依赖：screen 之前不执行这个 PR 的任何东西
-        const prepared = bench.preparePr(item, pull, { sha: pull.head, install: false, fresh: true });
-        const prompt = screenPrompt({ pr: pullSummary(pull), files, worktree: prepared.dir, base: prepared.base, head: pull.head, project: hooks.prompts.screen({ config, pull }), prepare: hooks.prepare });
+        const prompt = screenPrompt({ pr: pullSummary(pull), files, worktree: prepared.dir, base: prepared.base, head, project: hooks.prompts.screen({ config, pull }), prepare: hooks.prepare });
         const called = await callAgent(item, 'screen', prompt, prepared.dir, validateScreen);
         if (!called.ok) return called;
         const { value, tokens } = called;
         log(`${tag(item)} screen → ${value.safe ? '可以在本机跑' : `不在本机跑：${value.reason}`}`);
-        return { ok: true, safe: value.safe, reason: value.reason, head: pull.head, risk: maxRisk(value.risk, pathRisk), tokens };
+        return { ok: true, safe: value.safe, reason: value.reason, head, risk: maxRisk(value.risk, pathRisk), tokens };
     }
 
     async function review(item) {
@@ -407,7 +416,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const { value, tokens } = called;
         let head;
         try {
-            head = bench.commit(prepared.dir, value.commitMessage, prepared.start);
+            head = bench.commit(prepared.dir, oneLine(value.commitMessage, ownRefs(item)) || oneLine(contract.prTitle, ownRefs(item)), prepared.start);
         } catch (error) {
             return { ok: false, code: 'D810', error: String(error?.message ?? error).slice(0, 500), tokens };
         }
@@ -454,25 +463,46 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         ].join('\n');
     }
 
-    function publish(item) {
+    /** 推完以后等 GitHub 把 PR 的头更新过来（异步的，通常几秒），免得下一步把自己的提交当成别人推的。 */
+    async function waitForHead(number, sha) {
+        for (let tries = 0; tries < 10; tries++) {
+            if (tracker.pull(number).head === sha) return;
+            await sleep(3000);
+        }
+        log(`PR #${number} 的头 30 秒内还没变成 ${sha.slice(0, 7)}，下一轮再看`);
+    }
+
+    async function publish(item) {
         if (tracker.dryRun) return { ok: false, fatal: true, code: 'D854', error: '干跑：到这里为止，不推送、不开 PR' };
         const dir = bench.dirOf(item);
         if (item.kind === 'pr') {
             const pull = tracker.pull(item.number);
             const sha = bench.push(item, { dir, sha: item.built, pull });
+            await waitForHead(item.number, sha);
             postUpdate(item.number, item, {
                 movement: MOVEMENTS.fix, kind: 'fix', round: item.round, ref: sha,
                 headline: `按评审意见改好了，推到 \`${sha.slice(0, 7)}\`（第 ${item.round} 轮）`,
-                body: clean(item.feedback ?? item.contract?.goal ?? '', 4000) || null,
+                body: clean(item.contract?.goal ?? '', 4000) || null,
                 footer: '等 CI 跑完；全绿而且风险在自动合并的范围内就合并。',
             });
             return { ok: true, pr: item.number, head: sha };
         }
         const branch = bench.branchOf(item);
-        const sha = bench.push(item, { dir, sha: item.built, expected: item.head });
+        // 跨触发记着这个分支上次推的是什么：远端是别的提交（维护者推过）就不覆盖
+        state.pushed ??= {};
+        let sha;
+        try {
+            sha = bench.push(item, { dir, sha: item.built, expected: state.pushed[branch] ?? null });
+        } catch (error) {
+            if (error?.code === 'D855') return { ok: false, fatal: true, code: 'D855', error: String(error.message) };
+            throw error;
+        }
+        state.pushed[branch] = sha;
+        save();
         let pull = tracker.findPull(branch);
-        if (!pull || pull.state !== 'open') {
-            pull = tracker.createPull({ title: item.contract.prTitle, body: pullBody(item), head: branch, base: baseBranch, labels: config.prLabels ?? [] });
+        if (pull?.state === 'open') await waitForHead(pull.number, sha);
+        else {
+            pull = tracker.createPull({ title: oneLine(item.contract.prTitle, ownRefs(item)), body: pullBody(item), head: branch, base: baseBranch, labels: config.prLabels ?? [] });
             postUpdate(item.number, item, {
                 movement: MOVEMENTS.pr, kind: 'pr', round: null, ref: null,
                 headline: `开了 PR #${pull.number}（${tempoLabel(item.risk ?? 'R2')}）`,

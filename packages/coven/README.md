@@ -182,25 +182,25 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 1. plan：planner 在干净的 `baseBranch` 检出里读代码，写一份契约（[`roles/aeolian-planner.md`](roles/aeolian-planner.md)）：目标、不做什么、`scope.paths`、风险级、验收项（适配层登记的检查种类）、PR 标题。契约照 Coven 的规矩核对（没有任务号和基线条目），风险级取模型写的和路径规则算出的下限里高的。要维护者取舍的（`escalate`）停在 `waiting`（D812），问题贴在说明里；**R4 只出方案**：契约贴在说明里，停在 `waiting`（D853）。
 2. build：generator 在 `<workspace>/issue-<n>` 的 worktree（分支 `aeolian/issue-<n>`，第一轮从最新的 `baseBranch` 开，之后接着上一轮的提交）里按契约改，不提交（[`roles/aeolian-generator.md`](roles/aeolian-generator.md)）。编排器按它给的提交信息提交（不签名，除非 `git.signCommits`）。依赖用适配层的 `worktree.setup` 装，锁文件没变就不重装。
 3. verify：先跑 Coven 的确定性验收（`coven verify` 的同一套：干净、范围 D803、风险 D807、账本 D841、适配层的检查）；没过就把失败的检查当问题交给下一轮，不调 evaluator。过了再由**另一个** evaluator 复核（Coven 的 [`roles/evaluator.md`](roles/evaluator.md)）。evaluator 改过的文件做完就丢掉，推送的只是被评审的那个提交。没过再来一轮，最多 `maxBuildRounds` 轮，用完停在 `waiting`（D811）。
-4. publish：推到 `aeolian/issue-<n>`（远端分支上有别人的提交就不覆盖），开 PR（正文 `Closes #<n>` + 契约，加配置的 `prLabels`），issue 下留一条 Exposition。同一个分支已经有开着的 PR 就不重开。
-5. ci：等 PR 头上的检查（`ignoreChecks` 里的不算；fork 的工作流等批准时提示一次）。红了按失败的检查再来一轮（D856）；绿了，风险级（契约的和 PR 实际改到的路径取高的）不超过 `autoMergeMaxRisk` 就合并（`mergeMethod`，带上评审过的提交号，头变了 GitHub 会拒绝），留一条 Fine；超过的停在 `waiting`（D854）等维护者合并。PR 的头上有了别人的提交（维护者在接手）也停（D854）。维护者自己合了、关了 PR，这一条随之结束。
+4. publish：推到 `aeolian/issue-<n>`。账本跨触发记着这个分支上次推的提交，远端是别的提交（维护者推过）就不覆盖，停在 `blocked`（D855）。提交信息和 PR 标题只留一行，别的 issue 的编号和 `@` 去掉链接效果（合进默认分支时 `closes #12` 会关掉别的 issue）。推完等 GitHub 把 PR 的头更新过来再往下走。开 PR（正文 `Closes #<n>` + 契约，加配置的 `prLabels`），issue 下留一条 Exposition。同一个分支已经有开着的 PR 就不重开。
+5. ci：等 PR 头上的检查（`ignoreChecks` 里的不算，`requiredChecks` 里的必须出现并成功；fork 的工作流等批准时提示一次）。红了按失败的检查再来一轮（D856）；绿了，风险级（契约的和 PR 实际改到的路径取高的）不超过 `autoMergeMaxRisk` 就合并（`mergeMethod`，带上评审过的提交号，头变了 GitHub 会拒绝），留一条 Fine；超过的停在 `waiting`（D854）等维护者合并。PR 的头上有了别人的提交（维护者在接手）也停（D854）。维护者自己合了、关了 PR，这一条随之结束。
 
 R3 照做（开 PR 但默认不自动合并），R4 只出方案。干跑走到推送前为止：停在 `blocked`（D854），不推送、不开 PR。
 
 ### PR 评审（`aeolian: review`）
 
-1. screen：先判断这个 PR 的代码能不能在本机跑（装依赖、跑类型检查和单测就是在执行它）。维护者自己的 PR 直接过。外部 PR 改了 `unsafePaths`（`package.json`、锁文件、`.npmrc`、CI、git 钩子、构建和测试的配置、二进制……）的不跑，停在 `waiting`（D820）；否则 screen 角色在**只检出、不装依赖**的工作区里只读地看一遍 diff（[`roles/aeolian-screen.md`](roles/aeolian-screen.md)），有任何疑点、疑似注入都不跑（D820）。
-2. review：reviewer 在装好依赖的 PR 检出里评审（[`roles/aeolian-reviewer.md`](roles/aeolian-reviewer.md)），评审意见作为 Recitativo 贴到 PR 上。没有 medium 及以上的问题就转去等 CI、合并（同上面的第 5 步）；有就把问题拼成一份契约（范围是整个仓库，验收是类型检查、架构检查、reviewer 列的单测和一项“意见都改了”），走 build → verify。PR 的分支推不上去（fork 没允许维护者修改）就停在 `waiting`（D855），等作者按意见改。
-3. publish：修复推回 PR 的分支（fork 的推到 fork，不强推），留一条 Variations，然后等 CI、合并。
+1. screen：先判断这个 PR 的代码能不能在本机跑（装依赖、跑类型检查和单测就是在执行它）。维护者自己的 PR 直接过。先把 PR 的头检出到一个**从来不装依赖**的目录（`<workspace>/pr-<n>-screen`），按这个提交本身的改动判断：改了 `unsafePaths` 或 `extraUnsafePaths`（`package.json`、锁文件、`.npmrc`、CI、git 钩子、构建和测试的配置、二进制，加上项目自己会在检查时执行的脚本）的不跑，停在 `waiting`（D820）；否则 screen 角色只读地看一遍 diff。它的只读命令表默认去掉会跑项目代码的（`npm`、`node`、`tsc`……），可以用 `roles.screen.readCommands` 另给（[`roles/aeolian-screen.md`](roles/aeolian-screen.md)），有任何疑点、疑似注入都不跑（D820）。
+2. review：reviewer 在装好依赖的 PR 检出（`<workspace>/pr-<n>`）里评审（[`roles/aeolian-reviewer.md`](roles/aeolian-reviewer.md)），评审意见作为 Recitativo 贴到 PR 上。没有 medium 及以上的问题就转去等 CI、合并（同上面的第 5 步）；有就把问题拼成一份契约（范围是整个仓库，验收是类型检查、架构检查、reviewer 列的单测和一项“意见都改了”），走 build → verify。PR 的分支推不上去（fork 没允许维护者修改）就停在 `waiting`（D855），等作者按意见改。
+3. publish：修复推回 PR 的分支（fork 的推到 fork，不强推），留一条 Variations，然后等 CI、合并。评审直接通过、但作者的 CI 没过的，停在 `waiting`（D856）等作者。
 4. 评审期间 PR 的头被别人改了（作者又推了），回到 screen 从头看：新提交也要先读过才在本机跑，合并的永远是这次评审过的头。
 
 ### 出错、预算、说明
 
-出错按 `maxAttempts` 重试，用完停在 `blocked`；超 `budget.perTaskTokens` 直接停在 `blocked`（D813）。用量和 CLI 一个口径：缓存读取不算。停下时贴到 issue 上的说明（Fermata、Caesura）首行只写代码和一句话、下面是模型给维护者的总结，出错的原文（stderr、本机路径）只在本机日志里。进新阶段后的同步（状态标签、认领、说明）失败了，下一轮补做。
+出错按 `maxAttempts` 重试，用完停在 `blocked`；超 `budget.perTaskTokens` 直接停在 `blocked`（D813）。用量和 CLI 一个口径：缓存读取不算。停下时贴到 issue 上的说明（Fermata、Caesura）首行只写代码和一句话、下面是模型给维护者的总结（或者方案、没过的验收项），出错的原文（stderr）只在本机日志里；贴出去的文字都去掉本机路径。进新阶段后的同步（状态标签、认领、说明）失败了，下一轮补做。
 
 ### 代理
 
-`aeolian.agents` 登记能用的代理，`aeolian.roles.<角色>` 给每个角色选一个；`--agent` 临时换（`--agent codex-acp` 全换，`--agent intake=agy-cli` 只换一个角色）。换了代理时，模型和思考档位用那个代理自己的 `model`、`effort`。角色还可以写 `timeoutMinutes`（默认 30）和 `access`（`write` 默认、`read-only`）。
+`aeolian.agents` 登记能用的代理，`aeolian.roles.<角色>` 给每个角色选一个；`--agent` 临时换（`--agent codex-acp` 全换，`--agent intake=agy-cli` 只换一个角色）。换了代理时，模型和思考档位用那个代理自己的 `model`、`effort`。角色还可以写 `timeoutMinutes`（默认 30）、`access`（`write` 默认，screen 默认 `read-only`）和 `readCommands`（只读时放行的命令，不写用全局的 `readCommands`）。
 
 | 字段 | 内容 |
 | --- | --- |
@@ -234,7 +234,9 @@ ACP 代理要权限时，由编排器按访问级别答复（`src/aeolian/agents
 | `maxBuildRounds` | 3 | 实现最多几轮（evaluator 没过、CI 没过各算一轮） |
 | `mergeMethod` | merge | 自动合并的方式（`merge`、`squash`、`rebase`） |
 | `ignoreChecks` | 空 | 不算进 CI 的检查名（正则，不分大小写） |
+| `requiredChecks` | 空 | 必须出现并成功的检查名（正则），比如分支保护要求的；空时已经出现的检查全绿就算 |
 | `unsafePaths` | 见 `config.mjs` | 外部 PR 改了这些路径就不在本机跑（正则） |
+| `extraUnsafePaths` | 空 | 项目自己的、检查时会执行的路径，加在 `unsafePaths` 后面 |
 | `maxAttempts`、`maxIntakeRounds` | 2、3 | 出错重试几次；needs-info 最多判几轮 |
 | `answerCloseConfidence` | 0.8 | `answer` 把握到多少才关闭 |
 | `autoMergeMaxRisk` | R2 | PR 到哪个风险级以内自动合并 |

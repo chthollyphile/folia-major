@@ -97,7 +97,14 @@ export function createTracker({ repo, dryRun, log = () => {}, gh = runGh }) {
         },
         createPull({ title, body, head, base, labels = [] }) {
             const created = write(`开 PR ${head} → ${base}`, () => JSON.parse(api(`repos/${repo}/pulls`, '{number, url: .html_url}', ['-X', 'POST', '-f', `title=${title}`, '-f', `body=${body}`, '-f', `head=${head}`, '-f', `base=${base}`])));
-            if (created && labels.length > 0) api(`repos/${repo}/issues/${created.number}/labels`, null, ['-X', 'POST', ...labels.flatMap(label => ['-f', `labels[]=${label}`])]);
+            // 标签是附带的：加不上只记一笔，不能让开 PR 按失败重试（PR 已经开了）
+            if (created && labels.length > 0) {
+                try {
+                    api(`repos/${repo}/issues/${created.number}/labels`, null, ['-X', 'POST', ...labels.flatMap(label => ['-f', `labels[]=${label}`])]);
+                } catch (error) {
+                    log(`PR #${created.number} 加标签失败：${error?.message ?? error}`);
+                }
+            }
             return created ?? { number: null, url: null };
         },
         /** 合并；sha 是评审通过的那个提交，PR 的头变了 GitHub 会拒绝（409）。 */
@@ -131,12 +138,14 @@ export const labeledAfter = (timeline, label, at) => timeline.some(event => even
 /**
  * 一个提交上的检查汇总成 CI 的状态。被忽略的检查（配置的 aeolian.ignoreChecks，比如额度被封的 Vercel）不算。
  * 有一项失败就是 failure（不等别的跑完）；还有没跑完的是 pending；fork 来的 PR 的工作流要维护者批准才跑（action_required）也算 pending。
- * 一项检查都没有时算 pending：刚推上去，检查还没出来。
+ * 一项检查都没有时算 pending：刚推上去，检查还没出来。required（配置的 aeolian.requiredChecks，正则）里的每一项都要出现、
+ * 跑完、成功才算 success：已经出现的检查都绿了不代表全部，别的工作流可能还没排上队。
  * @param {{ runs: Array<{ name: string, status: string, conclusion: string|null }>, statuses: Array<{ name: string, state: string }> }} checks
  * @param {string[]} ignore 正则
+ * @param {string[]} required 正则
  * @returns {{ ci: 'pending'|'success'|'failure', failing: string[], needsApproval: boolean }}
  */
-export function ciStateOf({ runs, statuses }, ignore = []) {
+export function ciStateOf({ runs, statuses }, ignore = [], required = []) {
     const ignored = name => ignore.some(pattern => new RegExp(pattern, 'i').test(name));
     const entries = [
         ...runs.filter(run => !ignored(run.name)).map(run => ({ name: run.name, done: run.status === 'completed', failed: FAILED_CONCLUSIONS.has(run.conclusion), approval: run.conclusion === 'action_required' })),
@@ -146,5 +155,7 @@ export function ciStateOf({ runs, statuses }, ignore = []) {
     const needsApproval = entries.some(entry => entry.approval);
     if (failing.length > 0) return { ci: 'failure', failing, needsApproval };
     if (entries.length === 0 || needsApproval || entries.some(entry => !entry.done)) return { ci: 'pending', failing: [], needsApproval };
+    const missing = required.filter(pattern => !entries.some(entry => new RegExp(pattern).test(entry.name)));
+    if (missing.length > 0) return { ci: 'pending', failing: [], needsApproval: false };
     return { ci: 'success', failing: [], needsApproval: false };
 }

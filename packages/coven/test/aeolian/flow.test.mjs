@@ -49,9 +49,12 @@ function fakeBench(gh, { verifyOk = () => true } = {}) {
         },
         preparePr(item, pull, { sha, install, fresh }) {
             calls.push(['preparePr', item.number, sha, install, fresh]);
-            if (fresh) heads.set(dirOf(item), sha);
-            return { dir: dirOf(item), base: `origin/${pull.base}`, start: heads.get(dirOf(item)) };
+            const dir = install ? dirOf(item) : `${dirOf(item)}-screen`;
+            if (fresh) heads.set(dir, sha);
+            return { dir, base: `origin/${pull.base}`, start: heads.get(dir) };
         },
+        // 检出的 PR 改了哪些文件：假 GitHub 上登记的那份
+        changedFiles: dir => [...gh.pulls.get(Number(/pr-(\d+)/.exec(dir)[1])).files],
         topLevel: () => ['src/', 'test/', 'package.json'],
         commit(dir, message) {
             const sha = `c${++commits}`;
@@ -76,8 +79,11 @@ function fakeBench(gh, { verifyOk = () => true } = {}) {
                 contract,
             };
         },
-        push(item, { sha, pull }) {
+        push(item, { sha, pull, expected }) {
             calls.push(['push', item.number, sha, pull ? pull.headRef : 'origin']);
+            // 和真的工作台一样：远端是别人推的提交就不覆盖
+            const remote = pull ? null : gh.branches.get(`aeolian/${item.kind}-${item.number}`);
+            if (remote && remote !== sha && remote !== expected) throw Object.assign(new Error('不覆盖'), { code: 'D855' });
             if (pull) gh.push(pull.number, sha);
             else {
                 const branch = `aeolian/${item.kind}-${item.number}`;
@@ -237,6 +243,37 @@ describe('aeolian issue → PR', () => {
         expect(state.items['issue:7']).toMatchObject({ phase: 'waiting', code: 'D854' });
     });
 
+    it('refuses to overwrite a maintainer\'s commits when re-triggered', async () => {
+        const { gh, instance, state } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1'), ACTIONABLE, PLAN(), BUILT, () => PASS('c2')] });
+        gh.open(7);
+        gh.label(7, LABELS.go, 'm');
+        await instance.pass();
+        // 维护者在 Aeolian 的分支上推了修改，Aeolian 停下；维护者又重新加了标签
+        gh.branches.set('aeolian/issue-7', 'theirs');
+        gh.push(100, 'theirs');
+        await instance.pass();
+        expect(state.items['issue:7']).toMatchObject({ phase: 'waiting', code: 'D854' });
+        gh.unlabel(7, LABELS.go);
+        gh.label(7, LABELS.go, 'm');
+        await instance.pass();
+        expect(state.items['issue:7']).toMatchObject({ phase: 'blocked', code: 'D855' });
+        expect(gh.branches.get('aeolian/issue-7')).toBe('theirs');
+    });
+
+    it('cleans the commit message and keeps local paths out of public notes', async () => {
+        const evidence = '类型检查在 D:\\me\\repo\\src\\a.ts 报错';
+        const failing = head => ({ ...FAIL(head), criteria: { c1: { passes: true }, c2: { passes: false, evidence } } });
+        const { gh, instance, bench } = setup({ replies: [ACTIONABLE, PLAN(), { ...BUILT, commitMessage: 'fix: closes #12，感谢 @someone' }, () => failing('c1'), BUILT, () => failing('c2')] });
+        gh.open(7);
+        gh.label(7, LABELS.go, 'm');
+        await instance.pass();
+        const message = bench.calls.find(call => call[0] === 'commit')[2];
+        expect(message).not.toMatch(/#12|@someone/);
+        const note = commentsBy(gh, 7).at(-1).body;
+        expect(note).toContain('[本机路径]');
+        expect(note).not.toContain('D:\\me');
+    });
+
     it('goes another round when CI fails', async () => {
         const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1'), BUILT, () => PASS('c2')] });
         gh.open(7);
@@ -285,7 +322,8 @@ describe('aeolian PR review', () => {
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
         expect(prompts).toEqual([]);
-        expect(bench.calls).toEqual([]);
+        // 只检出到不装依赖的目录看改了什么
+        expect(bench.calls).toEqual([['preparePr', 20, 'h1', false, true]]);
         expect(state.items['pr:20']).toMatchObject({ phase: 'waiting', code: 'D820' });
         expect(commentsBy(gh, 20).at(-1).body).toContain('package.json');
     });
@@ -297,6 +335,16 @@ describe('aeolian PR review', () => {
         await instance.pass();
         expect(state.items['pr:20']).toMatchObject({ phase: 'waiting', code: 'D820' });
         expect(bench.calls.filter(call => call[0] === 'preparePr').every(call => call[3] === false)).toBe(true);
+    });
+
+    it('waits for the author when an approved PR fails CI', async () => {
+        const { gh, instance, state, prompts } = setup({ replies: [SAFE, APPROVE] });
+        gh.openPull(20, { ci: 'failure' });
+        gh.label(20, LABELS.review, 'm');
+        await instance.pass();
+        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
+        expect(state.items['pr:20']).toMatchObject({ phase: 'waiting', code: 'D856' });
+        expect(commentsBy(gh, 20).at(-1).body).toContain('CI 没过：test');
     });
 
     it('fixes the review findings, pushes to the PR branch and merges after CI', async () => {

@@ -60,6 +60,15 @@ export function sanitizeReply(text, { linkPrefixes = [], allowedRefs = [], scrub
     return out;
 }
 
+/**
+ * 去掉本机路径（Windows 盘符路径、UNC、/Users、/home、/tmp 下的路径）：检查的输出、出错的原文里常带着用户名和目录。
+ * 只公开说明、通知时用；给代理看的原样留着。
+ */
+export const redactLocalPaths = text => String(text ?? '')
+    .replace(/(?<![\w/])[A-Za-z]:[\\/][^\s'"`)\]>|]*/g, '[本机路径]')
+    .replace(/\\\\[^\s'"`)\]>|]+/g, '[本机路径]')
+    .replace(/(?<![\w.])\/(?:Users|home|tmp|var\/folders|private)\/[^\s'"`)\]>|]*/g, '[本机路径]');
+
 /** 留言的署名，跟在乐谱术语后面。 */
 export const SIGNATURE = '*by Aeolian Composer*';
 

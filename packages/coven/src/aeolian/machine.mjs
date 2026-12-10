@@ -81,8 +81,8 @@ export function decide(item, facts, limits = {}) {
     if (item.kind === 'issue' && item.phase === 'ci' && facts.pr && facts.pr.state !== 'open') {
         return facts.pr.state === 'merged' ? { type: 'finish', reason: `PR #${item.pr} 已经合并` } : { type: 'stop', reason: `PR #${item.pr} 被关了` };
     }
-    // 评审的 PR 上有了别人的新提交：从头看
-    if (item.kind === 'pr' && HEAD_BOUND.has(item.phase) && facts.pr && item.head && facts.pr.head !== item.head) return { type: 'rescreen' };
+    // 评审的 PR 上有了别人的新提交：从头看。头是自己 verify 过、正要推（或推了还没记账）的那个提交不算
+    if (item.kind === 'pr' && HEAD_BOUND.has(item.phase) && facts.pr && item.head && facts.pr.head !== item.head && facts.pr.head !== item.built) return { type: 'rescreen' };
     switch (item.phase) {
         case 'new': return { type: 'claim' };
         case 'intake': return { type: 'intake' };
@@ -209,10 +209,14 @@ export function reduce(item, action, outcome, facts, limits) {
             if (outcome.escalate) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D812', note: outcome.reason ?? '评审要维护者拿主意' };
             return { ...nextRound(item, limits, outcome.feedback ?? null, 'D811'), tokens };
         case 'publish':
-            if (!outcome.ok) return failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null);
+            if (!outcome.ok) return failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal);
             return { ...item, attempts: 0, phase: 'ci', pr: outcome.pr, head: outcome.head };
-        case 'cifail':
-            return nextRound(item, limits, `CI 没过：${(facts.pr?.failing ?? []).join('、') || '见 PR 的检查'}`, 'D856');
+        case 'cifail': {
+            const feedback = `CI 没过：${(facts.pr?.failing ?? []).join('、') || '见 PR 的检查'}`;
+            // 评审直接通过的 PR 没有契约（Aeolian 没改过它）：CI 红了是作者的事，停下等作者或维护者
+            if (!item.contract) return { ...item, attempts: 0, phase: 'waiting', code: 'D856', note: '评审通过了，但 CI 没过', feedback };
+            return nextRound(item, limits, feedback, 'D856');
+        }
         case 'hold':
             return { ...item, attempts: 0, phase: 'waiting', code: action.code ?? 'D854', note: action.reason ?? null };
         case 'merge':

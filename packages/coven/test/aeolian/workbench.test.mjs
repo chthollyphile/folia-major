@@ -78,6 +78,11 @@ describe('aeolian workbench', () => {
         fs.writeFileSync(path.join(dir, 'a.txt'), 'three\n');
         const second = wb.commit(dir, 'fix: 二', start);
         expect(() => wb.push(item, { dir, sha: second, expected: first })).toThrow(/不覆盖/);
+        // 新的一次触发不知道上次推了什么（expected 为空）也不覆盖
+        expect(() => wb.push(item, { dir, sha: second })).toThrow(/不覆盖/);
+        // 远端已经是要推的提交：推过了，不再推
+        const theirs = git(remote, 'rev-parse', 'refs/heads/aeolian/issue-7');
+        expect(wb.push(item, { dir, sha: theirs, expected: 'whatever' })).toBe(theirs);
     });
 
     it('takes a commit the generator made itself', () => {
@@ -100,6 +105,7 @@ describe('aeolian workbench', () => {
         git(root, 'push', '-q', 'origin', `${head}:refs/pull/20/head`);
         const pull = { number: 20, head, base: 'main', headRef: 'patch', crossRepo: false };
         const { dir, start } = wb.preparePr({ kind: 'pr', number: 20 }, pull, { sha: head, install: false });
+        expect(dir).toBe(path.join(tmp, 'ws', 'pr-20-screen'));
         expect(start).toBe(head);
         expect(setups).toEqual([]);
         expect(wb.topLevel(dir).sort()).toEqual(['a.txt', 'pr.txt']);

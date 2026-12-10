@@ -371,6 +371,18 @@ describe('aeolian build rounds', () => {
             .toMatchObject({ phase: 'waiting', code: 'D856' });
     });
 
+    it('waits instead of building when an approved PR fails CI', () => {
+        const approved = { ...newItem({ kind: 'pr', number: 2, trigger: facts.trigger }), phase: 'ci', head: 'h', risk: 'R1' };
+        expect(reduce(approved, { type: 'cifail' }, {}, { ...facts, pr: { state: 'open', head: 'h', ci: 'failure', risk: 'R0', failing: ['test'] } }, LIMITS_2))
+            .toMatchObject({ phase: 'waiting', code: 'D856', feedback: 'CI 没过：test' });
+    });
+
+    it('does not rescreen its own verified commit', () => {
+        const publishing = { ...newItem({ kind: 'pr', number: 2, trigger: facts.trigger }), phase: 'publish', head: 'h', built: 'c1', risk: 'R1', contract: { c: 1 } };
+        expect(decide(publishing, { ...facts, pr: { state: 'open', head: 'c1', ci: 'pending', risk: 'R0' } }, LIMITS_2).type).toBe('publish');
+        expect(decide(publishing, { ...facts, pr: { state: 'open', head: 'x', ci: 'pending', risk: 'R0' } }, LIMITS_2).type).toBe('rescreen');
+    });
+
     it('parks R4 plans and planner questions for a maintainer', () => {
         expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, contract: { c: 1 }, risk: 'R4' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D853' });
         expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, escalate: true, question: '选 A 还是 B？' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D812', question: '选 A 还是 B？' });
