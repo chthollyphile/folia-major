@@ -260,13 +260,14 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         if (item.phase !== 'skipped') syncStatusLabels(item, issue);
         if (item.phase === 'blocked' || item.phase === 'waiting') {
             setClaim(item, { state: 'blocked', code: item.code ?? 'D812' });
-            // 公开的说明只用 note（machine 只往里放能公开的话）或模型给维护者的总结；出错的原文只在本机日志
-            const publicText = item.note ?? (item.phase === 'waiting' ? item.verdict?.summary : null) ?? publicReasonOf(item.code);
-            const summary = sanitizeReply(publicText, { linkPrefixes: aeolian.linkPrefixes, scrub: hooks.scrub, maxChars: 800 });
+            // 公开的说明只用 note（machine 只往里放能公开的话）和模型给维护者的总结；出错的原文只在本机日志
+            const clean = (text, maxChars) => sanitizeReply(text, { linkPrefixes: aeolian.linkPrefixes, scrub: hooks.scrub, maxChars });
+            const reason = clean(item.note ?? publicReasonOf(item.code), 300).replace(/\s*\n\s*/g, ' ');
+            const summary = item.phase === 'waiting' && item.verdict?.summary ? clean(item.verdict.summary, 4000) : null;
             const code = item.code ?? 'D812';
             // 补做同步时说明可能已经发出去了（gh 超时但其实成功）：同一次触发、同一个代码的说明只发一次
             const posted = markersOf(tracker.comments(item.number), item.trigger).some(entry => entry.marker.kind === 'note' && entry.marker.code === code && entry.comment.author === owner);
-            if (!posted) tracker.comment(item.number, renderNote({ owner, code, summary, trigger: item.trigger }));
+            if (!posted) tracker.comment(item.number, renderNote({ owner, code, reason, summary, trigger: item.trigger, label: labels.go }));
         } else if (['done', 'stopped', 'skipped', 'author-wait'].includes(item.phase)) {
             setClaim(item, { state: 'released' });
         }

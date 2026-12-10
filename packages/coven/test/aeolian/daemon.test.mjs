@@ -413,6 +413,22 @@ describe('aeolian daemon pass: second review', () => {
     });
 });
 
+describe('aeolian daemon pass: waiting note layout', () => {
+    it('keeps the summary as Markdown under a one-line reason', async () => {
+        const summary = '登录只看最初的浏览器进程。\n\n**改法**\n\n- 查 `--user-data-dir` 有没有别的进程接手\n- 诊断里写退出码';
+        const { gh, instance } = setup({ replies: [verdict('actionable', { reply: null, risk: 'R1', summary })] });
+        gh.open(40);
+        gh.label(40, LABELS.go, 'm');
+        await instance.pass();
+        const note = gh.writes.find(([kind, , body]) => kind === 'comment' && body.includes('停下来等维护者'))[2];
+        const lines = note.split('\n');
+        expect(lines[0]).toBe('**Aeolian 停下来等维护者**：可以实现，等维护者安排（D812）');
+        expect(note).toContain(`\n\n${summary}\n\n`);
+        expect(note).not.toMatch(/^> /m);
+        expect(note).toContain('`aeolian: go`');
+    });
+});
+
 describe('tracker permissions', () => {
     it('caches only a definite "not a collaborator", not a network error', () => {
         let calls = 0;

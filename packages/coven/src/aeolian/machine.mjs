@@ -75,9 +75,10 @@ const failed = (item, limits, code, error, fatal = false) => {
 /** intake 结论之后去哪。 */
 function routeVerdict(item, verdict, limits) {
     if (verdict.injection) return { ...item, phase: 'blocked', code: 'D805', note: '正文像是在对代理下指令' };
-    if (verdict.verdict === 'escalate') return { ...item, phase: 'waiting', code: 'D812', note: verdict.summary ?? null };
+    // note 只放一句原因；模型写的总结在 verdict.summary 里，说明里单独排
+    if (verdict.verdict === 'escalate') return { ...item, phase: 'waiting', code: 'D812', note: '要维护者拿主意' };
     if (verdict.verdict === 'actionable') {
-        return limits.implement ? { ...item, phase: 'plan' } : { ...item, phase: 'waiting', code: 'D812', note: `可以实现，等维护者安排：${verdict.summary ?? ''}`.trim() };
+        return limits.implement ? { ...item, phase: 'plan' } : { ...item, phase: 'waiting', code: 'D812', note: '可以实现，等维护者安排' };
     }
     return { ...item, phase: 'reply' };
 }

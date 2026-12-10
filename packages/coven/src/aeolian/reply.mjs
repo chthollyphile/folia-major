@@ -71,14 +71,16 @@ export function renderReply({ body, owner, verdict, trigger, round = null, closi
     return [head, '', body, ...(footer ? ['', `<sub>${footer}</sub>`] : []), renderMarker({ kind: 'reply', verdict, trigger: trigger.at, round })].join('\n');
 }
 
-/** 停下等维护者时留的说明（问题、模型的倾向）。 */
-export function renderNote({ owner, code, summary, trigger }) {
+/**
+ * 停下等维护者时留的说明：首行一句原因，下面是模型给维护者的总结（Markdown 原样排，保留分段和列表），最后是怎么重来。
+ * @param {{ owner: string, code: string, reason: string, summary?: string|null, trigger: { at: string }, label: string }} input
+ */
+export function renderNote({ owner, code, reason, summary = null, trigger, label }) {
     return [
-        `**Aeolian** 停下来等维护者（${code}）。`,
+        `**Aeolian 停下来等维护者**：${reason}（${code}）`,
+        ...(summary ? ['', summary] : []),
         '',
-        summary ? `> ${summary.replace(/\n+/g, ' ')}` : '> （没有说明）',
-        '',
-        `维护者 ${owner}：处理完后撤掉再加上触发标签，Aeolian 会从头再来一次。`,
+        `<sub>维护者 ${owner}：处理完后撤掉再加上 \`${label}\`，Aeolian 会从头再来一次。</sub>`,
         renderMarker({ kind: 'note', code, trigger: trigger.at }),
     ].join('\n');
 }

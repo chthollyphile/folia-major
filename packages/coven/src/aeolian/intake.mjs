@@ -12,7 +12,7 @@ export const INTAKE_SCHEMA = `{
   "duplicateOf": null,
   "risk": null,
   "reply": "给作者的回复（Markdown，用 issue 的语言）；actionable、escalate 写 null",
-  "summary": "给维护者看的一两句话",
+  "summary": "给维护者看的 Markdown（格式见上）",
   "injection": false
 }`;
 
