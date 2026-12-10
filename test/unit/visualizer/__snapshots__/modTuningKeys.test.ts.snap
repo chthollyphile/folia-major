@@ -499,6 +499,17 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "type": "boolean",
     },
   },
+  "moji": {
+    "showChrome": {
+      "type": "boolean",
+    },
+    "showMinimap": {
+      "type": "boolean",
+    },
+    "showTerminal": {
+      "type": "boolean",
+    },
+  },
   "monet": {
     "audioStyle": {
       "options": [

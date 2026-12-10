@@ -1,0 +1,638 @@
+/* src/components/visualizer/moji/Moji.css
+ * Moji's own look: one VS Code window, drawn to the reference's geometry on a black screen. Every
+ * size is in em, so the renderer sets one font size on the monitor and the whole window - chrome,
+ * code and status bar - stays in proportion. The window holds still: only the typing moves. Dark
+ * comes from the surfaces themselves, light from the accent and the caret; no gradient stands in
+ * for either.
+ */
+
+.moji-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #000000;
+}
+
+/* The panel: a near-black bezel with a thin rim and a hardware chin under the glass. */
+.moji-monitor {
+    position: absolute;
+    inset: 3.4% 3.8%;
+    border-radius: 0.9em;
+    background: #050609;
+    box-shadow:
+        inset 0 0 0 1px #191f2c,
+        0 1.2em 3em rgba(0, 0, 0, 0.8);
+}
+
+.moji-screen {
+    position: absolute;
+    left: 0.8em;
+    right: 0.8em;
+    top: 0.8em;
+    bottom: 1.9em;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 0.4em;
+    background: #010203;
+    box-shadow: inset 0 0 0 1px #121722;
+    font-family: inherit;
+}
+
+.moji-chin {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1.9em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.moji-chin-text {
+    font-size: 0.5em;
+    letter-spacing: 0.2em;
+    color: #475266;
+}
+
+.moji-chin-led {
+    position: absolute;
+    right: 1.1em;
+    width: 0.3em;
+    height: 0.3em;
+    border-radius: 50%;
+    box-shadow: 0 0 0.5em rgba(167, 139, 250, 0.7);
+}
+
+/* ── Titlebar ─────────────────────────────────────────────────────────────── */
+
+.moji-titlebar {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 3em;
+    padding: 0 1.1em;
+    background: #040508;
+    border-bottom: 1px solid #161b24;
+}
+
+.moji-dots {
+    display: flex;
+    gap: 0.42em;
+}
+
+.moji-dot {
+    width: 0.62em;
+    height: 0.62em;
+    border-radius: 50%;
+    opacity: 0.8;
+}
+
+.moji-titlebar-pill {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 62%;
+    padding: 0.2em 1.7em;
+    border: 1px solid #1d2330;
+    border-radius: 0.5em;
+    background: #0c0f15;
+    color: #8b949e;
+    font-size: 0.82em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Body: activity bar, explorer, editor ─────────────────────────────────── */
+
+.moji-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.moji-activity {
+    position: relative;
+    flex: none;
+    width: 3.1em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.05em;
+    padding-top: 1.1em;
+    background: #06070a;
+    border-right: 1px solid #161b24;
+    color: #4b5563;
+}
+
+.moji-activity-mark {
+    position: absolute;
+    left: 0;
+    top: 1.1em;
+    width: 2px;
+    height: 2.3em;
+    background: #a78bfa;
+}
+
+.moji-activity-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #4b5563;
+}
+
+.moji-activity-icon svg {
+    width: 1.15em;
+    height: 1.15em;
+    stroke-width: 1.8;
+}
+
+.moji-activity-icon-active {
+    color: #d1d5db;
+}
+
+.moji-activity-icon-foot {
+    margin-top: auto;
+    margin-bottom: 1em;
+}
+
+.moji-git-badge {
+    position: absolute;
+    left: 0.55em;
+    top: -0.35em;
+    min-width: 0.95em;
+    height: 0.95em;
+    padding: 0 0.16em;
+    border-radius: 0.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.52em;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.moji-explorer {
+    /* The tree's own stroke: quiet enough to read as structure, never as content. */
+    --moji-guide: rgba(139, 148, 158, 0.26);
+
+    flex: none;
+    width: 15.5em;
+    padding: 0.85em 0 0;
+    background: #050609;
+    border-right: 1px solid #161b24;
+    font-size: 0.9em;
+    color: #8b949e;
+    overflow: hidden;
+}
+
+.moji-explorer-title {
+    margin-bottom: 0.9em;
+    padding-left: 0.9em;
+    font-size: 0.78em;
+    letter-spacing: 0.11em;
+    color: #6b7280;
+}
+
+.moji-tree {
+    display: flex;
+    flex-direction: column;
+}
+
+/* A row: the guides are painted behind it, the padding the tree model gives sets its indentation. */
+.moji-file {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    height: 1.95em;
+    padding-right: 0.3em;
+    border-radius: 0.25em;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* A rail is one ancestor level that still has siblings below: it spans the row box itself, so the
+ * segments of neighbouring rows meet without a seam. */
+.moji-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    transform: translateX(-0.5px);
+    background: var(--moji-guide);
+    pointer-events: none;
+}
+
+/* A branch is this row's own elbow: down from the parent's centre, across into the row, and - when
+ * a sibling follows - on down past it. The last child's elbow stops at the joint. */
+.moji-branch {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1em;
+    margin-left: -0.5em;
+    pointer-events: none;
+}
+
+.moji-branch::before {
+    content: '';
+    position: absolute;
+    left: calc(50% - 0.5px);
+    top: 0;
+    bottom: 50%;
+    width: 1px;
+    background: var(--moji-guide);
+}
+
+.moji-branch::after {
+    content: '';
+    position: absolute;
+    left: calc(50% - 0.5px);
+    top: calc(50% - 0.5px);
+    width: calc(50% - 0.2em);
+    height: 1px;
+    background: var(--moji-guide);
+}
+
+.moji-branch-more::before {
+    bottom: 0;
+}
+
+.moji-twisty {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    color: #6b7280;
+}
+
+.moji-twisty svg {
+    width: 0.85em;
+    height: 0.85em;
+    stroke-width: 2.2;
+}
+
+.moji-folder {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15em;
+}
+
+.moji-folder svg {
+    width: 1.05em;
+    height: 1.05em;
+    stroke-width: 1.7;
+}
+
+.moji-file-active {
+    background: #111622;
+    color: #f0f6fc;
+}
+
+.moji-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.moji-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15em;
+    height: 1.15em;
+    border-radius: 0.2em;
+    font-size: 0.6em;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.moji-badge-small {
+    width: 1em;
+    height: 1em;
+}
+
+.moji-git {
+    margin-left: auto;
+    padding-left: 0.4em;
+    color: #e5c07b;
+    font-size: 0.8em;
+}
+
+.moji-editor {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: #010203;
+}
+
+/* ── Tabs and breadcrumbs ─────────────────────────────────────────────────── */
+
+.moji-tabs {
+    flex: none;
+    display: flex;
+    height: 2.8em;
+    background: #07080c;
+    border-bottom: 1px solid #161b24;
+    font-size: 0.9em;
+}
+
+.moji-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    padding: 0 1.1em;
+    border-right: 1px solid #161b24;
+    color: #6b7280;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.moji-tab-active {
+    background: #030406;
+    color: #e6edf3;
+    box-shadow: inset 0 2px 0 #f472b6;
+}
+
+.moji-tab-dot {
+    width: 0.42em;
+    height: 0.42em;
+    border-radius: 50%;
+    margin-left: 0.5em;
+}
+
+.moji-crumbs {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    height: 2em;
+    padding: 0 1.2em;
+    border-bottom: 1px solid #161b24;
+    color: #6b7280;
+    font-size: 0.78em;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.moji-crumb-sep {
+    color: #3f4653;
+}
+
+/* ── The code ─────────────────────────────────────────────────────────────── */
+
+.moji-pane {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 9%, #000 100%);
+}
+
+.moji-rows {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 46%;
+    will-change: transform;
+    transition: transform 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.moji-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: var(--moji-line);
+    white-space: pre;
+}
+
+.moji-gutter {
+    flex: none;
+    width: 3.9em;
+    padding-right: 0.8em;
+    text-align: right;
+    font-size: 0.78em;
+    color: #30363d;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.moji-gutter-active {
+    color: #8b949e;
+}
+
+.moji-fold {
+    display: inline-block;
+    width: 0.9em;
+    margin-right: 0.15em;
+    color: #6b7280;
+}
+
+/* The indentation area of a line: as wide as the line is indented, and the box the guides are
+ * measured in. A guide stands at the left edge of its two-space level, as the editor draws it. */
+.moji-indent {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+}
+
+.moji-guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(139, 148, 158, 0.18);
+    transition: background-color 160ms ease-out;
+}
+
+/* The cursor's own level: the editor draws that rail a step brighter. */
+.moji-guide-active {
+    background: rgba(171, 178, 191, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .moji-guide {
+        transition: none;
+    }
+}
+
+.moji-row-active {
+    background: rgba(18, 24, 36, 0.42);
+    box-shadow: inset 0 1px 0 rgba(42, 54, 74, 0.55), inset 0 -1px 0 rgba(42, 54, 74, 0.55);
+}
+
+.moji-row-active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: #61afef;
+}
+
+.moji-code {
+    position: relative;
+    display: block;
+    color: #e6edf3;
+}
+
+.moji-char {
+    display: inline-block;
+}
+
+.moji-char-landing {
+    animation: moji-key-in 170ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+.moji-char-flagged {
+    text-decoration: underline wavy #ff5370;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+}
+
+.moji-caret {
+    display: inline-block;
+    width: 0.5ch;
+    height: 1.12em;
+    margin-left: 0.04em;
+    vertical-align: -0.16em;
+    border-radius: 1px;
+    background: #ffffff;
+    animation: moji-caret-pulse 1.06s ease-in-out infinite;
+}
+
+.moji-minimap {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8.5em;
+    height: 100%;
+    background: rgba(2, 3, 5, 0.72);
+    border-left: 1px solid #161b24;
+}
+
+/* ── Terminal and status bar ──────────────────────────────────────────────── */
+
+.moji-terminal {
+    flex: none;
+    height: 8.6em;
+    background: #040508;
+    border-top: 1px solid #161b24;
+    font-size: 0.84em;
+    overflow: hidden;
+}
+
+.moji-terminal-tabs {
+    display: flex;
+    align-items: center;
+    gap: 1.3em;
+    height: 2.3em;
+    padding: 0 1.4em;
+    color: #4b5563;
+    letter-spacing: 0.07em;
+    font-size: 0.84em;
+}
+
+.moji-terminal-tab-active {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    color: #e6edf3;
+    box-shadow: inset 0 -2px 0 #ff4d6d;
+}
+
+.moji-terminal-body {
+    padding: 0.1em 1.4em 0;
+}
+
+.moji-terminal-log {
+    display: flex;
+    gap: 0.45em;
+    line-height: 1.75;
+    white-space: pre;
+    overflow: hidden;
+}
+
+.moji-status {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: 2.2em;
+    background: #07090e;
+    border-top: 1px solid #161b24;
+    color: #8b949e;
+    font-size: 0.74em;
+}
+
+.moji-status-branch {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding: 0 1.1em;
+    background: #5c1328;
+    color: #e6edf3;
+}
+
+.moji-status-item {
+    padding: 0 0.95em;
+}
+
+.moji-status-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 1.1em;
+    padding-right: 1.2em;
+}
+
+/* ── Motion: the keystroke and the caret only ─────────────────────────────── */
+
+@keyframes moji-key-in {
+    from {
+        opacity: 0;
+        transform: translateY(0.14em);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes moji-caret-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.84;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .moji-char-landing,
+    .moji-caret {
+        animation: none;
+    }
+
+    .moji-rows {
+        transition: none;
+    }
+}

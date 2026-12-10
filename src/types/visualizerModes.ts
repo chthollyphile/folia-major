@@ -24,6 +24,7 @@ export const BUILTIN_VISUALIZER_MODES = [
     'lumiere',
     'machi',
     'metaphor',
+    'moji',
     'monet',
     'partita',
     'pendolo',

@@ -19,6 +19,7 @@ import {
     DEFAULT_TILT_TUNING,
 } from '@/types';
 import { DEFAULT_HANABI_TUNING } from '@/components/visualizer/hanabi/types';
+import { DEFAULT_MOJI_TUNING } from '@/components/visualizer/moji/types';
 import { DEFAULT_MACHI_TUNING } from '@/components/visualizer/machi/types';
 import { DEFAULT_METAPHOR_TUNING } from '@/components/visualizer/metaphor/types';
 import { DEFAULT_NEBBIA_TUNING } from '@/components/visualizer/nebbia/types';
@@ -119,6 +120,7 @@ const CURRENT: Record<string, unknown> = {
     },
     cappella_tuning: { showEmoMessages: false, emojiPackSource: 'custom', avatarSource: 'color' },
     tilt_tuning: { splitProbability: 0.4, tiltStyleProbability: 0.6, colorScheme: 'swap' },
+    moji_tuning: { showChrome: false, showMinimap: true, showTerminal: false },
     diorama_tuning: {
         ...DEFAULT_DIORAMA_TUNING,
         cameraSpeed: 1.3, motionAmount: 0.9, audioReactivity: 0.5,
@@ -190,7 +192,7 @@ const everywhere = (text: string): Stored => Object.fromEntries(TUNING_KEYS.map(
 const DEFAULTS: Record<string, unknown> = {
     classic_tuning: DEFAULT_CLASSIC_TUNING, cadenza_tuning: DEFAULT_CADENZA_TUNING, partita_tuning: DEFAULT_PARTITA_TUNING,
     fume_tuning: DEFAULT_FUME_TUNING, claddagh_tuning: DEFAULT_CLADDAGH_TUNING, cappella_tuning: DEFAULT_CAPPELLA_TUNING,
-    tilt_tuning: DEFAULT_TILT_TUNING, diorama_tuning: DEFAULT_DIORAMA_TUNING, monet_tuning: DEFAULT_MONET_TUNING,
+    tilt_tuning: DEFAULT_TILT_TUNING, moji_tuning: DEFAULT_MOJI_TUNING, diorama_tuning: DEFAULT_DIORAMA_TUNING, monet_tuning: DEFAULT_MONET_TUNING,
     pendolo_tuning: DEFAULT_PENDOLO_TUNING, sonnet_tuning: DEFAULT_SONNET_TUNING, tempera_tuning: DEFAULT_TEMPERA_TUNING,
     lumiere_tuning: DEFAULT_LUMIERE_TUNING, hanabi_tuning: DEFAULT_HANABI_TUNING, machi_tuning: DEFAULT_MACHI_TUNING, nebbia_tuning: DEFAULT_NEBBIA_TUNING,
     metaphor_tuning: DEFAULT_METAPHOR_TUNING,
@@ -233,6 +235,7 @@ describe('what is read at start-up', () => {
             claddagh_tuning: json({ ellipseTiltDeg: 10 }),
             cappella_tuning: json({ avatarSource: 'builtin' }),
             tilt_tuning: json({ colorScheme: 'accentAll' }),
+            moji_tuning: json({ showTerminal: false }),
             diorama_tuning: json({ showParticles: false }),
             monet_tuning: json({ fontScale: 0.8 }),
             pendolo_tuning: json({ showGearDecor: 'none' }),
@@ -307,6 +310,7 @@ describe('what is read at start-up', () => {
             claddagh_tuning: json({ focusScaleRatio: '0.8', radiusScale: 9, ellipseTiltDeg: -5, showAxisLine: 'no', letterSpacingOffset: 'wide' }),
             cappella_tuning: json({ showEmoMessages: 0, emojiPackSource: 'mine', avatarSource: 'photo' }),
             tilt_tuning: json({ splitProbability: 4, tiltStyleProbability: -1, colorScheme: 'rainbow' }),
+            moji_tuning: json({ showChrome: 'yes', showMinimap: 0, showTerminal: null }),
             diorama_tuning: json({
                 cameraSpeed: 9, motionAmount: 0, audioReactivity: -2, particleDensity: 1, particleScale: 99, particleGlowIntensity: 99,
                 glowIntensity: 0, soulIntensity: 9, gradientIntensity: -1, geometryVisibility: { mode: 'corridor', rings: false },
@@ -408,6 +412,7 @@ const UNITS: Array<{ key: string; field: string; set: string; reset: string; pat
     { key: 'claddagh_tuning', field: 'claddaghTuning', set: 'handleSetCladdaghTuning', reset: 'handleResetCladdaghTuning', patches: [{ radiusScale: 1.3 }, { focusScaleRatio: 9, ellipseTiltDeg: -3, letterSpacingOffset: 99 }, { showAxisLine: false }] },
     { key: 'cappella_tuning', field: 'cappellaTuning', set: 'handleSetCappellaTuning', reset: 'handleResetCappellaTuning', patches: [{ showEmoMessages: false }, { avatarSource: 'color' }, { avatarSource: 'photo' }, { emojiPackSource: 'custom' }] },
     { key: 'tilt_tuning', field: 'tiltTuning', set: 'handleSetTiltTuning', reset: 'handleResetTiltTuning', patches: [{ splitProbability: 0.2 }, { splitProbability: 4, tiltStyleProbability: -1 }, { colorScheme: 'primaryAll' }] },
+    { key: 'moji_tuning', field: 'mojiTuning', set: 'handleSetMojiTuning', reset: 'handleResetMojiTuning', patches: [{ showTerminal: false }, { showChrome: 'yes', showMinimap: 0 }, { showChrome: false, showMinimap: false }, { showTerminal: 1 }] },
     { key: 'diorama_tuning', field: 'dioramaTuning', set: 'handleSetDioramaTuning', reset: 'handleResetDioramaTuning', patches: [{ cameraSpeed: 1.2 }, { geometryVisibility: { rings: false } }, { particleDensity: 1, particleScale: 99, glowIntensity: 0 }, { showParticles: false, soulEnabled: false }] },
     { key: 'monet_tuning', field: 'monetTuning', set: 'handleSetMonetTuning', reset: 'handleResetMonetTuning', patches: [{ fontScale: 1.2 }, { fontScale: 9, portraitOffsetX: 50, audioStyle: 'bars' }, { portraitSource: 'custom', portraitStyle: 'rectangular', showDescription: false }] },
     { key: 'pendolo_tuning', field: 'pendoloTuning', set: 'handleSetPendoloTuning', reset: 'handleResetPendoloTuning', patches: [{ arcRadius: 0.5 }, { arcRadius: 9, arcAngleDeg: 1, tickSnappiness: 0, activeScale: 9 }, { showGearDecor: 'none', enableLineGlow: true }, { showGearDecor: 'huge', wheelCenterX: '0.2' }] },
@@ -453,7 +458,7 @@ describe('what is written', () => {
     const RESET_NOTICES: Record<string, string | null> = {
         classic_tuning: 'notifications.classicReset', cadenza_tuning: 'notifications.cadenzaReset', partita_tuning: 'notifications.partitaReset',
         fume_tuning: 'notifications.fumeReset', claddagh_tuning: 'notifications.claddaghReset', cappella_tuning: 'notifications.cappellaReset',
-        tilt_tuning: 'notifications.tiltReset', diorama_tuning: 'notifications.dioramaReset', monet_tuning: 'notifications.monetReset',
+        tilt_tuning: 'notifications.tiltReset', moji_tuning: 'notifications.mojiReset', diorama_tuning: 'notifications.dioramaReset', monet_tuning: 'notifications.monetReset',
         pendolo_tuning: 'notifications.pendoloReset', sonnet_tuning: 'notifications.sonnetReset', tempera_tuning: 'notifications.temperaReset',
         lumiere_tuning: 'notifications.lumiereReset', hanabi_tuning: 'notifications.hanabiReset', machi_tuning: 'notifications.machiReset', nebbia_tuning: 'notifications.nebbiaReset',
         metaphor_tuning: 'notifications.metaphorReset',

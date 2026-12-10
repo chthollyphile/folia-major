@@ -149,6 +149,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "metaphor_tuning",
   "minimize_to_tray",
   "mod_system_enabled",
+  "moji_tuning",
   "monet_background_tuning",
   "monet_tuning",
   "nebbia_tuning",

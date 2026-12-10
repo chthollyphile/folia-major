@@ -39,6 +39,7 @@ const STYLES = [
     ['partita', '云阶', 'DOM'],
     ['fume', 'Fume', 'DOM + 2D 画布'],
     ['tilt', 'Tilt', 'DOM'],
+    ['moji', 'Moji', 'DOM'],
     ['claddagh', 'Claddagh', 'DOM'],
     ['monet', 'Monet', 'DOM + 2D 画布'],
     ['pendolo', 'Pendolo', 'DOM + 2D 画布'],
