@@ -10,10 +10,11 @@ export const LABEL_KEYS = ['go', 'review', 'working', 'waiting', 'blocked', 'don
 const DEFAULT_LABELS = {
     go: { name: 'aeolian: go', color: '0e8a16', description: '维护者请 Aeolian 处理这个 issue（只认维护者加的）' },
     review: { name: 'aeolian: review', color: '0e8a16', description: '维护者请 Aeolian 评审、修复并合并这个 PR（只认维护者加的）' },
-    working: { name: 'aeolian: working', color: 'c2e0c6', description: 'Aeolian 正在处理' },
-    waiting: { name: 'aeolian: waiting', color: 'fbca04', description: 'Aeolian 停下来等维护者决定' },
-    blocked: { name: 'aeolian: blocked', color: 'd93f0b', description: 'Aeolian 出错停下，重试用完' },
-    done: { name: 'aeolian: done', color: 'ededed', description: 'Aeolian 处理完了这一次触发' },
+    // 状态标签按 Coven 的乐谱术语起名（键仍是 working、waiting……，代码只认键）
+    working: { name: 'aeolian: con moto', color: 'c2e0c6', description: 'Con moto（进行中）：Aeolian 正在处理' },
+    waiting: { name: 'aeolian: fermata', color: 'fbca04', description: 'Fermata（延长记号）：Aeolian 停下来等维护者决定' },
+    blocked: { name: 'aeolian: caesura', color: 'd93f0b', description: 'Caesura（中断）：Aeolian 出错停下，重试用完' },
+    done: { name: 'aeolian: fine', color: 'ededed', description: 'Fine（曲终）：Aeolian 处理完了这一次触发' },
 };
 
 const DEFAULTS = {

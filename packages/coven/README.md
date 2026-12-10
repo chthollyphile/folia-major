@@ -158,9 +158,11 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 | --- | --- | --- |
 | `aeolian: go` | 维护者 | 请 Aeolian 处理这个 issue。只认有写权限的人加的（时间线里看是谁加的），别人加的报 D850、不处理 |
 | `aeolian: review` | 维护者 | 请 Aeolian 评审、修复并合并这个 PR（还没实现，现在只提示一次） |
-| `aeolian: working` / `waiting` / `blocked` / `done` | Aeolian | 正在处理 / 停下等维护者 / 出错停下 / 这一次触发处理完了 |
+| `aeolian: con moto` / `fermata` / `caesura` / `fine` | Aeolian | 正在处理 / 停下等维护者 / 出错停下 / 这一次触发处理完了 |
 
-撤掉 `aeolian: go` 就停（释放认领）；代理正在判断时撤掉的，判断完不回复、不关闭。处理完（`done`）或停下（`waiting`、`blocked`）以后，维护者**重新加一次** `aeolian: go` 就是新的一次触发。
+状态标签和留言沿用 Coven 的乐谱术语：Con moto（进行中）、Fermata（延长记号，停下等维护者）、Caesura（中断，出错停下）、Fine（曲终）；给作者的回复叫 Recitativo（宣叙）。留言首行是术语加署名 *by Aeolian Composer*；能实现的结论按风险级配速度术语（如 Allegro（R1））。
+
+撤掉 `aeolian: go` 就停（释放认领）；代理正在判断时撤掉的，判断完不回复、不关闭。处理完（Fine）或停下（Fermata、Caesura）以后，维护者**重新加一次** `aeolian: go` 就是新的一次触发。
 
 ### 流程
 
@@ -172,10 +174,10 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
    - `actionable`：真问题，停在 `waiting`（`implement` 打开后转去实现，下一个版本做）。
    - `escalate`：要维护者判断，停在 `waiting`。
    - 正文里有冲着代理的指令（提示注入）：停在 `blocked`（D805）。
-3. 回复：代理写的回复先经过清洗（项目的凭据清洗、去 HTML 和图片、HTML 实体原样显示；链接只留 `linkPrefixes` 开头的，指向 issue、PR 的还得是这次允许引用的编号；`@`、不相关的 `#编号`、别的仓库的 `owner/repo#编号` 和 `GH-编号` 去掉链接效果），再套上固定的抬头（“Aeolian 自动回复，维护者某某请求处理”）和隐藏标记。抬头里说“会先关闭”之前先问过关闭护栏。同一次触发、同一轮的回复只发一次：发之前先找评论里有没有自己的标记。
+3. 回复：代理写的回复先经过清洗（项目的凭据清洗、去 HTML 和图片、HTML 实体原样显示；链接只留 `linkPrefixes` 开头的，指向 issue、PR 的还得是这次允许引用的编号；`@`、不相关的 `#编号`、别的仓库的 `owner/repo#编号` 和 `GH-编号` 去掉链接效果），再套上固定的抬头（“**Recitativo** · *by Aeolian Composer*（维护者某某请求处理）”）、页脚和隐藏标记。页脚里说“会先关闭”之前先问过关闭护栏。同一次触发、同一轮的回复只发一次：发之前先找评论里有没有自己的标记。
 4. 关闭：先过适配层的 `canClose` 护栏（Folia 用 triage 的同一套），护栏不放行就停在 `waiting`（D852）。关闭时加 `closeLabels[<结论>]`。
 
-出错按 `maxAttempts` 重试，用完停在 `blocked`；超 `budget.perTaskTokens` 直接停在 `blocked`（D813）。用量和 CLI 一个口径：缓存读取不算。停下时贴到 issue 上的说明只写代码和一句话，出错的原文（stderr、本机路径）只在本机日志里。进新阶段后的同步（状态标签、认领、说明）失败了，下一轮补做。
+出错按 `maxAttempts` 重试，用完停在 `blocked`；超 `budget.perTaskTokens` 直接停在 `blocked`（D813）。用量和 CLI 一个口径：缓存读取不算。停下时贴到 issue 上的说明（Fermata、Caesura）首行只写代码和一句话、下面是模型给维护者的总结，出错的原文（stderr、本机路径）只在本机日志里。进新阶段后的同步（状态标签、认领、说明）失败了，下一轮补做。
 
 ### 代理
 

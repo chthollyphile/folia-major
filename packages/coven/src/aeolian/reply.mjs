@@ -60,24 +60,36 @@ export function sanitizeReply(text, { linkPrefixes = [], allowedRefs = [], scrub
     return out;
 }
 
+/** 留言的署名，跟在乐谱术语后面。 */
+export const SIGNATURE = '*by Aeolian Composer*';
+
+/**
+ * 留言按 Coven 的乐谱术语起头：给作者的回复是 Recitativo（宣叙），停下等维护者是 Fermata（延长记号），
+ * 出错停下是 Caesura（中断）；关闭用 Fine（曲终）。
+ */
+export const MOVEMENTS = { reply: 'Recitativo', waiting: 'Fermata', blocked: 'Caesura', close: 'Fine' };
+
 /**
  * 给 issue 作者的回复。
  * @param {{ body: string, owner: string, verdict: string, trigger: { at: string }, round?: number|null, closing: boolean, footer?: string }} input
  */
 export function renderReply({ body, owner, verdict, trigger, round = null, closing, footer }) {
-    const head = closing
-        ? `**Aeolian 自动回复**（维护者 ${owner} 请求处理）：这个 issue 会先关闭；判断有误请直接回复，维护者会复核。`
-        : `**Aeolian 自动回复**（维护者 ${owner} 请求处理）：判断有误请直接回复，维护者会复核。`;
-    return [head, '', body, ...(footer ? ['', `<sub>${footer}</sub>`] : []), renderMarker({ kind: 'reply', verdict, trigger: trigger.at, round })].join('\n');
+    const head = `**${MOVEMENTS.reply}** · ${SIGNATURE}（维护者 ${owner} 请求处理）`;
+    const notice = closing
+        ? `${MOVEMENTS.close}：这个 issue 会先关闭。判断有误请直接回复，维护者会复核。`
+        : '判断有误请直接回复，维护者会复核。';
+    const tail = [footer, notice].filter(Boolean).join(' ');
+    return [head, '', body, '', `<sub>${tail}</sub>`, renderMarker({ kind: 'reply', verdict, trigger: trigger.at, round })].join('\n');
 }
 
 /**
- * 停下等维护者时留的说明：首行一句原因，下面是模型给维护者的总结（Markdown 原样排，保留分段和列表），最后是怎么重来。
- * @param {{ owner: string, code: string, reason: string, summary?: string|null, trigger: { at: string }, label: string }} input
+ * 停下时留给维护者的说明：首行乐谱术语 + 署名 + 一句原因，下面是模型给维护者的总结（Markdown 原样排，保留分段和列表），最后是怎么重来。
+ * @param {{ owner: string, code: string, reason: string, summary?: string|null, trigger: { at: string }, label: string, phase?: 'waiting'|'blocked' }} input
  */
-export function renderNote({ owner, code, reason, summary = null, trigger, label }) {
+export function renderNote({ owner, code, reason, summary = null, trigger, label, phase = 'waiting' }) {
+    const what = phase === 'blocked' ? '出错停下' : '停下来等维护者';
     return [
-        `**Aeolian 停下来等维护者**：${reason}（${code}）`,
+        `**${MOVEMENTS[phase] ?? MOVEMENTS.waiting}** · ${SIGNATURE}：${what}，${reason}（${code}）`,
         ...(summary ? ['', summary] : []),
         '',
         `<sub>维护者 ${owner}：处理完后撤掉再加上 \`${label}\`，Aeolian 会从头再来一次。</sub>`,

@@ -11,7 +11,7 @@ import { createTracker } from '../../src/aeolian/tracker.mjs';
 // 守护进程跑一遍（pass）对 GitHub 做了什么：用内存里的假 GitHub 和假代理，走维护者打标签 → 认领 → intake →
 // 回复 → 关闭，以及标签不是维护者加的、缺信息等作者、标签被撤掉、别人已经处理过、回复里的危险内容。
 
-const LABELS = { go: 'aeolian: go', working: 'aeolian: working', waiting: 'aeolian: waiting', done: 'aeolian: done' };
+const LABELS = { go: 'aeolian: go', working: 'aeolian: con moto', waiting: 'aeolian: fermata', done: 'aeolian: fine' };
 
 function fakeGitHub() {
     const issues = new Map();
@@ -148,7 +148,7 @@ describe('aeolian daemon pass', () => {
         await instance.pass();
         expect(prompts.map(entry => entry.role)).toEqual(['intake']);
         expect(state.items['issue:7']).toMatchObject({ phase: 'done', tokens: 7, verdict: { verdict: 'answer' } });
-        expect(gh.writes[0]).toEqual(['claim', 7, expect.stringMatching(/^coven: claimed @m · Aeolian 处理 issue `issue:7`/)]);
+        expect(gh.writes[0]).toEqual(['claim', 7, expect.stringMatching(/^coven: claimed @m · Aeolian Composer · issue `issue:7`/)]);
         expect(gh.writes.find(([kind]) => kind === 'comment')[2]).toContain('请在设置里打开开关。');
         expect(gh.writes.filter(([kind]) => kind === 'close')).toEqual([['close', 7, 'not_planned']]);
         expect(gh.issues.get(7).labels).toEqual(expect.arrayContaining([LABELS.go, LABELS.done, 'bot: auto-closed']));
@@ -221,7 +221,7 @@ describe('aeolian daemon pass', () => {
         gh.label(13, LABELS.go, 'm');
         await instance.pass();
         expect(state.items['issue:13']).toMatchObject({ phase: 'blocked', code: 'D805' });
-        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('自动回复'))).toEqual([]);
+        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('**Recitativo**'))).toEqual([]);
     });
 
     it('wraps the issue as untrusted data and keeps Aeolian\'s own comments out of the prompt', async () => {
@@ -265,7 +265,7 @@ describe('aeolian daemon pass: review findings', () => {
                 let first = true;
                 tracker.comment = (number, body) => {
                     const created = comment(number, body);
-                    if (first && body.includes('自动回复')) {
+                    if (first && body.includes('**Recitativo**')) {
                         first = false;
                         throw new Error('gh 超时');
                     }
@@ -280,7 +280,7 @@ describe('aeolian daemon pass: review findings', () => {
         gh.label(22, LABELS.go, 'm');
         await instance.pass();
         await instance.pass();
-        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('自动回复'))).toHaveLength(1);
+        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('**Recitativo**'))).toHaveLength(1);
         expect(state.items['issue:22'].phase).toBe('author-wait');
     });
 
@@ -288,7 +288,7 @@ describe('aeolian daemon pass: review findings', () => {
         const { gh, instance, prompts, lines } = setup({ replies: [verdict('answer')] });
         gh.open(23);
         gh.label(23, LABELS.go, 'm');
-        gh.othersSay(23, 'm2', `**Aeolian 自动回复**\n\n请补充。\n${renderMarker({ kind: 'reply', verdict: 'needs-info', trigger: gh.labelledAt(23, LABELS.go), round: 1 })}`);
+        gh.othersSay(23, 'm2', `**Recitativo** · *by Aeolian Composer*\n\n请补充。\n${renderMarker({ kind: 'reply', verdict: 'needs-info', trigger: gh.labelledAt(23, LABELS.go), round: 1 })}`);
         await instance.pass();
         expect(prompts).toEqual([]);
         expect(lines.some(line => line.includes('@m2 的 Aeolian'))).toBe(true);
@@ -299,7 +299,7 @@ describe('aeolian daemon pass: review findings', () => {
         gh.open(24);
         gh.label(24, LABELS.go, 'm');
         await instance.pass();
-        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('自动回复'))).toEqual([]);
+        expect(gh.writes.filter(([kind, , body]) => kind === 'comment' && body.includes('**Recitativo**'))).toEqual([]);
         expect(gh.writes.filter(([kind]) => kind === 'close')).toEqual([]);
         expect(state.items['issue:24'].phase).toBe('stopped');
     });
@@ -309,7 +309,7 @@ describe('aeolian daemon pass: review findings', () => {
         gh.open(25);
         gh.label(25, LABELS.go, 'm');
         await instance.pass();
-        const replyBody = gh.writes.find(([kind, , body]) => kind === 'comment' && body.includes('自动回复'))[2];
+        const replyBody = gh.writes.find(([kind, , body]) => kind === 'comment' && body.includes('**Recitativo**'))[2];
         expect(replyBody).not.toContain('会先关闭');
     });
 
@@ -422,10 +422,21 @@ describe('aeolian daemon pass: waiting note layout', () => {
         await instance.pass();
         const note = gh.writes.find(([kind, , body]) => kind === 'comment' && body.includes('停下来等维护者'))[2];
         const lines = note.split('\n');
-        expect(lines[0]).toBe('**Aeolian 停下来等维护者**：可以实现，等维护者安排（D812）');
+        expect(lines[0]).toBe('**Fermata** · *by Aeolian Composer*：停下来等维护者，可以实现，Allegro（R1），等维护者安排（D812）');
         expect(note).toContain(`\n\n${summary}\n\n`);
         expect(note).not.toMatch(/^> /m);
         expect(note).toContain('`aeolian: go`');
+    });
+
+    it('signs replies and closing notices with the score terms', async () => {
+        const { gh, instance } = setup({ replies: [verdict('answer')] });
+        gh.open(41);
+        gh.label(41, LABELS.go, 'm');
+        await instance.pass();
+        const reply = gh.writes.find(([kind, , body]) => kind === 'comment' && body.includes('**Recitativo**'))[2];
+        expect(reply.split('\n')[0]).toBe('**Recitativo** · *by Aeolian Composer*（维护者 m 请求处理）');
+        expect(reply).toContain('<sub>Fine：这个 issue 会先关闭。判断有误请直接回复，维护者会复核。</sub>');
+        expect(gh.issues.get(41).labels).toContain('aeolian: fine');
     });
 });
 

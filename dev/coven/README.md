@@ -68,7 +68,7 @@ harness 再按 `config.json` 的 `risk` 表往上调。
 - triage（GitHub Actions + DeepSeek）照常给新 issue 分类、贴标签、发首条回复；Aeolian 只处理维护者加了 `aeolian: go` 的 issue，把 triage 的结论（隐藏标记 `folia-triage:v1`）一起交给 intake。
 - 回复的整理和清洗用 triage 的 `prepareBodyForLlm`、`scrubCredentials`。
 - 关闭用 triage 的 `canClose` 护栏，原因是 `aeolian`：结论必须是 `answer` 或 `duplicate`，要有请求的维护者、已经回复过；不受 triage 每次运行的关闭上限限制。关闭加 `bot: auto-closed`（重复的再加 `duplicate`）。
-- 停下来的 issue（`aeolian: working`、`waiting`、`blocked`）不会被 triage 的 stale 流程关掉（`.github/triage/config.json` 的 `exemptLabels`）。
+- 停下来的 issue（`aeolian: con moto`、`fermata`、`caesura`）不会被 triage 的 stale 流程关掉（`.github/triage/config.json` 的 `exemptLabels`）。
 - 已知问题（`knownIssues`）由登录排障手册 `login-playbook.json` 的原因和 triage 的 `outOfScope` 生成，改那两处就行。
 
 代理默认是 `claude-acp`（`npx @agentclientprotocol/claude-agent-acp`，用本机 Claude Code 的登录），角色默认能改工作区、跑命令；配成 `read-only` 的角色限定只用 Read、Grep、Glob、Bash 四个工具。也登记了 `codex-acp`、`agy-acp` 和三个命令行版本，`--agent` 换。

@@ -267,7 +267,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             const code = item.code ?? 'D812';
             // 补做同步时说明可能已经发出去了（gh 超时但其实成功）：同一次触发、同一个代码的说明只发一次
             const posted = markersOf(tracker.comments(item.number), item.trigger).some(entry => entry.marker.kind === 'note' && entry.marker.code === code && entry.comment.author === owner);
-            if (!posted) tracker.comment(item.number, renderNote({ owner, code, reason, summary, trigger: item.trigger, label: labels.go }));
+            if (!posted) tracker.comment(item.number, renderNote({ owner, code, reason, summary, trigger: item.trigger, label: labels.go, phase: item.phase }));
         } else if (['done', 'stopped', 'skipped', 'author-wait'].includes(item.phase)) {
             setClaim(item, { state: 'released' });
         }

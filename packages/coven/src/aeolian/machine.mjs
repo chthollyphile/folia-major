@@ -1,3 +1,4 @@
+import { tempoLabel } from '../catalogue.mjs';
 // packages/coven/src/aeolian/machine.mjs
 // 一个条目（打了触发标签的 issue 或 PR）在 Aeolian 里的阶段，纯函数：decide 看当前阶段和 GitHub 上的事实给出下一步动作，
 // reduce 按动作的结果算出新的阶段。守护进程（daemon.mjs）只负责执行动作、把事实和结果喂回来。
@@ -78,7 +79,7 @@ function routeVerdict(item, verdict, limits) {
     // note 只放一句原因；模型写的总结在 verdict.summary 里，说明里单独排
     if (verdict.verdict === 'escalate') return { ...item, phase: 'waiting', code: 'D812', note: '要维护者拿主意' };
     if (verdict.verdict === 'actionable') {
-        return limits.implement ? { ...item, phase: 'plan' } : { ...item, phase: 'waiting', code: 'D812', note: '可以实现，等维护者安排' };
+        return limits.implement ? { ...item, phase: 'plan' } : { ...item, phase: 'waiting', code: 'D812', note: verdict.risk ? `可以实现，${tempoLabel(verdict.risk)}，等维护者安排` : '可以实现，等维护者安排' };
     }
     return { ...item, phase: 'reply' };
 }
