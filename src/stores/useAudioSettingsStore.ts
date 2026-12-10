@@ -56,7 +56,7 @@ export const playbackReportStorageKey = (providerId: string): string => (
 /*
  * The stored listening report setting of `providerId`, read and written here only. The new keys are spelt
  * `PLAYBACK_REPORT_KEY_PREFIX + providerId` at the call, which is how the storage key registry
- * (dev/dedicatus/storageKeys.mjs, D507) reads a key with a variable part: as `folia_playback_report:*`.
+ * (src/services/settingsTransfer/settingDestinations.ts, D507) reads a key with a variable part: as `folia_playback_report:*`.
  */
 const readStoredPlaybackReport = (providerId: string): boolean => {
     const legacyKey = LEGACY_PLAYBACK_REPORT_KEYS[providerId];
@@ -512,6 +512,16 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     handleSetVolume: (val) => {
         if (typeof window !== 'undefined') {
             localStorage.setItem('player_volume', String(val));
+        }
+        // 静音中把音量调到 0 以上就是解除静音（和键盘音量键、命令面板的音量加减同一条规矩）：
+        // 不然静音里拖音量条，音量记上去了 isMuted 还在，输出按 getTargetPlaybackVolume 仍是 0，
+        // 界面显示静音、滑杆回弹，预览留下的 gain 却让声音真的在放。
+        // 音量变化和解除静音要落在同一次 set 里：订阅方（folium 的 hostEvents）是同步派发的，
+        // 分两次 set 会让模组收到一个从未存在过的中间状态（旧音量 + 已解除静音）。
+        if (val > 0 && get().isMuted) {
+            setStoredBoolean('player_is_muted', false);
+            set({ volume: val, isMuted: false });
+            return;
         }
         set({ volume: val });
     },

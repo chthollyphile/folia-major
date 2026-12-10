@@ -30,9 +30,13 @@ Folia 的架构检查和 lint。检查发现的每个问题都带一个代码，
 - **目录归属存疑**（D190）的例外：用相对路径 `import.meta.glob` 收集同目录文件的注册表挪不了目录，登记在 [`rules.mjs`](rules.mjs) 的 `GLOB_PINNED_REGISTRIES`，指向它们的边不报 D190（现在只有 `tuningRegistry.ts`）。单测核对登记的文件还在用这种 glob。
 - **循环依赖**（D301）：只看模块加载时就会执行的导入。`import type`、只有动态 `import()` 的边不算。
 - **`@note` 注释被改动**（D506）：拿 diff 和比较基点比。AGENTS.md 规定，没有明确指令时不能删除、改写或翻译 `@note` 注释。保护范围是整条注释，包括 `@note` 那一行和紧跟在后面的注释续行。
+  - 得到明确指令的改动登记在 [`noteApprovals.json`](noteApprovals.json)，和改动放在同一个 PR 里：在 `approvals` 里加一条 `{ "file": "<改动后的路径>", "reason": "<改了什么>", "approvedBy": "<谁给的指令，PR 或 issue 链接>" }`，那个文件里的 `@note` 改动就不报 D506。删掉的文件写原路径。
+  - 只认这次 diff 新加的条目（和比较基点上的表比；改过任何字段的旧条目也算新加的，审查时一样要看），一条只放行它点名的一个文件；没点名的文件照报。合进 main 以后条目成了基点上的旧条目，不再放行以后的改动，留在表里当记录，嫌长可以清掉。
+  - 缺字段的条目不放行，报在登记表上；当前的表读不出 JSON 时也报在登记表上，一个文件都不放行；基点上的表读不出时分不出哪些是新加的，也一个都不放行。
+  - 不用提交信息里的 trailer：CI 检出的是 PR 的合并提交、只取两层历史，PR 自己的提交信息看不到，squash 合并时也会丢。
 - **账号凭据写入点**（D604）：代表“谁登录着”的 `token`、`userid`、`cookie` 只能在 [`credentialWriters.mjs`](credentialWriters.mjs) 登记过的函数里写，每个函数还限定能写哪几个键（`*` 只放行运行时才知道的键）。起因是 #1104：处理每个响应的函数都能改写登录账号。新加一处写入要先登记，并说明它是只在确认的登录之后调用，还是自己挡掉了账号项。
   - 检查得到：`writeProviderSessionValue`（含改名导入）、`localStorage.setItem(getProviderSessionKey(…))`，以及酷狗桥接层的会话对象（`sessionCookies`、`cookies`、`ensureCookies()` 和它们的别名，只在那个文件里认）的成员赋值、整个重新赋值和 `Object.assign`。
-  - 检查不到：其他平台主进程里的会话仓库（spotify、ytm、qishui、bodian、fnmusic、QQ 包内部）、经中间变量拼出来的存储键、解构赋值、删除和清空。按函数名放行，登记过的函数里注册的回调也算在它名下。
+  - 检查不到：其他平台主进程里的会话仓库（spotify、ytm、bodian、fnmusic、QQ 包内部）、经中间变量拼出来的存储键、解构赋值、删除和清空。按函数名放行，登记过的函数里注册的回调也算在它名下。
 - **ESLint**（4xx）：配置在根目录的 [`eslint.config.mjs`](../../eslint.config.mjs)，包括 `typescript-eslint` strictTypeChecked、react-hooks、风格规则，以及本地插件 [`eslint/plugin.mjs`](eslint/plugin.mjs) 里的项目约定规则。没有专门代码的规则统一报 D490，并附上规则 id；`no-unnecessary-condition` 单独报 D491（warning，只提醒：一半是防运行环境的写法）。
   - 测试文件（`test/**`、`*.test.*`、`*.spec.*`）不管类型感知的严格规则和非空断言、`any`，只留抓漏写 await 之类真 bug 的几条（`no-floating-promises`、`no-misused-promises`、`await-thenable`、`no-array-delete`、`no-for-in-array`）。2026-11-08 拿 open PR 演习时，PR 里的 D490 九成在测试文件。
   - 解构时去掉一个字段（`const { a: _a, ...rest } = obj`）不算没用的变量（`ignoreRestSiblings`）；`no-control-regex` 关掉（这里的控制字符正则都是清洗用的）。
@@ -53,10 +57,10 @@ Folia 的架构检查和 lint。检查发现的每个问题都带一个代码，
 | D440、D441 | 高频回调里不无条件写状态；effect 里注册的东西要 cleanup | `hot-callback-state`、`effect-cleanup` |
 | D443、D444 | 界面文字尽量走 i18n（D443 是 warning，不阻断；品牌名、产品名、单位在 `eslint.config.mjs` 的 allow 里，网址和“主机:端口”不算）；错误原文不直接进界面 | `ui-literal-text`、`error-text-in-ui` |
 | D445、D508、D606、D607、D608、D609 | 只在登记的地方：按词分割器、localStorage、`(window as any).electron`、同步 IPC、系统加密判断、外链 | `restrictedApis.mjs`（含 #594 的明文例外） |
-| D507 | 所有持久化的键登记在案，不改名不删 | `storageKeys.mjs`（契约测试） |
+| D507 | 所有持久化的键登记在案，不改名不删 | `storageKeys.mjs`（主进程、平台会话）和 `src/services/settingsTransfer/settingDestinations.ts`（渲染进程，同一行写去向）（契约测试） |
 | D509 | 每种歌曲资源缓存都有分表和清理分类 | 契约测试 |
 | D510 | 以主进程为准的桌面偏好只经它的 store 写 | 契约测试 |
-| D511 | 外观类 store 的每个持久化键写明去向：进配置码的哪个字段，或者不进和原因；配置码编码的字段和导入认的字段一致 | `appearanceDestinations.mjs`（契约测试） |
+| D511 | 外观类 store 的每个持久化键写明去向：进配置码的哪个字段，或者不进和原因；配置码编码的字段和导入认的字段一致 | `src/services/settingsTransfer/settingDestinations.ts`（契约测试） |
 | D512 | 外观短键只加不改 | `appearanceShortKeys.mjs`（契约测试） |
 | D513 | Folium 稳定接口只加不改，新增要升 minor | `checks/foliumApi.mjs`（diff 检查） |
 | D604 | 账号凭据只在登记的入口写 | `credentialWriters.mjs` |
@@ -65,7 +69,7 @@ Folia 的架构检查和 lint。检查发现的每个问题都带一个代码，
 | D611 | 不读别的应用的凭据 | `checks/foreignCredentials.mjs`（diff 检查） |
 | D122 | 新平台在各处登记齐 | 契约测试 |
 
-契约测试在 `test/unit/dedicatus/contracts/`，跑在 `npm run test:unit` 里，所以它们一开始就是阻断的（不受 report 模式影响）；都是按现状写的，现在全部通过。登记表 2026-11-08 都复核过：IPC 通道见 `ipcChannels.mjs` 文件头，外观设置的去向见 `appearanceDestinations.mjs`（用户定配置码只加 OBS 页面看得到的）。
+契约测试在 `test/unit/dedicatus/contracts/`，跑在 `npm run test:unit` 里，所以它们一开始就是阻断的（不受 report 模式影响）；都是按现状写的，现在全部通过。登记表 2026-11-08 都复核过：IPC 通道见 `ipcChannels.mjs` 文件头，外观设置的去向原来在 `appearanceDestinations.mjs`，现在并进了 `src/services/settingsTransfer/settingDestinations.ts`（用户定配置码只加 OBS 页面看得到的）。
 
 已知查不到的：
 

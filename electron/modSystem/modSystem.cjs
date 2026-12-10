@@ -1125,7 +1125,7 @@ ${partition}`;
         (runtime.manifest.sources ?? []).forEach((entry) => {
             const shortId = entry.claims?.id;
             if (shortId && shownTakeovers.has(shortId) && !bundledSources.ids.includes(shortId)
-                && claimRefusal(entry.claims, sourceRowOf) === null) {
+                && claimRefusal(entry.claims, sourceRowOf, signature) === null) {
                 claims[shortId] = modId;
                 claimed = true;
             }
@@ -1179,7 +1179,9 @@ ${partition}`;
         if (claiming.length === 0) {
             return { ok: false, error: 'mod-does-not-claim' };
         }
-        const refusal = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf)).find(Boolean);
+        // A retired row's claim also needs the official signature, so the structural refusals come first and the
+        // signature's after it is read.
+        const refusal = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf, { status: 'verified' })).find(Boolean);
         if (refusal) {
             return { ok: false, error: refusal };
         }
@@ -1192,6 +1194,10 @@ ${partition}`;
         const signature = verifyModSignature(discovery.dirPath, discovery.manifest);
         if (signature.status === 'invalid') {
             return { ok: false, error: 'claim-signature-invalid' };
+        }
+        const unofficial = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf, signature)).find(Boolean);
+        if (unofficial) {
+            return { ok: false, error: unofficial };
         }
         if (communityBlocks({ tier: discovery.tier, manifest: discovery.manifest, signature })) {
             return { ok: false, error: 'community-off' };
@@ -1770,6 +1776,8 @@ ${partition}`;
                     hostRange: entry.folia ? classifyHostRange(hostVersion, entry.folia) : 'ok',
                     communityBlocked: !communityOn && !(entry.origin === 'official' && entry.channel === 'release' && entry.kind === 'source'),
                 })),
+                // An Awesome-Folia release installs unsigned: the community mods switch must be on for it.
+                awesome: result.catalog.awesome.map((entry) => ({ ...entry, communityBlocked: !communityOn })),
             },
         };
     };

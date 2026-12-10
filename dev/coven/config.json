@@ -23,6 +23,84 @@
         "generator": { "model": "opus", "effort": "medium" },
         "evaluator": { "model": "opus", "effort": "high" }
     },
+    "aeolian": {
+        "note": "Aeolian：维护者给 issue 打 aeolian: go、给 PR 打 aeolian: review 后，本机常驻的 npm run aeolian 拉下来判断、回复、关闭，实现、评审、开 PR、等 CI、合并（packages/coven/README.md 的 Aeolian 一节）。agents 登记可用的代理，roles 给每个角色选一个；启动时 --agent 可以换。ignoreChecks 里的检查不算进 CI（Vercel 额度被封，总是失败）；requiredChecks 是 main 分支保护要求的检查，必须出现并成功；extraUnsafePaths：dev/、scripts/ 下有类型检查和 Dedicatus 会执行的脚本，外部 PR 改了就不在本机跑。",
+        "pollSeconds": 300,
+        "workspace": "../coven-worktrees/aeolian",
+        "implement": true,
+        "review": true,
+        "maxBuildRounds": 3,
+        "mergeMethod": "merge",
+        "ignoreChecks": ["^Vercel"],
+        "requiredChecks": ["^Run unit tests$", "^Typecheck sync-server$"],
+        "extraUnsafePaths": ["^dev/", "^scripts/"],
+        "maxAttempts": 2,
+        "maxIntakeRounds": 3,
+        "answerCloseConfidence": 0.8,
+        "autoMergeMaxRisk": "R2",
+        "linkPrefixes": ["https://github.com/chthollyphile/folia-major"],
+        "closeLabels": { "answer": ["bot: auto-closed"], "duplicate": ["duplicate", "bot: auto-closed"] },
+        "needsInfoLabels": ["needs-info"],
+        "readCommands": [
+            "^git (-C \\S+ )?(log|show|diff|status|blame|grep|ls-files|ls-tree|rev-parse|cat-file)( |$)",
+            "^(rg|ls|cat|head|tail|wc)( |$)",
+            "^npm run (typecheck|codemap)$"
+        ],
+        "denyCommands": ["^git (push|remote|config)\\b", "(^|\\s)gh(\\s|$)", "^(curl|wget|ssh|scp)\\b", "^npm (publish|login|adduser)\\b"],
+        "agents": {
+            "claude-acp": {
+                "protocol": "acp",
+                "command": "npx",
+                "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.116.0"],
+                "sessionMeta": {
+                    "read-only": { "claudeCode": { "options": { "tools": ["Read", "Grep", "Glob", "Bash"], "settingSources": [] } } },
+                    "write": { "claudeCode": { "options": { "settingSources": [] } } }
+                },
+                "modes": { "read-only": "default", "write": "default" }
+            },
+            "codex-acp": { "protocol": "acp", "command": "npx", "args": ["-y", "@zed-industries/codex-acp@0.16.0"], "model": null },
+            "agy-acp": { "protocol": "acp", "command": "agy", "args": ["acp"], "model": null },
+            "claude-cli": {
+                "protocol": "cli",
+                "command": "claude",
+                "parse": "claude-json",
+                "args": ["-p", "--output-format", "json", "--model", "{{model}}"],
+                "accessArgs": {
+                    "read-only": ["--allowedTools", "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(rg:*)"],
+                    "write": [
+                        "--permission-mode",
+                        "acceptEdits",
+                        "--allowedTools",
+                        "Bash(npm run:*),Bash(npx vitest:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*)"
+                    ]
+                }
+            },
+            "codex-cli": {
+                "protocol": "cli",
+                "command": "codex",
+                "parse": "codex-jsonl",
+                "model": null,
+                "args": ["exec", "--json", "--model", "{{model}}"],
+                "accessArgs": { "read-only": ["--sandbox", "read-only", "-"], "write": ["--sandbox", "workspace-write", "-"] }
+            },
+            "agy-cli": {
+                "protocol": "cli",
+                "command": "agy",
+                "parse": "json",
+                "model": null,
+                "args": ["-p", "--output-format", "json", "--model", "{{model}}", "--effort", "{{effort}}"],
+                "accessArgs": { "read-only": ["--mode", "plan"], "write": ["--mode", "accept-edits"] }
+            }
+        },
+        "roles": {
+            "intake": { "agent": "claude-acp", "model": "opus", "effort": "high", "timeoutMinutes": 20 },
+            "planner": { "agent": "claude-acp", "model": "opus", "effort": "high", "timeoutMinutes": 30 },
+            "generator": { "agent": "claude-acp", "model": "opus", "effort": "medium", "timeoutMinutes": 60 },
+            "evaluator": { "agent": "claude-acp", "model": "opus", "effort": "high", "timeoutMinutes": 40 },
+            "screen": { "agent": "claude-acp", "model": "opus", "effort": "high", "timeoutMinutes": 20 },
+            "reviewer": { "agent": "claude-acp", "model": "opus", "effort": "high", "timeoutMinutes": 40 }
+        }
+    },
     "risk": {
         "r4": [
             { "prefix": "AGENTS.md", "why": "项目规则" },

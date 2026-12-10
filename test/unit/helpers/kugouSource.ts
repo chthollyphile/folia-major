@@ -5,7 +5,7 @@ import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry'
 import { normalizeKugouSong } from '../../../sources/kugou/core/kugouProvider';
 import { setBuiltinSourceRpc } from './builtinSources';
 // test/unit/helpers/kugouSource.ts
-// 酷狗音源模组（sources/kugou/）在单测里的样子，照 qishuiSource.ts：它由 setupFiles（builtinSources.ts）用 core 的
+// 酷狗音源模组（sources/kugou/）在单测里的样子，照 bodianSource.ts：它由 setupFiles（builtinSources.ts）用 core 的
 // createSource(测试 env) 经适配层注册，测试拿到的是宿主的 provider，走桌面版的 transport。到 main 入口的三个调用由
 // answerKugouRequests 的 vi.fn 接住，照 main/index.ts 的样子答：
 //   - request：回的值当作桥的 data（{ ok: true, data }），抛的错的 message 当作桥的那一行（{ ok: false, message }）；

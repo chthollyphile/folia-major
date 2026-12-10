@@ -4990,6 +4990,10 @@ async function clearCoverCacheDirectory() {
 
 const { createNetworkRecorder } = require('./networkRecorder.cjs');
 const { registerLoginBackendIpc } = require('./loginBackendIpc.cjs');
+const { registerQishuiRetiredNoticeIpc } = require('./qishuiRetiredNotice.cjs');
+
+// 内置汽水音源移除后的一次性说明：只对本机存着汽水登录的人弹一次；用户没选装存档版时清掉那份登录。
+registerQishuiRetiredNoticeIpc({ ipcMain, store, isTrustedSender: isFirstPartyWindowContents });
 
 // 主线程里内嵌后端的出站连接记录：要在它们发出请求之前开始订阅。工作线程里发出的请求另有一份记录（见 networkRecorder.cjs）。
 const networkRecorder = createNetworkRecorder();

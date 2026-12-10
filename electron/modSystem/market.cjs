@@ -1,10 +1,17 @@
 // electron/modSystem/market.cjs
 // The mod market inside the app: reads the catalog the folium-compound site publishes (catalog.json), the
 // README files it copies next to it, and installs or updates a mod from it. Everything it fetches comes from
-// the market's own origin; the window only ever names a mod id, never a URL or a path. A downloaded package
-// is checked against the catalog (size, SHA-256) and then handed to the zip installer with what the catalog
-// says it is: the installer refuses it unless its signature, made with a key this app trusts for that
-// channel, covers exactly those files (zipInstall.cjs `expect`). So the catalog is a list, not a trust root.
+// the market's own origin, except an Awesome-Folia release (below); the window only ever names a mod id, never
+// a URL or a path. A downloaded package is checked against the catalog (size, SHA-256) and then handed to the
+// zip installer with what the catalog says it is: the installer refuses it unless its signature, made with a
+// key this app trusts for that channel, covers exactly those files (zipInstall.cjs `expect`). So the catalog is
+// a list, not a trust root.
+//
+// An Awesome-Folia source mod may offer its author's latest GitHub Release asset (catalog `download`, synced by
+// folium-compound into awesome-releases.json). Those files are not signed by Folium: they are read from
+// github.com (the address must be a release download of the repository the entry links to), checked against
+// the catalog's size and SHA-256, and installed as an unsigned mod of that id and version, which, like any
+// unsigned mod, needs the community mods switch and the user's confirmation before it runs.
 
 'use strict';
 
@@ -21,6 +28,8 @@ const MOD_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const VERSION_PATTERN = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 
 // The site answers with max-age=300; the catalog is read again after this unless asked to.
 const CATALOG_TTL_MS = 10 * 60 * 1000;
@@ -92,6 +101,57 @@ const issuesUrlOf = (repository) => {
 const feedbackUrlOf = (manifest) => (
     httpsLink(manifest?.bugs) ?? issuesUrlOf(manifest?.repository) ?? httpsLink(manifest?.repository) ?? null
 );
+
+// `owner/repo` of a https://github.com/<owner>/<repo>(.git)(/) link, nothing deeper; null otherwise.
+const githubRepositoryOf = (value) => {
+    const link = httpsLink(value);
+    if (!link) return null;
+    const url = new URL(link);
+    if (url.hostname.toLowerCase() !== 'github.com' || url.search || url.hash) return null;
+    const parts = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+    if (parts.length !== 2) return null;
+    const [owner, repo] = [parts[0], parts[1].replace(/\.git$/i, '')];
+    return GITHUB_LOGIN_PATTERN.test(owner) && GITHUB_REPO_PATTERN.test(repo) && repo !== '.' && repo !== '..' ? `${owner}/${repo}` : null;
+};
+
+/*
+ * An awesome entry's GitHub Release asset, or null: a release download of the repository the entry links to
+ * (https://github.com/<owner>/<repo>/releases/download/<tag>/<id>-<version>.zip), with its size and SHA-256.
+ */
+const normalizeAwesomeDownload = (download, id, repositoryUrl) => {
+    if (!download || typeof download !== 'object') return null;
+    const repository = githubRepositoryOf(repositoryUrl);
+    const link = httpsLink(download.url);
+    const version = typeof download.version === 'string' && VERSION_PATTERN.test(download.version) ? download.version : null;
+    const sha256 = typeof download.sha256 === 'string' && SHA256_PATTERN.test(download.sha256) ? download.sha256 : null;
+    const size = Number(download.size);
+    if (!repository || !link || !version || !sha256 || !Number.isInteger(size) || size <= 0 || size > INSTALL_LIMITS.maxArchiveBytes) return null;
+    const url = new URL(link);
+    const fileName = `${id}-${version}.zip`;
+    const prefix = `/${repository.toLowerCase()}/releases/download/`;
+    const pathname = url.pathname.toLowerCase();
+    if (url.origin !== 'https://github.com' || url.search || url.hash || !pathname.startsWith(prefix)) return null;
+    // <tag>/<file>: one path segment for the tag, then the agreed file name.
+    const rest = url.pathname.slice(prefix.length).split('/');
+    let tagSegment;
+    let fileSegment;
+    try {
+        [tagSegment, fileSegment] = rest.map((part) => decodeURIComponent(part));
+    } catch {
+        return null; // a malformed escape: this entry only, not the whole catalog
+    }
+    if (rest.length !== 2 || !tagSegment || fileSegment !== fileName) return null;
+    const tag = text(download.tag, TEXT_LIMITS.short) ?? tagSegment;
+    return {
+        url: url.href,
+        sha256,
+        size,
+        version,
+        tag,
+        publishedAt: text(download.publishedAt, 40),
+        releasePage: `https://github.com/${repository}/releases/tag/${encodeURIComponent(tag)}`,
+    };
+};
 
 // An owner as the catalog lists it: a name, or `{ login, url }`.
 const ownerOf = (value) => {
@@ -172,6 +232,8 @@ const normalizeAwesomeEntry = (entry) => {
         tags: stringList(entry.tags, 24),
         addedAt: text(entry.addedAt, 40),
         updatedAt: text(entry.updatedAt, 40) ?? text(entry.addedAt, 40),
+        // Only source mods may be offered this way (folium-compound's rule); anything else stays a link.
+        download: entry.kind === 'source' ? normalizeAwesomeDownload(entry.download, id, url) : null,
     };
 };
 
@@ -273,11 +335,13 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
         return Buffer.concat(chunks);
     };
 
-    const request = async (url, { headers = {}, timeoutMs = FETCH_TIMEOUT_MS } = {}) => {
+    // The market's own files are never redirected; a GitHub release download is (to GitHub's file host), and its
+    // bytes are checked against the catalog's SHA-256 wherever they came from.
+    const request = async (url, { headers = {}, timeoutMs = FETCH_TIMEOUT_MS, redirect = 'error' } = {}) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            return { response: await fetchImpl(url, { headers, signal: controller.signal, cache: 'no-store', redirect: 'error' }), timer };
+            return { response: await fetchImpl(url, { headers, signal: controller.signal, cache: 'no-store', redirect }), timer };
         } catch (error) {
             clearTimeout(timer);
             throw new Error(controller.signal.aborted ? 'market-timeout' : `market-offline:${error?.message ?? error}`, { cause: error });
@@ -359,13 +423,16 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
     };
 
     /*
-     * Installs (or updates to) the catalog's version of `modId`. One at a time: each install reloads the mods.
-     * The answer is the installer's (`{ ok, id, mods }` or `{ ok: false, error }`).
+     * Installs (or updates to) the catalog's version of `modId`: a mod of the market, else an Awesome-Folia
+     * entry's release (folium-compound keeps the two sets of ids apart). One at a time: each install reloads the
+     * mods. The answer is the installer's (`{ ok, id, mods }` or `{ ok: false, error }`).
      */
     const installNow = async (modId) => {
         const progress = (phase, extra = {}) => onProgress({ id: modId, phase, ...extra });
         const current = await getCatalog();
-        const entry = current.ok ? current.catalog.mods.find((mod) => mod.id === modId) : null;
+        const listed = current.ok ? current.catalog.mods.find((mod) => mod.id === modId) : null;
+        const awesome = !listed && current.ok ? current.catalog.awesome.find((item) => item.id === modId && item.download) : null;
+        const entry = listed ?? (awesome ? { id: awesome.id, version: awesome.download.version, download: awesome.download } : null);
         if (!entry) {
             progress('error', { error: 'market-mod-not-found' });
             return { ok: false, error: 'market-mod-not-found' };
@@ -375,7 +442,7 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
         try {
             fs.mkdirSync(packages, { recursive: true });
             progress('download', { received: 0, total: entry.download.size });
-            const { response, timer } = await request(entry.download.url, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
+            const { response, timer } = await request(entry.download.url, { timeoutMs: DOWNLOAD_TIMEOUT_MS, redirect: awesome ? 'follow' : 'error' });
             let buffer;
             try {
                 if (!response.ok) throw new Error(`market-http:${response.status}`);
@@ -386,17 +453,21 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
                 clearTimeout(timer);
             }
             progress('verify');
-            if (sha256Of(buffer) !== entry.download.sha256) throw new Error('market-checksum-mismatch');
+            if ((awesome && buffer.length !== entry.download.size) || sha256Of(buffer) !== entry.download.sha256) throw new Error('market-checksum-mismatch');
             writeAtomic(zipPath, buffer);
             progress('install');
             const result = await installModFromZip(zipPath, {
-                expect: { id: entry.id, version: entry.version, digest: entry.digest, channel: entry.channel },
+                expect: awesome
+                    ? { id: entry.id, version: entry.version, unsigned: true }
+                    : { id: entry.id, version: entry.version, digest: entry.digest, channel: entry.channel },
             });
             progress(result.ok ? 'done' : 'error', result.ok ? {} : { error: result.error });
-            console.info(`[ModMarket] ${entry.id}@${entry.version}: ${result.ok ? 'installed' : `not installed (${result.error})`}`);
+            console.info(`[ModMarket] ${entry.id}@${entry.version}${awesome ? ' (GitHub release)' : ''}: ${result.ok ? 'installed' : `not installed (${result.error})`}`);
             return result;
         } catch (error) {
-            const reason = error?.message ?? String(error);
+            const message = error?.message ?? String(error);
+            // A release is read from GitHub, not from the market: say so when it does not get through.
+            const reason = awesome && /^market-(http|offline|timeout)/.test(message) ? `market-release-unreachable:${message}` : message;
             console.warn(`[ModMarket] ${modId}: install failed`, error);
             progress('error', { error: reason });
             return { ok: false, error: reason };
@@ -422,6 +493,7 @@ module.exports = {
     CATALOG_FORMAT,
     createModMarket,
     feedbackUrlOf,
+    githubRepositoryOf,
     issuesUrlOf,
     normalizeCatalog,
     resolveMarketOrigin,

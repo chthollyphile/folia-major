@@ -528,7 +528,7 @@ describe('folium.net.fetch of a source mod', () => {
     });
 });
 
-describe('what the second migrated platform needed (qishui)', () => {
+describe('what the second migrated platform needed (lyrics@1.songIdOf)', () => {
     it('lyrics@1.songIdOf lets a picked song be fetched by its id, and keeps a local song\'s match as its identity', () => {
         const songIdOf = vi.fn((id: string) => (/^\d{1,30}$/.test(id) ? id : null));
         // A source mod's (as every built-in one is): its synchronous members answer their cautious answer on a throw.

@@ -160,7 +160,7 @@ describe('the commands that switch one source', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         let answer: (value: { ok: boolean }) => void = () => undefined;
         switches.switchSourceState.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-        const target = { sourceId: 'qishui', state: 'enabled' as const, threeStates: false, name: () => 'Qishui' };
+        const target = { sourceId: 'bodian', state: 'enabled' as const, threeStates: false, name: () => 'Bodian' };
         const first = runSourceSwitch(target, 'disabled');
         await runSourceSwitch(target, 'enabled');
         expect(switches.switchSourceState).toHaveBeenCalledTimes(1);

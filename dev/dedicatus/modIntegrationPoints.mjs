@@ -24,6 +24,8 @@ export const MOD_INTEGRATION_POINTS = [
     'src/components/modal/settings/pages/ModsPage.tsx',
     'src/components/modal/settings/pages/sources/useSourcesSettings.ts',
     'src/components/modal/settings/pages/storage/visualConfigTransfer.ts',
+    'src/components/qishui-retired/QishuiRetiredPrompt.tsx',
+    'src/components/qishui-retired/qishuiRetiredNotice.ts',
     'src/components/remote/RemoteActionButtons.tsx', // README 没写（待补）
     'src/components/scenes/settings/SceneRow.tsx',
     'src/components/scenes/settings/SceneSettingsPanel.tsx',
@@ -39,4 +41,5 @@ export const MOD_INTEGRATION_POINTS = [
     'src/hooks/useRemoteControlActions.ts', // README 没写（待补）
     'src/services/onlineMusic/web/foliumWebSource.ts',
     'src/services/remoteControlActions.ts',
+    'src/services/settingsTransfer/settingsBundle.ts',
 ];

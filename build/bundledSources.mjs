@@ -11,8 +11,9 @@ import { bundledSourceIds, listSourceIds, selectSourceIds, sourceModId } from '.
 //   - extraMetadata.foliaBundledSources：写进安装包里的 package.json，主进程据此判断「不带」的音源（builtinSources.cjs）；
 //   - files 的排除规则：各音源自己带着的上游库都不进 app.asar（dev/sources/packaging.mjs），不带的音源的原生件也不进；
 //   - Apple Music 的伴侣程序（win / mac 的 extraResources）只在带 Apple Music 时放。
-// 受信表（electron/modSystem/builtinSources.cjs）九行都留着：外部模组接管一个不带的音源时，它声明的旧登录
-// （sources[].claims）要拿那一行核对（sourceOwnership.cjs 的 claimRefusal），删了那一行接管就拿不到旧登录。
+// 受信表（electron/modSystem/builtinSources.cjs）里每一行都留着，彻底移除的内置音源也一样（汽水，标成 retired，只有官方签名的
+// 存档版能接管）：外部模组接管一个不带的音源时，它声明的旧登录（sources[].claims）要拿那一行核对（sourceOwnership.cjs 的
+// claimRefusal），删了那一行接管就拿不到旧登录。
 // electron-builder 合并数组时取并集，所以这里给的 extraResources 接在 package.json 的那些后面。
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

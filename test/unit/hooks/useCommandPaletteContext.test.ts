@@ -40,8 +40,8 @@ describe('command palette provider snapshot', () => {
         const catalog = { ...DEFAULT_PERSONAL_FM_CATALOG, scenes: [{ id: '33', category: 'activity', labelKey: '', labelFallback: 'Driving', keywords: [] }] };
         usePlaybackStore.setState({ currentSong: { id: 'kept', sourceRef: { kind, mediaId: 'kept' } } as unknown as SongResult });
         useOnlineProviderAccountStore.setState({ activeProviderId: 'netease' });
-        usePersonalFmModeStore.setState({ catalogs: { netease: DEFAULT_PERSONAL_FM_CATALOG, qishui: catalog },
-            providerSelections: { qishui: { mode: 'SCENE_RCMD', scene: '33' } } });
+        usePersonalFmModeStore.setState({ catalogs: { netease: DEFAULT_PERSONAL_FM_CATALOG, ytm: catalog },
+            providerSelections: { ytm: { mode: 'SCENE_RCMD', scene: '33' } } });
         const deps = { isPersonalFmModeSupported: true } as CommandPaletteContextDeps;
         const actions = {} as LyricSegmentationActions;
         let context!: CommandPaletteContext;
@@ -51,7 +51,7 @@ describe('command palette provider snapshot', () => {
         act(() => root!.render(createElement(Probe)));
         const original = context;
         expect(context.playback.personalFmCatalog).toBe(DEFAULT_PERSONAL_FM_CATALOG);
-        act(() => useOnlineProviderAccountStore.getState().setActiveProviderId('qishui'));
+        act(() => useOnlineProviderAccountStore.getState().setActiveProviderId('ytm'));
         expect(context).not.toBe(original);
         expect(context.playback.personalFmCatalog).toBe(catalog);
         expect(context.playback.personalFmSelection).toEqual({ mode: 'SCENE_RCMD', scene: '33' });

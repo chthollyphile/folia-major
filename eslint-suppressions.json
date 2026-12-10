@@ -1480,54 +1480,6 @@
       "count": 1
     }
   },
-  "sources/qishui/client/qishuiCatalog.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiNormalize.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiPlayback.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiProvider.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiRecommendations.ts": {
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiSceneCover.ts": {
-    "@typescript-eslint/no-misused-spread": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "sources/qq/core/qqAccount.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -3113,9 +3065,6 @@
     }
   },
   "src/components/command-palette/commands/settingsCommands.ts": {
-    "@stylistic/indent": {
-      "count": 45
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
@@ -11854,11 +11803,6 @@
       "count": 1
     }
   },
-  "test/unit/electron/qishuiApiBridge.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    }
-  },
   "test/unit/electron/qqApiStartup.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -12559,21 +12503,6 @@
   },
   "test/unit/prefetchService.test.ts": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/qishui/explore.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/qishui/fm.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "test/unit/qishui/localSongMatch.test.ts": {
-    "no-loss-of-precision": {
       "count": 1
     }
   },

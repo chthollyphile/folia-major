@@ -157,7 +157,10 @@ export const ModsWorkbench: React.FC<ModsWorkbenchProps> = ({ classes, isDayligh
         const install = async (modId: string) => {
             const before = useModsStore.getState().mods.find((mod) => mod.id === modId);
             const answer = await market().install(modId);
-            const name = market().catalog?.mods.find((entry) => entry.id === modId)?.name ?? modId;
+            const catalog = market().catalog;
+            const name = catalog?.mods.find((entry) => entry.id === modId)?.name ?? catalog?.awesome.find((entry) => entry.id === modId)?.name ?? modId;
+            // An Awesome-Folia entry, once installed from its release, is shown as the installed mod's line.
+            if (answer.ok) setActiveKey((key) => (key === `awesome:${modId}` ? `mod:${modId}` : key));
             report(answer, 'install-failed', before ? t('mods.view.updated', { name }) : t('mods.view.installed', { name }));
             // New files land disabled (their approval is bound to the old ones): the one confirmation follows at once
             // for a new install and for an update of a mod that was on.

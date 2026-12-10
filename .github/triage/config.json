@@ -141,7 +141,8 @@
     "closeLabels": ["bug", "question"],
     "exemptLabels": [
       "announcement", "priority: high", "priority: low", "needs follow-up", "needs major refactoring",
-      "需要他人协助", "bot: skip", "provider-request"
+      "需要他人协助", "bot: skip", "provider-request",
+      "aeolian: con moto", "aeolian: fermata", "aeolian: caesura"
     ],
     "rateLimitedRerunsPerRun": 10
   }

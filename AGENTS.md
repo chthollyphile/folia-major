@@ -46,7 +46,7 @@
 
 ### 注释
 
-不要主动移除项目中的注释，也不要在没有明确指令的情况下修改、删除或翻译 `@note` 注释。新建文件时，在导入行结束后写一行注释说明这个文件；复杂的函数写一句注释说明它做什么。
+不要主动移除项目中的注释，也不要在没有明确指令的情况下修改、删除或翻译 `@note` 注释。得到指令改了 `@note` 时，在同一个 PR 里给 `dev/dedicatus/noteApprovals.json` 加一条，写明文件、改了什么和谁在哪里给的指令（格式见 `dev/dedicatus/README.md` 的 D506），否则 Dedicatus D506 会报错；没有指令时不要自己加条目。新建文件时，在导入行结束后写一行注释说明这个文件；复杂的函数写一句注释说明它做什么。
 
 ### 界面
 
@@ -58,7 +58,7 @@
 ### 存下来的数据
 
 - 设置值放在 `src/stores/` 对应领域的 `use*SettingsStore` 里，组件里不另起一套 localStorage 读写。新写的读写用 `src/stores/storagePrimitives.ts`；一些旧文件还直接调 localStorage。
-- 已经发布的存储键不改名。`src/stores/` 和各样式 `tuning.ts` 里的键由 `test/unit/stores/storeContract.test.ts` 记着快照；全仓的键（含平台会话、主进程 electron-store）登记在 `dev/dedicatus/storageKeys.mjs`（D507），新键追加进去。外观类 store 的新键还要在 `dev/dedicatus/appearanceDestinations.mjs` 写明进不进配置导入导出（D511）。
+- 已经发布的存储键不改名。`src/stores/` 和各样式 `tuning.ts` 里的键由 `test/unit/stores/storeContract.test.ts` 记着快照；渲染进程的每个键在 `src/services/settingsTransfer/settingDestinations.ts` 登记一行，同时写明去向：进全部设置文件（`bundle`）、进外观配置码（`config`），或留在本机（`local`，写原因）；D507、D511 和全部设置的导入导出都读这一张表。主进程 electron-store 和平台会话的键登记在 `dev/dedicatus/storageKeys.mjs`（D507），新键追加进去。
 - 主进程新加 IPC 通道，先在 `dev/dedicatus/ipcChannels.mjs` 登记信任级别（D605）。
 
 ### 日志

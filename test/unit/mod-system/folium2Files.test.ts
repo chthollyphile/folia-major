@@ -213,7 +213,8 @@ describe('the trusted table of the built-in sources (§5.1)', () => {
             kugou: [constant('sources/kugou/main/kugouApiBridge.cjs', 'SESSION_KEY')!, constant('sources/kugou/main/kugouApiBridge.cjs', 'LEGACY_SESSION_KEY')!],
             qq: [constant('sources/qq/main/qqAuthSessionRepository.cjs', 'SESSION_KEY')!],
             bodian: [constant('sources/bodian/main/session.cjs', 'SESSION_KEY')!, constant('sources/bodian/main/session.cjs', 'DEVICE_KEY')!],
-            qishui: [constant('sources/qishui/main/session.cjs', 'SESSION_KEY')!, constant('sources/qishui/main/session.cjs', 'DEVICE_KEY')!],
+            // Retired (2026-12): the built-in source is gone; the removal notice reads and clears the same two keys.
+            qishui: [constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_SESSION_KEY')!, constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_DEVICE_KEY')!],
             ytm: [constant('sources/ytm/main/session.cjs', 'SESSION_KEY')!, constant('sources/ytm/main/webSignIn.cjs', 'WEB_SESSION_KEY')!],
             spotify: [
                 constant('sources/spotify/main/session.cjs', 'SESSION_KEY')!,

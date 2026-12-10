@@ -21,7 +21,7 @@ import { checkFoliumApi } from './checks/foliumApi.mjs';
 import { checkForeignCredentials } from './checks/foreignCredentials.mjs';
 import { checkModIntegration } from './checks/modIntegration.mjs';
 import { checkStartupWeight } from './checks/startupWeight.mjs';
-import { checkNotes } from './checks/notes.mjs';
+import { checkNotes, NOTE_APPROVALS_FILE, newNoteApprovals } from './checks/notes.mjs';
 import { CODE_PATTERN, DEFAULT_MODE, codeInfo } from './codes.mjs';
 import { addedFiles, movedLines, parseDiff, renames, withUntracked, writtenLines } from './diff.mjs';
 import { diffFrom, extractTree, hasRef, resolveBase, showAt, untrackedFiles } from './git.mjs';
@@ -203,10 +203,11 @@ function finishGraphChecks(options, context, entries, comparison, baseState) {
         for (const key of growth) {
             fresh.push({ code: 'D001', file: BASELINE_FILE, message: `基线新增了条目：${key}（基线只减不增，修掉违规而不是登记它）`, key: `D001:${key}` });
         }
-        fresh.push(...checkNotes(context.files, baseState?.readOld ?? (file => showAt(root, context.base, file))));
-        fresh.push(...checkForeignCredentials(context.files));
         const readBase = baseState?.readOld ?? (file => showAt(root, context.base, file));
         const readCurrent = file => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null);
+        const noteApprovals = newNoteApprovals(readCurrent(NOTE_APPROVALS_FILE), showAt(root, context.base, NOTE_APPROVALS_FILE));
+        fresh.push(...checkNotes(context.files, readBase, noteApprovals));
+        fresh.push(...checkForeignCredentials(context.files));
         fresh.push(...checkFoliumApi(context.files, { readBase, readCurrent }));
     }
 

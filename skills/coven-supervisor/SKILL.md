@@ -21,6 +21,8 @@ npm run coven:pr -- --task op3-no2 --title "refactor(lyrics): 把歌词来源的
 
 维护者要自己看运行、划范围时，在监控 session 的检出里开 Coven Compass：`npm run coven:compass`（打开 `http://127.0.0.1:4317/`）。它划好的范围存在 `.coven/scopes/`，用 `npm run coven:scope -- --show <范围名>` 读出来。
 
+处理 `aeolian: go` 标签的 issue、`aeolian: review` 标签的 PR 不是监控 session 的事：那是常驻的 `npm run aeolian -- run`，自己认领、判断、回复、实现、评审、合并，不经过这里的 11 步（`dev/coven/README.md` 的 Aeolian 一节）。两边用同一套 `coven:` 认领评论，互不撞车。
+
 ## 范围的来源
 
 | 来源 | 内容 | 选项 | 体裁 |

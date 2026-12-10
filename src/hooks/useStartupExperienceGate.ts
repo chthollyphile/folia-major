@@ -6,12 +6,13 @@ import { requestPlaybackEntryViewPrompt, usePlaybackEntryViewStore } from '../st
 import { loadSourcesOnboarding, useSourcesOnboardingStore } from '../components/modal/playback-entry-view/sourcesOnboarding';
 import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import { loadLocalFolderAccessCheck, openLocalFolderAccessPrompt, useLocalFolderAccessStore } from '../components/local-folder-access/localFolderAccessCheck';
+import { loadQishuiRetiredNotice, openQishuiRetiredPrompt, useQishuiRetiredStore } from '../components/qishui-retired/qishuiRetiredNotice';
 
 // src/hooks/useStartupExperienceGate.ts
 
 const LAST_SEEN_RELEASE_NOTES_VERSION_STORAGE_KEY = 'folia_last_seen_guide_version';
 
-export type StartupExperienceStep = 'release-notes' | 'playback-entry-view' | 'ponder' | 'local-folder-access' | null;
+export type StartupExperienceStep = 'release-notes' | 'playback-entry-view' | 'ponder' | 'local-folder-access' | 'qishui-retired' | null;
 
 type StartupExperienceState = {
     isCurrentRelease: boolean;
@@ -43,6 +44,14 @@ type StartupExperienceState = {
      */
     needsLocalFolderAccessPrompt: boolean;
     isLocalFolderAccessPromptOpen: boolean;
+    /** Whether the folders are still being checked (a page may yet be owed): what comes after it waits. */
+    isLocalFolderAccessPending: boolean;
+    /**
+     * The one-time notice that the built-in Qishui source was removed is owed: a Qishui sign-in is saved on this
+     * computer (qishuiRetiredNotice.ts). Not gated by the release: shown after everything else, once.
+     */
+    needsQishuiRetiredPrompt: boolean;
+    isQishuiRetiredPromptOpen: boolean;
 };
 
 /** Chooses the next blocking surface while ensuring that two startup dialogs never overlap. */
@@ -59,8 +68,11 @@ export const resolveStartupExperienceStep = ({
     isPonderOnboardingOpen,
     needsLocalFolderAccessPrompt,
     isLocalFolderAccessPromptOpen,
+    isLocalFolderAccessPending,
+    needsQishuiRetiredPrompt,
+    isQishuiRetiredPromptOpen,
 }: StartupExperienceState): StartupExperienceStep => {
-    if (isReleaseNotesOpen || isPlaybackEntryViewPromptOpen || isPonderOnboardingOpen || isLocalFolderAccessPromptOpen) {
+    if (isReleaseNotesOpen || isPlaybackEntryViewPromptOpen || isPonderOnboardingOpen || isLocalFolderAccessPromptOpen || isQishuiRetiredPromptOpen) {
         return null;
     }
     // The release sequence (notes, the playback choice, the Ponder gate) only runs on the release that auto-opens
@@ -76,7 +88,8 @@ export const resolveStartupExperienceStep = ({
         return 'playback-entry-view';
     }
     if (releaseDue && !hasSeenPonder) return 'ponder';
-    return needsLocalFolderAccessPrompt ? 'local-folder-access' : null;
+    if (needsLocalFolderAccessPrompt) return 'local-folder-access';
+    return needsQishuiRetiredPrompt && !isLocalFolderAccessPending ? 'qishui-retired' : null;
 };
 
 const readLastSeenReleaseNotesVersion = (): string | null => (
@@ -87,8 +100,9 @@ const readLastSeenReleaseNotesVersion = (): string | null => (
 
 /**
  * Runs the first-launch sequence: release notes, the choice prompt (the sources a fresh profile uses, library
- * interface, then playback destination), then the Ponder shortcut gate, and last the one-time page asking again for
- * imported folders that can no longer be reached. The prompt is gated by the playback
+ * interface, then playback destination), then the Ponder shortcut gate, then the one-time page asking again for
+ * imported folders that can no longer be reached, and last (once that check has answered) the one-time notice that
+ * the built-in Qishui source was removed. The prompt is gated by the playback
  * choice alone, so installs that answered the older single-page prompt are not asked again.
  */
 export const useStartupExperienceGate = () => {
@@ -103,6 +117,9 @@ export const useStartupExperienceGate = () => {
     const needsSourcesPrompt = sourcesOnboardingStatus === 'owed';
     const needsLocalFolderAccessPrompt = useLocalFolderAccessStore(state => state.status === 'owed');
     const isLocalFolderAccessPromptOpen = useLocalFolderAccessStore(state => state.isOpen);
+    const isLocalFolderAccessPending = useLocalFolderAccessStore(state => state.status === 'unknown');
+    const needsQishuiRetiredPrompt = useQishuiRetiredStore(state => state.status === 'owed');
+    const isQishuiRetiredPromptOpen = useQishuiRetiredStore(state => state.isOpen);
     const [lastSeenReleaseNotesVersion, setLastSeenReleaseNotesVersion] = useState(readLastSeenReleaseNotesVersion);
     const [isReleaseNotesOpen, setIsReleaseNotesOpen] = useState(false);
     const appVersion = typeof __APP_VERSION__ === 'undefined' ? null : __APP_VERSION__;
@@ -121,6 +138,9 @@ export const useStartupExperienceGate = () => {
         isPonderOnboardingOpen,
         needsLocalFolderAccessPrompt,
         isLocalFolderAccessPromptOpen,
+        isLocalFolderAccessPending,
+        needsQishuiRetiredPrompt,
+        isQishuiRetiredPromptOpen,
     });
 
     // Whether a fresh profile owes the sources page, asked of the main process once (the web build: never). Not
@@ -130,6 +150,7 @@ export const useStartupExperienceGate = () => {
         if (!skipsStartupExperience) {
             void loadSourcesOnboarding();
             void loadLocalFolderAccessCheck();
+            void loadQishuiRetiredNotice();
         }
     }, []);
 
@@ -147,6 +168,8 @@ export const useStartupExperienceGate = () => {
             setIsPonderOnboardingOpen(true);
         } else if (nextStep === 'local-folder-access') {
             openLocalFolderAccessPrompt();
+        } else if (nextStep === 'qishui-retired') {
+            openQishuiRetiredPrompt();
         }
     }, [nextStep, sourcesOnboardingStatus, setIsPonderOnboardingOpen]);
 
