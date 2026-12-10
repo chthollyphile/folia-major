@@ -39,10 +39,12 @@ export function lockedEnv() {
         GH_PROMPT_DISABLED: '1',
         GIT_TERMINAL_PROMPT: '0',
         GCM_INTERACTIVE: 'never',
-        // 空的 credential.helper 把之前配的助手全部清掉
-        GIT_CONFIG_COUNT: '1',
+        // 空的 credential.helper 把之前配的助手全部清掉；代理不该提交，真提交了也不签名（GPG 的密码框会把无人值守的进程卡住）
+        GIT_CONFIG_COUNT: '2',
         GIT_CONFIG_KEY_0: 'credential.helper',
         GIT_CONFIG_VALUE_0: '',
+        GIT_CONFIG_KEY_1: 'commit.gpgsign',
+        GIT_CONFIG_VALUE_1: 'false',
         // git 走 ssh 时用维护者的密钥和 ssh-agent：换成一个必然失败的命令
         GIT_SSH_COMMAND: 'exit 1',
     };

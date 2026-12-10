@@ -261,6 +261,13 @@ describe('choosing agents', () => {
         expect(() => roleSetup(aeolian, 'intake', { intake: 'zzz' })).toThrow(/没有登记/);
     });
 
+    it('keeps the screen role read-only and away from commands that run project code', () => {
+        const withScreen = { ...aeolian, readCommands: ['^git (diff|log)( |$)', '^npm run (typecheck|codemap)$', '^node x$'], roles: { ...aeolian.roles, screen: { agent: 'a' } } };
+        expect(roleSetup(withScreen, 'screen')).toMatchObject({ access: 'read-only', readCommands: ['^git (diff|log)( |$)'] });
+        expect(roleSetup(withScreen, 'intake').readCommands).toHaveLength(3);
+        expect(roleSetup({ ...withScreen, roles: { ...withScreen.roles, screen: { agent: 'a', readCommands: ['^rg '] } } }, 'screen').readCommands).toEqual(['^rg ']);
+    });
+
     it('dispatches by protocol and returns the parsed JSON', async () => {
         const calls = [];
         const backends = {

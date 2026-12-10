@@ -60,14 +60,26 @@ export function sanitizeReply(text, { linkPrefixes = [], allowedRefs = [], scrub
     return out;
 }
 
+/**
+ * 去掉本机路径（Windows 盘符路径、UNC、/Users、/home、/tmp 下的路径）：检查的输出、出错的原文里常带着用户名和目录。
+ * 只公开说明、通知时用；给代理看的原样留着。
+ */
+export const redactLocalPaths = text => String(text ?? '')
+    // 带引号的路径里可以有空格
+    .replace(/(["'`])[A-Za-z]:[\\/][^"'`\n]*\1/g, '$1[本机路径]$1')
+    .replace(/(?<![\w/])[A-Za-z]:[\\/][^\s'"`)\]>|]*/g, '[本机路径]')
+    .replace(/\\\\[^\s'"`)\]>|]+/g, '[本机路径]')
+    .replace(/(?<![\w.])\/(?:Users|home|tmp|var\/folders|private)\/[^\s'"`)\]>|]*/g, '[本机路径]');
+
 /** 留言的署名，跟在乐谱术语后面。 */
 export const SIGNATURE = '*by Aeolian Composer*';
 
 /**
  * 留言按 Coven 的乐谱术语起头：给作者的回复是 Recitativo（宣叙），停下等维护者是 Fermata（延长记号），
- * 出错停下是 Caesura（中断）；关闭用 Fine（曲终）。
+ * 出错停下是 Caesura（中断）；关闭、合并用 Fine（曲终）；往 PR 上推修复是 Variations（变奏：在作者的主题上改）；
+ * 开出 PR 是 Exposition（呈示部：主题第一次完整亮出来）。
  */
-export const MOVEMENTS = { reply: 'Recitativo', waiting: 'Fermata', blocked: 'Caesura', close: 'Fine' };
+export const MOVEMENTS = { reply: 'Recitativo', waiting: 'Fermata', blocked: 'Caesura', close: 'Fine', fix: 'Variations', pr: 'Exposition' };
 
 /**
  * 给 issue 作者的回复。
@@ -94,5 +106,19 @@ export function renderNote({ owner, code, reason, summary = null, trigger, label
         '',
         `<sub>维护者 ${owner}：处理完后撤掉再加上 \`${label}\`，Aeolian 会从头再来一次。</sub>`,
         renderMarker({ kind: 'note', code, trigger: trigger.at }),
+    ].join('\n');
+}
+
+/**
+ * 实现、评审路上的通知（开了 PR、评审意见、推了修复、合并了）：首行乐谱术语 + 署名 + 一句话，下面是正文，最后是隐藏标记。
+ * kind、round、ref（评审时的 PR 头）进标记：同一次触发里同样的通知只发一次。
+ * @param {{ movement: string, headline: string, body?: string|null, footer?: string|null, kind: string, trigger: { at: string }, round?: number|null, ref?: string|null }} input
+ */
+export function renderUpdate({ movement, headline, body = null, footer = null, kind, trigger, round = null, ref = null }) {
+    return [
+        `**${movement}** · ${SIGNATURE}：${headline}`,
+        ...(body ? ['', body] : []),
+        ...(footer ? ['', `<sub>${footer}</sub>`] : []),
+        renderMarker({ kind, trigger: trigger.at, round, ref }),
     ].join('\n');
 }
