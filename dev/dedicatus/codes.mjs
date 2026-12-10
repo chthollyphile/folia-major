@@ -9,7 +9,7 @@
 export const DEFAULT_MODE = 'enforce';
 
 /** @typedef {'error' | 'warning' | 'notice'} DedicatusLevel */
-/** @typedef {{ name: string, level: DedicatusLevel, retired?: boolean }} DedicatusCode */
+/** @typedef {{ name: string, level: DedicatusLevel, retired?: boolean, reserved?: boolean }} DedicatusCode */
 
 /** @type {Record<string, DedicatusCode>} */
 export const CODES = {
@@ -100,6 +100,8 @@ export const CODES = {
     D513: { name: 'Folium 稳定接口被删改', level: 'error' },
     // 由 test/unit/dedicatus/contracts 下的契约测试检查
     D510: { name: '以主进程为准的设置被渲染层直接写', level: 'error' },
+    // 彩蛋保留号（Dedicatus545），不分配给任何检查
+    D545: { name: 'You have encountered a Certain Magical Index', level: 'notice', reserved: true },
 
     // 6xx：进程与安全边界
     D604: { name: '账号凭据在登记的入口外写入', level: 'error' },
@@ -159,8 +161,8 @@ export const FORBIDDEN_ICON_LIBRARIES = [
 
 export const CODE_PATTERN = /^D\d{3}$/;
 
-/** 一个代码当前的定义；不存在或已废弃返回 null。 */
+/** 一个代码当前的定义；不存在、已废弃或保留返回 null。 */
 export const codeInfo = code => {
     const info = CODES[code];
-    return info && !info.retired ? info : null;
+    return info && !info.retired && !info.reserved ? info : null;
 };
