@@ -6,6 +6,7 @@ import { createAeolian } from '../../src/aeolian/daemon.mjs';
 import { intakePrompt, validateVerdict } from '../../src/aeolian/intake.mjs';
 import { renderMarker, sanitizeReply } from '../../src/aeolian/reply.mjs';
 import { createTracker } from '../../src/aeolian/tracker.mjs';
+import { fakeGitHub } from './fakes.mjs';
 
 // packages/coven/test/aeolian/daemon.test.mjs
 // 守护进程跑一遍（pass）对 GitHub 做了什么：用内存里的假 GitHub 和假代理，走维护者打标签 → 认领 → intake →
@@ -13,89 +14,6 @@ import { createTracker } from '../../src/aeolian/tracker.mjs';
 
 const LABELS = { go: 'aeolian: go', working: 'aeolian: con moto', waiting: 'aeolian: fermata', done: 'aeolian: fine' };
 
-function fakeGitHub() {
-    const issues = new Map();
-    const comments = new Map();
-    const timelines = new Map();
-    const writes = [];
-    let clock = 0;
-    let commentId = 1;
-    const tick = () => new Date(Date.UTC(2026, 11, 10, 0, 0, clock++)).toISOString().replace(/\.\d+Z$/, 'Z');
-    const listComments = number => comments.get(number) ?? [];
-    const addComment = (number, author, body, association = 'OWNER') => {
-        const at = tick();
-        const comment = { id: commentId++, author, authorType: author.endsWith('[bot]') ? 'Bot' : 'User', association, createdAt: at, updatedAt: at, body };
-        comments.set(number, [...listComments(number), comment]);
-        return comment;
-    };
-    const gh = {
-        issues, writes,
-        open(number, { author = 'user', body = '打不开', association = 'NONE' } = {}) {
-            issues.set(number, { number, title: `问题 ${number}`, body, state: 'open', locked: false, author, authorType: 'User', association, labels: [], assignees: 0, milestone: false, isPullRequest: false });
-            timelines.set(number, []);
-        },
-        label(number, label, by) {
-            const issue = issues.get(number);
-            if (!issue.labels.includes(label)) issue.labels.push(label);
-            timelines.get(number).push({ event: 'labeled', actor: { login: by }, label: { name: label }, created_at: tick() });
-        },
-        unlabel(number, label, by = 'm') {
-            const issue = issues.get(number);
-            issue.labels = issue.labels.filter(name => name !== label);
-            timelines.get(number).push({ event: 'unlabeled', actor: { login: by }, label: { name: label }, created_at: tick() });
-        },
-        authorSays: (number, body) => addComment(number, issues.get(number).author, body, 'NONE'),
-        othersSay: (number, author, body) => addComment(number, author, body, 'MEMBER'),
-        labelledAt: (number, label) => timelines.get(number).filter(event => event.event === 'labeled' && event.label.name === label).at(-1).created_at,
-        comments: listComments,
-    };
-    const tracker = {
-        dryRun: false,
-        me: () => 'm',
-        listLabeled: label => [...issues.values()].filter(issue => issue.state === 'open' && issue.labels.includes(label)).map(issue => structuredClone(issue)),
-        recentOpenIssues: () => [...issues.values()].filter(issue => issue.state === 'open').map(issue => ({ number: issue.number, title: issue.title })),
-        issue: number => structuredClone(issues.get(number)),
-        comments: listComments,
-        timeline: number => timelines.get(number),
-        isMaintainer: login => login === 'm' || login === 'm2',
-        comment(number, body) {
-            writes.push(['comment', number, body]);
-            const created = addComment(number, 'm', body);
-            return { id: created.id, createdAt: created.createdAt };
-        },
-        editComment: () => {},
-        addLabels(number, labels) {
-            for (const label of labels) {
-                writes.push(['label+', number, label]);
-                gh.label(number, label, 'm');
-            }
-        },
-        removeLabel(number, label) {
-            writes.push(['label-', number, label]);
-            gh.unlabel(number, label);
-        },
-        close(number, reason) {
-            writes.push(['close', number, reason]);
-            issues.get(number).state = 'closed';
-        },
-    };
-    // 认领评论走 claim.mjs 的接口：和 tracker 共用同一份评论
-    const claimIo = {
-        dryRun: false,
-        persist() {},
-        list: listComments,
-        create(number, body) {
-            writes.push(['claim', number, body.split('\n')[0]]);
-            return addComment(number, 'm', body);
-        },
-        edit(number, id, body) {
-            writes.push(['claim-edit', number, body.split('\n')[0]]);
-            const comment = listComments(number).find(entry => entry.id === id);
-            Object.assign(comment, { body, updatedAt: tick() });
-        },
-    };
-    return { gh, tracker, claimIo };
-}
 
 const verdict = (kind, extra = {}) => ({ verdict: kind, confidence: 0.95, duplicateOf: null, risk: null, reply: '请在设置里打开开关。', summary: '用户没开开关', injection: false, ...extra });
 

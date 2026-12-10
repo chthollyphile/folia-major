@@ -1,5 +1,6 @@
 import { RISKS } from '../risk.mjs';
 import { ACCESSES, agentProblems } from './agents/index.mjs';
+import { ROLE_FIELDS } from './implement.mjs';
 import { INTAKE_FIELDS } from './intake.mjs';
 // packages/coven/src/aeolian/config.mjs
 // Coven 配置里的 aeolian 段：标签、轮询间隔、代理和角色、各种上限。缺的字段用默认值补上，形状不对直接报错。
@@ -24,6 +25,18 @@ const DEFAULTS = {
     answerCloseConfidence: 0.8,
     autoMergeMaxRisk: 'R2',
     implement: false,
+    review: false,
+    maxBuildRounds: 3,
+    mergeMethod: 'merge',
+    // 不算进 CI 的检查（正则，不分大小写），比如额度被封、总是失败的第三方部署检查
+    ignoreChecks: [],
+    // 外部 PR 改了这些路径就不在本机跑（装依赖、构建、跑测试时会自动执行的东西），正则
+    unsafePaths: [
+        '(^|/)package\\.json$', '(^|/)package-lock\\.json$', '(^|/)npm-shrinkwrap\\.json$', '(^|/)yarn\\.lock$', '(^|/)pnpm-lock\\.yaml$', '(^|/)\\.npmrc$', '(^|/)\\.yarnrc',
+        '^\\.github/', '^\\.husky/', '(^|/)\\.gitattributes$', '(^|/)\\.gitmodules$',
+        '(^|/)(vite|vitest|vue|tsup|rollup|webpack|esbuild|babel|postcss|tailwind|eslint|prettier|electron-builder|playwright)\\.config\\.[cm]?[jt]s$',
+        '(^|/)tsconfig[^/]*\\.json$', '(^|/)\\.(babelrc|eslintrc)', '(^|/)vitest\\.setup', '(^|/)setupTests\\.', '\\.(node|dll|so|dylib|exe|wasm)$',
+    ],
     readCommands: [],
     denyCommands: [],
     allowFetch: false,
@@ -45,7 +58,9 @@ export function aeolianConfigOf(config) {
     const merged = { ...DEFAULTS, ...raw, labels };
     const problems = [...agentProblems(merged.agents)];
     if (!merged.agents || Object.keys(merged.agents).length === 0) problems.push('aeolian.agents 至少登记一个代理');
-    for (const role of ['intake']) {
+    // 实现、评审打开时，它们用到的角色也要配
+    const requiredRoles = ['intake', ...(merged.implement || merged.review ? ['generator', 'evaluator'] : []), ...(merged.implement ? ['planner'] : []), ...(merged.review ? ['screen', 'reviewer'] : [])];
+    for (const role of requiredRoles) {
         const entry = merged.roles?.[role];
         if (!entry?.agent) problems.push(`aeolian.roles.${role}.agent 要写用哪个代理`);
         else if (!merged.agents?.[entry.agent]) problems.push(`aeolian.roles.${role}.agent 的 ${entry.agent} 没有登记在 aeolian.agents 里`);
@@ -54,11 +69,19 @@ export function aeolianConfigOf(config) {
         if (entry?.access !== undefined && !ACCESSES.includes(entry.access)) problems.push(`aeolian.roles.${role}.access 只能是 ${ACCESSES.join('、')}`);
     }
     if (!RISKS.includes(merged.autoMergeMaxRisk)) problems.push(`aeolian.autoMergeMaxRisk 只能是 ${RISKS.join('、')}`);
-    for (const key of ['pollSeconds', 'maxAttempts', 'maxIntakeRounds']) {
+    for (const key of ['pollSeconds', 'maxAttempts', 'maxIntakeRounds', 'maxBuildRounds']) {
         if (!Number.isInteger(merged[key]) || merged[key] < 1) problems.push(`aeolian.${key} 要是正整数`);
     }
     if (!(merged.answerCloseConfidence > 0 && merged.answerCloseConfidence <= 1)) problems.push('aeolian.answerCloseConfidence 要在 0 到 1 之间');
-    for (const key of ['readCommands', 'denyCommands']) {
+    if (!['merge', 'squash', 'rebase'].includes(merged.mergeMethod)) problems.push('aeolian.mergeMethod 只能是 merge、squash、rebase');
+    for (const key of ['implement', 'review']) {
+        if (typeof merged[key] !== 'boolean') problems.push(`aeolian.${key} 要是 true 或 false`);
+    }
+    for (const key of ['readCommands', 'denyCommands', 'ignoreChecks', 'unsafePaths']) {
+        if (!Array.isArray(merged[key])) {
+            problems.push(`aeolian.${key} 要是正则字符串的数组`);
+            continue;
+        }
         for (const pattern of merged[key]) {
             try {
                 new RegExp(pattern);
@@ -73,10 +96,21 @@ export function aeolianConfigOf(config) {
     return merged;
 }
 
-/** 适配层的 aeolian 段：intake 的提示片段必须有，其余可选。 */
+/** 适配层的 aeolian 段：intake 的提示片段必须有；实现、评审打开时，它们用到的角色的片段也要有。其余可选。 */
 export function aeolianAdapterOf(adapter, config) {
     const hooks = adapter.aeolian ?? {};
     const problems = [];
+    const aeolian = config.aeolian ?? {};
+    const roles = [...(aeolian.implement || aeolian.review ? ['generator', 'evaluator'] : []), ...(aeolian.implement ? ['planner'] : []), ...(aeolian.review ? ['screen', 'reviewer'] : [])];
+    for (const role of roles) {
+        if (typeof hooks.prompts?.[role] !== 'function') {
+            problems.push(`aeolian.prompts.${role} 要是函数（返回 ${role} 提示里的项目片段）`);
+            continue;
+        }
+        const fragment = hooks.prompts[role]({ config });
+        const missing = ROLE_FIELDS[role].filter(field => typeof fragment?.[field] !== 'string');
+        if (missing.length > 0) problems.push(`aeolian.prompts.${role} 返回的片段缺字段（要是字符串）：${missing.join('、')}`);
+    }
     if (typeof hooks.prompts?.intake !== 'function') problems.push('aeolian.prompts.intake 要是函数（返回 intake 提示里的项目片段）');
     else {
         const fragment = hooks.prompts.intake({ config });

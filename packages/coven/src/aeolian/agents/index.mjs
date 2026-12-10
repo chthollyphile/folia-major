@@ -10,6 +10,8 @@ import { fillArgs } from './spawn.mjs';
 // 想收紧某个角色，在 aeolian.roles.<角色>.access 写 read-only
 export const ACCESSES = ['read-only', 'write'];
 export const DEFAULT_ACCESS = 'write';
+/** 默认只读的角色：screen 判断外部 PR 能不能在本机跑，它自己不能先跑。 */
+const READ_ONLY_ROLES = new Set(['screen']);
 export const PROTOCOLS = ['acp', 'cli'];
 
 /**
@@ -42,7 +44,7 @@ export function roleSetup(aeolian, role, overrides = {}) {
         model: switched ? agent.model ?? null : roleConfig.model ?? agent.model ?? null,
         effort: switched ? agent.effort ?? null : roleConfig.effort ?? agent.effort ?? null,
         timeoutMs: (roleConfig.timeoutMinutes ?? 30) * 60_000,
-        access: roleConfig.access ?? DEFAULT_ACCESS,
+        access: roleConfig.access ?? (READ_ONLY_ROLES.has(role) ? 'read-only' : DEFAULT_ACCESS),
     };
 }
 

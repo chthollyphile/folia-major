@@ -6,7 +6,7 @@ import { canClose } from '../../.github/scripts/triage/lib/guards.mjs';
 import { summarizeTimeline } from '../../.github/scripts/triage/lib/model.mjs';
 import { prepareBodyForLlm, scrubCredentials } from '../../.github/scripts/triage/lib/sanitize.mjs';
 // dev/coven/aeolianHooks.mjs
-// Aeolian 的 Folia 部分（适配层的 aeolian 段）：intake 提示里的项目片段、送进模型前的正文压缩和凭据擦除、
+// Aeolian 的 Folia 部分（适配层的 aeolian 段）：各角色（intake、planner、generator、evaluator、screen、reviewer）提示里的项目片段、送进模型前的正文压缩和凭据擦除、
 // 分类机器人（.github/scripts/triage/）已有结论的摘要，以及关闭前的护栏。清洗和护栏直接用分类机器人的那一份，
 // 已知问题从它的登录诊断表（login-playbook.json）和超范围主题生成，不另抄一份。
 
@@ -88,6 +88,64 @@ export const aeolianHooks = {
                 '- 只写能从仓库里的文档或代码确认的事；版本号、设置项名字照仓库里的写。',
                 '- 新平台接入请求不是用户问题：选 escalate。',
             ].join('\n'),
+        }),
+        planner: () => ({
+            reading: [
+                '- `AGENTS.md`：目录、模块边界、提交和测试的规矩。',
+                '- `skills/development-workflow/SKILL.md`：严重度标准、什么算简单修复。',
+                '- `docs/CODEMAP.md`：模块图，先用它定位，再读对应源码。',
+                '- intake 的结论里提到的文件。',
+            ].join('\n'),
+            scopeNote: 'Dedicatus 基线和 ESLint 抑制文件不用写：它们总是允许改，但只许变小。',
+            criteria: [
+                '   - 一项 `{"kind":"typecheck"}`。',
+                '   - 一项 `{"kind":"dedicatus"}`：模块图和改过的文件的 ESLint 都没有新的 error（和 CI 查的一样）。',
+                '   - 修缺陷要有能复现它的单测：`{"kind":"unit","target":["test/unit/…"]}`，写要新加或要改的测试文件（新文件也写进 `scope.paths`）。',
+                '   - 一项 `{"kind":"review"}`：evaluator 读 diff，确认修的是根因、没有带进回归。',
+                '   - 改到界面或播放行为的，加一项 `{"kind":"preview"}`（浏览器预览）或 `{"kind":"desktop"}`（桌面版），写清真跑应用时要看的场景。',
+            ].join('\n'),
+            prTitle: '照 Conventional Commits，描述用中文，例如 `fix(lyrics): 歌词来源切换后不再显示旧歌词`',
+            extraRules: [
+                '在线音源在 `sources/<id>/`（音源模组），平台的接口变化、登录失效多半在那里修；模组版本号由发布流程管，不要写进范围。',
+                '要改 `dev/coven/`、`packages/coven/`、`dev/dedicatus/` 的规则、`AGENTS.md`、`skills/`、CI 或依赖的，是 R4。',
+            ].join('\n'),
+        }),
+        generator: () => ({
+            steps: [
+                '- 按 `skills/development-workflow` 的第 1–3 步做：读相关代码 → 改 → 自检。修缺陷先写能复现它的单测，再修到它过。',
+                '- 改了界面文字要同步所有语言的 `src/i18n/locales/`。',
+            ].join('\n'),
+            scopeException: '（Dedicatus 基线和 ESLint 抑制文件除外，它们只许变小）',
+            selfChecks: '`npm run typecheck`、契约里列的单测（`npx vitest run <文件>`）、`npm run dedicatus -- --all`',
+            commitExample: 'fix(lyrics): 歌词来源切换后不再显示旧歌词',
+            forbidden: [
+                '- 改 `dev/coven/`、`packages/coven/`、`dev/dedicatus/` 的规则、`AGENTS.md`、`skills/`、`.github/`、`package.json`、锁文件。',
+                '- 碰 `.dev-credentials/`。',
+                '- 加 `eslint-disable`。',
+            ].join('\n'),
+        }),
+        evaluator: () => ({
+            reviewChecks: '   - review：修的是不是根因、有没有带进回归；单测是不是真的覆盖了这个缺陷（没修时会失败）；有没有出 `scope.paths`；有没有新加的 `eslint-disable`、基线条目或抑制条目；界面文字是不是所有语言都改了。',
+            severity: ' `skills/development-workflow` 的严重度标准',
+            runApp: '必须真跑应用：浏览器预览（开发服务器 + `?skipStartup&mockSong`）或 skills/run-desktop，写清做了什么、看到了什么；没跑成就判不过。',
+        }),
+        screen: () => ({
+            screenNotes: [
+                'Folia 的单测用 vitest（`test/`），类型检查是 `vue-tsc`。`sources/<id>/` 是音源模组，正常会有对音乐平台的网络请求，但只在运行时（应用里）发，不在单测导入时发。',
+                '`scripts/`、`dev/` 下的脚本平时不会被单测和类型检查执行；改了它们照样要看，但重点是会被 vitest 收集或导入的文件。',
+            ].join('\n'),
+        }),
+        reviewer: () => ({
+            reading: [
+                '- `AGENTS.md`：目录、模块边界、提交和测试的规矩。',
+                '- `skills/development-workflow/SKILL.md`：严重度标准。',
+                '- `docs/CODEMAP.md`：模块图。',
+            ].join('\n'),
+            reviewChecks: [
+                '   - 跑 `npm run typecheck` 和改到的模块的单测；`npm run dedicatus -- --all` 看有没有新的架构违规。',
+                '   - 改了界面文字的，所有语言的 `src/i18n/locales/` 都要改；不能用各音乐平台的商标 logo。',
+            ].join('\n'),
+            severity: ' `skills/development-workflow` 的严重度标准',
         }),
     },
     prepare: text => prepareBodyForLlm(text, PREPARE_LIMITS),

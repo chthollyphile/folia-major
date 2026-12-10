@@ -20,6 +20,13 @@ describe('folia aeolian config', () => {
         expect(aeolian.labels.go.name).toBe('aeolian: go');
         expect(Object.keys(aeolian.agents)).toEqual(expect.arrayContaining(['claude-acp', 'agy-acp', 'codex-acp', 'claude-cli', 'codex-cli', 'agy-cli']));
         expect(() => aeolianAdapterOf(adapter, config)).not.toThrow();
+        // 实现和 PR 评审打开了：各角色都要配，外部 PR 改依赖和 CI 的不在本机跑，Vercel 的检查不算
+        expect(aeolian).toMatchObject({ implement: true, review: true });
+        for (const role of ['planner', 'generator', 'evaluator', 'screen', 'reviewer']) expect(aeolian.roles[role].agent).toBe('claude-acp');
+        const unsafe = aeolian.unsafePaths.map((pattern: string) => new RegExp(pattern));
+        for (const file of ['package.json', 'package-lock.json', '.github/workflows/ci.yml', 'vite.config.ts', 'vitest.config.mts']) expect(unsafe.some((rule: RegExp) => rule.test(file))).toBe(true);
+        expect(unsafe.some((rule: RegExp) => rule.test('src/App.vue'))).toBe(false);
+        expect(aeolian.ignoreChecks).toEqual(['^Vercel']);
     });
 });
 

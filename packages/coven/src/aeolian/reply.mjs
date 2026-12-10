@@ -65,9 +65,10 @@ export const SIGNATURE = '*by Aeolian Composer*';
 
 /**
  * 留言按 Coven 的乐谱术语起头：给作者的回复是 Recitativo（宣叙），停下等维护者是 Fermata（延长记号），
- * 出错停下是 Caesura（中断）；关闭用 Fine（曲终）。
+ * 出错停下是 Caesura（中断）；关闭、合并用 Fine（曲终）；往 PR 上推修复是 Variations（变奏：在作者的主题上改）；
+ * 开出 PR 是 Exposition（呈示部：主题第一次完整亮出来）。
  */
-export const MOVEMENTS = { reply: 'Recitativo', waiting: 'Fermata', blocked: 'Caesura', close: 'Fine' };
+export const MOVEMENTS = { reply: 'Recitativo', waiting: 'Fermata', blocked: 'Caesura', close: 'Fine', fix: 'Variations', pr: 'Exposition' };
 
 /**
  * 给 issue 作者的回复。
@@ -94,5 +95,19 @@ export function renderNote({ owner, code, reason, summary = null, trigger, label
         '',
         `<sub>维护者 ${owner}：处理完后撤掉再加上 \`${label}\`，Aeolian 会从头再来一次。</sub>`,
         renderMarker({ kind: 'note', code, trigger: trigger.at }),
+    ].join('\n');
+}
+
+/**
+ * 实现、评审路上的通知（开了 PR、评审意见、推了修复、合并了）：首行乐谱术语 + 署名 + 一句话，下面是正文，最后是隐藏标记。
+ * kind、round、ref（评审时的 PR 头）进标记：同一次触发里同样的通知只发一次。
+ * @param {{ movement: string, headline: string, body?: string|null, footer?: string|null, kind: string, trigger: { at: string }, round?: number|null, ref?: string|null }} input
+ */
+export function renderUpdate({ movement, headline, body = null, footer = null, kind, trigger, round = null, ref = null }) {
+    return [
+        `**${movement}** · ${SIGNATURE}：${headline}`,
+        ...(body ? ['', body] : []),
+        ...(footer ? ['', `<sub>${footer}</sub>`] : []),
+        renderMarker({ kind, trigger: trigger.at, round, ref }),
     ].join('\n');
 }
