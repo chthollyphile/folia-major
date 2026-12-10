@@ -1,5 +1,4 @@
 // @builtin-sources
-import { readdir, readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { omni } from '@/services/onlineMusic/omni';
 import { listOnlineMusicProviders } from '@/services/onlineMusic/providerRegistry';
@@ -8,30 +7,9 @@ import { answerNeteaseBackend } from '../helpers/neteaseSource';
 
 // test/unit/login/loginModuleKnowsNoPlatform.test.ts
 // One platform's rule stays with the platform. The sign-in window (src/components/login/) names
-// no platform: what belongs to one is declared in that platform's adapter and asked for through
-// omni. The first test reads the folder's source; the others pin what each adapter declares and
-// that a platform nobody declared anything for is still served.
-
-const LOGIN_FOLDER = 'src/components/login';
-
-describe('the sign-in window names no platform', () => {
-    it('has no platform id, no platform name and no import of an adapter in any of its files', async () => {
-        const ids = listOnlineMusicProviders().map(provider => provider.id);
-        expect(ids.length).toBeGreaterThanOrEqual(6);
-        const files = (await readdir(LOGIN_FOLDER, { recursive: true })).filter(name => /\.(ts|tsx|css)$/.test(name));
-        expect(files.length).toBeGreaterThan(0);
-        for (const name of files) {
-            const file = `${LOGIN_FOLDER}/${name}`;
-            const source = await readFile(file, 'utf8');
-            const named = ids.filter(id => new RegExp(`(?<![A-Za-z])${id}(?![a-z])`, 'i').test(source));
-            expect(named, file).toEqual([]);
-            expect(source, file).not.toMatch(/网易|酷狗|波点|微信|WeChat|Spotify|YouTube|Bodian|KuGou|NetEase/i);
-            const imports = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(match => match[1]);
-            expect(imports.filter(path => /onlineMusic\/(?!omni$|login\/)[A-Za-z]+\//.test(path)), file).toEqual([]);
-            expect(imports.filter(path => /providerRegistry|NeteaseApiStatus/.test(path)), file).toEqual([]);
-        }
-    });
-});
+// no platform (Dedicatus D124): what belongs to one is declared in that platform's adapter and asked
+// for through omni. These tests pin what each adapter declares and that a platform nobody declared
+// anything for is still served.
 
 describe('what each platform declares for the sign-in window', () => {
     it('its mark: one letter and one colour', () => {

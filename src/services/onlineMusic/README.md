@@ -43,7 +43,7 @@ Folium 2 起一个平台就是一个**音源模组**：仓库里的放在 `sourc
 3. **client**（`client/index.ts`）：`activate(folium)` 里先接上请求通道（`folium.rpc`），在第一个 `await` 之前 `folium.sources.register(...)`。音源定义按能力族写成员（`search@1`、`songs@1`、`playback.audio@1`、`lyrics@1`、`auth@1`……），宿主的开关由实现了哪些能力推导；平台的错误换成 `folium.sources.error(code, …)`；界面文字全走模组自己的语言表（`folium.i18n.key`），宿主语言包里不加这一家的 key；记号是一个字加一个颜色，不用平台的商标图。
 4. **main**（`main/index.ts`，要在主进程里请求时才有）：`activate(api)` 只做接线。请求用 `api.net`（Electron `net`，可用自己的分区），凭据用 `api.seal` 加密后放 `api.legacy.store` 认领的键或清单 `secrets` 的槽，不交给窗口；音频要特殊请求头、跨域或会重定向的用 `api.media.allow`，要自己出流的用 `api.media.serve`；收尾用 `api.onBeforeUnload` / `onBeforeQuit`。窗口经 `folium.rpc` 调它（`api.rpc.handle`），宿主只放主窗口的调用进来。
 5. **顺序**：九家内置音源在切换器、登录窗口、搜索命令里的位置由 `providerRegistry.ts` 的 `BUILT_IN_SOURCE_ORDER` 定，没列进去的排在它们后面、按注册先后。新的内置平台要固定位置就加进去；是歌词来源的，歌词来源表 `src/utils/lyrics/lyricSources.ts` 的 `BUILT_IN_ORDER` 同理。
-6. **架构检查要认得新平台**：`test/unit/onlineMusic/platformNameCount.ts` 的 `PLATFORM_NAMES` 加上平台的名字（id 和中文名）；平台目录之外提到它的文件在 `platformNamePlaces.ts` 里登记行数和原因（`node test/unit/onlineMusic/platformNameCount.ts --files` 列出这些文件和数字）。界面、hook、store 不能 import `sources/` 的规则（`omniArchitecture.test.ts`、Dedicatus D131）已经挡住所有平台，不用再加名字。新的存储键登记进 `dev/dedicatus/storageKeys.mjs`（主进程和平台会话的键）或 `src/services/settingsTransfer/settingDestinations.ts`（渲染进程的键，写明去向）（D507），写登录凭据的函数登记进 `dev/dedicatus/credentialWriters.mjs`（D604）。
+6. **架构检查要认得新平台**（D123）：`dev/dedicatus/checks/platformNames.mjs` 的 `PLATFORM_NAMES` 加上平台的名字（id 和中文名）；平台目录之外提到它的文件在 `dev/dedicatus/platformNamePlaces.mjs` 里登记行数和原因（`node dev/dedicatus/checks/platformNames.mjs --files` 列出这些文件和数字，数字降了用 `npm run dedicatus -- --prune` 收）。界面、hook、store 不能 import `sources/` 的规则（D131）已经挡住所有平台，不用再加名字。新的存储键登记进 `dev/dedicatus/storageKeys.mjs`（主进程和平台会话的键）或 `src/services/settingsTransfer/settingDestinations.ts`（渲染进程的键，写明去向）（D507），写登录凭据的函数登记进 `dev/dedicatus/credentialWriters.mjs`（D604）。
 7. **测试**放 `test/unit/foo/`：归一化、翻页、错误答复这些用的人看不出来的逻辑，用量到的最小答复做数据；main 入口用假的 `api` 驱动（升级来的会话照读、只碰认领的键、请求走哪条 net、媒体规则）。要经宿主注册表测的文件第一行写 `// @builtin-sources`，`test/unit/helpers/builtinSources.ts` 会在 `beforeAll` 里注册仓库里的音源（测试文件顶层还拿不到）。
 8. **构建与实测**：`npm run sources:build` 出 `dist-mods/foo/`（`npm run dev:electron` 会 watch 着构建），开发版以内置层级加载它；桌面实测按 `run-desktop` skill 走。拿不到真账号时可以照 `test/manual/fakeSourceNetwork/` 给它写一张假网络路由表，验证的是管道，不是真实接口。
 
@@ -150,6 +150,21 @@ Folium 2 起一个平台就是一个**音源模组**：仓库里的放在 `sourc
 `omni.ts` 的 active-provider 调用带 request generation 检查：`withActiveProvider` 会丢弃 provider 切换后返回的旧响应，切换事务需要 `invalidateActiveRequests()`。不要在调用方重新实现一套取消/晚到响应防护。
 
 ## Routing rules
+
+### 先分清是哪一种
+
+- **单平台**（默认）：浏览、播放、编辑的是当前平台的数据，或一首歌、一个集合所属平台的数据。用按 active provider、歌曲来源或集合平台路由的 omni 方法。
+- **用户选了一个平台**：仍然走 omni，用 `searchProviderSongs`、`getProviderCapabilities` 这类带 `providerId` 的方法。让用户选平台不是绕过 omni 的理由。
+- **跨平台**：产品行为明确要合并两家以上（比较、联邦搜索、跨平台 fallback、查重、迁移）。写成 app / service 层的编排，调 omni 带 `providerId` 的方法，每条结果留着来源；原因从函数名看不出来时写一句注释。需求没明说跨平台就按单平台做，不因为注册了多家就推断要跨。
+- **平台实现**：只有音源模组自己的 provider 和 transport（`sources/<id>/`）碰这家的原始接口，原始数据在这一层归一成共享类型，不漏给调用方。
+
+omni 缺一个普通能力时，扩展 `src/types/onlineMusic.ts` 和 `omni.ts`，再在适用的平台里实现，不另开一条绕过它的路。一个平台的规则留在那个平台里：共用代码问能力或 adapter 成员，不问平台 id（平台目录外点名平台的行数由 D123 登记，只减不增）；两家的代码只是长得像时不合并。
+
+其它要守的：
+
+- 修改按歌曲或集合所属的平台执行。不把一家的歌加进另一家的歌单，除非功能明确做了跨平台对应并让用户确认。
+- 不支持的操作不是空的成功结果：照 omni 现有的报错 / 空页约定，保留能力和可用性检查。
+- 平台不用会员标签、网络失败或空地址推断下架；`unavailable` code 不表示下架；`upstreamCode` 和 `stage` 只用于诊断。
 
 ### Ordinary single-provider flow
 

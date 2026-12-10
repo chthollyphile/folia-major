@@ -458,7 +458,7 @@ build-up 占据 `swap` 之前的若干小节，**结束于 `swap`**。所谓的 
 | `electron/analysis/worker.cjs` | `mnn.cjs`（MNN）+ 安装包里的 `models/htdemucs-wgsl.bin`、`models/beat_this-wgsl.bin`（与 GPU 共用的同两个文件） | htdemucs 与 beat_this 的 CPU 退路都在此，运行于不拥有窗口的进程（见 §6.4） |
 | `electron/analysis/host.cjs` | `utilityProcess` | 主进程侧：拉起 worker、匹配请求与回复、automix 关着时闲置两分钟终止（更正，PR #750 复审，2026-10-19：开着时也是）、关掉 automix 时让 worker 释放 htdemucs、崩溃自动重试一次 |
 | `electron/preload.cjs` / `electron/main.cjs` | `automix-beat-this`、`automix-htdemucs`、`automix-enabled`、`automix-beat-this-gpu-weights` | IPC 通道，主进程仅转发 |
-| `src/stores/useSettingsUiStore.ts` | `automixEnabled`、`transitionMode`、`crossfadeMaxSec`、`transitionPerformance` | 总开关 + 策略选择 + 交叉淡化长度 + 表现模式。开关同时挂在 `components/panelTab/controls/VolumeRow.tsx`，完整设置区在 `components/modal/settings/TransitionSettingsSection.tsx` |
+| `src/stores/useAutomixSettingsStore.ts` | `automixEnabled`、`transitionMode`、`crossfadeMaxSec`、`transitionPerformance` | 总开关 + 策略选择 + 交叉淡化长度 + 表现模式。开关同时挂在 `components/panelTab/controls/VolumeRow.tsx`，完整设置区在设置的「播放控制」页（`components/modal/settings/pages/PlaybackPage.tsx`） |
 
 ---
 

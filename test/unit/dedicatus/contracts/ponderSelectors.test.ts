@@ -3,15 +3,15 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PONDER_TARGET_LIST } from '@/components/ponder/ponderRegistry';
 
-// test/unit/ponder/ponderSelectorContract.test.ts
+// test/unit/dedicatus/contracts/ponderSelectors.test.ts
+// D515：思索的目标登记表（ponderRegistry）里每个选择器依赖的属性，都还挂在被教的组件上。
 // 思索靠 CSS 选择器找到被教的那个控件，而选择器对重构是完全透明的：
-// 把 data-ponder 删掉、把 data-testid 改名，类型检查不会响，测试不会红，
-// 只是从此再没有人能把那个教程调出来。这个文件就是那道防线。
+// 把 data-ponder 删掉、把 data-testid 改名，类型检查不会响，别的测试不会红，
+// 只是从此再没有人能把那个教程调出来。
 //
-// 照 storeContract.test.ts 的做法扫源码文本而不是去挂载组件：
-// 真实目标散落在播放页和命令面板里，挂载它们的代价远大于这里要验证的东西。
+// 扫源码文本而不是去挂载组件：真实目标散落在播放页和命令面板里，挂载它们的代价远大于这里要验证的东西。
 
-const SRC = path.resolve(__dirname, '../../../src');
+const SRC = path.resolve(__dirname, '../../../../src');
 
 /**
  * 思索自己的模块要排除在外。
@@ -54,7 +54,7 @@ const selectorsOf = (target: typeof PONDER_TARGET_LIST[number]): string[] => {
     return selectors;
 };
 
-describe('ponder selector contract', () => {
+describe('D515 ponder selectors point at attributes the source still sets', () => {
     it.each(PONDER_TARGET_LIST.map(target => [target.id, target] as const))(
         '%s 的选择器所依赖的属性都还在源码里',
         (id, target) => {
@@ -74,7 +74,7 @@ describe('ponder selector contract', () => {
                 }
             }
 
-            expect(missing, `${id} 的选择器指向了源码里已不存在的东西：${missing.join('; ')}`).toEqual([]);
+            expect(missing, `D515：${id} 的选择器指向了源码里已不存在的东西：${missing.join('; ')}`).toEqual([]);
         },
     );
 
@@ -83,7 +83,7 @@ describe('ponder selector contract', () => {
             .filter(target => target.hoverSelector && !target.hoverSelector.includes('['))
             .map(target => `${target.id}: ${target.hoverSelector}`);
 
-        expect(fragile, `这些目标靠类名或标签命中，改样式就会失效：${fragile.join('; ')}`).toEqual([]);
+        expect(fragile, `D515：这些目标靠类名或标签命中，改样式就会失效：${fragile.join('; ')}`).toEqual([]);
     });
 
     it('priority 只用在确实会重叠的目标上，不出现无谓的并列', () => {

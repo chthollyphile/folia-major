@@ -6,7 +6,7 @@ import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY, waitForAppMounted } from '../he
 // 思索在真实应用里的验证。这里只做 probe 做不到的那部分：
 //
 // 选择器是整套机制最脆的一环 —— 它对重构完全透明，删掉一个属性不会有任何东西报错，
-// 只是从此没人能把教程调出来。ponderSelectorContract 从源码文本上守住属性还在，
+// 只是从此没人能把教程调出来。契约测试 ponderSelectors（D515）从源码文本上守住属性还在，
 // 但「选择器在真实 DOM 里确实命中」只有把应用跑起来才知道，这就是本文件存在的理由。
 
 const openPlayerPage = async (page: Page, slots?: { primary: string; secondary: string }) => {

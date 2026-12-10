@@ -16,7 +16,7 @@ import { setCurrentSong, usePlaybackStore } from '../../../stores/usePlaybackSto
 // To make a song current from a new place in the app: `makeSongCurrent(song)`. One call.
 //
 // A load that has to wait between the two takes them as two steps: `askForSong` before the wait,
-// `showSong` after it. test/unit/playback/currentSongArchitecture.test.ts lists the files that may.
+// `showSong` after it. dev/dedicatus/registeredSites.mjs (D310) lists the functions that may.
 //
 // A play that asked for its song and then gives up before showing it calls `withdrawAsk`: the key
 // goes back to the song that is shown, so it never stays on a song nobody sees.
@@ -176,6 +176,8 @@ export const playsDroppedSoFar = (): number => playsDropped;
 let starts = 0;
 let askedStart = 0;
 let askedBefore: { key: string | null; start: number } = { key: null, start: 0 };
+/** The start (`startOfAskedSong`) of the ask the shown song was shown for: tells it from a newer ask for the same song. */
+let shownStart = 0;
 
 export const startOfAskedSong = (): number => askedStart;
 
@@ -187,6 +189,11 @@ export const askForSong = (song: SongResult | null, { putBack = false }: { putBa
     askedBefore = replaced;
     askedSongKey = key;
     asks += 1;
+    // Put back onto the song that is shown: this is that song's own ask again, not a newer one.
+    if (putBack) {
+        const shown = usePlaybackStore.getState().currentSong;
+        if ((shown ? getPlaybackSongKey(shown) : null) === key) shownStart = askedStart;
+    }
 };
 
 /**
@@ -209,15 +216,19 @@ export const startRestore = (): (() => boolean) => {
  * back from the load that overtook it.
  */
 export const showSong = (song: SongResult | null): void => {
+    // An overtaken load shows a song the key no longer names: the ask that stands is not its own.
+    if ((song ? getPlaybackSongKey(song) : null) === askedSongKey) shownStart = askedStart;
     setCurrentSong(song);
 };
 
 /**
- * A play that asked for `song` gives up before showing it. The key goes back to the song the store
- * shows, unless another song was asked for since: that ask stands.
+ * A play that asked for `song` gives up before showing it. `start` is `startOfAskedSong()` as read
+ * right after its ask. The key goes back to the song the store shows, unless a song was asked for
+ * since, this same song included (the key alone cannot tell two asks for one song apart, the start
+ * can): that ask stands.
  */
-export const withdrawAsk = (song: SongResult): void => {
-    if (askedSongKey === getPlaybackSongKey(song)) {
+export const withdrawAsk = (song: SongResult, start: number): void => {
+    if (askedSongKey === getPlaybackSongKey(song) && askedStart === start) {
         askForSong(usePlaybackStore.getState().currentSong, { putBack: true });
     }
 };
@@ -229,11 +240,12 @@ export const makeSongCurrent = (song: SongResult | null): void => {
 };
 
 /**
- * The store shows `next` (or nothing) in the place of `shown`. The key follows only while it still
- * names `shown`: if another song was asked for in the meantime, that ask stands.
+ * The store shows `next` (or nothing) in the place of `shown`. The key follows only while the ask
+ * that stands is the one `shown` was shown for: if a song was asked for in the meantime, this same
+ * song included, that ask stands.
  */
 export const replaceShownSong = (shown: SongResult, next: SongResult | null): void => {
-    if (askedSongKey === getPlaybackSongKey(shown)) {
+    if (askedSongKey === getPlaybackSongKey(shown) && askedStart === shownStart) {
         // The same ask goes on under the song's new key: this is not a new ask.
         askedSongKey = next ? getPlaybackSongKey(next) : null;
     }

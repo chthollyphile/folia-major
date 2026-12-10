@@ -15,8 +15,8 @@ import {
 //     folder is the file it is: hashed, signed, installed and measured like any other, whatever its name;
 //   - folia-mod:// serves a folium 2 mod's .svg/.png/.webp/.json with nosniff (a folium 1 mod keeps the
 //     scripts-only rule), and routes /_media/<name> to the handler its main entry registered, with Range;
-//   - a built-in source's legacy media scheme (folia-fnmusic://) reaches the same _media routes while the mod runs;
-//   - the trusted table of the built-in sources names the keys the platforms use today.
+//   - a built-in source's legacy media scheme (folia-fnmusic://) reaches the same _media routes while the mod runs.
+// Which fs each loader file requires is Dedicatus D614.
 
 const require = createRequire(import.meta.url);
 const { pickRawFs } = require('../../../electron/modSystem/rawFs.cjs');
@@ -25,8 +25,6 @@ const { measureDirectoryBytes } = require('../../../electron/modSystem/modFiles.
 const { MOD_PROTOCOL_PRIVILEGED_SCHEME, legacyMediaPrivilegedSchemes, parseRangeHeader } = require('../../../electron/modSystem/modProtocol.cjs');
 const { BUILTIN_LEGACY_MEDIA_SCHEMES, BUILTIN_SOURCE_TABLE } = require('../../../electron/modSystem/builtinSources.cjs');
 const asar = require('@electron/asar') as { createPackage: (src: string, dest: string) => Promise<unknown> };
-
-const ROOT = path.resolve(__dirname, '../../..');
 
 beforeEach(() => {
     resetHarness();
@@ -50,14 +48,6 @@ describe('original-fs for mod folders (§13)', () => {
             if (name === 'original-fs') throw new Error('Cannot find module');
             return fs;
         })).toBe(fs);
-    });
-
-    it('is what the five files that read and write mod folders use', () => {
-        for (const file of ['modDigest.cjs', 'modSignature.cjs', 'zipInstall.cjs', 'modFiles.cjs', 'discovery.cjs']) {
-            const text = fs.readFileSync(path.join(ROOT, 'electron/modSystem', file), 'utf8');
-            expect(text, file).toContain("const { rawFs: fs } = require('./rawFs.cjs');");
-            expect(text, file).not.toMatch(/require\('fs'\)/);
-        }
     });
 
     it('hashes, measures and installs a mod folder that holds a real .asar under any name', async () => {
@@ -198,60 +188,5 @@ module.exports = function activate(api) {
         expect(parseRangeHeader('bytes=10-', 10)).toBe('unsatisfiable');
         expect(parseRangeHeader(null, 10)).toBeNull();
         expect(parseRangeHeader('bytes=1-2,4-5', 10)).toBeNull();
-    });
-});
-
-describe('the trusted table of the built-in sources (§5.1)', () => {
-    // The keys are written out in builtinSources.cjs; here they are held to the platforms' own constants.
-    const constant = (file: string, name: string) => {
-        const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-        return new RegExp(`const ${name} = '([^']+)'`).exec(text)?.[1];
-    };
-
-    it('names the store keys the platform modules use', () => {
-        const expected: Record<string, string[]> = {
-            kugou: [constant('sources/kugou/main/kugouApiBridge.cjs', 'SESSION_KEY')!, constant('sources/kugou/main/kugouApiBridge.cjs', 'LEGACY_SESSION_KEY')!],
-            qq: [constant('sources/qq/main/qqAuthSessionRepository.cjs', 'SESSION_KEY')!],
-            bodian: [constant('sources/bodian/main/session.cjs', 'SESSION_KEY')!, constant('sources/bodian/main/session.cjs', 'DEVICE_KEY')!],
-            // Retired (2026-12): the built-in source is gone; the removal notice reads and clears the same two keys.
-            qishui: [constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_SESSION_KEY')!, constant('electron/qishuiRetiredNotice.cjs', 'QISHUI_DEVICE_KEY')!],
-            ytm: [constant('sources/ytm/main/session.cjs', 'SESSION_KEY')!, constant('sources/ytm/main/webSignIn.cjs', 'WEB_SESSION_KEY')!],
-            spotify: [
-                constant('sources/spotify/main/session.cjs', 'SESSION_KEY')!,
-                constant('sources/spotify/main/soloist.cjs', 'CONFIG_KEY')!,
-                constant('sources/spotify/main/spotifyApiBridge.cjs', 'PLAYBACK_KEY')!,
-                constant('sources/spotify/main/spotifyApiBridge.cjs', 'DEVICE_KEY')!,
-            ],
-            fnmusic: [constant('sources/fnmusic/main/fnmusicApiBridge.cjs', 'CONFIG_STORE_KEY')!, constant('sources/fnmusic/main/fnmusicApiBridge.cjs', 'DEVICE_STORE_KEY')!],
-        };
-        Object.entries(expected).forEach(([modId, keys]) => {
-            expect(BUILTIN_SOURCE_TABLE[modId].storeKeys, modId).toEqual(keys);
-        });
-        expect(Object.keys(BUILTIN_SOURCE_TABLE)).toEqual(['netease', 'kugou', 'qq', 'bodian', 'qishui', 'ytm', 'spotify', 'apple-music', 'fnmusic', 'lxmusic']);
-    });
-
-    it('names the partitions and userData folders main.cjs gives the platforms', () => {
-        // QQ Music is a source mod now: its main entry claims the folder of its device file through api.paths.legacy.
-        expect(fs.readFileSync(path.join(ROOT, 'sources/qq/main/index.ts'), 'utf8')).toContain("api.paths.legacy('qq-auth-state')");
-        // YouTube Music is a source mod now: its main entry claims the same partitions and folder through api.*.
-        const ytmMain = fs.readFileSync(path.join(ROOT, 'sources/ytm/main/index.ts'), 'utf8');
-        expect(ytmMain).toContain("api.net.session('folia-ytm')");
-        expect(ytmMain).toContain("api.net.session('folia-ytm-sandbox')");
-        expect(ytmMain).toContain("api.paths.legacy('ytm-sign-in')");
-        // Apple Music too: its main entry finds the companion's profile folder through api.paths.legacy.
-        const appleMusicMain = fs.readFileSync(path.join(ROOT, 'sources/appleMusic/main/index.ts'), 'utf8');
-        expect(appleMusicMain).toContain("const PROFILE_DIR = 'apple-music-companion';");
-        expect(appleMusicMain).toContain('api.paths.legacy(PROFILE_DIR)');
-        // Spotify too: its partition, Soloist's folder and the media cache folder of its encrypted audio files.
-        const spotifyMain = fs.readFileSync(path.join(ROOT, 'sources/spotify/main/index.ts'), 'utf8');
-        expect(spotifyMain).toContain("api.net.session('folia-spotify')");
-        expect(spotifyMain).toContain("const SOLOIST_DIR = 'soloist';");
-        expect(spotifyMain).toContain('api.paths.legacy(SOLOIST_DIR)');
-        expect(spotifyMain).toContain("const AUDIO_CACHE_DIR = 'spotify';");
-        expect(spotifyMain).toContain('api.cache.legacyDir(AUDIO_CACHE_DIR)');
-        expect(BUILTIN_SOURCE_TABLE.spotify.userDataDirs).toEqual(['soloist']);
-        expect(BUILTIN_SOURCE_TABLE.spotify.native).toEqual(['librespot']);
-        expect(BUILTIN_SOURCE_TABLE.ytm.partitions).toEqual(['folia-ytm', 'folia-ytm-sandbox']);
-        expect(BUILTIN_SOURCE_TABLE.spotify.partitions).toEqual(['folia-spotify']);
     });
 });

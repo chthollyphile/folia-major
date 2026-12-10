@@ -2,7 +2,7 @@ import type { ModViewItem } from './marketModel';
 
 // src/mods/market/modActions.ts
 // Which one action a mod's line and detail lead with, from its state. Pure; the sidebar and the detail
-// pane draw it and modOperations.ts carries it out.
+// pane draw it.
 
 export type ModPrimaryAction =
     /** An awesome entry with no release to install: open its repository. */

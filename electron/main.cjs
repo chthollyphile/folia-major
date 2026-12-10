@@ -11,7 +11,7 @@ const Store = require('electron-store').default || require('electron-store');
 const crypto = require('crypto');
 const { createStageApi } = require('./stageApi.cjs');
 const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
-const { isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
+const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
@@ -50,7 +50,7 @@ const {
   getRemoteControlCardPosition,
 } = require('./remoteControlWindowGeometry.cjs');
 const wallpaperWatchdogModule = require('./wallpaper/wallpaperWatchdog.cjs');
-const { requestWallpaperEntryConfirmation } = require('./wallpaper/wallpaperEntryRequest.cjs');
+const { requestWallpaperEntryConfirmation, toggleWallpaperModeFromTray } = require('./wallpaper/wallpaperEntryRequest.cjs');
 const windowsWallpaperModule = require('./wallpaper/windowsWallpaperController.cjs');
 const { createWindowsWallpaperTargetResolver } = require('./wallpaper/windowsWallpaperTarget.cjs');
 const { createWindowsWallpaperMouseInjector } = require('./wallpaper/windowsWallpaperMouse.cjs');
@@ -2626,16 +2626,6 @@ let windowStateSaveTimer = null;
 let wallpaperModeRelaunchTimer = null;
 let wallpaperModeRelaunchGeneration = 0;
 const x11WallpaperWindows = new WeakSet();
-// Must match CLICK_THROUGH_UNLOCK_HOTSPOT in src/utils/clickThroughUnlockHotspot.ts (the renderer
-// runs the same hit test on mousemove). The width covers the unlock button both at right-[180px]
-// and at right-[224px] (titlebar showing the fullscreen button), plus the keep-on-top and media
-// buttons that come up to its left while click-through is on.
-const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT = {
-  width: 206,
-  height: 40,
-  rightInset: 176,
-  topInset: 4,
-};
 const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOVER_INTERVAL_MS = 150;
 const DEFAULT_WINDOW_BOUNDS = {
   width: 1200,
@@ -3467,33 +3457,23 @@ function refreshTrayMenu() {
       checked: isWallpaperModeEnabled(),
       click: () => {
         const nextEnabled = !isWallpaperModeEnabled();
-        // Entering is a user-initiated switch, so the first entry asks for confirmation through the
-        // renderer and then enters through save-settings. Once the renderer has recorded that first
-        // entry, there is no dialog left to show: enter directly instead of bringing the window
-        // forward for nothing. Leaving never needs a confirmation.
-        if (
-          nextEnabled &&
-          !readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false) &&
-          requestWallpaperEntryConfirmation({ mainWindow, focusMainWindow, isClickThroughActive: () => mainWindowClickThroughEnabled })
-        ) {
-          // The click already flipped the checkbox; nothing is entered until the user confirms.
-          refreshTrayMenu();
-          return;
-        }
         // NOTE: no Electron window calls here. Calling setAlwaysOnTop/setIgnoreMouseEvents
         // on the window right before the entry poisons the upcoming simple-full-screen
         // presentation (measured on-device: the content is presented 33pt low, leaving an
         // empty menu-bar strip above the wallpaper). The wallpaper entry asserts click-
         // through and the always-on-top state itself (state-only flip + level sink).
-        store.set(WALLPAPER_MODE_SETTING_KEY, nextEnabled);
-        if (nextEnabled) {
-          // Either the renderer already accepted the warning, or it could not answer (destroyed,
-          // loading, crashed, click-through) and the click wins over the dialog. Entering counts
-          // as the first use either way, so the next tray click must not ask again.
-          store.set(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, true);
-        }
+        const outcome = toggleWallpaperModeFromTray({
+          nextEnabled,
+          isEntryConfirmed: () => readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false),
+          requestConfirmation: () => requestWallpaperEntryConfirmation({ mainWindow, focusMainWindow, isClickThroughActive: () => mainWindowClickThroughEnabled }),
+          writeWallpaperMode: enabled => store.set(WALLPAPER_MODE_SETTING_KEY, enabled),
+          recordEntryConfirmed: () => store.set(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, true),
+        });
+        // When it asked, the click already flipped the checkbox; nothing is entered until the user confirms.
         refreshTrayMenu();
-        scheduleWallpaperModeRelaunch(nextEnabled);
+        if (outcome === 'switched') {
+          scheduleWallpaperModeRelaunch(nextEnabled);
+        }
       },
     }] : []),
     ...(wallpaperDisplayItem ? [wallpaperDisplayItem] : []),

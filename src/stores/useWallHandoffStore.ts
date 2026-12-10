@@ -218,6 +218,8 @@ export const useWallHandoffStore = create<WallHandoffState>((set, get) => {
             const session = get().session;
             if (!session || session.id !== id || session.homeReady) return;
             if (session.direction === 'to-lattice') {
+                // 等不到已经按时开翻了：起点和时刻两边对过表，迟到的回报不能再改（test/formal 的模型查出来的）。
+                if (session.phase !== 'closing') return;
                 patch(id, {
                     homeReady: true,
                     origin: report.origin ?? null,

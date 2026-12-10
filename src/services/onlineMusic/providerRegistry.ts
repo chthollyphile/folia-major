@@ -30,7 +30,7 @@ const rankOf = (providerId: OnlineProviderId): number => {
 };
 
 // Folium mods register and remove providers at runtime, after the UI first read the list. The version
-// lets that UI (through omni, see useOnlineProviderPlatform) notice instead of keeping a stale list.
+// lets that UI (through omni) notice instead of keeping a stale list.
 let registryVersion = 0;
 const registryListeners = new Set<() => void>();
 

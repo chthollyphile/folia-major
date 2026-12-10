@@ -12,7 +12,7 @@ import { gridLayout } from './gridLayout';
 // 网格 suite（默认 suite）：实现全部 surface（首页、集合、歌手页与 A5 起的账户），任何别的 suite 没实现的 surface 都由它渲染。
 //
 // 这里的组件是即时 import，不是 React.lazy——这是默认 suite 唯一的例外（别的 entry 必须 lazy，
-// test/unit/library/suiteEntries.test.ts 检查）：
+// Dedicatus D309 检查，清单在 dev/dedicatus/suiteEntries.mjs）：
 // - Grid3D 在首屏。lazy 会让首页第一次渲染先挂起、等一个 chunk，React 19 还会为 Suspense 的揭示节流，
 //   首屏因此晚出现；
 // - 移形换影要在首页卡片被点的那一刻量到网格集合层的 hero，转场层也必须从挂载起就在（捕获首页卡片的点击）。

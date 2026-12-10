@@ -1,0 +1,45 @@
+// dev/dedicatus/formalModels.mjs
+// D702 的登记表：必须有有界穷举模型的模块，和各自的模型文件（test/formal/*.model.test.ts，检查器是 test/formal/explorer.ts）。
+// 什么样的模块要登记：有两个以上阶段的状态机、自己排队或调度的模块、靠计数或令牌判断“还是不是刚才那一次”的异步模块，
+// 也就是“动作的先后顺序会改变结果”的代码。这类代码的毛病出在作者没想到的交错上，单测只走想到的几条顺序。
+// 新写或大改这样的模块时，在同一个 PR 里加模型并登记在这里；`invariants` 写模型保证了什么，审查时对着看够不够。
+
+/** @typedef {{ module: string, model: string, invariants: string }} FormalModelEntry */
+
+/** @type {FormalModelEntry[]} */
+export const FORMAL_MODELS = [
+    {
+        module: 'src/stores/useWallHandoffStore.ts',
+        model: 'test/formal/wallHandoffStore.model.test.ts',
+        invariants: '会话在就有计时器推着走、不在就没有；过期会话的回报不改状态；阶段只往前；开翻后起点不变；放着不管一定结束',
+    },
+    {
+        module: 'electron/windowPlaybackHandoff.cjs',
+        model: 'test/formal/windowPlaybackHandoff.model.test.ts',
+        invariants: '过期的交接读不到也救不活；一次授予最多交出一次；新的 save 之后旧的不再出现；carryForward 只给最近读到它的窗口；活着的交接过得了重启；peek 不改变后面的结果',
+    },
+    {
+        module: 'src/mods/runtime/queue/queueVersion.ts',
+        model: 'test/formal/foliumQueueVersion.model.test.ts',
+        invariants: '歌和种类没变版本就不变、变了一定换；版本号不复用；事件只给内容没被换掉的那次 replace 点名，且最多点一次；记号丢掉后不再点名',
+    },
+    {
+        module: 'src/services/sync/syncCoordinator.ts',
+        model: 'test/formal/syncCoordinator.model.test.ts',
+        invariants: '同一时刻最多一次同步；进行中的标记成功失败都会放开；状态只按 syncing → success | error 走，不停在 syncing；失败之后不再发请求、不报成功',
+    },
+    {
+        module: 'src/components/app/playback/currentSong.ts',
+        model: 'test/formal/currentSong.model.test.ts',
+        invariants: '只有最新的、没被作废的播放答 yes；onceShown 在更新的播放都放弃后回到 yes；key 是最近那次还站着的询问的歌，没有就是亮着的歌；撤回询问和 replaceShownSong 不动更新的询问（同一首歌再播一次也算）；恢复被任何新询问或作废顶掉',
+    },
+    {
+        module: 'src/services/analysis/scheduler.ts',
+        model: 'test/formal/analysisScheduler.model.test.ts',
+        invariants: '同一时刻最多一个单元在跑；每个单元只回答一次；暂停的留着、不要的答 null；按期限余量、紧急度、先后的顺序交出；让帧档位只在 0、1、2、4、8 之间走，等过才交；出错或丢弃后不会一直占着',
+    },
+];
+
+/** 模型文件放在这里，文件名以这个结尾。 */
+export const FORMAL_MODEL_DIR = 'test/formal/';
+export const FORMAL_MODEL_SUFFIX = '.model.test.ts';

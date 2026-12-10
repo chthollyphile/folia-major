@@ -25,8 +25,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 - **`folium: 2`**：清单多了 `sources`、`locales`、`assets`、`secrets`、`contexts`、`native`（方案 §5.1）。声明了 `sources` 的是
   **音源类模组**：它在 client 里 `folium.sources.register`，main 入口拿到音源专用的 `api`（`api.net`、`api.media`、`api.cache`、
   `api.legacy` 等，方案 §5.5）。音源类模组按类别豁免网络与存储的权限和限额、自成一组先于普通模组启动、只有自己变了才重载（方案 §5.2）。
-  `mods/folium.d.ts` 的 Sources、Source main API 两节和清单的音源字段曾标「预览」（`foliumShared.json` 的 `sourcesPreview`），
-  `edge` 合进 main 之前去掉了：现在和别的稳定接口一样只加不改，D513 照此检查。
+  `mods/folium.d.ts` 的 Sources、Source main API 两节和清单的音源字段和别的稳定接口一样只加不改（D513）。
 - 普通模组（不声明 `sources` 的，不论 1 还是 2）的权限、限额、签名标签、启用确认和 Folium 1 一样。
 
 ## 模组从哪里来（层级）
@@ -35,7 +34,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 | 层级 | 在哪 | 怎么对待 |
 | --- | --- | --- |
-| `builtin` | 安装包的 `resources/builtin-mods/`（开发时是 `npm run sources:build` 出的 `dist-mods/`），内置音源都是（九家在线平台和默认停用的洛雪），源码在 `sources/<id>/` | 不受总开关影响，不弹启用确认，不算内容摘要也不验签（来源由安装包保证），默认启用（清单写了 `offByDefault` 的默认停用）；可以在「设置 → 音源」单个停用或只用于匹配 |
+| `builtin` | 安装包的 `resources/builtin-mods/`（开发时是 `npm run sources:build` 出的 `dist-mods/`），内置音源都是，源码在 `sources/<id>/` | 不受总开关影响，不弹启用确认，不算内容摘要也不验签（来源由安装包保证），默认启用（清单写了 `offByDefault` 的默认停用）；可以在「设置 → 音源」单个停用或只用于匹配 |
 | `override` | 用户模组目录里同 id 的副本 | 官方签名校验通过、版本更高、用户确认过一次，才替代内置副本；否则继续跑内置的，「设置 → 音源」写明原因 |
 | `user` | `userData/mods`（「从 zip 安装」装到这里） | 第三方模组：要总开关开着、用户确认过启用，内容变了要重新确认。安装包没带某家内置音源时，声明了 `sources[].claims` 的音源模组经确认可以接管那个短 id 和旧数据（方案 §5.1 合规预案）；接管副本的 `api.native` 用它自己目录里 `native/<名字>/<系统>/` 的原生件，不用应用带的 |
 | `repo` | 源码目录的 `mods/`（只在开发版） | 示范模组；确认之后改文件不撤销确认 |
@@ -74,7 +73,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 ## 接入点
 
-应用和 `src/mods` 只在下面这些地方相连，各自写了用的是什么、为什么。加一个接入点时写进来；去掉模组系统时，要改的就是这些地方。
+应用和 `src/mods` 只在下面这些地方相连，各自写了用的是什么、为什么。加一个接入点时先写进来，再把文件登记到 `dev/dedicatus/modIntegrationPoints.mjs`（D307 按那张表检查，文件清单以它为准）；去掉模组系统时，要改的就是这些地方。
 
 `src/mods/folium/` 反过来引用应用自己的模块（例如把模组的歌词动画放进 `@/components/visualizer/registry`，把模组的命令放进命令面板），那是适配层的本分，不列在这里。`runtime/` 里只在主窗口装的宿主层也一样：`hostEvents.ts` 读播放、视图等 store 发通知，`hostAccount.ts` 经 omni 读账号 store，是 `folium.account` 与 `account.changed` 的来源（Folium 1.7）；`runtime/omni/` 经 omni 读在线音源，是 `folium.omni` 的来源（Folium 1.7）；`runtime/queue/` 读写播放 store，是 `folium.playback.replaceQueue`、队列版本与撤销的来源（Folium 1.7）；`runtime/equalizer/` 读写音频设置 store，是 `folium.equalizer` 与 `equalizer.changed` 的来源，并按模组列表的启用状态暂停/恢复模组曲线（Folium 1.7），它读的模组列表（`runtime/clientLoader.ts` 的 `getFoliumModList` / `onFoliumModListChanged`）在模组系统内部，也不算接入点；`runtime/visualizer/` 读写歌词动画设置 store，是 `folium.visualizer` 与 `visualizer.*` 事件（`modeChanged`、`renderQualityChanged`、`tuningChanged`、`beatEffectsChanged`）的来源（Folium 1.8）；它读各样式 tuning.ts 声明的 `modKeys` 和各模式 entry 的 `beatEffects`。这里也不放一个把各个注册表一起导出的总入口文件：每个注册表模块一加载就建好自己的注册表，总入口会让每个引用它的地方都带上全部注册表，还可能把它们挪进更早加载的代码块。
 
@@ -114,7 +113,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 ### 内置功能用到的地方
 
-这八处是应用自己的功能要读模组登记或留下的东西，不是给模组留的位置。
+这些是应用自己的功能要读模组登记或留下的东西，不是给模组留的位置。
 
 | 在哪 | 用的是什么 | 为什么 |
 | --- | --- | --- |

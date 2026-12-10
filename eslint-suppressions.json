@@ -11892,11 +11892,6 @@
       "count": 2
     }
   },
-  "test/unit/electron/windowRebuildHandoff.test.ts": {
-    "@stylistic/quotes": {
-      "count": 1
-    }
-  },
   "test/unit/electron/windowsWallpaperController.test.ts": {
     "@stylistic/indent": {
       "count": 440

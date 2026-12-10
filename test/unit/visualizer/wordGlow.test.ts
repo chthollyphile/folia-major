@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import fs from 'fs';
-import path from 'path';
 import { wordGlowVariants } from '@/components/visualizer/wordGlow';
 import {
     clearCanvasTextGlow,
@@ -138,24 +136,5 @@ describe('stepped glow radius', () => {
         fillGlowText(context, 'a', 10, 50);
         // Padded by four sigmas plus 4px on every side.
         expect(calls).toEqual(['save', 'rect -14,-4,148,88', 'clip', 'fillText', 'restore']);
-    });
-
-    it('has no text-shadow keyframes outside the switched glow module', () => {
-        // framer-motion interpolates `textShadow: ['none', '0 0 20px c', ...]` radius and all. The one
-        // place allowed to do it is wordGlow.ts, which only does so while the switch is off.
-        const root = path.resolve(__dirname, '../../../src/components/visualizer');
-        const offenders: string[] = [];
-        const walk = (dir: string) => {
-            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory()) walk(full);
-                else if (entry.name !== 'wordGlow.ts' && /\.(tsx?|mjs)$/.test(entry.name)
-                    && /textShadow:\s*\[/.test(fs.readFileSync(full, 'utf8'))) {
-                    offenders.push(path.relative(root, full));
-                }
-            }
-        };
-        walk(root);
-        expect(offenders).toEqual([]);
     });
 });

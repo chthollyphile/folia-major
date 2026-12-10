@@ -9,7 +9,6 @@ import crypto from 'node:crypto';
 describe('linuxDesktopIntegration', () => {
   const rootDir = path.resolve(__dirname, '../../../');
   const packageJsonPath = path.join(rootDir, 'package.json');
-  const mainCjsPath = path.join(rootDir, 'electron/main.cjs');
   const linuxDesktopTemplatePath = path.join(rootDir, 'packaging/linux/folia-major.desktop');
   const aurDesktopPath = path.join(rootDir, 'packaging/aur/folia-major-bin/folia-major.desktop');
   const aurPkgbuildPath = path.join(rootDir, 'packaging/aur/folia-major-bin/PKGBUILD');
@@ -22,13 +21,6 @@ describe('linuxDesktopIntegration', () => {
     expect(pkg.build?.linux?.executableName).toBe('folia-major');
     expect(pkg.build?.linux?.syncDesktopName).toBe(true);
     expect(pkg.build?.linux?.desktop?.entry?.StartupWMClass).toBe('folia-major');
-  });
-
-  it('leaves Linux desktop identity to package.json desktopName instead of electron/main.cjs', () => {
-    // Electron applies package.json desktopName at startup; a second setDesktopName call would drift from it.
-    const mainContent = fs.readFileSync(mainCjsPath, 'utf8');
-
-    expect(mainContent).not.toContain('app.setDesktopName(');
   });
 
   it('aligns StartupWMClass to folia-major in portable linux desktop entry', () => {

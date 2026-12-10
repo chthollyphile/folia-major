@@ -5,12 +5,9 @@ description: Use when the user refers to repository-specific spoken terms - home
 
 # Glossary Alignment
 
-把口头术语换成**名字**，然后用 `ts-code-map` 的 `search` / `find_symbol` 解析成当前路径。
+把口头术语换成**名字**，再用 rg 搜这个名字找到当前位置（同名太多、分不清定义时才用 ts-code-map 的 cli，见 `codebase-navigation`）。
 
-这里刻意不写路径。文件会改名、会移动、会拆目录，路径表撑不住；符号名和模块名稳定得多，
-而且真过期时 `search` 会直接告诉你找不到，不会像旧路径那样把你引到一个不存在的地方。
-
-**用法**：查表拿到名字 → `search` 或 `find_symbol` 拿到当前位置 → 再往下读。
+这里不写路径：文件会改名、移动、拆目录，符号名和模块名稳定得多。表里的名字搜不到时，它已经过期：直接改掉这一行。
 
 ## App / 全局状态
 
@@ -31,7 +28,7 @@ description: Use when the user refers to repository-specific spoken terms - home
 | 口头说法 | 名字 |
 | --- | --- |
 | 首页 / 网格首页 / 3D 首页 | `Home` → `buildHomeModel` / `useHomeModel` → `Grid3D` / `GridView` |
-| 集合卡片 / 网格导航 / 六边形 viewport | `folia-grid` 目录 |
+| 集合卡片 / 网格导航 / 六边形 viewport | 网格 suite 的目录 `suites/grid` |
 | 首页 collection adapter | `gridViewCollectionAdapters` |
 | 本地库首页面 / 本地 3D 网格 | `LocalGrid3DView`、`localGrid3DModel` |
 | Navidrome 首页面 | `NavidromeGrid3DView`、`useNavidromeGridLibrary` |
@@ -46,7 +43,7 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 
 | 口头说法 | 名字 |
 | --- | --- |
-| 资料库界面 / UI suite / 换 suite | `useLibrarySuiteStore`（存的是选择）、`resolveActiveLibrarySuiteId` / `useActiveLibrarySuiteId`（生效的那套）、`chooseLibrarySuite` → `switchLibrarySuite`、设置节 `LibrarySuiteSection`；「是不是 bravais」用 `useIsBravaisLibraryActive` |
+| 资料库界面 / UI suite / 换 suite | `useLibrarySuiteStore`（存的是选择）、`resolveActiveLibrarySuiteId` / `useActiveLibrarySuiteId`（生效的那套）、`chooseLibrarySuite` → `switchLibrarySuite`、设置组 `librarySuite`（在 `HomePage`）；「是不是 bravais」用 `useIsBravaisLibraryActive` |
 | 初始选择 / 回退 suite | `LIBRARY_SUITE_INITIAL_CHOICE`（开发阶段 bravais）、`DEFAULT_LIBRARY_SUITE_ID`（grid） |
 | 舞台 / stage / 常驻墙 | `BravaisStage`；宿主侧 `LibrarySuiteStageSlot`、`resolveLibraryStage`、`LibrarySuiteStageProps` |
 | 层 / 层描述 | `BravaisLayer`，由 surface 经 `useBravaisLayerRegistration` 推进 `bravaisStageStore` |
@@ -58,7 +55,7 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 | 翻牌 | `planFlip`、`diffDisplays`、`resolveTileTransition`；磁贴只转内容层 |
 | 起点磁贴 | `setBravaisPendingOrigin` / `takeBravaisPendingOrigin`、`recordPushOrigin`（`beforePush`）、`resolveStartSlotKey` |
 | 聚焦卡 / 块内让位 | `useBravaisFocus`、`BravaisFocusCardBody`、`layoutFocusedBlock`（`blockReflows`）、`revealRect` |
-| 缝 / 裂缝 | `BravaisSeam`、`useBravaisSeam`、`BravaisSeamContent`；开口目标 `resolveSeamTarget` / `resolveStageSeamTarget` |
+| 缝 / 裂缝 | `BravaisSeam`、`useBravaisSeam`、`BravaisSeamContent`；开口目标 `resolveSeamTarget` |
 | 信息条 / 书脊 / 折叠（缝的开口等级） | `BravaisSeamLevel` 的 `full` / `spine` / `hidden`，全局 store `useBravaisSeamStore`；外观动作 `bravais-seam-full` / `-seam-spine` / `-seam-hide` |
 | 首页窄缝 / 缝里的搜索框 | `BravaisSeamHome`、`BravaisSeamSearch` |
 | 缝只开在块边界 / 相机让位 / 边缘收起、就地重开 | `blockSeamPlan`、`getSeamGeometry`、`getSeamSplitOffsets`；外观动作 `bravais-seam-here` |
@@ -67,7 +64,7 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 | 批量模式 | 目录树面板开着时的首页本地层；core 侧 `useLibraryDirectorySelection` |
 | 管理隐藏视图 | `useLibraryDirectoryVisibility`（`browse` / `manage` / `manage-hidden-only`） |
 | 表单态（改名、删除确认、加入歌单） | `reduceBravaisForm`、`BravaisSeamFormView` |
-| 缝里的账户入口（点了打开登录窗口） | `BravaisSeamAccountSwitcher`（`useBravaisHomeAccount`）；窗口本身 `src/components/login/LoginHost`，`openLoginWindow` |
+| 缝里的账户入口（点了打开登录窗口） | `BravaisSeamAccountSwitcher`（`useBravaisHomeAccount`）；窗口本身 `LoginHost`，`openLoginWindow` |
 | 移除的两段翻牌 | `detectRemovedEntries`、`maskRemovedEntries` |
 | 整墙出场 / 入场（换页签、从搜索 / 播放页进出） | `planWallWave`、`BravaisEntrance`；换层种类 `resolveShiftKind`（push / back / replace / enter / exit） |
 | 降低动态效果（bravais） | `resolveBravaisReducedTransitions` |
@@ -75,11 +72,11 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 | 紧邻往返折叠（N1）/ 去环 | `resolveCollectionPush`（push / back / noop）、`popCollectionLayer`、`findLayerBaseIndex` |
 | 布局记忆 / 忘掉布局 | `readBravaisLayout` / `writeBravaisLayout`；manifest 的 `layout.forget` |
 | 外观动作 / suite-chrome | manifest 的 `chromeActions`、`useLibrarySuiteChromeRegistration`、`useBravaisChromeActions`；命令 `bravais-<id>` |
-| 透光 / 透光档位（实色 / 部分透明 / 全透明）/ 每块窗数 | `useLibraryWallLookStore`、`LibraryWallLook`、`LibraryWallLookSettings`、`useBravaisWallLook`；外观动作 `bravais-wall-look` |
+| 透光 / 透光档位（实色 / 部分透明 / 全透明）/ 每块窗数 | `useLibraryWallLookStore`、`LibraryWallLook`、`useBravaisWallLook`；外观动作 `bravais-wall-look` |
 | 叠页边 / 集合叠页边（集合磁贴右下错开的页边） | `bravaisTileForm` 的 `stack`、`.bravais-tile-face.is-stack`、根节点 `has-stack-edges`；设置 `useLibraryWallLookStore.collectionStackEdges` |
-| Bravais 分组 / Bravais 墙面设置 | `BravaisSettingsSection`、锚点 `bravaisSettings`、命令 `settings-bravais` |
+| Bravais 分组 / Bravais 墙面设置 | `BravaisWallGroup`、锚点 `bravaisSettings`、命令 `settings-bravais` |
 | 窗 | 保留位 `blockReservedSlots`、`resolveReservedPerBlock`；磁贴种类 `window` |
-| 底板（按块 SVG） | `BravaisBlockPlates`、`useBravaisBlockPlates`、`bravaisBlockPlate`；让位逐帧重画 `useBravaisReflowPlate` |
+| 底板（按块 SVG） | `BravaisBlockPlates`、`useBravaisBlockPlates`、`bravaisBlockPlate` |
 | 遮挡播放页 / 实色档卸载 visualizer | `reportPlayerOcclusion`、`useLibraryPlayerOcclusionStore`、`shouldMountPlayerVisualizer` |
 | 墙后的画面（透出的 visualizer 画不画歌词、模糊） | `reportPlayerBackdrop`、`selectLibraryPlayerBackdrop`、`playerVisualizerBackdrop` |
 | 信息条样式 / 透明信息条（缝的材质、预设） | `seamStyle`、`seamClear`、`libraryWallSeamStyle`、`bravaisSeamLooks.css` |
@@ -137,7 +134,7 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 | --- | --- |
 | 同步 / R2 / 主题 registry | `syncCoordinator`、`syncClient`、`syncRepository`、`settingsSnapshot`、`themeSyncRegistry` |
 | IndexedDB / 各类缓存 | `appDatabase`、`binaryAssetStore`、`coverCache`、`themeCache` |
-| Electron 主进程 / bridge | `electron/` 下的 `main.cjs`、`preload.cjs`、`stageApi.cjs`；各平台的桥 `kugouApiBridge`、`bodianApiBridge`、`ytmApiBridge`、`spotifyApiBridge` |
+| Electron 主进程 / bridge | `electron/` 下的 `main.cjs`、`preload.cjs`、`stageApi.cjs`；各平台的桥在它音源模组的 main 入口（`sources/<id>/main/`） |
 | Sync Server | `sync-server/src/` 下的 `app.ts`（路由/协议）、`node.ts`、`cloudflare.ts`、`d1-emulator.ts`；Worker 包装在 `worker/index.ts` |
 | Docker Web stack | `deploy/docker/` |
 
@@ -149,7 +146,7 @@ bravais 的口头说法大多来自它的设计稿（不在仓库里，常用的
 3. 带“模型 / 装配 / 派生” → 找相邻的 `build*` / `create*`。
 4. 带“接口 / provider / 缓存 / 播放流程” → 先看 `services`；在线歌曲一律先看 `omni`。
 5. 带“类型 / 枚举 / 共享结构” → 先看 `types`。
-6. 以上都不中 → 直接 `search`，让它退回全文搜索。
+6. 以上都不中 → rg 全文搜这个词（含中文说法，语言文件和文档里常有）。
 
 ## 容易搞错的几个
 
