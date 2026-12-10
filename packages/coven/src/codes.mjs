@@ -23,6 +23,10 @@ export const COVEN_CODES = {
     D832: { name: '租约过期', level: 'notice' },
     // 84x：账本只减不增（适配层的 ledger）
     D841: { name: '账本增长', level: 'error' },
+    // 85x：Aeolian（标签触发的常驻处理）
+    D850: { name: '触发标签不是维护者加的', level: 'notice' },
+    D851: { name: '代理输出不合格', level: 'warning' },
+    D852: { name: '关闭被护栏拦下', level: 'notice' },
 };
 
 /** blocked 的原因必须是 8xx 代码。 */

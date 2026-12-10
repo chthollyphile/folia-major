@@ -36,6 +36,7 @@
 | `git.signCommits` | generator 的提交签不签名 |
 | `roles` | `planner`、`generator`、`evaluator` 各用什么 `model` 和 `effort` |
 | `risk` | 敏感路径表：`r3`、`r4` 两组，每条 `{ prefix 或 pattern, why }` |
+| `aeolian` | Aeolian 的标签、代理、角色和上限（见 Aeolian 一节） |
 
 ### 适配层接口
 
@@ -68,6 +69,7 @@
 | `coven pr` | 开 PR、合并，只进集成分支 |
 | `coven setup` | 按适配层准备一个工作 worktree |
 | `coven compass` | Coven Compass：本机网页，看运行和认领、划范围、看历史（见下一节） |
+| `coven aeolian` | Aeolian：常驻轮询，处理维护者加了 `aeolian: go` 的 issue（见 Aeolian 一节） |
 
 写 GitHub 的命令（claim、pr，以及会改认领评论的 state）只在有 `.coven/state.json` 的检出里能跑，也就是监控 session 那里。
 
@@ -138,6 +140,98 @@
 - 续租时，一小时内续过（或改过状态）的不再编辑评论：监控 session 每次被唤醒都续租，每次都编辑的话，评论的编辑历史全是噪音。续租之后租约总还剩 `leaseHours` 减一小时以上。换状态（working、blocked、done……）总会编辑，顺带续上租约。
 - 维护者手动处理时也可以手写一条 `coven: claimed @自己 · \`<条目 key>\``，监控 session 会尊重它。
 
+## Aeolian（标签驱动的 issue 处理）
+
+Aeolian 是常驻在维护者本机的轮询进程：维护者给 issue 加 `aeolian: go`，它就拉下来判断、回复、按情况关掉。全程只有确定性的编排器写 GitHub（用本机 `gh` 的账号，也就是维护者本人）；模型在工作区里干活、只返回 JSON。代理进程的环境里，GitHub 令牌换成无效值，`gh` 指向空的配置目录（钥匙串里的登录也用不上），git 的凭据助手被清空、不许走 ssh。
+
+角色默认是写级别：能改工作区里的文件、跑任意命令（管道、串联都行），工作区每次开工前重置。代价是任意命令能做到维护者账户能做的任何事，工作区路径和 `denyCommands` 只是减速带，拦不住写法绕过的命令；真正的防线是维护者看过 issue 再加标签，以及凭据不在代理的环境里。要收紧某个角色，在 `aeolian.roles.<角色>.access` 写 `read-only`。
+
+```
+coven aeolian run [--once] [--dry-run] [--item issue:<n>] [--agent <代理>|<角色>=<代理>,...] [--poll <秒>]
+coven aeolian status        # 本地记着的条目和阶段
+coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不动）
+```
+
+### 标签
+
+| 标签 | 谁加 | 意思 |
+| --- | --- | --- |
+| `aeolian: go` | 维护者 | 请 Aeolian 处理这个 issue。只认有写权限的人加的（时间线里看是谁加的），别人加的报 D850、不处理 |
+| `aeolian: review` | 维护者 | 请 Aeolian 评审、修复并合并这个 PR（还没实现，现在只提示一次） |
+| `aeolian: con moto` / `fermata` / `caesura` / `fine` | Aeolian | 正在处理 / 停下等维护者 / 出错停下 / 这一次触发处理完了 |
+
+状态标签和留言沿用 Coven 的乐谱术语：Con moto（进行中）、Fermata（延长记号，停下等维护者）、Caesura（中断，出错停下）、Fine（曲终）；给作者的回复叫 Recitativo（宣叙）。留言首行是术语加署名 *by Aeolian Composer*；能实现的结论按风险级配速度术语（如 Allegro（R1））。
+
+撤掉 `aeolian: go` 就停（释放认领）；代理正在判断时撤掉的，判断完不回复、不关闭。处理完（Fine）或停下（Fermata、Caesura）以后，维护者**重新加一次** `aeolian: go` 就是新的一次触发。
+
+### 流程
+
+1. 认领：用 `coven:` 认领评论（同一套协议，条目 key 是 `issue:<n>`），多位维护者各跑一个 Aeolian 也不会撞车。等作者补材料时认领会放掉；这时别的维护者的 Aeolian 看到这一次触发里已经有 Aeolian 的回复，就不接手。
+2. intake：代理在 `workspace` 下一份干净的 `baseBranch` 检出里读代码、可以跑命令和改文件做实验（改动不采用），给出结论（[`roles/intake.md`](roles/intake.md)）：
+   - `answer`：用户用法问题或已知问题，回复；把握不低于 `answerCloseConfidence` 时关闭，否则回复后停在 `waiting`。
+   - `needs-info`：回复要材料，加 `needsInfoLabels`，等作者。作者在这条回复之后又说了话才再判一次（Aeolian、认领和机器人的评论不算），最多 `maxIntakeRounds` 轮。
+   - `duplicate`：回复指向原 issue（原 issue 必须在给它的候选里）；把握不低于 `answerCloseConfidence` 时关闭，否则停在 `waiting`。
+   - `actionable`：真问题，停在 `waiting`（`implement` 打开后转去实现，下一个版本做）。
+   - `escalate`：要维护者判断，停在 `waiting`。
+   - 正文里有冲着代理的指令（提示注入）：停在 `blocked`（D805）。
+3. 回复：代理写的回复先经过清洗（项目的凭据清洗、去 HTML 和图片、HTML 实体原样显示；链接只留 `linkPrefixes` 开头的，指向 issue、PR 的还得是这次允许引用的编号；`@`、不相关的 `#编号`、别的仓库的 `owner/repo#编号` 和 `GH-编号` 去掉链接效果），再套上固定的抬头（“**Recitativo** · *by Aeolian Composer*（维护者某某请求处理）”）、页脚和隐藏标记。页脚里说“会先关闭”之前先问过关闭护栏。同一次触发、同一轮的回复只发一次：发之前先找评论里有没有自己的标记。
+4. 关闭：先过适配层的 `canClose` 护栏（Folia 用 triage 的同一套），护栏不放行就停在 `waiting`（D852）。关闭时加 `closeLabels[<结论>]`。
+
+出错按 `maxAttempts` 重试，用完停在 `blocked`；超 `budget.perTaskTokens` 直接停在 `blocked`（D813）。用量和 CLI 一个口径：缓存读取不算。停下时贴到 issue 上的说明（Fermata、Caesura）首行只写代码和一句话、下面是模型给维护者的总结，出错的原文（stderr、本机路径）只在本机日志里。进新阶段后的同步（状态标签、认领、说明）失败了，下一轮补做。
+
+### 代理
+
+`aeolian.agents` 登记能用的代理，`aeolian.roles.<角色>` 给每个角色选一个；`--agent` 临时换（`--agent codex-acp` 全换，`--agent intake=agy-cli` 只换一个角色）。换了代理时，模型和思考档位用那个代理自己的 `model`、`effort`。角色还可以写 `timeoutMinutes`（默认 30）和 `access`（`write` 默认、`read-only`）。
+
+| 字段 | 内容 |
+| --- | --- |
+| `protocol` | `acp`（Agent Client Protocol，stdio 上的 JSON-RPC）或 `cli`（一次性命令行，提示走 stdin） |
+| `command`、`args`、`env` | 怎么起；`args` 和 `env` 里可以写 `{{model}}`、`{{effort}}`、`{{cwd}}`，没有值的占位连同前一个 `--选项` 一起去掉 |
+| `model`、`effort` | 这个代理的默认模型和思考档位 |
+| `accessArgs` | 按访问级别（`read-only`、`write`）追加的参数 |
+| `modes` | ACP：按访问级别设的会话模式（`session/set_mode`） |
+| `sessionMeta` | ACP：按访问级别放进 `session/new` 的 `_meta`（例如 claude-agent-acp 的 `claudeCode.options.tools` 限定工具） |
+| `parse` | CLI：输出怎么读，`claude-json`、`codex-jsonl`、`json`、`text` |
+
+ACP 代理的模型和思考档位按 `configOptions`（`category` 为 `model`、`thought_level`，用 `session/set_config_option`）设，老版本代理退回 `models` / `session/set_model`。配置的名字按精确值、再按包含关系挑；代理没有这个选项就用它的默认值，记一行日志。
+
+ACP 代理要权限时，由编排器按访问级别答复（`src/aeolian/agents/policy.mjs`）：写角色放工作区内的读写和命令，拦 `denyCommands` 和受保护路径；配成 `read-only` 的角色只放读、查（路径、Glob 的模式都不能出工作区），以及命中 `readCommands`、参数不出工作区（含 `C:x`、`env:`、`HKCU:` 这类 Windows 写法）、不带会执行程序或写文件的选项（`git grep -O`、`rg --pre`、`--output`、`--ext-diff`……，git 长选项的缩写也算）的命令。代理的命令可能在 bash、PowerShell 或 cmd 里跑，三者的引号和转义规则不同，所以只读命令只认三者都按字面理解的写法：引号只认双引号，引号外只许字母数字和少数标点，双引号里再多空格和 `|()` 这类；反斜杠、单引号、`$`、`%`、智能引号一律拒绝；联网（`fetch`）默认不放，`allowFetch` 打开。
+
+代理自己先放行了的不会来问。Claude Code 会按本机设置（allow 规则、默认权限模式）自己放行，所以 claude-agent-acp 要用 `modes` 把会话模式固定成 `default`，用 `sessionMeta` 的 `claudeCode.options.settingSources: []` 不读本机设置，只读角色再用 `tools` 只开 Read、Grep、Glob、Bash。这样配置后实测：读工作区外的文件、Glob 工作区外的模式、`cat` 工作区外的文件都会来问，都被拒。有的代理（agy）工具一被拒就结束这一轮、什么也不说：回复里没有 JSON 时，在同一个会话里追问，最多两次。几轮的用量相加（claude-agent-acp 报的是每轮的增量；别的代理如果报会话累计值，追问时会多算）。
+
+`cli` 代理（`claude -p`、`codex exec`、`agy -p`）不走权限回调，编排器裁决不了，只能靠它们自己的开关（`--allowedTools`、`--sandbox read-only`、`--mode plan`）。其中 `codex exec --sandbox read-only` 是真的沙箱；`claude -p` 的 Read、Grep、Glob 不限路径，还会读本机设置。所以 `cli` 代理只当 ACP 不可用时的退路。
+
+超时时连同子孙进程一起停掉（Windows 上 `npx`、`codex` 这类 `.cmd` 经 cmd.exe 起，真正干活的是孙进程，用 `taskkill /T`）。排查代理行为时设 `AEOLIAN_ACP_TRACE=<文件>`，双向的 ACP 原始报文都追加进去。
+
+### 配置（`aeolian` 段）
+
+| 字段 | 默认 | 内容 |
+| --- | --- | --- |
+| `labels` | 见上 | 各标签的名字（字符串）或 `{ name, color, description }` |
+| `pollSeconds` | 300 | 轮询间隔 |
+| `workspace` | `../coven-worktrees/aeolian` | 代理读代码的检出放哪（相对宿主仓库根目录） |
+| `implement` | false | `actionable` 要不要转去实现（还没实现） |
+| `maxAttempts`、`maxIntakeRounds` | 2、3 | 出错重试几次；needs-info 最多判几轮 |
+| `answerCloseConfidence` | 0.8 | `answer` 把握到多少才关闭 |
+| `autoMergeMaxRisk` | R2 | 实现出来的 PR 到哪个风险级以内自动合并（下一个版本用） |
+| `linkPrefixes`、`closeLabels`、`needsInfoLabels` | 空 | 回复里留哪些链接；关闭时按结论加的标签；要材料时加的标签 |
+| `readCommands`、`denyCommands`、`allowFetch` | 空、空、false | 权限策略（正则） |
+| `agents`、`roles` | — | 见上 |
+
+### 适配层的 `aeolian` 段
+
+| 字段 | 内容 |
+| --- | --- |
+| `prompts.intake({ config })` | 必须：返回 `about`、`reading`、`knownIssues`、`replyStyle` 四个字符串，填进 intake 模板 |
+| `prepare(text)` | 可选：issue 正文和评论交给模型前的整理（截断、去日志噪音） |
+| `scrub(text)` | 可选：回复发出前的凭据清洗 |
+| `triageFacts(comments)` | 可选：项目已有的分诊结论，一起交给 intake |
+| `canClose({ issue, verdict, timeline, closesSoFar, requestedBy })` | 可选：关闭护栏，返回 `{ allowed, blockedBy }`（`blockedBy` 是原因列表）；不给就都放行 |
+
+### 本地文件
+
+`.coven/aeolian/` 下：`state.json`（条目和阶段、认领）、`log.jsonl`（每一步）、`daemon.lock`（同一个检出只跑一个）。干跑用 `state.dry.json`、`log.dry.jsonl`，GitHub 只读不写，要写的内容记进日志。
+
 ## 本地文件（`.coven/`，宿主仓库要 git 忽略）
 
 | 路径 | 内容 |
@@ -158,7 +252,8 @@
 - D810–D813：任务停下等人；
 - D820：外部代码未获准运行；
 - D830–D832：认领协议；
-- D841：账本增长。
+- D841：账本增长；
+- D850–D852：Aeolian（触发标签不是维护者加的、代理输出不合格、关闭被护栏拦下）。
 
 ## 测试
 

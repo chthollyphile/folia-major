@@ -3,6 +3,7 @@ import path from 'node:path';
 import { defineAdapter, isRelativePath } from '../../packages/coven/src/index.mjs';
 import { baselineGrowthWithTransfers, loadBaseline, parseBaseline, suppressionGrowth } from '../dedicatus/baseline.mjs';
 import { ESLINT_RULE_CODES, codeInfo } from '../dedicatus/codes.mjs';
+import { aeolianHooks } from './aeolianHooks.mjs';
 import { missingPackageNotes, setupWorktree } from './setupWorktree.mjs';
 // dev/coven/adapter.mjs
 // Coven 的 Folia 适配层（harness 在 packages/coven/，接口见那里的 README 和 src/adapter.mjs）。
@@ -386,4 +387,5 @@ export default defineAdapter({
         inspect: worktree => missingPackageNotes(worktree),
     },
     prompts,
+    aeolian: aeolianHooks,
 });

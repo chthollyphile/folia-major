@@ -30,7 +30,7 @@ const MARKER = /<!--\s*coven:v1\s+(\{[\s\S]*?\})\s*-->/;
 const FIRST_LINE = /^coven:\s*(claimed|working|blocked|handed-off|released|done)\b(.*)$/i;
 /** 手写认领首行里的条目：适配层给了 key 的样子（itemKeyPattern）就按它认，否则认反引号包起来的第一个 token。 */
 const BACKTICKED = /`([^`\s]+)`/;
-const ACTION_LABELS = { refactor: '重构', 'issue-to-pr': 'issue → PR', sort: '分拣', fix: '就地修复', rewrite: '重写' };
+const ACTION_LABELS = { refactor: '重构', 'issue-to-pr': 'issue → PR', sort: '分拣', fix: '就地修复', rewrite: '重写', issue: 'Aeolian Composer · issue', review: 'Aeolian Composer · PR 评审' };
 
 /**
  * 一条有效的认领（从评论里读出来的）。
