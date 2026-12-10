@@ -71,7 +71,7 @@ harness 再按 `config.json` 的 `risk` 表往上调。
 - 停下来的 issue（`aeolian: working`、`waiting`、`blocked`）不会被 triage 的 stale 流程关掉（`.github/triage/config.json` 的 `exemptLabels`）。
 - 已知问题（`knownIssues`）由登录排障手册 `login-playbook.json` 的原因和 triage 的 `outOfScope` 生成，改那两处就行。
 
-代理默认是 `claude-acp`（`npx @agentclientprotocol/claude-agent-acp`，用本机 Claude Code 的登录），只读角色限定只用 Read、Grep、Glob、Bash 四个工具。也登记了 `codex-acp`、`agy-acp` 和三个命令行版本，`--agent` 换。
+代理默认是 `claude-acp`（`npx @agentclientprotocol/claude-agent-acp`，用本机 Claude Code 的登录），角色默认能改工作区、跑命令；配成 `read-only` 的角色限定只用 Read、Grep、Glob、Bash 四个工具。也登记了 `codex-acp`、`agy-acp` 和三个命令行版本，`--agent` 换。
 
 ## 命令
 

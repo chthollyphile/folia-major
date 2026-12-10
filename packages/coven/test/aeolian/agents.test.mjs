@@ -254,7 +254,8 @@ describe('choosing agents', () => {
     });
 
     it('uses the agent\'s own default model after a switch', () => {
-        expect(roleSetup(aeolian, 'intake')).toMatchObject({ agentName: 'a', model: 'opus', effort: 'high', access: 'read-only' });
+        expect(roleSetup(aeolian, 'intake')).toMatchObject({ agentName: 'a', model: 'opus', effort: 'high', access: 'write' });
+        expect(roleSetup({ ...aeolian, roles: { intake: { ...aeolian.roles.intake, access: 'read-only' } } }, 'intake')).toMatchObject({ access: 'read-only' });
         expect(roleSetup(aeolian, 'intake', { '*': 'b' })).toMatchObject({ agentName: 'b', model: 'b-model', effort: null });
         expect(roleSetup(aeolian, 'generator')).toMatchObject({ access: 'write' });
         expect(() => roleSetup(aeolian, 'intake', { intake: 'zzz' })).toThrow(/没有登记/);
@@ -272,11 +273,11 @@ describe('choosing agents', () => {
                 return { text: '{"ok":false}', stopReason: 'exit', usage: { tokens: 1, approx: true }, denied: [] };
             },
         };
-        const withMeta = { ...aeolian, agents: { ...aeolian.agents, a: { ...aeolian.agents.a, sessionMeta: { 'read-only': { m: 1 } } } } };
+        const withMeta = { ...aeolian, agents: { ...aeolian.agents, a: { ...aeolian.agents.a, sessionMeta: { write: { m: 1 } } } } };
         const viaAcp = await createRunner({ aeolian: withMeta, backends })({ role: 'intake', prompt: 'p', cwd: ROOT });
         const viaCli = await createRunner({ aeolian: { ...aeolian, agents: { ...aeolian.agents, b: { ...aeolian.agents.b, args: ['--model', '{{model}}'] } } }, overrides: { '*': 'b' }, backends })({ role: 'intake', prompt: 'p', cwd: ROOT });
         expect(viaAcp).toMatchObject({ json: { ok: true }, agent: 'a', model: 'opus' });
         expect(viaCli).toMatchObject({ json: { ok: false }, agent: 'b', model: 'b-model' });
-        expect(calls).toEqual([['acp', 'opus', expect.anything(), 'read-only', { m: 1 }], ['cli', ['--model', 'b-model']]]);
+        expect(calls).toEqual([['acp', 'opus', expect.anything(), 'write', { m: 1 }], ['cli', ['--model', 'b-model']]]);
     });
 });

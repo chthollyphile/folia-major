@@ -142,7 +142,9 @@
 
 ## Aeolian（标签驱动的 issue 处理）
 
-Aeolian 是常驻在维护者本机的轮询进程：维护者给 issue 加 `aeolian: go`，它就拉下来判断、回复、按情况关掉。全程只有确定性的编排器写 GitHub（用本机 `gh` 的账号，也就是维护者本人）；模型只读工作区、只返回 JSON。代理进程的环境里，GitHub 令牌换成无效值，`gh` 指向空的配置目录（钥匙串里的登录也用不上），git 的凭据助手被清空、不许走 ssh。这只是纵深防御：同一个用户的进程总有办法读到本机凭据，真正的边界是下面的权限策略不让只读角色跑任意命令。
+Aeolian 是常驻在维护者本机的轮询进程：维护者给 issue 加 `aeolian: go`，它就拉下来判断、回复、按情况关掉。全程只有确定性的编排器写 GitHub（用本机 `gh` 的账号，也就是维护者本人）；模型在工作区里干活、只返回 JSON。代理进程的环境里，GitHub 令牌换成无效值，`gh` 指向空的配置目录（钥匙串里的登录也用不上），git 的凭据助手被清空、不许走 ssh。
+
+角色默认是写级别：能改工作区里的文件、跑任意命令（管道、串联都行），工作区每次开工前重置。代价是任意命令能做到维护者账户能做的任何事，工作区路径和 `denyCommands` 只是减速带，拦不住写法绕过的命令；真正的防线是维护者看过 issue 再加标签，以及凭据不在代理的环境里。要收紧某个角色，在 `aeolian.roles.<角色>.access` 写 `read-only`。
 
 ```
 coven aeolian run [--once] [--dry-run] [--item issue:<n>] [--agent <代理>|<角色>=<代理>,...] [--poll <秒>]
@@ -163,7 +165,7 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 ### 流程
 
 1. 认领：用 `coven:` 认领评论（同一套协议，条目 key 是 `issue:<n>`），多位维护者各跑一个 Aeolian 也不会撞车。等作者补材料时认领会放掉；这时别的维护者的 Aeolian 看到这一次触发里已经有 Aeolian 的回复，就不接手。
-2. intake：只读的代理在 `workspace` 下一份干净的 `baseBranch` 检出里读代码，给出结论（[`roles/intake.md`](roles/intake.md)）：
+2. intake：代理在 `workspace` 下一份干净的 `baseBranch` 检出里读代码、可以跑命令和改文件做实验（改动不采用），给出结论（[`roles/intake.md`](roles/intake.md)）：
    - `answer`：用户用法问题或已知问题，回复；把握不低于 `answerCloseConfidence` 时关闭，否则回复后停在 `waiting`。
    - `needs-info`：回复要材料，加 `needsInfoLabels`，等作者。作者在这条回复之后又说了话才再判一次（Aeolian、认领和机器人的评论不算），最多 `maxIntakeRounds` 轮。
    - `duplicate`：回复指向原 issue（原 issue 必须在给它的候选里）；把握不低于 `answerCloseConfidence` 时关闭，否则停在 `waiting`。
@@ -177,7 +179,7 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 
 ### 代理
 
-`aeolian.agents` 登记能用的代理，`aeolian.roles.<角色>` 给每个角色选一个；`--agent` 临时换（`--agent codex-acp` 全换，`--agent intake=agy-cli` 只换一个角色）。换了代理时，模型和思考档位用那个代理自己的 `model`、`effort`。
+`aeolian.agents` 登记能用的代理，`aeolian.roles.<角色>` 给每个角色选一个；`--agent` 临时换（`--agent codex-acp` 全换，`--agent intake=agy-cli` 只换一个角色）。换了代理时，模型和思考档位用那个代理自己的 `model`、`effort`。角色还可以写 `timeoutMinutes`（默认 30）和 `access`（`write` 默认、`read-only`）。
 
 | 字段 | 内容 |
 | --- | --- |
@@ -191,7 +193,7 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 
 ACP 代理的模型和思考档位按 `configOptions`（`category` 为 `model`、`thought_level`，用 `session/set_config_option`）设，老版本代理退回 `models` / `session/set_model`。配置的名字按精确值、再按包含关系挑；代理没有这个选项就用它的默认值，记一行日志。
 
-ACP 代理要权限时，由编排器按访问级别答复（`src/aeolian/agents/policy.mjs`）：只读角色只放读、查（路径、Glob 的模式都不能出工作区），以及命中 `readCommands`、参数不出工作区（含 `C:x`、`env:`、`HKCU:` 这类 Windows 写法）、不带会执行程序或写文件的选项（`git grep -O`、`rg --pre`、`--output`、`--ext-diff`……，git 长选项的缩写也算）的命令。代理的命令可能在 bash、PowerShell 或 cmd 里跑，三者的引号和转义规则不同，所以只读命令只认三者都按字面理解的写法：引号只认双引号，引号外只许字母数字和少数标点，双引号里再多空格和 `|()` 这类；反斜杠、单引号、`$`、`%`、智能引号一律拒绝；写角色拦 `denyCommands` 和受保护路径；联网（`fetch`）默认不放，`allowFetch` 打开。
+ACP 代理要权限时，由编排器按访问级别答复（`src/aeolian/agents/policy.mjs`）：写角色放工作区内的读写和命令，拦 `denyCommands` 和受保护路径；配成 `read-only` 的角色只放读、查（路径、Glob 的模式都不能出工作区），以及命中 `readCommands`、参数不出工作区（含 `C:x`、`env:`、`HKCU:` 这类 Windows 写法）、不带会执行程序或写文件的选项（`git grep -O`、`rg --pre`、`--output`、`--ext-diff`……，git 长选项的缩写也算）的命令。代理的命令可能在 bash、PowerShell 或 cmd 里跑，三者的引号和转义规则不同，所以只读命令只认三者都按字面理解的写法：引号只认双引号，引号外只许字母数字和少数标点，双引号里再多空格和 `|()` 这类；反斜杠、单引号、`$`、`%`、智能引号一律拒绝；联网（`fetch`）默认不放，`allowFetch` 打开。
 
 代理自己先放行了的不会来问。Claude Code 会按本机设置（allow 规则、默认权限模式）自己放行，所以 claude-agent-acp 要用 `modes` 把会话模式固定成 `default`，用 `sessionMeta` 的 `claudeCode.options.settingSources: []` 不读本机设置，只读角色再用 `tools` 只开 Read、Grep、Glob、Bash。这样配置后实测：读工作区外的文件、Glob 工作区外的模式、`cat` 工作区外的文件都会来问，都被拒。有的代理（agy）工具一被拒就结束这一轮、什么也不说：回复里没有 JSON 时，在同一个会话里追问，最多两次。几轮的用量相加（claude-agent-acp 报的是每轮的增量；别的代理如果报会话累计值，追问时会多算）。
 

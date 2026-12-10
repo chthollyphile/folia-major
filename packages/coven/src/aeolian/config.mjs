@@ -1,5 +1,5 @@
 import { RISKS } from '../risk.mjs';
-import { agentProblems } from './agents/index.mjs';
+import { ACCESSES, agentProblems } from './agents/index.mjs';
 import { INTAKE_FIELDS } from './intake.mjs';
 // packages/coven/src/aeolian/config.mjs
 // Coven 配置里的 aeolian 段：标签、轮询间隔、代理和角色、各种上限。缺的字段用默认值补上，形状不对直接报错。
@@ -48,6 +48,9 @@ export function aeolianConfigOf(config) {
         const entry = merged.roles?.[role];
         if (!entry?.agent) problems.push(`aeolian.roles.${role}.agent 要写用哪个代理`);
         else if (!merged.agents?.[entry.agent]) problems.push(`aeolian.roles.${role}.agent 的 ${entry.agent} 没有登记在 aeolian.agents 里`);
+    }
+    for (const [role, entry] of Object.entries(merged.roles ?? {})) {
+        if (entry?.access !== undefined && !ACCESSES.includes(entry.access)) problems.push(`aeolian.roles.${role}.access 只能是 ${ACCESSES.join('、')}`);
     }
     if (!RISKS.includes(merged.autoMergeMaxRisk)) problems.push(`aeolian.autoMergeMaxRisk 只能是 ${RISKS.join('、')}`);
     for (const key of ['pollSeconds', 'maxAttempts', 'maxIntakeRounds']) {

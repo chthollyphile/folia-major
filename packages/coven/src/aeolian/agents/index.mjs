@@ -6,7 +6,10 @@ import { fillArgs } from './spawn.mjs';
 // 角色怎么调模型：配置的 aeolian.agents 登记可用的代理（ACP 或命令行），aeolian.roles 给每个角色选一个代理和模型。
 // 启动时可以用 --agent 换掉（全部角色，或者 角色=代理）。调用的结果一律要是 JSON 对象，取不出来报 D851。
 
-export const ACCESS_OF_ROLE = { intake: 'read-only', planner: 'read-only', reviewer: 'read-only', evaluator: 'read-only', generator: 'write' };
+// 角色默认都能改工作区里的文件、跑任意命令（denyCommands 除外）：工作区每次开工前重置，改动不留下来。
+// 想收紧某个角色，在 aeolian.roles.<角色>.access 写 read-only
+export const ACCESSES = ['read-only', 'write'];
+export const DEFAULT_ACCESS = 'write';
 export const PROTOCOLS = ['acp', 'cli'];
 
 /**
@@ -39,7 +42,7 @@ export function roleSetup(aeolian, role, overrides = {}) {
         model: switched ? agent.model ?? null : roleConfig.model ?? agent.model ?? null,
         effort: switched ? agent.effort ?? null : roleConfig.effort ?? agent.effort ?? null,
         timeoutMs: (roleConfig.timeoutMinutes ?? 30) * 60_000,
-        access: ACCESS_OF_ROLE[role] ?? 'read-only',
+        access: roleConfig.access ?? DEFAULT_ACCESS,
     };
 }
 
