@@ -140,7 +140,7 @@
   },
   "deploy/docker/scripts/patch-music-api-client-ip.mjs": {
     "@stylistic/indent": {
-      "count": 12
+      "count": 7
     }
   },
   "dev/beat-this-wgsl/coexist-worker.ts": {

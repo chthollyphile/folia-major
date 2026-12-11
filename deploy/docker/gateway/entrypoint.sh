@@ -70,7 +70,7 @@ fi
 # 每项生成 location /<id>/ 反代到上游，并在 /runtime-config.js 里登记网页端的外部音源模块
 # /<id>/_folia/web.mjs（后端容器在 /_folia/web.mjs 提供它）。值会原样写进 nginx 配置和前端脚本，
 # 所以 id 只允许字母数字、上游只允许 http(s)://主机[:端口]，杜绝注入。
-RESERVED_SOURCE_IDS='netease kugou qq api healthz assets'
+RESERVED_SOURCE_IDS='kugou qq api healthz assets'
 FOLIA_EXTRA_SOURCE_LOCATIONS=''
 FOLIA_RUNTIME_WEB_SOURCES=''
 extra_seen=' '
@@ -143,7 +143,7 @@ for item in $(printf '%s' "${FOLIA_EXTRA_SOURCES:-}" | tr ',' ' '); do
         ;;
     esac
   fi
-  # 头部和 /netease/ 那段的通用部分一样：大的 Set-Cookie 先缓冲再藏掉，转发来源信息。
+  # 大的 Set-Cookie 先缓冲再藏掉（扫码登录会一次回好几个），转发来源信息。
   FOLIA_EXTRA_SOURCE_LOCATIONS="$FOLIA_EXTRA_SOURCE_LOCATIONS
         location /$id/ {
             proxy_pass $upstream/;
