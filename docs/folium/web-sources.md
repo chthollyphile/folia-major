@@ -15,7 +15,6 @@ export const foliaWebSource = 1;                       // 接口版本，必须�
 export const manifest = { /* 与 sources/<id>/mod.json 同形 */ };
 export const locales = { 'zh-CN': { /* … */ }, 'zh-TW': { /* … */ }, en: { /* … */ } };
 export function createSource(env) { /* 交回 FoliumSourceDef 或它的数组 */ }
-export const proxiedCoverHosts = ['img.example.com', '*.cdn.example.com']; // 可选
 ```
 
 | 导出 | 说明 |
@@ -24,7 +23,6 @@ export const proxiedCoverHosts = ['img.example.com', '*.cdn.example.com']; // �
 | `manifest` | 音源模组的清单，与 `mod.json` 同形，网页只读其中几项：`id`（模组 id，`[a-z0-9][a-z0-9-]*`）、`name`、`version`、`sources`（至少一项；每项 `id` 是 `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`，`name` 是字符串或按语言的对象，可选 `requires`、`keepForMatching`）。网页上音源的 id 就是 `sources[].id` 本身（短 id），不加模组前缀 |
 | `locales` | 模组自己的语言表，按语言一份对象，进模组的 i18n 命名空间，`env.text` / `env.translate` 读它。网页不会从 zh-CN 生成 zh-TW，要的话自己放进去 |
 | `createSource(env)` | 交回一个或一组 [`FoliumSourceDef`](api.md#foliumsourcedef)，每个的 `id` 必须是 `manifest.sources` 里的一项。抛错或交回的定义有一个被拒绝时，这个模块的音源一个都不注册 |
-| `proxiedCoverHosts` | 可选。不发 CORS 头的图片主机（`host` 或 `*.domain`），网页经歌词中继取它们的封面 |
 
 `createSource` 拿到的 `env` 和网页版给自带平台的 core 的一样，另加 `web.apiBase`：
 
@@ -60,7 +58,7 @@ export const proxiedCoverHosts = ['img.example.com', '*.cdn.example.com']; // �
 
 拒绝的情况：
 
-- `foliaWebSource` 不是 1、清单不合上面的格式、没有 `createSource`、`locales` 不是按语言的对象、`proxiedCoverHosts` 不是字符串列表；
+- `foliaWebSource` 不是 1、清单不合上面的格式、没有 `createSource`、`locales` 不是按语言的对象；
 - 模组 id 或任何一个音源 id 和**这次构建自带的网页平台**重复，或者和配置里前面一项重复，或者这个 id 已经有音源注册了。
   替换自带的平台只能靠换构建（构建参数 `FOLIA_BUNDLED_SOURCES`，见 `dev/sources/README.md`），不能靠配置把它顶掉。
 

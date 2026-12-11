@@ -123,7 +123,6 @@ describe('checkExternalWebSourceModule', () => {
         ['a bad mod id', { manifest: { id: 'Ext X', name: 'X', version: '1', sources: [{ id: 'x', name: 'X' }] } }, /manifest\.id must match/],
         ['a source listed twice', { manifest: { id: 'ext-x', name: 'X', version: '1', sources: [{ id: 'x', name: 'X' }, { id: 'x', name: 'Y' }] } }, /twice/],
         ['locales that are not by language', { locales: { en: 'Demo' } }, /locales/],
-        ['cover hosts that are not names', { proxiedCoverHosts: [1] }, /proxiedCoverHosts/],
     ])('refuses %s', (_, overrides, reason) => {
         const { module } = fakeModule('ext-bad', overrides);
         expect(checkExternalWebSourceModule(module, none)).toMatch(reason);

@@ -151,7 +151,8 @@ for item in $(printf '%s' "${FOLIA_EXTRA_SOURCES:-}" | tr ',' ' '); do
             proxy_buffers 8 32k;
             proxy_busy_buffers_size 64k;
             proxy_hide_header Set-Cookie;
-            proxy_set_header Host \$host;
+            proxy_ssl_server_name on;
+            proxy_set_header Host \$proxy_host;
             proxy_set_header X-Forwarded-Host \$host;
             proxy_set_header X-Forwarded-Proto \$folia_forwarded_proto;
             proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;

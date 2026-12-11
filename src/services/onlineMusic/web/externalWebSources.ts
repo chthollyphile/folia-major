@@ -35,7 +35,6 @@ export interface ExternalWebSourceModule {
     manifest: WebSourceManifest;
     locales: Record<string, Record<string, unknown>>;
     createSource(env: ExternalWebSourceEnv): FoliumSourceDef | FoliumSourceDef[];
-    proxiedCoverHosts?: readonly string[];
 }
 
 /** How long one module may take to arrive; a later one is not registered. */
@@ -82,7 +81,6 @@ export const checkExternalWebSourceModule = (value: unknown, taken: ReadonlySet<
     if (problem) return problem;
     if (!isRecord(module.locales) || !Object.values(module.locales).every(isRecord)) return 'locales must be an object of objects by language';
     if (typeof module.createSource !== 'function') return 'createSource is not a function';
-    if (module.proxiedCoverHosts !== undefined && !isStringList(module.proxiedCoverHosts)) return 'proxiedCoverHosts must be a list of host names';
     const manifest = module.manifest as WebSourceManifest;
     const clash = [manifest.id, ...manifest.sources.map((source) => source.id)].find((id) => taken.has(id) || Boolean(getOnlineMusicProvider(id)));
     if (clash) return `the id "${clash}" is one of a source this page has already`;
@@ -133,7 +131,9 @@ export const loadExternalWebSources = async ({
             console.warn(`[ExternalWebSources] ${entry.module} refused: ${module}`);
             return;
         }
-        const { manifest, locales, proxiedCoverHosts } = module;
+        // No proxiedCoverHosts: the lyric relay fetches only the hosts it allows itself (worker/lyric-proxy.ts), so an
+        // external module's covers load straight from their host.
+        const { manifest, locales } = module;
         // Its ids are taken even if it fails below: a later entry must not take them over half-registered.
         taken.add(manifest.id);
         manifest.sources.forEach((source) => taken.add(source.id));
@@ -141,7 +141,6 @@ export const loadExternalWebSources = async ({
             const ids = registerFoliumWebSource({
                 package: { manifest, locales },
                 create: (env) => module.createSource({ ...env, web: { apiBase: entry.apiBase } }),
-                proxiedCoverHosts,
             });
             registered.push(...ids);
             console.info(`[ExternalWebSources] ${manifest.id} ${manifest.version} registered (${ids.join(', ')}) from ${entry.module}`);

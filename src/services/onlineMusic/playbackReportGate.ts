@@ -56,7 +56,9 @@ export const getPlaybackReportProviderIds = (): OmniProviderId[] => omni.getProv
 export const isPlaybackReportOffered = (): boolean => getPlaybackReportProviderIds().length > 0;
 
 /** The same answer for a component: it follows sources registering, going away and being switched. */
-export const usePlaybackReportOffered = (): boolean => useSyncExternalStore(listener => omni.subscribeProviders(listener), isPlaybackReportOffered);
+const subscribeProviders = (listener: () => void) => omni.subscribeProviders(listener);
+
+export const usePlaybackReportOffered = (): boolean => useSyncExternalStore(subscribeProviders, isPlaybackReportOffered);
 
 // With a song, only the song's own provider is asked.
 const isReadyIn = (accounts: Accounts, song?: SongResult): boolean => {
