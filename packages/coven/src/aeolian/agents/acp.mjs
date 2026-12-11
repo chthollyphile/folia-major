@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { approxTokens } from './output.mjs';
-import { decidePermission, pickOption } from './policy.mjs';
+import { commandOf, decidePermission, pathsOf, pickOption } from './policy.mjs';
 import { exited, killTree, spawnAgent, tail } from './spawn.mjs';
 // packages/coven/src/aeolian/agents/acp.mjs
 // Agent Client Protocol（https://agentclientprotocol.com）的最小客户端：stdio 上一行一个 JSON-RPC 2.0 消息。
@@ -9,6 +9,30 @@ import { exited, killTree, spawnAgent, tail } from './spawn.mjs';
 // 代理自己跑工具；它要权限时（session/request_permission）由 policy.mjs 按角色裁决，这是 ACP 相对 `claude -p` 的好处。
 // 但代理自己先放行的工具调用不会来问（Claude Code 会按本机设置放行），所以要靠配置的 modes、sessionMeta 让它都来问；
 // 见 packages/coven/README.md 的 Aeolian 一节。客户端不声明 fs、terminal 能力，代理用它自己的工具。
+
+/** 日志里的一行：多行的命令（heredoc 之类）只留第一行，写上一共几行；超长截断。 */
+export function clip(text, max = 200) {
+    const lines = String(text ?? '').split(/\r?\n/);
+    const first = lines[0].trim();
+    const cut = first.length > max ? `${first.slice(0, max - 1)}…` : first;
+    return lines.length > 1 ? `${cut}（共 ${lines.length} 行）` : cut;
+}
+
+/**
+ * 一次工具调用在日志里怎么写：命令写命令，读写文件写路径，搜索写模式；都看不出来时返回 null（参数还没到：
+ * claude-agent-acp 先发只有标题的 tool_call，比如 “Terminal”、“Preparing file…”，参数在之后的 tool_call_update 里）。
+ */
+export function describeToolCall(toolCall) {
+    const command = commandOf(toolCall);
+    if (command) return `命令 ${clip(command)}`;
+    const title = clip(toolCall.title ?? toolCall.kind ?? '?', 80);
+    const paths = pathsOf(toolCall);
+    if (paths.length > 0) return `${title} ${clip(paths.join(' '), 160)}`;
+    const raw = toolCall.rawInput ?? {};
+    const pattern = raw.pattern ?? raw.query ?? raw.url;
+    if (typeof pattern === 'string' && pattern) return `${title} ${clip(pattern, 160)}`;
+    return null;
+}
 
 const PROTOCOL_VERSION = 1;
 const MAX_FOLLOW_UPS = 2;
@@ -34,6 +58,24 @@ export async function runAcp({ command, args = [], env = {}, cwd, prompt, model 
     const pending = new Map();
     const chunks = [];
     const denied = [];
+    // 每次工具调用记一行（不管是不是来要权限）：代理自己放行的命令也要在日志里看得到。参数到了才记，结束时还没记的按标题记
+    const toolCalls = new Map();
+    const noteToolCall = (update) => {
+        const id = update.toolCallId ?? `#${toolCalls.size}`;
+        const seen = toolCalls.get(id) ?? { logged: false, call: {} };
+        const call = { ...seen.call };
+        for (const key of ['title', 'kind', 'rawInput', 'locations']) if (update[key] !== undefined && update[key] !== null) call[key] = update[key];
+        const finished = update.status === 'completed' || update.status === 'failed';
+        let { logged } = seen;
+        if (!logged) {
+            const described = describeToolCall(call);
+            if (described || finished) {
+                log(`工具 ${described ?? clip(call.title ?? call.kind ?? '?', 80)}${update.status === 'failed' ? '（失败）' : ''}`);
+                logged = true;
+            }
+        }
+        toolCalls.set(id, { logged, call });
+    };
 
     // 排查代理行为用：AEOLIAN_ACP_TRACE 指一个文件，双向的原始报文都追加进去
     const traceFile = process.env.AEOLIAN_ACP_TRACE;
@@ -55,8 +97,11 @@ export async function runAcp({ command, args = [], env = {}, cwd, prompt, model 
         if (message.method === 'session/request_permission') {
             const toolCall = message.params?.toolCall ?? {};
             const verdict = decidePermission(toolCall, policy);
-            if (!verdict.allow) denied.push({ title: String(toolCall.title ?? toolCall.kind ?? '?'), reason: verdict.reason });
-            log(`${verdict.allow ? '允许' : '拒绝'} ${toolCall.title ?? toolCall.kind ?? '?'}：${verdict.reason}`);
+            if (!verdict.allow) denied.push({ title: clip(toolCall.title ?? toolCall.kind ?? '?', 300), reason: verdict.reason });
+            // 这次调用已经记过一行（参数先到了）就只记裁决，不再重复命令
+            const seen = toolCall.toolCallId ? toolCalls.get(toolCall.toolCallId) : null;
+            log(`${verdict.allow ? '允许' : '拒绝'}${seen?.logged ? '' : ` ${describeToolCall(toolCall) ?? clip(toolCall.title ?? toolCall.kind ?? '?')}`}：${verdict.reason}`);
+            if (toolCall.toolCallId) toolCalls.set(toolCall.toolCallId, { logged: true, call: { ...seen?.call, ...toolCall } });
             const optionId = pickOption(message.params?.options, verdict.allow);
             write({ id: message.id, result: { outcome: optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' } } });
             return;
@@ -69,7 +114,7 @@ export async function runAcp({ command, args = [], env = {}, cwd, prompt, model 
         if (message.method !== 'session/update') return;
         const update = message.params?.update ?? {};
         if (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') chunks.push(update.content.text);
-        else if (update.sessionUpdate === 'tool_call' && update.title) log(`工具 ${update.title}`);
+        else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') noteToolCall(update);
     };
 
     const lines = readline.createInterface({ input: child.stdout });

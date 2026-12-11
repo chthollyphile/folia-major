@@ -9,7 +9,7 @@ import { maxRisk, riskRank } from '../risk.mjs';
 //   - 关闭只发生在同一次触发里已经成功回复之后，而且结论是可以关的（answer 且置信度够、duplicate）。
 //   - 每个阶段失败最多重试 maxAttempts 次，用完停在 blocked；外部事实不变时，反复 decide/reduce 一定会停在 idle。
 //   - 标签被撤掉（或换成不是维护者加的）时停下，之后什么都不做，直到维护者重新加标签（新的一次触发，从头开始）。
-//   - 合并只发生在 CI 全绿、风险不超过 autoMergeMaxRisk、PR 的头正是这次触发里评审通过（evaluator 或 reviewer）的那个提交时。
+//   - 合并只发生在 CI 全绿、风险不超过 autoMergeMaxRisk、契约里没有要维护者实测的项、PR 的头正是这次触发里评审通过（evaluator 或 reviewer）的那个提交时。
 //   - 实现的轮数（evaluator 没过、CI 没过各算一轮）不超过 maxBuildRounds；R4 不实现。
 //   - PR 评审：PR 的头被别人改了，就回到 screen 从头看（新提交也要先静态读过才在本机跑）。
 //
@@ -35,13 +35,13 @@ export const WRITE_ACTIONS = new Set(['claim', 'reply', 'close', 'review', 'publ
  *   attempts: number, intakeRounds: number, verdict: any, seenAuthorAt: string|null,
  *   code: string|null, note: string|null, tokens: number,
  *   round: number, contract: any, risk: string|null, pr: number|null, head: string|null, built: string|null, feedback: string|null,
- *   question: string|null, previousHead: string|null,
+ *   question: string|null, previousHead: string|null, manual?: string[], report?: { summary: string, notDone: string[] }|null,
  * }} AeolianItem
  * round：实现到第几轮；contract：planner 的契约（PR 评审时由编排器按评审意见拼）；risk：风险级；
  * pr：PR 号（issue 这条路是 Aeolian 开的那个，PR 这条路就是它自己）；head：PR 上和这次评审绑定的提交（PR 这条路是 screen 过的头，
  * 推过修复以后是推上去的提交）；built：本地 verify 通过的提交；feedback：下一轮 generator 要处理的问题；
  * question：planner 要维护者决定的事（停在 waiting 时贴出来）；previousHead：推之前 PR 的头（GitHub 更新 PR 的头有延迟，
- * 还看到它时等一下）。
+ * 还看到它时等一下）；manual：契约里要维护者实测的验收项（有就不自动合并）；report：最近一轮 generator 的说明（进 evaluator 的提示和 PR 正文）。
  * @typedef {{ state: 'open'|'merged'|'closed', head: string, ci: 'pending'|'success'|'failure', risk: string|null, failing?: string[] }} PrFacts
  * @typedef {{ trigger: (Trigger & { byMaintainer: boolean })|null, open: boolean, lastAuthorAt: string|null, pr?: PrFacts|null }} ItemFacts
  * @typedef {{ maxAttempts: number, maxIntakeRounds: number, answerCloseConfidence: number, implement: boolean,
@@ -53,6 +53,7 @@ export function newItem({ kind, number, trigger }) {
     return {
         key: `${kind}:${number}`, kind, number, trigger: { at: trigger.at, by: trigger.by }, phase: 'new', attempts: 0, intakeRounds: 0, verdict: null, seenAuthorAt: null, code: null, note: null, tokens: 0,
         round: 0, contract: null, risk: null, pr: kind === 'pr' ? number : null, head: null, previousHead: null, built: null, feedback: null, question: null,
+        manual: [], report: null,
     };
 }
 
@@ -112,6 +113,8 @@ function ciStep(item, facts, limits) {
     if (pr.head !== item.head) return { type: 'hold', code: 'D854', reason: `PR #${item.pr} 上有别人的新提交，等维护者` };
     if (pr.ci === 'pending') return { type: 'idle', reason: 'ci-pending' };
     if (pr.ci === 'failure') return { type: 'cifail' };
+    // 代理做不到的实测（manual）还没做：CI 绿了也等维护者实测、合并
+    if ((item.manual ?? []).length > 0) return { type: 'hold', code: 'D854', reason: `${item.manual.join('、')} 要维护者实测，PR #${item.pr} 等维护者实测后合并` };
     const risk = maxRisk(item.risk ?? 'R4', pr.risk ?? 'R0');
     if (riskRank(risk) > riskRank(limits.autoMergeMaxRisk ?? 'R2')) return { type: 'hold', code: 'D854', reason: `${tempoLabel(risk)}，PR #${item.pr} 等维护者合并` };
     return { type: 'merge' };
@@ -191,7 +194,7 @@ export function reduce(item, action, outcome, facts, limits) {
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
             if (outcome.escalate) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D812', note: '要维护者拿主意', question: outcome.question ?? null };
             if (outcome.risk === 'R4') return { ...item, tokens, attempts: 0, contract: outcome.contract, risk: 'R4', phase: 'waiting', code: 'D853', note: `${tempoLabel('R4')}：只出方案，不自动实现` };
-            return { ...item, tokens, attempts: 0, contract: outcome.contract, risk: outcome.risk, phase: 'build', round: 1, feedback: null, built: null };
+            return { ...item, tokens, attempts: 0, contract: outcome.contract, risk: outcome.risk, manual: outcome.manual ?? [], report: null, phase: 'build', round: 1, feedback: null, built: null };
         }
         case 'screen':
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
@@ -205,10 +208,10 @@ export function reduce(item, action, outcome, facts, limits) {
             // R4（项目规则、CI、依赖……）：评审意见已经贴出，不自动改别人的 PR
             if (riskRank(maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0')) >= riskRank('R4')) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D853', risk: 'R4', note: `${tempoLabel('R4')}：评审意见已经贴出，不自动修改` };
             if (!outcome.canPush) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D855', note: '评审意见已经贴出；PR 分支推不上去，等作者或维护者改' };
-            return { ...item, tokens, attempts: 0, phase: 'build', round: 1, contract: outcome.contract, risk: maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0'), feedback: outcome.feedback, built: null };
+            return { ...item, tokens, attempts: 0, phase: 'build', round: 1, contract: outcome.contract, risk: maxRisk(item.risk ?? 'R0', outcome.risk ?? 'R0'), manual: [], report: null, feedback: outcome.feedback, built: null };
         case 'build':
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
-            return { ...item, tokens, attempts: 0, phase: 'verify' };
+            return { ...item, tokens, attempts: 0, phase: 'verify', report: outcome.report ?? null };
         case 'verify':
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
             if (outcome.pass) return { ...item, tokens, attempts: 0, phase: 'publish', built: outcome.head, feedback: null };

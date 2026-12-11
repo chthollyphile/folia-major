@@ -7,7 +7,7 @@ import { maxRisk, riskRank, sensitiveRiskOf } from '../risk.mjs';
 import { createRunner, parseAgentOverride } from './agents/index.mjs';
 import { aeolianAdapterOf, aeolianConfigOf } from './config.mjs';
 import {
-    evaluatorPrompt, generatorPrompt, judgeEvaluation, plannerPrompt, renderAeolianContract, reviewerPrompt, screenPrompt,
+    evaluatorPrompt, generatorPrompt, judgeEvaluation, manualCriteria, plannerPrompt, relatedIssueNumbers, renderAeolianContract, reviewerPrompt, screenPrompt,
     unsafeFiles, validateBuild, validatePlan, validateReview, validateScreen,
 } from './implement.mjs';
 import { intakePrompt, validateVerdict } from './intake.mjs';
@@ -40,6 +40,13 @@ const FAILABLE_ACTIONS = new Set(['reply', 'close', 'plan', 'screen', 'review', 
 /** 要 PR 事实（头、CI、风险）的阶段。 */
 const PR_PHASES = new Set(['review', 'build', 'verify', 'publish', 'ci']);
 const STATUS_KEYS = ['working', 'waiting', 'blocked', 'done'];
+
+/** 终端日志里的一句：第一段非空的行，去掉 Markdown 的强调和代码记号，超长截断。 */
+export function brief(text, max = 160) {
+    const line = String(text ?? '').split(/\r?\n/).map(entry => entry.trim()).find(entry => entry && !/^[-*#>]+$/.test(entry)) ?? '';
+    const plain = line.replace(/\*\*|`/g, '');
+    return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+}
 
 /** 到秒的 ISO 时间（和 GitHub 的 createdAt 同一格式，可以按字典序比）。 */
 const nowSecond = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -231,7 +238,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         try {
             const verdict = validateVerdict(result.json, { number: item.number, candidates: candidatesCache.map(entry => entry.number) });
             record(item, { action: 'intake', agent: result.agent, model: result.model, tokens, approx: result.usage.approx, verdict: verdict.verdict, confidence: verdict.confidence, denied: result.denied });
-            log(`#${item.number} intake → ${verdict.verdict}（${verdict.confidence}）${verdict.injection ? ' · 疑似注入 D805' : ''}：${verdict.summary.slice(0, 120)}`);
+            log(`#${item.number} intake → ${verdict.verdict}（${verdict.confidence}）${verdict.injection ? ' · 疑似注入 D805' : ''}：${brief(verdict.summary)}`);
             return { ok: true, verdict, tokens, authorSeenAt };
         } catch (error) {
             return { ok: false, code: 'D851', error: String(error?.message ?? error).slice(0, 500), tokens };
@@ -326,15 +333,33 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         if (over) return over;
         const issue = issueCache.get(item.number) ?? tracker.issue(item.number);
         const dir = ensureWorkspace();
+        const comments = discussionOf(item.number);
+        const intake = item.verdict ?? { risk: null, summary: '' };
+        const related = relatedOf(item.number, [issue.body, ...comments.map(comment => comment.body), intake.summary]);
         const prompt = plannerPrompt({
-            issue, comments: discussionOf(item.number), intake: item.verdict ?? { risk: null, summary: '' }, workspace: dir, baseBranch,
+            issue, comments, intake, related, workspace: dir, baseBranch,
             maxRounds: limits.maxBuildRounds, project: hooks.prompts.planner({ config, issue }), prepare: hooks.prepare,
         });
         const called = await callAgent(item, 'planner', prompt, dir, json => validatePlan(json, { checks: host.adapter.checks, riskRules: config.risk, filesUnder }));
         if (!called.ok) return called;
         const { value, tokens } = called;
-        log(`${tag(item)} planner → ${value.escalate ? '要维护者决定' : `${value.contract.title}（${value.risk}）`}`);
-        return value.escalate ? { ok: true, escalate: true, question: value.question, tokens } : { ok: true, contract: value.contract, risk: value.risk, tokens };
+        const manual = value.escalate ? [] : manualCriteria(value.contract, host.adapter.checks).map(criterion => criterion.id);
+        log(`${tag(item)} planner → ${value.escalate ? '要维护者决定' : `${value.contract.title}（${value.risk}）${manual.length > 0 ? `，${manual.join('、')} 要维护者实测` : ''}`}`);
+        return value.escalate ? { ok: true, escalate: true, question: value.question, tokens } : { ok: true, contract: value.contract, risk: value.risk, manual, tokens };
+    }
+
+    /** 提到的别的 issue（planner 自己核对）：读不到的跳过，PR 也跳过。 */
+    function relatedOf(number, texts) {
+        const related = [];
+        for (const other of relatedIssueNumbers(texts, number)) {
+            try {
+                const entry = issueCache.get(other) ?? tracker.issue(other);
+                if (!entry.isPullRequest) related.push(entry);
+            } catch (error) {
+                log(`#${number} 读不到提到的 #${other}：${brief(error?.message ?? error)}`);
+            }
+        }
+        return related;
     }
 
     const pullSummary = pull => ({ number: pull.number, author: pull.author, title: pull.title, body: pull.body });
@@ -413,7 +438,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const { contract } = item;
         const prompt = generatorPrompt({
             item, contract, feedback: item.feedback, worktree: prepared.dir, branch: bench.branchOf(item), maxRounds: limits.maxBuildRounds,
-            project: hooks.prompts.generator({ config, contract }),
+            project: hooks.prompts.generator({ config, contract }), checks: host.adapter.checks,
         });
         const called = await callAgent(item, 'generator', prompt, prepared.dir, json => validateBuild(json, contract));
         if (!called.ok) return called;
@@ -426,7 +451,8 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         }
         record(item, { action: 'build', round: item.round, head, notDone: value.notDone });
         log(`${tag(item)} 第 ${item.round} 轮实现 → ${head.slice(0, 7)}${value.notDone.length > 0 ? `，没做完 ${value.notDone.length} 项` : ''}`);
-        return { ok: true, head, tokens };
+        for (const entry of value.notDone.slice(0, 5)) log(`  没做完：${brief(entry)}`);
+        return { ok: true, head, tokens, report: { summary: value.summary, notDone: value.notDone } };
     }
 
     async function verifyStep(item) {
@@ -444,7 +470,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         }
         const prompt = evaluatorPrompt({
             item, contract: item.contract, verify: result, worktree: dir, maxRounds: limits.maxBuildRounds, adapter: host.adapter,
-            project: hooks.prompts.evaluator({ config, contract: item.contract }),
+            project: hooks.prompts.evaluator({ config, contract: item.contract }), report: item.report ?? null,
         });
         const called = await callAgent(item, 'evaluator', prompt, dir, json => judgeEvaluation(json, { contract: item.contract, verify: result, checks: host.adapter.checks, head: result.head }));
         // evaluator 可以改文件做实验：做完回到被评审的提交（下一轮接着它改，推送也只推它）
@@ -452,17 +478,28 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         if (!called.ok) return called;
         const { value, tokens } = called;
         log(`${tag(item)} evaluator → ${value.pass ? '通过' : value.escalate ? '要维护者决定' : '没过'}`);
+        if (!value.pass) for (const line of value.feedback.split('\n').filter(entry => entry.startsWith('- ')).slice(0, 6)) log(`  ${brief(line, 200)}`);
         return { ok: true, pass: value.pass, escalate: value.escalate, feedback: value.feedback, reason: value.escalate ? value.summary || null : null, head: result.head, tokens };
     }
 
-    /** Aeolian 开的 PR 的正文：关联 issue、契约、署名。契约是模型根据 issue 写的，照样清洗。 */
+    /**
+     * Aeolian 开的 PR 的正文：关联 issue、契约、generator 的说明（没做完的项）、要维护者实测的项、署名。
+     * 契约和说明是模型根据 issue 写的，照样清洗。
+     */
     function pullBody(item) {
         const contract = clean(renderAeolianContract(item.contract), 20000, [item.number]);
+        const report = item.report ?? null;
+        const summary = report?.summary ? clean(report.summary, 6000, [item.number]) : '';
+        const notDone = (report?.notDone ?? []).map(entry => clean(entry, 1000, [item.number]).replace(/\r?\n/g, ' ')).filter(Boolean);
+        const manual = manualCriteria(item.contract, host.adapter.checks).map(criterion => `- [ ] ${criterion.id} ${clean(criterion.description, 2000, [item.number]).replace(/\r?\n/g, '\n  ')}`);
         return [
             `Closes #${item.number}`,
             '',
             contract,
             '',
+            ...(summary ? ['### 实现说明', '', summary, ''] : []),
+            ...(notDone.length > 0 ? ['### 没做完、没证实的', '', ...notDone.map(entry => `- ${entry}`), ''] : []),
+            ...(manual.length > 0 ? ['### 要维护者实测', '', 'Aeolian 做不到这些实测，这个 PR 不会自动合并，测过后请维护者合并。', '', ...manual, ''] : []),
             `<sub>*by Aeolian Composer* · 维护者 ${owner} 请求处理 · 第 ${item.round} 轮通过确定性验收和独立评审</sub>`,
         ].join('\n');
     }
@@ -513,7 +550,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         postUpdate(item.number, item, {
             movement: MOVEMENTS.pr, kind: 'pr', round: null, ref: null,
             headline: `开了 PR #${pull.number}（${tempoLabel(item.risk ?? 'R2')}）`,
-            footer: '等 CI 跑完；全绿而且风险在自动合并的范围内就合并，否则等维护者。',
+            footer: (item.manual ?? []).length > 0 ? '有要维护者实测的项，不自动合并：CI 跑完后等维护者实测、合并。' : '等 CI 跑完；全绿而且风险在自动合并的范围内就合并，否则等维护者。',
         });
         return { ok: true, pr: pull.number, head: sha, previousHead };
     }
@@ -585,7 +622,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             setClaim(item, { state: 'released' });
         }
         const detail = item.note ?? item.error;
-        log(`${tag(item)} ${before?.phase ?? '—'} → ${item.phase}${item.code ? `（${item.code}）` : ''}${detail ? `：${String(detail).slice(0, 160)}` : ''}`);
+        log(`${tag(item)} ${before?.phase ?? '—'} → ${item.phase}${item.code ? `（${item.code}）` : ''}${detail ? `：${brief(detail)}` : ''}`);
         record(item, { event: 'phase', from: before?.phase ?? null, code: item.code, note: item.note, error: item.error });
     }
 

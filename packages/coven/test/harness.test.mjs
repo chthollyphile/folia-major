@@ -142,6 +142,8 @@ describe('coven adapter interface hardening', () => {
     it('rejects stateful key patterns, unknown actions, directory ledgers, clashing options and missing prompt fields', () => {
         expect(broken({ itemKeyPattern: /todo:\S+/g })).toThrow('不能带 g 或 y');
         expect(broken({ requiredKinds: { refactr: ['baseline'] } })).toThrow('requiredKinds 的 refactr 不是认识的动作');
+        expect(broken({ checks: { ...fixture.checks, manual: { deterministic: false, manual: 'yes' } } })).toThrow('checks.manual.manual 要写 true 或 false');
+        expect(broken({ checks: { ...fixture.checks, manual: { deterministic: false, manual: true, runsApp: true } } })).toThrow('不能同时是确定性的或要代理真跑应用的');
         expect(broken({ requiredKinds: { refactor: ['toString'] } })).toThrow('toString 不在 checks 里');
         expect(broken({ ledger: { files: ['dev/ledger/'], growth: () => [] } })).toThrow('不能是目录');
         expect(broken({ sources: { todo: { ...fixture.sources.todo, options: ['name'] } } })).toThrow('和 coven scope 自己的选项重名');

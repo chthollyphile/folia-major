@@ -259,6 +259,7 @@ const checks = {
     component: { deterministic: false },
     preview: { deterministic: false, runsApp: true },
     desktop: { deterministic: false, runsApp: true },
+    manual: { deterministic: false, manual: true },
 };
 
 // ---- 角色提示里的 Folia 部分 ----

@@ -102,7 +102,8 @@ export const aeolianHooks = {
                 '   - 一项 `{"kind":"dedicatus"}`：模块图和改过的文件的 ESLint 都没有新的 error（和 CI 查的一样）。',
                 '   - 修缺陷要有能复现它的单测：`{"kind":"unit","target":["test/unit/…"]}`，写要新加或要改的测试文件（新文件也写进 `scope.paths`）。',
                 '   - 一项 `{"kind":"review"}`：evaluator 读 diff，确认修的是根因、没有带进回归。',
-                '   - 改到界面或播放行为的，加一项 `{"kind":"preview"}`（浏览器预览）或 `{"kind":"desktop"}`（桌面版），写清真跑应用时要看的场景。',
+                '   - 改到界面或播放行为的，加一项 `{"kind":"preview"}`（浏览器预览）或 `{"kind":"desktop"}`（桌面版），写清真跑应用时要看的场景。只写代理在本机就能跑通的场景（不用登录真实账号、不用管理员身份、不换系统）。',
+                '   - 要真实账号登录、管理员身份、macOS 或 Linux、特定硬件才能看到的，写一项 `{"kind":"manual"}`：写清维护者要怎么测、看什么。有这一项的 PR 不会自动合并。',
             ].join('\n'),
             prTitle: '照 Conventional Commits，描述用中文，例如 `fix(lyrics): 歌词来源切换后不再显示旧歌词`',
             extraRules: [

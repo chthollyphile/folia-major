@@ -179,11 +179,11 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 
 ### 实现（issue → PR）
 
-1. plan：planner 在干净的 `baseBranch` 检出里读代码，写一份契约（[`roles/aeolian-planner.md`](roles/aeolian-planner.md)）：目标、不做什么、`scope.paths`、风险级、验收项（适配层登记的检查种类）、PR 标题。契约照 Coven 的规矩核对（没有任务号和基线条目），风险级取模型写的和路径规则算出的下限里高的。要维护者取舍的（`escalate`）停在 `waiting`（D812），问题贴在说明里；**R4 只出方案**：契约贴在说明里，停在 `waiting`（D853）。
+1. plan：planner 在干净的 `baseBranch` 检出里读代码，写一份契约（[`roles/aeolian-planner.md`](roles/aeolian-planner.md)）：目标、不做什么、`scope.paths`、风险级、验收项（适配层登记的检查种类）、PR 标题。issue 正文、讨论和 intake 总结里提到的别的 issue（最多 5 个）一并给 planner，由它核对是不是同一个问题：generator 和 evaluator 不做 GitHub 操作。验收项只能写代理在工作区里做得到的；要管理员身份、真实账号、别的系统、实体设备的实测，写成维护者实测的项（适配层 checks 里 `manual: true` 的种类，Folia 叫 `manual`，只有 Aeolian 的契约能用）。契约照 Coven 的规矩核对（没有任务号和基线条目），风险级取模型写的和路径规则算出的下限里高的。要维护者取舍的（`escalate`）停在 `waiting`（D812），问题贴在说明里；**R4 只出方案**：契约贴在说明里，停在 `waiting`（D853）。
 2. build：generator 在 `<workspace>/issue-<n>` 的 worktree（分支 `aeolian/issue-<n>`，第一轮从最新的 `baseBranch` 开，之后接着上一轮的提交）里按契约改，不提交（[`roles/aeolian-generator.md`](roles/aeolian-generator.md)）。编排器按它给的提交信息提交（不签名，除非 `git.signCommits`）。依赖用适配层的 `worktree.setup` 装，锁文件没变就不重装。
-3. verify：先跑 Coven 的确定性验收（`coven verify` 的同一套：干净、范围 D803、风险 D807、账本 D841、适配层的检查）；没过就把失败的检查当问题交给下一轮，不调 evaluator。过了再由**另一个** evaluator 复核（Coven 的 [`roles/evaluator.md`](roles/evaluator.md)）。evaluator 改过的文件做完就丢掉，推送的只是被评审的那个提交。没过再来一轮，最多 `maxBuildRounds` 轮，用完停在 `waiting`（D811）。
-4. publish：推到 `aeolian/issue-<n>`。账本跨触发记着这个分支上次推的提交，远端是别的提交（维护者推过）就不覆盖，停在 `blocked`（D855）。提交信息和 PR 标题只留一行，别的 issue 的编号和 `@` 去掉链接效果（合进默认分支时 `closes #12` 会关掉别的 issue）。推完等 GitHub 把 PR 的头更新过来再往下走。开 PR（正文 `Closes #<n>` + 契约，加配置的 `prLabels`），issue 下留一条 Exposition。同一个分支已经有开着的 PR 就不重开。
-5. ci：等 PR 头上的检查（`ignoreChecks` 里的不算，`requiredChecks` 里的必须出现并成功；fork 的工作流等批准时提示一次）。红了按失败的检查再来一轮（D856）；绿了，风险级（契约的和 PR 实际改到的路径取高的）不超过 `autoMergeMaxRisk` 就合并（`mergeMethod`，带上评审过的提交号，头变了 GitHub 会拒绝），留一条 Fine；超过的停在 `waiting`（D854）等维护者合并。PR 的头上有了别人的提交（维护者在接手）也停（D854）。维护者自己合了、关了 PR，这一条随之结束。
+3. verify：先跑 Coven 的确定性验收（`coven verify` 的同一套：干净、范围 D803、风险 D807、账本 D841、适配层的检查）；没过就把失败的检查当问题交给下一轮，不调 evaluator。过了再由**另一个** evaluator 复核（Coven 的 [`roles/evaluator.md`](roles/evaluator.md)），提示里附上 generator 的说明和没做完的项（当数据，只作线索）。维护者实测的项 evaluator 不判。evaluator 改过的文件做完就丢掉，推送的只是被评审的那个提交。没过再来一轮，最多 `maxBuildRounds` 轮，用完停在 `waiting`（D811）。
+4. publish：推到 `aeolian/issue-<n>`。账本跨触发记着这个分支上次推的提交，远端是别的提交（维护者推过）就不覆盖，停在 `blocked`（D855）。提交信息和 PR 标题只留一行，别的 issue 的编号和 `@` 去掉链接效果（合进默认分支时 `closes #12` 会关掉别的 issue）。推完等 GitHub 把 PR 的头更新过来再往下走。开 PR（正文 `Closes #<n>` + 契约 + generator 的实现说明、没做完和没证实的 + 维护者实测的清单，加配置的 `prLabels`），issue 下留一条 Exposition。同一个分支已经有开着的 PR 就不重开。
+5. ci：等 PR 头上的检查（`ignoreChecks` 里的不算，`requiredChecks` 里的必须出现并成功；fork 的工作流等批准时提示一次）。红了按失败的检查再来一轮（D856）；绿了，风险级（契约的和 PR 实际改到的路径取高的）不超过 `autoMergeMaxRisk` 就合并（`mergeMethod`，带上评审过的提交号，头变了 GitHub 会拒绝），留一条 Fine；超过的停在 `waiting`（D854）等维护者合并。契约里有维护者实测的项时也不自动合并，停在 `waiting`（D854）等维护者实测、合并。PR 的头上有了别人的提交（维护者在接手）也停（D854）。维护者自己合了、关了 PR，这一条随之结束。
 
 R3 照做（开 PR 但默认不自动合并），R4 只出方案。干跑走到推送前为止：停在 `blocked`（D854），不推送、不开 PR。
 
@@ -215,6 +215,8 @@ R3 照做（开 PR 但默认不自动合并），R4 只出方案。干跑走到�
 ACP 代理的模型和思考档位按 `configOptions`（`category` 为 `model`、`thought_level`，用 `session/set_config_option`）设，老版本代理退回 `models` / `session/set_model`。配置的名字按精确值、再按包含关系挑；代理没有这个选项就用它的默认值，记一行日志。
 
 ACP 代理要权限时，由编排器按访问级别答复（`src/aeolian/agents/policy.mjs`）：写角色放工作区内的读写和命令，拦 `denyCommands` 和受保护路径；配成 `read-only` 的角色只放读、查（路径、Glob 的模式都不能出工作区），以及命中 `readCommands`、参数不出工作区（含 `C:x`、`env:`、`HKCU:` 这类 Windows 写法）、不带会执行程序或写文件的选项（`git grep -O`、`rg --pre`、`--output`、`--ext-diff`……，git 长选项的缩写也算）的命令。代理的命令可能在 bash、PowerShell 或 cmd 里跑，三者的引号和转义规则不同，所以只读命令只认三者都按字面理解的写法：引号只认双引号，引号外只许字母数字和少数标点，双引号里再多空格和 `|()` 这类；反斜杠、单引号、`$`、`%`、智能引号一律拒绝；联网（`fetch`）默认不放，`allowFetch` 打开。
+
+每次工具调用都在终端日志里记一行（命令、文件路径或搜索模式；多行命令只留第一行，写上一共几行），代理自己放行、没来要权限的也记；来要权限的再记一行裁决。
 
 代理自己先放行了的不会来问。Claude Code 会按本机设置（allow 规则、默认权限模式）自己放行，所以 claude-agent-acp 要用 `modes` 把会话模式固定成 `default`，用 `sessionMeta` 的 `claudeCode.options.settingSources: []` 不读本机设置，只读角色再用 `tools` 只开 Read、Grep、Glob、Bash。这样配置后实测：读工作区外的文件、Glob 工作区外的模式、`cat` 工作区外的文件都会来问，都被拒。有的代理（agy）工具一被拒就结束这一轮、什么也不说：回复里没有 JSON 时，在同一个会话里追问，最多两次。几轮的用量相加（claude-agent-acp 报的是每轮的增量；别的代理如果报会话累计值，追问时会多算）。
 

@@ -82,13 +82,39 @@ export function renderAeolianContract(contract) {
     ].join('\n');
 }
 
+/** 契约里要维护者实测的项（适配层 checks 里 manual 的）：代理不做、evaluator 不判，开 PR 后交给维护者，PR 不自动合并。 */
+export const manualCriteria = (contract, checks) => (contract?.criteria ?? []).filter(criterion => checkOf(checks, criterion.verify?.kind)?.manual === true);
+
+const MAX_RELATED = 5;
+const RELATED_BODY = 2000;
+
+/**
+ * issue 正文、讨论和 intake 总结里提到的别的 issue 编号（最多 MAX_RELATED 个）。planner 拿到它们的内容自己核对：
+ * generator 和 evaluator 不做 GitHub 操作，契约里不能把“去看看那几个 issue”留给它们。
+ */
+export function relatedIssueNumbers(texts, self) {
+    const numbers = [];
+    for (const text of texts) {
+        for (const match of String(text ?? '').matchAll(/(?<![\w/&])#(\d{1,6})\b/g)) {
+            const number = Number(match[1]);
+            if (number !== self && !numbers.includes(number)) numbers.push(number);
+        }
+    }
+    return numbers.slice(0, MAX_RELATED);
+}
+
+const relatedBlock = (related, prepare) => (related.length === 0 ? '（没有）' : related
+    .map(entry => wrapUntrusted(`issue #${entry.number} by ${entry.author}${entry.state ? ` (${entry.state})` : ''}`, `标题：${entry.title}\n\n${prepare(String(entry.body ?? '')).slice(0, RELATED_BODY)}`))
+    .join('\n\n'));
+
 // ---- planner ----
 
-export function plannerPrompt({ issue, comments, intake, workspace, baseBranch, maxRounds, project, prepare = text => text }) {
+export function plannerPrompt({ issue, comments, intake, related = [], workspace, baseBranch, maxRounds, project, prepare = text => text }) {
     return renderTemplate(readTemplate('aeolian-planner'), {
         workspace, baseBranch, maxRounds: String(maxRounds), project, schema: PLANNER_SCHEMA,
         issue: wrapUntrusted(`issue #${issue.number} by ${issue.author}`, `标题：${issue.title}\n\n${prepare(issue.body)}`),
         comments: commentsBlock(comments, prepare),
+        related: relatedBlock(related, prepare),
         // intake 的总结是模型根据正文写的，一样当外部数据
         intake: wrapUntrusted('intake summary', `${tempoLabel(intake.risk ?? 'R2')}\n\n${intake.summary}`),
     });
@@ -120,9 +146,15 @@ export function validatePlan(json, { checks, riskRules, filesUnder = () => [] })
 
 // ---- generator ----
 
-export function generatorPrompt({ item, contract, feedback, worktree, branch, maxRounds, project }) {
+const manualNote = (contract, checks) => {
+    const ids = manualCriteria(contract, checks).map(criterion => criterion.id);
+    return ids.length === 0 ? '' : `\n- ${ids.join('、')} 是维护者实测的项：开 PR 后由维护者做，你不用做，也不用写进 \`notDone\`。`;
+};
+
+export function generatorPrompt({ item, contract, feedback, worktree, branch, maxRounds, project, checks = {} }) {
     return renderTemplate(readTemplate('aeolian-generator'), {
         worktree, branch, subject: subjectOf(item), round: String(item.round), maxRounds: String(maxRounds), risk: tempoLabel(contract.risk),
+        manualNote: manualNote(contract, checks),
         contract: renderAeolianContract(contract),
         // 评审意见、CI 的失败原因里可能有 PR 作者写的东西：照样当数据
         feedback: feedback ? wrapUntrusted('review feedback', feedback) : '无（第一轮）',
@@ -142,10 +174,29 @@ export function validateBuild(json, contract) {
 
 // ---- evaluator（Coven 的模板） ----
 
-export function evaluatorPrompt({ item, contract, verify, worktree, maxRounds, adapter, project }) {
+/**
+ * evaluator 提示里 Aeolian 多给的一段：实现者的说明（generator 的 summary、notDone，当实现者的说法看，不是证据）和维护者实测的项。
+ * @param {{ summary?: string, notDone?: string[] }|null} report
+ */
+export function evaluatorNotes(report, contract, checks) {
+    const manual = manualCriteria(contract, checks);
+    const notDone = report?.notDone ?? [];
+    const parts = [];
+    if (report?.summary || notDone.length > 0) {
+        parts.push('## 实现者的说明', '', '实现者自己说的，只当线索，以 diff 和你跑出来的结果为准。没做完的项会原样写进 PR 正文；其中属于验收项的，照样判不过。', '');
+        parts.push(wrapUntrusted('generator report', [report?.summary ?? '', ...(notDone.length > 0 ? ['', '没做完：', ...notDone.map(entry => `- ${entry}`)] : [])].join('\n').trim()), '');
+    }
+    if (manual.length > 0) {
+        parts.push('## 维护者实测的项', '', `${manual.map(criterion => criterion.id).join('、')} 要维护者在开 PR 后实测（要管理员权限、真实账号、别的系统或实体设备这类代理没有的条件）。不要去做，也不要因为它们判不过；\`criteria\` 里可以不写。`, '');
+    }
+    return parts.length === 0 ? '' : `\n${parts.join('\n')}`;
+}
+
+export function evaluatorPrompt({ item, contract, verify, worktree, maxRounds, adapter, project, report = null }) {
     const mustRun = contract.risk === 'R3' || contract.criteria.some(criterion => checkOf(adapter.checks, criterion.verify.kind)?.runsApp);
     const label = item.kind === 'pr' ? `PR #${item.number}` : `issue #${item.number}`;
     return renderTemplate(readTemplate('evaluator'), {
+        notes: evaluatorNotes(report, contract, adapter.checks),
         task: label, taskLabel: `${label} "${contract.title}"`, risk: tempoLabel(contract.risk), round: String(item.round), maxRounds: String(maxRounds),
         worktree, base: verify.mergeBase, head: verify.head,
         contract: renderAeolianContract(contract),
@@ -167,7 +218,10 @@ export function judgeEvaluation(json, { contract, verify, checks, head }) {
     const failing = [];
     for (const criterion of contract.criteria) {
         const judged = json.criteria?.[criterion.id];
-        const deterministic = checkOf(checks, criterion.verify.kind)?.deterministic;
+        const check = checkOf(checks, criterion.verify.kind);
+        // 维护者实测的项不归 evaluator 判（开 PR 后由维护者做，PR 不自动合并）
+        if (check?.manual) continue;
+        const deterministic = check?.deterministic;
         const passes = deterministic ? verify.criteria?.[criterion.id] === true && judged?.passes !== false : judged?.passes === true;
         if (!passes) failing.push(`${criterion.id} ${criterion.description}${judged?.evidence ? `：${judged.evidence}` : ''}`);
     }

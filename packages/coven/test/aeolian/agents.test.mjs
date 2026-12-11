@@ -166,6 +166,19 @@ describe('ACP client', () => {
         expect(denied).toEqual([expect.objectContaining({ title: 'Write' })]);
     });
 
+    it('logs every tool call once with its command or path, also those the agent allowed on its own', async () => {
+        const lines = [];
+        const writer = { ...base.policy, access: 'write' };
+        await runAcp({ ...base, policy: writer, prompt: 'x', env: { FAKE_ACP_MODE: 'tools' }, log: line => lines.push(line) });
+        expect(lines.filter(line => !line.startsWith('设不了') && !line.includes('模型'))).toEqual([
+            "工具 命令 python - <<'EOF'（共 3 行）",
+            expect.stringMatching(/^允许：/),
+            `工具 Write ${process.cwd()}/notes.md`,
+            '工具 命令 ls -la',
+            '工具 Think（失败）',
+        ]);
+    });
+
     it('sets model and effort through configOptions on newer agents', async () => {
         const result = await runAcp({ ...base, prompt: 'x', model: 'opus', effort: 'high', env: { FAKE_ACP_OPTIONS: 'config' } });
         expect(extractJson(result.text)).toMatchObject({ model: 'claude-opus-x', effort: 'high' });

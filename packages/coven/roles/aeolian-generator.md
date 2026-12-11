@@ -13,6 +13,7 @@
 {{project.steps}}
 - 只改契约 `scope.paths` 里的文件{{project.scopeException}}。
 - 自检：{{project.selfChecks}}。没过的要修到过，修不了就在 `notDone` 里写清卡在哪。
+- 你的 `summary` 和 `notDone` 会写进 PR 正文给维护者看：已证实的、推测的、没做完的分开写清。{{manualNote}}
 - **不要提交、不要推送**：改完留在工作区里，编排器按你给的 `commitMessage` 提交。提交信息照 Conventional Commits，例如 `{{project.commitExample}}`，不带 Claude 署名行或 session 链接。
 
 ## 禁止
