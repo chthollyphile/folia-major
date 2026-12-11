@@ -6191,7 +6191,10 @@ export default {
     "notListed": "模组市场的目录里暂时还没有这个模组，可以稍后再试，或者打开模组市场看看别的音源模组。",
     "installFailed": "没有装上：{{reason}}",
     "askAgainHint": "现在关掉的话，下次启动会再提醒。",
-    "downloading": "正在下载{{name}}（社区第三方模组）…"
+    "downloading": "正在下载{{name}}（社区第三方模组）…",
+    "installedToast": "{{name}}的社区第三方模组已装好并启用",
+    "installFailedToast": "{{name}}的社区第三方模组没有装上：{{reason}}",
+    "closeWhileInstallingHint": "可以先关掉这个窗口，安装会在后台继续，装好或失败都会提示你。"
   },
   "qishuiRetired": {
     "title": "内置汽水音乐已移除",

@@ -6193,7 +6193,10 @@ export default {
     "notListed": "Danh mục của chợ mod chưa có mod này. Hãy thử lại sau, hoặc mở chợ mod để xem các mod nguồn nhạc khác.",
     "installFailed": "Chưa cài được: {{reason}}",
     "askAgainHint": "Nếu đóng bây giờ, bạn sẽ được nhắc lại ở lần mở sau.",
-    "downloading": "Đang tải {{name}} (mod bên thứ ba của cộng đồng)…"
+    "downloading": "Đang tải {{name}} (mod bên thứ ba của cộng đồng)…",
+    "installedToast": "Mod bên thứ ba của cộng đồng cho {{name}} đã được cài và bật",
+    "installFailedToast": "Không cài được mod bên thứ ba của cộng đồng cho {{name}}: {{reason}}",
+    "closeWhileInstallingHint": "Có thể đóng cửa sổ này: việc cài đặt vẫn tiếp tục ở chế độ nền, và bạn sẽ được báo kết quả."
   },
   "qishuiRetired": {
     "title": "Qishui Music tích hợp đã bị gỡ bỏ",

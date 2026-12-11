@@ -39,6 +39,11 @@ const FETCH_TIMEOUT_MS = 15 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 3 * 60 * 1000;
 // A release route with another one after it gives up sooner: no answer in FETCH_TIMEOUT_MS, or no bytes for this long.
 const RELEASE_STALL_TIMEOUT_MS = 30 * 1000;
+// ...or not done within this long at all. A total rather than a lowest speed: the catalog pins the size, so it is
+// one number to reason about, and it also ends a route that trickles a few bytes now and then (which a speed
+// measured over a window would have to be tuned for). A route that has not brought a mod package in a minute is
+// slower than the next one is likely to be, and the last route still has the whole DOWNLOAD_TIMEOUT_MS.
+const RELEASE_ROUTE_TIMEOUT_MS = 60 * 1000;
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024;
 const README_MAX_BYTES = 256 * 1024;
 const TEXT_LIMITS = { name: 120, author: 120, description: 2000, short: 200 };
@@ -389,12 +394,13 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
      * One download of a package. The market's own packages are never redirected; a GitHub release download is (to
      * GitHub's file host), and so may a proxy's: the bytes are checked against the catalog wherever they came from.
      * `quick` (a release route with another after it): no answer within FETCH_TIMEOUT_MS,
-     * or no bytes for RELEASE_STALL_TIMEOUT_MS, gives up, so a GitHub that does not answer costs seconds, not the
-     * whole DOWNLOAD_TIMEOUT_MS, before the next route.
+     * no bytes for RELEASE_STALL_TIMEOUT_MS, or not done within RELEASE_ROUTE_TIMEOUT_MS gives up, so a GitHub that
+     * does not answer, or answers slowly, costs seconds to a minute, not the whole DOWNLOAD_TIMEOUT_MS, before the
+     * next route.
      */
     const downloadPackage = async (url, { redirect, quick, onBytes }) => {
         const controller = new AbortController();
-        const overall = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
+        const overall = setTimeout(() => controller.abort(), quick ? RELEASE_ROUTE_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS);
         let watchdog = null;
         const watch = (ms) => {
             if (!quick) return;
@@ -538,12 +544,13 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
             let buffer = null;
             let via = null;
             let firstError = null;
-            for (const route of routes) {
+            for (const [index, route] of routes.entries()) {
                 try {
                     progress('download', { received: 0, total: entry.download.size });
                     const bytes = await downloadPackage(route.url, {
                         redirect: awesome ? 'follow' : 'error',
-                        quick: routes.length > 1,
+                        // The last route (and the market's only one) has the whole DOWNLOAD_TIMEOUT_MS.
+                        quick: index < routes.length - 1,
                         onBytes: (received, total) => progress('download', { received, total: total ?? entry.download.size }),
                     });
                     progress('verify');

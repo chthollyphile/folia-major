@@ -18,7 +18,8 @@ import {
 // src/components/external-sources/ExternalSourcesPrompt.tsx
 // The notice for a source Folia no longer ships (externalSourcesNotice.ts says when it shows and what each answer
 // does): Folia does not carry it any more, a community-maintained third-party mod can take it over, and the sign-in
-// and songs kept here are still there. Install, open the mod market, or do not remind me.
+// and songs kept here are still there. Install, open the mod market, or do not remind me. It may be closed while it
+// installs: the install goes on, and a toast says how it ended.
 
 // A failed install in words: the catalog not listing the mod yet gets a sentence of its own.
 const failureText = (t: TFunction, error: string): string => (
@@ -44,10 +45,10 @@ export const ExternalSourcesPrompt: React.FC = () => {
             size="m"
             title={t('externalSources.title', { name })}
             description={item?.reason === 'onboarding' ? t('externalSources.onboardingDescription', { name }) : t('externalSources.description', { name })}
-            closeDisabled={installing}
-            closeDisabledTitle={t('externalSources.installing')}
-            footerNote={error !== null && item?.reason === 'used' ? (
-                <span className="text-[11px] leading-[17px] text-[color:var(--st-t3)]">{t('externalSources.askAgainHint')}</span>
+            footerNote={installing || (error !== null && item?.reason === 'used') ? (
+                <span className="text-[11px] leading-[17px] text-[color:var(--st-t3)]">
+                    {installing ? t('externalSources.closeWhileInstallingHint') : t('externalSources.askAgainHint')}
+                </span>
             ) : null}
             footer={(
                 <>

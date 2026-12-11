@@ -143,7 +143,7 @@ export const submitSourcesOnboarding = async (): Promise<void> => {
  */
 export const installTickedExternalSources = async (externals: readonly OnboardingExternalSource[]): Promise<void> => {
     for (const external of externals) {
-        const outcome = await installExternalSourceMod(external.awesome, () => {
+        const outcome = await installExternalSourceMod(external, () => {
             setStatusMessage({ type: 'info', text: i18n.t('externalSources.downloading', { name: externalSourceName(i18n.t, external.sourceId) }) });
         });
         console.info(`[SourcesOnboarding] ${external.sourceId} (${external.awesome}): ${outcome.kind}${outcome.kind === 'failed' ? ` (${outcome.error})` : ''}`);

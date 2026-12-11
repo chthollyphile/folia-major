@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Installing the community-maintained third-party mod of a source Folia no longer ships (externalSourceInstall.ts):
 // community mods first (the listener's "no" stops everything), then the mod market's Awesome-Folia release install,
 // then switching it on, whose confirmation is the takeover's. What each outcome says, and that a switch that fails for
-// another reason than the listener's "no" opens the mods window on the mod.
+// another reason than the listener's "no" opens the mods window on the mod. A copy already on that runs the source
+// under its own id gets the takeover confirmation instead, and counts as installed only once it holds the source.
 
 const desktop = vi.hoisted(() => ({ handleToggleCommunityMods: vi.fn<(on: boolean) => Promise<boolean>>(async () => true) }));
 vi.mock('@/stores/useDesktopSettingsStore', () => ({ useDesktopSettingsStore: { getState: () => desktop } }));
@@ -18,15 +19,22 @@ const market = vi.hoisted(() => ({
 }));
 vi.mock('@/mods/market/useModMarketStore', () => ({ useModMarketStore: { getState: () => market } }));
 
+type ListedMod = { id: string; enabled?: boolean; sources?: { id: string; claims: string | null }[] };
 const mods = vi.hoisted(() => ({
-    list: [] as { id: string }[],
+    list: [] as ListedMod[],
     toggleMod: vi.fn(),
+    refresh: vi.fn(async () => {}),
     switchModOn: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
 }));
-vi.mock('@/mods/useModsStore', () => ({ useModsStore: { getState: () => ({ mods: mods.list, toggleMod: mods.toggleMod }) } }));
+vi.mock('@/mods/useModsStore', () => ({ useModsStore: { getState: () => ({ mods: mods.list, toggleMod: mods.toggleMod, refresh: mods.refresh }) } }));
 vi.mock('@/mods/market/modSwitch', () => ({ switchModOn: mods.switchModOn }));
 
-const { installExternalSourceMod } = await import('@/components/external-sources/externalSourceInstall');
+const ipc = vi.hoisted(() => ({ assignSourceClaim: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })) }));
+vi.mock('@/mods/ipc', () => ipc);
+
+const { installExternalSourceMod: install } = await import('@/components/external-sources/externalSourceInstall');
+const TARGET = { sourceId: 'gone', awesome: 'some-source' };
+const installExternalSourceMod = (awesome: string, onDownload?: () => void) => install({ ...TARGET, awesome }, onDownload);
 
 // The mods window's search box gets its text on a later turn (the market store loads on demand).
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -37,6 +45,8 @@ beforeEach(() => {
     market.requestQuery.mockReset();
     mods.switchModOn.mockReset().mockResolvedValue({ ok: true });
     mods.list = [{ id: 'some-source' }];
+    mods.refresh.mockClear();
+    ipc.assignSourceClaim.mockReset().mockResolvedValue({ ok: true });
     openSettings.mockReset();
     vi.spyOn(console, 'info').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -81,5 +91,36 @@ describe('installing an external source\'s mod', () => {
         await settle();
         expect(openSettings).toHaveBeenCalledWith('options', 'modsWindow');
         expect(market.requestQuery).toHaveBeenCalledWith('some-source');
+    });
+
+    describe('a copy that was on already', () => {
+        // Switched on while Folia still carried the source: it runs under its own id and only claims the short one.
+        const onWithoutTakeover = (): ListedMod => ({ id: 'some-source', enabled: true, sources: [{ id: 'folium.some-source.main', claims: 'gone' }] });
+
+        it('gets the takeover confirmation, not the switch, and is installed once that is confirmed', async () => {
+            mods.list = [onWithoutTakeover()];
+            expect(await installExternalSourceMod('some-source')).toEqual({ kind: 'installed', switchedOn: true });
+            expect(ipc.assignSourceClaim).toHaveBeenCalledWith('gone', 'some-source');
+            expect(mods.switchModOn).not.toHaveBeenCalled();
+            expect(mods.refresh).toHaveBeenCalled();
+        });
+
+        it('is not installed when the listener declines the takeover, nor when it fails', async () => {
+            mods.list = [onWithoutTakeover()];
+            ipc.assignSourceClaim.mockResolvedValue({ ok: false, error: 'enable-declined' });
+            expect(await installExternalSourceMod('some-source')).toEqual({ kind: 'takeover-declined' });
+            ipc.assignSourceClaim.mockResolvedValue({ ok: false, error: 'claim-not-official' });
+            expect(await installExternalSourceMod('some-source')).toEqual({ kind: 'failed', error: 'claim-not-official' });
+            expect(mods.switchModOn).not.toHaveBeenCalled();
+        });
+
+        it('that already holds the source, or is off, goes through the switch as before', async () => {
+            mods.list = [{ id: 'some-source', enabled: true, sources: [{ id: 'gone', claims: 'gone' }] }];
+            expect(await installExternalSourceMod('some-source')).toEqual({ kind: 'installed', switchedOn: true });
+            mods.list = [{ ...onWithoutTakeover(), enabled: false }];
+            expect(await installExternalSourceMod('some-source')).toEqual({ kind: 'installed', switchedOn: true });
+            expect(mods.switchModOn).toHaveBeenCalledTimes(2);
+            expect(ipc.assignSourceClaim).not.toHaveBeenCalled();
+        });
     });
 });

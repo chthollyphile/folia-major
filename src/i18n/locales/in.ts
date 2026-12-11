@@ -6191,7 +6191,10 @@ export default {
     "notListed": "Katalog pasar mod belum mencantumkan mod ini. Coba lagi nanti, atau buka pasar mod untuk melihat mod sumber lain.",
     "installFailed": "Tidak terpasang: {{reason}}",
     "askAgainHint": "Jika ditutup sekarang, kamu akan diingatkan lagi saat aplikasi dibuka berikutnya.",
-    "downloading": "Mengunduh {{name}} (mod pihak ketiga komunitas)…"
+    "downloading": "Mengunduh {{name}} (mod pihak ketiga komunitas)…",
+    "installedToast": "Mod pihak ketiga komunitas untuk {{name}} sudah terpasang dan aktif",
+    "installFailedToast": "Mod pihak ketiga komunitas untuk {{name}} tidak terpasang: {{reason}}",
+    "closeWhileInstallingHint": "Jendela ini boleh ditutup: pemasangan berlanjut di latar belakang, dan hasilnya akan diberitahukan."
   },
   "qishuiRetired": {
     "title": "Qishui Music bawaan telah dihapus",

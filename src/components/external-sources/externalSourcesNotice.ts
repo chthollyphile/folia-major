@@ -1,8 +1,13 @@
 import { create } from 'zustand';
-import { getSourceStates } from '../../mods/ipc';
+import i18n from '../../i18n/config';
+import { getSourceStates, listMods } from '../../mods/ipc';
+import { translateModError } from '../../mods/manager/modErrors';
+import type { ModRuntimeInfo } from '../../mods/types';
 import { getStoredString, setStoredString } from '../../stores/storagePrimitives';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
+import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import { installExternalSourceMod, openModsWindowOn, SOURCE_MODS_QUERY } from './externalSourceInstall';
+import { externalSourceName } from './externalSourceName';
 import { hasUsedExternalSource, readExternalSourceTraces } from './externalSourceUsage';
 
 // src/components/external-sources/externalSourcesNotice.ts
@@ -11,15 +16,18 @@ import { hasUsedExternalSource, readExternalSourceTraces } from './externalSourc
 // Driven by that table, not by any platform's name. It is owed for a source when
 //   - this computer used it before (externalSourceUsage.ts), and
 //   - no mod holds it now (no source row has its id: neither a mod that took it over nor one installed and waiting
-//     for its confirmation), and
+//     for its confirmation), and no installed mod is its replacement (one claiming its id, or the Awesome-Folia
+//     entry's own mod: on but running under its own id, kept off by the community mods switch, or not run because
+//     this start skipped mods; "Settings → Sources" and the mods page say what each of those needs), and
 //   - the notice for it was never answered (ANSWERS_KEY), and the mod system is on (else nothing could be installed).
 // The start sequence opens it last (useStartupExperienceGate.ts). It offers:
 //   - Install: externalSourceInstall.ts (community mods switch, the Awesome-Folia release, the takeover confirmation).
 //     Installed, the answer is recorded. Not installed, the notice says why and stays open; nothing is recorded for
-//     the rest of this run, so it is asked again next start (as the Qishui notice does).
+//     the rest of this run, so it is asked again next start (as the Qishui notice does). Closed while it installs,
+//     the install goes on: its result is recorded the same way and said in a toast.
 //   - Open the mod market: the mods window on that entry (on the source mods when the catalog does not list it).
 //   - Do not remind me: recorded for good.
-// Closing it otherwise counts as answered too, unless an install failed this run.
+// Closing it otherwise counts as answered too, unless an install failed this run or is under way.
 // The start prompt's sources page uses the same notice to report a source ticked there that could not be installed
 // (reportExternalSourceInstallFailure).
 
@@ -82,6 +90,12 @@ const enqueue = (item: ExternalSourceNoticeItem) => {
 
 let checking: Promise<void> | null = null;
 
+// An installed mod that replaces `sourceId`: it claims that id, or it is the Awesome-Folia entry `awesome`. Its claim
+// is listed only while it runs, so the entry's own id also finds one that this start did not plan.
+const replacementInstalled = (mods: readonly ModRuntimeInfo[], sourceId: string, awesome: string): boolean => mods.some((mod) => (
+    mod.id === awesome || (mod.sources ?? []).some((source) => source.claims === sourceId)
+));
+
 /** Works out once per run which sources the notice is owed for (the web build: none). Never rejects. */
 export const loadExternalSourcesNotice = (): Promise<void> => {
     checking ??= (async () => {
@@ -93,8 +107,12 @@ export const loadExternalSourcesNotice = (): Promise<void> => {
         const answer = await getSourceStates();
         const answered = readAnswers();
         const held = new Set(answer.sources.map((row) => row.sourceId));
+        // Asked only when a source is not held by a row (the list waits for the start question).
+        let installed: Promise<readonly ModRuntimeInfo[]> | null = null;
         for (const [sourceId, external] of Object.entries(answer.externalSources)) {
             if (!external.awesome || held.has(sourceId) || Object.hasOwn(answered, sourceId)) continue;
+            installed ??= listMods().then((payload) => payload.mods);
+            if (replacementInstalled(await installed, sourceId, external.awesome)) continue;
             const traces = await readExternalSourceTraces(sourceId, answer.states[sourceId] ?? null);
             if (!hasUsedExternalSource(traces)) continue;
             console.info(`[ExternalSources] ${sourceId} was used on this computer and no mod holds it: the notice is owed`, traces);
@@ -139,11 +157,23 @@ const current = (): ExternalSourceNoticeItem | null => {
     return installing ? null : items.at(0) ?? null;
 };
 
-/** Closes the notice (the X, Escape, the backdrop): answered, unless an install failed this run. */
+// Sources whose notice was closed while their install went on: the install's result is theirs to record and say.
+const installingUnseen = new Set<string>();
+
+/**
+ * Closes the notice (the X, Escape, the backdrop): answered, unless an install failed this run. While an install is
+ * under way it only goes out of sight: nothing is recorded now, and the install says how it ended.
+ */
 export const closeExternalSourcesPrompt = () => {
-    const item = current();
+    const { items, installing, error } = useExternalSourcesNoticeStore.getState();
+    const item = items.at(0);
     if (!item) return;
-    if (useExternalSourcesNoticeStore.getState().error === null) recordAnswer(item.sourceId, 'closed');
+    if (installing) {
+        installingUnseen.add(item.sourceId);
+        advance();
+        return;
+    }
+    if (error === null) recordAnswer(item.sourceId, 'closed');
     advance();
 };
 
@@ -166,15 +196,27 @@ export const openExternalSourceMarket = () => {
 
 /**
  * Installs the mod and switches it on (externalSourceInstall.ts). Installed: answered, whatever the switch then says.
- * The listener kept community mods off: the notice stays as it was. Failed: it stays open with the reason.
+ * The listener kept community mods off, or declined the takeover of a copy already on: the notice stays as it was.
+ * Failed: it stays open with the reason. Closed meanwhile: the same answers are recorded (a failure records none, so
+ * the next start asks again), and a toast says how it ended.
  */
 export const installFromExternalSourcesPrompt = async (): Promise<void> => {
     const item = current();
     if (!item) return;
     useExternalSourcesNoticeStore.setState({ installing: true, error: null });
-    const outcome = await installExternalSourceMod(item.awesome);
+    const outcome = await installExternalSourceMod(item);
+    if (outcome.kind === 'installed') recordAnswer(item.sourceId, 'installed');
+    if (installingUnseen.delete(item.sourceId)) {
+        const name = externalSourceName(i18n.t, item.sourceId);
+        if (outcome.kind === 'installed' && outcome.switchedOn) {
+            setStatusMessage({ type: 'success', text: i18n.t('externalSources.installedToast', { name }) });
+        } else if (outcome.kind === 'failed') {
+            const reason = translateModError(i18n.t, outcome.error, 'install-failed');
+            setStatusMessage({ type: 'error', text: i18n.t('externalSources.installFailedToast', { name, reason }) });
+        }
+        return;
+    }
     if (outcome.kind === 'installed') {
-        recordAnswer(item.sourceId, 'installed');
         advance();
         return;
     }

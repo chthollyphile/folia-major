@@ -19,7 +19,7 @@ vi.mock('@/mods/runtime/sourceSwitches', () => ({ stopPlaybackOfSources: vi.fn(a
 // The sources Folia no longer ships: their mods are installed through these (externalSourceInstall.ts), and a failure
 // goes to the external sources notice.
 const external = vi.hoisted(() => ({
-    installExternalSourceMod: vi.fn<(awesome: string, onDownload?: () => void) => Promise<{ kind: string; error?: string; switchedOn?: boolean }>>(async () => ({ kind: 'installed', switchedOn: true })),
+    installExternalSourceMod: vi.fn<(target: { sourceId: string; awesome: string }, onDownload?: () => void) => Promise<{ kind: string; error?: string; switchedOn?: boolean }>>(async () => ({ kind: 'installed', switchedOn: true })),
     reportExternalSourceInstallFailure: vi.fn(),
 }));
 vi.mock('@/components/external-sources/externalSourceInstall', () => ({
@@ -192,7 +192,7 @@ describe('the sources Folia no longer ships', () => {
         module.useSourcesOnboardingStore.getState().toggle('other');
         await module.submitSourcesOnboarding();
         expect(ipc.invokeAnswerSourcesOnboarding).toHaveBeenCalledWith({});
-        expect(external.installExternalSourceMod.mock.calls.map(call => call[0])).toEqual(['other-mod']);
+        expect(external.installExternalSourceMod.mock.calls.map(call => call[0].awesome)).toEqual(['other-mod']);
     });
 
     it('installs the ticked ones after the answer, one after another; a failure goes to the notice, the rest go on', async () => {
@@ -200,7 +200,7 @@ describe('the sources Folia no longer ships', () => {
         ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [row('kugou')], hasSourceMods: true, sourcesOnboarding: true, externalSources: EXTERNAL });
         const order: string[] = [];
         ipc.invokeAnswerSourcesOnboarding.mockImplementation(async () => { order.push('answer'); return { ok: true, states: {}, sources: [] }; });
-        external.installExternalSourceMod.mockImplementation(async (awesome: string) => {
+        external.installExternalSourceMod.mockImplementation(async ({ awesome }) => {
             order.push(awesome);
             return awesome === 'gone-mod' ? { kind: 'failed', error: 'market-mod-not-found' } : { kind: 'installed', switchedOn: true };
         });

@@ -6193,7 +6193,10 @@ export default {
     "notListed": "The mod market’s catalog does not list this mod yet. Try again later, or open the mod market to look at other source mods.",
     "installFailed": "Not installed: {{reason}}",
     "askAgainHint": "Close it now and you will be reminded at the next start.",
-    "downloading": "Downloading {{name}} (community third-party mod)…"
+    "downloading": "Downloading {{name}} (community third-party mod)…",
+    "installedToast": "The community third-party mod for {{name}} is installed and switched on",
+    "installFailedToast": "The community third-party mod for {{name}} was not installed: {{reason}}",
+    "closeWhileInstallingHint": "You can close this window: the install goes on in the background, and you will be told how it ends."
   },
   "qishuiRetired": {
     "title": "Built-in Qishui Music has been removed",

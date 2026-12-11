@@ -327,7 +327,7 @@ describe('installing an Awesome-Folia release', () => {
     const RELEASE_URL = 'https://github.com/me/outside/releases/download/v2.0.0/outside-2.0.0.zip';
 
     const PROXIES = ['https://p1.example/', 'https://p2.example/'];
-    const create = (answer: (url: string, init: { redirect: string }) => FakeResponse | Promise<FakeResponse>, installModFromZip: (zipPath: string, options: unknown) => Promise<Record<string, unknown>>, more: Record<string, unknown> = {}) => {
+    const create = (answer: (url: string, init: { redirect: string; signal: AbortSignal }) => FakeResponse | Promise<FakeResponse>, installModFromZip: (zipPath: string, options: unknown) => Promise<Record<string, unknown>>, more: Record<string, unknown> = {}) => {
         const calls: Array<{ url: string; redirect: string }> = [];
         const catalog = catalogOf([], { awesome: [{
             id: 'outside', kind: 'source', url: 'https://github.com/me/outside', owners: ['me'],
@@ -336,7 +336,7 @@ describe('installing an Awesome-Folia release', () => {
         const instance = market.createModMarket({
             origin: ORIGIN,
             cacheDir: path.join(work, 'mod-market'),
-            fetchImpl: async (url: string, init: { redirect: string }) => {
+            fetchImpl: async (url: string, init: { redirect: string; signal: AbortSignal }) => {
                 calls.push({ url, redirect: init.redirect });
                 return url.endsWith('/catalog.json') ? respond(200, JSON.stringify(catalog)) : answer(url, init);
             },
@@ -420,6 +420,53 @@ describe('installing an Awesome-Folia release', () => {
         expect(await instance.install('outside')).toEqual({ ok: false, error: 'market-release-unreachable:market-http:404' });
         expect(downloads(calls)).toHaveLength(3);
         expect(installed).toBe(false);
+    });
+
+    // A body that brings `chunks` one at a time, `every` ms apart, and fails once the request is aborted (as net.fetch's does).
+    const trickle = (signal: AbortSignal, chunks: Uint8Array[], every: number): FakeResponse => {
+        let index = 0;
+        const read = () => new Promise<{ done: boolean; value?: Uint8Array }>((resolve, reject) => {
+            if (signal.aborted) return reject(new Error('aborted'));
+            const timer = setTimeout(() => resolve(index < chunks.length ? { done: false, value: chunks[index++] } : { done: true }), every);
+            signal.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')); }, { once: true });
+        });
+        return { ...respond(200), body: { getReader: () => ({ read, cancel: async () => {} }) } } as unknown as FakeResponse;
+    };
+    const split = (bytes: Uint8Array, parts: number) => Array.from({ length: parts }, (_, part) => bytes.slice(
+        Math.floor((part * bytes.length) / parts), Math.floor(((part + 1) * bytes.length) / parts),
+    ));
+
+    describe('time limits', () => {
+        beforeEach(() => { vi.useFakeTimers(); });
+        afterEach(() => { vi.useRealTimers(); });
+
+        it('gives a route with another after it a minute at most, even while its bytes keep coming', async () => {
+            const { instance, calls } = create((url, init) => {
+                // GitHub never stalls for the 30 s watchdog, but would take far longer than a minute.
+                if (url === RELEASE_URL) return trickle(init.signal, Array.from({ length: 200 }, () => new Uint8Array([1])), 10_000);
+                return respond(200, zipBytes);
+            }, async () => ({ ok: true, id: 'outside', mods: [] }));
+            const result = instance.install('outside');
+            await vi.advanceTimersByTimeAsync(59_000);
+            expect(downloads(calls)).toEqual([RELEASE_URL]);
+            await vi.advanceTimersByTimeAsync(2_000);
+            expect(await result).toMatchObject({ ok: true });
+            expect(downloads(calls)).toEqual([RELEASE_URL, `https://p1.example/${RELEASE_URL}`]);
+        });
+
+        it('gives the last route the whole time: a slow answer and a slow body still come through', async () => {
+            const { instance, calls } = create((url, init) => {
+                if (!url.startsWith('https://p2.example/')) return respond(502);
+                // No answer for 20 s (past the 15 s a quick route waits), then a body that takes 80 s more.
+                return new Promise((resolve) => {
+                    setTimeout(() => resolve(trickle(init.signal, split(zipBytes, 8), 10_000)), 20_000);
+                });
+            }, async () => ({ ok: true, id: 'outside', mods: [] }));
+            const result = instance.install('outside');
+            await vi.advanceTimersByTimeAsync(120_000);
+            expect(await result).toMatchObject({ ok: true });
+            expect(downloads(calls)).toEqual([RELEASE_URL, `https://p1.example/${RELEASE_URL}`, `https://p2.example/${RELEASE_URL}`]);
+        });
     });
 
     it('never sends the market\'s own packages through a proxy', async () => {

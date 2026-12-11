@@ -3,20 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/components/externalSourcesNotice.test.ts
 // The notice for a source Folia no longer ships (externalSourcesNotice.ts, externalSourceUsage.ts): owed only for an
-// external row that names an Awesome-Folia entry, that no mod holds, that this computer used before (its page store,
-// a recorded 'enabled', the platform chosen last, songs in the kept queue) and whose notice was never answered; never
-// with the mod system off. Install records the answer when it installs and keeps the notice open with the reason when
-// it does not; closing records it unless an install failed this run; "do not remind me" always records it. A failure
-// reported by the start prompt opens the same notice.
+// external row that names an Awesome-Folia entry, that no mod holds and no installed mod replaces, that this computer
+// used before (its page store, beyond an anonymous session when it was used only for matching; a recorded 'enabled',
+// the platform chosen last, songs in the kept queue) and whose notice was never answered; never with the mod system
+// off. Install records the answer when it installs and keeps the notice open with the reason when it does not; closing
+// records it unless an install failed this run or is under way (then the install records its own result and says it
+// in a toast); "do not remind me" always records it. A failure reported by the start prompt opens the same notice.
 
-const ipc = vi.hoisted(() => ({ getSourceStates: vi.fn() }));
+const ipc = vi.hoisted(() => ({ getSourceStates: vi.fn(), listMods: vi.fn() }));
 vi.mock('@/mods/ipc', () => ipc);
 
 const db = vi.hoisted(() => ({ getFromCache: vi.fn<(key: string) => Promise<unknown>>(async () => null) }));
 vi.mock('@/services/db', () => db);
 
 const install = vi.hoisted(() => ({
-    installExternalSourceMod: vi.fn<(awesome: string) => Promise<{ kind: string; error?: string; switchedOn?: boolean }>>(async () => ({ kind: 'installed', switchedOn: true })),
+    installExternalSourceMod: vi.fn<(target: { sourceId: string; awesome: string }) => Promise<{ kind: string; error?: string; switchedOn?: boolean }>>(async () => ({ kind: 'installed', switchedOn: true })),
     openModsWindowOn: vi.fn(),
     SOURCE_MODS_QUERY: '@source',
 }));
@@ -38,7 +39,8 @@ const load = async () => {
     const notice = await import('@/components/external-sources/externalSourcesNotice');
     const usage = await import('@/components/external-sources/externalSourceUsage');
     const { useDesktopSettingsStore } = await import('@/stores/useDesktopSettingsStore');
-    return { notice, usage, useDesktopSettingsStore };
+    const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+    return { notice, usage, useDesktopSettingsStore, useStatusMessageStore };
 };
 
 const owedFor = async (answer = statesAnswer()) => {
@@ -51,6 +53,7 @@ const owedFor = async (answer = statesAnswer()) => {
 beforeEach(() => {
     localStorage.clear();
     ipc.getSourceStates.mockReset();
+    ipc.listMods.mockReset().mockResolvedValue({ mods: [], startSkipped: false });
     db.getFromCache.mockReset().mockResolvedValue(null);
     install.installExternalSourceMod.mockReset().mockResolvedValue({ kind: 'installed', switchedOn: true });
     install.openModsWindowOn.mockReset();
@@ -91,10 +94,44 @@ describe('who is told', () => {
         expect(loaded.notice.useExternalSourcesNoticeStore.getState().status).toBe('owed');
     });
 
+    it('someone who used it only for matching when it was signed in; its anonymous session alone is not use', async () => {
+        localStorage.setItem('online_provider:gone:anonymous_cookie', 'x');
+        let loaded = await owedFor(statesAnswer({ states: { gone: 'matching' } }));
+        expect(loaded.notice.useExternalSourcesNoticeStore.getState().status).toBe('none');
+
+        localStorage.setItem('online_provider:gone:cookie', 'x');
+        loaded = await owedFor(statesAnswer({ states: { gone: 'matching' } }));
+        expect(loaded.notice.useExternalSourcesNoticeStore.getState().status).toBe('owed');
+    });
+
+    it('someone upgraded from a Folia that recorded no state: every key of the page store counts', async () => {
+        localStorage.setItem('online_provider:gone:anonymous_cookie', 'x');
+        const { notice } = await owedFor();
+        expect(notice.useExternalSourcesNoticeStore.getState().status).toBe('owed');
+    });
+
     it('nobody while a mod holds the source, or waits to take it over', async () => {
         localStorage.setItem('online_provider:gone:cookie', 'x');
         const { notice } = await owedFor(statesAnswer({ sources: [{ sourceId: 'gone', modId: 'gone-mod', tier: 'user', takeover: true }] }));
         expect(notice.useExternalSourcesNoticeStore.getState().status).toBe('none');
+    });
+
+    it('nobody with its replacement installed but holding no row: on without the takeover, kept off by the community mods switch, or skipped this start', async () => {
+        localStorage.setItem('online_provider:gone:cookie', 'x');
+        const installed = async (mod: Record<string, unknown>) => {
+            ipc.listMods.mockResolvedValue({ mods: [{ id: 'other', enabled: true, sources: [] }, mod], startSkipped: false });
+            return (await owedFor()).notice.useExternalSourcesNoticeStore.getState().status;
+        };
+        // On, under its own id: its claim is listed.
+        expect(await installed({ id: 'gone-mod', enabled: true, status: 'loaded', sources: [{ id: 'folium.gone-mod.main', claims: 'gone' }] })).toBe('none');
+        // Another mod of the same claim.
+        expect(await installed({ id: 'fork', enabled: true, status: 'loaded', sources: [{ id: 'folium.fork.main', claims: 'gone' }] })).toBe('none');
+        // Not run (community mods off, a start without mods): no sources listed, found by the entry's id.
+        expect(await installed({ id: 'gone-mod', enabled: true, status: 'error', error: 'community-off', sources: [] })).toBe('none');
+        expect(await installed({ id: 'gone-mod', enabled: true, status: 'skipped', sources: [] })).toBe('none');
+        // An unrelated mod is no replacement.
+        ipc.listMods.mockResolvedValue({ mods: [{ id: 'other', enabled: true, sources: [{ id: 'folium.other.x', claims: 'else' }] }], startSkipped: false });
+        expect((await owedFor()).notice.useExternalSourcesNoticeStore.getState().status).toBe('owed');
     });
 
     it('nobody for a row that names no Awesome-Folia entry, once answered, or with the mod system off', async () => {
@@ -135,7 +172,7 @@ describe('the answers', () => {
     it('installing records it and closes the notice', async () => {
         const notice = await owedNotice();
         await notice.installFromExternalSourcesPrompt();
-        expect(install.installExternalSourceMod).toHaveBeenCalledWith('gone-mod');
+        expect(install.installExternalSourceMod).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'gone', awesome: 'gone-mod' }));
         expect(answers()).toEqual({ gone: 'installed' });
         expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
     });
@@ -156,6 +193,43 @@ describe('the answers', () => {
         await notice.installFromExternalSourcesPrompt();
         expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: true, installing: false, error: null });
         expect(answers()).toEqual({});
+    });
+
+    it('a declined takeover of a copy already on: nothing recorded, the notice as it was', async () => {
+        install.installExternalSourceMod.mockResolvedValue({ kind: 'takeover-declined' });
+        const notice = await owedNotice();
+        await notice.installFromExternalSourcesPrompt();
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: true, installing: false, error: null });
+        expect(answers()).toEqual({});
+    });
+
+    it('closed while it installs: it goes out of sight, the install records its own result and says it in a toast', async () => {
+        let finish: (outcome: { kind: string; error?: string; switchedOn?: boolean }) => void = () => {};
+        install.installExternalSourceMod.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+        localStorage.setItem('online_provider:gone:cookie', 'x');
+        let loaded = await owedFor();
+        loaded.notice.openExternalSourcesPrompt();
+        let installing = loaded.notice.installFromExternalSourcesPrompt();
+        expect(loaded.notice.useExternalSourcesNoticeStore.getState().installing).toBe(true);
+        loaded.notice.closeExternalSourcesPrompt();
+        expect(loaded.notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
+        expect(answers()).toEqual({});
+        finish({ kind: 'installed', switchedOn: true });
+        await installing;
+        expect(answers()).toEqual({ gone: 'installed' });
+        expect(loaded.useStatusMessageStore.getState().message).toMatchObject({ type: 'success' });
+
+        // A failure records nothing, so the next start asks again; the toast says why.
+        localStorage.removeItem(ANSWERS_KEY);
+        loaded = await owedFor();
+        loaded.notice.openExternalSourcesPrompt();
+        installing = loaded.notice.installFromExternalSourcesPrompt();
+        loaded.notice.closeExternalSourcesPrompt();
+        finish({ kind: 'failed', error: 'market-release-unreachable:market-timeout' });
+        await installing;
+        expect(answers()).toEqual({});
+        expect(loaded.useStatusMessageStore.getState().message).toMatchObject({ type: 'error' });
+        expect(loaded.notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
     });
 
     it('closing without trying records it; "do not remind me" records it even after a failure', async () => {
