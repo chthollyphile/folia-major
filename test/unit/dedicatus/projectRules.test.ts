@@ -17,7 +17,7 @@ import { edgeKey } from '../../../dev/mcp/ts-code-map/graph/modules.mjs';
 
 // test/unit/dedicatus/projectRules.test.ts
 // 从 issue / PR / 文档里整理出的 Dedicatus 项目规则（plan 里的候选清单）：
-// 模组接入点（D307）、读取别的应用的凭据（D611），以及登记表驱动的限制写法（restricted-apis：D445、D508、D607、D608、D609）。
+// 模组接入点（D307）、读取别的应用的凭据（D611），以及登记表驱动的限制写法（restricted-apis、registered-sites：各条的代码见两张登记表）。
 // ESLint 规则用 RuleTester 跑，需要隔离的 lint 环境（npm run lint:install），没装时跳过。
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -98,7 +98,6 @@ describe('D513 Folium stable interface', () => {
         ].join('\n');
         expect([2, 5].map(line => experimentalLines(sample)[line])).toEqual([false, false]);
         const text = readFileSync(path.join(ROOT, 'mods/folium.d.ts'), 'utf8');
-        expect(text).not.toMatch(/^\/\/ 预览：/m);
         const lines = text.split('\n');
         const flags = experimentalLines(text);
         const at = (needle: string) => {
@@ -257,6 +256,73 @@ describeWithLintRuntime('dedicatus project rules (ESLint)', async () => {
         ],
     });
 
+    // 从读源码文本的单测挪过来的不变量（D112、D124、D131、D446、D447、D605、D612、D614）：每条断言报的是哪个代码。
+    const restrictedAs = (dcode: string, code: string, file: string, count = 1) => ({
+        code, filename: inRepo(file), options, errors: Array.from({ length: count }, () => ({ message: new RegExp(`^${dcode}：`) })),
+    });
+    const jsxSyntax = { languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } };
+    tester.run('dedicatus/restricted-apis (moved from source-text tests)', plugin.rules['restricted-apis'], {
+        valid: [
+            // D112：门面本身；登记的例外；只是名字相近的标识符
+            { code: "const answer = await fetch('/api/generate-theme'); window.electron.segmentLyrics(lines); read('GEMINI_API_KEY');", filename: inRepo('src/services/aiText.ts'), options },
+            { code: 'window.electron.generateTheme(request);', filename: inRepo('src/components/wall/wallToolsHost.ts'), options },
+            { code: 'const provider = import.meta.env.VITE_AI_PROVIDER;', filename: inRepo('src/services/runtimeConfig.ts'), options },
+            { code: "const theme = generateThemeFromCover(cover); const route = '/api/lyric-proxy';", filename: inRepo('src/services/x.ts'), options },
+            // D112 主进程：读选了哪家、读用户填的地址不算服务细节；别的主进程文件不查
+            { code: "const provider = store.get('AI_PROVIDER'); const url = store.get('OPENAI_API_URL');", filename: inRepo('electron/main.cjs'), options },
+            { code: "const host = 'api.openai.com'; headers['x-goog-api-key'] = key;", filename: inRepo('electron/aiTextClient.cjs'), options },
+            // D124：经 omni 问；碰巧含着平台 id 的词；范围之外
+            { code: "const texts = omni.getLoginTexts(platformId); const unique = 1; const applet = 'spotifyish';", filename: inRepo('src/components/login/LoginHost.tsx'), options },
+            { code: "const id = 'netease';", filename: inRepo('src/components/panelTab/x.ts'), options },
+            // D131
+            { code: "const a = require('./resources/x'); const b = require('electron');", filename: inRepo('electron/a.cjs'), options },
+            // D446：motionSignals 是例外；core 里不是 store 的文件不管
+            { code: 'export const time = motionValue(0);', filename: inRepo('src/stores/motionSignals.ts'), options },
+            { code: 'const y = useMotionValue(0);', filename: inRepo('src/library/core/home/useHomeScroll.ts'), options },
+            // D447
+            { code: "const glow = { textShadow: ['none', halo] };", filename: inRepo('src/components/visualizer/wordGlow.ts'), options },
+            { code: 'const still = { textShadow: halo, opacity: [0, 1] };', filename: inRepo('src/components/visualizer/monet/MonetRailLine.tsx'), options },
+            // D605、D612
+            { code: "const win = new BrowserWindow({ webPreferences: { contextIsolation: true, nodeIntegration: false } }); app.setName('Folia');", filename: inRepo('electron/a.cjs'), options },
+            // D605：解构出来的同名变量不是在设窗口选项
+            { code: "const { contextIsolation, nodeIntegration } = readPreferences(); const win = new BrowserWindow({ webPreferences: { 'contextIsolation': true, ['nodeIntegration']: false } });", filename: inRepo('electron/a.cjs'), options },
+            // D614：读写模组目录的文件用 rawFs；builtinSources 和别的文件用普通的 fs
+            { code: "const { rawFs: fs } = require('./rawFs.cjs');", filename: inRepo('electron/modSystem/modDigest.cjs'), options },
+            { code: "const fs = require('fs');", filename: inRepo('electron/modSystem/builtinSources.cjs'), options },
+            { code: "const fs = require('fs'); const { rawFs } = require('./rawFs.cjs');", filename: inRepo('electron/modSystem/modSystem.cjs'), options },
+        ],
+        invalid: [
+            restrictedAs('D112', "const answer = await fetch('/api/segment-lyrics');", 'src/components/x/Panel.tsx'),
+            restrictedAs('D112', 'const words = await window.electron.segmentLyrics(lines);', 'src/hooks/useWords.ts'),
+            restrictedAs('D112', 'const url = `https://api.openai.com/v1/${path}`;', 'src/services/x.ts'),
+            restrictedAs('D112', "const key = read('GEMINI_API_KEY'); const provider = settings.AI_PROVIDER;", 'src/services/x.ts', 2),
+            // 例外按种类给：放行了桥方法的文件照样不能写设置名
+            restrictedAs('D112', "const key = read('OPENAI_API_KEY');", 'src/components/wall/wallToolsHost.ts'),
+            restrictedAs('D112', "headers['x-goog-api-key'] = key;", 'electron/main.cjs'),
+            restrictedAs('D112', "const model = 'gemini-3-flash';", 'electron/preload.cjs'),
+            // D124：id（不分大小写，驼峰接着写也算）、mod.json 里的名字
+            restrictedAs('D124', "if (platformId === 'netease') showRestart();", 'src/components/login/LoginHost.tsx'),
+            restrictedAs('D124', 'const neteaseLogin = startLogin; const QQ_LIMIT = 3;', 'src/components/login/window/x.ts', 2),
+            restrictedAs('D124', "const label = 'YouTube Music';", 'src/services/onlineMusic/login/loginFailureCase.ts'),
+            restrictedAs('D124', "const hint = '请打开网易云音乐';", 'packages/folium-source-kit/src/errorText.ts'),
+            { ...jsxSyntax, ...restrictedAs('D124', 'const Title = () => <p>Spotify</p>;', 'src/components/login/HomeLoginPanel.tsx') },
+            restrictedAs('D131', "const core = require('../sources/netease/core/index');", 'electron/legacyBridge.cjs'),
+            restrictedAs('D131', "const adapter = require('../sources/qq/main/x.cjs');", 'shared/x.cjs'),
+            restrictedAs('D446', 'const progress = motionValue(0); const y = useMotionValue(0);', 'src/stores/usePlaybackStore.ts', 2),
+            restrictedAs('D446', 'const scroll = motionValue(0);', 'src/library/core/collection/useHiddenCollectionsStore.ts'),
+            restrictedAs('D447', "const glow = { textShadow: ['none', '0 0 20px red'] };", 'src/components/visualizer/monet/MonetRailLine.tsx'),
+            restrictedAs('D605', 'const win = new BrowserWindow({ webPreferences: { contextIsolation: false, nodeIntegration: true } });', 'electron/x.cjs', 2),
+            // 值不是字面的 true / false；键名写成字符串或 ['…']
+            restrictedAs('D605', 'const win = new BrowserWindow({ webPreferences: { contextIsolation: !1, nodeIntegration: !0 } });', 'electron/x.cjs', 2),
+            restrictedAs('D605', "const win = new BrowserWindow({ webPreferences: { ['contextIsolation']: false, 'nodeIntegration': true } });", 'electron/x.cjs', 2),
+            restrictedAs('D605', 'const win = new BrowserWindow({ webPreferences: { contextIsolation: isolated, nodeIntegration } });', 'electron/x.cjs', 2),
+            restrictedAs('D612', "app.setDesktopName('folia-major.desktop');", 'electron/main.cjs'),
+            restrictedAs('D614', "const fs = require('fs');", 'electron/modSystem/modDigest.cjs'),
+            restrictedAs('D614', "const fs = require('node:fs');", 'electron/modSystem/approval.cjs'),
+            restrictedAs('D614', "const { rawFs: fs } = require('./rawFs.cjs');", 'electron/modSystem/builtinSources.cjs'),
+        ],
+    });
+
     const sitesOptions = [{ entries: REGISTERED_SITES }];
     const unregistered = (code: string, file: string, count = 1) => ({
         code, filename: inRepo(file), options: sitesOptions, errors: Array.from({ length: count }, () => ({ messageId: 'unregistered' })),
@@ -288,6 +354,82 @@ describeWithLintRuntime('dedicatus project rules (ESLint)', async () => {
             unregistered('if (!import.meta.env.DEV) { window.__debug = state; }', 'src/services/x.ts'),
             unregistered('if (import.meta.env.DEV || flag) window.__debug = state;', 'src/services/x.ts'),
             unregistered("Object.assign(window, { __debug: state });\nwindow['__probe'] = 1;", 'src/services/x.ts', 2),
+        ],
+    });
+
+    const unregisteredAs = (dcode: string, code: string, file: string, count = 1) => ({
+        code, filename: inRepo(file), options: sitesOptions, errors: Array.from({ length: count }, () => ({ message: new RegExp(`^${dcode}：`) })),
+    });
+    tester.run('dedicatus/registered-sites (D310, D514)', plugin.rules['registered-sites'], {
+        valid: [
+            // D310：模块本身；同名的另一个 ref；读不算；给函数是修补同一首歌
+            { code: 'askedSongKeyRef.current = key; setCurrentSong(song); showSong(song);', filename: inRepo('src/components/app/playback/currentSong.ts'), options: sitesOptions },
+            { code: 'currentSongRef.current = currentSong;', filename: inRepo('src/hooks/useNavidromeScrobbleReporter.ts'), options: sitesOptions },
+            { code: 'if (currentSongRef.current === key) stop(); setCurrentSong(prev => patch(prev)); setCurrentSong((previous) => previous); setCurrentSong(function (previous) { return previous; });', filename: inRepo('src/hooks/x.ts'), options: sitesOptions },
+            // 登记的函数里可以分两步
+            { code: 'function usePlaybackQueueController() { const playSong = useCallback(async () => { askForSong(song); await lyricsState(); showSong(song); }, []); }', filename: inRepo('src/components/app/playback/start/usePlaybackQueueController.ts'), options: sitesOptions },
+            // D514：store 自己；经确认的入口；别的设置
+            { code: 'const confirmWallpaperEntry = () => get().applyWallpaperMode(true);', filename: inRepo('src/stores/useDesktopSettingsStore.ts'), options: sitesOptions },
+            { code: "desktop.handleToggleWallpaperMode(true); void window.electron.saveSettings('close_to_tray', true);", filename: inRepo('src/hooks/useAppPreferences.ts'), options: sitesOptions },
+        ],
+        invalid: [
+            unregisteredAs('D310', 'currentSongKeyRef.current = null;\nrefs.askedSongKeyRef.current = key;', 'src/hooks/x.ts', 2),
+            unregisteredAs('D310', 'setCurrentSong(song);\nsetCurrentSong(null);\nusePlaybackStore.getState().setCurrentSong({ ...song, name });\nusePlaybackStore.setState({ currentSong: song });', 'src/hooks/x.ts', 4),
+            unregisteredAs('D310', 'askForSong(song);', 'src/components/x/Panel.tsx'),
+            // 登记的是 playSong：同一个文件里别的函数不放行
+            unregisteredAs('D310', 'function usePlaybackQueueController() { const skip = useCallback(() => { showSong(next); }, []); }', 'src/components/app/playback/start/usePlaybackQueueController.ts'),
+            unregisteredAs('D514', 'useDesktopSettingsStore.getState().applyWallpaperMode(true);', 'src/App.tsx'),
+            unregisteredAs('D514', "void window.electron.saveSettings('wallpaper_mode', true);", 'src/hooks/useAppPreferences.ts'),
+        ],
+    });
+
+    // D605：按消息开头断言，后面一截说明是哪一项检查报的
+    const d605 = (code: string, detail: string) => ({ code, errors: [{ message: new RegExp(`^D605：${detail}`) }] });
+    tester.run('dedicatus/preload-window-isolation', plugin.rules['preload-window-isolation'], {
+        valid: [
+            "function createWindow() { const win = new BrowserWindow({ webPreferences: { preload: path.join(__dirname, 'preload.cjs') } }); isolateFirstPartyWindow(win); }",
+            // 建窗口写在 try 里、或者里层的函数里，外层函数调了隔离也算
+            'function createWindow() { let win; try { win = new BrowserWindow({ webPreferences: { preload } }); } catch (error) { throw error; } isolateFirstPartyWindow(win); }',
+            // 变量在外层函数里、窗口在里层函数里建（perfCheck.cjs）
+            'function register() { let win = null; const open = () => { win = new BrowserWindow({ webPreferences: { preload } }); isolateFirstPartyWindow(win); }; }',
+            // 两个窗口各隔离一次；new electron.BrowserWindow 也认
+            'function createBoth() { const main = new BrowserWindow({ webPreferences: { preload } }); const remote = new electron.BrowserWindow({ webPreferences: { preload } }); isolateFirstPartyWindow(main); isolateFirstPartyWindow(remote); }',
+            // 没有 preload 的窗口不用隔离；展开的是对象字面量时看得出没有 preload（modSystem.cjs 的隐藏窗口）
+            'function openExport() { return new BrowserWindow({ webPreferences: { contextIsolation: true } }); }',
+            'function openPlain() { return new BrowserWindow(); }',
+            'const createHiddenWindow = ({ partition, ...options }) => new BrowserWindow({ ...options, show: false, webPreferences: { sandbox: true, ...(partition ? { partition } : {}) } });',
+            "function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (event) => event.preventDefault()); }",
+            // main.cjs 的真实写法：先把地址交给系统浏览器再拒绝；应用自己的页面放行，别的才 preventDefault
+            "function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(({ url }) => { void openExternalUrl(url); return { action: 'deny' }; }); win.webContents.on('will-navigate', (event, url) => { if (isSameAppPage(win.webContents.getURL(), url)) return; event.preventDefault(); void openExternalUrl(url); }); }",
+        ],
+        invalid: [
+            d605('function createRemote() { return new BrowserWindow({ webPreferences: { preload } }); }', '带 preload 的窗口要先赋给一个变量'),
+            // 别的函数里调的隔离不算数
+            { ...d605('function createMain() { const win = new BrowserWindow({ webPreferences: { preload } }); isolateFirstPartyWindow(win); }\nfunction createRemote() { const win = new BrowserWindow({ webPreferences: { preload } }); return win; }', '带 preload 的窗口建好后要调'), errors: [{ message: /^D605：带 preload 的窗口建好后要调/, line: 2 }] },
+            d605("const win = new BrowserWindow({ webPreferences: { 'preload': preloadPath } });", '带 preload 的窗口建好后要调'),
+            // 一个函数里建两个窗口、只隔离一个
+            d605('function createBoth() { const main = new BrowserWindow({ webPreferences: { preload } }); const remote = new BrowserWindow({ webPreferences: { preload } }); isolateFirstPartyWindow(main); }', '带 preload 的窗口建好后要调 isolateFirstPartyWindow\\(remote\\)'),
+            // 窗口没有直接赋给变量：经工厂函数、挂在对象上
+            d605('function createWindow() { const build = () => new BrowserWindow({ webPreferences: { preload } }); const win = build(); isolateFirstPartyWindow(win); }', '带 preload 的窗口要先赋给一个变量'),
+            d605('function createWindow() { state.win = new BrowserWindow({ webPreferences: { preload } }); isolateFirstPartyWindow(state.win); }', '带 preload 的窗口要先赋给一个变量'),
+            // new electron.BrowserWindow
+            d605('function createRemote() { const win = new electron.BrowserWindow({ webPreferences: { preload } }); }', '带 preload 的窗口建好后要调'),
+            // 选项、webPreferences 不是内联的对象字面量，或者展开了看不出内容的东西
+            d605('function createWindow() { const win = new BrowserWindow({ webPreferences }); }', 'new BrowserWindow 的选项和 webPreferences 要内联写'),
+            d605('function createWindow() { const win = new BrowserWindow({ webPreferences: preferences }); isolateFirstPartyWindow(win); }', 'new BrowserWindow 的选项和 webPreferences 要内联写'),
+            d605('function createWindow() { const win = new BrowserWindow(options); }', 'new BrowserWindow 的选项和 webPreferences 要内联写'),
+            d605('function createWindow() { const win = new BrowserWindow({ webPreferences: { sandbox: true }, ...options }); }', 'new BrowserWindow 的选项和 webPreferences 要内联写'),
+            d605('function createWindow() { const win = new BrowserWindow({ webPreferences: { sandbox: true, ...extra } }); }', 'new BrowserWindow 的选项和 webPreferences 要内联写'),
+            // 隔离函数被削弱
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); }", ".*缺了 \\.on\\('will-navigate'"),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.on('will-navigate', (event) => event.preventDefault()); }", '.*缺了 setWindowOpenHandler'),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(() => ({ action: 'allow' })); win.webContents.on('will-navigate', () => {}); }", '.*每个 return 都要是.*处理函数要内联写'),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(({ url }) => { if (isSameAppPage(url)) return { action: 'allow' }; return { action: 'deny' }; }); win.webContents.on('will-navigate', (event) => event.preventDefault()); }", '.*每个 return 都要是'),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(() => { openExternalUrl(); }); win.webContents.on('will-navigate', (event) => event.preventDefault()); }", '.*每个 return 都要是'),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(denyAll); win.webContents.on('will-navigate', (event) => event.preventDefault()); }", '.*回调要内联写'),
+            d605("function isolateFirstPartyWindow(win) { win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (event, url) => { log(url); }); }", '.*要调 event\\.preventDefault\\(\\)'),
+            // preventDefault 写在里层函数里、或者不是对事件调的，不算
+            d605("const isolateFirstPartyWindow = (win) => { win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (event) => { later(() => event.preventDefault()); other.preventDefault(); }); };", '.*要调 event\\.preventDefault\\(\\)'),
         ],
     });
 

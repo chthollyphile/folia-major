@@ -12,7 +12,7 @@ import { mergeRecentPlays } from './historyDays';
 // 放了一首、换了账户、平台增减或切换状态时重读（换了 Navidrome 服务器没有通知，下一首播放时跟上）。
 // 只用于匹配和停用了的音源（Folium 2.0 方案 §5.3）也读：不读它的账号，按本机存过的它的每个账户各读一份，歌留在历史里、
 // 标「音源未启用」。
-// 平台列表经 omni 读（界面层不碰 provider 注册表，omniArchitecture 单测守着）。
+// 平台列表经 omni 读（界面层不碰 provider 注册表，Dedicatus D110 守着）。
 
 const subscribeProviders = (listener: () => void) => omni.subscribeProviders(listener);
 const providerRegistryVersion = () => omni.getProviderRegistryVersion();

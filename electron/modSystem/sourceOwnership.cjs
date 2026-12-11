@@ -1,7 +1,7 @@
 // electron/modSystem/sourceOwnership.cjs
 // Who runs, and under which source ids, when built-in mods and mods from the user's folders meet (Folium
 // 2.0 plan §5.1). Pure: it reads only what it is given, so the loader (modSystem.cjs) decides from it and
-// the rules are tested on their own (test/unit/mod-system/sourceOwnership.test.ts).
+// the rules are tested on their own (test/unit/mod-system/folium2Ownership.test.ts).
 //
 // The rules, in order:
 //   - Override. A copy in a user folder with the same mod id as a built-in one replaces it only when it is

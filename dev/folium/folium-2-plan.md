@@ -467,7 +467,7 @@ S0–S4 与试点平台（bodian）在集成分支 `folium-2`（从 main 切，�
 
 **进度（2026-11-20，补项见 §14 的 2026-11-21 各段）**：第 2、4–8 步都已做完，九家平台全部是 `sources/<id>/` 下的音源模组。`edge` 推到 `7da6f50cd` 并从它发了 Cielo 滚动版（0.7.29-alpha.1795177495，四个平台构建通过）；之后开发版桌面实测发现的问题另有一组修复。还没做的只有维护者要定的几件：去掉「预览」标记、冻结线、`edge` 合进 main。实施中与本文不同的地方和待定事项汇在 §14。
 
-**CI 要改指向的**：`dev/dedicatus/rules.mjs`（D110 加 `sources/**`，加新边界规则）、`providerRegistration.test.ts`（D122 改读 `sources/*/mod.json`）、`omniArchitecture.test.ts` 与 `platformNamePlaces.ts`、`credentialWriters.mjs`（D604）、`ipcChannels.mjs`（D605，删九个通道并改正 `folia-mods:rpc` 那条的说法）、`storageKeys.mjs`（D507）、`authMembers.test.ts`（换成从矩阵生成的一致性测试）、`providerName.test.ts`、`traditionalMainProcessText.test.ts`。`sampleMods.test.ts` 只扫 `mods/`，`sources/` 不受签名要求影响，另加一个内置清单校验测试。
+**CI 要改指向的**：`dev/dedicatus/rules.mjs`（D110 加 `sources/**`，加新边界规则）、`providerRegistration.test.ts`（D122 改读 `sources/*/mod.json`）、平台点名的登记表 `dev/dedicatus/platformNamePlaces.mjs`（D123）、`credentialWriters.mjs`（D604）、`ipcChannels.mjs`（D605，删九个通道并改正 `folia-mods:rpc` 那条的说法）、`storageKeys.mjs`（D507）、`authMembers.test.ts`（换成从矩阵生成的一致性测试）、`providerName.test.ts`、`traditionalMainProcessText.test.ts`。`sampleMods.test.ts` 只扫 `mods/`，`sources/` 不受签名要求影响，另加一个内置清单校验测试。
 
 实现按 `development-workflow` 走：每组提交自检，S 阶段结束时派独立子代理审查。
 

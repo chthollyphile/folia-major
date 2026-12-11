@@ -26,14 +26,16 @@ export const CODES = {
     D104: { name: 'service 依赖组件', level: 'error' },
     D105: { name: 'wall 引擎依赖内容', level: 'error' },
     D110: { name: '绕过 omni', level: 'error' },
-    // 下面三条由已有的架构单测检查（describe 标题带代码）
     D112: { name: '绕过 AI 文本门面', level: 'error' },
     D113: { name: '歌词解析绕过 parserCore', level: 'error' },
     D114: { name: '导出窗口闭包拉进应用 store', level: 'error' },
+    D115: { name: '失败分类依赖别的 service 或平台', level: 'error' },
     D120: { name: 'provider 把读失败当成读完了', level: 'error' },
     D121: { name: '下架不是来自平台明确的记录', level: 'error' },
     // 由 test/unit/dedicatus/contracts/providerRegistration.test.ts 检查
     D122: { name: '新平台登记不全', level: 'error' },
+    D123: { name: '平台目录外点名平台超出登记', level: 'error' },
+    D124: { name: '登录模块点名平台', level: 'error' },
     // Folium 2.0 的音源模组（sources/<id>/）：只用公开接口、宿主只经 web/* 用 core、彼此不 import（rules.mjs）
     D130: { name: '音源模组 import 宿主', level: 'error' },
     D131: { name: '宿主绕过模组运行时用音源', level: 'error' },
@@ -48,6 +50,10 @@ export const CODES = {
     D205: { name: 'suite 互相依赖', level: 'error' },
     D206: { name: 'suite 直用 core service', level: 'error' },
     D207: { name: '绕过 registry', level: 'error' },
+    D208: { name: 'registry 引用了契约和模型以外的实现', level: 'error' },
+    D209: { name: '账户宿主依赖组件', level: 'error' },
+    D210: { name: 'grid 视图直接用数据 service', level: 'error' },
+    D211: { name: '可注入的 core service 直接装配依赖', level: 'error' },
 
     // 3xx：耦合与结构
     D301: { name: '新增循环依赖', level: 'error' },
@@ -55,10 +61,11 @@ export const CODES = {
     D307: { name: '模组接入点没登记', level: 'error' },
     // 由 test/unit/dedicatus/contracts/packageIndependence.test.ts 检查
     D308: { name: '独立包依赖了宿主仓库', level: 'error' },
-    // 由 test/unit/playback/currentSongArchitecture.test.ts 检查
+    D309: { name: 'suite 入口静态引入了渲染代码', level: 'error' },
     D310: { name: '当前歌曲在 currentSong.ts 之外改写', level: 'error' },
     D311: { name: '播放路径等待之后不复核', level: 'error' },
     D312: { name: '用引用相等判断还是同一个队列', level: 'error' },
+    D313: { name: 'store 之间的依赖没登记', level: 'error' },
 
     // 4xx：代码规则（ESLint）
     D401: { name: '悬空 Promise', level: 'error' },
@@ -85,6 +92,9 @@ export const CODES = {
     D443: { name: '界面硬编码文案', level: 'warning' },
     D444: { name: '界面直接显示错误原文', level: 'error' },
     D445: { name: '自建按词分割器', level: 'error' },
+    D446: { name: 'store 里放逐帧的值', level: 'error' },
+    D447: { name: '发光关键帧写在 wordGlow 之外', level: 'error' },
+    D448: { name: 't() 的键不在语言表里', level: 'error' },
     D490: { name: '其他严格规则', level: 'error' },
     // no-unnecessary-condition：一半是对的（必填的 prop 写 ?.()），一半是防运行环境（navigator.mediaDevices?.、import.meta.env?.），只提醒
     D491: { name: '多余的条件判断', level: 'warning' },
@@ -98,6 +108,8 @@ export const CODES = {
     D511: { name: '外观设置的去向没有声明', level: 'error' },
     D512: { name: '外观配置码短键改名或删除', level: 'error' },
     D513: { name: 'Folium 稳定接口被删改', level: 'error' },
+    D514: { name: '壁纸模式绕过桌面设置 store', level: 'error' },
+    D515: { name: 'Ponder 选择器依赖的属性不在源码里', level: 'error' },
     // 由 test/unit/dedicatus/contracts 下的契约测试检查
     D510: { name: '以主进程为准的设置被渲染层直接写', level: 'error' },
     // 彩蛋保留号（Dedicatus545），不分配给任何检查
@@ -105,7 +117,7 @@ export const CODES = {
 
     // 6xx：进程与安全边界
     D604: { name: '账号凭据在登记的入口外写入', level: 'error' },
-    // D605、D606 由 test/unit/dedicatus/contracts/ipc.test.ts 检查（D606 另有 restricted-apis 一条）
+    // D605、D606 的通道部分由 test/unit/dedicatus/contracts/ipc.test.ts 检查；D605 的窗口部分是 preload-window-isolation 和 restricted-apis，D606 另有 restricted-apis 一条
     D605: { name: 'IPC 通道缺来源校验或没登记', level: 'error' },
     D606: { name: '通道在 preload、主进程、类型三处不一致', level: 'error' },
     D610: { name: '重建主窗口不带播放交接', level: 'error' },
@@ -113,6 +125,14 @@ export const CODES = {
     D608: { name: '系统加密的可用性各自判断', level: 'error' },
     D609: { name: '外链绕过协议白名单', level: 'error' },
     D611: { name: '读取别的应用的凭据', level: 'error' },
+    D612: { name: '主进程自己设桌面身份', level: 'error' },
+    D614: { name: '模组目录读写没用对 fs', level: 'error' },
+
+    // 7xx：测试、形式化模型和给代理看的文档
+    D701: { name: '单测读源码文本没登记', level: 'error' },
+    D702: { name: '形式化模型和登记表对不上', level: 'error' },
+    D703: { name: '规则文档引用了不存在的路径或脚本', level: 'error' },
+    D704: { name: 'skill 索引和目录对不上', level: 'error' },
 
     // 8xx 是 Coven 流程的代码，由 harness 自己定义（packages/coven/src/codes.mjs），Dedicatus 的检查不报它们。
 };

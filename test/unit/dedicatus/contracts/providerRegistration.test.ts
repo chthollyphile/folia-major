@@ -1,18 +1,19 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PLATFORM_NAMES } from '../../../../dev/dedicatus/checks/platformNames.mjs';
 import { IPC_CHANNELS } from '../../../../dev/dedicatus/ipcChannels.mjs';
+import { BOUNDARY_RULES } from '../../../../dev/dedicatus/rules.mjs';
 
 // test/unit/dedicatus/contracts/providerRegistration.test.ts
 // D122：providerRegistry.ts 里登记的每个平台，都要同时出现在 src/services/onlineMusic/README.md“接入一个新平台”要求的地方：
-// omniArchitecture.test.ts 的 forbiddenImport（它的 Transport）、platformNameCount.ts 的 PLATFORM_NAMES、UPSTREAMS.md；
-// 只在桌面端跑的平台还要有 electron/<id>/ 的桥和 <id>-api-request 通道。少了哪一处，那两个架构测试就不管这个平台了（#874）。
+// Dedicatus D110 挡得住界面直连它（它的 Transport，或者它在 sources/ 下的目录）、D123 的 PLATFORM_NAMES（checks/platformNames.mjs）、
+// UPSTREAMS.md；只在桌面端跑的平台还要有 electron/<id>/ 的桥和 <id>-api-request 通道。少了哪一处，那两条规则就不管这个平台了（#874）。
 //
 // Folium 2.0：平台逐家搬进 sources/<id>/（S5），搬过去的从 sources/*/mod.json 读出来，和 providerRegistry.ts 静态登记的
 // 合在一起查。搬过去的平台，上游说明在它自己的 README.md（原 UPSTREAMS.md 里那一节），主进程的部分在 sources/<id>/main/
 // 经模组运行时的 rpc 走，不再要 electron/<id>/ 和 <id>-api-request；两处都认，搬的过程中哪一处在都算数。
-// 搬过去的平台在 omniArchitecture 的 forbiddenImport 里由 `sources\/` 挡住，Transport 的名字从那里删掉；仅桌面端的
-// 名单也读它自己 README.md 的标题（S5 迁波点时补的）。
+// 搬过去的平台由 D110 的 `sources/` 一并挡住；仅桌面端的名单也读它自己 README.md 的标题（S5 迁波点时补的）。
 
 const ROOT = path.resolve(__dirname, '../../../..');
 const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
@@ -35,8 +36,11 @@ const sourceDirs = (): Map<string, string> => {
     return found;
 };
 
-/** omniArchitecture 的 forbiddenImport 里代表一个平台的写法：它的 Transport；网易云没有 Transport，是 netease/netease。 */
-const transportSpelling = (id: string) => (id === 'netease' ? 'onlineMusic\\/netease\\/netease' : `${id}Transport`);
+/** D110 的规则要挡住的、代表一个平台的文件：搬进 sources/ 的是它目录下的文件，没搬的是它的 Transport。 */
+const D110 = BOUNDARY_RULES.find(rule => rule.code === 'D110');
+const platformFile = (id: string, sourceDir: string | undefined) => (
+    sourceDir ? `${sourceDir}/client/index.ts` : `src/services/onlineMusic/${id}/${id}Transport.ts`
+);
 
 describe('D122 every registered platform is registered everywhere', () => {
     const sources = sourceDirs();
@@ -50,16 +54,14 @@ describe('D122 every registered platform is registered everywhere', () => {
         expect(registeredIds().length, 'D122：providerRegistry.ts 里有认不出的注册写法').toBe(calls.length);
     });
 
-    it('names each platform in the architecture tests and UPSTREAMS.md (or, moved to sources/, its own README.md)', () => {
-        const forbidden = /const forbiddenImport = (\/.*\/);/.exec(read('test/unit/onlineMusic/omniArchitecture.test.ts'))?.[1] ?? '';
-        const platformNames = /export const PLATFORM_NAMES = \{([\s\S]*?)\n\};/.exec(read('test/unit/onlineMusic/platformNameCount.ts'))?.[1] ?? '';
+    it('names each platform in the architecture rules and UPSTREAMS.md (or, moved to sources/, its own README.md)', () => {
+        expect(D110, 'D110 还在 rules.mjs 里').toBeDefined();
         const upstreams = read('src/services/onlineMusic/UPSTREAMS.md');
         const missing = ids.flatMap(id => [
-            // 搬进 sources/ 的平台由 forbiddenImport 里的 `sources\/` 一并挡住，不再列它的 Transport（S5 起逐家删）。
-            ...(forbidden.includes(sources.has(id) ? 'sources\\/' : transportSpelling(id))
+            ...(D110?.to.test(platformFile(id, sources.get(id)))
                 ? []
-                : [`${id}：omniArchitecture.test.ts 的 forbiddenImport 没有${sources.has(id) ? ' sources/' : '它的 Transport'}`]),
-            ...(new RegExp(`^\\s*${id}:`, 'm').test(platformNames) ? [] : [`${id}：platformNameCount.ts 的 PLATFORM_NAMES 没有它`]),
+                : [`${id}：dev/dedicatus/rules.mjs 的 D110 挡不住 ${platformFile(id, sources.get(id))}`]),
+            ...(Object.hasOwn(PLATFORM_NAMES, id) ? [] : [`${id}：dev/dedicatus/checks/platformNames.mjs 的 PLATFORM_NAMES 没有它`]),
             ...(upstreams.includes(`（\`${id}\``) || (sources.has(id) && existsSync(path.join(ROOT, sources.get(id) as string, 'README.md')))
                 ? []
                 : [`${id}：UPSTREAMS.md 没有它的一节${sources.has(id) ? `，${sources.get(id)}/README.md 也没有` : ''}`]),

@@ -1,10 +1,10 @@
-// test/unit/onlineMusic/platformNamePlaces.ts
-// The files outside a platform's own folders that name the platform, with the number of lines
-// that do (platformNameCount.ts counts them) and why those lines may stay. The numbers only go
-// down: omniArchitecture.test.ts fails when a file names a platform more often than it says
-// here, or when a file that is not here names one. The language files and the documents (.md)
-// are not in it: they are where a platform is written about. After taking places out, lower the numbers
-// with  node test/unit/onlineMusic/platformNameCount.ts --lower  (it never raises one).
+// dev/dedicatus/platformNamePlaces.mjs
+// D123 的登记表（checks/platformNames.mjs 读）：平台自己的目录之外点名平台的文件，每个文件每个平台点名了几行，
+// 以及这些行为什么留着。一个平台的规则留在那个平台的目录里，所以这些数字只减不增：文件里的行数超过这里写的，
+// 或者一个不在表里的文件点了名，报 D123。语言文件和文档（.md）不在表里：那是写平台的地方。
+// 拿掉几处以后跑 `npm run dedicatus -- --prune` 把数字降下来（只降不升，也不加文件）；
+// `node dev/dedicatus/checks/platformNames.mjs --files` 按现在的行数列出每个文件。
+// 每个文件一行，行的写法固定（--prune 按行改写）。
 
 export const PLACE_KINDS = {
     question: 'shared code asks a platform something by its id: becomes a capability or a member of the adapter',
@@ -16,19 +16,13 @@ export const PLACE_KINDS = {
     list: 'the list of platforms: where a platform is added',
     doc: 'comments only',
     namesake: 'names something else that shares a platform\'s name (the QQ chat app), not the platform',
-} as const;
+};
 
-export type PlaceKind = keyof typeof PLACE_KINDS;
-
-export interface PlatformNamePlace {
-    n: Partial<Record<'netease' | 'qq' | 'kugou' | 'bodian' | 'ytm' | 'spotify' | 'fnmusic' | 'appleMusic' | 'lxmusic', number>>;
-    // The kind of the file's lines of code; its comment lines are counted as comments.
-    kind: PlaceKind;
-    // What the lines are, where the kind alone does not say it.
-    why?: string;
-}
-
-export const PLATFORM_NAME_PLACES: Record<string, PlatformNamePlace> = {
+/**
+ * n：每个平台在这个文件里被点名的行数。kind：这些代码行属于哪一类（注释行另算作注释）。why：类别说不清时写明这些行是什么。
+ * @type {Record<string, { n: Partial<Record<'netease' | 'qq' | 'kugou' | 'bodian' | 'ytm' | 'spotify' | 'fnmusic' | 'appleMusic' | 'lxmusic', number>>, kind: keyof typeof PLACE_KINDS, why?: string }>}
+ */
+export const PLATFORM_NAME_PLACES = {
     'api-ts/lyric-proxy.ts': { n: { qq: 2, kugou: 1 }, kind: 'main', why: 'the hosts the lyric relay may reach' },
     'api-ts/qq.ts': { n: { qq: 10 }, kind: 'main', why: 'the serverless entry of the QQ backend; the host finds it by path' },
     'api/lyric-proxy.js': { n: { qq: 2, kugou: 1 }, kind: 'main', why: 'the built copy of api-ts/lyric-proxy.ts' },
@@ -141,7 +135,7 @@ export const PLATFORM_NAME_PLACES: Record<string, PlatformNamePlace> = {
     'src/utils/playerLikeAvailability.ts': { n: { bodian: 1 }, kind: 'doc' },
     'src/utils/stageClientDemo.ts': { n: { netease: 3 }, kind: 'stored', why: 'the stage API\'s lyric source type' },
     'src/vite-env.d.ts': { n: { netease: 11 }, kind: 'stored', why: 'the types of the preload bridge and of the stage API\'s lyric source; raised by the upstream merge 2026-10-17; the Apple Music and Spotify bridge types went with their IPC channels (2026-11-20); so did the QQ Music ones (2026-11-20), and the NetEase backend\'s methods and its status and diagnostics types (2026-11-20): what stays is the stage API\'s lyric source and a comment pointing at the source mod that reads a diagnostics snapshot' },
-    'worker/index.ts': { n: { qq: 11 }, kind: 'main', why: 'routes the QQ backend' },
+    'worker/index.ts': { n: { qq: 10 }, kind: 'main', why: 'routes the QQ backend' },
     'worker/lyric-proxy.ts': { n: { qq: 1, kugou: 1 }, kind: 'main', why: 'the hosts the lyric relay may reach' },
     'worker/qq.ts': { n: { qq: 32 }, kind: 'main', why: 'the worker entry of the QQ backend' },
     'worker/qqQrChannel.ts': { n: { qq: 6 }, kind: 'main', why: 'a Durable Object the worker binds by name' },

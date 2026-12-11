@@ -26,7 +26,7 @@ import { FOLIUM_LYRICS_HELPERS } from './sharedHelpers';
 // `folium.playback`, `folium.ui`, `folium.net` and `folium.lyrics`. This module deliberately
 // imports no app stores (nothing under src/stores): the export window loads it
 // too. The one store it does bring in is mods-owned — the home-page selection in
-// registries/homeTabs (pinned by foliumServicesBoundary.test.ts). The main window's App
+// registries/homeTabs (pinned by Dedicatus D114, dev/dedicatus/closures.mjs). The main window's App
 // registers the real actions (registerFoliumHostActions, see hostActions.ts);
 // until it has — and always in the export window — calls fail with a clear
 // "unavailable" error instead of touching state that does not exist there.

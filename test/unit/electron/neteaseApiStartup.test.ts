@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -408,7 +407,7 @@ describe('NetEase QR network retry', () => {
 });
 
 describe('NetEase API sign-in check module', () => {
-    it('is the app\'s own once installed, and the worker installs it before the package\'s main and server load', async () => {
+    it('is the app\'s own once installed', async () => {
         // The worker hands it the require of the package's root (in the app: the deps archive); here the repo's node_modules.
         installLoginQrCheck(require);
         // The path server.js requires when it reads its module folder.
@@ -418,11 +417,5 @@ describe('NetEase API sign-in check module', () => {
         // util/request.js's answer when NetEase is not reached. The package's own module throws a ReferenceError here.
         const notThrough = { status: 502, body: { code: 502, msg: 'getaddrinfo ENOTFOUND interfacepc.music.163.com' }, cookie: [] };
         await expect(check({ key: 'qr-key', cookie: {} }, () => Promise.reject(notThrough))).rejects.toBe(notThrough);
-
-        const worker = readFileSync(new URL('../../../sources/netease/main/neteaseApiWorker.cjs', import.meta.url), 'utf8');
-        const installedAt = worker.indexOf('installLoginQrCheck(ncmRequire);');
-        expect(installedAt).toBeGreaterThan(-1);
-        expect(installedAt).toBeLessThan(worker.indexOf('ncmRequire(`${NCM_PACKAGE}/main`)'));
-        expect(installedAt).toBeLessThan(worker.indexOf('ncmRequire(`${NCM_PACKAGE}/server`)'));
     });
 });

@@ -26,8 +26,7 @@ const path = require('path');
  * modId -> the row. `sources` are the short source ids the mod claims; `storeKeys`, `partitions` and
  * `userDataDirs` are what `api.legacy.store`, `api.net.session` and `api.paths.legacy` reach, and what
  * "clear data" removes; `native` names what `api.native.load` / `path` resolve. The keys are written out
- * here, not read from the platform modules, so this file loads nothing of theirs; builtinSources.test.ts
- * holds them to the constants those modules use today.
+ * here, not read from the platform modules, so this file loads nothing of theirs.
  *
  * `legacyCacheDirs` (only where a row has it): folders under the host's media cache folder (the one the listener may
  * choose) the built-in platform kept a cache of its own in. `api.cache.legacyDir(name)` reaches them, so files kept

@@ -20,9 +20,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // electron/ipcAccessGuard.cjs — and these tests call that production code and assert that the
 // rejected input never reaches the action (shell.openExternal / the bridge handler).
 //
-// main.cjs itself still cannot be imported: requiring it boots the whole app (windows, tray,
-// embedded backends), which is how the other electron tests treat it too (linuxDesktopIntegration
-// et al.). The last block therefore asserts only the wiring, and says so.
+// main.cjs itself cannot be imported: requiring it boots the whole app (windows, tray, embedded
+// backends). That it routes through these modules is Dedicatus's to check (D609: shell.openExternal
+// only in externalUrlPolicy.cjs; D605: every first-party channel checks its sender).
 
 const rootDir = path.resolve(__dirname, '../../../');
 const require = createRequire(import.meta.url);
@@ -227,6 +227,22 @@ describe('HiFi: the approved manual mpv path is out of save-settings\' reach', (
         return { approved, detect, invoke };
     };
 
+    // main.cjs 不能 require：把 save-settings 处理函数开头的几道守卫（到 AI 密钥那一支之前）从源码里原样取出来执行。
+    it('the save-settings handler in main.cjs turns reserved keys away before anything is written', () => {
+        const mainCjs = readFileSync(path.join(rootDir, 'electron/main.cjs'), 'utf8');
+        const guards = /ipcMain\.handle\('save-settings', firstParty\('save-settings', \(event, key, value\) => \{\n([\s\S]*?)\n {2}if \(isAiCredentialKey\(key\)\) \{/.exec(mainCjs)?.[1];
+        expect(guards, 'the save-settings handler is not where this test looks for it').toBeTruthy();
+        const COMMUNITY = 'community-switch';
+        const handler = new Function(
+            'getPublicSettings', 'COMMUNITY_MODS_SETTING_KEY', 'isReservedAiCredentialKey', 'isReservedHifiSettingKey',
+            `return (event, key, value) => {\n${guards}\n  return 'past the guards';\n};`,
+        )(() => 'refused', COMMUNITY, (key: string) => key === 'reserved-ai', isReservedHifiSettingKey) as (event: unknown, key: unknown, value: unknown) => string;
+
+        for (const key of ['hifi_mpv_manual_path', COMMUNITY, 'reserved-ai', 'DISCORD_RICH_PRESENCE_APPLICATION_ID', { hifi_mpv_manual_path: '/tmp/evil' }]) {
+            expect(handler({}, key, '/tmp/evil'), JSON.stringify(key)).toBe('refused');
+        }
+        expect(handler({}, 'THEME', 'x')).toBe('past the guards');
+    });
     it('save-settings(\'hifi_mpv_manual_path\', …) neither approves a path nor gets it probed', async () => {
         expect(LEGACY_MANUAL_PATH_SETTING_KEY).toBe('hifi_mpv_manual_path');
         // The handler refuses the key before it reaches the store.
@@ -271,51 +287,5 @@ describe('HiFi: the approved manual mpv path is out of save-settings\' reach', (
         const restarted = startMain(userData);
         await restarted.invoke('hifi:get-runtime-status');
         expect(restarted.detect).toHaveBeenLastCalledWith({ manualPath: null });
-    });
-});
-
-describe('main.cjs wiring', () => {
-    const mainCjs = readFileSync(path.join(rootDir, 'electron/main.cjs'), 'utf8');
-
-    it('routes both checks through the extractable modules', () => {
-        // 只断言接线：行为归上面的测试。之所以留着，是因为校验逻辑一旦被内联回 main.cjs，
-        // 那两条行为测试就会失去对产品路径的覆盖，这条会先红。
-        expect(mainCjs).toContain("require('./externalUrlPolicy.cjs')");
-        expect(mainCjs).toContain("require('./ipcAccessGuard.cjs')");
-        expect(mainCjs).toContain('createExternalUrlOpener({');
-
-        // The KuGou channels went with KuGou to its source mod (its rpc is the main window's only, as their check was).
-        for (const channel of ['obs-browser-source-get-status']) {
-            const site = mainCjs.match(new RegExp(`ipcMain\\.handle\\('${channel}'[\\s\\S]{0,400}`));
-            expect(site, `no handler site for ${channel}`).not.toBeNull();
-            expect(site?.[0], channel).toContain('createSenderGuardedHandler({');
-        }
-    });
-
-    it('registers the HiFi channels with the main-window check', () => {
-        // 通道逐个的守卫和校验由 hifiIpc.test.ts 对产品代码测；这里只钉 main.cjs 交进去的是主窗口的判定。
-        const hifiIpc = readFileSync(path.join(rootDir, 'electron/hifi/hifiIpc.cjs'), 'utf8');
-        expect(mainCjs).toContain("require('./hifi/hifiIpc.cjs')");
-        const site = mainCjs.match(/registerHifiIpc\(\{[\s\S]{0,400}/);
-        expect(site, 'no registerHifiIpc call').not.toBeNull();
-        expect(site?.[0]).toContain('isTrustedSender: event => isTrustedMainWindowContents(event.sender)');
-        expect(hifiIpc).toContain("require('../ipcAccessGuard.cjs')");
-        expect(hifiIpc).toContain('createSenderGuardedHandler({');
-    });
-
-    it('keeps the approved manual mpv path in a file of main\'s own, which save-settings refuses to write', () => {
-        // 渲染端经 configure 只能选用或清掉主进程从文件框拿到的路径；批准不在 save-settings 写的共享 electron-store 里。
-        // 行为由上面那组测试对产品代码测；这里只钉 main.cjs 交进去的是那个单独的文件，save-settings 拒写旧键。
-        expect(mainCjs).toContain("require('./hifi/approvedMpvPath.cjs')");
-        expect(mainCjs).toContain('const hifiApprovedMpvPath = createApprovedMpvPathStore({ getUserDataPath: getHifiUserDataPath });');
-        const site = mainCjs.match(/registerHifiIpc\(\{[\s\S]{0,900}?\}\);/);
-        expect(site, 'no registerHifiIpc call').not.toBeNull();
-        expect(site?.[0]).toContain('getApprovedMpvPath: () => hifiApprovedMpvPath.get()');
-        expect(site?.[0]).toContain('setApprovedMpvPath: value => hifiApprovedMpvPath.set(value)');
-        expect(site?.[0]).not.toMatch(/\bstore\.(get|set|delete)\(/);
-
-        const saveSettings = mainCjs.match(/ipcMain\.handle\('save-settings'[\s\S]*?store\.set\(key, nextValue\);/)?.[0] ?? '';
-        expect(saveSettings, 'no save-settings handler').not.toBe('');
-        expect(saveSettings).toMatch(/\|\| isReservedHifiSettingKey\(key\)\) \{\n\s*return getPublicSettings\(\);/);
     });
 });

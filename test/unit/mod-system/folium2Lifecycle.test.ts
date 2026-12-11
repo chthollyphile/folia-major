@@ -32,7 +32,6 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const ROOT = path.resolve(__dirname, '../../..');
 
 const { modNativeRelativePath } = createRequire(import.meta.url)('../../../electron/modSystem/nativeFiles.cjs');
 
@@ -51,12 +50,9 @@ describe('before the window', () => {
         expect(modRecord('netease')?.activations).toBe(1);
     });
 
-    it('reads foliaBundledSources from the app\'s package.json with the asar-aware fs', () => {
+    it('reads foliaBundledSources from the app\'s package.json', () => {
         writeAppPackage({ foliaBundledSources: ['kugou'] });
         expect(readBundledSources(harness().appPath)).toEqual({ ids: ['kugou'], declared: true });
-        const text = fs.readFileSync(path.join(ROOT, 'electron/modSystem/builtinSources.cjs'), 'utf8');
-        expect(text).toContain("const fs = require('fs');");
-        expect(text).not.toContain('rawFs');
     });
 });
 

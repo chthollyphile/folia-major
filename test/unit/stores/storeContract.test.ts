@@ -16,6 +16,8 @@ import { storageKeysInFiles } from '../../../dev/dedicatus/storageKeys/scanStora
 //                      store initialises, not as a warning (see the note in automix/stems.ts).
 //   per-frame values — a MotionValue's value in store state re-renders the tree at frame rate.
 //
+// Which store may depend on which is not here: that is Dedicatus D313 (dev/dedicatus/storeEdges.mjs holds the argued edges).
+//
 // Written against the source text rather than by importing the stores: several of them pull the
 // visualizer registry, which is deliberately kept out of node-environment tests. The one thing
 // imported is the tuning registry (plain data, no renderer): what the styles and the backgrounds
@@ -149,59 +151,6 @@ describe('store contract', () => {
         for (const id of graph.keys()) walk(id, []);
 
         expect(cycles).toEqual([]);
-    });
-
-    it('keeps no per-frame value in store state', () => {
-        // motionSignals is the one module allowed to hold MotionValues: it holds the instances and
-        // never their values, which is the whole distinction. Everything else must stay clear.
-        const offenders = storeFiles
-            .filter(name => name !== 'motionSignals.ts')
-            .filter(name => /\bmotionValue\(|\buseMotionValue\(/.test(readStore(name)));
-
-        expect(offenders).toEqual([]);
-    });
-
-    it('keeps store-to-store coupling to the edges that were argued for', () => {
-        // tsc already rejects an import of something that does not exist. What it cannot see is a
-        // NEW dependency between two domain stores, which is how a set of independent stores turns
-        // back into one tangle. Every edge below had a reason; a new one needs the same.
-        const ALLOWED: Record<string, string[]> = {
-            // Clearing a monet/cappella asset has to fall its tuning back, so the settings store
-            // drives the asset store. The reverse edge is deliberately absent: it would close a cycle.
-            // The edge runs through the styles' folders (cappella, monet, the monet background),
-            // which the settings store loads: see storesBehindTunings.
-            useVisualizerSettingsStore: ['useVisualizerAssetStore'],
-            // Turning off "remember home card position" has to drop the positions already kept,
-            // so the settings store drives the position store. Same shape as the edge above, and
-            // the reverse edge is likewise absent: the position store imports no store at all.
-            useHomeLayoutSettingsStore: ['useHomeCardPositionStore'],
-            // The explore feed's own memory across sessions (section order, collections taken
-            // out): a module of the store's, not another store, kept beside it in src/stores/.
-            // Nothing else imports it, and it imports no store besides storagePrimitives.
-            useExploreFeedStore: ['exploreFeedMemory'],
-            // The command palette's three pinned slots (normalizing and persisting them): the
-            // settings modal store's own persistence module, not another store, kept beside it
-            // in src/stores/. It imports no store besides storagePrimitives.
-            useSettingsModalStore: ['pinnedCommandPreferences'],
-        };
-        const INFRASTRUCTURE = new Set([
-            'storagePrimitives', 'useStatusMessageStore', 'visualizerSettingsPersistence', 'motionSignals',
-        ]);
-
-        const edges: string[] = [];
-        for (const name of storeFiles) {
-            const from = name.replace(/\.ts$/, '');
-            if (INFRASTRUCTURE.has(from)) continue;
-            const direct = storeImportsOf(name, /^import [^;]*from '(\.{1,2}\/[\w./]+)';$/gm);
-            for (const to of from === SETTINGS_STORE ? [...direct, ...storesBehindTunings()] : direct) {
-                if (INFRASTRUCTURE.has(to) || ALLOWED[from]?.includes(to)) continue;
-                edges.push(`${from} -> ${to}`);
-            }
-        }
-
-        expect(edges).toEqual([]);
-        // The argued edge is there, and it is found: a scan that stopped following the folders would pass the lines above with nothing to check.
-        expect(storesBehindTunings()).toContain('useVisualizerAssetStore');
     });
 
     // It reads every .ts file under src/, test/ and dev/: next to the suite's real source builds (buildSources.test.ts)

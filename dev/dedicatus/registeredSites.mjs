@@ -3,6 +3,12 @@
 // 由本地规则 dedicatus/registered-sites 检查（dev/dedicatus/eslint/plugin.mjs），按所在的有名字的函数放行
 // （匿名回调算外层函数）。每个登记都写原因；新加一处要改这张表，审查时看得见。
 
+/** “哪首歌是当前歌曲”只在这两个文件里改（D310）。 */
+const CURRENT_SONG_FILES = [
+    { path: 'src/components/app/playback/currentSong.ts', why: '改当前歌曲的模块本身' },
+    { path: 'src/stores/usePlaybackStore.ts', why: 'store 本身：定义那个模块调用的 setter' },
+];
+
 /**
  * @typedef {{ code: string, message: string, selectors: string[], include: string[],
  *   allowFiles?: { path: string, why: string }[], sites?: Record<string, Record<string, string>>, allowInsideDevGuard?: boolean }} RegisteredSite
@@ -65,5 +71,55 @@ export const REGISTERED_SITES = [
             'src/services/beatFx/beatFxLive.ts': { '(module)': 'debug 只在 DEV 或用户打开调试开关（readDebugFlag）时存在' },
             'src/mods/export/modExportPage.tsx': { ModExportPage: '不是调试挂件：导出窗口和主进程 exportService.cjs 之间的协议（executeJavaScript 调 window.__foliaModExport）' },
         },
+    },
+    {
+        code: 'D310',
+        message: '被要求播放的那首歌的键只在 src/components/app/playback/currentSong.ts 里改：换歌用 makeSongCurrent(song)',
+        selectors: [
+            'AssignmentExpression > MemberExpression.left[computed=false][property.name=\'current\']:matches([object.name=/^(currentSongRef|currentSongKeyRef|askedSongKeyRef)$/], [object.property.name=/^(currentSongRef|currentSongKeyRef|askedSongKeyRef)$/])',
+        ],
+        include: ['src/**'],
+        allowFiles: [
+            ...CURRENT_SONG_FILES,
+            { path: 'src/hooks/useNavidromeScrobbleReporter.ts', why: '同名的另一个 ref：它自己的，存整首歌给 scrobble 上报用，不是键' },
+        ],
+    },
+    {
+        code: 'D310',
+        message: '当前歌曲只在 src/components/app/playback/currentSong.ts 里换：别处不拿一首歌或 null 调 setCurrentSong（给函数是修补同一首歌，可以），也不绕过 setter 写 usePlaybackStore.setState；换歌用 makeSongCurrent(song)',
+        selectors: [
+            "CallExpression:matches([callee.name='setCurrentSong'], [callee.property.name='setCurrentSong']):not([arguments.0.type=/Function/])",
+            "CallExpression[callee.object.name='usePlaybackStore'][callee.property.name='setState']",
+        ],
+        include: ['src/**'],
+        allowFiles: CURRENT_SONG_FILES,
+    },
+    {
+        code: 'D310',
+        message: 'askForSong / showSong 分两步走只在登记的函数里：别处用 makeSongCurrent(song) 一次做完，否则显示的歌换了、键却留在原地',
+        selectors: [
+            'CallExpression:matches([callee.name=/^(askForSong|showSong)$/], [callee.property.name=/^(askForSong|showSong)$/])',
+        ],
+        include: ['src/**'],
+        allowFiles: CURRENT_SONG_FILES,
+        sites: {
+            'src/components/app/playback/start/usePlaybackQueueController.ts': { playSong: '在要歌和显示之间等存着的歌词状态' },
+            'src/components/app/playback/start/useLibraryPlaybackController.ts': {
+                onPlayLocalSong: '本地歌曲：在要歌和显示之间写歌词',
+                onPlayNavidromeSong: 'Navidrome 歌曲：在要歌和显示之间写歌词',
+            },
+            'src/components/app/playback/useStagePlaybackController.ts': { loadStageSessionIntoPlayback: 'Stage 的媒体会话在要歌和显示之间等歌词解析完' },
+            'src/App.tsx': { cancelBlendToDisplayedTrack: '取消过渡时先显示退出的那首歌，最后才把键挪回去' },
+        },
+    },
+    {
+        code: 'D514',
+        message: '不经确认直接进壁纸模式（applyWallpaperMode、saveSettings(\'wallpaper_mode\')）只在 useDesktopSettingsStore 里：用户发起的进入都走 handleToggleWallpaperMode，第一次要先确认',
+        selectors: [
+            "Identifier[name='applyWallpaperMode']",
+            "CallExpression:matches([callee.name='saveSettings'], [callee.property.name='saveSettings'])[arguments.0.value='wallpaper_mode']",
+        ],
+        include: ['src/**'],
+        allowFiles: [{ path: 'src/stores/useDesktopSettingsStore.ts', why: '确认这道关本身：confirmWallpaperEntry 和启动恢复从这里进' }],
     },
 ];

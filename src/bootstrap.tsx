@@ -15,6 +15,7 @@ import { installProviderSearchCommands } from './components/command-palette/prov
 import { installSourceSwitchCommands } from './components/command-palette/sourceSwitchCommandsInstaller';
 import { installSongNoteTagCommands } from './components/command-palette/songNoteTagCommandsInstaller';
 import { isModsBridgeAvailable } from './mods/ipc';
+import { FOLIUM_SHARED_LIMITS } from './mods/folium/shared';
 import { registerWebSources } from './services/onlineMusic/web';
 import { noteFoliumFirstScreenMounted, startFoliumForMainWindow } from './mods/runtime/mainWindowStart';
 import { installNativeDragGuard } from './utils/nativeDragGuard';
@@ -41,9 +42,10 @@ import './stores/useMotionSettingsStore';
 // So the first screen waits for the mods' clients, but not for long: all of
 // them together get FIRST_SCREEN_MOD_WAIT_MS. A mod that is not up by then
 // keeps starting behind the first screen, and its saved style or background
-// comes back when it is (src/mods/runtime/mainWindowStart.ts). The cap is here
-// and nowhere else: the export window waits for its mods in full.
-const FIRST_SCREEN_MOD_WAIT_MS = 1500;
+// comes back when it is (src/mods/runtime/mainWindowStart.ts). Only this window
+// applies the cap: the export window waits for its mods in full. The number is
+// the standard class's in foliumShared.json (limits.standard.start.firstScreenMs).
+const FIRST_SCREEN_MOD_WAIT_MS = FOLIUM_SHARED_LIMITS.standard.start.firstScreenMs;
 
 // #394: with a selection on the page, native drag-and-drop would hijack slider gestures. Installed
 // here, for every surface this bundle mounts, rather than inside App so the remote-control and OBS

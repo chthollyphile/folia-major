@@ -103,7 +103,7 @@ export const setConsoleCaptureEnabled = (enabled: boolean) => {
  *
  * A registered sink rather than an import, so this file keeps depending on nothing: it is installed
  * before anything else in the app and a dependency here is a dependency in every startup path. The
- * debug module registers itself once the app is running - see services/debug/runtimeLogSink.ts.
+ * debug module registers itself once the app is running - see services/debug/debugModule.ts.
  */
 let sink: ((entry: ConsoleLogEntry) => void) | null = null;
 
