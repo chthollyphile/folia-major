@@ -51,6 +51,8 @@ Folium 2 起一个平台就是一个**音源模组**：仓库里的放在 `sourc
 
 网页版没有模组运行时。要在网页版也能用的平台，把区分桌面与网页的那部分抽成 `sources/foo/core/`：`createSource(env)`，桌面的 client 注入 `folium.rpc` 和 `folium.sources.pageStore`，网页由 `src/services/onlineMusic/web/foo.ts` 注入 `VITE_FOO_API_BASE` 的 HTTP 传输和 `providerStorage`（照 `web/kugou.ts`）。宿主只有 `src/services/onlineMusic/web/*` 可以 import `sources/*/core`（D131）。安装包和网页版带哪几家由构建参数决定，见 `dev/sources/README.md`。
 
+没编进构建的平台，网页版还可以在启动时加载部署者配置的外部网页音源模块（`web/externalWebSources.ts`），接口和配置见 [`docs/folium/web-sources.md`](../../../docs/folium/web-sources.md)。
+
 ### 按需要做的
 
 - 探索页：见同目录 `EXPLORE_ADAPTER.md`（`explore@1`）。

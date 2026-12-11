@@ -17,6 +17,7 @@ import { installSongNoteTagCommands } from './components/command-palette/songNot
 import { isModsBridgeAvailable } from './mods/ipc';
 import { FOLIUM_SHARED_LIMITS } from './mods/folium/shared';
 import { registerWebSources } from './services/onlineMusic/web';
+import { startExternalWebSources } from './services/onlineMusic/web/externalWebSources';
 import { noteFoliumFirstScreenMounted, startFoliumForMainWindow } from './mods/runtime/mainWindowStart';
 import { installNativeDragGuard } from './utils/nativeDragGuard';
 import { prewarmSavedVisualizer, prewarmVisualizersWhenIdle } from './components/visualizer/prewarmVisualizers';
@@ -105,6 +106,12 @@ if (isMainApp) installLibrarySuiteChromeCommands();
 // The web build has no mod runtime: its three platforms are registered here, in every window, before
 // anything renders (Folium 2.0 plan §8, services/onlineMusic/web/). The desktop gets them from their source mods.
 if (!isModsBridgeAvailable()) registerWebSources();
+// Then the external web sources the deployer configured (services/onlineMusic/web/externalWebSources.ts): they
+// register once their modules arrive, and the first screen waits for them as long as the desktop's waits for its
+// source mods.
+const externalWebSourcesUp = isModsBridgeAvailable()
+    ? Promise.resolve()
+    : startExternalWebSources(FOLIUM_SHARED_LIMITS.source.start.firstScreenMs);
 // One search command per registered online source (no default platform), put in again when the sources change.
 if (isMainApp) installProviderSearchCommands();
 // One command per state each source can be switched to (Settings → Sources), following the main process's states.
@@ -136,7 +143,7 @@ const bootNavidrome = async () => {
 };
 
 // allSettled：mod 加载失败也要等预置写完再渲染，失败原因单独打出来，不吞掉。
-void Promise.allSettled([bootFolium(), bootNavidrome()])
+void Promise.allSettled([bootFolium(), bootNavidrome(), externalWebSourcesUp])
     .then(([folium, navidrome]) => {
         if (folium.status === 'rejected') console.error('[Bootstrap] Folium boot failed:', folium.reason);
         if (navidrome.status === 'rejected') console.warn('[Navidrome] Server preset boot failed:', navidrome.reason);
