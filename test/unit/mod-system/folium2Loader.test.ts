@@ -71,7 +71,7 @@ describe('an empty or missing built-in folder (gate 2)', () => {
         const { states, sources } = system.listSourceStates();
         expect(Object.values(states).every((state) => state === 'enabled')).toBe(true);
         expect(sources.map((source) => source.sourceId)).toEqual(
-            ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'],
+            ['kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'],
         );
         expect(sources.every((source) => source.modId === null)).toBe(true);
     });
@@ -79,12 +79,12 @@ describe('an empty or missing built-in folder (gate 2)', () => {
 
 describe('the built-in tier', () => {
     it('runs without the master switch, without a confirmation, with no digest and no signature check', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         const system = launch({ switchOn: false });
-        expect(stateOf(system, 'netease')).toMatchObject({ status: 'loaded', tier: 'builtin', kind: 'source', signature: { status: 'builtin' } });
-        expect(stateOf(system, 'netease')!.clientUrl).toMatch(/^folia-mod:\/\/netease\/client\.mjs\?v=builtin/);
+        expect(stateOf(system, 'bodian')).toMatchObject({ status: 'loaded', tier: 'builtin', kind: 'source', signature: { status: 'builtin' } });
+        expect(stateOf(system, 'bodian')!.clientUrl).toMatch(/^folia-mod:\/\/bodian\/client\.mjs\?v=builtin/);
         expect(dialogs).toEqual([]);
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('bodian')?.activations).toBe(1);
     });
 
     it('claims its short ids through the trusted table; a mod not in the table gets third-party ids', () => {
@@ -97,12 +97,12 @@ describe('the built-in tier', () => {
 
     it('starts a source its manifest marks offByDefault as disabled, until it is switched on', async () => {
         writeMod('builtin', sourceManifest('lxmusic', [{ id: 'lxmusic', offByDefault: true, enableNotice: { en: 'Runs scripts you import.' } }]), { main: true });
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         const system = launch();
         const rowOf = (id: string) => system.listSourceStates().sources.find((source: { sourceId: string }) => source.sourceId === id);
         expect(rowOf('lxmusic')).toMatchObject({ state: 'disabled', loaded: false, enableNotice: { en: 'Runs scripts you import.' } });
         expect(system.listSourceStates().states.lxmusic).toBe('disabled');
-        expect(rowOf('netease')).toMatchObject({ state: 'enabled', loaded: true, enableNotice: null });
+        expect(rowOf('bodian')).toMatchObject({ state: 'enabled', loaded: true, enableNotice: null });
         // Nothing of it ran: no main entry, no client.
         expect(modRecord('lxmusic')?.activations ?? 0).toBe(0);
         expect(stateOf(system, 'lxmusic')!.sources).toEqual([expect.objectContaining({ id: 'lxmusic', state: 'disabled' })]);
@@ -121,32 +121,32 @@ describe('the built-in tier', () => {
     });
 
     it('is switched off and on alone, with no dialog and the master switch off', async () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         const system = launch({ switchOn: false });
-        expect(await system.setModEnabled('netease', false)).toMatchObject({ ok: true });
-        expect(stateOf(system, 'netease')).toMatchObject({ status: 'disabled', enabled: false });
-        expect(modRecord('netease')).toMatchObject({ activations: 1, deactivations: 1 });
-        expect(await system.setModEnabled('netease', true)).toMatchObject({ ok: true });
-        expect(stateOf(system, 'netease')).toMatchObject({ status: 'loaded', enabled: true });
+        expect(await system.setModEnabled('bodian', false)).toMatchObject({ ok: true });
+        expect(stateOf(system, 'bodian')).toMatchObject({ status: 'disabled', enabled: false });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1, deactivations: 1 });
+        expect(await system.setModEnabled('bodian', true)).toMatchObject({ ok: true });
+        expect(stateOf(system, 'bodian')).toMatchObject({ status: 'loaded', enabled: true });
         expect(dialogs).toEqual([]);
         // The record is the built-in one, not the digest-bound approval of a user mod.
-        expect(persisted.get('mods.builtin.netease')).toMatchObject({ enabled: true });
-        expect(persisted.has('mods.enabled.netease')).toBe(false);
+        expect(persisted.get('mods.builtin.bodian')).toMatchObject({ enabled: true });
+        expect(persisted.has('mods.enabled.bodian')).toBe(false);
     });
 
     it('is not counted by "without mods this time" nor by the stuck-window question', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         userMod('alpha');
         const system = launch();
         system.skipForThisRun();
-        expect(stateOf(system, 'netease')!.status).toBe('loaded');
+        expect(stateOf(system, 'bodian')!.status).toBe('loaded');
         expect(stateOf(system, 'alpha')!.status).toBe('skipped');
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('bodian')?.activations).toBe(1);
         expect(system.hasRunningMods()).toBe(false);
     });
 
     it('does not make the start question come up when it is the only mod to run', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         // A start note left by an earlier start that never ended.
         fs.mkdirSync(harness().userData, { recursive: true });
         fs.writeFileSync(path.join(harness().userData, 'mod-start-note.json'), JSON.stringify({ startedAt: '2026-11-14T00:00:00.000Z' }));
@@ -154,25 +154,25 @@ describe('the built-in tier', () => {
         const before = dialogs.length;
         system.start();
         expect(dialogs.length).toBe(before);
-        expect(stateOf(system, 'netease')!.status).toBe('loaded');
+        expect(stateOf(system, 'bodian')!.status).toBe('loaded');
         // No mod of the user's folders ran, so no new note went down.
         expect(fs.existsSync(path.join(harness().userData, 'mod-start-note.json'))).toBe(false);
     });
 
     it('starts before the window with startSources, and the full start keeps it running', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         userMod('alpha');
         const system = launch({ load: false });
         system.startSources();
-        expect(stateOf(system, 'netease')!.status).toBe('loaded');
+        expect(stateOf(system, 'bodian')!.status).toBe('loaded');
         expect(stateOf(system, 'alpha')).toBeUndefined();
         system.start();
         expect(stateOf(system, 'alpha')!.status).toBe('loaded');
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('bodian')?.activations).toBe(1);
     });
 
     it('is never handed to the export window', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']));
+        writeMod('builtin', sourceManifest('bodian', ['bodian']));
         userMod('alpha', {}, { main: false });
         const system = launch();
         expect(system.listClientDescriptors().map((mod) => mod.id)).toEqual(['alpha']);
@@ -183,7 +183,7 @@ describe('a load reloads only what changed (gate 4)', () => {
     it('keeps every other main entry running when a mod is enabled, disabled or installed', async () => {
         userMod('alpha');
         const betaDirectory = writeMod('user', { id: 'beta' }, { main: true });
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         const system = launch();
         expect(modRecord('alpha')?.activations).toBe(1);
 
@@ -191,7 +191,7 @@ describe('a load reloads only what changed (gate 4)', () => {
         expect(await system.setModEnabled('beta', true)).toMatchObject({ ok: true });
         expect(modRecord('beta')?.activations).toBe(1);
         expect(modRecord('alpha')).toMatchObject({ activations: 1, deactivations: 0 });
-        expect(modRecord('netease')).toMatchObject({ activations: 1, deactivations: 0 });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1, deactivations: 0 });
 
         expect(await system.setModEnabled('beta', false)).toMatchObject({ ok: true });
         expect(modRecord('beta')).toMatchObject({ activations: 1, deactivations: 1 });
@@ -221,15 +221,15 @@ describe('a load reloads only what changed (gate 4)', () => {
 
     it('keeps an unchanged source mod through the panel\'s full reload and the master switch, which restart ordinary mods', () => {
         userMod('alpha');
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         const system = launch();
         system.loadAll();
         expect(modRecord('alpha')?.activations).toBe(2);
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('bodian')?.activations).toBe(1);
         setSwitch(system, false);
         system.loadAll();
         expect(stateOf(system, 'alpha')).toBeUndefined();
-        expect(modRecord('netease')).toMatchObject({ activations: 1, deactivations: 0 });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1, deactivations: 0 });
     });
 
     it('unloads ordinary mods before source mods', () => {
@@ -284,7 +284,7 @@ module.exports = function activate(api) {
 
     it('switches among the three states without touching another source or mod', async () => {
         writeMod('builtin', sourceManifest('qq', ['qq']), { main: matchingMain });
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('bodian', ['bodian']), { main: true });
         userMod('alpha');
         const system = launch();
         expect(modRecord('qq')?.activations).toBe(1);
@@ -299,18 +299,18 @@ module.exports = function activate(api) {
         await system.setSourceState('qq', 'enabled');
         expect(stateOf(system, 'qq')!.mainState).toBe('ready');
         expect(modRecord('qq')?.activations).toBe(2);
-        expect(modRecord('netease')).toMatchObject({ activations: 1, deactivations: 0 });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1, deactivations: 0 });
         expect(modRecord('alpha')).toMatchObject({ activations: 1, deactivations: 0 });
     });
 
     it('switches a source the host still registers itself, and refuses unknown ids and states', async () => {
         const system = launch();
-        expect(await system.setSourceState('netease', 'matching')).toMatchObject({ ok: true, states: expect.objectContaining({ netease: 'matching' }) });
+        expect(await system.setSourceState('bodian', 'matching')).toMatchObject({ ok: true, states: expect.objectContaining({ bodian: 'matching' }) });
         expect(await system.setSourceState('nope', 'disabled')).toEqual({ ok: false, error: 'source-not-found' });
-        expect(await system.setSourceState('netease', 'off')).toEqual({ ok: false, error: 'unknown-source-state:off' });
+        expect(await system.setSourceState('bodian', 'off')).toEqual({ ok: false, error: 'unknown-source-state:off' });
         // The window hears the change.
         expect(sentToWindow.some(([channel, payload]) => channel === IPC.fSourceStatesChanged
-            && (payload as { states: Record<string, string> }).states.netease === 'matching')).toBe(true);
+            && (payload as { states: Record<string, string> }).states.bodian === 'matching')).toBe(true);
     });
 
     it('waits for a source\'s onBeforeUnload before it stops, and for its onBeforeQuit at the quit', async () => {

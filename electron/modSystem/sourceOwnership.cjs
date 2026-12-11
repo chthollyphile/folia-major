@@ -17,7 +17,9 @@
 //     source then runs under the mod's own id, `folium.<mod id>.<name>`.
 //     A retired row (a built-in source removed for good, builtinSources.cjs) is the exception: only an
 //     officially signed copy (`verified`) may take it over, so the old sign-in goes to the archived official
-//     copy and to nothing else. One short id goes to one mod: the
+//     copy and to nothing else. An external row (a built-in source Folia no longer ships, whose replacement is a
+//     third-party source mod) is not: it is taken over like any source the installation does not carry. One short
+//     id goes to one mod: the
 //     one the user confirmed first holds it (the loader keeps that record); the others' rows say who has it.
 //   - Short ids. A built-in copy claims the short ids of its row in the trusted table (builtinSources.cjs),
 //     and so does a signed override of it; a takeover claims what its manifest says. Every other source is
@@ -78,7 +80,8 @@ const overrideRefusal = (builtin, candidate, { hostVersion, isOverrideConfirmed 
  * sign-in or the host's own keys and folders. `sourceRow(shortId)` is the trusted row that claims the short id, or
  * null. An installation built without a row (plan §6.2, FOLIA_BUNDLED_SOURCES) has nothing to hold a claim to:
  * how such a claim is checked is S8's to settle; until then it is refused. A retired row is claimed only by a copy
- * whose `signature` (verifyModSignature's result) is officially verified; with no signature given, never.
+ * whose `signature` (verifyModSignature's result) is officially verified; with no signature given, never. An external
+ * row asks no signature.
  */
 const claimRefusal = (claims, sourceRow, signature = null) => {
     const row = typeof claims?.id === 'string' ? sourceRow(claims.id) : null;

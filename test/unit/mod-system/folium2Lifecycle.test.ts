@@ -37,17 +37,17 @@ const { modNativeRelativePath } = createRequire(import.meta.url)('../../../elect
 
 describe('before the window', () => {
     it('starts the built-in tier only: a source mod of the user\'s folders waits for the start and its question', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const directory = writeMod('user', sourceManifest('radio', ['station']), { main: true });
         confirmMod(directory, 'radio');
         const system = launch({ load: false });
         system.startSources();
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
         expect(modRecord('radio')).toBeUndefined();
         expect(stateOf(system, 'radio')).toBeUndefined();
         system.start();
         expect(modRecord('radio')?.activations).toBe(1);
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
     });
 
     it('reads foliaBundledSources from the app\'s package.json', () => {
@@ -318,7 +318,7 @@ describe('the source states channel', () => {
     it('says whether a source mod runs', async () => {
         launch();
         expect(await invoke(IPC.sourceStates)).toMatchObject({ ok: true, hasSourceMods: false });
-        writeMod('builtin', sourceManifest('netease', ['netease']));
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']));
         launch();
         expect(await invoke(IPC.sourceStates)).toMatchObject({ ok: true, hasSourceMods: true });
     });
@@ -326,19 +326,19 @@ describe('the source states channel', () => {
 
 describe('round 2 of the review', () => {
     it('holds the quit only for a source that registered onBeforeQuit', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const system = launch();
         expect(system.prepareQuit()).toBeNull();
     });
 
     it('does not start a built-in copy before the window when an override of it was confirmed', () => {
         writeMod('builtin', sourceManifest('qq', ['qq']), { main: true });
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         persisted.set('mods.overriddenBuiltins', { qq: 'qq' });
         const system = launch({ load: false });
         system.startSources();
         expect(modRecord('qq')).toBeUndefined();
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
         // The full start decides (here no override copy is there, so the built-in one runs then).
         system.start();
         expect(modRecord('qq')?.activations).toBe(1);
@@ -352,14 +352,14 @@ describe('round 2 of the review', () => {
     });
 
     it('tells the window which sources are about to stop, on every reload path', async () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const directory = writeMod('user', sourceManifest('radio', ['station']), { main: true });
         confirmMod(directory, 'radio');
         const system = launch();
         sentToWindow.length = 0;
-        await system.setSourceState('netease', 'disabled');
+        await system.setSourceState('lxmusic', 'disabled');
         await system.setModEnabled('radio', false);
         const notices = sentToWindow.filter(([channel]) => channel === IPC.fSourcesStopping).map(([, payload]) => payload);
-        expect(notices).toEqual([{ sourceIds: ['netease'] }, { sourceIds: ['folium.radio.station'] }]);
+        expect(notices).toEqual([{ sourceIds: ['lxmusic'] }, { sourceIds: ['folium.radio.station'] }]);
     });
 });
