@@ -1,11 +1,14 @@
 import os from 'node:os';
 import path from 'node:path';
 // packages/coven/src/aeolian/agents/policy.mjs
-// 代理要用工具时由编排器裁决（ACP 的 session/request_permission）。角色分两种访问级别：
-//   read-only：intake、planner、reviewer、evaluator。只读工作区里的文件，只跑登记过的只读命令。
-//   write：generator。能改工作区里的文件（受保护的路径除外），能跑命令（登记的危险命令除外）。
-// 两种都不许联网取页面（fetch）、不许切换代理自己的权限模式。代理的输出要写回 GitHub，读工作区以外的文件
-// （令牌、ssh 密钥）再写进回复就是泄露，所以读也限在工作区里。这里只裁决代理来问的调用；代理自己放行的不经过这里。
+// 代理要用工具时由编排器裁决（ACP 的 session/request_permission）。访问级别：
+//   read-only：外部 PR 的筛查（reviewer 的 screen）这类不能执行工作区代码的场合。只读工作区里的文件，只跑登记过的只读命令，
+//     不许联网。这是安全边界，全是固定规则，不交给模型。
+//   write：worker、reviewer 平时的级别。硬规则先定（受保护的路径、登记的禁止命令）；工作区里的读写直接放行；
+//     剩下的（联网、碰工作区以外的路径、跑命令、别的工具）配了判断模型（policy.judge）就交给它（见 judge.mjs），
+//     没配就按原来的固定规则：命令放行、工作区以外的路径和联网（allowFetch 除外）拒绝。
+//   none：判断模型自己，什么工具都不给。
+// 谁都不许切换代理自己的权限模式。这里只裁决代理来问的调用；代理自己放行的（claude-agent-acp 的 auto 模式由它的分类器判断）不经过这里。
 
 /** ACP 工具调用的种类（toolCall.kind）。 */
 const READ_KINDS = new Set(['read', 'search', 'think']);
@@ -79,7 +82,8 @@ export function splitReadCommand(command) {
 }
 
 /**
- * @typedef {{ access: 'read-only'|'write', roots: string[], protectedPaths?: string[], readCommands?: string[], denyCommands?: string[], allowFetch?: boolean }} AgentPolicy
+ * @typedef {{ access: 'read-only'|'write'|'none', roots: string[], protectedPaths?: string[], readCommands?: string[], denyCommands?: string[], allowFetch?: boolean,
+ *   judge?: ((toolCall: ToolCall) => Promise<{ allow: boolean, reason: string }>)|null }} AgentPolicy
  * @typedef {{ kind?: string, title?: string, locations?: Array<{ path?: string }>, rawInput?: Record<string, unknown>, args?: Record<string, unknown> }} ToolCall
  */
 
@@ -168,10 +172,12 @@ export function pathArgsOutside(command, roots) {
  * 裁决一次工具调用。
  * @param {ToolCall} toolCall
  * @param {AgentPolicy} policy
- * @returns {{ allow: boolean, reason: string }}
+ * @returns {{ allow: boolean, reason: string } | { judge: true, reason: string }} judge：交给判断模型（policy.judge）
  */
 export function decidePermission(toolCall, policy) {
     const kind = toolCall.kind ?? 'other';
+    if (policy.access === 'none') return { allow: false, reason: '这个角色不用工具' };
+    if (policy.access === 'write' && policy.judge) return decideWithJudge(toolCall, policy);
     const roots = policy.roots;
     // 相对路径按代理的工作目录算，工作目录就是第一个根目录
     const files = pathsOf(toolCall).map(unslash);
@@ -201,6 +207,29 @@ export function decidePermission(toolCall, policy) {
         return stray ? { allow: false, reason: `命令读工作区以外的路径：${stray}` } : { allow: true, reason: '登记的只读命令' };
     }
     return policy.access === 'write' ? { allow: true, reason: `其他工具（${toolCall.title ?? kind}）` } : { allow: false, reason: `只读角色不能用 ${toolCall.title ?? kind}` };
+}
+
+/**
+ * 写级别、配了判断模型时：硬规则先定，工作区里的读写放行，其余交给判断模型（返回 { judge: true }，由调用方去问）。
+ * @returns {{ allow: boolean, reason: string } | { judge: true, reason: string }}
+ */
+function decideWithJudge(toolCall, policy) {
+    const kind = toolCall.kind ?? 'other';
+    const roots = policy.roots;
+    if (kind === 'switch_mode') return { allow: false, reason: '不许切换代理的权限模式' };
+    const files = pathsOf(toolCall).map(unslash);
+    const hit = files.map(file => protectedHit(resolveIn(roots, file), roots, policy.protectedPaths ?? [])).find(Boolean);
+    if (hit) return { allow: false, reason: `受保护的路径 ${hit}` };
+    if (kind === 'execute') {
+        const command = commandOf(toolCall);
+        if (!command) return { allow: false, reason: '看不出要跑的命令' };
+        if (matchesAny(command, policy.denyCommands ?? [])) return { allow: false, reason: `登记为禁止的命令：${command.slice(0, 80)}` };
+    }
+    const inside = files.length > 0 && !files.some(file => PS_DRIVE.test(file)) && files.every(file => isInside(resolveIn(roots, file), roots));
+    if (inside && READ_KINDS.has(kind)) return { allow: true, reason: '只读' };
+    if (inside && WRITE_KINDS.has(kind)) return { allow: true, reason: '工作区内的改动' };
+    if (kind === 'think') return { allow: true, reason: '只读' };
+    return { judge: true, reason: '交给判断模型' };
 }
 
 /** ACP 的权限选项里挑一个：允许挑 allow_once，拒绝挑 reject_once（没有就退到 always 那一档）。 */

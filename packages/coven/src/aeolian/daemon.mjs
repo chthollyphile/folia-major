@@ -7,10 +7,9 @@ import { maxRisk, riskRank, sensitiveRiskOf } from '../risk.mjs';
 import { createRunner, parseAgentOverride } from './agents/index.mjs';
 import { aeolianAdapterOf, aeolianConfigOf } from './config.mjs';
 import {
-    evaluatorPrompt, generatorPrompt, judgeEvaluation, manualCriteria, plannerPrompt, relatedIssueNumbers, renderAeolianContract, reviewerPrompt, screenPrompt,
-    unsafeFiles, validateBuild, validatePlan, validateReview, validateScreen,
+    evaluatorPrompt, fixPrompt, judgeEvaluation, manualCriteria, relatedIssueNumbers, renderAeolianContract, reviewerPrompt, screenPrompt,
+    unsafeFiles, validateBuild, validateReview, validateScreen, validateWork, workerPrompt,
 } from './implement.mjs';
-import { intakePrompt, validateVerdict } from './intake.mjs';
 import { ACTIVE_PHASES, closeIntended, decide, reduce } from './machine.mjs';
 import { MOVEMENTS, parseMarker, redactLocalPaths, renderNote, renderReply, renderUpdate, sanitizeReply } from './reply.mjs';
 import { ciStateOf, createTracker, labeledAfter, triggerOf } from './tracker.mjs';
@@ -18,7 +17,7 @@ import { createWorkbench } from './workbench.mjs';
 // packages/coven/src/aeolian/daemon.mjs
 // Aeolian 的常驻进程（coven aeolian run）：每隔 pollSeconds 拉一次带触发标签的 issue（aeolian: go）和 PR（aeolian: review），
 // 逐条按 machine.mjs 的 decide 执行动作、reduce 记结果，直到这一条停在 idle。调度是确定性的代码：
-// 代理（intake、planner、generator、evaluator、screen、reviewer）只返回 JSON；写 GitHub 只在这里经 tracker 做，
+// 代理（worker、reviewer 两个角色）只返回 JSON；写 GitHub 只在这里经 tracker 做，
 // 提交、推送只在这里经 workbench 做。账本在 .coven/aeolian/state.json（干跑是 state.dry.json，互不影响），动作日志在 log.jsonl。
 
 export const usage = () => [
@@ -32,7 +31,7 @@ export const usage = () => [
 const STATE_VERSION = 1;
 const MAX_STEPS_PER_ITEM = 20;
 /** 调代理的动作：跑完要重新看一眼 GitHub，触发变了就作废结论。 */
-const AGENT_ACTIONS = new Set(['intake', 'plan', 'screen', 'review', 'build', 'verify']);
+const AGENT_ACTIONS = new Set(['intake', 'screen', 'review', 'build', 'verify']);
 /** 不碰 GitHub、不调代理的动作：做完不用重新拉事实。 */
 const PURE_ACTIONS = new Set(['start', 'stop', 'finish', 'hold', 'cifail', 'rescreen', 'claim', 'reintake']);
 /** 执行时出错按失败算（消耗重试次数）的动作；别的（认领、开始）出错下一轮再来。 */
@@ -100,6 +99,10 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
     /** 一行的标题、提交信息：清洗后只留第一行；别的 issue 的编号去掉链接效果（合进默认分支时 closes #12 会关掉它）。 */
     const oneLine = (text, allowedRefs) => clean(String(text ?? '').split('\n')[0], 100, allowedRefs).split('\n')[0].trim();
     const ownRefs = item => (item.kind === 'issue' ? [item.number] : []);
+    const subjectOf = item => {
+        const title = issueCache.get(item.number)?.title;
+        return `${item.kind === 'pr' ? 'PR' : 'issue'} #${item.number}${title ? `（${String(title).slice(0, 80)}）` : ''}`;
+    };
     const unsafePaths = [...aeolian.unsafePaths, ...aeolian.extraUnsafePaths];
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const filesUnder = entry => {
@@ -208,9 +211,13 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         return dir;
     }
 
+    /**
+     * worker 第一轮：一次做完判断、契约、实现。实现打开时在 issue 的 worktree（装好依赖）里做，判成 actionable、要实现的，
+     * 编排器按它给的提交信息提交；别的结论改过的文件不要（下次开工重置）。实现关着时在干净的检出里只判断、写契约。
+     */
     async function intake(item) {
-        const budget = config.budget?.perTaskTokens;
-        if (budget && item.tokens >= budget) return { ok: false, fatal: true, code: 'D813', error: `用量 ${item.tokens} 已经到了每条 ${budget} 的上限` };
+        const over = overBudget(item);
+        if (over) return over;
         // 轮数到了就不再调代理（reduce 看到 intakeRounds 到顶会停在 waiting）
         if (item.intakeRounds >= limits.maxIntakeRounds) return { ok: true, verdict: null, tokens: 0 };
         const issue = issueCache.get(item.number) ?? tracker.issue(item.number);
@@ -219,30 +226,34 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const discussion = comments.filter(comment => !isMachineComment(comment) && !comment.body.includes('<!-- aeolian:v1'));
         const authorSeenAt = discussion.filter(comment => comment.author === issue.author).at(-1)?.createdAt ?? null;
         candidatesCache ??= tracker.recentOpenIssues();
-        const dir = ensureWorkspace();
-        const prompt = intakePrompt({
-            issue, comments: discussion,
-            candidates: candidatesCache, triage: hooks.triageFacts(comments), workspace: dir, baseBranch: config.baseBranch ?? 'main',
-            project: hooks.prompts.intake({ config, issue }), prepare: hooks.prepare,
+        const implementing = limits.implement;
+        const prepared = implementing ? bench.prepareIssue(item, { fresh: true }) : { dir: ensureWorkspace(), start: null };
+        const prompt = workerPrompt({
+            issue, comments: discussion, candidates: candidatesCache, triage: hooks.triageFacts(comments),
+            related: relatedOf(item.number, [issue.body, ...discussion.map(comment => comment.body)]),
+            workspace: prepared.dir, branch: implementing ? bench.branchOf(item) : `origin/${baseBranch}`, baseBranch, implement: implementing,
+            maxRounds: limits.maxBuildRounds, project: hooks.prompts.worker({ config, issue }), prepare: hooks.prepare,
         });
-        let result;
+        const candidates = candidatesCache.map(entry => entry.number);
+        const called = await callAgent(item, 'worker', prompt, prepared.dir,
+            json => validateWork(json, { number: item.number, candidates, checks: host.adapter.checks, riskRules: config.risk ?? {}, filesUnder, implement: implementing }),
+            { stage: 'intake' });
+        if (!called.ok) return called;
+        const { value, tokens } = called;
+        const { verdict, contract, risk, build } = value;
+        const manual = contract ? manualCriteria(contract, host.adapter.checks).map(criterion => criterion.id) : [];
+        log(`#${item.number} worker → ${verdict.verdict}（${verdict.confidence}）${contract ? ` · ${contract.title}（${risk}）` : ''}${manual.length > 0 ? `，${manual.join('、')} 要维护者实测` : ''}${verdict.injection ? ' · 疑似注入 D805' : ''}：${brief(verdict.summary)}`);
+        if (!build || verdict.injection) return { ok: true, verdict, contract, risk, manual, tokens, authorSeenAt };
+        let head;
         try {
-            result = await runRole({ role: 'intake', prompt, cwd: dir });
+            head = bench.commit(prepared.dir, oneLine(build.commitMessage, ownRefs(item)) || oneLine(contract.prTitle, ownRefs(item)), prepared.start);
         } catch (error) {
-            // 维护者按了 Ctrl+C：同一控制台里的代理也收到了中断，这不算一次失败
-            if (shouldStop()) throw error;
-            // 回复不合格式时 tokens 已经花了，照样记进用量（D813 的预算）
-            return { ok: false, code: /D851/.test(String(error?.message)) ? 'D851' : 'D810', error: String(error?.message ?? error).slice(0, 500), tokens: error?.usage?.tokens ?? 0 };
+            return { ok: false, code: 'D851', error: `判了 actionable 但没有可提交的改动：${String(error?.message ?? error).slice(0, 300)}`, tokens };
         }
-        const tokens = result.usage.tokens;
-        try {
-            const verdict = validateVerdict(result.json, { number: item.number, candidates: candidatesCache.map(entry => entry.number) });
-            record(item, { action: 'intake', agent: result.agent, model: result.model, tokens, approx: result.usage.approx, verdict: verdict.verdict, confidence: verdict.confidence, denied: result.denied });
-            log(`#${item.number} intake → ${verdict.verdict}（${verdict.confidence}）${verdict.injection ? ' · 疑似注入 D805' : ''}：${brief(verdict.summary)}`);
-            return { ok: true, verdict, tokens, authorSeenAt };
-        } catch (error) {
-            return { ok: false, code: 'D851', error: String(error?.message ?? error).slice(0, 500), tokens };
-        }
+        record(item, { action: 'build', round: 1, head, notDone: build.notDone });
+        log(`${tag(item)} 第 1 轮实现 → ${head.slice(0, 7)}${build.notDone.length > 0 ? `，没做完 ${build.notDone.length} 项` : ''}`);
+        for (const entry of build.notDone.slice(0, 5)) log(`  没做完：${brief(entry)}`);
+        return { ok: true, verdict, contract, risk, manual, head, report: { summary: build.summary, notDone: build.notDone }, tokens, authorSeenAt };
     }
 
     function reply(item, timeline) {
@@ -302,10 +313,15 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
     const discussionOf = number => tracker.comments(number).filter(comment => !isMachineComment(comment) && !comment.body.includes('<!-- aeolian:v1'));
 
     /** 调一个角色，按 validate 核对输出。不合格（D851）、调用出错（D810）都返回 ok: false，用量照记。 */
-    async function callAgent(item, role, prompt, cwd, validate) {
+    /**
+     * @param {'worker'|'reviewer'} role
+     * @param {{ stage?: string, access?: string|null }} [call] stage：这次在做什么（intake、fix、screen、review、evaluate），记账和日志用；
+     *   access：这次要求的访问级别（screen 固定只读）
+     */
+    async function callAgent(item, role, prompt, cwd, validate, { stage = role, access = null } = {}) {
         let result;
         try {
-            result = await runRole({ role, prompt, cwd });
+            result = await runRole({ role, stage, access, subject: subjectOf(item), prompt, cwd });
         } catch (error) {
             if (shouldStop()) throw error;
             return { ok: false, code: /D851/.test(String(error?.message)) ? 'D851' : 'D810', error: String(error?.message ?? error).slice(0, 500), tokens: error?.usage?.tokens ?? 0 };
@@ -313,7 +329,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const tokens = result.usage.tokens;
         try {
             const value = validate(result.json);
-            record(item, { action: role, agent: result.agent, model: result.model, tokens, approx: result.usage.approx, denied: result.denied });
+            record(item, { action: stage, role, agent: result.agent, model: result.model, tokens, approx: result.usage.approx, denied: result.denied });
             return { ok: true, value, tokens };
         } catch (error) {
             return { ok: false, code: 'D851', error: String(error?.message ?? error).slice(0, 500), tokens };
@@ -328,27 +344,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         tracker.comment(number, renderUpdate({ ...update, trigger: item.trigger }));
     }
 
-    async function plan(item) {
-        const over = overBudget(item);
-        if (over) return over;
-        const issue = issueCache.get(item.number) ?? tracker.issue(item.number);
-        const dir = ensureWorkspace();
-        const comments = discussionOf(item.number);
-        const intake = item.verdict ?? { risk: null, summary: '' };
-        const related = relatedOf(item.number, [issue.body, ...comments.map(comment => comment.body), intake.summary]);
-        const prompt = plannerPrompt({
-            issue, comments, intake, related, workspace: dir, baseBranch,
-            maxRounds: limits.maxBuildRounds, project: hooks.prompts.planner({ config, issue }), prepare: hooks.prepare,
-        });
-        const called = await callAgent(item, 'planner', prompt, dir, json => validatePlan(json, { checks: host.adapter.checks, riskRules: config.risk, filesUnder }));
-        if (!called.ok) return called;
-        const { value, tokens } = called;
-        const manual = value.escalate ? [] : manualCriteria(value.contract, host.adapter.checks).map(criterion => criterion.id);
-        log(`${tag(item)} planner → ${value.escalate ? '要维护者决定' : `${value.contract.title}（${value.risk}）${manual.length > 0 ? `，${manual.join('、')} 要维护者实测` : ''}`}`);
-        return value.escalate ? { ok: true, escalate: true, question: value.question, tokens } : { ok: true, contract: value.contract, risk: value.risk, manual, tokens };
-    }
-
-    /** 提到的别的 issue（planner 自己核对）：读不到的跳过，PR 也跳过。 */
+    /** 提到的别的 issue（worker 第一轮自己核对）：读不到的跳过，PR 也跳过。 */
     function relatedOf(number, texts) {
         const related = [];
         for (const other of relatedIssueNumbers(texts, number)) {
@@ -387,8 +383,8 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             record(item, { action: 'screen', unsafeFiles: risky });
             return { ok: true, safe: false, head, reason: `改了装依赖、构建、检查时会自动执行的文件：${risky.slice(0, 5).map(file => `\`${file}\``).join('、')}`, tokens: 0 };
         }
-        const prompt = screenPrompt({ pr: pullSummary(pull), files, worktree: prepared.dir, base: prepared.base, head, project: hooks.prompts.screen({ config, pull }), prepare: hooks.prepare });
-        const called = await callAgent(item, 'screen', prompt, prepared.dir, validateScreen);
+        const prompt = screenPrompt({ pr: pullSummary(pull), files, worktree: prepared.dir, base: prepared.base, head, project: hooks.prompts.reviewer({ config, pull }), prepare: hooks.prepare });
+        const called = await callAgent(item, 'reviewer', prompt, prepared.dir, validateScreen, { stage: 'screen', access: 'read-only' });
         if (!called.ok) return called;
         const { value, tokens } = called;
         log(`${tag(item)} screen → ${value.safe ? '可以在本机跑' : `不在本机跑：${value.reason}`}`);
@@ -405,7 +401,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             pr: pullSummary(pull), comments: discussionOf(item.number), files, worktree: prepared.dir, base: prepared.base, head: item.head,
             project: hooks.prompts.reviewer({ config, pull }), prepare: hooks.prepare,
         });
-        const called = await callAgent(item, 'reviewer', prompt, prepared.dir, json => validateReview(json, { number: item.number, checks: host.adapter.checks, topLevel: bench.topLevel(prepared.dir) }));
+        const called = await callAgent(item, 'reviewer', prompt, prepared.dir, json => validateReview(json, { number: item.number, checks: host.adapter.checks, topLevel: bench.topLevel(prepared.dir) }), { stage: 'review' });
         bench.resetTo(prepared.dir, item.head);
         if (!called.ok) return called;
         const { value, tokens } = called;
@@ -436,11 +432,11 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             ? bench.preparePr(item, tracker.pull(item.number), { sha: item.head, install: true, fresh })
             : bench.prepareIssue(item, { fresh });
         const { contract } = item;
-        const prompt = generatorPrompt({
+        const prompt = fixPrompt({
             item, contract, feedback: item.feedback, worktree: prepared.dir, branch: bench.branchOf(item), maxRounds: limits.maxBuildRounds,
-            project: hooks.prompts.generator({ config, contract }), checks: host.adapter.checks,
+            project: hooks.prompts.worker({ config, contract }), checks: host.adapter.checks,
         });
-        const called = await callAgent(item, 'generator', prompt, prepared.dir, json => validateBuild(json, contract));
+        const called = await callAgent(item, 'worker', prompt, prepared.dir, json => validateBuild(json, contract), { stage: 'fix' });
         if (!called.ok) return called;
         const { value, tokens } = called;
         let head;
@@ -455,6 +451,12 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         return { ok: true, head, tokens, report: { summary: value.summary, notDone: value.notDone } };
     }
 
+    /** reviewer 复核时用 Coven 的 evaluator 模板：它的 reviewChecks 换成复核实现时要看的 evaluateChecks。 */
+    function evaluateFragment(contract) {
+        const fragment = hooks.prompts.reviewer({ config, contract });
+        return { ...fragment, reviewChecks: fragment.evaluateChecks };
+    }
+
     async function verifyStep(item) {
         const over = overBudget(item);
         if (over) return over;
@@ -462,7 +464,7 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         const base = item.kind === 'pr' ? `origin/${tracker.pull(item.number).base}` : `origin/${baseBranch}`;
         const result = bench.verify(item, { dir, base, contract: item.contract });
         record(item, { action: 'verify', head: result.head, ok: result.ok, failing: result.checks.filter(check => !check.ok).map(check => check.id) });
-        // 确定性的检查没过就不用 evaluator 了：直接按失败的检查再来一轮
+        // 确定性的检查没过就不用 reviewer 复核了：直接按失败的检查再来一轮
         if (!result.ok) {
             const feedback = result.checks.filter(check => !check.ok).map(check => `- ${check.id}（${check.kind}）：${check.summary}`).join('\n');
             log(`${tag(item)} verify 没过：${result.checks.filter(check => !check.ok).map(check => check.id).join('、')}`);
@@ -470,20 +472,20 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
         }
         const prompt = evaluatorPrompt({
             item, contract: item.contract, verify: result, worktree: dir, maxRounds: limits.maxBuildRounds, adapter: host.adapter,
-            project: hooks.prompts.evaluator({ config, contract: item.contract }), report: item.report ?? null,
+            project: evaluateFragment(item.contract), report: item.report ?? null,
         });
-        const called = await callAgent(item, 'evaluator', prompt, dir, json => judgeEvaluation(json, { contract: item.contract, verify: result, checks: host.adapter.checks, head: result.head }));
-        // evaluator 可以改文件做实验：做完回到被评审的提交（下一轮接着它改，推送也只推它）
+        const called = await callAgent(item, 'reviewer', prompt, dir, json => judgeEvaluation(json, { contract: item.contract, verify: result, checks: host.adapter.checks, head: result.head }), { stage: 'evaluate' });
+        // reviewer 可以改文件做实验：做完回到被评审的提交（下一轮接着它改，推送也只推它）
         bench.resetTo(dir, result.head);
         if (!called.ok) return called;
         const { value, tokens } = called;
-        log(`${tag(item)} evaluator → ${value.pass ? '通过' : value.escalate ? '要维护者决定' : '没过'}`);
+        log(`${tag(item)} reviewer 复核 → ${value.pass ? '通过' : value.escalate ? '要维护者决定' : '没过'}`);
         if (!value.pass) for (const line of value.feedback.split('\n').filter(entry => entry.startsWith('- ')).slice(0, 6)) log(`  ${brief(line, 200)}`);
         return { ok: true, pass: value.pass, escalate: value.escalate, feedback: value.feedback, reason: value.escalate ? value.summary || null : null, head: result.head, tokens };
     }
 
     /**
-     * Aeolian 开的 PR 的正文：关联 issue、契约、generator 的说明（没做完的项）、要维护者实测的项、署名。
+     * Aeolian 开的 PR 的正文：关联 issue、契约、worker 的说明（没做完的项）、要维护者实测的项、署名。
      * 契约和说明是模型根据 issue 写的，照样清洗。
      */
     function pullBody(item) {
@@ -572,7 +574,6 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
             case 'intake': return intake(item);
             case 'reply': return reply(item, context.timeline);
             case 'close': return close(item, context.timeline);
-            case 'plan': return plan(item);
             case 'screen': return screen(item);
             case 'review': return review(item);
             case 'build': return build(item);
@@ -600,6 +601,8 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
     function waitingDetail(item, code) {
         if (code === 'D853' && item.contract) return clean(renderAeolianContract(item.contract), 6000, [item.number]);
         if (code === 'D812' && item.question) return clean(item.question, 4000);
+        // 可以实现、但实现没打开：worker 的总结后面附上它写的契约
+        if (code === 'D812' && item.contract && item.verdict?.summary) return clean(`${item.verdict.summary}\n\n${renderAeolianContract(item.contract)}`, 8000, [item.number]);
         if (['D811', 'D856'].includes(code) && item.feedback) return clean(item.feedback, 4000);
         if (['D820', 'D854', 'D855'].includes(code)) return null;
         return item.verdict?.summary ? clean(item.verdict.summary, 4000) : null;

@@ -228,8 +228,12 @@ function buildOutcomes(action, model) {
     switch (action.type) {
         case 'start': return [{ kind: model.kind, number: 1 }];
         case 'claim': return [{ won: true }, { won: false }];
-        case 'intake': return [{ ok: false, error: 'e' }, { ok: true, verdict: ACTIONABLE, tokens: 1, authorSeenAt: null }];
-        case 'plan': return [{ ok: false, error: 'e' }, { ok: true, escalate: true, question: 'q', tokens: 1 }, ...['R1', 'R3', 'R4'].map(risk => ({ ok: true, contract: { c: 1 }, risk, tokens: 1 }))];
+        // worker 一次给出结论、契约和第一轮实现
+        case 'intake': return [
+            { ok: false, error: 'e' },
+            { ok: true, verdict: verdict('escalate'), tokens: 1, authorSeenAt: null },
+            ...['R1', 'R3', 'R4'].map(risk => ({ ok: true, verdict: ACTIONABLE, contract: { c: 1 }, risk, head: risk === 'R4' ? null : 'L1', report: null, tokens: 1, authorSeenAt: null })),
+        ];
         case 'screen': return [{ ok: false, error: 'e' }, { ok: true, safe: false, reason: 'x' }, { ok: true, safe: true, head: facts.pr.head, risk: 'R1' }];
         case 'review': return [
             { ok: false, error: 'e' },
@@ -404,8 +408,16 @@ describe('aeolian build rounds', () => {
         expect(reduce({ ...reviewing, phase: 'ci' }, { type: 'rescreen' }, {}, prFacts, LIMITS_2)).toMatchObject({ phase: 'screen', contract: null });
     });
 
-    it('parks R4 plans and planner questions for a maintainer', () => {
-        expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, contract: { c: 1 }, risk: 'R4' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D853' });
-        expect(reduce(at('plan', 0), { type: 'plan' }, { ok: true, escalate: true, question: '选 A 还是 B？' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D812', question: '选 A 还是 B？' });
+    it('parks R4 plans and questions for a maintainer, and sends built work to verify', () => {
+        const intake = { ...at('intake', 0), intakeRounds: 0 };
+        expect(reduce(intake, { type: 'intake' }, { ok: true, verdict: ACTIONABLE, contract: { c: 1 }, risk: 'R4' }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D853', risk: 'R4' });
+        expect(reduce(intake, { type: 'intake' }, { ok: true, verdict: verdict('escalate') }, facts, LIMITS_2)).toMatchObject({ phase: 'waiting', code: 'D812' });
+        const report = { summary: '改了', notDone: [] };
+        expect(reduce(intake, { type: 'intake' }, { ok: true, verdict: ACTIONABLE, contract: { c: 1 }, risk: 'R1', manual: ['c3'], head: 'L1', report }, facts, LIMITS_2))
+            .toMatchObject({ phase: 'verify', round: 1, risk: 'R1', manual: ['c3'], report });
+    });
+
+    it('starts a legacy plan phase over from the worker', () => {
+        expect(decide(at('plan', 0), facts, LIMITS_2)).toEqual({ type: 'intake' });
     });
 });

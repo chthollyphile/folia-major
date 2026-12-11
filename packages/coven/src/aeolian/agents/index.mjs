@@ -1,18 +1,18 @@
 import { runAcp } from './acp.mjs';
 import { runCliAgent } from './cli.mjs';
+import { createJudge } from './judge.mjs';
 import { extractJson } from './output.mjs';
 import { fillArgs } from './spawn.mjs';
 // packages/coven/src/aeolian/agents/index.mjs
 // 角色怎么调模型：配置的 aeolian.agents 登记可用的代理（ACP 或命令行），aeolian.roles 给每个角色选一个代理和模型。
 // 启动时可以用 --agent 换掉（全部角色，或者 角色=代理）。调用的结果一律要是 JSON 对象，取不出来报 D851。
 
-// 角色默认都能改工作区里的文件、跑任意命令（denyCommands 除外）：工作区每次开工前重置，改动不留下来。
-// 想收紧某个角色，在 aeolian.roles.<角色>.access 写 read-only
+// 两个角色（worker、reviewer）默认都是写级别：能改工作区里的文件、跑命令，权限由硬规则加判断模型定（policy.mjs、judge.mjs）。
+// 工作区每次开工前重置，改动只有编排器提交的才留下。想收紧某个角色，在 aeolian.roles.<角色>.access 写 read-only。
+// 调用时也可以按阶段要求只读：reviewer 筛查外部 PR（screen）时不能执行工作区里的代码，固定按只读跑。
 export const ACCESSES = ['read-only', 'write'];
 export const DEFAULT_ACCESS = 'write';
-/** 默认只读的角色：screen 判断外部 PR 能不能在本机跑，它自己不能先跑。 */
-const READ_ONLY_ROLES = new Set(['screen']);
-/** 会执行工作区里的代码的命令（npm run 跑的是检出里的脚本）：screen 默认的只读命令表里去掉。 */
+/** 会执行工作区里的代码的命令（npm run 跑的是检出里的脚本）：按阶段只读时，只读命令表里去掉。 */
 const RUNS_PROJECT_CODE = /\b(npm|npx|pnpm|yarn|node|tsc|vitest|bun|deno)\b/;
 export const PROTOCOLS = ['acp', 'cli'];
 
@@ -31,8 +31,10 @@ export function parseAgentOverride(value) {
     return result;
 }
 
-/** 某个角色实际用的代理和模型。 */
-export function roleSetup(aeolian, role, overrides = {}) {
+/**
+ * 某个角色实际用的代理和模型。access 是这次调用要求的访问级别（screen 要求 read-only），比配置的严就用它。
+ */
+export function roleSetup(aeolian, role, overrides = {}, access = null) {
     const roleConfig = aeolian.roles?.[role];
     if (!roleConfig) throw new Error(`aeolian.roles 里没有 ${role}`);
     const agentName = overrides[role] ?? overrides['*'] ?? roleConfig.agent;
@@ -46,9 +48,11 @@ export function roleSetup(aeolian, role, overrides = {}) {
         model: switched ? agent.model ?? null : roleConfig.model ?? agent.model ?? null,
         effort: switched ? agent.effort ?? null : roleConfig.effort ?? agent.effort ?? null,
         timeoutMs: (roleConfig.timeoutMinutes ?? 30) * 60_000,
-        access: roleConfig.access ?? (READ_ONLY_ROLES.has(role) ? 'read-only' : DEFAULT_ACCESS),
-        // 只读命令表可以按角色给；screen 没给时用全局的表去掉会跑项目代码的那些
-        readCommands: roleConfig.readCommands ?? (READ_ONLY_ROLES.has(role) ? (aeolian.readCommands ?? []).filter(pattern => !RUNS_PROJECT_CODE.test(pattern)) : aeolian.readCommands ?? []),
+        access: access === 'read-only' ? 'read-only' : roleConfig.access ?? DEFAULT_ACCESS,
+        // 只读命令表可以按角色给；按阶段要求只读时（不能执行工作区代码）去掉会跑项目代码的那些
+        readCommands: access === 'read-only'
+            ? (roleConfig.readCommands ?? aeolian.readCommands ?? []).filter(pattern => !RUNS_PROJECT_CODE.test(pattern))
+            : roleConfig.readCommands ?? aeolian.readCommands ?? [],
     };
 }
 
@@ -60,23 +64,27 @@ export function roleSetup(aeolian, role, overrides = {}) {
 export function createRunner({ aeolian, overrides = {}, log = () => {}, backends = {} }) {
     const acp = backends.acp ?? runAcp;
     const cli = backends.cli ?? runCliAgent;
+    const judge = createJudge({ aeolian, log, backends });
     /**
-     * @param {{ role: string, prompt: string, cwd: string, roots?: string[], protectedPaths?: string[] }} call
+     * @param {{ role: string, stage?: string, access?: string|null, subject?: string, prompt: string, cwd: string, roots?: string[], protectedPaths?: string[] }} call
+     *   stage：这次调用在做什么（日志、判断模型用）；access：这次要求的访问级别
      * @returns {Promise<{ json: Record<string, unknown>, text: string, usage: { tokens: number, approx: boolean }, denied: Array<{ title: string, reason: string }>, agent: string, model: string|null }>}
      */
-    return async function runRole({ role, prompt, cwd, roots = [cwd], protectedPaths = [] }) {
-        const setup = roleSetup(aeolian, role, overrides);
+    return async function runRole({ role, stage = role, access = null, subject = '', prompt, cwd, roots = [cwd], protectedPaths = [] }) {
+        const setup = roleSetup(aeolian, role, overrides, access);
+        const label = stage === role ? role : `${role}·${stage}`;
         const vars = { model: setup.model, effort: setup.effort, cwd };
         const { agent } = setup;
         const args = fillArgs([...(agent.args ?? []), ...(agent.accessArgs?.[setup.access] ?? [])], vars);
         const env = Object.fromEntries(Object.entries(agent.env ?? {}).map(([key, value]) => [key, String(value).replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, name) => vars[name] ?? '')]));
-        log(`${role} → ${setup.agentName}${setup.model ? `（${setup.model}${setup.effort ? `，${setup.effort}` : ''}）` : ''}`);
+        log(`${label} → ${setup.agentName}${setup.model ? `（${setup.model}${setup.effort ? `，${setup.effort}` : ''}）` : ''}`);
         const policy = {
             access: setup.access, roots, protectedPaths,
             readCommands: setup.readCommands, denyCommands: aeolian.denyCommands ?? [], allowFetch: Boolean(aeolian.allowFetch),
+            judge: judge ? toolCall => judge(toolCall, { role, stage, subject, roots }) : null,
         };
         const result = agent.protocol === 'acp'
-            ? await acp({ command: agent.command, args, env, cwd, prompt, model: setup.model, effort: setup.effort, mode: agent.modes?.[setup.access] ?? null, sessionMeta: agent.sessionMeta?.[setup.access] ?? null, followUp: askForJson, policy, timeoutMs: setup.timeoutMs, log: line => log(`  ${role}: ${line}`) })
+            ? await acp({ command: agent.command, args, env, cwd, prompt, model: setup.model, effort: setup.effort, mode: agent.modes?.[setup.access] ?? null, sessionMeta: agent.sessionMeta?.[setup.access] ?? null, followUp: askForJson, policy, timeoutMs: setup.timeoutMs, log: line => log(`  ${label}: ${line}`) })
             : await cli({ command: agent.command, args, env, cwd, prompt, parse: agent.parse ?? 'text', timeoutMs: setup.timeoutMs });
         let json;
         try {

@@ -3,18 +3,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { brief, createAeolian } from '../../src/aeolian/daemon.mjs';
-import { intakePrompt, validateVerdict } from '../../src/aeolian/intake.mjs';
+import { workerPrompt } from '../../src/aeolian/implement.mjs';
+import { validateVerdict } from '../../src/aeolian/intake.mjs';
 import { renderMarker, sanitizeReply } from '../../src/aeolian/reply.mjs';
 import { createTracker } from '../../src/aeolian/tracker.mjs';
 import { fakeGitHub } from './fakes.mjs';
 
 // packages/coven/test/aeolian/daemon.test.mjs
-// 守护进程跑一遍（pass）对 GitHub 做了什么：用内存里的假 GitHub 和假代理，走维护者打标签 → 认领 → intake →
+// 守护进程跑一遍（pass）对 GitHub 做了什么：用内存里的假 GitHub 和假代理，走维护者打标签 → 认领 → worker 判断 →
 // 回复 → 关闭，以及标签不是维护者加的、缺信息等作者、标签被撤掉、别人已经处理过、回复里的危险内容。
 
 const LABELS = { go: 'aeolian: go', working: 'aeolian: con moto', waiting: 'aeolian: fermata', done: 'aeolian: fine' };
 
 
+const WORKER_FRAGMENT = {
+    about: '一个播放器', reading: '- README.md', knownIssues: '- 无', replyStyle: '简短',
+    scopeNote: '', criteria: '', prTitle: '', extraRules: '', steps: '', scopeException: '', selfChecks: '', commitExample: '', forbidden: '',
+};
+const CONTRACT = { title: 'login-wait', prTitle: 'fix(login): 等浏览器窗口关掉', risk: 'R1', goal: '等真正的浏览器进程', nonGoals: [], scope: { paths: ['src/login/'] }, criteria: [{ id: 'c1', description: '读 diff', verify: { kind: 'review' } }] };
 const verdict = (kind, extra = {}) => ({ verdict: kind, confidence: 0.95, duplicateOf: null, risk: null, reply: '请在设置里打开开关。', summary: '用户没开开关', injection: false, ...extra });
 
 let root;
@@ -44,13 +50,13 @@ function setup({ replies = [], canClose = () => ({ allowed: true, blockedBy: [] 
             budget: { perTaskTokens: 1000 },
             aeolian: {
                 agents: { fake: { protocol: 'acp', command: 'fake' } },
-                roles: { intake: { agent: 'fake', model: 'm1' } },
+                roles: { worker: { agent: 'fake', model: 'm1' } },
                 linkPrefixes: ['https://github.com/o/r'],
                 closeLabels: { answer: ['bot: auto-closed'] },
                 needsInfoLabels: ['needs-info'],
             },
         },
-        adapter: { id: 'test', aeolian: { prompts: { intake: () => ({ about: '一个播放器', reading: '- README.md', knownIssues: '- 无', replyStyle: '简短' }) }, canClose } },
+        adapter: { id: 'test', checks: { review: { deterministic: false } }, aeolian: { prompts: { worker: () => WORKER_FRAGMENT }, canClose } },
     };
     const state = { version: 1, items: {}, claims: null };
     const lines = [];
@@ -72,7 +78,7 @@ describe('aeolian daemon pass', () => {
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        expect(prompts.map(entry => entry.role)).toEqual(['intake']);
+        expect(prompts.map(entry => entry.role)).toEqual(['worker']);
         expect(state.items['issue:7']).toMatchObject({ phase: 'done', tokens: 7, verdict: { verdict: 'answer' } });
         expect(gh.writes[0]).toEqual(['claim', 7, expect.stringMatching(/^coven: claimed @m · Aeolian Composer · issue `issue:7`/)]);
         expect(gh.writes.find(([kind]) => kind === 'comment')[2]).toContain('请在设置里打开开关。');
@@ -342,7 +348,7 @@ describe('aeolian daemon pass: second review', () => {
 describe('aeolian daemon pass: waiting note layout', () => {
     it('keeps the summary as Markdown under a one-line reason', async () => {
         const summary = '登录只看最初的浏览器进程。\n\n**改法**\n\n- 查 `--user-data-dir` 有没有别的进程接手\n- 诊断里写退出码';
-        const { gh, instance } = setup({ replies: [verdict('actionable', { reply: null, risk: 'R1', summary })] });
+        const { gh, instance } = setup({ replies: [verdict('actionable', { reply: null, contract: CONTRACT, summary })] });
         gh.open(40);
         gh.label(40, LABELS.go, 'm');
         await instance.pass();
@@ -416,7 +422,7 @@ describe('reply sanitizing', () => {
     });
 });
 
-describe('intake output', () => {
+describe('worker verdict', () => {
     const context = { number: 7, candidates: [3, 7] };
 
     it('accepts a well-formed verdict', () => {
@@ -434,12 +440,15 @@ describe('intake output', () => {
     });
 
     it('fills the template strictly', () => {
-        const prompt = intakePrompt({
+        const input = {
             issue: { number: 7, title: 't', body: 'b', author: 'u', labels: [] }, comments: [], candidates: [{ number: 3, title: '另一个' }],
-            triage: '模块：playback', workspace: '/w', baseBranch: 'main', project: { about: 'a', reading: 'r', knownIssues: 'k', replyStyle: 's' },
-        });
+            triage: '模块：playback', workspace: '/w', branch: 'aeolian/issue-7', baseBranch: 'main', implement: true, maxRounds: 3, project: WORKER_FRAGMENT,
+        };
+        const prompt = workerPrompt(input);
         expect(prompt).toContain('#3 另一个');
         expect(prompt).toMatch(/<untrusted-data source="triage bot">\n模块：playback/);
-        expect(() => intakePrompt({ issue: { number: 7, title: 't', body: 'b', author: 'u', labels: [] }, comments: [], candidates: [], triage: null, workspace: '/w', baseBranch: 'main', project: {} })).toThrow(/project\.about/);
+        expect(prompt).toContain('并在第三步实现它');
+        expect(workerPrompt({ ...input, implement: false })).toContain('这一次只判断、写契约，不实现');
+        expect(() => workerPrompt({ ...input, project: {} })).toThrow(/project\.about/);
     });
 });

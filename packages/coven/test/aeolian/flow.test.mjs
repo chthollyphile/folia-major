@@ -7,19 +7,23 @@ import { fakeGitHub } from './fakes.mjs';
 
 // packages/coven/test/aeolian/flow.test.mjs
 // 实现和 PR 评审两条路，守护进程对 GitHub 和本地 git 做了什么：假 GitHub、假代理、假工作台（不碰真的 git）。
-// issue：intake actionable → planner → generator → verify + evaluator → 推送、开 PR → 等 CI → 合并（或停下等维护者）。
-// PR：screen（外部代码先静态读）→ reviewer → 通过就等 CI 合并；要改就 generator → evaluator → 推回 PR 分支。
+// 两个角色，按这次在做什么（stage）记：
+// issue：worker（intake：判断、契约、第一轮实现）→ verify + reviewer（evaluate）→ 推送、开 PR → 等 CI → 合并（或停下等维护者）；
+//        没过就 worker（fix）接着改。
+// PR：reviewer（screen，外部代码先只读地看）→ reviewer（review）→ 通过就等 CI 合并；要改就 worker（fix）→ reviewer（evaluate）→ 推回 PR 分支。
 
 const LABELS = { go: 'aeolian: go', review: 'aeolian: review', working: 'aeolian: con moto', waiting: 'aeolian: fermata', done: 'aeolian: fine' };
 
-const ACTIONABLE = { verdict: 'actionable', confidence: 0.9, duplicateOf: null, risk: 'R1', reply: null, summary: '歌词切换后没刷新', injection: false };
+const ACTIONABLE = { verdict: 'actionable', confidence: 0.9, duplicateOf: null, reply: null, summary: '歌词切换后没刷新', injection: false };
 const PLAN = (extra = {}) => ({
-    escalate: false, question: null, title: 'lyric-refresh', prTitle: 'fix(lyrics): 切换后刷新歌词', risk: 'R1',
+    title: 'lyric-refresh', prTitle: 'fix(lyrics): 切换后刷新歌词', risk: 'R1',
     goal: '切换来源后刷新歌词', nonGoals: [], scope: { paths: ['src/lyrics/', 'test/unit/lyrics.test.ts'] },
     criteria: [{ id: 'c1', description: '类型检查', verify: { kind: 'typecheck' } }, { id: 'c2', description: '读 diff', verify: { kind: 'review' } }],
     ...extra,
 });
 const BUILT = { commitMessage: 'fix(lyrics): 切换后刷新歌词', summary: '改好了', selfChecks: '都过了', notDone: [] };
+/** worker 第一轮：结论、契约和第一轮实现一起。 */
+const WORK = (plan = {}, extra = {}) => ({ ...ACTIONABLE, contract: PLAN(plan), commitMessage: BUILT.commitMessage, changes: BUILT.summary, selfChecks: BUILT.selfChecks, notDone: [], ...extra });
 const PASS = head => ({ verdict: 'pass', head, criteria: { c1: { passes: true }, c2: { passes: true, evidence: '只改了刷新' } }, issues: [], summary: '没问题' });
 const FAIL = head => ({ verdict: 'fail', head, criteria: { c1: { passes: true }, c2: { passes: false, evidence: '没处理空歌词' } }, issues: [], summary: '还差一点' });
 const SAFE = { safe: true, risk: 'R1', concerns: [], injection: false, summary: '只是改了一个函数' };
@@ -101,8 +105,10 @@ function setup({ replies = [], verifyOk, limits = {}, dryRun = false, during = (
     tracker.dryRun = dryRun;
     const prompts = [];
     const queue = [...replies];
-    const runRole = async ({ role, prompt, cwd }) => {
-        prompts.push({ role, prompt, cwd });
+    // 按 stage 记（intake、fix、evaluate、screen、review），真正的角色另记在 agent 里
+    const runRole = async ({ role, stage, access, prompt, cwd }) => {
+        prompts.push({ role: stage, agent: role, access, prompt, cwd });
+        role = stage;
         // during：代理还在跑的时候 GitHub 上发生的事
         during(role, gh);
         const next = queue.shift();
@@ -120,7 +126,7 @@ function setup({ replies = [], verifyOk, limits = {}, dryRun = false, during = (
             risk: { r4: [{ prefix: '.github/', why: 'CI' }], r3: [{ prefix: 'electron/', why: '主进程' }] },
             aeolian: {
                 agents: { fake: { protocol: 'acp', command: 'fake' } },
-                roles: { intake: role, planner: role, generator: role, evaluator: role, screen: role, reviewer: role },
+                roles: { worker: role, reviewer: role },
                 implement: true, review: true, maxBuildRounds: 2, ignoreChecks: ['^Vercel'],
                 linkPrefixes: ['https://github.com/o/r'], closeLabels: {}, needsInfoLabels: [],
                 ...limits,
@@ -137,12 +143,8 @@ function setup({ replies = [], verifyOk, limits = {}, dryRun = false, during = (
             },
             aeolian: {
                 prompts: {
-                    intake: fragment(['about', 'reading', 'knownIssues', 'replyStyle']),
-                    planner: fragment(['reading', 'scopeNote', 'criteria', 'prTitle', 'extraRules']),
-                    generator: fragment(['steps', 'scopeException', 'selfChecks', 'commitExample', 'forbidden']),
-                    evaluator: fragment(['reviewChecks', 'severity']),
-                    screen: fragment(['screenNotes']),
-                    reviewer: fragment(['reading', 'reviewChecks', 'severity']),
+                    worker: fragment(['about', 'reading', 'knownIssues', 'replyStyle', 'scopeNote', 'criteria', 'prTitle', 'extraRules', 'steps', 'scopeException', 'selfChecks', 'commitExample', 'forbidden']),
+                    reviewer: fragment(['reading', 'reviewChecks', 'evaluateChecks', 'severity', 'screenNotes']),
                 },
             },
         },
@@ -157,18 +159,19 @@ const roles = prompts => prompts.map(entry => entry.role);
 const commentsBy = (gh, number) => gh.comments(number).filter(comment => comment.author === 'm' && !comment.body.startsWith('coven:'));
 
 describe('aeolian issue → PR', () => {
-    it('plans, builds, verifies, opens a PR, then merges once CI is green', async () => {
-        const { gh, instance, state, prompts, bench } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1')] });
+    it('judges, plans and builds in one worker pass, verifies, opens a PR, then merges once CI is green', async () => {
+        const { gh, instance, state, prompts, bench } = setup({ replies: [WORK(), () => PASS('c1')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['intake', 'planner', 'generator', 'evaluator']);
+        expect(roles(prompts)).toEqual(['intake', 'evaluate']);
+        expect(prompts.map(entry => entry.agent)).toEqual(['worker', 'reviewer']);
         const item = state.items['issue:7'];
         expect(item).toMatchObject({ phase: 'ci', pr: 100, head: 'c1', built: 'c1', round: 1, risk: 'R1' });
         expect(gh.writes.filter(write => write[0] === 'pr')).toEqual([['pr', 100, 'fix(lyrics): 切换后刷新歌词', 'aeolian/issue-7', 'main', 'bot: skip']]);
         expect(gh.pulls.get(100).body).toMatch(/^Closes #7\n/);
         expect(commentsBy(gh, 7).at(-1).body).toMatch(/^\*\*Exposition\*\* · \*by Aeolian Composer\*：开了 PR #100/);
-        // 推的是 verify 过的提交；evaluator 做完回到这个提交
+        // 推的是 verify 过的提交；reviewer 复核完回到这个提交
         expect(bench.calls).toContainEqual(['push', 7, 'c1', 'origin']);
         expect(bench.calls).toContainEqual(['resetTo', 'issue-7', 'c1']);
 
@@ -183,15 +186,15 @@ describe('aeolian issue → PR', () => {
         expect(commentsBy(gh, 7).at(-1).body).toMatch(/^\*\*Fine\*\* · \*by Aeolian Composer\*：PR #100 已合并/);
     });
 
-    it('starts another round on the evaluator\'s feedback and stops after the last one', async () => {
-        const { gh, instance, state, prompts, bench } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => FAIL('c1'), BUILT, () => FAIL('c2')] });
+    it('starts another round on the reviewer\'s feedback and stops after the last one', async () => {
+        const { gh, instance, state, prompts, bench } = setup({ replies: [WORK(), () => FAIL('c1'), BUILT, () => FAIL('c2')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['intake', 'planner', 'generator', 'evaluator', 'generator', 'evaluator']);
-        // 第二轮接着第一轮的提交，generator 拿到第一轮没过的原因
+        expect(roles(prompts)).toEqual(['intake', 'evaluate', 'fix', 'evaluate']);
+        // 第二轮接着第一轮的提交，worker 拿到第一轮没过的原因
         expect(bench.calls.filter(call => call[0] === 'prepareIssue')).toEqual([['prepareIssue', 7, true], ['prepareIssue', 7, false]]);
-        expect(prompts[4].prompt).toContain('没处理空歌词');
+        expect(prompts[2].prompt).toContain('没处理空歌词');
         expect(state.items['issue:7']).toMatchObject({ phase: 'waiting', code: 'D811', round: 2 });
         expect(gh.writes.some(write => write[0] === 'pr')).toBe(false);
         const note = commentsBy(gh, 7).at(-1).body;
@@ -199,23 +202,25 @@ describe('aeolian issue → PR', () => {
         expect(note).toContain('没处理空歌词');
     });
 
-    it('skips the evaluator when the deterministic checks fail', async () => {
-        const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, BUILT, () => PASS('c2')], verifyOk: head => head !== 'c1' });
+    it('skips the reviewer when the deterministic checks fail', async () => {
+        const { gh, instance, state, prompts } = setup({ replies: [WORK(), BUILT, () => PASS('c2')], verifyOk: head => head !== 'c1' });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['intake', 'planner', 'generator', 'generator', 'evaluator']);
-        expect(prompts[3].prompt).toContain('类型错误');
+        expect(roles(prompts)).toEqual(['intake', 'fix', 'evaluate']);
+        expect(prompts[1].prompt).toContain('类型错误');
         expect(state.items['issue:7']).toMatchObject({ phase: 'ci', head: 'c2', round: 2 });
     });
 
     it('only plans R4 work and posts the plan for a maintainer', async () => {
-        const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, PLAN({ scope: { paths: ['.github/workflows/ci.yml'] }, risk: 'R1' })] });
+        const { gh, instance, state, prompts, bench } = setup({ replies: [WORK({ scope: { paths: ['.github/workflows/ci.yml'] }, risk: 'R1' })], during: () => {} });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['intake', 'planner']);
-        // planner 写了 R1，但路径规则算出 R4：取高的
+        expect(roles(prompts)).toEqual(['intake']);
+        // R4 不提交 worker 改过的文件
+        expect(bench.calls.some(call => call[0] === 'commit')).toBe(false);
+        // worker 写了 R1，但路径规则算出 R4：取高的
         expect(state.items['issue:7']).toMatchObject({ phase: 'waiting', code: 'D853', risk: 'R4' });
         const note = commentsBy(gh, 7).at(-1).body;
         expect(note).toContain('D853');
@@ -223,15 +228,14 @@ describe('aeolian issue → PR', () => {
     });
 
     it('leaves the tests only a maintainer can run to the maintainer: not judged, listed in the PR, never merged automatically', async () => {
-        const manualPlan = PLAN({ criteria: [...PLAN().criteria, { id: 'c3', description: '用管理员身份在 Windows 上登录一次', verify: { kind: 'manual' } }] });
-        // evaluator 不判 c3（不写它）也能过
-        const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, manualPlan, BUILT, () => PASS('c1')] });
+        const manualWork = WORK({ criteria: [...PLAN().criteria, { id: 'c3', description: '用管理员身份在 Windows 上登录一次', verify: { kind: 'manual' } }] });
+        // reviewer 不判 c3（不写它）也能过
+        const { gh, instance, state, prompts } = setup({ replies: [manualWork, () => PASS('c1')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
         expect(state.items['issue:7']).toMatchObject({ phase: 'ci', manual: ['c3'] });
-        expect(prompts.find(entry => entry.role === 'generator').prompt).toContain('c3 是维护者实测的项');
-        expect(prompts.find(entry => entry.role === 'evaluator').prompt).toContain('## 维护者实测的项');
+        expect(prompts.find(entry => entry.role === 'evaluate').prompt).toContain('## 维护者实测的项');
         const body = gh.pulls.get(100).body;
         expect(body).toContain('### 要维护者实测');
         expect(body).toContain('- [ ] c3 用管理员身份在 Windows 上登录一次');
@@ -243,19 +247,19 @@ describe('aeolian issue → PR', () => {
         expect(commentsBy(gh, 7).at(-1).body).toContain('c3 要维护者实测');
     });
 
-    it('gives the planner the issues it mentions, and the evaluator and the PR what the generator left undone', async () => {
-        const built = { ...BUILT, summary: '已证实：子进程秒退。推测：降权重启。', notDone: ['没在管理员身份下实测'] };
-        const { gh, instance, prompts } = setup({ replies: [{ ...ACTIONABLE, summary: '和 #5 可能是同一个问题' }, PLAN(), built, () => PASS('c1')] });
+    it('gives the worker the issues it mentions, and the reviewer and the PR what the worker left undone', async () => {
+        const work = WORK({}, { summary: '和 #5 可能是同一个问题', changes: '已证实：子进程秒退。推测：降权重启。', notDone: ['没在管理员身份下实测'] });
+        const { gh, instance, prompts } = setup({ replies: [work, () => PASS('c1')] });
         gh.open(5, { body: '另一个人的报告：窗口还开着' });
         gh.open(7, { body: '登录失败，见 #5 和 #6' });
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
-        const planner = prompts.find(entry => entry.role === 'planner').prompt;
-        expect(planner).toContain('issue #5 by user');
-        expect(planner).toContain('另一个人的报告：窗口还开着');
+        const worker = prompts.find(entry => entry.role === 'intake').prompt;
+        expect(worker).toContain('issue #5 by user');
+        expect(worker).toContain('另一个人的报告：窗口还开着');
         // #6 不存在：跳过，不报错
-        expect(planner).not.toContain('issue #6 by');
-        const evaluator = prompts.find(entry => entry.role === 'evaluator').prompt;
+        expect(worker).not.toContain('issue #6 by');
+        const evaluator = prompts.find(entry => entry.role === 'evaluate').prompt;
         expect(evaluator).toContain('## 实现者的说明');
         expect(evaluator).toContain('没在管理员身份下实测');
         const body = gh.pulls.get(100).body;
@@ -266,7 +270,7 @@ describe('aeolian issue → PR', () => {
     });
 
     it('holds R3 work for a maintainer to merge after CI passes', async () => {
-        const { gh, instance, state } = setup({ replies: [ACTIONABLE, PLAN({ risk: 'R3' }), BUILT, () => PASS('c1')] });
+        const { gh, instance, state } = setup({ replies: [WORK({ risk: 'R3' }), () => PASS('c1')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
@@ -278,7 +282,7 @@ describe('aeolian issue → PR', () => {
     });
 
     it('does not merge after a maintainer pushes to the PR', async () => {
-        const { gh, instance, state } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1')] });
+        const { gh, instance, state } = setup({ replies: [WORK(), () => PASS('c1')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
@@ -290,7 +294,7 @@ describe('aeolian issue → PR', () => {
     });
 
     it('refuses to overwrite a maintainer\'s commits when re-triggered', async () => {
-        const { gh, instance, state } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1'), ACTIONABLE, PLAN(), BUILT, () => PASS('c2')] });
+        const { gh, instance, state } = setup({ replies: [WORK(), () => PASS('c1'), WORK(), () => PASS('c2')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
@@ -309,7 +313,7 @@ describe('aeolian issue → PR', () => {
     it('cleans the commit message and keeps local paths out of public notes', async () => {
         const evidence = '类型检查在 D:\\me\\repo\\src\\a.ts 报错';
         const failing = head => ({ ...FAIL(head), criteria: { c1: { passes: true }, c2: { passes: false, evidence } } });
-        const { gh, instance, bench } = setup({ replies: [ACTIONABLE, PLAN(), { ...BUILT, commitMessage: 'fix: closes #12，感谢 @someone' }, () => failing('c1'), BUILT, () => failing('c2')] });
+        const { gh, instance, bench } = setup({ replies: [WORK({}, { commitMessage: 'fix: closes #12，感谢 @someone' }), () => failing('c1'), BUILT, () => failing('c2')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
@@ -321,13 +325,13 @@ describe('aeolian issue → PR', () => {
     });
 
     it('goes another round when CI fails', async () => {
-        const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1'), BUILT, () => PASS('c2')] });
+        const { gh, instance, state, prompts } = setup({ replies: [WORK(), () => PASS('c1'), BUILT, () => PASS('c2')] });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
         gh.ci(100, 'failure');
         await instance.pass();
-        expect(prompts[4].prompt).toContain('CI 没过：test');
+        expect(prompts[2].prompt).toContain('CI 没过：test');
         // 第二轮推到同一个分支，PR 不重开
         expect(state.items['issue:7']).toMatchObject({ phase: 'ci', head: 'c2', round: 2, pr: 100 });
         expect(gh.writes.filter(write => write[0] === 'pr')).toHaveLength(1);
@@ -335,7 +339,7 @@ describe('aeolian issue → PR', () => {
     });
 
     it('stops before pushing in a dry run', async () => {
-        const { gh, instance, state, bench } = setup({ replies: [ACTIONABLE, PLAN(), BUILT, () => PASS('c1')], dryRun: true });
+        const { gh, instance, state, bench } = setup({ replies: [WORK(), () => PASS('c1')], dryRun: true });
         gh.open(7);
         gh.label(7, LABELS.go, 'm');
         await instance.pass();
@@ -351,8 +355,10 @@ describe('aeolian PR review', () => {
         gh.openPull(20, { ci: 'pending' });
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
-        // screen 只检出不装依赖；reviewer 之前才装
+        expect(roles(prompts)).toEqual(['screen', 'review']);
+        // 两步都是 reviewer；screen 固定只读（不能执行 PR 里的代码），评审按配置
+        expect(prompts.map(entry => [entry.agent, entry.access])).toEqual([['reviewer', 'read-only'], ['reviewer', null]]);
+        // screen 只检出不装依赖；评审之前才装
         expect(bench.calls.filter(call => call[0] === 'preparePr')).toEqual([['preparePr', 20, 'h1', false, true], ['preparePr', 20, 'h1', true, true]]);
         expect(state.items['pr:20']).toMatchObject({ phase: 'ci', head: 'h1' });
         expect(commentsBy(gh, 20).at(-1).body).toMatch(/^\*\*Recitativo\*\* · \*by Aeolian Composer\*：评审通过/);
@@ -388,7 +394,7 @@ describe('aeolian PR review', () => {
         gh.openPull(20, { ci: 'failure' });
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
+        expect(roles(prompts)).toEqual(['screen', 'review']);
         expect(state.items['pr:20']).toMatchObject({ phase: 'waiting', code: 'D856' });
         expect(commentsBy(gh, 20).at(-1).body).toContain('CI 没过：test');
     });
@@ -398,7 +404,7 @@ describe('aeolian PR review', () => {
         gh.openPull(20);
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer', 'generator', 'evaluator']);
+        expect(roles(prompts)).toEqual(['screen', 'review', 'fix', 'evaluate']);
         expect(prompts[2].prompt).toContain('没判空');
         expect(bench.calls).toContainEqual(['push', 20, 'c1', 'patch']);
         expect(state.items['pr:20']).toMatchObject({ phase: 'ci', head: 'c1', round: 1 });
@@ -417,7 +423,7 @@ describe('aeolian PR review', () => {
         gh.openPull(20, { canModify: false });
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
+        expect(roles(prompts)).toEqual(['screen', 'review']);
         expect(state.items['pr:20']).toMatchObject({ phase: 'waiting', code: 'D855' });
         expect(commentsBy(gh, 20).some(comment => comment.body.includes('有一处要改'))).toBe(true);
     });
@@ -431,7 +437,7 @@ describe('aeolian PR review', () => {
         gh.push(20, 'h2');
         gh.ci(20, 'success');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer', 'screen', 'reviewer']);
+        expect(roles(prompts)).toEqual(['screen', 'review', 'screen', 'review']);
         // 合并的是重新评审过的头
         expect(gh.writes).toContainEqual(['merge', 20, 'h2', 'merge']);
         expect(gh.writes.some(write => write[0] === 'merge' && write[2] === 'h1')).toBe(false);
@@ -442,7 +448,7 @@ describe('aeolian PR review', () => {
         gh.openPull(20, { author: 'm2', crossRepo: false, ci: 'pending' });
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['reviewer']);
+        expect(roles(prompts)).toEqual(['review']);
     });
 
     it('screens a maintainer\'s PR whose branch lives in a contributor\'s fork', async () => {
@@ -450,11 +456,11 @@ describe('aeolian PR review', () => {
         gh.openPull(20, { author: 'm2', crossRepo: true, forkOwner: 'contributor', ci: 'pending' });
         gh.label(20, LABELS.review, 'm');
         await instance.pass();
-        expect(roles(prompts)).toEqual(['screen', 'reviewer']);
+        expect(roles(prompts)).toEqual(['screen', 'review']);
     });
 
     it('posts no review when the label is removed while the reviewer runs', async () => {
-        const { gh, instance, state } = setup({ replies: [SAFE, CHANGES], during: (role, github) => role === 'reviewer' && github.unlabel(20, LABELS.review) });
+        const { gh, instance, state } = setup({ replies: [SAFE, CHANGES], during: (role, github) => role === 'review' && github.unlabel(20, LABELS.review) });
         gh.openPull(20);
         gh.label(20, LABELS.review, 'm');
         await instance.pass();

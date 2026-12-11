@@ -20,9 +20,14 @@ describe('folia aeolian config', () => {
         expect(aeolian.labels.go.name).toBe('aeolian: go');
         expect(Object.keys(aeolian.agents)).toEqual(expect.arrayContaining(['claude-acp', 'agy-acp', 'codex-acp', 'claude-cli', 'codex-cli', 'agy-cli']));
         expect(() => aeolianAdapterOf(adapter, config)).not.toThrow();
-        // 实现和 PR 评审打开了：各角色都要配，外部 PR 改依赖和 CI 的不在本机跑，Vercel 的检查不算
+        // 实现和 PR 评审打开了：两个角色都要配，外部 PR 改依赖和 CI 的不在本机跑，Vercel 的检查不算
         expect(aeolian).toMatchObject({ implement: true, review: true });
-        for (const role of ['planner', 'generator', 'evaluator', 'screen', 'reviewer']) expect(aeolian.roles[role].agent).toBe('claude-acp');
+        expect(Object.keys(aeolian.roles).sort()).toEqual(['reviewer', 'worker']);
+        for (const role of ['worker', 'reviewer']) expect(aeolian.roles[role].agent).toBe('claude-acp');
+        // claude-acp 写级别用 Claude Code 自己的 auto 模式判断权限；别的代理来要权限时交给判断模型
+        expect(aeolian.agents['claude-acp'].modes).toEqual({ 'read-only': 'default', write: 'auto' });
+        expect(aeolian.judge).toMatchObject({ agent: 'claude-judge', model: 'haiku' });
+        expect(aeolian.agents['claude-judge'].sessionMeta['read-only'].claudeCode.options.tools).toEqual([]);
         const unsafe = aeolian.unsafePaths.map((pattern: string) => new RegExp(pattern));
         for (const file of ['package.json', 'package-lock.json', '.github/workflows/ci.yml', 'vite.config.ts', 'vitest.config.mts']) expect(unsafe.some((rule: RegExp) => rule.test(file))).toBe(true);
         expect(unsafe.some((rule: RegExp) => rule.test('src/App.vue'))).toBe(false);
@@ -30,6 +35,13 @@ describe('folia aeolian config', () => {
         const extra = aeolian.extraUnsafePaths.map((pattern: string) => new RegExp(pattern));
         for (const file of ['dev/dedicatus/cli.mjs', 'dev/sources/typecheck.mjs', 'scripts/build.mjs']) expect(extra.some((rule: RegExp) => rule.test(file))).toBe(true);
         expect(aeolian.requiredChecks).toEqual(['^Run unit tests$', '^Typecheck sync-server$']);
+    });
+
+    it('rejects the old role names and a judge on an unknown agent', () => {
+        const withRoles = (roles: object, extra: object = {}) => ({ ...config, aeolian: { ...config.aeolian, roles, ...extra } });
+        expect(() => aeolianConfigOf(withRoles({ ...config.aeolian.roles, planner: { agent: 'claude-acp' } }))).toThrow(/planner 已经合并/);
+        expect(() => aeolianConfigOf(withRoles({ worker: config.aeolian.roles.worker }))).toThrow(/reviewer/);
+        expect(() => aeolianConfigOf(withRoles(config.aeolian.roles, { judge: { agent: 'nope' } }))).toThrow(/judge\.agent/);
     });
 });
 
