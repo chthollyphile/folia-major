@@ -7,7 +7,8 @@ import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY, waitForAppMounted } from '../he
 
 // How long the songs say they are and how long the audio mockQueueAudio caches for them is: the same.
 // Playback drops a cached copy shorter than half its song as a preview clip (src/services/wholeSongCheck.ts)
-// and asks the platform instead, which the mocked NetEase answers with no URL, so the song never changes.
+// and asks the song's platform instead; these songs name none, which reads as NetEase, a platform the web build
+// no longer has, so the song never changes.
 const MOCK_SONG_SECONDS = 60;
 
 const QUEUE_FIXTURE = [
@@ -50,7 +51,7 @@ const seedApp = async (page: import('@playwright/test').Page, openPlayerOnLaunch
         localStorage.setItem('auto_use_best_lyric', 'false');
         localStorage.setItem(guideKey, version);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, openPlayerOnLaunch] as const);
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 };

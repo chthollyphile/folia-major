@@ -28,7 +28,7 @@ const openHelp = async (page: Page, { denyClipboardApi = false } = {}) => {
             navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
         }
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, denyClipboardApi] as const);
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
     await page.goto('/');
