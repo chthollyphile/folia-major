@@ -300,6 +300,26 @@ describe('installing from the market', () => {
         expect(await instance.install('missing-mod')).toEqual({ ok: false, error: 'market-mod-not-found' });
         expect(await instance.install('../escape')).toEqual({ ok: false, error: 'market-mod-not-found' });
     });
+
+    it('reads the site once more for an id the kept catalog does not list, and installs it when it is there now', async () => {
+        let catalog = catalogOf([]);
+        const catalogReads: string[] = [];
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async (url: string) => {
+                if (!url.endsWith('/catalog.json')) return respond(200, zipBytes);
+                catalogReads.push(url);
+                return respond(200, JSON.stringify(catalog));
+            },
+            installModFromZip: async () => ({ ok: true }),
+        });
+        expect(await instance.install('nice-mod')).toEqual({ ok: false, error: 'market-mod-not-found' });
+        expect(catalogReads).toHaveLength(2);
+        catalog = catalogOf([modEntry({ download: { url: '/downloads/nice-mod-1.2.0.zip', sha256: sha(zipBytes), size: zipBytes.length } })]);
+        expect(await instance.install('nice-mod')).toMatchObject({ ok: true });
+        expect(catalogReads).toHaveLength(3);
+    });
 });
 
 describe('installing an Awesome-Folia release', () => {

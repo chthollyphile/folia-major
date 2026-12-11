@@ -507,11 +507,20 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
      */
     const installNow = async (modId) => {
         const progress = (phase, extra = {}) => onProgress({ id: modId, phase, ...extra });
-        const current = await getCatalog();
+        let current = await getCatalog();
         if (!current.ok) {
             // No catalog at all (offline, nothing kept): say why, not that the mod is unknown.
             progress('error', { error: current.error });
             return { ok: false, error: current.error };
+        }
+        const findIn = (catalog) => catalog.mods.some((mod) => mod.id === modId)
+            || catalog.awesome.some((item) => item.id === modId && item.download);
+        // An id the kept catalog does not list may have been added since it was read (an install asked for by id,
+        // not picked from the list on screen, such as the notice for a source Folia no longer ships): read the
+        // site once more before saying it is not there.
+        if (!findIn(current.catalog)) {
+            const fresh = await getCatalog({ force: true });
+            if (fresh.ok && !fresh.stale) current = fresh;
         }
         const listed = current.catalog.mods.find((mod) => mod.id === modId) ?? null;
         const awesome = !listed ? current.catalog.awesome.find((item) => item.id === modId && item.download) ?? null : null;
