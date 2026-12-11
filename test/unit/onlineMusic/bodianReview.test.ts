@@ -11,24 +11,24 @@ import type { ProviderCollection } from '@/types/onlineMusic';
 vi.mock('@/services/onlineMusic/providerAccountCache', () => ({ saveProviderAccountSnapshot: vi.fn() }));
 afterEach(() => {
     vi.restoreAllMocks();
-    useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'netease' });
+    useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'qq' });
     omni.invalidateActiveRequests();
 });
 
 describe('daily recommendation capability', () => {
-    it.each([['netease', true], ['kugou', true], ['qq', true], ['bodian', false]] as const)(
+    it.each([['kugou', true], ['qq', true], ['bodian', false]] as const)(
         'shows the daily entry according to %s support', (providerId, supported) => {
             expect(omni.supportsDailySongs(providerId)).toBe(supported);
         },
     );
-    it('keeps the daily entry after a transient empty Netease result', async () => {
-        const recommendations = getOnlineMusicProvider('netease')!.recommendations!;
+    it('keeps the daily entry after a transient empty result', async () => {
+        const recommendations = getOnlineMusicProvider('kugou')!.recommendations!;
         vi.spyOn(recommendations, 'getDailySongs').mockResolvedValue([]);
         vi.spyOn(recommendations, 'getPersonalFm').mockResolvedValue([]);
         vi.spyOn(recommendations, 'getRecommendedCollections').mockResolvedValue([]);
-        useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
+        useOnlineProviderAccountStore.getState().setActiveProviderId('kugou');
         expect((await omni.getHomeFeed()).dailySongs).toEqual([]);
-        expect(omni.supportsDailySongs('netease')).toBe(true);
+        expect(omni.supportsDailySongs('kugou')).toBe(true);
     });
 });
 
@@ -48,8 +48,7 @@ function prepareLikedAddition(providerId: string) {
 }
 
 describe('liked playlist refresh', () => {
-    // NetEase among them: its liked list is asked for past the API server's cache (netease.ts).
-    it.each(['netease', 'bodian', 'kugou'])('does not delay %s mutation success while fetching the liked list', async providerId => {
+    it.each(['bodian', 'kugou'])('does not delay %s mutation success while fetching the liked list', async providerId => {
         const { song, playlist, readLikes } = prepareLikedAddition(providerId);
         let finish!: (liked: { ids: string[]; whole: boolean }) => void;
         readLikes.mockReturnValue(new Promise(resolve => { finish = resolve; }));

@@ -16,7 +16,8 @@ type Asked = { source: string; text: string; answer: (found: SongResult[]) => vo
 
 const env = vi.hoisted(() => ({
     asked: [] as Asked[],
-    sources: ['netease', 'amll', 'qq'] as string[],
+    // In the lyric registry's order, as the real hook offers them (AMLL DB first while NetEase's mod is not installed).
+    sources: ['amll', 'qq', 'kugou'] as string[],
 }));
 
 vi.mock('@/hooks/useLyricMatchSources', () => ({ useLyricMatchSources: () => env.sources }));
@@ -82,7 +83,7 @@ describe('the search of the lyric match window', () => {
     it('starts from the song\'s own text on the first source, and chooses nothing by itself', async () => {
         await draw(named);
         expect(search.query).toBe(OWN_TEXT);
-        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'netease', text: OWN_TEXT }]);
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'amll', text: OWN_TEXT }]);
         expect(shown()).toEqual({ results: [], chosen: null, searching: true });
 
         await does(() => lastAsked().answer([result('a'), result('b')]));
@@ -155,6 +156,7 @@ describe('the search of the lyric match window', () => {
     // AMLL DB has its own search now (#515): it takes the typed words like the platforms do.
     it('asks AMLL DB for the words typed, as it asks a platform', async () => {
         await draw(named);
+        await does(() => search.setSource('qq'));
         await searchFor('typed');
         await does(() => search.setSource('amll'));
         expect({ source: lastAsked().source, text: lastAsked().text }).toEqual({ source: 'amll', text: 'typed' });
@@ -164,10 +166,10 @@ describe('the search of the lyric match window', () => {
         await draw(named);
         await does(() => search.setSource('qq'));
         expect(search.source).toBe('qq');
-        env.sources = ['netease', 'amll'];
+        env.sources = ['kugou', 'amll'];
         await draw(named);
-        expect(search.source).toBe('netease');
-        env.sources = ['netease', 'amll', 'qq'];
+        expect(search.source).toBe('kugou');
+        env.sources = ['amll', 'qq', 'kugou'];
     });
 
     it('empties the list and the chosen result on another tab when there is nothing to search there', async () => {

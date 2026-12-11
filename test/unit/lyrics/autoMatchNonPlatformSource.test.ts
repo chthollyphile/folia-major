@@ -9,13 +9,10 @@ import { registerLyricSource } from '@/utils/lyrics/lyricSources';
 // The table of lyric sources with one more source that is not an online platform, as someone
 // adding a source would write it. No such source exists today, so nobody can see this by using
 // the app: the automatic pick must pass it over, not ask AMLL DB a second time in its place.
+// AMLL DB's automatic turn asks under the song's NetEase id; NetEase is an external source mod now, so a stand-in
+// entry for it is registered here (its song and lyrics are the active song's, in hand, so nothing is fetched from it).
 
 // The module's own pure helpers stay real (the source reads songs and lyrics through them); the requests are mocked.
-vi.mock('../../../sources/netease/core/netease', async importOriginal => ({
-    ...await importOriginal<object>(),
-    neteaseApi: { ...(await importOriginal<{ neteaseApi: object }>()).neteaseApi, cloudSearch: vi.fn(), getLyric: vi.fn(), getSongDetail: vi.fn(), getChorus: vi.fn() },
-}));
-vi.mock('@/utils/lyrics/neteaseProcessing', () => ({ parseNeteaseChorusRanges: vi.fn(() => []), processNeteaseLyrics: vi.fn() }));
 vi.mock('../../../sources/qq/core/qqLyricProvider', () => ({ searchQQLyrics: vi.fn(), fetchQQLyrics: vi.fn() }));
 vi.mock('../../manual/kugouLyricProvider', () => ({ searchKugouLyrics: vi.fn(), fetchKugouLyrics: vi.fn() }));
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
@@ -25,10 +22,15 @@ vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
 describe('a lyric source that is not a platform and is not AMLL DB', () => {
     // Registered as any source is (lyricSources.ts is a registry), last in the order.
     let unregisterOther: () => void = () => {};
+    let unregisterNetease: () => void = () => {};
     beforeAll(() => {
+        unregisterNetease = registerLyricSource({ id: 'netease', labelKey: 'lyricProvider.netease', platform: true });
         unregisterOther = registerLyricSource({ id: 'other', labelKey: 'lyricProvider.other', platform: false });
     });
-    afterAll(() => unregisterOther());
+    afterAll(() => {
+        unregisterOther();
+        unregisterNetease();
+    });
 
     beforeEach(() => {
         vi.resetAllMocks();

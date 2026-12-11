@@ -39,8 +39,8 @@ describe('command palette provider snapshot', () => {
     it.each(['local', 'navidrome'])('updates FM choices while %s playback remains selected', kind => {
         const catalog = { ...DEFAULT_PERSONAL_FM_CATALOG, scenes: [{ id: '33', category: 'activity', labelKey: '', labelFallback: 'Driving', keywords: [] }] };
         usePlaybackStore.setState({ currentSong: { id: 'kept', sourceRef: { kind, mediaId: 'kept' } } as unknown as SongResult });
-        useOnlineProviderAccountStore.setState({ activeProviderId: 'netease' });
-        usePersonalFmModeStore.setState({ catalogs: { netease: DEFAULT_PERSONAL_FM_CATALOG, ytm: catalog },
+        useOnlineProviderAccountStore.setState({ activeProviderId: 'qq' });
+        usePersonalFmModeStore.setState({ catalogs: { qq: DEFAULT_PERSONAL_FM_CATALOG, ytm: catalog },
             providerSelections: { ytm: { mode: 'SCENE_RCMD', scene: '33' } } });
         const deps = { isPersonalFmModeSupported: true } as CommandPaletteContextDeps;
         const actions = {} as LyricSegmentationActions;
@@ -55,7 +55,7 @@ describe('command palette provider snapshot', () => {
         expect(context).not.toBe(original);
         expect(context.playback.personalFmCatalog).toBe(catalog);
         expect(context.playback.personalFmSelection).toEqual({ mode: 'SCENE_RCMD', scene: '33' });
-        act(() => useOnlineProviderAccountStore.getState().setActiveProviderId('netease'));
+        act(() => useOnlineProviderAccountStore.getState().setActiveProviderId('qq'));
         expect(context.playback.personalFmCatalog).toBe(DEFAULT_PERSONAL_FM_CATALOG);
     });
 });
@@ -108,7 +108,7 @@ describe('recommendation preferences command visibility', () => {
             unregisterOnlineMusicProvider(providerId);
             unregisterOnlineMusicProvider(`${providerId}-other`);
             useOnlineProviderAccountStore.getState().clearAccount(providerId);
-            useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
+            useOnlineProviderAccountStore.getState().setActiveProviderId('qq');
         });
     });
 

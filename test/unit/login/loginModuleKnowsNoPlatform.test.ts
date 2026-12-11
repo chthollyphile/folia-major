@@ -1,9 +1,7 @@
 // @builtin-sources
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { omni } from '@/services/onlineMusic/omni';
 import { listOnlineMusicProviders } from '@/services/onlineMusic/providerRegistry';
-import { noteNeteaseBackendStatus } from '../../../sources/netease/core';
-import { answerNeteaseBackend } from '../helpers/neteaseSource';
 
 // test/unit/login/loginModuleKnowsNoPlatform.test.ts
 // One platform's rule stays with the platform. The sign-in window (src/components/login/) names
@@ -15,7 +13,6 @@ describe('what each platform declares for the sign-in window', () => {
     it('its mark: one letter and one colour', () => {
         const marks = Object.fromEntries(listOnlineMusicProviders().map(provider => [provider.id, omni.getProviderMark(provider.id)]));
         expect(marks).toEqual({
-            netease: { letter: '云', color: '#dc2626' },
             kugou: { letter: 'K', color: '#2563eb' },
             qq: { letter: 'Q', color: '#16a34a' },
             bodian: { letter: '波', color: '#0d9488' },
@@ -36,7 +33,6 @@ describe('what each platform declares for the sign-in window', () => {
         }));
         expect(omni.getLoginTexts('lxmusic')).toBeNull();
         expect(texts).toEqual({
-            netease: { title: 'folium-mod/netease:login.title', note: 'folium-mod/netease:login.note' },
             kugou: { title: 'folium-mod/kugou:login.title', note: 'folium-mod/kugou:login.note' },
             qq: { title: 'folium-mod/qq:login.title', note: 'folium-mod/qq:login.note' },
             // Folium 2.0 S5: a source mod's texts are keys of its own locale files (folium-mod/<mod id>).
@@ -53,56 +49,5 @@ describe('what each platform declares for the sign-in window', () => {
         expect(omni.getProviderMark('a-mod-source')).toBeNull();
         expect(omni.getLoginTexts('a-mod-source')).toBeNull();
         expect(omni.getLoginLocalService('a-mod-source')).toBeNull();
-    });
-
-    it('a local service the window can restart: only the platform that has one', () => {
-        const withService = listOnlineMusicProviders().filter(provider => omni.getLoginLocalService(provider.id)).map(provider => provider.id);
-        expect(withService).toEqual(['netease']);
-    });
-});
-
-// NetEase's local service is the API in its main entry's worker (sources/netease/main): its state comes from the main
-// entry, pushed on every change (noteNeteaseBackendStatus) or asked through rpc `status` / `restart`.
-describe('the local service of a platform, as the sign-in window sees it', () => {
-    const service = () => omni.getLoginLocalService('netease')!;
-    let off: (() => void) | null = null;
-    afterEach(() => {
-        off?.();
-        off = null;
-        noteNeteaseBackendStatus(null);
-    });
-
-    it('is failed when the service reports an error; its own words come with it', () => {
-        noteNeteaseBackendStatus({ status: 'error', port: null, error: 'xeapi key missing', updatedAt: 1 });
-        expect(service().getStatus()).toEqual({ failed: true, error: 'xeapi key missing', restarting: false });
-        noteNeteaseBackendStatus({ status: 'running', port: 3000, error: null, updatedAt: 2 });
-        expect(service().getStatus()).toEqual({ failed: false, error: null, restarting: false });
-    });
-
-    it('hands out the same object until something changes, asks the state when first watched, and tells its listeners', async () => {
-        const backend = answerNeteaseBackend({ status: 'error', port: null, error: null });
-        off = backend.off;
-        noteNeteaseBackendStatus({ status: 'error', port: null, error: null, updatedAt: 3 });
-        const first = service().getStatus();
-        expect(service().getStatus()).toBe(first);
-        let told = 0;
-        const stop = service().subscribe(() => { told += 1; });
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(backend.status).toHaveBeenCalledTimes(1);
-        const before = told;
-        noteNeteaseBackendStatus({ status: 'running', port: 3000, error: null, updatedAt: 4 });
-        expect(told).toBe(before + 1);
-        stop();
-        noteNeteaseBackendStatus({ status: 'error', port: null, error: null, updatedAt: 5 });
-        expect(told).toBe(before + 1);
-    });
-
-    it('restarts, and says whether the service runs again', async () => {
-        const backend = answerNeteaseBackend();
-        off = backend.off;
-        await expect(service().restart()).resolves.toBe(true);
-        backend.restart.mockReturnValue({ status: 'error', port: null, error: 'port in use', updatedAt: 6 });
-        await expect(service().restart()).resolves.toBe(false);
-        expect(service().getStatus()).toEqual({ failed: true, error: 'port in use', restarting: false });
     });
 });

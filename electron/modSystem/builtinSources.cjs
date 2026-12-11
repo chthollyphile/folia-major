@@ -16,7 +16,7 @@
 // (sourceOwnership.cjs). That is how the archived copy the mod market offers keeps the sign-in it had; an unsigned
 // copy claiming the row runs under its own id without the old data.
 //
-// A row marked `external` (NetEase Cloud Music: its upstream library was emptied and archived) is a built-in
+// A row marked `external` (one whose upstream library was emptied and archived, 2026-12) is a built-in
 // source Folia no longer ships whose replacement is a third-party source mod: no installation carries it either (not
 // among BUILTIN_SOURCE_IDS, nor the fallback), but unlike a retired row any source mod may take it over the way it takes
 // over any source the installation does not carry (plan §5.1): with the user's confirmation, signed or not. `external`
@@ -49,7 +49,7 @@ const BUILTIN_SOURCE_TABLE = Object.freeze({
     // External (see the top of this file): no longer shipped; a third-party source mod takes it over.
     netease: Object.freeze({
         sources: ['netease'],
-        // The sign-in lives in the window's localStorage (online_provider:netease:*), not here.
+        // The sign-in lives in the window's localStorage (online_provider:<source id>:*), not here.
         storeKeys: [],
         partitions: [],
         userDataDirs: [],

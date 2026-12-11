@@ -304,7 +304,7 @@ describeWithLintRuntime('dedicatus project rules (ESLint)', async () => {
             restrictedAs('D124', "if (platformId === 'netease') showRestart();", 'src/components/login/LoginHost.tsx'),
             restrictedAs('D124', 'const neteaseLogin = startLogin; const QQ_LIMIT = 3;', 'src/components/login/window/x.ts', 2),
             restrictedAs('D124', "const label = 'YouTube Music';", 'src/services/onlineMusic/login/loginFailureCase.ts'),
-            restrictedAs('D124', "const hint = '请打开网易云音乐';", 'packages/folium-source-kit/src/errorText.ts'),
+            restrictedAs('D124', "const hint = '请打开酷狗音乐';", 'packages/folium-source-kit/src/errorText.ts'),
             { ...jsxSyntax, ...restrictedAs('D124', 'const Title = () => <p>Spotify</p>;', 'src/components/login/HomeLoginPanel.tsx') },
             restrictedAs('D131', "const core = require('../sources/netease/core/index');", 'electron/legacyBridge.cjs'),
             restrictedAs('D131', "const adapter = require('../sources/qq/main/x.cjs');", 'shared/x.cjs'),
@@ -330,7 +330,7 @@ describeWithLintRuntime('dedicatus project rules (ESLint)', async () => {
     tester.run('dedicatus/registered-sites', plugin.rules['registered-sites'], {
         valid: [
             // D121：登记过的函数依据平台记录给出下架；比较、类型表不算“给出”
-            { code: "export const resolveNeteaseSongAvailability = (song) => ({ state: 'unavailable', reason: 'taken-down' });", filename: inRepo('sources/netease/core/netease.ts'), options: sitesOptions },
+            { code: "export const qqSongAvailabilityOf = (song) => ({ state: 'unavailable', reason: 'taken-down' });", filename: inRepo('sources/qq/core/qqAvailability.ts'), options: sitesOptions },
             { code: "if (shown.case === 'taken-down') present(shown);", filename: inRepo('src/services/onlineMusic/qq/qqProvider.ts'), options: sitesOptions },
             // 查询也是读
             { code: "const down = reasons.includes('taken-down') || DOWN.has('taken-down') || isFailureCase(failure, 'taken-down'); const text = TEXTS['taken-down'];", filename: inRepo('src/components/x/Thing.tsx'), options: sitesOptions },

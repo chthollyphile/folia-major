@@ -3,9 +3,10 @@ import type { OnlineProviderId } from '../../../types/onlineMusic';
 
 // src/services/onlineMusic/web/index.ts
 // The web build's sources (Folium 2.0 plan §8). The web build has no mod runtime: it loads no mod and calls no
-// `activate`. The three platforms the web build has (netease, kugou, qq) are registered here instead, one file
-// each (web/<id>.ts), on the same registry the desktop's source mods reach through the adapter. The other six
-// platforms are desktop-only and have no file here.
+// `activate`. The two platforms the web build has (kugou, qq) are registered here instead, one file each
+// (web/<id>.ts), on the same registry the desktop's source mods reach through the adapter. The other built-in
+// platforms are desktop-only and have no file here; any other platform comes in as an external web source
+// (externalWebSources.ts).
 //
 // Each web/<id>.ts builds its platform from sources/<id>/core (createSource with the web env: the HTTP transport on
 // VITE_*_API_BASE and the page store providerStorage also reads) and registers it through the adapter, with
