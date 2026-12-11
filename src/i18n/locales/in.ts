@@ -6153,7 +6153,10 @@ export default {
     "matchingNote_other": "{{names}} tetap berjalan di latar belakang meski tidak dicentang, hanya untuk mencari lirik dan info lagu lokal.",
     "settingsHint": "Anda bisa mengubahnya nanti di Opsi → Sumber.",
     "navidromeNote": "Navidrome adalah server musik yang Anda jalankan sendiri. Tidak ada di daftar ini; hubungkan di Pengaturan.",
-    "navidromeButton": "Hubungkan di Pengaturan"
+    "navidromeButton": "Hubungkan di Pengaturan",
+    "externalTag": "Mod pihak ketiga komunitas, perlu diunduh",
+    "externalNote": "Yang bertanda perlu diunduh disediakan mod pihak ketiga yang dikelola komunitas, bukan oleh Folia. Yang dicentang diunduh saat panduan ini selesai: kamu akan diminta menyalakan mod komunitas dan mengaktifkan mod tersebut. Jika gagal terpasang, panduan tetap selesai dan kamu akan diberi tahu sesudahnya.",
+    "moreSources": "Jelajahi mod sumber lainnya"
   },
   "localFolderAccess": {
     "title": "Pilih ulang folder lokal",

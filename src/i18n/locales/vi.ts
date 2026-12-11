@@ -6155,7 +6155,10 @@ export default {
     "matchingNote_other": "{{names}} vẫn chạy nền dù không đánh dấu, chỉ để tìm lời bài hát và thông tin cho bài hát cục bộ.",
     "settingsHint": "Có thể đổi sau tại Tùy chọn → Nguồn.",
     "navidromeNote": "Navidrome là máy chủ nhạc do bạn tự dựng. Nó không có trong danh sách này; hãy kết nối trong Cài đặt.",
-    "navidromeButton": "Kết nối trong Cài đặt"
+    "navidromeButton": "Kết nối trong Cài đặt",
+    "externalTag": "Mod bên thứ ba của cộng đồng, cần tải về",
+    "externalNote": "Mục ghi cần tải về do mod bên thứ ba của cộng đồng cung cấp, không phải của Folia. Mục được đánh dấu sẽ được tải về khi hướng dẫn kết thúc: bạn sẽ được hỏi bật mod cộng đồng và bật mod đó. Nếu cài không được, hướng dẫn vẫn hoàn tất và bạn sẽ được báo sau.",
+    "moreSources": "Xem thêm mod nguồn nhạc"
   },
   "localFolderAccess": {
     "title": "Chọn lại thư mục cục bộ",

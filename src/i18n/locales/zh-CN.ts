@@ -6153,7 +6153,10 @@ export default {
     "matchingNote_other": "{{names}}不勾也会在后台留着，只给本地歌配歌词和信息。",
     "settingsHint": "之后可在「设置 → 音源」里改。",
     "navidromeNote": "Navidrome 是你自己架设的音乐服务器，不在上面这张表里，在设置里连接。",
-    "navidromeButton": "去设置连接"
+    "navidromeButton": "去设置连接",
+    "externalTag": "社区第三方模组，需下载",
+    "externalNote": "标着「需下载」的由社区维护的第三方模组提供，不是 Folia 自带的。勾上的会在引导结束后下载安装，过程中会请你确认打开「社区模组」并启用它；没装上也不影响引导，之后会告诉你。",
+    "moreSources": "浏览更多音源模组"
   },
   "localFolderAccess": {
     "title": "重新选择本地文件夹",

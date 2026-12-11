@@ -6155,7 +6155,10 @@ export default {
     "matchingNote_other": "{{names}} stay running in the background even when unticked, only to find lyrics and details for local songs.",
     "settingsHint": "You can change this later under Options → Sources.",
     "navidromeNote": "Navidrome is a music server you run yourself. It is not in this list; connect it in Settings.",
-    "navidromeButton": "Connect in Settings"
+    "navidromeButton": "Connect in Settings",
+    "externalTag": "Community third-party mod, download needed",
+    "externalNote": "Those marked as a download come from community-maintained third-party mods, not from Folia. Ticked ones are downloaded when this guide ends: you will be asked to turn on community mods and to switch the mod on. If one does not install, the guide still finishes and you are told afterwards.",
+    "moreSources": "Browse more source mods"
   },
   "localFolderAccess": {
     "title": "Pick your local folders again",
