@@ -114,6 +114,8 @@ const TOP_LEVEL = ['src', 'electron', 'dev', 'test', 'docs', 'sources', 'package
 const PATH_LIKE = new RegExp(`^(${TOP_LEVEL.map(name => name.replace('.', '\\.')).join('|')})/[\\w./@-]+$`);
 /** 占位或通配：不是一个具体的路径，不查。 */
 const PLACEHOLDER = /[*<>{}…]|\.\.\./;
+/** 装出来的依赖目录：在不在看这台机器装没装，不进 git，查了本机和 CI 结论会不一样。 */
+const INSTALLED = /(^|\/)node_modules(\/|$)/;
 
 /** 一份文档里所有要核对的引用：`路径`（可带 :行号）和 `npm run 脚本`。 */
 export function docReferences(text) {
@@ -131,6 +133,7 @@ export function docReferences(text) {
             }
             if (PLACEHOLDER.test(raw)) continue;
             const candidate = raw.replace(/:\d+(-\d+)?$/, '').replace(/\/$/, '');
+            if (INSTALLED.test(candidate)) continue;
             if (PATH_LIKE.test(candidate)) references.push({ kind: 'path', value: candidate, line: index + 1 });
         }
     });

@@ -72,7 +72,7 @@ describe('D702: registered modules have a model that explores them', () => {
 
 describe('D703: rule docs name paths and scripts that exist', () => {
     it('reads paths (with a line number) and scripts out of backticks, and skips placeholders', () => {
-        const text = '看 `src/a.ts:12` 和 `npm run lint`，不是 `src/<名字>.ts`、`npm run coven:*`、`useThing`。';
+        const text = '看 `src/a.ts:12` 和 `npm run lint`，不是 `src/<名字>.ts`、`npm run coven:*`、`useThing`、`dev/x/node_modules`。';
         expect(docReferences(text)).toEqual([
             { kind: 'path', value: 'src/a.ts', line: 1 },
             { kind: 'script', value: 'lint', line: 1 },
