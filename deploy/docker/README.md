@@ -76,6 +76,7 @@ docker compose ps
 | `NAVIDROME_URL` / `NAVIDROME_USERNAME` / `NAVIDROME_PASSWORD` | 空 | 三项都填后，任何新打开的浏览器自动登录这个 Navidrome；见下方 [Navidrome 预置账号](#navidrome-预置账号) |
 | `NAVIDROME_PRESET_ALLOW` | `private` | 允许读取 Navidrome 预置凭据的来源：逗号分隔的 IP/CIDR，`private` 表示局域网，`any` 表示不限制 |
 | `FOLIA_TRUSTED_PROXIES` | 空 | Folia 前面还有反向代理时填代理本身的 IP/CIDR（不接受 `private`），gateway 才能从 `X-Forwarded-For` 还原真实来源 |
+| `FOLIA_EXTRA_SOURCES` | 空 | 额外的音源后端，`<id>=<上游>` 逗号分隔；见下方 [接入额外的音源后端](#接入额外的音源后端) |
 | `FOLIA_SYNC_BIND` / `FOLIA_SYNC_PORT` | `0.0.0.0` / `13000` | Sync Server 监听 |
 | `FOLIA_SYNC_DATA_DIR` | `./data/sync` | SQLite 持久化目录 |
 | `SYNC_TOKEN` | 无 | Sync 客户端 Bearer Token，至少八位，必填 |
@@ -140,6 +141,72 @@ NAVIDROME_PRESET_ALLOW=192.168.1.0/24,100.64.0.0/10
 
 > [!WARNING]
 > 局域网里能打开 Folia 页面的人都能读到这组凭据。建议在 Navidrome 里单独建一个账号给 Folia 用。
+
+## 接入额外的音源后端
+
+网页版只带构建时编进去的几家平台，不跑模组。别的平台可以由它的维护者提供一个后端镜像，部署者把它加进这套堆栈，
+gateway 反代它，网页启动时加载它提供的外部网页音源模块（接口见仓库的 `docs/folium/web-sources.md`）。
+
+约定：后端容器在自己的 `/_folia/web.mjs` 提供这个模块（`Content-Type` 是 JavaScript），其余路径是模块要请求的接口。
+
+`FOLIA_EXTRA_SOURCES` 写 `<id>=<上游>`，多项用逗号分隔：
+
+- `<id>`：小写字母开头，只含字母和数字，最长 32 个字符。它是 gateway 上的路径前缀 `/<id>/`，不能是 `netease`、`kugou`、`qq`、`api`、`healthz`、`assets`，也不能和网页静态文件的顶层文件或目录同名。它不是音源的 id，音源 id 由模块的清单决定。
+- `<上游>`：`http://主机[:端口]` 或 `https://主机[:端口]`，不带路径和结尾斜杠。主机写 compose 服务名。
+
+每一项让 gateway：
+
+- 加一段 `location /<id>/`，反代到 `<上游>/`，头部处理和 `/netease/` 一样（大 `Set-Cookie` 先缓冲再藏掉，转发 `Host`、`X-Forwarded-*`）；
+- 在 `/runtime-config.js` 里登记 `{module:"/<id>/_folia/web.mjs",apiBase:"/<id>"}`，网页启动时加载这个模块，请求发到 `/<id>/…`。
+
+任何一项格式不对，gateway 拒绝启动并在日志里说明是哪一项。
+
+服务本身写在一个覆盖文件里，和 `compose.yaml` 放在同一目录。例如 `compose.demo.yaml`：
+
+```yaml
+services:
+  demo-api:
+    image: example/demo-folia-api:1.0.0
+    restart: unless-stopped
+    read_only: true
+    expose:
+      - "3000"
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # 按镜像里有的工具写（这里假设有 wget）
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/_folia/web.mjs"]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+    networks:
+      - folia-internal   # gateway 经这个网络找到它
+      - folia-egress     # 后端要访问外网时才加
+    security_opt:
+      - no-new-privileges:true
+
+  gateway:
+    depends_on:
+      demo-api:
+        condition: service_healthy
+```
+
+`.env` 里加上：
+
+```env
+FOLIA_EXTRA_SOURCES=demo=http://demo-api:3000
+```
+
+启动时带上覆盖文件（以后每次 `pull`、`up` 都要带）：
+
+```bash
+docker compose -f compose.yaml -f compose.demo.yaml up -d --wait
+```
+
+- gateway 要等它健康再启动（上面的 `depends_on`）：nginx 启动时解析上游主机名，解析不到就起不来。
+- 外部模块在页面里运行，和网页本身同样能读写这个页面的 localStorage（包括其他平台的登录态），只接入你信任的镜像。
+  网页里没有让用户自己填模块地址的入口，只有部署者能配置。
+- 模块声明的音源 id 和网页版自带的平台重复时，网页会拒绝加载它（浏览器控制台里有 `[ExternalWebSources]` 开头的一行）。
 
 ## HTTPS 与浏览器安全上下文
 
