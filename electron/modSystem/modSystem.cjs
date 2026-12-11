@@ -54,7 +54,7 @@ const {
 } = require('./manifest.cjs');
 const { computeModDigest, shortDigest } = require('./modDigest.cjs');
 const { verifyModSignature } = require('./modSignature.cjs');
-const { createModMarket, feedbackUrlOf, resolveMarketOrigin } = require('./market.cjs');
+const { createModMarket, feedbackUrlOf, resolveMarketOrigin, resolveReleaseProxies } = require('./market.cjs');
 const { clearDirectoryContents, isBrokenDirectory, measureDirectoryBytes, resolveModStorageDirs } = require('./modFiles.cjs');
 const { measureSourceUsage } = require('./sourceUsage.cjs');
 const { createFileGrantStore } = require('./fileGrants.cjs');
@@ -1640,6 +1640,7 @@ ${partition}`;
         fetchImpl: (url, init) => electron.net.fetch(url, init),
         installModFromZip,
         onProgress: (progress) => sendToRenderer(IPC.fMarketProgress, progress),
+        releaseProxies: resolveReleaseProxies({ isPackaged: app.isPackaged }),
     });
 
     /*

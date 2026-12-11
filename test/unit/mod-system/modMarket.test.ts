@@ -24,7 +24,9 @@ const market = require('../../../electron/modSystem/market.cjs') as {
     issuesUrlOf: (repository: unknown) => string | null;
     normalizeCatalog: (raw: unknown, origin: string) => Record<string, any> | null;
     resolveMarketOrigin: (options: { isPackaged: boolean; env?: Record<string, string | undefined> }) => string;
+    resolveReleaseProxies: (options: { isPackaged: boolean; env?: Record<string, string | undefined> }) => readonly string[];
 };
+const { GITHUB_PROXY_PREFIXES } = require('../../../electron/githubProxies.cjs') as { GITHUB_PROXY_PREFIXES: readonly string[] };
 const { createZipInstall } = require('../../../electron/modSystem/zipInstall.cjs');
 const shared = require('../../../electron/modSystem/foliumShared.json') as { market: { origin: string } };
 
@@ -304,6 +306,7 @@ describe('installing an Awesome-Folia release', () => {
     const zipBytes = new TextEncoder().encode('pretend this is the author\'s zip');
     const RELEASE_URL = 'https://github.com/me/outside/releases/download/v2.0.0/outside-2.0.0.zip';
 
+    const PROXIES = ['https://p1.example/', 'https://p2.example/'];
     const create = (answer: (url: string, init: { redirect: string }) => FakeResponse | Promise<FakeResponse>, installModFromZip: (zipPath: string, options: unknown) => Promise<Record<string, unknown>>, more: Record<string, unknown> = {}) => {
         const calls: Array<{ url: string; redirect: string }> = [];
         const catalog = catalogOf([], { awesome: [{
@@ -318,9 +321,11 @@ describe('installing an Awesome-Folia release', () => {
                 return url.endsWith('/catalog.json') ? respond(200, JSON.stringify(catalog)) : answer(url, init);
             },
             installModFromZip,
+            releaseProxies: PROXIES,
         });
         return { instance, calls };
     };
+    const downloads = (calls: Array<{ url: string }>) => calls.map((call) => call.url).filter((url) => !url.endsWith('/catalog.json'));
 
     it('downloads from GitHub, following its redirect, and installs it unsigned as that id and version', async () => {
         const seen: unknown[] = [];
@@ -348,6 +353,96 @@ describe('installing an Awesome-Folia release', () => {
         expect((await instance.install('outside')).error).toMatch(/^market-release-unreachable:market-offline:/);
         const { instance: refused } = create(() => respond(404), async () => ({ ok: true }));
         expect(await refused.install('outside')).toEqual({ ok: false, error: 'market-release-unreachable:market-http:404' });
+    });
+
+    it('reads the release through the proxies, in order, when GitHub does not give it', async () => {
+        const seen: unknown[] = [];
+        const { instance, calls } = create((url) => {
+            if (url === RELEASE_URL) throw new Error('ECONNRESET');
+            return respond(200, zipBytes);
+        }, async (_zipPath, options) => {
+            seen.push(options);
+            return { ok: true, id: 'outside', mods: [] };
+        });
+        expect(await instance.install('outside')).toMatchObject({ ok: true });
+        // The full GitHub URL right after the proxy's address; the first proxy gave it, so the second is never asked.
+        expect(downloads(calls)).toEqual([RELEASE_URL, `https://p1.example/${RELEASE_URL}`]);
+        expect(calls.at(-1)?.redirect).toBe('follow');
+        expect(seen).toEqual([{ expect: { id: 'outside', version: '2.0.0', unsigned: true } }]);
+        expect(console.info).toHaveBeenCalledWith(expect.stringContaining('(GitHub release via p1.example): installed'));
+    });
+
+    it('drops what a proxy gives when it is not the recorded file, and takes the next', async () => {
+        const installed: string[] = [];
+        const { instance, calls } = create((url) => {
+            if (url === RELEASE_URL) return respond(502);
+            if (url.startsWith('https://p1.example/')) return respond(200, new TextEncoder().encode('a package of the proxy\'s own'));
+            return respond(200, zipBytes);
+        }, async (zipPath) => {
+            installed.push(fs.readFileSync(zipPath, 'utf8'));
+            return { ok: true, id: 'outside', mods: [] };
+        });
+        expect(await instance.install('outside')).toMatchObject({ ok: true });
+        expect(downloads(calls)).toEqual([RELEASE_URL, `https://p1.example/${RELEASE_URL}`, `https://p2.example/${RELEASE_URL}`]);
+        expect(installed).toEqual(['pretend this is the author\'s zip']);
+    });
+
+    it('reports GitHub\'s own error when every route fails', async () => {
+        let installed = false;
+        const { instance, calls } = create((url) => {
+            if (url === RELEASE_URL) return respond(404);
+            if (url.startsWith('https://p1.example/')) throw new Error('ENOTFOUND');
+            return respond(200, new TextEncoder().encode('swapped'));
+        }, async () => {
+            installed = true;
+            return { ok: true };
+        });
+        expect(await instance.install('outside')).toEqual({ ok: false, error: 'market-release-unreachable:market-http:404' });
+        expect(downloads(calls)).toHaveLength(3);
+        expect(installed).toBe(false);
+    });
+
+    it('never sends the market\'s own packages through a proxy', async () => {
+        const calls: string[] = [];
+        const catalog = catalogOf([modEntry({ download: { url: '/downloads/nice-mod-1.2.0.zip', sha256: 'b'.repeat(64), size: 100 } })]);
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async (url: string) => {
+                calls.push(url);
+                if (url.endsWith('/catalog.json')) return respond(200, JSON.stringify(catalog));
+                throw new Error('ECONNRESET');
+            },
+            installModFromZip: async () => ({ ok: true }),
+            releaseProxies: PROXIES,
+        });
+        expect((await instance.install('nice-mod')).error).toMatch(/^market-offline:/);
+        expect(calls.filter((url) => !url.endsWith('/catalog.json'))).toEqual([`${ORIGIN}/downloads/nice-mod-1.2.0.zip`]);
+    });
+});
+
+describe('the GitHub proxies a release falls back to', () => {
+    it('are the shared list in a packaged app, whatever the environment says', () => {
+        expect(market.resolveReleaseProxies({ isPackaged: true, env: { FOLIA_MOD_MARKET_RELEASE_PROXIES: 'http://localhost:4173/proxy/' } })).toBe(GITHUB_PROXY_PREFIXES);
+        expect(market.resolveReleaseProxies({ isPackaged: false, env: {} })).toBe(GITHUB_PROXY_PREFIXES);
+    });
+
+    it('can be a local copy in a development build, only addresses that end in a slash', () => {
+        expect(market.resolveReleaseProxies({ isPackaged: false, env: { FOLIA_MOD_MARKET_RELEASE_PROXIES: ' http://localhost:4173/proxy/ , ftp://x/, https://no-slash.example ' } }))
+            .toEqual(['http://localhost:4173/proxy/']);
+        expect(market.resolveReleaseProxies({ isPackaged: false, env: { FOLIA_MOD_MARKET_RELEASE_PROXIES: 'nonsense' } })).toBe(GITHUB_PROXY_PREFIXES);
+    });
+});
+
+describe('installing while the catalog cannot be read', () => {
+    it('says why, not that the mod is unknown', async () => {
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async () => { throw new Error('ENOTFOUND'); },
+            installModFromZip: async () => ({ ok: true }),
+        });
+        expect((await instance.install('outside')).error).toMatch(/^market-offline:/);
     });
 });
 

@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Gagal mencopot: {{value}}",
       "market-mod-not-found": "Mod ini tidak ada di pasar mod",
       "market-checksum-mismatch": "Paket yang diunduh tidak cocok dengan checksum-nya dan dibuang",
-      "market-release-unreachable": "Tidak bisa terhubung ke GitHub untuk mengunduh rilis pembuat ({{value}})",
+      "market-release-unreachable": "Rilis pembuat tidak bisa diunduh lewat GitHub maupun proxy publik ({{value}})",
       "market-release-reserved": "Ini id sumber bawaan; tidak bisa dipasang dari rilis luar",
       "market-release-replaces-signed": "Salinan terpasang ditandatangani Folium dan tidak diganti oleh rilis luar; copot dulu untuk memakai versi pembuat",
       "market-digest-mismatch": "Isi paket berbeda dari yang tercatat di pasar; ditolak",

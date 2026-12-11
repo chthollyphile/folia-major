@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Gỡ cài đặt thất bại: {{value}}",
       "market-mod-not-found": "Chợ mod không có mod này",
       "market-checksum-mismatch": "Gói tải về không khớp mã kiểm tra nên đã bị bỏ",
-      "market-release-unreachable": "Không kết nối được GitHub để tải bản phát hành của tác giả ({{value}})",
+      "market-release-unreachable": "Không tải được bản phát hành của tác giả qua GitHub hay các proxy công cộng ({{value}})",
       "market-release-reserved": "Đây là id của nguồn tích hợp; không thể cài từ bản phát hành bên ngoài",
       "market-release-replaces-signed": "Bản đã cài được Folium ký và không bị thay bằng bản phát hành bên ngoài; hãy gỡ nó trước để dùng bản của tác giả",
       "market-digest-mismatch": "Nội dung gói khác với thông tin trên chợ; đã từ chối",

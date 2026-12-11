@@ -1020,7 +1020,7 @@
   },
   "electron/updateCheckMirrors.cjs": {
     "@stylistic/indent": {
-      "count": 69
+      "count": 62
     }
   },
   "electron/videoExportFileWriter.cjs": {

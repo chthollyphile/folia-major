@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "卸载失败：{{value}}",
       "market-mod-not-found": "模组市场里没有这个模组",
       "market-checksum-mismatch": "下载的安装包校验不符，已丢弃",
-      "market-release-unreachable": "连不上 GitHub，没能下载作者的 Release（{{value}}）",
+      "market-release-unreachable": "GitHub 和公共代理都没能下载到作者的 Release（{{value}}）",
       "market-release-reserved": "这是内置音源的 id，不能用外部 Release 安装",
       "market-release-replaces-signed": "已安装的是 Folium 签名的版本，不会用外部 Release 覆盖；要换成作者的版本，请先卸载",
       "market-digest-mismatch": "安装包的内容与市场登记的不一致，已拒绝",

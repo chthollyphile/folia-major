@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Uninstall failed: {{value}}",
       "market-mod-not-found": "This mod is not in the mod market",
       "market-checksum-mismatch": "The downloaded package does not match its checksum and was discarded",
-      "market-release-unreachable": "Could not reach GitHub to download the author’s release ({{value}})",
+      "market-release-unreachable": "Could not download the author’s release from GitHub or the public proxies ({{value}})",
       "market-release-reserved": "This is a built-in source’s id; it cannot be installed from an outside release",
       "market-release-replaces-signed": "The installed copy is signed by Folium and is not replaced by an outside release; uninstall it first to use the author’s build",
       "market-digest-mismatch": "The package's contents differ from what the market lists; refused",
