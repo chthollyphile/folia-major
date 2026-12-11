@@ -169,6 +169,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             canAutoScanLocalLibrary: vi.fn(() => false),
             toggleLocalLibraryAutoScan: vi.fn(),
             canReportPlayback: vi.fn(() => false),
+            offersPlaybackReport: vi.fn(() => true),
             togglePlaybackReport: vi.fn(),
             toggleAutoAiLyricSegmentation: vi.fn(),
             toggleKeepProviderWordTiming: vi.fn(),

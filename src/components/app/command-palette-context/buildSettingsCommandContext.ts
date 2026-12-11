@@ -12,7 +12,7 @@ import { canOfferRuntimeDownload, isRuntimeInstalling } from '../../modal/settin
 import { useDesktopSettingsStore } from '../../../stores/useDesktopSettingsStore';
 import { useLocalLibrarySettingsStore } from '../../../stores/useLocalLibrarySettingsStore';
 import { isLocalLibraryAutoScanSupported } from '../../../services/localLibraryAutoScan';
-import { isPlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../services/onlineMusic/playbackReportGate';
+import { isPlaybackReportOffered, isPlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../services/onlineMusic/playbackReportGate';
 import { useLyricSettingsStore } from '../../../stores/useLyricSettingsStore';
 import { useGridViewSettingsStore } from '../../../stores/useGridViewSettingsStore';
 import { useLatticeSettingsStore } from '../../../stores/useLatticeSettingsStore';
@@ -237,6 +237,7 @@ export const buildSettingsCommandContext = (
         canAutoScanLocalLibrary: isLocalLibraryAutoScanSupported,
         toggleLocalLibraryAutoScan: () => useLocalLibrarySettingsStore.getState().toggleAutoScan(),
         canReportPlayback: () => isPlaybackReportReady(),
+        offersPlaybackReport: () => isPlaybackReportOffered(),
         // The setting of the source that takes reports (stored per source, Folium 2.0 S1).
         togglePlaybackReport: () => {
             const providerId = getPlaybackReportSettingProviderId();
