@@ -156,7 +156,7 @@ declare global {
 
   /**
    * get-login-diagnostics 的回答：宿主补的应用环境与连接记录，加上登记的后端自己的 getDiagnostics()。后端都在音源模组里，
-   * 各家快照的其余字段由模组自己解读（例如 sources/netease/core/neteaseLoginDiagnostics.ts）。
+   * 各家快照的其余字段由模组自己解读（在模组自己的 sources/<id>/ 里）。
    */
   interface ElectronLoginDiagnostics {
     providerId: string;
