@@ -2024,7 +2024,7 @@ export default {
       "no-expired-range": "没有可以放行的版本声明过期的模组",
       "range-override-failed": "没能放行：{{value}}",
       "uninstall-not-user-mod": "只有用户模组目录里的模组能在这里卸载",
-      "uninstall-trash-failed": "没能把模组文件夹移到回收站，模组已经停用，可以打开模组目录手动删除",
+      "uninstall-trash-failed": "没能把模组文件夹从模组目录移走，模组仍然装着，可以打开模组目录手动删除",
       "uninstall-failed": "卸载失败：{{value}}",
       "market-mod-not-found": "模组市场里没有这个模组",
       "market-checksum-mismatch": "下载的安装包校验不符，已丢弃",

@@ -2024,7 +2024,7 @@ export default {
       "no-expired-range": "Tidak ada mod dengan rentang versi kedaluwarsa untuk diizinkan",
       "range-override-failed": "Tidak bisa diizinkan: {{value}}",
       "uninstall-not-user-mod": "Hanya mod di folder mod pengguna yang bisa dicopot di sini",
-      "uninstall-trash-failed": "Folder mod tidak bisa dipindah ke tempat sampah. Mod sudah dihentikan; Anda bisa menghapusnya dari folder mod",
+      "uninstall-trash-failed": "Folder mod tidak bisa dihapus dari folder mods. Mod masih terpasang; Anda bisa mencoba menghapus foldernya sendiri",
       "uninstall-failed": "Gagal mencopot: {{value}}",
       "market-mod-not-found": "Mod ini tidak ada di pasar mod",
       "market-checksum-mismatch": "Paket yang diunduh tidak cocok dengan checksum-nya dan dibuang",
