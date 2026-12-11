@@ -64,6 +64,8 @@ export function validateContract(contract, { checks, requiredKinds = {}, itemRis
             const kind = criterion?.verify?.kind;
             const check = typeof kind === 'string' && Object.hasOwn(checks, kind) ? checks[kind] : undefined;
             if (!check) add(`${label} 的 verify.kind 不认识：${kind}（可用：${Object.keys(checks).join('、')}）`);
+            // 维护者实测（manual）只在 Aeolian 开出的 PR 上有：Coven 的任务合进集成分支前没有维护者实测这一步
+            else if (check.manual && !standalone) add(`${label} 的 ${kind} 是维护者实测的验收，只有 Aeolian 的契约能用`);
             else {
                 const problem = check.validate?.(criterion.verify);
                 if (problem) add(`${label}：${problem}`);

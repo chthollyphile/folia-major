@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createAeolian } from '../../src/aeolian/daemon.mjs';
+import { brief, createAeolian } from '../../src/aeolian/daemon.mjs';
 import { intakePrompt, validateVerdict } from '../../src/aeolian/intake.mjs';
 import { renderMarker, sanitizeReply } from '../../src/aeolian/reply.mjs';
 import { createTracker } from '../../src/aeolian/tracker.mjs';
@@ -57,6 +57,14 @@ function setup({ replies = [], canClose = () => ({ allowed: true, blockedBy: [] 
     const instance = createAeolian({ host, tracker, runRole, state, save: () => {}, log: line => lines.push(line), workspace: () => root, claimIo });
     return { gh, instance, state, prompts, lines };
 }
+
+describe('terminal log lines', () => {
+    it('keep the first real line of a Markdown text, without emphasis, and cut it short', () => {
+        expect(brief('\n**已确认**\n- `a.cjs:1` 秒退')).toBe('已确认');
+        expect(brief('---\n结论', 10)).toBe('结论');
+        expect(brief('一二三四五六七八九十', 5)).toBe('一二三四…');
+    });
+});
 
 describe('aeolian daemon pass', () => {
     it('claims, answers and closes an issue a maintainer labelled', async () => {

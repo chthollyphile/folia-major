@@ -14,6 +14,12 @@
 
 {{intake}}
 
+## 提到的别的 issue
+
+正文、讨论和 intake 里提到的 issue（generator 和 evaluator 看不到 GitHub，要核对它们和这个 issue 是不是同一个问题，你在这里核对，结论写进 `goal`）：
+
+{{related}}
+
 ## 先读
 
 {{project.reading}}
@@ -25,6 +31,8 @@
 3. `risk` 按会改到的地方估 R0–R4。编排器会按路径规则算一个下限，你只能往上调。R4（项目规则、CI、依赖、检查规则本身）只出方案、不实现，照样写契约。
 4. 验收项（`criteria`），全部写 `"passes": false`：
 {{project.criteria}}
+
+   每一项都要是 generator 和 evaluator 在工作区里做得到的：它们不能做 GitHub 操作（读别的 issue、写 PR 描述），没有管理员权限、真实账号、别的操作系统和实体设备。PR 正文由编排器按契约和 generator 的说明生成，不要写“在 PR 描述里说明……”这样的验收项。代理做不到的实测写成维护者实测的项（见上面的种类），开 PR 后交给维护者，这样的 PR 不会自动合并。
 5. `prTitle` 是 PR 的标题：{{project.prTitle}}
 6. 修不了、要在几种行为之间取舍、要改需求的，不要硬写契约：`escalate` 写 true，`question` 写要维护者决定什么、有哪些选项、你倾向哪个。
 

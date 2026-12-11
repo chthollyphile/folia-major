@@ -51,6 +51,24 @@ lines.on('line', async (line) => {
             return;
         }
         const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }];
+        // tools：像 claude-agent-acp 那样先发只有标题的 tool_call，参数在之后的 tool_call_update 里；有的自己放行、不来要权限
+        if (process.env.FAKE_ACP_MODE === 'tools') {
+            const update = fields => send({ method: 'session/update', params: { sessionId: 's1', update: fields } });
+            update({ sessionUpdate: 'tool_call', toolCallId: 'a', title: 'Terminal', kind: 'execute', status: 'pending', rawInput: {} });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'a', title: 'python - <<EOF', rawInput: { command: "python - <<'EOF'\nprint(1)\nEOF" } });
+            await ask('session/request_permission', { sessionId: 's1', toolCall: { toolCallId: 'a', title: "python - <<'EOF'\nprint(1)\nEOF", kind: 'execute', rawInput: { command: "python - <<'EOF'\nprint(1)\nEOF" } }, options });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'a', status: 'completed' });
+            update({ sessionUpdate: 'tool_call', toolCallId: 'b', title: 'Preparing file…', kind: 'edit', status: 'pending' });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'b', title: 'Write', rawInput: { file_path: `${state.cwd}/notes.md` } });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'b', status: 'completed' });
+            update({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'ls -la', kind: 'execute', status: 'pending', rawInput: { command: 'ls -la' } });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed' });
+            update({ sessionUpdate: 'tool_call', toolCallId: 'd', title: 'Think', kind: 'think', status: 'pending' });
+            update({ sessionUpdate: 'tool_call_update', toolCallId: 'd', status: 'failed' });
+            update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '{"done":true}' } });
+            send({ id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 5, outputTokens: 3, totalTokens: 8 } } });
+            return;
+        }
         const read = await ask('session/request_permission', { sessionId: 's1', toolCall: { toolCallId: 't1', title: 'Read', kind: 'read', locations: [{ path: `${state.cwd}/README.md` }] }, options });
         const write = await ask('session/request_permission', { sessionId: 's1', toolCall: { toolCallId: 't2', title: 'Write', kind: 'edit', locations: [{ path: '/etc/passwd' }] }, options });
         const text = JSON.stringify({ model: state.model, effort: state.effort, meta: state.meta, read: read.outcome.optionId, write: write.outcome.optionId, prompt: message.params.prompt[0].text });

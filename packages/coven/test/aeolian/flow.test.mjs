@@ -133,6 +133,7 @@ function setup({ replies = [], verifyOk, limits = {}, dryRun = false, during = (
                 unit: { deterministic: true, order: 2, run: () => ({ ok: true, summary: '' }) },
                 dedicatus: { deterministic: true, order: 3, run: () => ({ ok: true, summary: '' }) },
                 review: { deterministic: false },
+                manual: { deterministic: false, manual: true },
             },
             aeolian: {
                 prompts: {
@@ -219,6 +220,49 @@ describe('aeolian issue → PR', () => {
         const note = commentsBy(gh, 7).at(-1).body;
         expect(note).toContain('D853');
         expect(note).toContain('切换来源后刷新歌词');
+    });
+
+    it('leaves the tests only a maintainer can run to the maintainer: not judged, listed in the PR, never merged automatically', async () => {
+        const manualPlan = PLAN({ criteria: [...PLAN().criteria, { id: 'c3', description: '用管理员身份在 Windows 上登录一次', verify: { kind: 'manual' } }] });
+        // evaluator 不判 c3（不写它）也能过
+        const { gh, instance, state, prompts } = setup({ replies: [ACTIONABLE, manualPlan, BUILT, () => PASS('c1')] });
+        gh.open(7);
+        gh.label(7, LABELS.go, 'm');
+        await instance.pass();
+        expect(state.items['issue:7']).toMatchObject({ phase: 'ci', manual: ['c3'] });
+        expect(prompts.find(entry => entry.role === 'generator').prompt).toContain('c3 是维护者实测的项');
+        expect(prompts.find(entry => entry.role === 'evaluator').prompt).toContain('## 维护者实测的项');
+        const body = gh.pulls.get(100).body;
+        expect(body).toContain('### 要维护者实测');
+        expect(body).toContain('- [ ] c3 用管理员身份在 Windows 上登录一次');
+        expect(commentsBy(gh, 7).at(-1).body).toContain('不自动合并');
+        gh.ci(100, 'success');
+        await instance.pass();
+        expect(gh.writes.some(write => write[0] === 'merge')).toBe(false);
+        expect(state.items['issue:7']).toMatchObject({ phase: 'waiting', code: 'D854' });
+        expect(commentsBy(gh, 7).at(-1).body).toContain('c3 要维护者实测');
+    });
+
+    it('gives the planner the issues it mentions, and the evaluator and the PR what the generator left undone', async () => {
+        const built = { ...BUILT, summary: '已证实：子进程秒退。推测：降权重启。', notDone: ['没在管理员身份下实测'] };
+        const { gh, instance, prompts } = setup({ replies: [{ ...ACTIONABLE, summary: '和 #5 可能是同一个问题' }, PLAN(), built, () => PASS('c1')] });
+        gh.open(5, { body: '另一个人的报告：窗口还开着' });
+        gh.open(7, { body: '登录失败，见 #5 和 #6' });
+        gh.label(7, LABELS.go, 'm');
+        await instance.pass();
+        const planner = prompts.find(entry => entry.role === 'planner').prompt;
+        expect(planner).toContain('issue #5 by user');
+        expect(planner).toContain('另一个人的报告：窗口还开着');
+        // #6 不存在：跳过，不报错
+        expect(planner).not.toContain('issue #6 by');
+        const evaluator = prompts.find(entry => entry.role === 'evaluator').prompt;
+        expect(evaluator).toContain('## 实现者的说明');
+        expect(evaluator).toContain('没在管理员身份下实测');
+        const body = gh.pulls.get(100).body;
+        expect(body).toContain('### 实现说明');
+        expect(body).toContain('已证实：子进程秒退。推测：降权重启。');
+        expect(body).toContain('### 没做完、没证实的');
+        expect(body).toContain('- 没在管理员身份下实测');
     });
 
     it('holds R3 work for a maintainer to merge after CI passes', async () => {
