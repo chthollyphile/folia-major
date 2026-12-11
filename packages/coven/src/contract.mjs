@@ -33,15 +33,16 @@ export const isRelativePath = value => typeof value === 'string' && value.length
  * 否则一个 R1 契约把 scope 写成 `.github/workflows/` 就能用 --auto 跳过 HD2。
  * 验收种类和它们各自的格式要求（validate）来自适配层的 checks；requiredKinds 是某种动作必须有的验收（Folia：重构要有 baseline，D806）。
  * @param {any} contract
- * @param {{ checks: Record<string, any>, requiredKinds?: Record<string, string[]>, itemRisks?: Record<string, string>, riskRules?: any, filesUnder?: (dir: string) => string[] }} options
+ * standalone：Aeolian 的契约（一个 issue 一份）没有 Op. n No. k 的任务号和基线条目，不查 task、items。
+ * @param {{ checks: Record<string, any>, requiredKinds?: Record<string, string[]>, itemRisks?: Record<string, string>, riskRules?: any, filesUnder?: (dir: string) => string[], standalone?: boolean }} options
  */
-export function validateContract(contract, { checks, requiredKinds = {}, itemRisks = {}, riskRules = null, filesUnder = () => [] }) {
+export function validateContract(contract, { checks, requiredKinds = {}, itemRisks = {}, riskRules = null, filesUnder = () => [], standalone = false }) {
     const problems = [];
     const add = (message, code = null) => problems.push({ code, message });
     if (!contract || typeof contract !== 'object') return [{ code: null, message: '契约不是对象' }];
-    if (!isTaskId(contract.task)) add('task 要是 op<n>-no<k> 这样的编号（由 coven contract import 分配）');
+    if (!standalone && !isTaskId(contract.task)) add('task 要是 op<n>-no<k> 这样的编号（由 coven contract import 分配）');
     if (!TITLE.test(contract.title ?? '')) add('title 要用小写字母、数字和连字符，最长 48 个字符');
-    if (!Array.isArray(contract.items) || contract.items.length === 0 || contract.items.some(item => typeof item !== 'string')) add('items 要是非空的字符串数组（基线 key）');
+    if (!standalone && (!Array.isArray(contract.items) || contract.items.length === 0 || contract.items.some(item => typeof item !== 'string'))) add('items 要是非空的字符串数组（基线 key）');
     if (!RISKS.includes(contract.risk)) add(`risk 只能是 ${RISKS.join('、')}`);
     if (!ACTIONS.includes(contract.action)) add(`action 只能是 ${ACTIONS.join('、')}`);
     if (typeof contract.goal !== 'string' || !contract.goal.trim()) add('goal 不能为空');
