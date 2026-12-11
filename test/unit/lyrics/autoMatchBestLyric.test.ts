@@ -1,8 +1,10 @@
 // @builtin-sources
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoMatchBestLyric, type AutoMatchProviderCandidate } from '@/utils/lyrics/autoMatchBestLyric';
-import { neteaseApi } from '../../../sources/netease/core/netease';
-import { processNeteaseLyrics } from '@/utils/lyrics/neteaseProcessing';
+import type { FoliumSourceDef, FoliumSourceSong } from '@/mods/folium/sources/contract';
+import { registerFoliumSource, sourcesRegistry } from '@/mods/folium/registries/sources';
+import { markFoliumSourceMod } from '@/mods/runtime/guard';
+import type { ModRuntimeInfo } from '@/mods/types';
 import { searchKugouLyrics, fetchKugouLyrics } from '../../manual/kugouLyricProvider';
 import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
@@ -15,21 +17,69 @@ import type { PlatformLyricSource } from '@/utils/lyrics/lyricSources';
 // below), and their ids are lyric sources the host's type of the built-in ones does not name.
 // @builtin-sources
 
-// The module's own pure helpers stay real (the source reads songs and lyrics through them); the requests are mocked.
-vi.mock('../../../sources/netease/core/netease', async importOriginal => ({
-    ...await importOriginal<object>(),
-    neteaseApi: { ...(await importOriginal<{ neteaseApi: object }>()).neteaseApi,
-        cloudSearch: vi.fn(),
-        getLyric: vi.fn(),
-        getSongDetail: vi.fn(),
-        getChorus: vi.fn(),
-    }
-}));
+// The NetEase lyric source. NetEase's source is an external mod now, but the matcher still names its id (the AMLL DB
+// probe goes by a NetEase id, `neteaseCandidate`), so a stand-in source registers under it, as the mod does: searched
+// through `cloudSearchMock` (songs in NetEase's shape: id, name, dt, ar, al), its lyrics fetched as `getLyricMock`
+// then `processNeteaseLyricsMock` (spied on in the provider below), a song picked by id known by that id (songIdOf).
+type RawSong = { id: number; name: string; dt?: number; ar?: Array<{ id?: number; name: string }>; al?: { id: number; name: string } };
+type ProcessedLyrics = {
+    lyrics: LyricData | null;
+    isPureMusic?: boolean;
+    chorusRanges?: Array<{ startTime: number; endTime: number }>;
+    mainLrc?: string;
+    yrcLrc?: string | null;
+    transLrc?: string | null;
+};
+const cloudSearchMock = vi.fn<(query: string, limit: number, offset: number) => Promise<{ result?: { songs?: RawSong[] } }>>();
+const getLyricMock = vi.fn<(id: number) => Promise<unknown>>();
+const processNeteaseLyricsMock = vi.fn<(response: unknown) => Promise<ProcessedLyrics | null>>();
+const NETEASE_MOD = 'lyric-netease-stand-in';
+const sourceSongOf = (song: RawSong): FoliumSourceSong => ({
+    id: String(song.id),
+    title: song.name,
+    artists: (song.ar ?? []).map(artist => ({ id: artist.id === undefined ? '' : String(artist.id), name: artist.name })),
+    ...(song.al ? { album: { id: String(song.al.id), name: song.al.name } } : {}),
+    ...(song.dt === undefined ? {} : { durationMs: song.dt }),
+});
 
-vi.mock('@/utils/lyrics/neteaseProcessing', () => ({
-    parseNeteaseChorusRanges: vi.fn(() => []),
-    processNeteaseLyrics: vi.fn()
-}));
+beforeAll(() => {
+    const mod: ModRuntimeInfo = {
+        id: NETEASE_MOD, name: 'NetEase', version: '1.0.0', author: null, description: null, permissions: [], status: 'loaded', error: null,
+        enabled: true, trustStale: false, signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null },
+        devSource: false, experimental: [], embedOrigins: [], folia: null, hasMain: false, clientUrl: null,
+        folium: 2, kind: 'source', sources: [{ id: 'netease', localId: 'netease', name: 'netease', state: 'enabled', keepForMatching: false, takeover: false, requires: [] }],
+    };
+    markFoliumSourceMod(NETEASE_MOD, true);
+    registerFoliumSource({ mod, stopped: () => false }, {
+        id: 'netease',
+        displayName: 'NetEase Cloud Music',
+        shortName: 'NetEase',
+        capabilities: {
+            'search@1': {
+                searchSongs: async (query, limit, offset) => {
+                    const songs = (await cloudSearchMock(query, limit, offset))?.result?.songs ?? [];
+                    return { items: songs.map(sourceSongOf), hasMore: false };
+                },
+            },
+            'songs@1': {
+                getSong: async () => null,
+                getSongs: async (ids) => ids.map(() => null),
+            },
+            'playback.audio@1': { getAudioSource: async () => null },
+            'lyrics@1': {
+                crossSource: {},
+                getLyrics: async () => null,
+                songIdOf: (id: string) => (/^\d+$/.test(id) ? id : null),
+            },
+            'auth@1': { getLoginStatus: async () => null, logout: async () => {} },
+        },
+    } satisfies FoliumSourceDef);
+});
+
+afterAll(() => {
+    sourcesRegistry.unregisterAll(NETEASE_MOD);
+    markFoliumSourceMod(NETEASE_MOD, false);
+});
 
 vi.mock('../../manual/kugouLyricProvider', () => ({
     searchKugouLyrics: vi.fn(),
@@ -52,9 +102,6 @@ const createLyrics = (isWordByWord: boolean) => ({
 });
 
 describe('autoMatchBestLyric', () => {
-    const cloudSearchMock = vi.mocked(neteaseApi.cloudSearch);
-    const getLyricMock = vi.mocked(neteaseApi.getLyric);
-    const processNeteaseLyricsMock = vi.mocked(processNeteaseLyrics);
     // QQ is a source mod: the lyric match searches and fetches it through its provider (search.searchSongs and
     // lyrics.getLyrics, spied on below), which these two stand in for as the lyric module's search and fetch did.
     const searchQQLyricsMock = vi.fn<(query: string, limit: number, offset: number) => Promise<SongResult[]>>();
@@ -71,11 +118,10 @@ describe('autoMatchBestLyric', () => {
             const items = (await searchQQLyricsMock(query, limit, offset) ?? []) as UnifiedSong[];
             return { items, hasMore: false, nextOffset: offset + items.length };
         });
-        // NetEase is a source mod too: its lyrics come as raw tracks the host parses in a worker. These stand in for
-        // it as the built-in provider did (the lyric request, then processNeteaseLyrics on its payload).
+        // The stand-in NetEase source's lyrics: the lyric request, then the processing of its answer.
         vi.spyOn(getOnlineMusicProvider('netease')!.lyrics!, 'getLyrics').mockImplementation(async (song) => {
             const response = await getLyricMock(Number(song.id));
-            const processed = await processNeteaseLyricsMock(neteaseApi.getProcessedLyricPayload(response) as never);
+            const processed = await processNeteaseLyricsMock(response);
             return { lyrics: processed?.lyrics ?? null, isPureMusic: processed?.isPureMusic ?? false, chorusRanges: processed?.chorusRanges ?? [] };
         });
         vi.spyOn(qqProvider().lyrics!, 'getLyrics').mockImplementation(async (song) => {

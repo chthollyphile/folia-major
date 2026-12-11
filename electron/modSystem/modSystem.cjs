@@ -54,7 +54,7 @@ const {
 } = require('./manifest.cjs');
 const { computeModDigest, shortDigest } = require('./modDigest.cjs');
 const { verifyModSignature } = require('./modSignature.cjs');
-const { createModMarket, feedbackUrlOf, resolveMarketOrigin } = require('./market.cjs');
+const { createModMarket, feedbackUrlOf, resolveMarketOrigin, resolveReleaseProxies } = require('./market.cjs');
 const { clearDirectoryContents, isBrokenDirectory, measureDirectoryBytes, resolveModStorageDirs } = require('./modFiles.cjs');
 const { measureSourceUsage } = require('./sourceUsage.cjs');
 const { createFileGrantStore } = require('./fileGrants.cjs');
@@ -72,7 +72,7 @@ const { createModApproval } = require('./approval.cjs');
 const { createNodeEntryRuntime } = require('./nodeEntry.cjs');
 const { createModSecrets, SECRET_MAX_BYTES } = require('./modSecrets.cjs');
 const { oldNameWarnings, onOldNameWarning } = require('./deprecated.cjs');
-const { BUILTIN_LEGACY_MEDIA_SCHEMES, BUILTIN_SOURCE_IDS, builtinSourceRow, builtinModOfSource, readBundledSources } = require('./builtinSources.cjs');
+const { BUILTIN_LEGACY_MEDIA_SCHEMES, BUILTIN_SOURCE_IDS, EXTERNAL_SOURCES, builtinSourceRow, builtinModOfSource, readBundledSources } = require('./builtinSources.cjs');
 const { resolveSourceOwnership, claimRefusal, legacyOfClaims } = require('./sourceOwnership.cjs');
 const { resolveModNativeFile } = require('./nativeFiles.cjs');
 const { rawFs } = require('./rawFs.cjs');
@@ -1640,6 +1640,7 @@ ${partition}`;
         fetchImpl: (url, init) => electron.net.fetch(url, init),
         installModFromZip,
         onProgress: (progress) => sendToRenderer(IPC.fMarketProgress, progress),
+        releaseProxies: resolveReleaseProxies({ isPackaged: app.isPackaged }),
     });
 
     /*
@@ -1918,7 +1919,10 @@ ${partition}`;
         // Folium 2.0 (plan §5.3): the sources' states and switches, what clearing one removes, the override
         // confirmation and who holds a taken-over id. "Settings → Sources" (S8) is drawn on these.
         // `sourcesOnboarding`: a fresh profile still owes the start prompt's sources page.
-        handle(IPC.sourceStates, () => ({ ok: true, ...listSourceStates(), hasSourceMods: hasSourceMods(), sourcesOnboarding: sourcesOnboardingOwed() }));
+        // `externalSources`: the trusted table's external rows (builtinSources.cjs), short id -> where its replacement comes from.
+        handle(IPC.sourceStates, () => ({
+            ok: true, ...listSourceStates(), hasSourceMods: hasSourceMods(), sourcesOnboarding: sourcesOnboardingOwed(), externalSources: EXTERNAL_SOURCES,
+        }));
         handle(IPC.setSourceState, (_event, sourceId, state) => setSourceState(sourceId, state));
         handle(IPC.answerSourcesOnboarding, (_event, choices) => answerSourcesOnboarding(choices));
         handle(IPC.sourceData, (_event, sourceId) => describeSourceData(sourceId));

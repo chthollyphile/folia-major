@@ -31,7 +31,7 @@ const openPlayerPage = async (page: Page, cursorEnabled: boolean) => {
         localStorage.setItem('player_chrome_visibility_mode', 'auto-hide');
         localStorage.setItem('auto_hide_cursor_with_player_chrome', String(cursor));
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, cursorEnabled] as const);
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 

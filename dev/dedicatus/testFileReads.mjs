@@ -61,8 +61,6 @@ export const TEST_FILE_READS = [
     { file: 'test/unit/mod-system/playerLayoutInstall.test.ts', kind: 'data', reads: 'player.layout 样例模组的全部文件，打成 zip 来安装，再和 folia-mod:// 返回的 client.mjs 比对' },
     { file: 'test/unit/mod-system/remoteActionsSample.test.ts', kind: 'data', reads: 'dev/folium/sample-remote-actions 样例模组的清单和文件，打成 zip 来安装，再和 folia-mod:// 返回的 client.mjs 比对' },
     { file: 'test/unit/mod-system/sampleMods.test.ts', kind: 'data', reads: 'mods/ 下样例模组的 mod.json 清单，过清单校验和签名校验' },
-    { file: 'test/unit/netease/neteaseMain.test.ts', kind: 'data', reads: '第三方包 @neteasecloudmusicapienhanced/api 的 package.json，核对按它找到的就是包的根目录' },
-    { file: 'test/unit/onlineMusic/neteaseRaw.test.ts', kind: 'data', reads: '第三方包 @neteasecloudmusicapienhanced/api 的 module/*.js（找写进上游路径的参数）和根 package.json 钉的版本' },
     { file: 'test/unit/onlineMusic/qqLoginMethod.test.ts', kind: 'data', reads: 'sources/qq/locales/*.json 语言表，核对登录窗口用到的词条每种语言都有' },
     { file: 'test/unit/onlineMusic/qqServerlessClosure.test.ts', kind: 'data', reads: '第三方包 @yakult-green-tea/qq-music-api 的 serverless 产物（沿导入图走闭包）和 wrangler.jsonc 的 define' },
     { file: 'test/unit/sources/buildSources.test.ts', kind: 'data', reads: '夹具音源的清单、语言表和资源，以及构建写进临时目录的产物（mod.json、package.json、入口文件）' },

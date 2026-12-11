@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "卸载失败：{{value}}",
       "market-mod-not-found": "模组市场里没有这个模组",
       "market-checksum-mismatch": "下载的安装包校验不符，已丢弃",
-      "market-release-unreachable": "连不上 GitHub，没能下载作者的 Release（{{value}}）",
+      "market-release-unreachable": "GitHub 和公共代理都没能下载到作者的 Release（{{value}}）",
       "market-release-reserved": "这是内置音源的 id，不能用外部 Release 安装",
       "market-release-replaces-signed": "已安装的是 Folium 签名的版本，不会用外部 Release 覆盖；要换成作者的版本，请先卸载",
       "market-digest-mismatch": "安装包的内容与市场登记的不一致，已拒绝",
@@ -6153,7 +6153,10 @@ export default {
     "matchingNote_other": "{{names}}不勾也会在后台留着，只给本地歌配歌词和信息。",
     "settingsHint": "之后可在「设置 → 音源」里改。",
     "navidromeNote": "Navidrome 是你自己架设的音乐服务器，不在上面这张表里，在设置里连接。",
-    "navidromeButton": "去设置连接"
+    "navidromeButton": "去设置连接",
+    "externalTag": "社区第三方模组，需下载",
+    "externalNote": "标着「需下载」的由社区维护的第三方模组提供，不是 Folia 自带的。勾上的会在引导结束后下载安装，过程中会请你确认打开「社区模组」并启用它；没装上也不影响引导，之后会告诉你。",
+    "moreSources": "浏览更多音源模组"
   },
   "localFolderAccess": {
     "title": "重新选择本地文件夹",
@@ -6173,6 +6176,25 @@ export default {
     "done": "完成",
     "mismatch": "选的文件夹里找不到「{{folder}}」的歌，请选原来的文件夹。",
     "clickAgain": "再点一次就能选「{{folder}}」的文件夹。"
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "网易云音乐" },
+    "title": "{{name}}需要另外安装",
+    "description": "这一版起 Folia 不再自带{{name}}。可以安装一个社区维护的第三方模组把它接上：本机原来的登录，歌单、队列和历史里它的歌都还在，装好后接着用。",
+    "onboardingDescription": "开箱引导里勾选的{{name}}没有装上。它由社区维护的第三方模组提供，可以再试一次，或者到模组市场里看看。",
+    "modTitle": "{{name}} · 社区维护的第三方模组",
+    "modBody": "它不是 Folia 自带的，也没有 Folia 的签名，从模组市场的 Awesome-Folia 条目下载。安装时会先请你确认打开「社区模组」，装好后再请你确认启用它，并由它接管本机原来的{{name}}登录。",
+    "install": "安装",
+    "installing": "正在安装…",
+    "openMarket": "打开模组市场",
+    "dismiss": "不再提示",
+    "notListed": "模组市场的目录里暂时还没有这个模组，可以稍后再试，或者打开模组市场看看别的音源模组。",
+    "installFailed": "没有装上：{{reason}}",
+    "askAgainHint": "现在关掉的话，下次启动会再提醒。",
+    "downloading": "正在下载{{name}}（社区第三方模组）…",
+    "installedToast": "{{name}}的社区第三方模组已装好并启用",
+    "installFailedToast": "{{name}}的社区第三方模组没有装上：{{reason}}",
+    "closeWhileInstallingHint": "可以先关掉这个窗口，安装会在后台继续，装好或失败都会提示你。"
   },
   "qishuiRetired": {
     "title": "内置汽水音乐已移除",

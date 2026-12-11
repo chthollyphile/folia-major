@@ -39,20 +39,8 @@ http {
             access_log off;
             default_type application/javascript;
             add_header Cache-Control "no-store";
-            return 200 'window.__FOLIA_RUNTIME_CONFIG__={aiProvider:"${FOLIA_AI_PROVIDER}",deployment:"docker"};';
-        }
-
-        location /netease/ {
-            proxy_pass http://netease-api:3000/;
-            # Netease QR login returns several large Set-Cookie headers before they are hidden.
-            proxy_buffer_size 32k;
-            proxy_buffers 8 32k;
-            proxy_busy_buffers_size 64k;
-            proxy_hide_header Set-Cookie;
-            proxy_set_header Host $host;
-            proxy_set_header X-Forwarded-Host $host;
-            proxy_set_header X-Forwarded-Proto $folia_forwarded_proto;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            # FOLIA_EXTRA_SOURCES 非空时 entrypoint 生成 ,webSources:[…]（各额外音源的网页模块），否则为空。
+            return 200 'window.__FOLIA_RUNTIME_CONFIG__={aiProvider:"${FOLIA_AI_PROVIDER}",deployment:"docker"${FOLIA_RUNTIME_WEB_SOURCES}};';
         }
 
         location /kugou/ {
@@ -72,6 +60,9 @@ http {
             proxy_set_header X-Forwarded-Proto $folia_forwarded_proto;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         }
+
+        # FOLIA_EXTRA_SOURCES 里的每个额外音源后端一段 location /<id>/（entrypoint 生成），否则为空。
+        ${FOLIA_EXTRA_SOURCE_LOCATIONS}
 
         # 下发明文 Navidrome 凭据，按 NAVIDROME_PRESET_ALLOW 限制来源（默认只放行局域网）。
         # 用不区分大小写的前缀正则而不是精确匹配：Express 默认忽略大小写和结尾斜杠，

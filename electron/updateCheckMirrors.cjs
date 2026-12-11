@@ -1,4 +1,5 @@
 const { parseUpdateMetadataVersion } = require('./updateChannels.cjs');
+const { GITHUB_PROXY_PREFIXES, githubProxyUrls } = require('./githubProxies.cjs');
 
 // electron/updateCheckMirrors.cjs
 // Public GitHub proxies the update check falls back to when GitHub itself cannot be read (common on
@@ -6,14 +7,8 @@ const { parseUpdateMetadataVersion } = require('./updateChannels.cjs');
 // them: installers are always downloaded from GitHub, against the metadata GitHub itself serves, so a
 // proxy that misbehaves can at worst report a wrong version, never hand over a file to install.
 
-// Tried all at once; the first that answers with a version wins. ghfast.top refuses requests from
-// outside mainland China, the gh-proxy.com family and ghproxy.net answer from anywhere.
-const UPDATE_CHECK_MIRROR_PREFIXES = [
-  'https://ghfast.top/',
-  'https://edgeone.gh-proxy.com/',
-  'https://gh-proxy.com/',
-  'https://ghproxy.net/',
-];
+// The shared list (githubProxies.cjs), tried all at once here; the first that answers with a version wins.
+const UPDATE_CHECK_MIRROR_PREFIXES = GITHUB_PROXY_PREFIXES;
 
 // How long one read of the metadata (GitHub's, or all the mirrors' together) may take.
 const UPDATE_METADATA_TIMEOUT_MS = 15000;
@@ -24,10 +19,7 @@ const PUBLISHED_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
 // The same metadata file through each proxy: they take the full GitHub URL after their own address.
 function getUpdateMetadataMirrorUrls(githubUrl, prefixes = UPDATE_CHECK_MIRROR_PREFIXES) {
-  if (typeof githubUrl !== 'string' || !githubUrl.startsWith('https://github.com/')) {
-    return [];
-  }
-  return prefixes.map((prefix) => `${prefix}${githubUrl}`);
+  return githubProxyUrls(githubUrl, prefixes);
 }
 
 // Reads the version from the first of `urls` whose metadata names one. `readText(url, signal)` fetches

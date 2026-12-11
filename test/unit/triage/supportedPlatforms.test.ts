@@ -9,8 +9,11 @@ import { config } from './helpers';
 // .github，读不到 sources/）。这里核对那张表和仓库里的音源模组一致：少了一家，针对它的 bug 会被当成“请求接入新平台”。
 
 const SOURCES_DIR = join(process.cwd(), 'sources');
-/** 不是音源模组、但同样算已支持的。 */
-const NOT_SOURCE_MODS = ['Navidrome'];
+/**
+ * 不是内置音源模组、但同样算已支持的：Navidrome，和受信表里 external 的网易云（不随包，由外部音源模组接管；
+ * 针对它的问题仍是 bug 或 feature，不是“请求接入新平台”）。
+ */
+const NOT_SOURCE_MODS = ['Navidrome', '网易云音乐'];
 
 const builtinSourceNames = () => readdirSync(SOURCES_DIR)
     .map(id => join(SOURCES_DIR, id, 'mod.json'))

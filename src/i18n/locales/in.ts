@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Gagal mencopot: {{value}}",
       "market-mod-not-found": "Mod ini tidak ada di pasar mod",
       "market-checksum-mismatch": "Paket yang diunduh tidak cocok dengan checksum-nya dan dibuang",
-      "market-release-unreachable": "Tidak bisa terhubung ke GitHub untuk mengunduh rilis pembuat ({{value}})",
+      "market-release-unreachable": "Rilis pembuat tidak bisa diunduh lewat GitHub maupun proxy publik ({{value}})",
       "market-release-reserved": "Ini id sumber bawaan; tidak bisa dipasang dari rilis luar",
       "market-release-replaces-signed": "Salinan terpasang ditandatangani Folium dan tidak diganti oleh rilis luar; copot dulu untuk memakai versi pembuat",
       "market-digest-mismatch": "Isi paket berbeda dari yang tercatat di pasar; ditolak",
@@ -6153,7 +6153,10 @@ export default {
     "matchingNote_other": "{{names}} tetap berjalan di latar belakang meski tidak dicentang, hanya untuk mencari lirik dan info lagu lokal.",
     "settingsHint": "Anda bisa mengubahnya nanti di Opsi → Sumber.",
     "navidromeNote": "Navidrome adalah server musik yang Anda jalankan sendiri. Tidak ada di daftar ini; hubungkan di Pengaturan.",
-    "navidromeButton": "Hubungkan di Pengaturan"
+    "navidromeButton": "Hubungkan di Pengaturan",
+    "externalTag": "Mod pihak ketiga komunitas, perlu diunduh",
+    "externalNote": "Yang bertanda perlu diunduh disediakan mod pihak ketiga yang dikelola komunitas, bukan oleh Folia. Yang dicentang diunduh saat panduan ini selesai: kamu akan diminta menyalakan mod komunitas dan mengaktifkan mod tersebut. Jika gagal terpasang, panduan tetap selesai dan kamu akan diberi tahu sesudahnya.",
+    "moreSources": "Jelajahi mod sumber lainnya"
   },
   "localFolderAccess": {
     "title": "Pilih ulang folder lokal",
@@ -6173,6 +6176,25 @@ export default {
     "done": "Selesai",
     "mismatch": "Lagu dari \"{{folder}}\" tidak ada di folder yang dipilih. Pilih folder aslinya.",
     "clickAgain": "Klik sekali lagi untuk memilih folder \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} perlu dipasang terpisah",
+    "description": "Folia tidak lagi menyertakan {{name}}. Mod pihak ketiga yang dikelola komunitas bisa menyambungkannya kembali: login di komputer ini serta lagu-lagunya di playlist, antrean, dan riwayat masih ada, dan bisa dipakai lagi setelah mod dipasang.",
+    "onboardingDescription": "{{name}} yang dicentang di panduan awal tidak terpasang. Sumber ini disediakan mod pihak ketiga yang dikelola komunitas: coba lagi, atau lihat di pasar mod.",
+    "modTitle": "{{name}} · mod pihak ketiga yang dikelola komunitas",
+    "modBody": "Mod ini bukan bagian dari Folia dan tidak ditandatangani Folia; diunduh dari entri Awesome-Folia-nya di pasar mod. Saat memasang, kamu akan diminta menyalakan mod komunitas, lalu mengonfirmasi untuk mengaktifkannya dan membiarkannya mengambil alih login {{name}} di komputer ini.",
+    "install": "Pasang",
+    "installing": "Memasang…",
+    "openMarket": "Buka pasar mod",
+    "dismiss": "Jangan ingatkan lagi",
+    "notListed": "Katalog pasar mod belum mencantumkan mod ini. Coba lagi nanti, atau buka pasar mod untuk melihat mod sumber lain.",
+    "installFailed": "Tidak terpasang: {{reason}}",
+    "askAgainHint": "Jika ditutup sekarang, kamu akan diingatkan lagi saat aplikasi dibuka berikutnya.",
+    "downloading": "Mengunduh {{name}} (mod pihak ketiga komunitas)…",
+    "installedToast": "Mod pihak ketiga komunitas untuk {{name}} sudah terpasang dan aktif",
+    "installFailedToast": "Mod pihak ketiga komunitas untuk {{name}} tidak terpasang: {{reason}}",
+    "closeWhileInstallingHint": "Jendela ini boleh ditutup: pemasangan berlanjut di latar belakang, dan hasilnya akan diberitahukan."
   },
   "qishuiRetired": {
     "title": "Qishui Music bawaan telah dihapus",

@@ -8,13 +8,20 @@
 //
 // Which sources an installation carries is the app's own declaration, `foliaBundledSources` in the app's
 // package.json (written at build time, like `foliaReleaseChannel`). Without it the installation carries every
-// source of the table that is not retired.
+// source of the table that is neither retired nor external.
 //
 // A built-in source removed for good keeps its row, marked `retired` (Qishui, 2026-12: its upstream library was
 // archived): no installation carries it any more, so it is not among BUILTIN_SOURCE_IDS (nor the fallback below), and
 // only an officially signed copy (signature status 'verified') may take its short id and its old data over
 // (sourceOwnership.cjs). That is how the archived copy the mod market offers keeps the sign-in it had; an unsigned
 // copy claiming the row runs under its own id without the old data.
+//
+// A row marked `external` (one whose upstream library was emptied and archived, 2026-12) is a built-in
+// source Folia no longer ships whose replacement is a third-party source mod: no installation carries it either (not
+// among BUILTIN_SOURCE_IDS, nor the fallback), but unlike a retired row any source mod may take it over the way it takes
+// over any source the installation does not carry (plan §5.1): with the user's confirmation, signed or not. `external`
+// says where that replacement comes from: `awesome` is its entry id in Awesome-Folia (the mod market's GitHub Release
+// install), for the prompts that point the listener at it.
 
 'use strict';
 
@@ -39,13 +46,15 @@ const path = require('path');
  * would, while the mod runs. New addresses are folia-mod:// ones; a scheme is never added for a new source.
  */
 const BUILTIN_SOURCE_TABLE = Object.freeze({
+    // External (see the top of this file): no longer shipped; a third-party source mod takes it over.
     netease: Object.freeze({
         sources: ['netease'],
-        // The sign-in lives in the window's localStorage (online_provider:netease:*), not here.
+        // The sign-in lives in the window's localStorage (online_provider:<source id>:*), not here.
         storeKeys: [],
         partitions: [],
         userDataDirs: [],
         native: [],
+        external: Object.freeze({ awesome: 'folium-netease' }),
     }),
     kugou: Object.freeze({
         sources: ['kugou'],
@@ -125,8 +134,19 @@ const BUILTIN_SOURCE_TABLE = Object.freeze({
     }),
 });
 
-/** Every short source id of the table's rows that are not retired, in the table's order. */
-const BUILTIN_SOURCE_IDS = Object.freeze(Object.values(BUILTIN_SOURCE_TABLE).filter((row) => !row.retired).flatMap((row) => row.sources));
+/** Whether an installation may carry the row's sources: neither retired nor external. */
+const isCarriedRow = (row) => !row.retired && !row.external;
+
+/** Every short source id an installation may carry (rows neither retired nor external), in the table's order. */
+const BUILTIN_SOURCE_IDS = Object.freeze(Object.values(BUILTIN_SOURCE_TABLE).filter(isCarriedRow).flatMap((row) => row.sources));
+
+/**
+ * The short source ids of the external rows, each with where its replacement comes from (the row's `external`):
+ * shortId -> { modId, awesome }. `modId` is the row's key (the mod id Folia shipped it under), not the replacement's.
+ */
+const EXTERNAL_SOURCES = Object.freeze(Object.fromEntries(Object.entries(BUILTIN_SOURCE_TABLE)
+    .filter(([, row]) => row.external)
+    .flatMap(([modId, row]) => row.sources.map((sourceId) => [sourceId, Object.freeze({ modId, awesome: row.external.awesome ?? null })]))));
 
 /** The row of `modId`, or null. */
 const builtinSourceRow = (modId) => (Object.hasOwn(BUILTIN_SOURCE_TABLE, modId) ? BUILTIN_SOURCE_TABLE[modId] : null);
@@ -139,7 +159,8 @@ const builtinModOfSource = (sourceId) => (
 /*
  * The short source ids this installation carries: `foliaBundledSources` of the app's package.json. A
  * missing or unreadable field reads as all of BUILTIN_SOURCE_IDS (every installation before Folium 2.0
- * carries all of them; a retired row's source is in none now); a field that is not a list of strings counts as
+ * carries all of them; a retired or external row's source is in none now). A declared id with no built-in copy
+ * (one of those rows' included: no build makes one) is an installation broken, as any such id; a field that is not a list of strings counts as
  * missing too, so a broken declaration can never open the takeover of a source the installation does carry.
  * `readFile` is for tests.
  */
@@ -164,7 +185,9 @@ module.exports = {
     BUILTIN_LEGACY_MEDIA_SCHEMES,
     BUILTIN_SOURCE_TABLE,
     BUILTIN_SOURCE_IDS,
+    EXTERNAL_SOURCES,
     builtinSourceRow,
     builtinModOfSource,
+    isCarriedRow,
     readBundledSources,
 };

@@ -9,6 +9,8 @@ services:
       FOLIA_AI_PROVIDER: ${FOLIA_AI_PROVIDER:-google}
       NAVIDROME_PRESET_ALLOW: ${NAVIDROME_PRESET_ALLOW:-private}
       FOLIA_TRUSTED_PROXIES: ${FOLIA_TRUSTED_PROXIES:-}
+      # 额外的音源后端（<id>=<上游>，逗号分隔），由外部 compose 覆盖文件加服务后填写，见 README「接入额外的音源后端」。
+      FOLIA_EXTRA_SOURCES: ${FOLIA_EXTRA_SOURCES:-}
     ports:
       - "${FOLIA_HTTP_BIND:-0.0.0.0}:${FOLIA_HTTP_PORT:-18080}:8080"
     tmpfs:
@@ -22,8 +24,6 @@ services:
       start_period: 5s
     depends_on:
       backend:
-        condition: service_healthy
-      netease-api:
         condition: service_healthy
       kugou-api:
         condition: service_healthy
@@ -62,31 +62,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
-    networks:
-      - folia-internal
-      - folia-egress
-    security_opt:
-      - no-new-privileges:true
-
-  netease-api:
-    image: ${FOLIA_IMAGE_NAMESPACE:?Set FOLIA_IMAGE_NAMESPACE}/folia-netease-api:${FOLIA_STACK_VERSION:-latest}
-    restart: unless-stopped
-    read_only: true
-    environment:
-      HOST: 0.0.0.0
-      PORT: "3000"
-      FOLIA_FORWARD_CLIENT_IP: ${FOLIA_FORWARD_CLIENT_IP:-false}
-      ENABLE_GENERAL_UNBLOCK: ${ENABLE_GENERAL_UNBLOCK:-false}
-    expose:
-      - "3000"
-    tmpfs:
-      - /tmp
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 20s
-      timeout: 5s
-      retries: 15
-      start_period: 30s
     networks:
       - folia-internal
       - folia-egress

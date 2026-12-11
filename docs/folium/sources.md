@@ -243,6 +243,8 @@ Folium 1 的实验接口 `omni.providers`（[FoliumOmniProviderDef](api.md#foliu
 
 - [`dev/folium/sample-source-full`](../../dev/folium/sample-source-full/README.md)：实现每个标准能力族的契约测试音源，外加一个外部播放器音源和一个自定义能力。
 - [`dev/folium/sample-video-source`](../../dev/folium/sample-video-source/README.md)：`playback.surface@1`。
-- 仓库里的十个内置音源在 [`sources/`](../../sources/README.md)，每家的 `README.md` 写它靠哪个上游、版本钉在哪。它们怎么构建、依赖怎么打包、
+- 仓库里的内置音源在 [`sources/`](../../sources/README.md)，每家的 `README.md` 写它靠哪个上游、版本钉在哪。它们怎么构建、依赖怎么打包、
   安装包带哪几家见 [`dev/sources/README.md`](../../dev/sources/README.md)。往 Folia 仓库里加一个平台的步骤见
   [`src/services/onlineMusic/README.md`](../../src/services/onlineMusic/README.md) 的「接入一个新平台」。
+- 网页版和 Docker 不跑模组：要在那里用一个没编进构建的平台，平台维护者另提供一个外部网页音源模块，由部署者配置加载，见
+  [外部网页音源模块](web-sources.md)。

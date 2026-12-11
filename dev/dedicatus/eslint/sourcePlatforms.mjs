@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 // dev/dedicatus/eslint/sourcePlatforms.mjs
 // 内置平台的 id 和名字，在读 lint 配置时从 sources/*/mod.json 取（D124 用）：加一家平台不用改任何名单。
 // id 是模组 id 和它声明的音源 id；名字是 mod.json 里各语言的名字，去掉末尾的通称（“音乐”“Music”……），
 // 这样“网易云音乐”也拦得住“网易云”。去掉以后太短（拉丁字母不到 3 个、汉字不到 2 个）的用全名，免得拦住普通的词。
+// 受信表（electron/modSystem/builtinSources.cjs）里不随包的行（retired、external）没有目录，只有它们的音源 id 算进来：
+// 接管它们的模组仍用这个 id，宿主照样不该点名。
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -40,6 +43,11 @@ export function readSourcePlatforms(root = REPO) {
             if (typeof source.id === 'string') ids.add(source.id);
             for (const name of namesOf(source.name)) names.add(distinctivePart(name));
         }
+    }
+    const table = path.join(root, 'electron/modSystem/builtinSources.cjs');
+    if (fs.existsSync(table)) {
+        const { BUILTIN_SOURCE_TABLE } = createRequire(import.meta.url)(table);
+        for (const row of Object.values(BUILTIN_SOURCE_TABLE)) for (const id of row.sources) ids.add(id);
     }
     return { ids: [...ids].sort(), names: [...names].sort() };
 }

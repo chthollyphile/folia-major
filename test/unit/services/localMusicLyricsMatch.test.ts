@@ -4,9 +4,8 @@ import type { LocalSong } from '@/types';
 import { matchLyrics } from '@/services/localMusicService';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
 import { applyMatchedMetadata } from '@/services/localLibraryCatalogService';
-import { neteaseApi } from '../../../sources/netease/core/netease';
 import { getLocalLibraryCatalogSnapshot } from '@/services/localLibraryEntityRepository';
-import { getOnlineMusicProvider, registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 
 // test/unit/services/localMusicLyricsMatch.test.ts
 
@@ -20,15 +19,6 @@ vi.mock('@/utils/lyrics/autoMatchBestLyric', () => ({ autoMatchBestLyric: vi.fn(
 vi.mock('@/services/localLibraryCatalogService', () => ({ applyMatchedMetadata: vi.fn() }));
 vi.mock('@/services/localLibraryEntityRepository', () => ({
     getLocalLibraryCatalogSnapshot: vi.fn().mockResolvedValue({ entities: [], assignments: [] }),
-}));
-// The module's own pure helpers stay real (the source reads songs and lyrics through them); the requests are mocked.
-vi.mock('../../../sources/netease/core/netease', async importOriginal => ({
-    ...await importOriginal<object>(),
-    neteaseApi: { ...(await importOriginal<{ neteaseApi: object }>()).neteaseApi, getChorus: vi.fn(async () => ({ code: 200, chorus: [] })),
-        cloudSearch: vi.fn(),
-        getLyric: vi.fn(),
-        getSongDetail: vi.fn(),
-    },
 }));
 // Lyric sourcing moved to its own store; this suite drives it through the same fixture.
 vi.mock('@/stores/useLyricSettingsStore', () => ({
@@ -45,7 +35,7 @@ const song = (): LocalSong => ({
     titleOrigin: 'manual-match',
     importedMetadata: { title: 'Wrong title', titleSource: 'filename', artistNames: ['Wrong artist'], albumName: 'Wrong album' },
     onlineMetadata: {
-        source: 'netease', songId: 987, title: 'Correct title', artists: [{ name: 'Correct artist' }],
+        source: 'qq', songId: 'mid-987', title: 'Correct title', artists: [{ name: 'Correct artist' }],
         album: { name: 'Correct album' }, matchMode: 'manual', matchedAt: 1,
     },
     duration: 200000,
@@ -69,7 +59,6 @@ describe('localMusicService lyric matching', () => {
         await expect(matchLyrics(marked)).resolves.toBeNull();
 
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
-        expect(neteaseApi.cloudSearch).not.toHaveBeenCalled();
         expect(applyMatchedMetadata).not.toHaveBeenCalled();
     });
 
@@ -77,10 +66,10 @@ describe('localMusicService lyric matching', () => {
         const lyrics = { lines: [], isWordByWord: true };
         vi.mocked(autoMatchBestLyric).mockResolvedValue({
             lyrics,
-            source: 'netease',
-            id: 987,
+            source: 'qq',
+            id: 'mid-987',
             song: {
-                id: 987,
+                id: 'mid-987',
                 name: 'Correct title',
                 artists: [{ id: 1, name: 'Correct artist' }],
                 album: { id: 2, name: 'Correct album' },
@@ -94,17 +83,16 @@ describe('localMusicService lyric matching', () => {
         expect(autoMatchBestLyric).toHaveBeenCalledWith('Correct title', 'Correct artist', 200000, {
             album: 'Correct album',
             preferredSource: 'amll',
-            metadataCandidate: { source: 'netease', songId: 987 },
+            metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
         });
-        expect(neteaseApi.cloudSearch).not.toHaveBeenCalled();
         expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', {}, expect.objectContaining({
             lyricsOnly: true,
             // 写回时在事务里按最新记录检查：匹配途中被标记为纯音乐就放弃。
             skipIfMarkedPureMusic: true,
             songPatch: expect.objectContaining({
-                onlineMetadata: expect.objectContaining({ source: 'netease', songId: 987 }),
-                matchedLyricsSongId: 987,
+                onlineMetadata: expect.objectContaining({ source: 'qq', songId: 'mid-987' }),
+                matchedLyricsSongId: 'mid-987',
             }),
         }));
     });
@@ -114,10 +102,10 @@ describe('localMusicService lyric matching', () => {
         const lyrics = { lines: [], isWordByWord: true };
         vi.mocked(autoMatchBestLyric).mockResolvedValue({
             lyrics,
-            source: 'netease',
-            id: 987,
+            source: 'qq',
+            id: 'mid-987',
             song: {
-                id: 987,
+                id: 'mid-987',
                 name: 'Correct title',
                 artists: [{ id: 1, name: 'Correct artist' }],
                 album: { id: 2, name: 'Correct album' },
@@ -138,11 +126,9 @@ describe('localMusicService lyric matching', () => {
         expect(localSong.matchedLyrics).toBe(lyrics);
     });
 
-    // Folium 2.0 方案 §7.1（审查第 1 条）：网易云不在时按下一个能匹配本地歌的来源匹配，写进本地歌的是那个来源和它认歌的 id，
-    // 不是写死的网易云。
-    it('writes the source it matched with, and that source\'s own song id, when NetEase is not there', async () => {
-        const netease = getOnlineMusicProvider('netease')!;
-        unregisterOnlineMusicProvider('netease');
+    // Folium 2.0 方案 §7.1（审查第 1 条）：按能匹配本地歌的来源匹配，写进本地歌的是那个来源和它认歌的 id，不是写死的网易云
+    // （网易云现在是外部音源模组，这里没有注册）。
+    it('writes the source it matched with, and that source\'s own song id', async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
         vi.spyOn(console, 'info').mockImplementation(() => {});
         try {
@@ -160,11 +146,9 @@ describe('localMusicService lyric matching', () => {
 
             await matchLyrics(local);
 
-            expect(neteaseApi.cloudSearch).not.toHaveBeenCalled();
             expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', expect.objectContaining({ source: 'qq', songId: 'mid-4242' }), expect.anything());
             expect(local.matchedLyricsSource).toBe('qq');
         } finally {
-            registerOnlineMusicProvider(netease);
             lyricSettings.autoUseBestLyric = true;
         }
     });

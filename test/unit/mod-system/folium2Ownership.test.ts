@@ -19,7 +19,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const { resolveSourceOwnership } = require('../../../electron/modSystem/sourceOwnership.cjs');
-const { builtinSourceRow, builtinModOfSource, readBundledSources, BUILTIN_SOURCE_IDS } = require('../../../electron/modSystem/builtinSources.cjs');
+const { builtinSourceRow, builtinModOfSource, readBundledSources, BUILTIN_SOURCE_IDS, EXTERNAL_SOURCES } = require('../../../electron/modSystem/builtinSources.cjs');
 
 type Row = { storeKeys: string[]; partitions: string[]; userDataDirs: string[] };
 const sourceRow = (shortId: string): Row | null => builtinSourceRow(builtinModOfSource(shortId));
@@ -187,6 +187,34 @@ describe('the compliance plan (pure rules)', () => {
         const other = resolve(carried, [candidate('qishui-community', { claims: 'qishui' })], { claims: { qishui: 'qishui-community' } });
         expect(other.notes.get('qishui-community')).toEqual(['claim-not-official']);
         expect(other.claimHolders.size).toBe(0);
+    });
+
+    // NetEase: no longer shipped; a third-party source mod (from an Awesome-Folia GitHub Release, unsigned) replaces it.
+    it('3b. lets any source mod take over an external row, unsigned, with the old data of the row', () => {
+        expect(builtinSourceRow('netease')).toMatchObject({ external: { awesome: 'folium-netease' } });
+        expect(EXTERNAL_SOURCES).toEqual({ netease: { modId: 'netease', awesome: 'folium-netease' } });
+        expect(BUILTIN_SOURCE_IDS).not.toContain('netease');
+        expect(readBundledSources('/app', { readFile: () => JSON.stringify({ name: 'folia' }) }).ids).not.toContain('netease');
+
+        const carried = (BUILTIN_SOURCE_IDS as string[]).map((id) => builtin(builtinModOfSource(id)));
+        const replacement = candidate('folium-netease', { claims: 'netease' });
+        // Not confirmed yet: enabled, it runs under its own id and its row offers the takeover.
+        const unconfirmed = resolve(carried, [replacement]);
+        expect(unconfirmed.notes.get('folium-netease')).toEqual(['claim-unconfirmed']);
+        // Confirmed (the holder on record): the short id and the row's old data, no signature asked.
+        const held = resolve(carried, [replacement], { claims: { netease: 'folium-netease' } });
+        expect(held.brokenInstall).toEqual([]);
+        expect(held.refused.size).toBe(0);
+        expect(held.notes.size).toBe(0);
+        expect(held.claimHolders.get('netease')).toBe('folium-netease');
+        expect(held.sources.get('folium-netease')).toEqual([{
+            localId: 'main', sourceId: 'netease', takeover: true, keepForMatching: false, offByDefault: false,
+            legacy: { storeKeys: [], partitions: [], userDataDirs: [], native: [], ownNative: [] },
+        }]);
+        // Changed after signing: still not.
+        const invalid = resolve(carried, [candidate('folium-netease', { claims: 'netease', status: 'invalid' })], { claims: { netease: 'folium-netease' } });
+        expect(invalid.notes.get('folium-netease')).toEqual(['claim-signature-invalid']);
+        expect(invalid.claimHolders.size).toBe(0);
     });
 
     it('4. gives one short id to one mod: the recorded holder, the one whose confirmation named the takeover', () => {

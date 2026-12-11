@@ -11,11 +11,6 @@ describe('coverUrl utilities', () => {
         expect(getSizedCoverUrl(blobUrl, 50)).toBe(blobUrl);
     });
 
-    it('adds Netease CDN size parameters', () => {
-        expect(getSizedCoverUrl('https://p1.music.126.net/abc/109951.jpg?param=300y300', 50))
-            .toBe('https://p1.music.126.net/abc/109951.jpg?param=50y50');
-    });
-
     it('uses exact KuGou CDN sizes for official album cover hosts', () => {
         const imgeCover = 'https://imge.kugou.com/stdmusic/400/20251014/cover.jpg';
         const kgimgCover = 'https://c1.kgimg.com/stdmusic/1024/20251014/cover.jpg';
@@ -58,13 +53,6 @@ describe('coverUrl utilities', () => {
             .toBe('https://y.qq.com/music/photo_new/T001M000singer-mid.jpg');
     });
 
-    it('restores the Netease original by dropping the resize parameter', () => {
-        expect(getOriginalCoverUrl('https://p1.music.126.net/abc/109951.jpg?param=1024y1024'))
-            .toBe('https://p1.music.126.net/abc/109951.jpg');
-        expect(getOriginalCoverUrl('https://p1.music.126.net/abc/109951.jpg'))
-            .toBe('https://p1.music.126.net/abc/109951.jpg');
-    });
-
     it('derives QQ Music thumbnails from an original cover URL', () => {
         expect(getSizedCoverUrl('https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg', 512))
             .toBe('https://y.gtimg.cn/music/photo_new/T002R800x800M000album-mid.jpg');
@@ -100,21 +88,19 @@ describe('coverUrl utilities', () => {
 
     it('leaves boxes past the top step without a bucket, so callers ask for the cap', () => {
         expect(resolveCoverSizeStep(1025)).toBe(Number.POSITIVE_INFINITY);
-        expect(getSizedCoverUrl('https://p1.music.126.net/abc/109951.jpg', COVER_MAX_SIZE))
-            .toBe('https://p1.music.126.net/abc/109951.jpg?param=1200y1200');
         expect(getSizedCoverUrl('https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg', COVER_MAX_SIZE))
             .toBe('https://y.gtimg.cn/music/photo_new/T002R1200x1200M000album-mid.jpg');
     });
 
     it('keeps every step on a variant the providers actually serve', () => {
-        const netease = 'https://p1.music.126.net/abc/109951.jpg';
+        const kugou = 'https://imge.kugou.com/stdmusic/400/20251014/cover.jpg';
         const qq = 'https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg';
         const local = `folia-cover://asset/sha256%3A${'a'.repeat(64)}`;
 
-        expect(COVER_SIZE_STEPS.map(step => getSizedCoverUrl(netease, step))).toEqual([
-            'https://p1.music.126.net/abc/109951.jpg?param=256y256',
-            'https://p1.music.126.net/abc/109951.jpg?param=512y512',
-            'https://p1.music.126.net/abc/109951.jpg?param=1024y1024',
+        expect(COVER_SIZE_STEPS.map(step => getSizedCoverUrl(kugou, step))).toEqual([
+            'https://imge.kugou.com/stdmusic/256/20251014/cover.jpg',
+            'https://imge.kugou.com/stdmusic/512/20251014/cover.jpg',
+            'https://imge.kugou.com/stdmusic/1024/20251014/cover.jpg',
         ]);
         // QQ has no 1024 bucket (R1024 answers 404); the top step rounds up to its 1200 one rather
         // than to the original, whose decode is what the wall cannot afford.
@@ -131,8 +117,6 @@ describe('coverUrl utilities', () => {
     });
 
     it('reads back the size a cover URL asks each provider for', () => {
-        expect(describeCoverUrl('https://p1.music.126.net/abc/1.jpg?param=512y512'))
-            .toEqual({ provider: 'netease', requestedSize: 512 });
         expect(describeCoverUrl('https://c1.kgimg.com/stdmusic/480/20251014/cover.jpg'))
             .toEqual({ provider: 'kugou', requestedSize: 480 });
         expect(describeCoverUrl('https://y.gtimg.cn/music/photo_new/T002R800x800M000album-mid.jpg'))
@@ -146,17 +130,15 @@ describe('coverUrl utilities', () => {
     });
 
     it('reports no requested size when the URL carries none, which is a request for the original', () => {
-        expect(describeCoverUrl('https://p1.music.126.net/abc/1.jpg'))
-            .toEqual({ provider: 'netease', requestedSize: null });
         expect(describeCoverUrl('https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg'))
             .toEqual({ provider: 'qq', requestedSize: null });
     });
 
     it('describes every size the ladder can produce, so the audit never sees an unparsed URL', () => {
-        const netease = 'https://p1.music.126.net/abc/109951.jpg';
+        const kugou = 'https://imge.kugou.com/stdmusic/400/20251014/cover.jpg';
         for (const step of COVER_SIZE_STEPS) {
-            expect(describeCoverUrl(getSizedCoverUrl(netease, step)))
-                .toEqual({ provider: 'netease', requestedSize: step });
+            expect(describeCoverUrl(getSizedCoverUrl(kugou, step)))
+                .toEqual({ provider: 'kugou', requestedSize: step });
         }
     });
 
@@ -171,11 +153,6 @@ describe('coverUrl utilities', () => {
     it('gives one identity to the same artwork however the CDN names it', () => {
         const same = (...urls: string[]) => expect(new Set(urls.map(getCoverIdentity)).size).toBe(1);
         same(
-            'https://p2.music.126.net/A8cekRECAnzfAG1TbKWoew==/109951171002613452.jpg',
-            'https://p1.music.126.net/A8cekRECAnzfAG1TbKWoew==/109951171002613452.jpg?param=128y128',
-            'http://p3.music.126.net/A8cekRECAnzfAG1TbKWoew==/109951171002613452.jpg#x',
-        );
-        same(
             'https://y.gtimg.cn/music/photo_new/T002R300x300M000album-mid.jpg?max_age=2592000',
             'https://y.gtimg.cn/music/photo_new/T002R800x800M000album-mid.jpg',
             'https://y.qq.com/music/photo_new/T002M000album-mid.jpg',
@@ -186,7 +163,8 @@ describe('coverUrl utilities', () => {
     });
 
     it('keeps different artwork apart', () => {
-        expect(getCoverIdentity('https://p1.music.126.net/a/1.jpg')).not.toBe(getCoverIdentity('https://p1.music.126.net/a/2.jpg'));
+        expect(getCoverIdentity('https://imge.kugou.com/stdmusic/400/20251014/a.jpg'))
+            .not.toBe(getCoverIdentity('https://imge.kugou.com/stdmusic/400/20251014/b.jpg'));
         expect(getCoverIdentity('https://y.gtimg.cn/music/photo_new/T002R300x300M000a.jpg'))
             .not.toBe(getCoverIdentity('https://y.gtimg.cn/music/photo_new/T001R300x300M000a.jpg'));
         expect(getCoverIdentity('https://example.test/a.jpg')).not.toBe(getCoverIdentity('https://other.test/a.jpg'));

@@ -963,22 +963,28 @@ export function useLibraryPlaybackController({
                                 useOnlineLyrics: true,
                             };
 
-                            if (bestMatch.source === 'netease' || (bestMatch.source === 'amll' && bestMatch.matchedLyricsProviderPlatform === 'ncm')) {
+                            const idSource = bestMatch.source === 'amll' && bestMatch.matchedLyricsProviderPlatform === 'ncm' ? 'netease' : bestMatch.source;
+                            if (idSource === 'netease') {
                                 newMatchData.matchedSongId = bestMatch.id as number;
-                                try {
-                                    const nSong = await omni.getSongDetail('netease', bestMatch.id);
-                                    if (nSong) {
-                                        const metadata = getProviderSongMetadata(nSong, 'netease');
-                                        newMatchData.matchedArtists = metadata.artists.map(artist => artist.name).join(', ');
-                                        newMatchData.matchedAlbumName = metadata.album?.name;
-                                        const coverUrl = metadata.coverUrl;
-                                        if (coverUrl) {
-                                            newMatchData.matchedCoverUrl = coverUrl.replace('http:', 'https:');
-                                            newMatchData.useOnlineCover = true;
+                                // An AMLL match names the song by that source's id even when the source is not there
+                                // to ask (plan §7.1): the id is kept, its details are not fetched.
+                                const canAsk = omni.getMatchingProviderSummaries().some(provider => provider.providerId === idSource);
+                                if (canAsk) {
+                                    try {
+                                        const nSong = await omni.getSongDetail(idSource, bestMatch.id);
+                                        if (nSong) {
+                                            const metadata = getProviderSongMetadata(nSong, idSource);
+                                            newMatchData.matchedArtists = metadata.artists.map(artist => artist.name).join(', ');
+                                            newMatchData.matchedAlbumName = metadata.album?.name;
+                                            const coverUrl = metadata.coverUrl;
+                                            if (coverUrl) {
+                                                newMatchData.matchedCoverUrl = coverUrl.replace('http:', 'https:');
+                                                newMatchData.useOnlineCover = true;
+                                            }
                                         }
+                                    } catch (err) {
+                                        console.error('[NaviPlay] Failed to fetch NetEase song detail for metadata:', err);
                                     }
-                                } catch (err) {
-                                    console.error('[NaviPlay] Failed to fetch NetEase song detail for metadata:', err);
                                 }
                             }
 

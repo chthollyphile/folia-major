@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // @builtin-sources
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Stores read localStorage at import time; see foliumUiRegistries.test.ts.
 vi.hoisted(() => {
@@ -48,9 +48,10 @@ vi.mock('../../../sources/qq/core/qqTransport', async (importOriginal) => ({
 import type { SongResult } from '@/types';
 import type { ModRuntimeInfo } from '@/mods/types';
 import type { FoliumCollection, FoliumOmniService, FoliumProviderSong, FoliumSong, FoliumOmniProviderDef } from '@/mods/folium/contract';
+import type { FoliumSourceCollection, FoliumSourceDef, FoliumSourceLyricsResult, FoliumSourcePage, FoliumSourceSong } from '@/mods/folium/sources/contract';
 import { OnlineProviderError } from '@/types/onlineMusic';
-import { neteaseApi } from '../../../sources/netease/core/netease';
-import { neteaseRaw } from '../../../sources/netease/core/neteaseRaw';
+import { registerFoliumSource, sourcesRegistry } from '@/mods/folium/registries/sources';
+import { markFoliumSourceMod } from '@/mods/runtime/guard';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { omni } from '@/services/onlineMusic/omni';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
@@ -71,7 +72,7 @@ import { answerKugouRequests } from '../helpers/kugouSource';
 // test/unit/mod-system/foliumOmni.test.ts
 // Folium 1.7 `folium.omni`: the stable read-only view of the host's online sources. Everything runs on the
 // real stores, the real Omni and the real platform adapters; only an adapter's request to its backend
-// (`neteaseApi.*`, KuGou's `requestKugou`) and a mod's own source are stand-ins. Covered: the export window,
+// (the `demo` source's `demoBackend.*`, KuGou's `requestKugou`) and a mod's own source are stand-ins. Covered: the export window,
 // the source list, search with the host's cursors and slicing, lookups by { source, id } with the cache,
 // describeSong, lyrics without the mods' hooks, albums and artists, abort and the time limits, the shared
 // allowance, and the platform's failures as the contract's codes.
@@ -79,8 +80,85 @@ import { answerKugouRequests } from '../helpers/kugouSource';
 installFoliumHostAccount();
 installFoliumHostOmni();
 
+// The selected source: a stand-in source mod, `demo`, registered through the real adapter as the source mods in
+// sources/ are (NetEase's, which played this part, is an external mod now). Its backend is `demoBackend`: each test
+// answers what it needs (vi.spyOn), and anything it does not answer fails.
+const PLATFORM = 'demo';
+const SOURCE_MOD = 'omni-demo-source';
+const notAnswered = (what: string) => Promise.reject(new Error(`demoBackend.${what} was not answered`));
+type DemoBackend = {
+    searchSongs: (query: string, limit: number, offset: number) => Promise<FoliumSourcePage<FoliumSourceSong>>;
+    getSongs: (ids: string[]) => Promise<Array<FoliumSourceSong | null>>;
+    getLyrics: (song: FoliumSourceSong) => Promise<FoliumSourceLyricsResult | null>;
+    getAlbumDetail: (id: string) => Promise<FoliumSourceCollection | null>;
+    getAlbumTracks: (id: string, limit?: number, offset?: number) => Promise<FoliumSourcePage<FoliumSourceSong>>;
+    getArtistDetail: (id: string) => Promise<FoliumSourceCollection | null>;
+    getArtistSongs: (id: string, limit: number, offset: number) => Promise<FoliumSourcePage<FoliumSourceSong>>;
+    getArtistAlbums: (id: string, limit: number, offset: number) => Promise<FoliumSourcePage<FoliumSourceCollection>>;
+    raw: (endpoint: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
+};
+const demoBackend: DemoBackend = {
+    searchSongs: () => notAnswered('searchSongs'),
+    getSongs: () => notAnswered('getSongs'),
+    getLyrics: () => notAnswered('getLyrics'),
+    getAlbumDetail: () => notAnswered('getAlbumDetail'),
+    getAlbumTracks: () => notAnswered('getAlbumTracks'),
+    getArtistDetail: () => notAnswered('getArtistDetail'),
+    getArtistSongs: () => notAnswered('getArtistSongs'),
+    getArtistAlbums: () => notAnswered('getArtistAlbums'),
+    raw: () => notAnswered('raw'),
+};
+
+beforeAll(() => {
+    const sourceMod: ModRuntimeInfo = {
+        id: SOURCE_MOD, name: 'Demo', version: '1.0.0', author: null, description: null, permissions: [], status: 'loaded', error: null,
+        enabled: true, trustStale: false, signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null },
+        devSource: false, experimental: [], embedOrigins: [], folia: null, hasMain: false, clientUrl: null,
+        folium: 2, kind: 'source', sources: [{ id: PLATFORM, localId: 'demo', name: 'demo', state: 'enabled', keepForMatching: false, takeover: false, requires: [] }],
+    };
+    markFoliumSourceMod(SOURCE_MOD, true);
+    registerFoliumSource({ mod: sourceMod, stopped: () => false }, {
+        id: 'demo',
+        displayName: 'Demo Music',
+        shortName: 'Demo',
+        capabilities: {
+            'search@1': { searchSongs: (query, limit, offset) => demoBackend.searchSongs(query, limit, offset) },
+            'songs@1': {
+                getSong: async (id) => (await demoBackend.getSongs([id]))[0] ?? null,
+                getSongs: (ids) => demoBackend.getSongs(ids),
+                // What the song's data says of it (`state`), as a source reads its own marks.
+                getAvailability: (song) => (song.data?.state === 'taken-down'
+                    ? { state: 'unavailable', reason: 'taken-down' }
+                    : song.data?.state === 'restricted' ? { state: 'unknown', reason: 'restricted' } : { state: 'playable' }),
+                getPageUrl: (song) => `https://demo.example/song/${song.id}`,
+            },
+            'playback.audio@1': { getAudioSource: async () => null },
+            'lyrics@1': { getLyrics: (song) => demoBackend.getLyrics(song) },
+            'catalog@1': {
+                getAlbumDetail: (id) => demoBackend.getAlbumDetail(id),
+                getAlbumTracks: (id, limit, offset) => demoBackend.getAlbumTracks(id, limit, offset),
+                getArtistDetail: (id) => demoBackend.getArtistDetail(id),
+                getArtistSongs: (id, limit, offset) => demoBackend.getArtistSongs(id, limit, offset),
+                getArtistAlbums: (id, limit, offset) => demoBackend.getArtistAlbums(id, limit, offset),
+            },
+            'auth@1': { getLoginStatus: async () => null, logout: async () => {} },
+            'raw@1': {
+                backend: { name: 'demo-music-api', version: '1.0.0' },
+                reservedParams: [],
+                describeEndpoint: (endpoint) => (endpoint === 'listen_data_total' ? { access: 'read' } : null),
+                request: (endpoint, params, signal) => demoBackend.raw(endpoint, params, signal),
+            },
+        },
+    } satisfies FoliumSourceDef);
+});
+
+afterAll(() => {
+    sourcesRegistry.unregisterAll(SOURCE_MOD);
+    markFoliumSourceMod(SOURCE_MOD, false);
+});
+
 const mod = (id = 'mod-a'): ModRuntimeInfo => ({
-    id, name: id, version: '1.0.0', author: null, description: null, permissions: ['platform.netease.read'],
+    id, name: id, version: '1.0.0', author: null, description: null, permissions: [`platform.${PLATFORM}.read`],
     status: 'loaded', error: null, enabled: true, trustStale: false, signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null }, devSource: false, experimental: [], embedOrigins: [],
     folia: null, hasMain: false, clientUrl: null,
 });
@@ -106,31 +184,30 @@ const failureOf = (promise: Promise<unknown>) => promise.then(
     (error: { code?: string }) => error.code ?? error,
 );
 
-/* A NetEase song as its backend answers it. */
-const rawSong = (id: number, extra: Record<string, unknown> = {}) => ({
-    id,
-    name: `song ${id}`,
-    ar: [{ id: 7, name: 'Artist' }],
-    al: { id: 5, name: 'Album', picUrl: `https://img.example/${id}.jpg` },
-    dt: 200_000,
-    ...extra,
+/* A song of the demo source as its backend answers it. */
+const rawSong = (id: number): FoliumSourceSong => ({
+    id: String(id),
+    title: `song ${id}`,
+    artists: [{ id: '7', name: 'Artist' }],
+    album: { id: '5', name: 'Album', coverUrl: `https://img.example/${id}.jpg` },
+    durationMs: 200_000,
 });
 const range = (from: number, count: number) => Array.from({ length: count }, (_, index) => from + index);
-const searchAnswer = (offset: number, limit: number, total = 1000) => ({
-    code: 200,
-    result: { songs: range(offset + 1, Math.max(0, Math.min(limit, total - offset))).map((id) => rawSong(id)), songCount: total },
-});
+const searchAnswer = (offset: number, limit: number, total = 1000): FoliumSourcePage<FoliumSourceSong> => {
+    const ids = range(offset + 1, Math.max(0, Math.min(limit, total - offset)));
+    return { items: ids.map((id) => rawSong(id)), total, hasMore: offset + ids.length < total };
+};
 
-/* NetEase's search answering at once, as the backend would. */
-const answerSearches = () => vi.spyOn(neteaseApi, 'cloudSearch').mockImplementation(
-    async (_query: string, limit = 30, offset = 0) => searchAnswer(offset, limit) as never,
+/* The demo source's search answering at once, as the backend would. */
+const answerSearches = () => vi.spyOn(demoBackend, 'searchSongs').mockImplementation(
+    async (_query: string, limit: number, offset: number) => searchAnswer(offset, limit),
 );
 
-/* NetEase's search holding its answers back, to be let out one by one: `answer(n)` answers the n-th sent. */
+/* The demo source's search holding its answers back, to be let out one by one: `answer(n)` answers the n-th sent. */
 const holdSearches = () => {
     const answers: Array<() => void> = [];
-    const spy = vi.spyOn(neteaseApi, 'cloudSearch').mockImplementation((_query: string, limit = 30, offset = 0) => (
-        new Promise((resolve) => { answers.push(() => resolve(searchAnswer(offset, limit) as never)); })
+    const spy = vi.spyOn(demoBackend, 'searchSongs').mockImplementation((_query: string, limit: number, offset: number) => (
+        new Promise((resolve) => { answers.push(() => resolve(searchAnswer(offset, limit))); })
     ));
     return { spy, answer: (index: number) => answers[index]() };
 };
@@ -141,7 +218,7 @@ const hostSong = (overrides: Partial<SongResult> & { id: string | number }): Son
     artists: [{ id: 7, name: 'Artist' }],
     album: { id: 5, name: 'Album', coverUrl: 'https://img.example/cover.jpg' },
     durationMs: 180_000,
-    sourceRef: { kind: 'online', providerId: 'netease', mediaId: String(overrides.id) },
+    sourceRef: { kind: 'online', providerId: PLATFORM, mediaId: String(overrides.id) },
     ...overrides,
 });
 const dtoOf = (song: SongResult): FoliumSong => toFoliumSong(song)!;
@@ -157,8 +234,8 @@ beforeEach(async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    store().setActiveProviderId('netease');
-    store().clearAccount('netease');
+    store().setActiveProviderId(PLATFORM);
+    store().clearAccount(PLATFORM);
     store().clearAccount('kugou');
     await flush();
 });
@@ -178,14 +255,14 @@ afterEach(() => {
 
 describe('folium.omni where it is not there', () => {
     const song = () => dtoOf(hostSong({ id: 1 }));
-    const collection = { kind: 'album', source: 'netease', id: '1', name: 'A', ref: 'collection-1' } as FoliumCollection;
+    const collection = { kind: 'album', source: PLATFORM, id: '1', name: 'A', ref: 'collection-1' } as FoliumCollection;
     const asyncCalls = (api: FoliumOmniService) => [
         api.searchSongs('q'),
-        api.resolveSongs([{ source: 'netease', id: '1' }]),
+        api.resolveSongs([{ source: PLATFORM, id: '1' }]),
         api.getLyrics(song()),
         api.getAlbum(song()),
         api.getArtists(song()),
-        api.resolveCollection({ source: 'netease', kind: 'album', id: '1' }),
+        api.resolveCollection({ source: PLATFORM, kind: 'album', id: '1' }),
         api.getTracks(collection),
         api.getArtistAlbums(collection),
     ];
@@ -220,15 +297,16 @@ describe('folium.omni where it is not there', () => {
 
 describe('folium.omni.listProviders', () => {
     it('lists the built-in sources in the host order, the selected one marked, nothing of the account', () => {
-        signIn('netease', 9_876_543);
+        signIn(PLATFORM, 9_876_543);
         const providers = omniOf().listProviders();
-        // Folium 2.0: Bodian, a source mod now, keeps its place from before it moved (the registry order).
-        expect(providers.map((provider) => provider.providerId)).toEqual(['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic']);
-        expect(providers[0]).toEqual({
-            providerId: 'netease',
-            displayName: 'NetEase Cloud Music',
-            // The source mod's own short name, in the language of the page (the tests run in English).
-            shortName: 'NetEase',
+        // Folium 2.0: Bodian, a source mod now, keeps its place from before it moved (the registry order); a source
+        // registered later (the demo one) comes after them.
+        expect(providers.map((provider) => provider.providerId)).toEqual(['kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic', PLATFORM]);
+        const selected = providers.find((provider) => provider.providerId === PLATFORM)!;
+        expect(selected).toEqual({
+            providerId: PLATFORM,
+            displayName: 'Demo Music',
+            shortName: 'Demo',
             origin: 'host',
             selected: true,
             configured: true,
@@ -237,8 +315,8 @@ describe('folium.omni.listProviders', () => {
         expect(providers.find((provider) => provider.providerId === 'kugou')).toMatchObject({ selected: false, supports: { albums: true } });
         expect(JSON.stringify(providers)).not.toMatch(/9876543|listener|collections|user|vip/);
         expect(Object.isFrozen(providers)).toBe(true);
-        expect(Object.isFrozen(providers[0])).toBe(true);
-        expect(Object.isFrozen(providers[0].supports)).toBe(true);
+        expect(Object.isFrozen(selected)).toBe(true);
+        expect(Object.isFrozen(selected.supports)).toBe(true);
     });
 
     it('says a source is not configured as the source says', () => {
@@ -290,15 +368,15 @@ describe('folium.omni.searchSongs', () => {
 
     it('searches the selected source without providerId, with a session of the mod\'s own', async () => {
         answerSearches();
-        const adapter = vi.spyOn(getOnlineMusicProvider('netease')!.search!, 'searchSongs');
+        const adapter = vi.spyOn(getOnlineMusicProvider(PLATFORM)!.search!, 'searchSongs');
         const page = await omniOf().searchSongs('hello', { limit: 3 });
         expect(adapter).toHaveBeenCalledWith('hello', 3, 0, { session: 'folium:mod-a' });
-        expect(page.items.map((song) => [song.source, song.id, song.title])).toEqual([['netease', '1', 'song 1'], ['netease', '2', 'song 2'], ['netease', '3', 'song 3']]);
+        expect(page.items.map((song) => [song.source, song.id, song.title])).toEqual([[PLATFORM, '1', 'song 1'], [PLATFORM, '2', 'song 2'], [PLATFORM, '3', 'song 3']]);
         expect(Object.isFrozen(page)).toBe(true);
         expect(Object.isFrozen(page.items)).toBe(true);
         expect(Object.isFrozen(page.items[0])).toBe(true);
         // The refs work with playSong and enqueue: they resolve to the host songs.
-        expect(resolveFoliumSongRef(page.items[0].ref)).toMatchObject({ id: '1', sourceRef: { kind: 'online', providerId: 'netease', mediaId: '1' } });
+        expect(resolveFoliumSongRef(page.items[0].ref)).toMatchObject({ id: '1', sourceRef: { kind: 'online', providerId: PLATFORM, mediaId: '1' } });
     });
 
     it('searches the source named, a mod\'s included, and rejects unsupported where there is no search', async () => {
@@ -321,10 +399,10 @@ describe('folium.omni.searchSongs', () => {
         held.answer(0);
         await expect(switched).resolves.toBe('account-changed');
 
-        signIn('netease', 1);
-        const named = failureOf(api.searchSongs('hello', { providerId: 'netease' }));
+        signIn(PLATFORM, 1);
+        const named = failureOf(api.searchSongs('hello', { providerId: PLATFORM }));
         await settle();
-        signIn('netease', 2);
+        signIn(PLATFORM, 2);
         held.answer(1);
         await expect(named).resolves.toBe('account-changed');
     });
@@ -352,7 +430,7 @@ describe('folium.omni.searchSongs', () => {
     it('does not send a search of the selected source that waited for its place while the selection moved on', async () => {
         const held = holdSearches();
         const api = omniOf();
-        const named = range(0, 8).map(() => api.searchSongs('hello', { providerId: 'netease' }).catch(() => null));
+        const named = range(0, 8).map(() => api.searchSongs('hello', { providerId: PLATFORM }).catch(() => null));
         await settle();
         const waiting = failureOf(api.searchSongs('tune'));
         await settle();
@@ -373,13 +451,12 @@ describe('folium.omni.searchSongs', () => {
 
 describe('folium.omni paging', () => {
     it('slices a whole album a source answers at once, asking it once', async () => {
-        const getAlbum = vi.spyOn(neteaseApi, 'getAlbum').mockResolvedValue({
-            code: 200,
-            album: { id: 100, name: 'Whole', type: '专辑', size: 120, artists: [{ id: 7, name: 'Artist' }], picUrl: 'https://img.example/a.jpg' },
-            songs: range(1, 120).map((id) => rawSong(id)),
-        } as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockResolvedValue({
+            id: '100', type: 'album', name: 'Whole', trackCount: 120, artists: [{ id: '7', name: 'Artist' }], coverUrl: 'https://img.example/a.jpg',
+        });
+        const getAlbum = vi.spyOn(demoBackend, 'getAlbumTracks').mockResolvedValue({ items: range(1, 120).map((id) => rawSong(id)), hasMore: false });
         const api = omniOf();
-        const album = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '100' }))!;
+        const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '100' }))!;
         expect(album).toMatchObject({ kind: 'album', name: 'Whole', trackCount: 120, artist: 'Artist' });
         getAlbum.mockClear();
         const first = await api.getTracks(album, { limit: 50 });
@@ -393,13 +470,12 @@ describe('folium.omni paging', () => {
     });
 
     it('hands out all of a whole album past what a cursor keeps of a source with more, asking once, and ends it', async () => {
-        const getAlbum = vi.spyOn(neteaseApi, 'getAlbum').mockResolvedValue({
-            code: 200,
-            album: { id: 101, name: 'Complete', type: '专辑', size: 1200, artists: [{ id: 7, name: 'Artist' }] },
-            songs: range(1, 1200).map((id) => rawSong(id)),
-        } as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockResolvedValue({
+            id: '101', type: 'album', name: 'Complete', trackCount: 1200, artists: [{ id: '7', name: 'Artist' }],
+        });
+        const getAlbum = vi.spyOn(demoBackend, 'getAlbumTracks').mockResolvedValue({ items: range(1, 1200).map((id) => rawSong(id)), hasMore: false });
         const api = omniOf();
-        const album = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '101' }))!;
+        const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '101' }))!;
         getAlbum.mockClear();
         const pages = [await api.getTracks(album, { limit: 50 })];
         while (pages[pages.length - 1].nextCursor && pages.length < 40) {
@@ -460,9 +536,9 @@ describe('folium.omni paging', () => {
         await expect(failureOf(api.searchSongs('hello', { cursor: 'cursor-gone' }))).resolves.toBe('stale-ref');
         // Another query, another source, another method: the cursor is for another list.
         await expect(api.searchSongs('other', { cursor: first.nextCursor! })).rejects.toThrow('invalid-arguments: cursor is for another list');
-        await expect(api.searchSongs('hello', { cursor: first.nextCursor!, providerId: 'netease' })).rejects.toThrow('invalid-arguments: cursor is for another list');
-        vi.spyOn(neteaseApi, 'getArtistDetail').mockResolvedValue({ data: { artist: { id: 7, name: 'Artist' } } } as never);
-        const artist = (await api.resolveCollection({ source: 'netease', kind: 'artist', id: '7' }))!;
+        await expect(api.searchSongs('hello', { cursor: first.nextCursor!, providerId: PLATFORM })).rejects.toThrow('invalid-arguments: cursor is for another list');
+        vi.spyOn(demoBackend, 'getArtistDetail').mockResolvedValue({ id: '7', type: 'artist', name: 'Artist' });
+        const artist = (await api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' }))!;
         await expect(api.getTracks(artist, { cursor: first.nextCursor! })).rejects.toThrow('invalid-arguments: cursor is for another list');
         expect(search).toHaveBeenCalledTimes(2);
     });
@@ -470,21 +546,20 @@ describe('folium.omni paging', () => {
     // A cursor belongs to the album or the artist (source, kind, id), not to the DTO it was read with: one
     // read again by its key (after its ref ran out, say) goes on with it, from what the first page read.
     it('goes on with another DTO of the same album or artist, and refuses one of another', async () => {
-        const getAlbum = vi.spyOn(neteaseApi, 'getAlbum').mockImplementation(async (id: number) => ({
-            code: 200,
-            album: { id, name: `Album ${id}`, type: '专辑', size: 120 },
-            songs: range(1, 120).map((song) => rawSong(id * 1000 + song)),
-        }) as never);
-        vi.spyOn(neteaseApi, 'getArtistDetail').mockImplementation(async (id: number) => ({ data: { artist: { id, name: `Artist ${id}` } } }) as never);
-        vi.spyOn(neteaseApi, 'getArtistSongs').mockImplementation(async (_id: number, limit = 50, offset = 0) => (
-            { songs: range(offset + 1, limit).map((id) => rawSong(id)), more: true }
-        ) as never);
-        vi.spyOn(neteaseApi, 'getArtistAlbums').mockImplementation(async (_id: number, limit = 30, offset = 0) => (
-            { hotAlbums: range(offset + 1, limit).map((id) => ({ id, name: `LP ${id}`, type: '专辑' })), more: true }
-        ) as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockImplementation(async (id: string) => ({ id, type: 'album', name: `Album ${id}`, trackCount: 120 }));
+        const getAlbum = vi.spyOn(demoBackend, 'getAlbumTracks').mockImplementation(async (id: string) => (
+            { items: range(1, 120).map((song) => rawSong(Number(id) * 1000 + song)), hasMore: false }
+        ));
+        vi.spyOn(demoBackend, 'getArtistDetail').mockImplementation(async (id: string) => ({ id, type: 'artist', name: `Artist ${id}` }));
+        vi.spyOn(demoBackend, 'getArtistSongs').mockImplementation(async (_id: string, limit: number, offset: number) => (
+            { items: range(offset + 1, limit).map((id) => rawSong(id)), hasMore: true }
+        ));
+        vi.spyOn(demoBackend, 'getArtistAlbums').mockImplementation(async (_id: string, limit: number, offset: number) => (
+            { items: range(offset + 1, limit).map((id) => ({ id: String(id), type: 'album', name: `LP ${id}` })), hasMore: true }
+        ));
         const artistSongs = vi.spyOn(omni, 'getArtistSongs');
         const api = omniOf();
-        const albumKey = { source: 'netease', kind: 'album', id: '100' } as const;
+        const albumKey = { source: PLATFORM, kind: 'album', id: '100' } as const;
         const album = (await api.resolveCollection(albumKey))!;
         const albumAgain = (await api.resolveCollection(albumKey))!;
         expect(albumAgain.ref).not.toBe(album.ref);
@@ -494,10 +569,10 @@ describe('folium.omni paging', () => {
         expect(second.items.map((song) => song.id)).toEqual(range(100_051, 50).map(String));
         // Cut from what the first page's answer left over: not asked again.
         expect(getAlbum).not.toHaveBeenCalled();
-        const other = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '200' }))!;
+        const other = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '200' }))!;
         await expect(api.getTracks(other, { cursor: second.nextCursor! })).rejects.toThrow('invalid-arguments: cursor is for another list');
 
-        const artistKey = { source: 'netease', kind: 'artist', id: '7' } as const;
+        const artistKey = { source: PLATFORM, kind: 'artist', id: '7' } as const;
         const artist = (await api.resolveCollection(artistKey))!;
         const artistAgain = (await api.resolveCollection(artistKey))!;
         const songs = await api.getTracks(artist, { limit: 20 });
@@ -556,25 +631,24 @@ describe('folium.omni paging', () => {
 });
 
 describe('folium.omni.resolveSongs', () => {
-    /* NetEase's song details, many at once, answering the ids in `known`. */
-    const answerDetails = (known: number[] = range(1, 100)) => vi.spyOn(neteaseApi, 'getSongDetail').mockImplementation(async (ids: number[] | number) => ({
-        code: 200,
-        songs: (Array.isArray(ids) ? ids : [ids]).filter((id) => known.includes(id)).map((id) => rawSong(id)),
-    }) as never);
+    /* The demo source's song details, many at once, answering the ids in `known` (null for the others). */
+    const answerDetails = (known: number[] = range(1, 100)) => vi.spyOn(demoBackend, 'getSongs').mockImplementation(async (ids: string[]) => (
+        ids.map((id) => (known.includes(Number(id)) ? rawSong(Number(id)) : null))
+    ));
 
     it('finds songs and tells a song the source has not, in the order of the keys, in one request', async () => {
         const details = answerDetails([1, 3]);
         const results = await omniOf().resolveSongs([
-            { source: 'netease', id: '3' },
-            { source: 'netease', id: '2' },
-            { source: 'netease', id: '1' },
-            { source: 'netease', id: '3' },
+            { source: PLATFORM, id: '3' },
+            { source: PLATFORM, id: '2' },
+            { source: PLATFORM, id: '1' },
+            { source: PLATFORM, id: '3' },
         ]);
         expect(results.map((result) => result.status)).toEqual(['found', 'not-found', 'found', 'found']);
-        expect(results[0]).toMatchObject({ song: { source: 'netease', id: '3', title: 'song 3' } });
+        expect(results[0]).toMatchObject({ song: { source: PLATFORM, id: '3', title: 'song 3' } });
         expect(results[3]).toEqual(results[0]);
         expect(details).toHaveBeenCalledTimes(1);
-        expect(details).toHaveBeenCalledWith([3, 2, 1]);
+        expect(details).toHaveBeenCalledWith(['3', '2', '1']);
         expect(Object.isFrozen(results)).toBe(true);
         expect(Object.isFrozen(results[0])).toBe(true);
     });
@@ -589,52 +663,49 @@ describe('folium.omni.resolveSongs', () => {
     });
 
     it('answers unsupported where the source says it cannot look the song up', async () => {
-        vi.spyOn(neteaseApi, 'getSongDetail').mockRejectedValue(new OnlineProviderError('unsupported', 'no', 'netease'));
-        await expect(omniOf().resolveSongs([{ source: 'netease', id: '1' }])).resolves.toEqual([{ status: 'unsupported' }]);
+        vi.spyOn(demoBackend, 'getSongs').mockRejectedValue(new OnlineProviderError('unsupported', 'no', PLATFORM));
+        await expect(omniOf().resolveSongs([{ source: PLATFORM, id: '1' }])).resolves.toEqual([{ status: 'unsupported' }]);
     });
 
     it('answers failed with the code of the source\'s failure, never unsupported', async () => {
-        const details = vi.spyOn(neteaseApi, 'getSongDetail');
+        const details = vi.spyOn(demoBackend, 'getSongs');
         const api = omniOf();
         const cases: Array<[unknown, string]> = [
-            [new OnlineProviderError('network', 'down', 'netease'), 'network'],
-            [new OnlineProviderError('auth-required', 'sign in', 'netease'), 'not-signed-in'],
-            [new OnlineProviderError('unavailable', 'stopped', 'netease'), 'unavailable'],
-            [new OnlineProviderError('unavailable', 'slow down', 'netease', undefined, 429), 'rate-limited'],
-            [new OnlineProviderError('region-restricted', 'away', 'netease'), 'region-restricted'],
+            [new OnlineProviderError('network', 'down', PLATFORM), 'network'],
+            [new OnlineProviderError('auth-required', 'sign in', PLATFORM), 'not-signed-in'],
+            [new OnlineProviderError('unavailable', 'stopped', PLATFORM), 'unavailable'],
+            [new OnlineProviderError('unavailable', 'slow down', PLATFORM, undefined, 429), 'rate-limited'],
+            [new OnlineProviderError('region-restricted', 'away', PLATFORM), 'region-restricted'],
             [new Error('anything'), 'network'],
         ];
         for (const [error, code] of cases) {
             details.mockRejectedValueOnce(error);
-            await expect(api.resolveSongs([{ source: 'netease', id: '1' }]), code).resolves.toEqual([{ status: 'failed', code }]);
+            await expect(api.resolveSongs([{ source: PLATFORM, id: '1' }]), code).resolves.toEqual([{ status: 'failed', code }]);
         }
-        // A refusal the backend answers with (502 where the local backend cannot reach the platform).
-        details.mockResolvedValueOnce({ code: 502 } as never);
-        await expect(api.resolveSongs([{ source: 'netease', id: '1' }])).resolves.toEqual([{ status: 'failed', code: 'unavailable' }]);
     });
 
     it('tells a session that ran out, a paying account, and an account that changed on the way', async () => {
-        const details = vi.spyOn(neteaseApi, 'getSongDetail');
+        const details = vi.spyOn(demoBackend, 'getSongs');
         const api = omniOf();
-        const keys = [{ source: 'netease', id: '1' }, { source: 'netease', id: '2' }];
+        const keys = [{ source: PLATFORM, id: '1' }, { source: PLATFORM, id: '2' }];
         // Signed in when the request went out: the session ran out.
-        signIn('netease', 5);
-        details.mockRejectedValueOnce(new OnlineProviderError('auth-required', 'sign in again', 'netease'));
+        signIn(PLATFORM, 5);
+        details.mockRejectedValueOnce(new OnlineProviderError('auth-required', 'sign in again', PLATFORM));
         await expect(api.resolveSongs(keys)).resolves.toEqual(Array(2).fill({ status: 'failed', code: 'session-expired' }));
-        details.mockRejectedValueOnce(new OnlineProviderError('subscription-required', 'pay', 'netease'));
+        details.mockRejectedValueOnce(new OnlineProviderError('subscription-required', 'pay', PLATFORM));
         await expect(api.resolveSongs(keys)).resolves.toEqual(Array(2).fill({ status: 'failed', code: 'vip-required' }));
         // Another account signs in while the request is under way: its answer is dropped, for every key.
         let answer = () => {};
         details.mockImplementationOnce(() => new Promise((resolve) => {
-            answer = () => resolve({ code: 200, songs: [rawSong(1), rawSong(2)] } as never);
+            answer = () => resolve([rawSong(1), rawSong(2)]);
         }));
         const changed = api.resolveSongs(keys);
         await settle();
-        signIn('netease', 6);
+        signIn(PLATFORM, 6);
         answer();
         await expect(changed).resolves.toEqual(Array(2).fill({ status: 'failed', code: 'account-changed' }));
         // None of it was kept: asked again, the source is asked again.
-        details.mockResolvedValueOnce({ code: 200, songs: [rawSong(1), rawSong(2)] } as never);
+        details.mockResolvedValueOnce([rawSong(1), rawSong(2)]);
         await expect(api.resolveSongs(keys)).resolves.toMatchObject([{ status: 'found' }, { status: 'found' }]);
         expect(details).toHaveBeenCalledTimes(4);
     });
@@ -707,7 +778,7 @@ describe('folium.omni.resolveSongs', () => {
             vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
             answerMusicu();
             const gate = gateOf();
-            await Promise.all(range(1, 118).map(() => gate.run('netease', () => Promise.resolve())));
+            await Promise.all(range(1, 118).map(() => gate.run(PLATFORM, () => Promise.resolve())));
 
             const ids = range(1000, 50);
             const results = await omniOf().resolveSongs(keysOf(ids));
@@ -717,7 +788,7 @@ describe('folium.omni.resolveSongs', () => {
             expect(requestQqMusicu).toHaveBeenCalledTimes(2);
             expect([0, 1].map((call) => sentRequests(call).length)).toEqual([25, 25]);
             // 118 and 2: the minute's 120 are used up.
-            await expect(failureOf(gate.run('netease', () => Promise.resolve()))).resolves.toBe('rate-limited');
+            await expect(failureOf(gate.run(PLATFORM, () => Promise.resolve()))).resolves.toBe('rate-limited');
         });
 
         it('answers the second request\'s keys failed / rate-limited once the minute runs out between them', async () => {
@@ -725,7 +796,7 @@ describe('folium.omni.resolveSongs', () => {
             vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
             answerMusicu();
             const gate = gateOf();
-            await Promise.all(range(1, 119).map(() => gate.run('netease', () => Promise.resolve())));
+            await Promise.all(range(1, 119).map(() => gate.run(PLATFORM, () => Promise.resolve())));
 
             const results = await omniOf().resolveSongs(keysOf(range(1000, 50)));
 
@@ -770,7 +841,7 @@ describe('folium.omni.resolveSongs', () => {
 
     it('checks its keys: 1 to 50 of { source, id }', async () => {
         const api = omniOf();
-        for (const keys of [[], range(1, 51).map((id) => ({ source: 'netease', id: String(id) })), [{ source: 'netease', id: 1 }], [{ source: '', id: '1' }], [null], 'netease:1']) {
+        for (const keys of [[], range(1, 51).map((id) => ({ source: PLATFORM, id: String(id) })), [{ source: PLATFORM, id: 1 }], [{ source: '', id: '1' }], [null], `${PLATFORM}:1`]) {
             await expect(api.resolveSongs(keys as never)).rejects.toThrow(/^invalid-arguments: /);
         }
     });
@@ -778,10 +849,10 @@ describe('folium.omni.resolveSongs', () => {
     it('answers what it read lately from what it kept, without a request and without counting', async () => {
         const details = answerDetails([1]);
         const api = omniOf();
-        await expect(api.resolveSongs([{ source: 'netease', id: '1' }, { source: 'netease', id: '2' }])).resolves.toMatchObject([{ status: 'found' }, { status: 'not-found' }]);
+        await expect(api.resolveSongs([{ source: PLATFORM, id: '1' }, { source: PLATFORM, id: '2' }])).resolves.toMatchObject([{ status: 'found' }, { status: 'not-found' }]);
         // Far past the minute's allowance, and never asked again.
         for (let call = 0; call < 130; call += 1) {
-            await expect(api.resolveSongs([{ source: 'netease', id: '1' }, { source: 'netease', id: '2' }])).resolves.toMatchObject([{ status: 'found' }, { status: 'not-found' }]);
+            await expect(api.resolveSongs([{ source: PLATFORM, id: '1' }, { source: PLATFORM, id: '2' }])).resolves.toMatchObject([{ status: 'found' }, { status: 'not-found' }]);
         }
         expect(details).toHaveBeenCalledTimes(1);
     });
@@ -789,10 +860,10 @@ describe('folium.omni.resolveSongs', () => {
     it('forgets what it kept of a source only when the account signed in to that source changes', async () => {
         const details = answerDetails([1]);
         const api = omniOf();
-        const resolveOne = () => api.resolveSongs([{ source: 'netease', id: '1' }]);
+        const resolveOne = () => api.resolveSongs([{ source: PLATFORM, id: '1' }]);
         await resolveOne();
         // The account store changes (another reference), the account stays.
-        store().updateAccount('netease', { likedSongIds: [1, 2] });
+        store().updateAccount(PLATFORM, { likedSongIds: [1, 2] });
         await flush();
         await resolveOne();
         expect(details).toHaveBeenCalledTimes(1);
@@ -802,7 +873,7 @@ describe('folium.omni.resolveSongs', () => {
         await resolveOne();
         expect(details).toHaveBeenCalledTimes(1);
         // This source's account changes.
-        signIn('netease', 4);
+        signIn(PLATFORM, 4);
         await flush();
         await resolveOne();
         expect(details).toHaveBeenCalledTimes(2);
@@ -814,7 +885,7 @@ describe('folium.omni.resolveSongs', () => {
         const getSong = vi.fn(async (id: string) => providerSong(id));
         const lookup = modSource({ id: 'lookup', displayName: 'Lookup', getSong, getAudioUrl: async () => null });
         const gate = createFoliumRequestGate({ modId: 'mod-a', what: 'omni.test', signal: new AbortController().signal, originOf: () => 'host' });
-        await Promise.all(range(1, 118).map(() => gate.run('netease', () => Promise.resolve())));
+        await Promise.all(range(1, 118).map(() => gate.run(PLATFORM, () => Promise.resolve())));
         const results = await omniOf().resolveSongs(['a', 'b', 'c', 'd'].map((id) => ({ source: lookup, id })));
         expect(results.map((result) => result.status === 'failed' ? `failed ${result.code}` : result.status))
             .toEqual(['found', 'found', 'failed rate-limited', 'failed rate-limited']);
@@ -841,10 +912,11 @@ describe('folium.omni.describeSong', () => {
             durationMs: 180_000,
             coverUrl: 'https://img.example/cover.jpg',
             availability: 'playable',
-            pageUrl: 'https://music.163.com/#/song?id=11',
+            pageUrl: 'https://demo.example/song/11',
         });
-        expect(api.describeSong(dtoOf(hostSong({ id: 12, privilege: { st: -200, pl: 0 } })))?.availability).toBe('taken-down');
-        expect(api.describeSong(dtoOf(hostSong({ id: 13, privilege: { st: -1, pl: 128000 } })))?.availability).toBe('restricted');
+        const marked = (id: number, state: string) => hostSong({ id, sourceRef: { kind: 'online', providerId: PLATFORM, mediaId: String(id), providerData: { state } } });
+        expect(api.describeSong(dtoOf(marked(12, 'taken-down')))?.availability).toBe('taken-down');
+        expect(api.describeSong(dtoOf(marked(13, 'restricted')))?.availability).toBe('restricted');
         const noDetails = api.describeSong(dtoOf(hostSong({ id: 14, durationMs: 0, album: { id: 1, name: 'A', coverUrl: '  ' } })));
         expect(noDetails).toMatchObject({ durationMs: null, coverUrl: null });
         expect(Object.isFrozen(noDetails)).toBe(true);
@@ -890,10 +962,9 @@ describe('folium.omni.getLyrics', () => {
     });
 
     it('tells word-timed lyrics, and a song its source marks as instrumental', async () => {
-        vi.spyOn(neteaseApi, 'getChorus').mockResolvedValue({ code: 200 } as never);
-        vi.spyOn(neteaseApi, 'getLyric')
-            .mockResolvedValueOnce({ code: 200, lrc: { lyric: '[00:01.00]Hello\n' }, yrc: { lyric: '[1000,1000](1000,500,0)Hel(1500,500,0)lo\n' } } as never)
-            .mockResolvedValueOnce({ code: 200, lrc: { lyric: '[00:00.00]纯音乐，请欣赏\n' } } as never);
+        vi.spyOn(demoBackend, 'getLyrics')
+            .mockResolvedValueOnce({ main: { format: 'lrc', text: '[00:01.00]Hello\n' }, wordByWord: { format: 'yrc', text: '[1000,1000](1000,500,0)Hel(1500,500,0)lo\n' } })
+            .mockResolvedValueOnce({ isPureMusic: true });
         const api = omniOf();
         const worded = await api.getLyrics(dtoOf(hostSong({ id: 901 })));
         expect(worded.lines.map((line) => line.fullText)).toEqual(['Hello']);
@@ -917,12 +988,12 @@ describe('folium.omni albums and artists', () => {
     const CONTRACT_KEYS = ['albumCount', 'artist', 'coverUrl', 'description', 'id', 'kind', 'name', 'publishedAt', 'ref', 'source', 'trackCount'];
 
     it('reads a song\'s album and artists off the song where its source needs no lookup', async () => {
-        const getAlbum = vi.spyOn(neteaseApi, 'getAlbum');
+        const getAlbum = vi.spyOn(demoBackend, 'getAlbumDetail');
         const song = dtoOf(hostSong({ id: 21, artists: [{ id: 7, name: 'Artist' }, { id: 8, name: 'Guest' }] }));
         const api = omniOf();
         const album = await api.getAlbum(song);
         expect(album).toEqual({
-            kind: 'album', source: 'netease', id: '5', name: 'Album', artist: '', coverUrl: 'https://img.example/cover.jpg',
+            kind: 'album', source: PLATFORM, id: '5', name: 'Album', artist: '', coverUrl: 'https://img.example/cover.jpg',
             description: null, trackCount: null, albumCount: null, publishedAt: null, ref: expect.stringMatching(/^collection-/),
         });
         const artists = await api.getArtists(song);
@@ -944,25 +1015,25 @@ describe('folium.omni albums and artists', () => {
     });
 
     it('resolves an album or an artist by its key, and none where the source has none or answers it nameless', async () => {
-        vi.spyOn(neteaseApi, 'getAlbum')
-            .mockResolvedValueOnce({ code: 200, album: { id: 31, name: 'Found', type: '专辑', size: 9, publishTime: 1_600_000_000_000, description: 'About', creator: { userId: 1 } }, songs: [] } as never)
-            .mockResolvedValueOnce({ code: 200 } as never);
-        vi.spyOn(neteaseApi, 'getArtistDetail')
-            .mockResolvedValueOnce({ data: { artist: { id: 7, name: 'Artist', cover: 'https://img.example/p.jpg', musicSize: 50, albumSize: 3, briefDesc: 'Bio' } } } as never)
-            .mockResolvedValueOnce({ data: { artist: { id: 8, name: '  ' } } } as never)
-            .mockResolvedValueOnce({} as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail')
+            .mockResolvedValueOnce({ id: '31', type: 'album', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, description: 'About', creator: { id: '1', nickname: 'Maker' } })
+            .mockResolvedValueOnce(null);
+        vi.spyOn(demoBackend, 'getArtistDetail')
+            .mockResolvedValueOnce({ id: '7', type: 'artist', name: 'Artist', coverUrl: 'https://img.example/p.jpg', albumCount: 3, description: 'Bio', data: { musicSize: 50 } })
+            .mockResolvedValueOnce({ id: '8', type: 'artist', name: '  ' })
+            .mockResolvedValueOnce(null);
         const api = omniOf();
-        const album = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '31' }))!;
+        const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '31' }))!;
         expect(Object.keys(album).sort()).toEqual(CONTRACT_KEYS);
         expect(album).toMatchObject({ kind: 'album', id: '31', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, description: 'About', albumCount: null });
-        await expect(api.resolveCollection({ source: 'netease', kind: 'album', id: '32' })).resolves.toBeNull();
-        const artist = (await api.resolveCollection({ source: 'netease', kind: 'artist', id: '7' }))!;
+        await expect(api.resolveCollection({ source: PLATFORM, kind: 'album', id: '32' })).resolves.toBeNull();
+        const artist = (await api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' }))!;
         expect(Object.keys(artist).sort()).toEqual(CONTRACT_KEYS);
         expect(artist).toMatchObject({ kind: 'artist', id: '7', name: 'Artist', artist: '', albumCount: 3, trackCount: null, coverUrl: 'https://img.example/p.jpg' });
         expect(JSON.stringify(artist)).not.toMatch(/musicSize|providerData|creator/);
-        await expect(api.resolveCollection({ source: 'netease', kind: 'artist', id: '8' })).resolves.toBeNull();
-        await expect(api.resolveCollection({ source: 'netease', kind: 'artist', id: '9' })).resolves.toBeNull();
-        for (const key of [{ source: 'netease', kind: 'playlist', id: '1' }, { source: 'netease', kind: 'album', id: 1 }, { source: '', kind: 'album', id: '1' }]) {
+        await expect(api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '8' })).resolves.toBeNull();
+        await expect(api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '9' })).resolves.toBeNull();
+        for (const key of [{ source: PLATFORM, kind: 'playlist', id: '1' }, { source: PLATFORM, kind: 'album', id: 1 }, { source: '', kind: 'album', id: '1' }]) {
             await expect(api.resolveCollection(key as never)).rejects.toThrow(/^invalid-arguments: /);
         }
         await expect(failureOf(api.resolveCollection({ source: 'no-such-source', kind: 'album', id: '1' }))).resolves.toBe('unsupported');
@@ -971,43 +1042,43 @@ describe('folium.omni albums and artists', () => {
     // A refusing answer says nothing of whether the album or the artist is there: the call fails, it
     // does not resolve null ("the source has none"), which a mod would take for gone.
     it('rejects, rather than answering none, where the source refuses the album or the artist', async () => {
-        const refusals = [{ code: -462, message: '绑定手机号后才能继续操作' }, { code: 502, msg: 'getaddrinfo ENOTFOUND interfacepc.music.163.com' }];
-        const getAlbum = vi.spyOn(neteaseApi, 'getAlbum');
-        const getArtistDetail = vi.spyOn(neteaseApi, 'getArtistDetail');
+        const getAlbum = vi.spyOn(demoBackend, 'getAlbumDetail');
+        const getArtistDetail = vi.spyOn(demoBackend, 'getArtistDetail');
         const api = omniOf();
-        for (const refusal of refusals) {
-            getAlbum.mockResolvedValueOnce(refusal as never);
-            getArtistDetail.mockResolvedValueOnce(refusal as never);
-            await expect(failureOf(api.resolveCollection({ source: 'netease', kind: 'album', id: '123' })), String(refusal.code)).resolves.toBe('unavailable');
-            await expect(failureOf(api.resolveCollection({ source: 'netease', kind: 'artist', id: '7' })), String(refusal.code)).resolves.toBe('unavailable');
+        for (const message of ['bind a phone number first', 'getaddrinfo ENOTFOUND api.demo.example']) {
+            getAlbum.mockRejectedValueOnce(new OnlineProviderError('unavailable', message, PLATFORM));
+            getArtistDetail.mockRejectedValueOnce(new OnlineProviderError('unavailable', message, PLATFORM));
+            await expect(failureOf(api.resolveCollection({ source: PLATFORM, kind: 'album', id: '123' })), message).resolves.toBe('unavailable');
+            await expect(failureOf(api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' })), message).resolves.toBe('unavailable');
         }
-        // Not signed in, as NetEase says it.
-        getAlbum.mockResolvedValueOnce({ code: 301 } as never);
-        await expect(failureOf(api.resolveCollection({ source: 'netease', kind: 'album', id: '123' }))).resolves.toBe('not-signed-in');
+        // Not signed in, as the source says it.
+        getAlbum.mockRejectedValueOnce(new OnlineProviderError('auth-required', 'sign in', PLATFORM));
+        await expect(failureOf(api.resolveCollection({ source: PLATFORM, kind: 'album', id: '123' }))).resolves.toBe('not-signed-in');
     });
 
     it('reads an album\'s songs and an artist\'s songs each through their own Omni read', async () => {
-        vi.spyOn(neteaseApi, 'getAlbum').mockResolvedValue({ code: 200, album: { id: 41, name: 'Album 41' }, songs: [rawSong(1), rawSong(2)] } as never);
-        vi.spyOn(neteaseApi, 'getArtistDetail').mockResolvedValue({ data: { artist: { id: 7, name: 'Artist' } } } as never);
-        const artistSongs = vi.spyOn(neteaseApi, 'getArtistSongs').mockResolvedValue({ songs: [rawSong(3)], more: true } as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockResolvedValue({ id: '41', type: 'album', name: 'Album 41' });
+        vi.spyOn(demoBackend, 'getAlbumTracks').mockResolvedValue({ items: [rawSong(1), rawSong(2)], hasMore: false });
+        vi.spyOn(demoBackend, 'getArtistDetail').mockResolvedValue({ id: '7', type: 'artist', name: 'Artist' });
+        const artistSongs = vi.spyOn(demoBackend, 'getArtistSongs').mockResolvedValue({ items: [rawSong(3)], hasMore: true });
         const api = omniOf();
-        const album = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '41' }))!;
-        const artist = (await api.resolveCollection({ source: 'netease', kind: 'artist', id: '7' }))!;
+        const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '41' }))!;
+        const artist = (await api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' }))!;
         await expect(api.getTracks(album)).resolves.toMatchObject({ items: [{ id: '1' }, { id: '2' }], nextCursor: null });
         const songs = await api.getTracks(artist, { limit: 20 });
         expect(songs.items.map((song) => song.id)).toEqual(['3']);
         expect(songs.nextCursor).toMatch(/^cursor-/);
-        expect(artistSongs).toHaveBeenCalledWith(7, 20, 0);
+        expect(artistSongs).toHaveBeenCalledWith('7', 20, 0);
     });
 
     it('reads an artist\'s albums as albums only, and takes only an artist', async () => {
-        vi.spyOn(neteaseApi, 'getArtistDetail').mockResolvedValue({ data: { artist: { id: 7, name: 'Artist' } } } as never);
-        vi.spyOn(neteaseApi, 'getArtistAlbums').mockResolvedValue({
-            hotAlbums: [{ id: 51, name: 'LP', type: '专辑', size: 10 }, { id: 52, name: '' }, { id: 53, name: 'Single', type: 'EP/Single' }],
-            more: false,
-        } as never);
+        vi.spyOn(demoBackend, 'getArtistDetail').mockResolvedValue({ id: '7', type: 'artist', name: 'Artist' });
+        vi.spyOn(demoBackend, 'getArtistAlbums').mockResolvedValue({
+            items: [{ id: '51', type: 'album', name: 'LP', trackCount: 10 }, { id: '52', type: 'album', name: '' }, { id: '53', type: 'album', name: 'Single' }],
+            hasMore: false,
+        });
         const api = omniOf();
-        const artist = (await api.resolveCollection({ source: 'netease', kind: 'artist', id: '7' }))!;
+        const artist = (await api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' }))!;
         const albums = await api.getArtistAlbums(artist);
         expect(albums.items.map((album) => [album.kind, album.id, album.name])).toEqual([['album', '51', 'LP'], ['album', '53', 'Single']]);
         expect(albums.nextCursor).toBeNull();
@@ -1016,16 +1087,16 @@ describe('folium.omni albums and artists', () => {
 
     it('rejects stale-ref for a collection ref that no longer resolves', async () => {
         const api = omniOf();
-        const gone = { kind: 'album', source: 'netease', id: '1', name: 'A', ref: 'collection-gone' } as FoliumCollection;
+        const gone = { kind: 'album', source: PLATFORM, id: '1', name: 'A', ref: 'collection-gone' } as FoliumCollection;
         await expect(failureOf(api.getTracks(gone))).resolves.toBe('stale-ref');
         await expect(failureOf(api.getArtistAlbums({ ...gone, kind: 'artist' }))).resolves.toBe('stale-ref');
         await expect(api.getTracks({ ...gone, ref: '' })).rejects.toThrow('invalid-arguments: pass a collection DTO that came from the host');
     });
 
     it('refuses a collection where a song goes, and a song where a collection goes, as malformed rather than stale', async () => {
-        vi.spyOn(neteaseApi, 'getAlbum').mockResolvedValue({ code: 200, album: { id: 61, name: 'Album 61' }, songs: [] } as never);
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockResolvedValue({ id: '61', type: 'album', name: 'Album 61' });
         const api = omniOf();
-        const album = (await api.resolveCollection({ source: 'netease', kind: 'album', id: '61' }))!;
+        const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '61' }))!;
         const asSong = album as unknown as FoliumSong;
         const asCollection = dtoOf(hostSong({ id: 62 })) as unknown as FoliumCollection;
         expect(() => api.describeSong(asSong)).toThrow(new TypeError('invalid-arguments: pass a song DTO that came from the host'));
@@ -1076,14 +1147,14 @@ describe('folium.omni abort and time limits', () => {
         releases.forEach((release) => release());
         await expect(Promise.all(calls)).resolves.toEqual(Array(10).fill('aborted'));
         await expect(failureOf(api.searchSongs('hello'))).resolves.toBe('aborted');
-        await expect(failureOf(api.resolveSongs([{ source: 'netease', id: '1' }]))).resolves.toBe('aborted');
+        await expect(failureOf(api.resolveSongs([{ source: PLATFORM, id: '1' }]))).resolves.toBe('aborted');
         // The two that waited were never sent.
         expect(held.spy).toHaveBeenCalledTimes(8);
     });
 
     it('rejects network when no answer comes in 30 s, and gives the place back with a warning at 120 s', async () => {
         vi.useFakeTimers();
-        const search = vi.spyOn(neteaseApi, 'cloudSearch').mockImplementation(() => new Promise(() => {}));
+        const search = vi.spyOn(demoBackend, 'searchSongs').mockImplementation(() => new Promise(() => {}));
         const api = omniOf();
         const hung = failureOf(api.searchSongs('hello'));
         await vi.advanceTimersByTimeAsync(29_999);
@@ -1098,7 +1169,7 @@ describe('folium.omni abort and time limits', () => {
         // 120 s after the first was sent its places are given back, and the waiting one goes.
         await vi.advanceTimersByTimeAsync(1);
         expect(vi.mocked(console.warn).mock.calls.map(([line]) => String(line))).toContain(
-            '[Folium:mod-a] omni.searchSongs netease: still under way 120 s after it was sent; its places are given back, though it may still be running',
+            `[Folium:mod-a] omni.searchSongs ${PLATFORM}: still under way 120 s after it was sent; its places are given back, though it may still be running`,
         );
         expect(search).toHaveBeenCalledTimes(9);
     });
@@ -1109,13 +1180,13 @@ describe('folium.omni allowance', () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
         answerSearches();
-        vi.spyOn(neteaseRaw, 'request').mockResolvedValue({ code: 200 });
+        vi.spyOn(demoBackend, 'raw').mockResolvedValue({ code: 200 });
         const platform = createFoliumPlatformService(mod());
-        await Promise.all(range(1, 119).map(() => platform.request('netease', 'listen_data_total')));
+        await Promise.all(range(1, 119).map(() => platform.request(PLATFORM, 'listen_data_total')));
         const api = omniOf();
         await expect(api.searchSongs('hello')).resolves.toBeTruthy();
         await expect(failureOf(api.searchSongs('hello'))).resolves.toBe('rate-limited');
-        await expect(failureOf(platform.request('netease', 'listen_data_total'))).resolves.toBe('rate-limited');
+        await expect(failureOf(platform.request(PLATFORM, 'listen_data_total'))).resolves.toBe('rate-limited');
         // Another mod has a minute of its own.
         await expect(omniOf('mod-b').searchSongs('hello')).resolves.toBeTruthy();
         vi.setSystemTime(new Date('2026-10-21T12:01:00Z'));
@@ -1179,7 +1250,7 @@ describe('folium.omni allowance', () => {
             search: async (query) => {
                 // All eight outer searches are under way before any asks inside.
                 await settle();
-                const inner = await api.searchSongs(query, { providerId: 'netease', limit: 1 });
+                const inner = await api.searchSongs(query, { providerId: PLATFORM, limit: 1 });
                 return { items: inner.items.map((song) => providerSong(`via-${song.id}`)), hasMore: false };
             },
         });
@@ -1190,28 +1261,28 @@ describe('folium.omni allowance', () => {
 
 describe('folium.omni failures', () => {
     it('turns the source\'s failures into the contract\'s codes', async () => {
-        const search = vi.spyOn(neteaseApi, 'cloudSearch');
+        const search = vi.spyOn(demoBackend, 'searchSongs');
         const api = omniOf();
         const failWith = async (error: unknown) => {
             search.mockRejectedValueOnce(error);
-            return failureOf(api.searchSongs('hello', { providerId: 'netease' }));
+            return failureOf(api.searchSongs('hello', { providerId: PLATFORM }));
         };
-        await expect(failWith(new OnlineProviderError('auth-required', 'sign in', 'netease'))).resolves.toBe('not-signed-in');
-        await expect(failWith(new OnlineProviderError('subscription-required', 'pay', 'netease'))).resolves.toBe('vip-required');
-        await expect(failWith(new OnlineProviderError('unsupported', 'no', 'netease'))).resolves.toBe('unsupported');
-        await expect(failWith(new OnlineProviderError('unavailable', 'stopped', 'netease'))).resolves.toBe('unavailable');
-        await expect(failWith(new OnlineProviderError('region-restricted', 'away', 'netease'))).resolves.toBe('region-restricted');
-        await expect(failWith(new OnlineProviderError('network', 'slow', 'netease', undefined, 429))).resolves.toBe('rate-limited');
-        await expect(failWith(new OnlineProviderError('network', 'later', 'netease', undefined, undefined, 5000))).resolves.toBe('rate-limited');
+        await expect(failWith(new OnlineProviderError('auth-required', 'sign in', PLATFORM))).resolves.toBe('not-signed-in');
+        await expect(failWith(new OnlineProviderError('subscription-required', 'pay', PLATFORM))).resolves.toBe('vip-required');
+        await expect(failWith(new OnlineProviderError('unsupported', 'no', PLATFORM))).resolves.toBe('unsupported');
+        await expect(failWith(new OnlineProviderError('unavailable', 'stopped', PLATFORM))).resolves.toBe('unavailable');
+        await expect(failWith(new OnlineProviderError('region-restricted', 'away', PLATFORM))).resolves.toBe('region-restricted');
+        await expect(failWith(new OnlineProviderError('network', 'slow', PLATFORM, undefined, 429))).resolves.toBe('rate-limited');
+        await expect(failWith(new OnlineProviderError('network', 'later', PLATFORM, undefined, undefined, 5000))).resolves.toBe('rate-limited');
         for (const code of ['network', 'invalid-response', 'not-public', 'not-playable', 'preview-only'] as const) {
-            await expect(failWith(new OnlineProviderError(code, code, 'netease')), code).resolves.toBe('network');
+            await expect(failWith(new OnlineProviderError(code, code, PLATFORM)), code).resolves.toBe('network');
         }
         await expect(failWith(new Error('anything'))).resolves.toBe('network');
         // An abort from a source named is no switch of the selected source.
         await expect(failWith(new DOMException('stop', 'AbortError'))).resolves.toBe('network');
-        signIn('netease', 5);
-        await expect(failWith(new OnlineProviderError('auth-required', 'sign in again', 'netease'))).resolves.toBe('session-expired');
-        expect(vi.mocked(console.warn)).toHaveBeenCalledWith('[Folium:mod-a] omni.searchSongs netease: session-expired', expect.any(OnlineProviderError));
+        signIn(PLATFORM, 5);
+        await expect(failWith(new OnlineProviderError('auth-required', 'sign in again', PLATFORM))).resolves.toBe('session-expired');
+        expect(vi.mocked(console.warn)).toHaveBeenCalledWith(`[Folium:mod-a] omni.searchSongs ${PLATFORM}: session-expired`, expect.any(OnlineProviderError));
     });
 
     it('reads anything a mod\'s source throws as network, a code of its own included', async () => {
@@ -1234,7 +1305,7 @@ describe('folium.omni failures', () => {
             displayName: 'Relay',
             search: async (query) => {
                 try {
-                    const page = await fromA.searchSongs(query, { providerId: 'netease', limit: 1 });
+                    const page = await fromA.searchSongs(query, { providerId: PLATFORM, limit: 1 });
                     return { items: page.items.map((song) => providerSong(`via-${song.id}`)), hasMore: false };
                 } catch (error) {
                     inner = error as Error & { code?: string };
@@ -1244,7 +1315,7 @@ describe('folium.omni failures', () => {
         });
         // mod-a's minute runs out, so the relay's own read inside is refused.
         const gate = createFoliumRequestGate({ modId: 'mod-a', what: 'omni.test', signal: new AbortController().signal, originOf: () => 'host' });
-        await Promise.all(range(1, 120).map(() => gate.run('netease', () => Promise.resolve())));
+        await Promise.all(range(1, 120).map(() => gate.run(PLATFORM, () => Promise.resolve())));
         const outer = await omniOf('mod-b').searchSongs('q', { providerId: relay }).then(() => null, (error: Error & { code?: string }) => error);
         expect(inner).toMatchObject({ code: 'rate-limited' });
         expect(outer).toMatchObject({ code: 'network', message: 'network' });

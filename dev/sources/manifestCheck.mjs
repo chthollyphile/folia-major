@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 //
 // 一个内置音源目录要满足：
 //   - mod.json 是合法的清单（electron/modSystem/manifest.cjs 的 validateManifest），folium 2，声明了 sources；
-//   - 模组 id 在受信表里（electron/modSystem/builtinSources.cjs），目录名是那一行的一个短音源 id；
+//   - 模组 id 在受信表里（electron/modSystem/builtinSources.cjs），目录名是那一行的一个短音源 id；那一行不是 retired 或
+//     external（这两种没有安装包带，仓库里不该有它的目录）；
 //   - sources[] 的 id 正是那一行的短 id，一个不多一个不少（内置副本按 id 认领短 id，sourceOwnership.cjs）；
 //   - 每个音源的名字（sources[].name）给了四种语言，或者是一个字符串；
 //   - 有 locales/ 时 en、zh-CN、in、vi 四份都在，zh-TW.json 不手写（构建生成）；
@@ -41,6 +42,7 @@ export const checkBuiltinSourceDir = (dir, { table = BUILTIN_SOURCE_TABLE } = {}
     if (!row) {
         problems.push(`模组 id "${raw.id}" 不在受信表里（electron/modSystem/builtinSources.cjs）：内置音源的短 id 只由受信表认领`);
     } else {
+        if (row.retired || row.external) problems.push(`受信表里 ${raw.id} 那一行标着 ${row.retired ? 'retired' : 'external'}：没有安装包带它，sources/ 里不该有它的目录`);
         if (!row.sources.includes(dirName)) problems.push(`目录名 "${dirName}" 不是受信表里 ${raw.id} 那一行的短音源 id（${row.sources.join('、')}）`);
         const ids = declared.map((entry) => entry?.id);
         const missing = row.sources.filter((id) => !ids.includes(id));

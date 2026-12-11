@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/foliumHomeTabs.spec.ts
 // Exercise the real App palette listener across host navigation and owned ShadowRoot input.
@@ -7,8 +7,8 @@ import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures
 
 for (const suite of ['grid', 'bravais'] as const) {
     test(`${suite}: the global command palette remains reachable from an owned home page`, async ({ page }) => {
-        await installBaseState(page, { neteaseMode: 'guest' });
-        await mockNeteaseApi(page, 'guest');
+        await installBaseState(page, { kugouMode: 'guest' });
+        await mockKugouApi(page);
         await openApp(page);
         await page.evaluate(async value => {
             const suitePath = '/src/library/core/suite/useLibrarySuiteStore.ts';
@@ -53,8 +53,8 @@ for (const suite of ['grid', 'bravais'] as const) {
 // 页面不抢；面板关掉、淡出之后焦点空出来，再交给页面的页签。
 for (const suite of ['grid', 'bravais'] as const) {
     test(`${suite}: a page opened by a mod command from the palette gets focus once the palette is gone`, async ({ page }) => {
-        await installBaseState(page, { neteaseMode: 'guest' });
-        await mockNeteaseApi(page, 'guest');
+        await installBaseState(page, { kugouMode: 'guest' });
+        await mockKugouApi(page);
         await openApp(page);
         await page.evaluate(async value => {
             const suitePath = '/src/library/core/suite/useLibrarySuiteStore.ts';

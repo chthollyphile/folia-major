@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Gỡ cài đặt thất bại: {{value}}",
       "market-mod-not-found": "Chợ mod không có mod này",
       "market-checksum-mismatch": "Gói tải về không khớp mã kiểm tra nên đã bị bỏ",
-      "market-release-unreachable": "Không kết nối được GitHub để tải bản phát hành của tác giả ({{value}})",
+      "market-release-unreachable": "Không tải được bản phát hành của tác giả qua GitHub hay các proxy công cộng ({{value}})",
       "market-release-reserved": "Đây là id của nguồn tích hợp; không thể cài từ bản phát hành bên ngoài",
       "market-release-replaces-signed": "Bản đã cài được Folium ký và không bị thay bằng bản phát hành bên ngoài; hãy gỡ nó trước để dùng bản của tác giả",
       "market-digest-mismatch": "Nội dung gói khác với thông tin trên chợ; đã từ chối",
@@ -6155,7 +6155,10 @@ export default {
     "matchingNote_other": "{{names}} vẫn chạy nền dù không đánh dấu, chỉ để tìm lời bài hát và thông tin cho bài hát cục bộ.",
     "settingsHint": "Có thể đổi sau tại Tùy chọn → Nguồn.",
     "navidromeNote": "Navidrome là máy chủ nhạc do bạn tự dựng. Nó không có trong danh sách này; hãy kết nối trong Cài đặt.",
-    "navidromeButton": "Kết nối trong Cài đặt"
+    "navidromeButton": "Kết nối trong Cài đặt",
+    "externalTag": "Mod bên thứ ba của cộng đồng, cần tải về",
+    "externalNote": "Mục ghi cần tải về do mod bên thứ ba của cộng đồng cung cấp, không phải của Folia. Mục được đánh dấu sẽ được tải về khi hướng dẫn kết thúc: bạn sẽ được hỏi bật mod cộng đồng và bật mod đó. Nếu cài không được, hướng dẫn vẫn hoàn tất và bạn sẽ được báo sau.",
+    "moreSources": "Xem thêm mod nguồn nhạc"
   },
   "localFolderAccess": {
     "title": "Chọn lại thư mục cục bộ",
@@ -6175,6 +6178,25 @@ export default {
     "done": "Xong",
     "mismatch": "Không tìm thấy bài hát của \"{{folder}}\" trong thư mục đã chọn. Hãy chọn thư mục gốc.",
     "clickAgain": "Bấm thêm một lần để chọn thư mục của \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} cần được cài riêng",
+    "description": "Folia không còn đi kèm {{name}}. Một mod bên thứ ba do cộng đồng duy trì có thể nối lại nguồn này: phiên đăng nhập trên máy này và các bài của nó trong danh sách phát, hàng đợi, lịch sử vẫn còn, và dùng tiếp được sau khi cài.",
+    "onboardingDescription": "{{name}} được chọn ở trang khởi đầu chưa được cài. Nguồn này do một mod bên thứ ba của cộng đồng cung cấp: hãy thử lại, hoặc xem trong chợ mod.",
+    "modTitle": "{{name}} · mod bên thứ ba do cộng đồng duy trì",
+    "modBody": "Mod này không thuộc Folia và không có chữ ký của Folia; nó được tải từ mục Awesome-Folia trong chợ mod. Khi cài, bạn sẽ được hỏi bật mod cộng đồng, rồi xác nhận bật mod và để nó tiếp quản phiên đăng nhập {{name}} trên máy này.",
+    "install": "Cài đặt",
+    "installing": "Đang cài…",
+    "openMarket": "Mở chợ mod",
+    "dismiss": "Không nhắc lại",
+    "notListed": "Danh mục của chợ mod chưa có mod này. Hãy thử lại sau, hoặc mở chợ mod để xem các mod nguồn nhạc khác.",
+    "installFailed": "Chưa cài được: {{reason}}",
+    "askAgainHint": "Nếu đóng bây giờ, bạn sẽ được nhắc lại ở lần mở sau.",
+    "downloading": "Đang tải {{name}} (mod bên thứ ba của cộng đồng)…",
+    "installedToast": "Mod bên thứ ba của cộng đồng cho {{name}} đã được cài và bật",
+    "installFailedToast": "Không cài được mod bên thứ ba của cộng đồng cho {{name}}: {{reason}}",
+    "closeWhileInstallingHint": "Có thể đóng cửa sổ này: việc cài đặt vẫn tiếp tục ở chế độ nền, và bạn sẽ được báo kết quả."
   },
   "qishuiRetired": {
     "title": "Qishui Music tích hợp đã bị gỡ bỏ",

@@ -54,6 +54,14 @@ describe('the built-in manifest check catches', () => {
         expect(checkBuiltinSourceDir(FIXTURE, { table: TABLE })).toEqual([expect.stringContaining('目录名 "fixture-source" 不是受信表里 fixture-source 那一行的短音源 id')]);
     });
 
+    it('a folder for a row no installation carries (retired or external)', () => {
+        const dir = copy('probe');
+        expect(checkBuiltinSourceDir(dir, { table: { 'fixture-source': { sources: ['probe'], external: { awesome: 'probe' } } } }))
+            .toEqual([expect.stringContaining('那一行标着 external')]);
+        expect(checkBuiltinSourceDir(dir, { table: { 'fixture-source': { sources: ['probe'], retired: true } } }))
+            .toEqual([expect.stringContaining('那一行标着 retired')]);
+    });
+
     it('sources that differ from the row of the table', () => {
         const dir = copy('probe', (target) => editJson(path.join(target, 'mod.json'), (manifest) => {
             (manifest.sources as Record<string, unknown>[])[0].id = 'other';

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/bravaisCollectionFilter.spec.ts
 // bravais 的当前页过滤在真实 App 里的接缝（设计稿 §7.6「过滤：缝里的输入位」）：墙上直接打字由命令面板的分发交给缝里
@@ -17,8 +17,8 @@ const seamInput = (page: Page) => stage(page).locator('[data-bravais-seam] [data
 
 /** 网格首页导入本地曲库。 */
 const importLocal = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
+    await mockKugouApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();
     await page.getByRole('button', { name: 'Import Folder' }).last().click();

@@ -8,15 +8,29 @@ import { getSourceState, subscribeSourceStates } from './sourceStates';
 // Folium 2.0 (S2): the main window's mod runtime hands in what it waits for (src/mods/runtime/mainWindowStart.ts):
 // the source mods' clients have started (or the first screen's 3 s for them ran out) and the source states have
 // arrived. Until then, and where there is no mod runtime (the web build, tests), it is settled from the start.
+// The web build has no mod runtime, but the deployer may configure external web sources that register only once
+// their module is fetched (web/externalWebSources.ts): that load hands in a wait of its own (addSourcesSettledWait).
 
 let settled: Promise<void> = Promise.resolve();
+// The waits handed in besides the mod runtime's, all of them together; each is capped by whoever hands it in.
+let alsoSettled: Promise<void> = Promise.resolve();
 
 /** Resolves once the built-in platforms are registered, or have given up (it never rejects). */
-export const builtinSourcesSettled = (): Promise<void> => settled;
+export const builtinSourcesSettled = (): Promise<void> => Promise.all([settled, alsoSettled]).then(() => undefined);
 
 /** Replaces what `builtinSourcesSettled` waits for. A rejection counts as settled. */
 export const setBuiltinSourcesSettled = (promise: Promise<unknown>): void => {
     settled = promise.then(() => undefined, () => undefined);
+};
+
+/**
+ * Adds a wait to `builtinSourcesSettled`, beside what `setBuiltinSourcesSettled` sets (which does not replace it).
+ * A rejection counts as settled. The caller caps it: an endless promise holds the session restore forever.
+ */
+export const addSourcesSettledWait = (promise: Promise<unknown>): void => {
+    const before = alsoSettled;
+    const next = promise.then(() => undefined, () => undefined);
+    alsoSettled = Promise.all([before, next]).then(() => undefined);
 };
 
 /** The longest `sourceRegistered` waits: past the first screen's cap, for a client that starts slowly. */

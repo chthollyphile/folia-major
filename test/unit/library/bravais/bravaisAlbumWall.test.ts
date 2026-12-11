@@ -21,12 +21,12 @@ describe('album cover art', () => {
         expect(items.map(item => item.coverArt)).toEqual(Array(3).fill({ mode: 'mosaic', url: 'c.jpg?param=512y512' }));
     });
 
-    it('makes a mosaic when Netease hands the same cover out from different pN hosts', () => {
-        // 专辑 2992200：25 首在 p2，第 17 首在 p1，路径一样。
-        const path = '.music.126.net/A8cekRECAnzfAG1TbKWoew==/109951171002613452.jpg';
+    it('makes a mosaic when a platform hands the same cover out from different hosts and sizes', () => {
+        // QQ 音乐的同一张专辑封面：y.gtimg.cn 与 y.qq.com，各种尺寸。
+        const path = '/music/photo_new/T002R300x300M000album-mid.jpg';
         const items = assignAlbumCoverArt(
-            [track('a', `https://p2${path}`), track('b', `https://p1${path}?param=128y128`), track('c', `http://p2${path}`)],
-            `https://p2${path}?param=512y512`,
+            [track('a', `https://y.gtimg.cn${path}`), track('b', 'https://y.qq.com/music/photo_new/T002M000album-mid.jpg'), track('c', `https://y.gtimg.cn${path}?max_age=2592000`)],
+            'https://y.gtimg.cn/music/photo_new/T002R800x800M000album-mid.jpg',
         );
         expect(items.map(item => item.coverArt?.mode)).toEqual(['mosaic', 'mosaic', 'mosaic']);
     });

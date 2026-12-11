@@ -47,7 +47,7 @@ describe('D122 every registered platform is registered everywhere', () => {
     const ids = [...new Set([...registeredIds(), ...sources.keys()])];
 
     it('reads the registered platforms, so the pattern still matches something', () => {
-        expect(ids).toContain('netease');
+        expect(ids).toContain('qq');
         expect(ids.length).toBeGreaterThan(5);
         // 每一处注册都按这个写法认得出：改成条件注册、缩进或别的写法，这里先失败，而不是悄悄少查一个平台
         const calls = read('src/services/onlineMusic/providerRegistry.ts').match(/(?<!function )\bregisterOnlineMusicProvider\(/g) ?? [];

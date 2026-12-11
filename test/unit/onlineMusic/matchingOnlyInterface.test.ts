@@ -107,7 +107,7 @@ afterEach(() => {
     undeclare();
     unregisterOnlineMusicProvider(SAMPLE);
     useOnlineProviderAccountStore.setState({ accounts: {} });
-    useOnlineProviderAccountStore.getState().setActiveProviderId('netease');
+    useOnlineProviderAccountStore.getState().setActiveProviderId('qq');
     getAudioSource.mockClear();
     getLoginStatus.mockClear();
 });
@@ -227,7 +227,7 @@ describe.each([
 });
 
 describe('a source used only for matching, beyond the lists (review of the first pass)', () => {
-    const ALL = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'];
+    const ALL = ['kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic', 'lxmusic'];
 
     it('is not in effect even when no other source is shown: nothing is', () => {
         useOnlineProviderAccountStore.getState().setActiveProviderId(SAMPLE);
@@ -302,11 +302,11 @@ describe('a source used only for matching, beyond the lists (review of the first
 describe('the lyric and the metadata match keep a source used only for matching', () => {
     it('lists it as a lyric source and a metadata match source, anonymously', () => {
         useOnlineProviderAccountStore.setState({ accounts: { qq: signedIn('listener') } });
-        setSourceStates({ qq: 'matching', netease: 'matching', [SAMPLE]: 'matching' });
-        expect(participants('lyrics').ready).toEqual(expect.arrayContaining(['qq', 'netease']));
-        expect(participants('metadata').ready).toEqual(['netease', 'qq', 'kugou', SAMPLE]);
+        setSourceStates({ qq: 'matching', kugou: 'matching', [SAMPLE]: 'matching' });
+        expect(participants('lyrics').ready).toEqual(expect.arrayContaining(['qq', 'kugou']));
+        expect(participants('metadata').ready).toEqual(['qq', 'kugou', SAMPLE]);
         expect(isParticipantReady('lyrics', 'qq')).toBe(true);
-        expect(omni.getMatchingProviderSummaries().map(summary => summary.providerId)).toEqual(expect.arrayContaining(['qq', 'netease', SAMPLE]));
+        expect(omni.getMatchingProviderSummaries().map(summary => summary.providerId)).toEqual(expect.arrayContaining(['qq', 'kugou', SAMPLE]));
     });
 
     it('drops it from them only when it is switched off', () => {
@@ -360,7 +360,7 @@ describe('the screens follow a switch at once', () => {
 
 describe('the built-in platforms', () => {
     it('can be used only for matching where they match anonymously (the window checks, the main process stores)', async () => {
-        expect(['netease', 'qq', 'kugou'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou']);
+        expect(['qq', 'kugou'].filter(canSourceMatchOnly)).toEqual(['qq', 'kugou']);
         await expect(switchSourceState('spotify', 'matching')).resolves.toMatchObject({ ok: false, error: 'source-cannot-match-only' });
         await expect(switchSourceState('qq', 'matching')).resolves.toMatchObject({ ok: true });
         expect(invokeSetSourceState).toHaveBeenCalledWith('qq', 'matching');
@@ -387,7 +387,7 @@ describe('the built-in platforms', () => {
     });
 
     it('all show, as before, while nobody switched any', () => {
-        expect(shownIds()).toEqual(expect.arrayContaining(['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic']));
+        expect(shownIds()).toEqual(expect.arrayContaining(['kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic']));
         expect(omni.getMatchingProviderSummaries().map(summary => summary.providerId)).toEqual(shownIds());
     });
 });

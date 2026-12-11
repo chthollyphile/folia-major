@@ -6,6 +6,7 @@ import UnavailableReplacementDialog from '../../modal/UnavailableReplacementDial
 import SettingsModal from '../../modal/SettingsModal';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import PerfCheckOffer from '../../perfCheck/PerfCheckOffer';
+import { ExternalSourcesPrompt } from '../../external-sources/ExternalSourcesPrompt';
 import type { AppDialogsModel } from './buildAppDialogsModel';
 import { StatusToast } from './StatusToast';
 import { countRender } from '../../../dev/renderCount';
@@ -40,6 +41,8 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
             {wallpaperEntryConfirmDialog && <ConfirmDialog {...wallpaperEntryConfirmDialog} />}
             {/* The performance check's offer on the first automix / 智能动感 switch-on, and its chosen settings. */}
             <PerfCheckOffer />
+            {/* A source Folia no longer ships: install its community-maintained third-party mod (opened by the start sequence). */}
+            <ExternalSourcesPrompt />
             <AnimatePresence>
                 {isSettingsShown && settingsDialog && <SettingsModal {...settingsDialog} />}
             </AnimatePresence>

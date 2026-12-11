@@ -5,7 +5,8 @@ import type { ModSourceStateRow } from '@/mods/types';
 // Folium 2.0 S8, the window's half of the start prompt's sources page (dev/folium/folium-2-plan.md §5.3): which rows
 // it lists (built-in copies, never a takeover or a third-party source), what each tick means (ticked → enabled,
 // unticked and kept for matching → matching, else disabled; none ticked included), and that the answer is read and
-// handed over once, never in the web build.
+// handed over once, never in the web build. Also the sources Folia no longer ships (the external rows): listed while no
+// mod holds them, installed when ticked after the answer is handed over, a failure handed to the external sources notice.
 
 const ipc = vi.hoisted(() => ({
     getSourceStates: vi.fn(),
@@ -14,6 +15,19 @@ const ipc = vi.hoisted(() => ({
 }));
 vi.mock('@/mods/ipc', () => ipc);
 vi.mock('@/mods/runtime/sourceSwitches', () => ({ stopPlaybackOfSources: vi.fn(async () => {}) }));
+
+// The sources Folia no longer ships: their mods are installed through these (externalSourceInstall.ts), and a failure
+// goes to the external sources notice.
+const external = vi.hoisted(() => ({
+    installExternalSourceMod: vi.fn<(target: { sourceId: string; awesome: string }, onDownload?: () => void) => Promise<{ kind: string; error?: string; switchedOn?: boolean }>>(async () => ({ kind: 'installed', switchedOn: true })),
+    reportExternalSourceInstallFailure: vi.fn(),
+}));
+vi.mock('@/components/external-sources/externalSourceInstall', () => ({
+    installExternalSourceMod: external.installExternalSourceMod,
+    openModsWindowOn: vi.fn(),
+    SOURCE_MODS_QUERY: '@source',
+}));
+vi.mock('@/components/external-sources/externalSourcesNotice', () => ({ reportExternalSourceInstallFailure: external.reportExternalSourceInstallFailure }));
 
 const row = (sourceId: string, extra: Partial<ModSourceStateRow> = {}): ModSourceStateRow => ({
     sourceId,
@@ -41,6 +55,8 @@ const load = async () => {
 };
 
 beforeEach(() => {
+    external.installExternalSourceMod.mockReset().mockResolvedValue({ kind: 'installed', switchedOn: true });
+    external.reportExternalSourceInstallFailure.mockReset();
     ipc.getSourceStates.mockReset();
     ipc.invokeAnswerSourcesOnboarding.mockReset();
     ipc.invokeSetSourceState.mockReset();
@@ -108,7 +124,7 @@ describe('what the ticks mean', () => {
 describe('reading and answering', () => {
     it('is owed only when the main process says so (never in the web build, which answers empty)', async () => {
         const module = await load();
-        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: false });
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: false, externalSources: {} });
         await module.loadSourcesOnboarding();
         expect(module.useSourcesOnboardingStore.getState().status).toBe('none');
         await module.submitSourcesOnboarding();
@@ -118,7 +134,7 @@ describe('reading and answering', () => {
     it('owed with no built-in source to list: answers with nothing, so the main process stops holding sources back', async () => {
         const module = await load();
         ipc.getSourceStates.mockResolvedValue({
-            states: {}, sources: [row('folium.radio.station', { modId: 'radio', tier: 'user' })], hasSourceMods: true, sourcesOnboarding: true,
+            states: {}, sources: [row('folium.radio.station', { modId: 'radio', tier: 'user' })], hasSourceMods: true, sourcesOnboarding: true, externalSources: {},
         });
         ipc.invokeAnswerSourcesOnboarding.mockResolvedValue({ ok: true, states: {}, sources: [] });
         await module.loadSourcesOnboarding();
@@ -128,7 +144,7 @@ describe('reading and answering', () => {
 
     it('a source switched before the page closed answered it already: the ticks are written as switches', async () => {
         const module = await load();
-        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [row('netease', { keepForMatching: true }), row('kugou')], hasSourceMods: true, sourcesOnboarding: true });
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [row('netease', { keepForMatching: true }), row('kugou')], hasSourceMods: true, sourcesOnboarding: true, externalSources: {} });
         ipc.invokeAnswerSourcesOnboarding.mockResolvedValue({ ok: false, error: 'sources-onboarding-not-owed' });
         ipc.invokeSetSourceState.mockResolvedValue({ ok: true, states: {}, sources: [] });
         await module.loadSourcesOnboarding();
@@ -139,7 +155,7 @@ describe('reading and answering', () => {
 
     it('hands the ticks over once, as the main process wants them', async () => {
         const module = await load();
-        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: EIGHT, hasSourceMods: true, sourcesOnboarding: true });
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: EIGHT, hasSourceMods: true, sourcesOnboarding: true, externalSources: {} });
         ipc.invokeAnswerSourcesOnboarding.mockResolvedValue({ ok: true, states: {}, sources: [] });
         await module.loadSourcesOnboarding();
         const store = module.useSourcesOnboardingStore;
@@ -154,5 +170,54 @@ describe('reading and answering', () => {
         expect(store.getState().status).toBe('none');
         await module.submitSourcesOnboarding();
         expect(ipc.invokeAnswerSourcesOnboarding).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the sources Folia no longer ships', () => {
+    const EXTERNAL = { gone: { awesome: 'gone-mod' }, other: { awesome: 'other-mod' }, nameless: { awesome: null } };
+
+    it('lists the external rows that name an Awesome-Folia entry and that no mod holds', async () => {
+        const { pickOnboardingExternalSources } = await load();
+        expect(pickOnboardingExternalSources(EXTERNAL, [row('kugou'), row('other', { modId: 'other-mod', tier: 'user', takeover: true })]))
+            .toEqual([{ sourceId: 'gone', awesome: 'gone-mod' }]);
+    });
+
+    it('owes the page for them alone too, and leaves them out of the answer to the main process', async () => {
+        const module = await load();
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: true, externalSources: EXTERNAL });
+        ipc.invokeAnswerSourcesOnboarding.mockResolvedValue({ ok: true, states: {}, sources: [] });
+        await module.loadSourcesOnboarding();
+        expect(module.useSourcesOnboardingStore.getState()).toMatchObject({ status: 'owed', externals: [{ sourceId: 'gone' }, { sourceId: 'other' }] });
+        expect(ipc.invokeAnswerSourcesOnboarding).not.toHaveBeenCalled();
+        module.useSourcesOnboardingStore.getState().toggle('other');
+        await module.submitSourcesOnboarding();
+        expect(ipc.invokeAnswerSourcesOnboarding).toHaveBeenCalledWith({});
+        expect(external.installExternalSourceMod.mock.calls.map(call => call[0].awesome)).toEqual(['other-mod']);
+    });
+
+    it('installs the ticked ones after the answer, one after another; a failure goes to the notice, the rest go on', async () => {
+        const module = await load();
+        ipc.getSourceStates.mockResolvedValue({ states: {}, sources: [row('kugou')], hasSourceMods: true, sourcesOnboarding: true, externalSources: EXTERNAL });
+        const order: string[] = [];
+        ipc.invokeAnswerSourcesOnboarding.mockImplementation(async () => { order.push('answer'); return { ok: true, states: {}, sources: [] }; });
+        external.installExternalSourceMod.mockImplementation(async ({ awesome }) => {
+            order.push(awesome);
+            return awesome === 'gone-mod' ? { kind: 'failed', error: 'market-mod-not-found' } : { kind: 'installed', switchedOn: true };
+        });
+        await module.loadSourcesOnboarding();
+        module.useSourcesOnboardingStore.getState().toggle('gone');
+        module.useSourcesOnboardingStore.getState().toggle('other');
+        await module.submitSourcesOnboarding();
+        expect(order).toEqual(['answer', 'gone-mod', 'other-mod']);
+        expect(ipc.invokeAnswerSourcesOnboarding).toHaveBeenCalledWith({ kugou: 'disabled' });
+        expect(external.reportExternalSourceInstallFailure.mock.calls).toEqual([['gone', 'gone-mod', 'market-mod-not-found']]);
+    });
+
+    it('stops at the listener\'s "no" to community mods, which is not a failure', async () => {
+        const module = await load();
+        external.installExternalSourceMod.mockResolvedValue({ kind: 'declined' });
+        await module.installTickedExternalSources([{ sourceId: 'gone', awesome: 'gone-mod' }, { sourceId: 'other', awesome: 'other-mod' }]);
+        expect(external.installExternalSourceMod).toHaveBeenCalledTimes(1);
+        expect(external.reportExternalSourceInstallFailure).not.toHaveBeenCalled();
     });
 });

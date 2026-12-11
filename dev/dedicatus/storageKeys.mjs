@@ -86,8 +86,8 @@ export const STORAGE_KEYS = [
     'provider:kugou:dfid',
     'provider:kugou:token',
     'provider:kugou:userid',
-    'provider:netease:anonymous_cookie',
-    'provider:netease:cookie',
+    // 网易云的两个页面存储键（online_provider:netease:cookie、anonymous_cookie）：内置网易云已移除（2026-12），受信表里那一行是
+    // external，接管它的外部音源模组经页面存储照旧读写，存储本身不变；仓库里不再有写它们的代码，所以从这里拿掉。
     'provider:qq:cookie',
     // Folium 2.0 S2（2026-11-14）：各音源的状态（启用 / 只用于匹配 / 停用）和合规预案里被接管的短 id 归谁，都在主进程的 mod-system store 里。
     'main:mods.sourceStates',

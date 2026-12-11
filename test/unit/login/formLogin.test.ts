@@ -26,7 +26,7 @@ describe('loginScene form branch', () => {
     });
 
     it('does not show the form for a platform without getLoginForm; it follows the normal sign-in flow', () => {
-        const scene = loginScene({ lead: 'sign-in', phase: null, inBrowser: false, failed: false, providerId: 'netease' });
+        const scene = loginScene({ lead: 'sign-in', phase: null, inBrowser: false, failed: false, providerId: 'kugou' });
         expect(scene).not.toBe('form');
         expect(scene).toBe('preparing');
     });
@@ -45,7 +45,7 @@ describe('omni.getLoginForm', () => {
     });
 
     it('returns null for platforms without a form', () => {
-        expect(omni.getLoginForm('netease')).toBeNull();
+        expect(omni.getLoginForm('kugou')).toBeNull();
     });
 });
 
@@ -66,6 +66,6 @@ describe('omni.submitLoginForm', () => {
     });
 
     it('fails with unsupported for a platform without submitLoginForm', async () => {
-        await expect(omni.submitLoginForm('netease', {})).rejects.toMatchObject({ code: 'unsupported' });
+        await expect(omni.submitLoginForm('kugou', {})).rejects.toMatchObject({ code: 'unsupported' });
     });
 });

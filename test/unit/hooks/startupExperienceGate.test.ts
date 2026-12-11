@@ -19,6 +19,8 @@ const readyState = {
     isLocalFolderAccessPending: false,
     needsQishuiRetiredPrompt: false,
     isQishuiRetiredPromptOpen: false,
+    needsExternalSourcesPrompt: false,
+    isExternalSourcesPromptOpen: false,
 };
 
 describe('startup experience gate', () => {
@@ -119,5 +121,17 @@ describe('startup experience gate', () => {
         expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isQishuiRetiredPromptOpen: true })).toBeNull();
         // The folder check has not answered yet: its page may still come first, so the notice waits for it.
         expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPending: true })).toBeNull();
+    });
+    it('shows the notice for a source Folia no longer ships after everything else, the Qishui notice included', () => {
+        const owed = { ...readyState, isCurrentRelease: false, needsExternalSourcesPrompt: true };
+        expect(resolveStartupExperienceStep(owed)).toBe('external-sources');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: true })).toBe('release-notes');
+        expect(resolveStartupExperienceStep({ ...owed, needsSourcesPrompt: true })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...owed, needsLocalFolderAccessPrompt: true })).toBe('local-folder-access');
+        expect(resolveStartupExperienceStep({ ...owed, needsQishuiRetiredPrompt: true })).toBe('qishui-retired');
+        expect(resolveStartupExperienceStep({ ...owed, isQishuiRetiredPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isPlaybackEntryViewPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isExternalSourcesPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isLocalFolderAccessPending: true })).toBeNull();
     });
 });

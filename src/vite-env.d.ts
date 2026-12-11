@@ -25,6 +25,8 @@ declare global {
       aiProvider?: 'gemini' | 'openai';
       /** Docker gateway 注入 'docker'；其他部署不带这个字段。 */
       deployment?: 'docker';
+      /** 部署者配置的外部网页音源（gateway 按 FOLIA_EXTRA_SOURCES 生成）；读法见 services/onlineMusic/web/externalWebSourceConfig.ts。 */
+      webSources?: Array<{ module: string; apiBase: string }>;
     };
   }
 
@@ -154,7 +156,7 @@ declare global {
 
   /**
    * get-login-diagnostics 的回答：宿主补的应用环境与连接记录，加上登记的后端自己的 getDiagnostics()。后端都在音源模组里，
-   * 各家快照的其余字段由模组自己解读（例如 sources/netease/core/neteaseLoginDiagnostics.ts）。
+   * 各家快照的其余字段由模组自己解读（在模组自己的 sources/<id>/ 里）。
    */
   interface ElectronLoginDiagnostics {
     providerId: string;
@@ -954,7 +956,8 @@ declare global {
       setPageZoomFactor: (factor: number) => void;
       /** 这个窗口现在的缩放倍数（也算上默认菜单的 Ctrl+=/-/0 改过的）。 */
       getPageZoomFactor: () => number;
-      setMainWindowClickThroughUnlockHover: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
+      // Optional: a web page with a stand-in `window.electron` (tests, previews) has no such method.
+      setMainWindowClickThroughUnlockHover?: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
       getMainWindowAlwaysOnTop: () => Promise<boolean>;
       setMainWindowAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
       onMainWindowClickThroughChanged: (callback: (state: ElectronMainWindowClickThroughState) => void) => () => void;
@@ -1061,7 +1064,7 @@ declare global {
         reportModsStartSettled: () => Promise<{ ok: boolean }>;
         reportModsStartAlive: () => Promise<{ ok: boolean }>;
         // Folium 2.0: the sources' states, "clear data", the override confirmation, who holds a taken-over id.
-        getSourceStates?: () => Promise<{ ok: boolean; error?: string; hasSourceMods?: boolean; sourcesOnboarding?: boolean } & Partial<ModSourceStatesPayload>>;
+        getSourceStates?: () => Promise<{ ok: boolean; error?: string; hasSourceMods?: boolean; sourcesOnboarding?: boolean; externalSources?: unknown } & Partial<ModSourceStatesPayload>>;
         setSourceState?: (sourceId: string, state: ModSourceState) => Promise<{ ok: boolean; error?: string } & Partial<ModSourceStatesPayload>>;
         answerSourcesOnboarding?: (choices: Record<string, ModSourceState>) => Promise<{ ok: boolean; error?: string } & Partial<ModSourceStatesPayload>>;
         describeSourceData?: (sourceId: string) => Promise<ModSourceDataResult>;

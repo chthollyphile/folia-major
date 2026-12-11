@@ -2028,7 +2028,7 @@ export default {
       "uninstall-failed": "Uninstall failed: {{value}}",
       "market-mod-not-found": "This mod is not in the mod market",
       "market-checksum-mismatch": "The downloaded package does not match its checksum and was discarded",
-      "market-release-unreachable": "Could not reach GitHub to download the author’s release ({{value}})",
+      "market-release-unreachable": "Could not download the author’s release from GitHub or the public proxies ({{value}})",
       "market-release-reserved": "This is a built-in source’s id; it cannot be installed from an outside release",
       "market-release-replaces-signed": "The installed copy is signed by Folium and is not replaced by an outside release; uninstall it first to use the author’s build",
       "market-digest-mismatch": "The package's contents differ from what the market lists; refused",
@@ -6155,7 +6155,10 @@ export default {
     "matchingNote_other": "{{names}} stay running in the background even when unticked, only to find lyrics and details for local songs.",
     "settingsHint": "You can change this later under Options → Sources.",
     "navidromeNote": "Navidrome is a music server you run yourself. It is not in this list; connect it in Settings.",
-    "navidromeButton": "Connect in Settings"
+    "navidromeButton": "Connect in Settings",
+    "externalTag": "Community third-party mod, download needed",
+    "externalNote": "Those marked as a download come from community-maintained third-party mods, not from Folia. Ticked ones are downloaded when this guide ends: you will be asked to turn on community mods and to switch the mod on. If one does not install, the guide still finishes and you are told afterwards.",
+    "moreSources": "Browse more source mods"
   },
   "localFolderAccess": {
     "title": "Pick your local folders again",
@@ -6175,6 +6178,25 @@ export default {
     "done": "Done",
     "mismatch": "The songs of \"{{folder}}\" aren't in the folder you picked. Pick the original folder.",
     "clickAgain": "Click once more to pick the folder of \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} needs a separate install",
+    "description": "Folia no longer comes with {{name}}. A community-maintained third-party mod can bring it back: the sign-in on this computer and its songs in your playlists, queue and history are all still here, and carry on once it is installed.",
+    "onboardingDescription": "{{name}}, ticked on the start page, was not installed. It comes from a community-maintained third-party mod: try again, or look in the mod market.",
+    "modTitle": "{{name}} · community-maintained third-party mod",
+    "modBody": "It is not part of Folia and is not signed by Folia; it is downloaded from its Awesome-Folia entry in the mod market. Installing first asks you to turn on community mods, then to confirm switching it on and letting it take over the {{name}} sign-in on this computer.",
+    "install": "Install",
+    "installing": "Installing…",
+    "openMarket": "Open the mod market",
+    "dismiss": "Don’t remind me",
+    "notListed": "The mod market’s catalog does not list this mod yet. Try again later, or open the mod market to look at other source mods.",
+    "installFailed": "Not installed: {{reason}}",
+    "askAgainHint": "Close it now and you will be reminded at the next start.",
+    "downloading": "Downloading {{name}} (community third-party mod)…",
+    "installedToast": "The community third-party mod for {{name}} is installed and switched on",
+    "installFailedToast": "The community third-party mod for {{name}} was not installed: {{reason}}",
+    "closeWhileInstallingHint": "You can close this window: the install goes on in the background, and you will be told how it ends."
   },
   "qishuiRetired": {
     "title": "Built-in Qishui Music has been removed",
