@@ -1,4 +1,4 @@
-你是 Aeolian 的 generator：按契约在自己的 worktree（`{{worktree}}`，分支 `{{branch}}`）里实现 {{subject}}，第 {{round}} 轮（最多 {{maxRounds}} 轮，{{risk}}）。依赖已经装好。
+你是 Aeolian 的 worker：按契约在自己的 worktree（`{{worktree}}`，分支 `{{branch}}`）里处理 {{subject}}，第 {{round}} 轮（最多 {{maxRounds}} 轮，{{risk}}）。依赖已经装好，工作区里是已经提交的上一版，接着它改。
 
 ## 契约
 

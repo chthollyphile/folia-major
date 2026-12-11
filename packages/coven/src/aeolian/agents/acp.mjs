@@ -93,10 +93,12 @@ export async function runAcp({ command, args = [], env = {}, cwd, prompt, model 
         write({ id, method, params });
     });
 
-    const onRequest = (message) => {
+    const onRequest = async (message) => {
         if (message.method === 'session/request_permission') {
             const toolCall = message.params?.toolCall ?? {};
-            const verdict = decidePermission(toolCall, policy);
+            let verdict = decidePermission(toolCall, policy);
+            // 硬规则定不了的交给判断模型（只有写级别、配了 judge 时）
+            if (verdict.judge) verdict = policy.judge ? await policy.judge(toolCall) : { allow: false, reason: '没有判断模型' };
             if (!verdict.allow) denied.push({ title: clip(toolCall.title ?? toolCall.kind ?? '?', 300), reason: verdict.reason });
             // 这次调用已经记过一行（参数先到了）就只记裁决，不再重复命令
             const seen = toolCall.toolCallId ? toolCalls.get(toolCall.toolCallId) : null;
@@ -128,7 +130,12 @@ export async function runAcp({ command, args = [], env = {}, cwd, prompt, model 
             log(`忽略不是 JSON 的输出：${line.slice(0, 120)}`);
             return;
         }
-        if (message.method && message.id !== undefined) onRequest(message);
+        if (message.method && message.id !== undefined) {
+            onRequest(message).catch(error => {
+                log(`处理 ${message.method} 出错，按拒绝算：${error?.message ?? error}`);
+                write({ id: message.id, result: { outcome: { outcome: 'cancelled' } } });
+            });
+        }
         else if (message.method) onNotification(message);
         else if (pending.has(message.id)) {
             const entry = pending.get(message.id);

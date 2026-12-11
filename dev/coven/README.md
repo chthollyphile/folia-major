@@ -7,7 +7,7 @@ Coven 是“检查器 + 编排 + 人类关键决策”的整套体系。编排�
 | `config.json` | 运行配置：仓库、跟踪 issue、维护者定的运行参数（模型、预算、并发、租约、签名、PR 标签）、敏感路径表。根目录 `package.json` 的 `"coven": { "config": … }` 指到这里 |
 | `adapter.mjs` | 适配层：范围的来源、风险的基础级别、账本、验收种类、角色提示里的 Folia 部分 |
 | `setupWorktree.mjs` | 工作 worktree 怎么准备（`npm run coven:setup`） |
-| `aeolianHooks.mjs` | Aeolian 的 Folia 部分：各角色（intake、planner、generator、evaluator、screen、reviewer）的提示片段、正文整理和凭据清洗、triage 的结论、关闭护栏 |
+| `aeolianHooks.mjs` | Aeolian 的 Folia 部分：两个角色（worker、reviewer）的提示片段、正文整理和凭据清洗、triage 的结论、关闭护栏 |
 
 监控 session 怎么操作，见 `skills/coven-supervisor/SKILL.md`（Folia 的部分），以及它指向的通用手册 `packages/coven/skill/SKILL.md`。
 
@@ -65,7 +65,7 @@ harness 再按 `config.json` 的 `risk` 表往上调。
 
 和 triage bot 的分工：
 
-- triage（GitHub Actions + DeepSeek）照常给新 issue 分类、贴标签、发首条回复；Aeolian 只处理维护者加了 `aeolian: go` 的 issue，把 triage 的结论（隐藏标记 `folia-triage:v1`）一起交给 intake。
+- triage（GitHub Actions + DeepSeek）照常给新 issue 分类、贴标签、发首条回复；Aeolian 只处理维护者加了 `aeolian: go` 的 issue，把 triage 的结论（隐藏标记 `folia-triage:v1`）一起交给 worker。
 - 回复的整理和清洗用 triage 的 `prepareBodyForLlm`、`scrubCredentials`。
 - 关闭用 triage 的 `canClose` 护栏，原因是 `aeolian`：结论必须是 `answer` 或 `duplicate`，要有请求的维护者、已经回复过；不受 triage 每次运行的关闭上限限制。关闭加 `bot: auto-closed`（重复的再加 `duplicate`）。
 - 停下来的 issue（`aeolian: con moto`、`fermata`、`caesura`）不会被 triage 的 stale 流程关掉（`.github/triage/config.json` 的 `exemptLabels`）。
@@ -73,12 +73,12 @@ harness 再按 `config.json` 的 `risk` 表往上调。
 
 Folia 打开了实现和 PR 评审（`implement`、`review`）：
 
-- `aeolian: go` 的 issue 判为真问题后，planner 写契约、generator 实现、Coven 的确定性验收加独立的 evaluator 复核，推到 `aeolian/issue-<n>`、开 PR（加 `bot: skip`，triage 不碰）。R0–R2 在 CI 全绿后自动合并（merge 提交）；R3 开 PR 但等维护者合并；R4 只把方案贴在 issue 上。
+- `aeolian: go` 的 issue 判为真问题后，worker 在同一个会话里写契约、实现，Coven 的确定性验收加 reviewer 在新会话里复核，推到 `aeolian/issue-<n>`、开 PR（加 `bot: skip`，triage 不碰）。R0–R2 在 CI 全绿后自动合并（merge 提交）；R3 开 PR 但等维护者合并；R4 只把方案贴在 issue 上。
 - `aeolian: review` 的 PR：外部贡献者的 PR 先静态读（改了 `package.json`、锁文件、CI、构建配置的直接不在本机跑），判断安全才装依赖、评审；有问题就按意见修，推回 PR 的分支（作者没允许维护者修改的，只贴意见）。
 - CI 不算 Vercel 的检查（`ignoreChecks`：Vercel 账号额度被封，总是失败）。fork 来的 PR 的工作流要维护者先在 GitHub 上批准，Aeolian 会等着并提示一次。
-- 依赖用 `coven:setup` 同一套装（`setupWorktree`），锁文件没变不重装。工作区在 `../coven-worktrees/aeolian/`：`main`（intake、planner 读代码）、`issue-<n>`、`pr-<n>`。
+- 依赖用 `coven:setup` 同一套装（`setupWorktree`），锁文件没变不重装。工作区在 `../coven-worktrees/aeolian/`：`main`（不实现时 worker 读代码）、`issue-<n>`、`pr-<n>`。
 
-代理默认是 `claude-acp`（`npx @agentclientprotocol/claude-agent-acp`，用本机 Claude Code 的登录），角色默认能改工作区、跑命令；配成 `read-only` 的角色限定只用 Read、Grep、Glob、Bash 四个工具。也登记了 `codex-acp`、`agy-acp` 和三个命令行版本，`--agent` 换。
+代理默认是 `claude-acp`（`npx @agentclientprotocol/claude-agent-acp`，用本机 Claude Code 的登录），worker、reviewer 都用 opus；角色默认能改工作区、跑命令，权限由 Claude Code 的 auto 模式判断。换成 codex、agy 这类没有 auto 模式的代理时，它们来要的权限交给判断模型 `claude-judge`（haiku，不给工具）。只读时（reviewer 看外部 PR）限定只用 Read、Grep、Glob、Bash 四个工具。也登记了 `codex-acp`、`agy-acp` 和三个命令行版本，`--agent` 换。
 
 ## 命令
 

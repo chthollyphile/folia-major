@@ -9,15 +9,16 @@ import { maxRisk, riskRank } from '../risk.mjs';
 //   - 关闭只发生在同一次触发里已经成功回复之后，而且结论是可以关的（answer 且置信度够、duplicate）。
 //   - 每个阶段失败最多重试 maxAttempts 次，用完停在 blocked；外部事实不变时，反复 decide/reduce 一定会停在 idle。
 //   - 标签被撤掉（或换成不是维护者加的）时停下，之后什么都不做，直到维护者重新加标签（新的一次触发，从头开始）。
-//   - 合并只发生在 CI 全绿、风险不超过 autoMergeMaxRisk、契约里没有要维护者实测的项、PR 的头正是这次触发里评审通过（evaluator 或 reviewer）的那个提交时。
-//   - 实现的轮数（evaluator 没过、CI 没过各算一轮）不超过 maxBuildRounds；R4 不实现。
+//   - 合并只发生在 CI 全绿、风险不超过 autoMergeMaxRisk、契约里没有要维护者实测的项、PR 的头正是这次触发里 reviewer 复核或评审通过的那个提交时。
+//   - 实现的轮数（reviewer 复核没过、CI 没过各算一轮）不超过 maxBuildRounds；R4 不实现。
 //   - PR 评审：PR 的头被别人改了，就回到 screen 从头看（新提交也要先静态读过才在本机跑）。
 //
-// 两条路：
-//   issue：new → intake →（回复、关闭那一套）或 actionable → plan → build ⇄ verify → publish → ci → 合并
-//   PR：   new → screen（先静态读，判断在本机跑安全不安全）→ review → 通过就 ci；要改就 build ⇄ verify → publish → ci → 合并
+// 两条路（两个角色：worker 判断、写契约、实现；reviewer 筛查、评审、复核）：
+//   issue：new → intake（worker 一次做完判断、契约、实现）→（回复、关闭那一套）或 actionable → verify ⇄ build → publish → ci → 合并
+//   PR：   new → screen（reviewer 只读地看，判断在本机跑安全不安全）→ review → 通过就 ci；要改就 build ⇄ verify → publish → ci → 合并
 
 /** 进行中的阶段：标签被撤或条目关掉时要收尾。 */
+// plan 是旧版本（单独的 planner）的阶段，账本里留着的按 intake 重来
 export const ACTIVE_PHASES = new Set(['new', 'intake', 'reply', 'close', 'author-wait', 'plan', 'screen', 'review', 'build', 'verify', 'publish', 'ci']);
 /** PR 评审里和 PR 的头绑在一起的阶段：头被别人改了要重新 screen。 */
 const HEAD_BOUND = new Set(['review', 'build', 'verify', 'publish', 'ci']);
@@ -37,10 +38,10 @@ export const WRITE_ACTIONS = new Set(['claim', 'reply', 'close', 'review', 'publ
  *   round: number, contract: any, risk: string|null, pr: number|null, head: string|null, built: string|null, feedback: string|null,
  *   question: string|null, previousHead: string|null, manual?: string[], report?: { summary: string, notDone: string[] }|null,
  * }} AeolianItem
- * round：实现到第几轮；contract：planner 的契约（PR 评审时由编排器按评审意见拼）；risk：风险级；
+ * round：实现到第几轮；contract：worker 第一轮写的契约（PR 评审时由编排器按评审意见拼）；risk：风险级；
  * pr：PR 号（issue 这条路是 Aeolian 开的那个，PR 这条路就是它自己）；head：PR 上和这次评审绑定的提交（PR 这条路是 screen 过的头，
- * 推过修复以后是推上去的提交）；built：本地 verify 通过的提交；feedback：下一轮 generator 要处理的问题；
- * question：planner 要维护者决定的事（停在 waiting 时贴出来）；previousHead：推之前 PR 的头（GitHub 更新 PR 的头有延迟，
+ * 推过修复以后是推上去的提交）；built：本地 verify 通过的提交；feedback：下一轮 worker 要处理的问题；
+ * question：旧版本 planner 要维护者决定的事（停在 waiting 时贴出来，现在由 verdict.summary 说明）；previousHead：推之前 PR 的头（GitHub 更新 PR 的头有延迟，
  * 还看到它时等一下）；manual：契约里要维护者实测的验收项（有就不自动合并）；report：最近一轮 generator 的说明（进 evaluator 的提示和 PR 正文）。
  * @typedef {{ state: 'open'|'merged'|'closed', head: string, ci: 'pending'|'success'|'failure', risk: string|null, failing?: string[] }} PrFacts
  * @typedef {{ trigger: (Trigger & { byMaintainer: boolean })|null, open: boolean, lastAuthorAt: string|null, pr?: PrFacts|null }} ItemFacts
@@ -92,7 +93,7 @@ export function decide(item, facts, limits = {}) {
         case 'intake': return { type: 'intake' };
         case 'reply': return { type: 'reply' };
         case 'close': return { type: 'close' };
-        case 'plan': return { type: 'plan' };
+        case 'plan': return { type: 'intake' };
         case 'screen': return { type: 'screen' };
         case 'review': return { type: 'review' };
         case 'build': return { type: 'build' };
@@ -133,15 +134,21 @@ const failed = (item, limits, code, error, fatal = false) => {
     return fatal || attempts >= limits.maxAttempts ? { ...item, attempts, phase: 'blocked', code, error, note: null } : { ...item, attempts, error };
 };
 
-/** intake 结论之后去哪。 */
-function routeVerdict(item, verdict, limits) {
+/**
+ * worker 第一轮之后去哪。actionable 时 outcome 里有契约，要实现的还有提交（head）和说明（report）。
+ * @param {AeolianItem} item
+ * @param {{ verdict: any, contract?: any, risk?: string|null, manual?: string[], head?: string|null, report?: any }} outcome
+ */
+function routeWork(item, outcome, limits) {
+    const { verdict } = outcome;
     if (verdict.injection) return { ...item, phase: 'blocked', code: 'D805', note: '正文像是在对代理下指令' };
     // note 只放一句原因；模型写的总结在 verdict.summary 里，说明里单独排
     if (verdict.verdict === 'escalate') return { ...item, phase: 'waiting', code: 'D812', note: '要维护者拿主意' };
-    if (verdict.verdict === 'actionable') {
-        return limits.implement ? { ...item, phase: 'plan' } : { ...item, phase: 'waiting', code: 'D812', note: verdict.risk ? `可以实现，${tempoLabel(verdict.risk)}，等维护者安排` : '可以实现，等维护者安排' };
-    }
-    return { ...item, phase: 'reply' };
+    if (verdict.verdict !== 'actionable') return { ...item, phase: 'reply' };
+    const contracted = { ...item, contract: outcome.contract ?? null, risk: outcome.risk ?? verdict.risk ?? null, manual: outcome.manual ?? [] };
+    if (!limits.implement) return { ...contracted, phase: 'waiting', code: 'D812', note: verdict.risk ? `可以实现，${tempoLabel(verdict.risk)}，等维护者安排` : '可以实现，等维护者安排' };
+    if (contracted.risk === 'R4') return { ...contracted, phase: 'waiting', code: 'D853', note: `${tempoLabel('R4')}：只出方案，不自动实现` };
+    return { ...contracted, phase: 'verify', round: 1, report: outcome.report ?? null, feedback: null, built: null };
 }
 
 /** 结论本身够不够关：answer、duplicate 都要把握到 answerCloseConfidence。 */
@@ -181,7 +188,7 @@ export function reduce(item, action, outcome, facts, limits) {
             if (item.intakeRounds + 1 > limits.maxIntakeRounds) return { ...item, tokens, phase: 'waiting', code: 'D810', note: `已经判断了 ${item.intakeRounds} 轮` };
             // 作者的话以 intake 实际读到的最后一条为准：之后（包括代理在跑的时候）作者再说的，等作者时算新回复
             const next = { ...item, tokens, attempts: 0, intakeRounds: item.intakeRounds + 1, verdict: outcome.verdict, seenAuthorAt: laterOf(item.seenAuthorAt, outcome.authorSeenAt) };
-            return routeVerdict(next, outcome.verdict, limits);
+            return routeWork(next, outcome, limits);
         }
         case 'reply':
             if (!outcome.ok) return failed(item, limits, 'D810', outcome.error ?? null);
@@ -190,12 +197,6 @@ export function reduce(item, action, outcome, facts, limits) {
             if (outcome.closed) return { ...item, attempts: 0, phase: 'done', code: null };
             if (outcome.error) return failed(item, limits, 'D810', outcome.error);
             return { ...item, phase: 'waiting', code: 'D852', note: (outcome.blockedBy ?? []).join('；') || null };
-        case 'plan': {
-            if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
-            if (outcome.escalate) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D812', note: '要维护者拿主意', question: outcome.question ?? null };
-            if (outcome.risk === 'R4') return { ...item, tokens, attempts: 0, contract: outcome.contract, risk: 'R4', phase: 'waiting', code: 'D853', note: `${tempoLabel('R4')}：只出方案，不自动实现` };
-            return { ...item, tokens, attempts: 0, contract: outcome.contract, risk: outcome.risk, manual: outcome.manual ?? [], report: null, phase: 'build', round: 1, feedback: null, built: null };
-        }
         case 'screen':
             if (!outcome.ok) return { ...failed(item, limits, outcome.code ?? 'D810', outcome.error ?? null, outcome.fatal), tokens };
             if (!outcome.safe) return { ...item, tokens, attempts: 0, phase: 'waiting', code: 'D820', note: outcome.reason ?? '没判定为可以在本机运行' };
