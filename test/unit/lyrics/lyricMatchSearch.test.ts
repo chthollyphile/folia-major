@@ -16,7 +16,7 @@ type Asked = { source: string; text: string; answer: (found: SongResult[]) => vo
 
 const env = vi.hoisted(() => ({
     asked: [] as Asked[],
-    // In the lyric registry's order, as the real hook offers them (AMLL DB first while NetEase's mod is not installed).
+    // In the lyric registry's order, as the real hook offers them (AMLL DB first while no source mod takes NetEase over).
     sources: ['amll', 'qq', 'kugou'] as string[],
 }));
 
@@ -80,10 +80,11 @@ describe('the search of the lyric match window', () => {
     const lastAsked = () => env.asked[env.asked.length - 1];
     const shown = () => ({ results: search.results.map(item => item.id), chosen: search.selectedResult?.id ?? null, searching: search.isSearching });
 
-    it('starts from the song\'s own text on the first source, and chooses nothing by itself', async () => {
+    it('starts from the song\'s own text on the first platform on offer, and chooses nothing by itself', async () => {
         await draw(named);
         expect(search.query).toBe(OWN_TEXT);
-        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'amll', text: OWN_TEXT }]);
+        // AMLL DB comes first in the order, but the window opens on a platform that can match.
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'qq', text: OWN_TEXT }]);
         expect(shown()).toEqual({ results: [], chosen: null, searching: true });
 
         await does(() => lastAsked().answer([result('a'), result('b')]));
@@ -139,18 +140,18 @@ describe('the search of the lyric match window', () => {
     it('on another tab: a local file searches what was typed, an online or Navidrome song goes back to its own text', async () => {
         await draw(named);
         await searchFor('typed');
-        await does(() => search.setSource('qq'));
+        await does(() => search.setSource('kugou'));
         expect(search.query).toBe('typed');
-        expect({ source: lastAsked().source, text: lastAsked().text }).toEqual({ source: 'qq', text: 'typed' });
+        expect({ source: lastAsked().source, text: lastAsked().text }).toEqual({ source: 'kugou', text: 'typed' });
 
         await does(() => root.unmount());
         root = createRoot(host);
         env.asked.length = 0;
         await draw(named, { resetsQueryOnSourceChange: true });
         await searchFor('typed');
-        await does(() => search.setSource('qq'));
+        await does(() => search.setSource('kugou'));
         expect(search.query).toBe(OWN_TEXT);
-        expect({ source: lastAsked().source, text: lastAsked().text }).toEqual({ source: 'qq', text: OWN_TEXT });
+        expect({ source: lastAsked().source, text: lastAsked().text }).toEqual({ source: 'kugou', text: OWN_TEXT });
     });
 
     // AMLL DB has its own search now (#515): it takes the typed words like the platforms do.
@@ -166,9 +167,21 @@ describe('the search of the lyric match window', () => {
         await draw(named);
         await does(() => search.setSource('qq'));
         expect(search.source).toBe('qq');
-        env.sources = ['kugou', 'amll'];
+        env.sources = ['amll', 'kugou'];
         await draw(named);
         expect(search.source).toBe('kugou');
+        env.sources = ['amll', 'qq', 'kugou'];
+    });
+
+    it('opens on AMLL DB only when no platform can match', async () => {
+        env.sources = ['amll'];
+        await draw(named);
+        expect(search.source).toBe('amll');
+        await does(() => root.unmount());
+        root = createRoot(host);
+        env.sources = [];
+        await draw(named);
+        expect(search.source).toBe('amll');
         env.sources = ['amll', 'qq', 'kugou'];
     });
 
@@ -180,7 +193,7 @@ describe('the search of the lyric match window', () => {
         await does(() => lastAsked().answer([result('a')]));
         expect(shown()).toEqual({ results: ['a'], chosen: 'a', searching: false });
 
-        await does(() => search.setSource('qq'));
+        await does(() => search.setSource('kugou'));
         expect(env.asked).toHaveLength(1);
         // What the other source found is not this source's: Save would fetch from qq with a's id.
         expect(shown()).toEqual({ results: [], chosen: null, searching: false });
@@ -193,7 +206,7 @@ describe('the search of the lyric match window', () => {
         await does(() => lastAsked().answer([result('b')]));
         await does(() => search.setSelectedResult(search.results[0]));
         await does(() => search.setQuery(''));
-        await does(() => search.setSource('qq'));
+        await does(() => search.setSource('kugou'));
         expect(env.asked).toHaveLength(1);
         expect(shown()).toEqual({ results: [], chosen: null, searching: false });
     });
