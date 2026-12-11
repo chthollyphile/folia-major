@@ -6174,6 +6174,22 @@ export default {
     "mismatch": "Lagu dari \"{{folder}}\" tidak ada di folder yang dipilih. Pilih folder aslinya.",
     "clickAgain": "Klik sekali lagi untuk memilih folder \"{{folder}}\"."
   },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} perlu dipasang terpisah",
+    "description": "Folia tidak lagi menyertakan {{name}}. Mod pihak ketiga yang dikelola komunitas bisa menyambungkannya kembali: login di komputer ini serta lagu-lagunya di playlist, antrean, dan riwayat masih ada, dan bisa dipakai lagi setelah mod dipasang.",
+    "onboardingDescription": "{{name}} yang dicentang di panduan awal tidak terpasang. Sumber ini disediakan mod pihak ketiga yang dikelola komunitas: coba lagi, atau lihat di pasar mod.",
+    "modTitle": "{{name}} · mod pihak ketiga yang dikelola komunitas",
+    "modBody": "Mod ini bukan bagian dari Folia dan tidak ditandatangani Folia; diunduh dari entri Awesome-Folia-nya di pasar mod. Saat memasang, kamu akan diminta menyalakan mod komunitas, lalu mengonfirmasi untuk mengaktifkannya dan membiarkannya mengambil alih login {{name}} di komputer ini.",
+    "install": "Pasang",
+    "installing": "Memasang…",
+    "openMarket": "Buka pasar mod",
+    "dismiss": "Jangan ingatkan lagi",
+    "notListed": "Katalog pasar mod belum mencantumkan mod ini. Coba lagi nanti, atau buka pasar mod untuk melihat mod sumber lain.",
+    "installFailed": "Tidak terpasang: {{reason}}",
+    "askAgainHint": "Jika ditutup sekarang, kamu akan diingatkan lagi saat aplikasi dibuka berikutnya.",
+    "downloading": "Mengunduh {{name}} (mod pihak ketiga komunitas)…"
+  },
   "qishuiRetired": {
     "title": "Qishui Music bawaan telah dihapus",
     "description": "Pustaka pihak ketiga yang dipakai sumber Qishui Music telah dihapus oleh pembuatnya, dan kami tidak bisa memelihara sumber ini lagi, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan. Selanjutnya:",

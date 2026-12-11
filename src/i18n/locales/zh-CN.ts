@@ -6174,6 +6174,22 @@ export default {
     "mismatch": "选的文件夹里找不到「{{folder}}」的歌，请选原来的文件夹。",
     "clickAgain": "再点一次就能选「{{folder}}」的文件夹。"
   },
+  "externalSources": {
+    "sourceNames": { "netease": "网易云音乐" },
+    "title": "{{name}}需要另外安装",
+    "description": "这一版起 Folia 不再自带{{name}}。可以安装一个社区维护的第三方模组把它接上：本机原来的登录，歌单、队列和历史里它的歌都还在，装好后接着用。",
+    "onboardingDescription": "开箱引导里勾选的{{name}}没有装上。它由社区维护的第三方模组提供，可以再试一次，或者到模组市场里看看。",
+    "modTitle": "{{name}} · 社区维护的第三方模组",
+    "modBody": "它不是 Folia 自带的，也没有 Folia 的签名，从模组市场的 Awesome-Folia 条目下载。安装时会先请你确认打开「社区模组」，装好后再请你确认启用它，并由它接管本机原来的{{name}}登录。",
+    "install": "安装",
+    "installing": "正在安装…",
+    "openMarket": "打开模组市场",
+    "dismiss": "不再提示",
+    "notListed": "模组市场的目录里暂时还没有这个模组，可以稍后再试，或者打开模组市场看看别的音源模组。",
+    "installFailed": "没有装上：{{reason}}",
+    "askAgainHint": "现在关掉的话，下次启动会再提醒。",
+    "downloading": "正在下载{{name}}（社区第三方模组）…"
+  },
   "qishuiRetired": {
     "title": "内置汽水音乐已移除",
     "description": "汽水音乐音源依赖的第三方接口库已被上游作者删库，我们没法再维护它，所以这一版移除了内置的汽水音乐音源。之前加进歌单、队列和速记簿的汽水歌曲仍然保留。接下来可以：",

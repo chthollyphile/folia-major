@@ -6176,6 +6176,22 @@ export default {
     "mismatch": "The songs of \"{{folder}}\" aren't in the folder you picked. Pick the original folder.",
     "clickAgain": "Click once more to pick the folder of \"{{folder}}\"."
   },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} needs a separate install",
+    "description": "Folia no longer comes with {{name}}. A community-maintained third-party mod can bring it back: the sign-in on this computer and its songs in your playlists, queue and history are all still here, and carry on once it is installed.",
+    "onboardingDescription": "{{name}}, ticked on the start page, was not installed. It comes from a community-maintained third-party mod: try again, or look in the mod market.",
+    "modTitle": "{{name}} · community-maintained third-party mod",
+    "modBody": "It is not part of Folia and is not signed by Folia; it is downloaded from its Awesome-Folia entry in the mod market. Installing first asks you to turn on community mods, then to confirm switching it on and letting it take over the {{name}} sign-in on this computer.",
+    "install": "Install",
+    "installing": "Installing…",
+    "openMarket": "Open the mod market",
+    "dismiss": "Don’t remind me",
+    "notListed": "The mod market’s catalog does not list this mod yet. Try again later, or open the mod market to look at other source mods.",
+    "installFailed": "Not installed: {{reason}}",
+    "askAgainHint": "Close it now and you will be reminded at the next start.",
+    "downloading": "Downloading {{name}} (community third-party mod)…"
+  },
   "qishuiRetired": {
     "title": "Built-in Qishui Music has been removed",
     "description": "The third-party library the Qishui Music source relies on was deleted by its author, and we can't maintain the source any more, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept. What next:",

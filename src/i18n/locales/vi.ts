@@ -6176,6 +6176,22 @@ export default {
     "mismatch": "Không tìm thấy bài hát của \"{{folder}}\" trong thư mục đã chọn. Hãy chọn thư mục gốc.",
     "clickAgain": "Bấm thêm một lần để chọn thư mục của \"{{folder}}\"."
   },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "{{name}} cần được cài riêng",
+    "description": "Folia không còn đi kèm {{name}}. Một mod bên thứ ba do cộng đồng duy trì có thể nối lại nguồn này: phiên đăng nhập trên máy này và các bài của nó trong danh sách phát, hàng đợi, lịch sử vẫn còn, và dùng tiếp được sau khi cài.",
+    "onboardingDescription": "{{name}} được chọn ở trang khởi đầu chưa được cài. Nguồn này do một mod bên thứ ba của cộng đồng cung cấp: hãy thử lại, hoặc xem trong chợ mod.",
+    "modTitle": "{{name}} · mod bên thứ ba do cộng đồng duy trì",
+    "modBody": "Mod này không thuộc Folia và không có chữ ký của Folia; nó được tải từ mục Awesome-Folia trong chợ mod. Khi cài, bạn sẽ được hỏi bật mod cộng đồng, rồi xác nhận bật mod và để nó tiếp quản phiên đăng nhập {{name}} trên máy này.",
+    "install": "Cài đặt",
+    "installing": "Đang cài…",
+    "openMarket": "Mở chợ mod",
+    "dismiss": "Không nhắc lại",
+    "notListed": "Danh mục của chợ mod chưa có mod này. Hãy thử lại sau, hoặc mở chợ mod để xem các mod nguồn nhạc khác.",
+    "installFailed": "Chưa cài được: {{reason}}",
+    "askAgainHint": "Nếu đóng bây giờ, bạn sẽ được nhắc lại ở lần mở sau.",
+    "downloading": "Đang tải {{name}} (mod bên thứ ba của cộng đồng)…"
+  },
   "qishuiRetired": {
     "title": "Qishui Music tích hợp đã bị gỡ bỏ",
     "description": "Thư viện bên thứ ba mà nguồn Qishui Music dựa vào đã bị tác giả xóa và chúng tôi không thể duy trì nguồn này nữa, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại. Tiếp theo:",

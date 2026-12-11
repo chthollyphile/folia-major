@@ -398,6 +398,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_last_seen_ponder_onboarding_version': local('onboarding progress of this install'),
     'folia_ponder_seen': local('onboarding progress of this install'),
     'library_suite_prompt_seen': local('onboarding progress of this install'),
+    'folia_external_source_notices': local('which notices about sources Folia no longer ships this install answered'),
     // 会话与运行态
     'active_online_provider_id': local('the account session this install is on'),
     'folia_playback_source': local('what is playing right now'),
