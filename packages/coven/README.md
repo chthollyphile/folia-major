@@ -166,7 +166,7 @@ coven aeolian labels        # 在仓库里建好 aeolian: 标签（已有的不�
 
 ### 流程
 
-1. 认领：用 `coven:` 认领评论（同一套协议，条目 key 是 `issue:<n>`），多位维护者各跑一个 Aeolian 也不会撞车。等作者补材料时认领会放掉；这时别的维护者的 Aeolian 看到这一次触发里已经有 Aeolian 的回复，就不接手。
+1. 认领：用 `coven:` 认领评论（同一套协议，条目 key 是 `issue:<n>`），多位维护者各跑一个 Aeolian 也不会撞车。等作者补材料时认领会放掉；这时别的维护者的 Aeolian 看到这一次触发里已经有 Aeolian 的回复，就不接手。本机的账本没了（换了检出、清了 `.coven/`）也一样：这一次触发里已经有自己的评论或状态标签的，不再处理，要重来就重新加一次触发标签。
 2. intake：代理在 `workspace` 下一份干净的 `baseBranch` 检出里读代码、可以跑命令和改文件做实验（改动不采用），给出结论（[`roles/intake.md`](roles/intake.md)）：
    - `answer`：用户用法问题或已知问题，回复；把握不低于 `answerCloseConfidence` 时关闭，否则回复后停在 `waiting`。
    - `needs-info`：回复要材料，加 `needsInfoLabels`，等作者。作者在这条回复之后又说了话才再判一次（Aeolian、认领和机器人的评论不算），最多 `maxIntakeRounds` 轮。

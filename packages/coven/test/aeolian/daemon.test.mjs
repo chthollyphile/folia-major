@@ -212,6 +212,24 @@ describe('aeolian daemon pass: review findings', () => {
         expect(lines.some(line => line.includes('@m2 的 Aeolian'))).toBe(true);
     });
 
+    it('does not redo its own trigger after losing the local ledger, even when the status label was renamed since', async () => {
+        const { gh, instance, prompts, lines } = setup({ replies: [verdict('answer')] });
+        gh.open(28);
+        gh.label(28, LABELS.go, 'm');
+        // 上次停下时挂的是改名前的状态标签，时间线里只有旧名字
+        gh.label(28, 'aeolian: waiting', 'm');
+        gh.othersSay(28, 'm', `**Fermata** · *by Aeolian Composer*：停下来等维护者\n${renderMarker({ kind: 'note', code: 'D812', trigger: gh.labelledAt(28, LABELS.go) })}`);
+        await instance.pass();
+        expect(prompts).toEqual([]);
+        expect(gh.writes).toEqual([]);
+        expect(lines.some(line => line.includes('本机已经处理过'))).toBe(true);
+        // 维护者重新加一次触发标签就是新的一次触发
+        gh.unlabel(28, LABELS.go);
+        gh.label(28, LABELS.go, 'm');
+        await instance.pass();
+        expect(prompts).toHaveLength(1);
+    });
+
     it('does not reply when the label was removed while the agent was thinking', async () => {
         const { gh, instance, state } = setup({ replies: [verdict('answer')], during: github => github.unlabel(24, LABELS.go) });
         gh.open(24);

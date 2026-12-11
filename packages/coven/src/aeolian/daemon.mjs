@@ -619,12 +619,16 @@ export function createAeolian({ host, tracker, runRole, state, save, log = () =>
                 log(`${label} 这一次触发已经有人处理过，跳过`);
                 return;
             }
-            // 别的维护者的 Aeolian 在这一次触发里回复过（等作者时认领已经放掉、也不挂状态标签）：归它，不重做
+            // 这一次触发里已经有 Aeolian 的评论：别的维护者的 Aeolian 回复过（等作者时认领已经放掉、也不挂状态标签），归它；
+            // 本机自己发过（换了检出、清了 .coven/，账本没了），这次触发已经处理过。都不重做，要重来维护者重新加一次触发标签。
+            // 上面的状态标签认不出改名前的旧名字（时间线记的是当时的名字），这里按标记再看一遍
             if (action.type === 'start') {
                 // 只认维护者发的标记：标记谁都能贴，不然外人贴一条就能让这次触发被跳过
-                const other = markersOf(tracker.comments(number), facts.trigger).find(entry => entry.comment.author !== owner && tracker.isMaintainer(entry.comment.author));
-                if (other) {
-                    log(`${label} 这一次触发由 @${other.comment.author} 的 Aeolian 在处理，跳过`);
+                const earlier = markersOf(tracker.comments(number), facts.trigger).find(entry => entry.comment.author === owner || tracker.isMaintainer(entry.comment.author));
+                if (earlier) {
+                    log(earlier.comment.author === owner
+                        ? `${label} 这一次触发本机已经处理过（本地账本里没有记录），跳过；要重来请重新加 ${kind === 'pr' ? labels.review : labels.go}`
+                        : `${label} 这一次触发由 @${earlier.comment.author} 的 Aeolian 在处理，跳过`);
                     return;
                 }
             }
