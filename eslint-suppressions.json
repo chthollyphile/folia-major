@@ -7101,11 +7101,8 @@
     }
   },
   "src/hooks/useElectronWindowChrome.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1

@@ -956,7 +956,8 @@ declare global {
       setPageZoomFactor: (factor: number) => void;
       /** 这个窗口现在的缩放倍数（也算上默认菜单的 Ctrl+=/-/0 改过的）。 */
       getPageZoomFactor: () => number;
-      setMainWindowClickThroughUnlockHover: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
+      // Optional: a web page with a stand-in `window.electron` (tests, previews) has no such method.
+      setMainWindowClickThroughUnlockHover?: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
       getMainWindowAlwaysOnTop: () => Promise<boolean>;
       setMainWindowAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
       onMainWindowClickThroughChanged: (callback: (state: ElectronMainWindowClickThroughState) => void) => () => void;
