@@ -6341,7 +6341,9 @@ export default {
       "notFound": "Not found",
       "failed": "Failed",
       "coverFailed": "cover download failed",
-      "skipped": "Skipped: instrumental, or matched by hand",
+      "skipped": "Skipped, nothing filled this time",
+      "passedOver": "Skipped: instrumental, matched by hand or set not to auto-match",
+      "notReady": "The file tags are not read yet; try again later",
       "switchesOff": "The online fill switches for title, artists, album and cover are all off, so nothing is matched.",
       "noSource": "No source can match local songs right now, so nothing is matched.",
       "openSettings": "Open local library settings"

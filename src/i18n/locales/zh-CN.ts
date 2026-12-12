@@ -6339,7 +6339,9 @@ export default {
       "notFound": "未找到",
       "failed": "匹配失败",
       "coverFailed": "封面下载失败",
-      "skipped": "已跳过：纯音乐或手动匹配过的歌",
+      "skipped": "已跳过，这次没有补",
+      "passedOver": "已跳过：纯音乐、手动匹配过或设为不自动匹配的歌",
+      "notReady": "文件标签还没读完，稍后再试",
       "switchesOff": "在线补全的歌名、歌手、专辑、封面开关都关着，所以不会匹配。",
       "noSource": "现在没有能匹配本地歌的音源，所以不会匹配。",
       "openSettings": "打开本地曲库设置"

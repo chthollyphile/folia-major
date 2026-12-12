@@ -33,6 +33,8 @@ const OUTCOME_KEYS: Record<FolderAutoMatchOutcome, string> = {
     'not-found': 'localLibrarySettings.folderMatch.notFound',
     failed: 'localLibrarySettings.folderMatch.failed',
     skipped: 'localLibrarySettings.folderMatch.skipped',
+    'passed-over': 'localLibrarySettings.folderMatch.passedOver',
+    'not-ready': 'localLibrarySettings.folderMatch.notReady',
 };
 
 const formatMatchCandidate = (candidate: OnlineMetadataCandidate) => [
@@ -80,13 +82,13 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
     const run = async () => {
         const selectedSongs = songs.filter(song => selectedSongIds.has(song.id));
         if (selectedSongs.length === 0 || blockedReason) return;
-        const { toSearch, complete } = partitionFolderAutoMatchSongs(selectedSongs, assignmentBySongId, getLocalSongAutoMatchSettings());
+        const { toSearch, settled } = partitionFolderAutoMatchSongs(selectedSongs, assignmentBySongId, getLocalSongAutoMatchSettings());
         const controller = new AbortController();
         abortControllerRef.current = controller;
         setRunning(true);
-        setCompleted(complete.length);
-        // Nothing to search for these: said at once, without asking any source.
-        setStatusBySongId(new Map(complete.map(song => [song.id, t(OUTCOME_KEYS['nothing-to-fill'])])));
+        setCompleted(settled.length);
+        // Known without a search: said at once, without asking any source.
+        setStatusBySongId(new Map(settled.map(({ song, outcome }) => [song.id, t(OUTCOME_KEYS[outcome])])));
         try {
             await batchAutoMatchLocalSongMetadata(toSearch, {
                 signal: controller.signal,

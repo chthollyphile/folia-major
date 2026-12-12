@@ -6339,7 +6339,9 @@ export default {
       "notFound": "Tidak ditemukan",
       "failed": "Gagal",
       "coverFailed": "unduhan sampul gagal",
-      "skipped": "Dilewati: instrumental, atau dicocokkan manual",
+      "skipped": "Dilewati, kali ini tidak ada yang dilengkapi",
+      "passedOver": "Dilewati: instrumental, dicocokkan manual, atau diatur tanpa pencocokan otomatis",
+      "notReady": "Tag file belum terbaca; coba lagi nanti",
       "switchesOff": "Sakelar pengisian online untuk judul, artis, album, dan sampul semuanya mati, jadi tidak ada yang dicocokkan.",
       "noSource": "Saat ini tidak ada sumber yang bisa mencocokkan lagu lokal, jadi tidak ada yang dicocokkan.",
       "openSettings": "Buka pengaturan pustaka lokal"

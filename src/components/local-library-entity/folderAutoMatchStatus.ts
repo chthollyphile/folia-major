@@ -5,9 +5,16 @@ import { getLocalSongFieldsToFill, isLocalSongReadyForFieldPlan, type LocalSongF
 
 // src/components/local-library-entity/folderAutoMatchStatus.ts
 // What the folder batch match says about each song, told apart by what really happened: a gap filled, a match that
-// had nothing to add, a song whose file already has every switched-on field (not searched at all), nothing found.
+// had nothing to add, nothing found. Songs whose answer is known without a search are settled before it, each with its
+// own reason: the file already has every switched-on field, the fill never matches the song, its tags are not read yet.
+// A skip reported by the search itself has several causes (switches or sources gone mid-run, a song that changed
+// meanwhile) and carries none of them, so it is said without a reason.
 
-export type FolderAutoMatchOutcome = 'filled' | 'nothing-new' | 'nothing-to-fill' | 'not-found' | 'failed' | 'skipped';
+export type FolderAutoMatchOutcome =
+    | 'filled' | 'nothing-new' | 'not-found' | 'failed' | 'skipped'
+    | 'nothing-to-fill' | 'passed-over' | 'not-ready';
+
+export type SettledFolderAutoMatchOutcome = Extract<FolderAutoMatchOutcome, 'nothing-to-fill' | 'passed-over' | 'not-ready'>;
 
 /** The outcome of one finished search. */
 export const folderAutoMatchOutcome = (update: LocalSongMetadataMatchUpdate): FolderAutoMatchOutcome => {
@@ -21,24 +28,33 @@ export const folderAutoMatchOutcome = (update: LocalSongMetadataMatchUpdate): Fo
     }
 };
 
-/**
- * Splits the picked songs into those worth a search and those whose file already has every switched-on field: the
- * strict fill only fills gaps, so searching those could change nothing. A song whose tags are not read yet is searched,
- * and so is one the fill passes over by itself (instrumental, matched by hand): it reports it as skipped.
- */
+/** The answer known without a search, or null when only a search can tell. */
+const settledOutcome = (
+    song: LocalSong,
+    assignment: LocalLibraryAssignment | undefined,
+    settings: LocalSongFieldPlanSettings,
+): SettledFolderAutoMatchOutcome | null => {
+    // The same songs fillLocalSongMetadataOnline turns away before searching.
+    if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') return 'passed-over';
+    // The field plan waits for the tags: a search now could fill nothing and would record a miss.
+    if (!isLocalSongReadyForFieldPlan(song)) return 'not-ready';
+    // The strict fill only fills gaps: with every switched-on field in the file a search could change nothing.
+    if (getLocalSongFieldsToFill(song, assignment, settings).length === 0) return 'nothing-to-fill';
+    return null;
+};
+
+/** Splits the picked songs into those worth a search and those settled without one, in the order picked. */
 export const partitionFolderAutoMatchSongs = (
     songs: readonly LocalSong[],
     assignmentBySongId: ReadonlyMap<string, LocalLibraryAssignment>,
     settings: LocalSongFieldPlanSettings,
-): { toSearch: LocalSong[]; complete: LocalSong[] } => {
+): { toSearch: LocalSong[]; settled: Array<{ song: LocalSong; outcome: SettledFolderAutoMatchOutcome }> } => {
     const toSearch: LocalSong[] = [];
-    const complete: LocalSong[] = [];
+    const settled: Array<{ song: LocalSong; outcome: SettledFolderAutoMatchOutcome }> = [];
     songs.forEach(song => {
-        const hasGap = !isLocalSongReadyForFieldPlan(song)
-            || song.markedPureMusic
-            || song.onlineMetadata?.matchMode === 'manual'
-            || getLocalSongFieldsToFill(song, assignmentBySongId.get(song.id), settings).length > 0;
-        (hasGap ? toSearch : complete).push(song);
+        const outcome = settledOutcome(song, assignmentBySongId.get(song.id), settings);
+        if (outcome) settled.push({ song, outcome });
+        else toSearch.push(song);
     });
-    return { toSearch, complete };
+    return { toSearch, settled };
 };

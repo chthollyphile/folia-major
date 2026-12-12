@@ -43,22 +43,34 @@ describe('folder auto match status', () => {
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'skipped' })).toBe('skipped');
     });
 
-    it('searches only songs with a switched-on gap, and those the fill reports on itself', () => {
-        const { toSearch, complete } = partitionFolderAutoMatchSongs([
+    it('searches only songs with a switched-on gap, and settles the rest without asking any source', () => {
+        const { toSearch, settled } = partitionFolderAutoMatchSongs([
             song('from-name'),
             tagged('complete'),
-            tagged('instrumental', { markedPureMusic: true }),
+            song('instrumental', { markedPureMusic: true }),
+            song('no-auto', { noAutoMatch: true }),
+            song('by-hand', { onlineMetadata: { matchMode: 'manual' } as LocalSong['onlineMetadata'] }),
             song('unread', { embeddedMetadataVersion: undefined }),
         ], new Map(), ALL_ON);
 
-        expect(toSearch.map(item => item.id)).toEqual(['from-name', 'instrumental', 'unread']);
-        expect(complete.map(item => item.id)).toEqual(['complete']);
+        expect(toSearch.map(item => item.id)).toEqual(['from-name']);
+        expect(settled.map(({ song: item, outcome }) => [item.id, outcome])).toEqual([
+            ['complete', 'nothing-to-fill'],
+            // The fill never matches these: said so by name, not as a skip whose reason is a guess.
+            ['instrumental', 'passed-over'],
+            ['no-auto', 'passed-over'],
+            ['by-hand', 'passed-over'],
+            // Searching before the tags are read could fill nothing (the plan waits for them) and would record a miss.
+            ['unread', 'not-ready'],
+        ]);
     });
 
     it('counts a gap only for a switch that is on', () => {
         // Tagged but without a cover: a gap only while the cover switch is on.
         const noCover = tagged('no-cover', { localCoverAssetId: undefined });
         expect(partitionFolderAutoMatchSongs([noCover], new Map(), ALL_ON).toSearch).toHaveLength(1);
-        expect(partitionFolderAutoMatchSongs([noCover], new Map(), { ...ALL_ON, autoMatchCover: false }).complete).toHaveLength(1);
+        expect(partitionFolderAutoMatchSongs([noCover], new Map(), { ...ALL_ON, autoMatchCover: false }).settled).toEqual([
+            { song: noCover, outcome: 'nothing-to-fill' },
+        ]);
     });
 });

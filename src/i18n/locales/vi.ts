@@ -6341,7 +6341,9 @@ export default {
       "notFound": "Không tìm thấy",
       "failed": "Thất bại",
       "coverFailed": "tải ảnh bìa thất bại",
-      "skipped": "Đã bỏ qua: nhạc không lời, hoặc đã khớp thủ công",
+      "skipped": "Đã bỏ qua, lần này không bổ sung gì",
+      "passedOver": "Đã bỏ qua: nhạc không lời, đã khớp thủ công hoặc đặt không tự động khớp",
+      "notReady": "Chưa đọc xong thẻ của tệp; hãy thử lại sau",
       "switchesOff": "Các công tắc bổ sung trực tuyến cho tên, nghệ sĩ, album và ảnh bìa đều tắt nên không khớp gì.",
       "noSource": "Hiện không có nguồn nào khớp được bài hát nội bộ nên không khớp gì.",
       "openSettings": "Mở cài đặt thư viện nội bộ"
