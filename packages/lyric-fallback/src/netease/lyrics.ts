@@ -6,8 +6,8 @@ import { chorusRequest, fieldsOf, lyricRequest, readAnswer, type Fields } from '
 // line-timed `lrc` (plain or enhanced LRC, by the rule the source used) with `tlyric` and `romalrc`, and the word-timed
 // `yrc` with its own `ytlrc` / `yromalrc` where NetEase gave them (the host lends the line-timed ones to a word-timed
 // track without its own). An instrumental the answer flags as one, or whose text is only a pure-music notice by the
-// host's rule (env.isPureMusicText), is pure music with no tracks, as the source answered it. A song NetEase has no
-// lyric for answers `uncollected` or `nolyric` with a placeholder line ("no lyrics yet"): none.
+// host's rule (env.isPureMusicText), is pure music with no tracks, as the source answered it. Otherwise a song NetEase
+// has no lyric for (it answers `uncollected` with a placeholder line, "no lyrics yet"), or marks `nolyric`: none.
 // The chorus is NetEase's own chorus data, asked beside the lyric (both by the id alone) so that the call stays within
 // the gate's time limit; the platform lends it to a source asked after it (index.ts `sharesChorusRanges`).
 
@@ -45,12 +45,17 @@ const flagged = (branch: unknown): boolean => fieldsOf(branch)?.pureMusic === tr
 
 /** `/api/song/lyric/v1`'s answer as the fallback's lyrics (the top of this file); null where it has none. */
 export const neteaseLyricsOf = (env: FallbackEnv, answer: Fields): FallbackLyrics | null => {
-    if (answer.uncollected === true || answer.nolyric === true) return null;
     const mainText = branchText(answer.lrc);
     const yrcText = branchText(answer.yrc);
+    // Pure music first (NetEase's flag, or the host's rule on the text), so an instrumental flagged as such is pure music
+    // whatever else the answer says.
     const pure = answer.pureMusic === true || ['lrc', 'yrc', 'ytlrc', 'tlyric'].some(key => flagged(answer[key]))
         || (mainText !== '' && env.isPureMusicText?.(mainText) === true);
     if (pure) return { isPureMusic: true };
+    // Then none: a song NetEase has no lyric of (`uncollected`, its lrc only a "none yet" placeholder), or one it marks
+    // `nolyric`. Whether `nolyric` means an instrumental is not verified, so it is not taken as pure music here: the
+    // probe of the lyric fallbacks (PR 6) should check what NetEase answers for an instrumental and for `nolyric`.
+    if (answer.uncollected === true || answer.nolyric === true) return null;
     const side = (key: string, value: string) => (value ? { [key]: value } : {});
     const main: FallbackLyricsTrack | undefined = mainText ? {
         format: lrcFormatOf(mainText),

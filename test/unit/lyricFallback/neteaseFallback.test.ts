@@ -253,6 +253,12 @@ describe('the NetEase fallback', () => {
         // Without the host's rule, it is a lyric like any other.
         const ruleless = fakeNetease({ [LYRIC]: { code: 200, lrc: { lyric: notice } }, [CHORUS]: chorusNone });
         expect((await ruleless.netease.lyrics({ id: ID, title: 'x', artists: [] }))?.isPureMusic).toBeUndefined();
+        // Pure music is read before "none": flagged so, it is pure music beside `nolyric` too; `nolyric` alone is none,
+        // and so is the "none yet" placeholder under the host's rule.
+        const flaggedNone = fakeNetease({ [LYRIC]: { code: 200, nolyric: true, pureMusic: true }, [CHORUS]: chorusNone });
+        await expect(flaggedNone.netease.lyrics({ id: ID, title: 'x', artists: [] })).resolves.toEqual({ isPureMusic: true });
+        const placeholder = fakeNetease({ [LYRIC]: lyricNone, [CHORUS]: chorusNone }, text => isPureMusicLyricText(text));
+        await expect(placeholder.netease.lyrics({ id: ID, title: 'x', artists: [] })).resolves.toBeNull();
     });
 
     it('keeps the lyric where only its chorus fails, and throws NetEase\'s risk control on the lyric itself', async () => {
