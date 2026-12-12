@@ -53,6 +53,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/externalSourcesNotice.model.test.ts',
         invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
     },
+    {
+        module: 'src/services/onlineMusic/sourceReadiness.ts',
+        model: 'test/formal/sourcesSettled.model.test.ts',
+        invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */
