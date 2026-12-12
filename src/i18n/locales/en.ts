@@ -2030,7 +2030,7 @@ export default {
       "no-expired-range": "No mod with an expired version range to let through",
       "range-override-failed": "Could not let it through: {{value}}",
       "uninstall-not-user-mod": "Only mods in the user mods folder can be uninstalled here",
-      "uninstall-trash-failed": "Could not move the mod's folder to the trash. The mod is stopped; you can delete it from the mods folder",
+      "uninstall-trash-failed": "Could not remove the mod's folder from the mods folder. The mod is still installed; you can try deleting its folder yourself",
       "uninstall-failed": "Uninstall failed: {{value}}",
       "market-mod-not-found": "This mod is not in the mod market",
       "market-checksum-mismatch": "The downloaded package does not match its checksum and was discarded",

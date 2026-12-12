@@ -66,7 +66,7 @@ const { createModGuard } = require('./guard.cjs');
 const { createSafeStart } = require('./safeStart.cjs');
 const { createModDiscovery } = require('./discovery.cjs');
 const { createBuiltinBuildWatch, readBuildFingerprint } = require('./builtinBuildWatch.cjs');
-const { createZipInstall, INSTALL_LIMITS } = require('./zipInstall.cjs');
+const { createZipInstall, INSTALL_LIMITS, STAGING_DIRECTORY } = require('./zipInstall.cjs');
 const { createNetFetch } = require('./netFetch.cjs');
 const { createPickedFiles } = require('./pickedFiles.cjs');
 const { createModApproval } = require('./approval.cjs');
@@ -222,7 +222,7 @@ const createModSystem = ({
     let ffmpegProbePromise = null;
     // The last plan's ownership answer, for the source IPC (resolved ids, pending overrides).
     let lastOwnership = null;
-    // Mods kept from loading while their data is cleared (clearSourceData).
+    // Mods kept from loading while their data is cleared or their folder is removed (clearSourceData, uninstallMod).
     const clearing = new Set();
 
     const getMainWindowSafe = () => {
@@ -1739,10 +1739,53 @@ ${partition}`;
     };
 
     /*
-     * Uninstalls a mod from the user mods folder: after a native confirmation its folder goes to the trash
-     * (never deleted outright), its approvals are dropped and its data stays. An override copy of a built-in
-     * mod gives the place back to the built-in copy. Mods elsewhere (built in, the source tree, resources/) are
-     * not removed here.
+     * Takes a user mod's folder out of the user mods folder: to the trash where the volume has one, deleted
+     * otherwise. `shell.trashItem` rejects on a volume whose recycle bin is off (Windows' `NukeOnDelete`, which
+     * company policy and cleaning tools set): the folder is then renamed into the staging directory zipInstall
+     * empties at the next start, which is all it takes to leave the mods folder, and deleted from there.
+     * Returns whether the folder is gone from the mods folder.
+     */
+    const removeUserModFolder = async (modId, folder) => {
+        try {
+            await shell.trashItem(folder);
+            return true;
+        } catch (error) {
+            console.warn(`[Mods] ${modId}: could not move its folder to the trash, deleting it instead`, error);
+        }
+        // rawFs (`original-fs` in Electron): a `.asar` file inside the mod folder (e.g. `deps.<hash>.asar`)
+        // must be treated as a regular file, not a virtual directory, when moving or deleting.
+        const stagedName = `${path.basename(folder)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const staged = path.join(getUserModsDirectory(), STAGING_DIRECTORY, stagedName);
+        try {
+            await rawFs.promises.mkdir(path.dirname(staged), { recursive: true });
+            await rawFs.promises.rename(folder, staged);
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                try {
+                    await rawFs.promises.lstat(folder);
+                } catch (statError) {
+                    if (statError?.code === 'ENOENT') return true;
+                }
+            }
+            console.warn(`[Mods] ${modId}: could not remove its folder from the mods folder either`, error);
+            return false;
+        }
+        try {
+            await rawFs.promises.rm(staged, { recursive: true, force: true, maxRetries: 3 });
+        } catch (error) {
+            // Out of the mods folder, which is what uninstalling needs; the staging directory is emptied at the next start.
+            console.warn(`[Mods] ${modId}: could not delete its folder from the staging directory`, error);
+        }
+        return true;
+    };
+
+    /*
+     * Uninstalls a mod from the user mods folder: after a native confirmation its folder leaves the mods folder
+     * (to the trash where the volume has one, deleted otherwise), its approvals are dropped and its data stays.
+     * An override copy of a built-in mod gives the place back to the built-in copy. Mods elsewhere (built in, the
+     * source tree, resources/) are not removed here. The mod stops before its folder goes, so nothing of it (a
+     * source backend, a native program) holds its files; nothing is written until the folder is gone, so a
+     * folder that stays keeps its approvals and the mod comes back.
      */
     const uninstallMod = async (modId) => {
         const runtime = typeof modId === 'string' ? mods.get(modId) : undefined;
@@ -1757,22 +1800,28 @@ ${partition}`;
         if (!(await confirmUninstall(runtime, { restoresBuiltin }))) {
             return { ok: false, error: 'uninstall-declined', mods: listMods() };
         }
-        writeTrust(modId, false, null);
-        writeRangeOverride(modId, null);
-        writeOverrideApproval(modId, null);
-        const overridden = store.get(OVERRIDDEN_BUILTINS_KEY);
-        if (overridden && typeof overridden === 'object') {
-            store.set(OVERRIDDEN_BUILTINS_KEY, Object.fromEntries(Object.entries(overridden).filter(([, by]) => by !== modId)));
-        }
-        // Stop it first, so nothing of it (a source backend, a native program) holds its files.
-        await reloadChanged();
+        let removed;
+        // Kept out of every load while its folder goes (as a source whose data is cleared is).
+        clearing.add(modId);
         try {
-            await shell.trashItem(folder);
-        } catch (error) {
-            console.warn(`[Mods] ${modId}: could not move its folder to the trash`, error);
+            await reloadChanged();
+            removed = await removeUserModFolder(modId, folder);
+            if (removed) {
+                writeTrust(modId, false, null);
+                writeRangeOverride(modId, null);
+                writeOverrideApproval(modId, null);
+                const overridden = store.get(OVERRIDDEN_BUILTINS_KEY);
+                if (overridden && typeof overridden === 'object') {
+                    store.set(OVERRIDDEN_BUILTINS_KEY, Object.fromEntries(Object.entries(overridden).filter(([, by]) => by !== modId)));
+                }
+            }
+        } finally {
+            clearing.delete(modId);
+        }
+        if (!removed) {
             return { ok: false, error: 'uninstall-trash-failed', mods: await reloadChanged() };
         }
-        console.info(`[Mods] ${modId}: uninstalled, its folder moved to the trash`);
+        console.info(`[Mods] ${modId}: uninstalled, its folder removed from the mods folder`);
         return { ok: true, mods: await reloadChanged() };
     };
 

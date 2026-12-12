@@ -2030,7 +2030,7 @@ export default {
       "no-expired-range": "Không có mod hết phạm vi phiên bản nào để cho phép",
       "range-override-failed": "Không cho phép được: {{value}}",
       "uninstall-not-user-mod": "Chỉ gỡ được ở đây các mod trong thư mục mod của người dùng",
-      "uninstall-trash-failed": "Không chuyển được thư mục mod vào thùng rác. Mod đã dừng; bạn có thể xóa nó trong thư mục mod",
+      "uninstall-trash-failed": "Không xóa được thư mục mod khỏi thư mục mods. Mod vẫn còn được cài đặt; bạn có thể tự xóa thư mục của nó",
       "uninstall-failed": "Gỡ cài đặt thất bại: {{value}}",
       "market-mod-not-found": "Chợ mod không có mod này",
       "market-checksum-mismatch": "Gói tải về không khớp mã kiểm tra nên đã bị bỏ",
