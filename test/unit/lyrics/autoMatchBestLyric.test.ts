@@ -740,10 +740,43 @@ describe('autoMatchBestLyric', () => {
 
         const result = await autoMatchBestLyric('Henceforth / 結城さくな(Cover)', 'Sakuna Ch. 結城さくな', 240000);
 
-        expect(searchQQLyricsMock).toHaveBeenCalledWith('Henceforth - Sakuna Ch. 結城さくな', 10, 0);
+        expect(searchQQLyricsMock).toHaveBeenCalledWith('Henceforth (Cover) - Sakuna Ch. 結城さくな', 10, 0);
         expect(fetchQQLyricsMock).toHaveBeenCalledTimes(1);
         expect(fetchQQLyricsMock).toHaveBeenCalledWith(expect.objectContaining({ qqMid: 'cover' }));
         expect(result).toMatchObject({ source: 'qq', qqMid: 'cover' });
+    });
+
+    // A cover with no lyrics of its own takes the original's when the lengths match; never when they do not.
+    describe('a cover whose title names its singer', () => {
+        const original = (durationMs: number) => ({ id: 220, name: 'Lemon', durationMs, artists: [{ id: 1, name: '米津玄師' }], album: { id: 2, name: 'Lemon' }, qqMid: 'original' });
+
+        it.each([
+            ['夜に駆ける / 結城さくな', 'Sakuna Ch. 結城さくな', '夜に駆ける', 'YOASOBI'],
+            ['打上花火 / DAOKO', 'DAOKO', '打上花火', '米津玄師'],
+            ['Lemon / Ado', '米津玄師, Ado', 'Lemon', '米津玄師'],
+        ])('takes the original\'s lyrics for %s when the lengths match, and none when they do not', async (title, artist, album, originalSinger) => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [], hasMore: false, nextOffset: 0 });
+            const song = (durationMs: number) => ({ ...original(durationMs), name: title.split(' / ')[0], artists: [{ id: 1, name: originalSinger }], album: { id: 2, name: album } });
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+            searchQQLyricsMock.mockResolvedValue([song(200000)]);
+            expect(await autoMatchBestLyric(title, artist, 200000, { album })).toMatchObject({ source: 'qq', qqMid: 'original' });
+
+            fetchQQLyricsMock.mockClear();
+            searchQQLyricsMock.mockResolvedValue([song(205000)]);
+            expect(await autoMatchBestLyric(title, artist, 200000, { album })).toBeNull();
+            expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('takes the cover singer\'s own lyrics over the original\'s', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            const cover = { ...original(200000), id: 221, artists: [{ id: 3, name: 'Ado' }], album: { id: 4, name: 'Covers' }, qqMid: 'cover' };
+            searchQQLyricsMock.mockResolvedValue([original(200000), cover]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+            expect(await autoMatchBestLyric('Lemon / Ado', '米津玄師, Ado', 200000, { album: 'Lemon' })).toMatchObject({ source: 'qq', qqMid: 'cover' });
+        });
     });
 
     it('applies KuGou active-provider chorus ranges to a QQ best lyric match', async () => {

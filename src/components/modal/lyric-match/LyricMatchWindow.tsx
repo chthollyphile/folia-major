@@ -219,7 +219,7 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                         const resultCoverUrl = getMatchResultCoverUrl(result, source);
                                         const resultArtists = getMatchResultArtists(result);
                                         const resultAlbum = getMatchResultAlbumName(result);
-                                        const matchDetails = calculateMatchScoreDetails(songInfo, result);
+                                        const matchDetails = calculateMatchScoreDetails(songInfo, result, 'lyrics');
                                         return (
                                             <div
                                                 key={resultKey}

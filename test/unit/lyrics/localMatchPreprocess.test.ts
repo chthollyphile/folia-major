@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SongResult } from '@/types';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '@/utils/lyrics/matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isSameSongTitleVersion } from '@/utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '@/utils/lyrics/searchQuery';
 
 // test/unit/lyrics/localMatchPreprocess.test.ts
@@ -26,8 +26,31 @@ describe('a title naming its performer', () => {
         expect(details.score).toBeGreaterThanOrEqual(AUTO_MATCH_MIN_SCORE);
     });
 
-    it('searches the title without the singer and the cover mark', () => {
-        expect(buildLyricSearchQuery(henceforth.title, henceforth.artist, henceforth.album)).toBe('Henceforth - Sakuna Ch. 結城さくな');
+    it('searches the title without the singer, keeping the cover mark', () => {
+        expect(buildLyricSearchQuery(henceforth.title, henceforth.artist, henceforth.album)).toBe('Henceforth (Cover) - Sakuna Ch. 結城さくな');
+    });
+
+    it('still matches a recording the named singer shares with others', () => {
+        const target = { title: '千本桜／初音ミク', artist: '初音ミク', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(target, candidate('千本桜', ['黒うさP', '初音ミク'])).titleSimilarity).toBe(1);
+    });
+
+    // Without the singer the title names, the title is the original's too: that reading counts only on a recording by
+    // the singer it names, so another singer's song of the same name (on an album of the same name) stays as it was.
+    it('reads the title without the singer only on that singer\'s recordings', () => {
+        const sakunaYoru = { title: '夜に駆ける / 結城さくな', artist: 'Sakuna Ch. 結城さくな', album: '夜に駆ける', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(sakunaYoru, candidate('夜に駆ける', ['YOASOBI'], '夜に駆ける')).score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        const daoko = { title: '打上花火 / DAOKO', artist: 'DAOKO', album: '打上花火', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(daoko, candidate('打上花火', ['米津玄師'], '打上花火')).score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        const adoLemon = { title: 'Lemon / Ado', artist: '米津玄師, Ado', album: 'Lemon', durationMs: 240_000 };
+        const original = calculateMatchScoreDetails(adoLemon, candidate('Lemon', ['米津玄師'], 'Lemon'));
+        expect(original.titleMatched).toBe(false);
+        expect(original.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        expect(calculateMatchScoreDetails(adoLemon, candidate('Lemon', ['Ado'], 'Lemon')).titleSimilarity).toBe(1);
+        // The same for a singer named before a dash.
+        const prefixed = { title: 'Aimer - Song Title', artist: 'Aimer, Kenshi Yonezu', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(prefixed, candidate('Song Title', ['Kenshi Yonezu'])).titleSimilarity).toBeLessThan(1);
+        expect(calculateMatchScoreDetails(prefixed, candidate('Song Title', ['Aimer'])).titleSimilarity).toBe(1);
     });
 
     it('does not take the original singer\'s recording for the cover', () => {
@@ -87,6 +110,29 @@ describe('a title marking a cover', () => {
         expect(calculateMatchScoreDetails(naming, candidate('Song Title', ['Kenshi Yonezu'])).titleSimilarity).toBeLessThan(1);
     });
 
+    it('takes the singer a "covered by" mark names as the cover\'s singer', () => {
+        const byAdo = { title: 'Lemon (Covered by Ado)', artist: '米津玄師', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(byAdo, candidate('Lemon', ['米津玄師'])).score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        expect(calculateMatchScoreDetails({ ...byAdo, artist: 'Ado' }, candidate('Lemon', ['Ado'])).titleSimilarity).toBe(1);
+    });
+
+    it('does not take the recording of the original a "Cover: X" or "X cover" mark names', () => {
+        const ofYonezu = { title: 'Lemon (Cover：米津玄師)', artist: '米津玄師, Ado', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(ofYonezu, candidate('Lemon', ['米津玄師'], 'Lemon')).score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        expect(calculateMatchScoreDetails(ofYonezu, candidate('Lemon', ['Ado'])).titleSimilarity).toBe(1);
+        const yonezuCover = { title: 'Lemon (米津玄師 cover)', artist: '米津玄師, Ado', durationMs: 240_000 };
+        expect(calculateMatchScoreDetails(yonezuCover, candidate('Lemon', ['米津玄師'])).titleSimilarity).toBeLessThan(1);
+    });
+
+    it('keeps a cover mark that names a version too, or reads otherwise', () => {
+        for (const [title, artist] of [['Lemon (Piano Cover)', 'Animenz'], ['Song (Acoustic Cover)', 'X'], ['Song (Cover Me)', 'X']]) {
+            const target = { title, artist, durationMs: 240_000 };
+            const plain = candidate(title.replace(/\s*\(.*\)$/u, ''), [artist]);
+            expect(calculateMatchScoreDetails(target, plain).titleSimilarity).toBeLessThan(1);
+            expect(isSameSongTitleVersion(target, plain)).toBe(false);
+        }
+    });
+
     it('keeps a title that only has the word in it', () => {
         const target = { title: 'Take Cover', artist: 'Aimer', durationMs: 240_000 };
         expect(calculateMatchScoreDetails(target, candidate('Take', ['Aimer'])).titleMatched).toBe(false);
@@ -107,11 +153,75 @@ describe('a channel-style artist name', () => {
         expect(calculateMatchScoreDetails(byChannel, candidate('Henceforth', ['Kizuna AI'])).titleSimilarity).toBeLessThan(1);
     });
 
+    // Two channels of one group share the second half: their names are each one singer's, not the group's.
+    it('does not take another channel of the same group for the singer', () => {
+        const gura = { title: 'Song Title (Cover)', artist: 'Gawr Gura Ch. hololive-EN', durationMs: 240_000 };
+        const calli = calculateMatchScoreDetails(gura, candidate('Song Title', ['Mori Calliope Ch. hololive-EN']));
+        expect(calli.artistSimilarity).toBeLessThan(1);
+        expect(calli.titleSimilarity).toBeLessThan(1);
+        expect(calli.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+
     it('keeps names with dots whole', () => {
         const target = { title: 'Song', artist: 'Mr.Children', durationMs: 240_000 };
         expect(calculateMatchScoreDetails(target, candidate('Song', ['Mr.Children'])).artistMatched).toBe(true);
         expect(calculateMatchScoreDetails(target, candidate('Song', ['Mr'])).artistMatched).toBe(false);
         const dotted = { title: 'Song', artist: 'B.B. King', durationMs: 240_000 };
         expect(calculateMatchScoreDetails(dotted, candidate('Song', ['B.B. King'])).artistMatched).toBe(true);
+    });
+});
+
+describe('artists written together', () => {
+    it('splits at "feat" and "ft" only as words', () => {
+        const song = (artist: string) => ({ title: 'Song', artist, durationMs: 240_000 });
+        expect(calculateMatchScoreDetails(song('Daft Punk'), candidate('Song', ['Da'])).artistMatched).toBe(false);
+        expect(calculateMatchScoreDetails(song('Daft Punk'), candidate('Song', ['Daft Punk'])).artistSimilarity).toBe(1);
+        expect(calculateMatchScoreDetails(song('Taylor Swift'), candidate('Song', ['Taylor Swift'])).artistSimilarity).toBe(1);
+        expect(calculateMatchScoreDetails(song('A featuring B'), candidate('Song', ['A', 'B'])).artistSimilarity).toBe(1);
+        expect(calculateMatchScoreDetails(song('Daft Punk feat. Pharrell Williams'), candidate('Song', ['Daft Punk', 'Pharrell Williams'])).artistSimilarity).toBe(1);
+    });
+});
+
+// The same songs matched for lyrics: a cover with no lyrics of its own may take the original's, when the lengths match.
+describe('a cover matched for lyrics', () => {
+    const covers: Array<[string, { title: string; artist: string; album: string; durationMs: number }, SongResult]> = [
+        ['夜に駆ける / 結城さくな', { title: '夜に駆ける / 結城さくな', artist: 'Sakuna Ch. 結城さくな', album: '夜に駆ける', durationMs: 240_000 }, candidate('夜に駆ける', ['YOASOBI'], '夜に駆ける')],
+        ['打上花火 / DAOKO', { title: '打上花火 / DAOKO', artist: 'DAOKO', album: '打上花火', durationMs: 240_000 }, candidate('打上花火', ['米津玄師'], '打上花火')],
+        ['Lemon / Ado', { title: 'Lemon / Ado', artist: '米津玄師, Ado', album: 'Lemon', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon')],
+        ['Henceforth / 結城さくな(Cover)', { ...henceforth, album: 'Covers' }, candidate('Henceforth', ['Orangestar', 'IA'], 'Henceforth')],
+    ];
+
+    it.each(covers)('takes the original\'s recording for %s when the lengths match, not for metadata', (_title, cover, original) => {
+        const forLyrics = calculateMatchScoreDetails(cover, original, 'lyrics');
+        expect(forLyrics.titleMatched).toBe(true);
+        expect(forLyrics.coverTimingMatched).toBe(true);
+        const forMetadata = calculateMatchScoreDetails(cover, original);
+        expect(forMetadata.coverTimingMatched).toBe(false);
+        expect(forMetadata.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+
+    it.each(covers)('does not take the original\'s recording for %s when the lengths differ or are not known', (_title, cover, original) => {
+        for (const durationMs of [original.durationMs! + 5_000, 0]) {
+            const details = calculateMatchScoreDetails(cover, { ...original, durationMs }, 'lyrics');
+            expect(details.coverTimingMatched).toBe(false);
+            expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
+        }
+    });
+
+    it('does not read a song of the same name that is not marked as a cover', () => {
+        const target = { title: 'Target Song', artist: 'Target Artist', album: 'Target Album', durationMs: 240_000 };
+        const details = calculateMatchScoreDetails(target, candidate('Target Song', ['Someone Else'], 'Other Album'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+        expect(details.artistMatched).toBe(false);
+        expect(details.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+
+    // "(Cover Me)" is another song; a piano or acoustic cover is another take, whose lyrics (often none) and timing differ.
+    it('does not read away a mark that says more than whose cover it is', () => {
+        for (const [title, plain] of [['Song (Cover Me)', 'Song'], ['Lemon (Piano Cover)', 'Lemon'], ['Song (Acoustic Cover)', 'Song']]) {
+            const details = calculateMatchScoreDetails({ title, artist: 'Aimer', durationMs: 240_000 }, candidate(plain, ['Someone Else']), 'lyrics');
+            expect(details.titleSimilarity).toBeLessThan(1);
+            expect(details.coverTimingMatched).toBe(false);
+        }
     });
 });

@@ -5,7 +5,7 @@ import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider
 import { applyChorusRangesByTime } from './chorusEffects';
 import type { ChorusRange } from './chorusEffects';
 import { normalizeLyricMatchDurationMs } from './duration';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isSameSongTitleVersion } from './matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isCoverSingersRecording, isSameSongTitleVersion } from './matchScore';
 import { buildLyricSearchQuery } from './searchQuery';
 import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
@@ -110,29 +110,37 @@ function selectBestCandidate(
     songs: SongResult[],
     target: { title: string; artist: string; durationMs: number; album?: string }
 ): SongResult | null {
+    // A cover's title matching an original's, both of a length, is reliable whoever sings it (coverTimingMatched): a
+    // cover with no lyrics of its own takes the original's, on its timing alone, as it misses on the artist and often
+    // on the album. The cover singer's own recording, when one passes, still goes first.
     const isReliableCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
-        details.titleMatched && (details.artistMatched || details.albumMatched === true);
+        details.titleMatched && (details.artistMatched || details.albumMatched === true || details.coverTimingMatched);
+    const isAcceptedCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
+        isReliableCandidate(details) && (details.score >= AUTO_MATCH_MIN_SCORE || details.coverTimingMatched);
 
     const scored = songs
         .slice(0, AUTO_MATCH_SEARCH_LIMIT)
-        .map(song => ({
-            song,
-            details: calculateMatchScoreDetails(target, song)
-        }))
-        .sort((a, b) => b.details.score - a.details.score);
+        .map((song) => {
+            const details = calculateMatchScoreDetails(target, song, 'lyrics');
+            return { song, details, coverSingers: isAcceptedCandidate(details) && isCoverSingersRecording(target, song) };
+        })
+        .sort((a, b) => Number(b.coverSingers) - Number(a.coverSingers) || b.details.score - a.details.score);
 
     if (SHOULD_LOG_MATCH_DETAILS) {
         for (const item of scored) {
             console.log(
                 `[autoMatchBestLyric] ${source} candidate "${item.song.name}" score=${item.details.score} ` +
                 `(title=${item.details.titleMatched ? 'hit' : 'miss'}, artist=${item.details.artistMatched ? 'hit' : 'miss'}, ` +
+                `coverTiming=${item.details.coverTimingMatched ? 'hit' : 'miss'}, ` +
                 `album=${item.details.albumMatched === null ? 'n/a' : (item.details.albumMatched ? 'hit' : 'miss')}, ` +
                 `duration=${item.details.durationMatched === null ? 'n/a' : (item.details.durationMatched ? 'hit' : 'miss')})`
             );
         }
     }
 
-    const best = scored.find(item => isReliableCandidate(item.details)) ?? scored[0];
+    const best = scored.find(item => isAcceptedCandidate(item.details))
+        ?? scored.find(item => isReliableCandidate(item.details))
+        ?? scored[0];
     if (!best) {
         return null;
     }
@@ -142,7 +150,7 @@ function selectBestCandidate(
         console.log(`[autoMatchBestLyric] Skipping ${source} candidate because title and identity fields did not match`);
         return null;
     }
-    if (best.details.score < AUTO_MATCH_MIN_SCORE) {
+    if (!isAcceptedCandidate(best.details)) {
         console.log(`[autoMatchBestLyric] Skipping ${source} candidate because score ${best.details.score} is below ${AUTO_MATCH_MIN_SCORE}`);
         return null;
     }
@@ -153,7 +161,8 @@ function selectBestCandidate(
 // AMLL DB's own search gives entries with no duration, whose artists are one act's names in several languages.
 // One is taken when its title matches naming the same cut (isSameSongTitleVersion: a TV size has its own timing, and
 // with no duration nothing else tells the two apart) and one of its artist names matches; the album, often another
-// release of the song there, only ranks the entries that pass.
+// release of the song there, only ranks the entries that pass. With no duration either, a cover is not given an
+// original's entry here (MatchScoreDetails.coverTimingMatched needs both lengths): only its singer's own.
 function selectAmllDbSearchCandidate(
     songs: SongResult[],
     target: { title: string; artist: string; durationMs: number; album?: string }

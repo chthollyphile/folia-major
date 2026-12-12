@@ -133,7 +133,29 @@ describe('onlineMetadataSearchService', () => {
                 qqResult('orangestar', ['Orangestar', 'IA'], 'Henceforth'),
             ]));
             await expect(findAutomaticOnlineMetadataCandidate(cover)).resolves.toMatchObject({ source: 'qq', songId: 'sakuna' });
-            expect(searchQq).toHaveBeenCalledWith('Henceforth - Sakuna Ch. 結城さくな', 10, 0);
+            expect(searchQq).toHaveBeenCalledWith('Henceforth (Cover) - Sakuna Ch. 結城さくな', 10, 0);
+        });
+
+        // #1391、#1395 的同类：标题带演唱者后缀，在线只有同名、同专辑名但歌手不同的歌 → 不采纳。
+        it('takes no same-title song by another singer from an album of the same name', async () => {
+            const named: typeof song = {
+                ...song,
+                title: 'Target Song / Target Artist',
+                importedMetadata: { ...song.importedMetadata, title: 'Target Song / Target Artist' },
+            };
+            searchQq.mockResolvedValue(results([{ ...qqSong, artists: [{ id: 1, name: 'Someone Else' }], album: { id: 2, name: 'Target Album' } }]));
+            await expect(findAutomaticOnlineMetadataCandidate(named)).resolves.toBeNull();
+        });
+
+        // 元数据只取演唱者本人的录音：标题点名了演唱者时，原唱同名、同专辑名、时长也对上也不采纳（歌词路径另算）。
+        it.each([
+            ['夜に駆ける / 結城さくな', ['Sakuna Ch. 結城さくな'], '夜に駆ける', 'YOASOBI'],
+            ['打上花火 / DAOKO', ['DAOKO'], '打上花火', '米津玄師'],
+            ['Lemon / Ado', ['米津玄師', 'Ado'], 'Lemon', '米津玄師'],
+        ])('takes no original recording for %s', async (title, artistNames, album, originalSinger) => {
+            const named: typeof song = { ...song, title, importedMetadata: { ...song.importedMetadata, title, artistNames, albumName: album }, duration: 240000 };
+            searchQq.mockResolvedValue(results([{ ...qqResult('original', [originalSinger], album), name: title.split(' / ')[0] }]));
+            await expect(findAutomaticOnlineMetadataCandidate(named)).resolves.toBeNull();
         });
 
         it('takes no recording by the original singers', async () => {
