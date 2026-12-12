@@ -1542,6 +1542,9 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                         preferredSource: shouldUseBestLyric ? settingsLyricSettings.preferredAlternativeLyricSource : undefined,
                         metadataCandidate: matchContext.metadataCandidate,
                         exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
+                        // Its details are written below unless a selected identity keeps them: an AMLL DB match then
+                        // brings a platform song for them.
+                        ...(matchContext.metadataCandidate ? {} : { findPlatformSong: true }),
                     },
                 );
 
@@ -1561,14 +1564,20 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                     song.matchedLyrics = bestMatch.lyrics;
                     song.matchedIsPureMusic = false;
 
-                    if (matchContext.metadataCandidate) {
+                    // The song whose online details are written. A song AMLL DB's own search gave (amllDbPlatform) is a
+                    // lyric entry, not the song's details (its artists are one artist's names in several languages): the
+                    // platform song the same match found stands in, and with none only the lyrics are written.
+                    const detailsFrom = bestMatch.song.amllDbPlatform
+                        ? bestMatch.platformSong
+                        : { source: bestMatch.source, song: bestMatch.song };
+                    if (matchContext.metadataCandidate || !detailsFrom) {
                         await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
                         return bestMatch.lyrics;
                     }
 
                     const matchedMetadata = normalizeLyricMatchMetadataCandidate(
-                        bestMatch.source,
-                        bestMatch.song,
+                        detailsFrom.source,
+                        detailsFrom.song,
                         {
                             title: matchContext.title,
                             artist: matchContext.artist,

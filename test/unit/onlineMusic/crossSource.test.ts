@@ -23,6 +23,7 @@ import { findAutomaticOnlineMetadataCandidate, searchOnlineMetadata } from '@/se
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
 import { searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
 import { buildLyricSourceOrder, migratePreferredLyricSource } from '@/utils/lyrics/sourcePriority';
+import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import type { LocalSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 
@@ -247,5 +248,23 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
         expect(resolveSearchSources({ providers: [], activeProviderId: 'qq', hasLocalSongs: true, navidromeReady: false })).toEqual(['local']);
         await expect(findAutomaticOnlineMetadataCandidate(localSong())).resolves.toBeNull();
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'qq' })).resolves.toBeNull();
+    });
+
+    // AMLL DB's automatic turn needs no platform: with no candidate id to probe, its own search finds the song.
+    it('with no platform at all: the automatic pick takes AMLL DB lyrics its own search finds', async () => {
+        for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
+        vi.mocked(searchAmllDbSongs).mockResolvedValueOnce([{
+            id: 1, filename: 'entry.ttml', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
+            ncmMusicIds: ['555'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
+        }]);
+        vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 170, words: [] }], isWordByWord: true });
+
+        // A caller that writes the song's details (a local song) has no platform song to look for: none is there.
+        const fetchesBefore = vi.mocked(fetchAmllDbLyrics).mock.calls.length;
+        const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq', findPlatformSong: true });
+        expect(match).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true } });
+        expect(match).not.toHaveProperty('platformSong');
+        expect(vi.mocked(fetchAmllDbLyrics).mock.calls.length - fetchesBefore).toBe(1);
+        expect(vi.mocked(fetchAmllDbLyrics)).toHaveBeenCalledWith('ncm', ['555']);
     });
 });
