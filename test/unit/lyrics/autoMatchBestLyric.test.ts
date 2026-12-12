@@ -582,6 +582,16 @@ describe('autoMatchBestLyric', () => {
             // Not even AMLL DB's own search, which the full pick asks when no platform candidate gives AMLL DB lyrics.
             expect(searchAmllDbSongsMock).not.toHaveBeenCalled();
         });
+
+        // The album does not stand in for an artist written alike that differs: a soundtrack's "Main Theme" is on many.
+        it('does not take a same-title song of the same length by another artist on an album of the same name', async () => {
+            searchQQLyricsMock.mockResolvedValue([{ ...qqSong, artists: [{ id: 9, name: 'Someone Else' }] }]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+            await expect(autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'Album', onlySource: 'qq' })).resolves.toBeNull();
+
+            expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        });
     });
 
     it('returns a high-confidence line-by-line fallback when no source has word-by-word lyrics', async () => {
@@ -904,11 +914,11 @@ describe('autoMatchBestLyric', () => {
             const alternateArtist = vi.fn(async () => '結城さくな');
             const searchAlias = async () => ({ song: qqEntry('alias', 'Lemon (Cover)', 'Sakuna', ''), title: 'Lemon (Cover)', artist: 'Sakuna' });
 
-            expect(await autoMatchBestLyric('レモン', 'Sakuna', 200000, { searchAlias, alternateArtist })).toMatchObject({ qqMid: 'cover' });
+            expect(await autoMatchBestLyric('Lemon', 'Sakuna', 200000, { searchAlias, alternateArtist })).toMatchObject({ qqMid: 'cover' });
             expect(alternateArtist).toHaveBeenCalledOnce();
 
             const nothingElse = vi.fn(async () => 'Nobody');
-            expect(await autoMatchBestLyric('レモン', 'Sakuna', 200000, { searchAlias, alternateArtist: nothingElse }))
+            expect(await autoMatchBestLyric('Lemon', 'Sakuna', 200000, { searchAlias, alternateArtist: nothingElse }))
                 .toMatchObject({ qqMid: 'original', coverTimingOnly: true });
             expect(nothingElse).toHaveBeenCalledOnce();
         });

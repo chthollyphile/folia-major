@@ -1,6 +1,7 @@
 import { SongResult } from '../../types';
 import { normalizeLyricMatchDurationMs } from './duration';
 import { createProviderSongMetadata } from '../songMetadata';
+import { areWrittenAlike, isSameArtistName, normalizedTextSimilarity } from './matchSimilarity';
 
 import * as wanakana from 'wanakana';
 import * as OpenCC from 'opencc-js/t2cn';
@@ -16,6 +17,10 @@ const SCORE_WEIGHTS = {
 } as const;
 const AUTO_MATCH_COMPONENT_MISS_SCORE_CAP = 74;
 const TITLE_MATCH_MIN_SIMILARITY = 0.65;
+const ALBUM_MATCH_MIN_SIMILARITY = 0.65;
+// What a known album that is not the song's counts for: half. A single, an album and a best-of carry one recording,
+// so another album says little against a song whose title, artist and length match.
+const ALBUM_MISS_SIMILARITY = 0.5;
 /** The lowest score an automatic match takes, lyric (autoMatchBestLyric.ts) or metadata (onlineMetadataSearchService.ts). */
 export const AUTO_MATCH_MIN_SCORE = 75;
 
@@ -32,6 +37,12 @@ export type MatchScoreDetails = {
     titleMatched: boolean;
     artistMatched: boolean;
     albumMatched: boolean | null;
+    /**
+     * Whether the candidate is by the song's artist: its artist matches, or its album does where the two artists are
+     * written in other scripts ("米津玄師", "Kenshi Yonezu") and so cannot tell. Where both are written alike and
+     * differ, a same-named album is no sign: "Main Theme" is on many an "Original Soundtrack".
+     */
+    identityMatched: boolean;
     durationMatched: boolean | null;
     /**
      * Read for lyrics only: the song's title carries a cover mark, the title without it (and without the singer it
@@ -49,11 +60,18 @@ export type MatchScoreDetails = {
  */
 export type MatchScorePurpose = 'metadata' | 'lyrics';
 
+// Kana for sounds Japanese borrowed, as Hepburn writes them: wanakana reads the small vowel alone ("ティ" as "tei"),
+// and the name then no longer matches its Latin spelling ("ルルティア", "RURUTIA").
+const LOANWORD_ROMAJI: Record<string, string> = {
+    てぃ: 'ti', でぃ: 'di', とぅ: 'tu', どぅ: 'du', つぁ: 'tsa', ふぁ: 'fa', ふぃ: 'fi', ふぇ: 'fe', ふぉ: 'fo',
+    うぃ: 'wi', うぇ: 'we', うぉ: 'wo', ゔぁ: 'va', ゔぃ: 'vi', ゔぇ: 've', ゔぉ: 'vo',
+};
+
 /**
  * Removes punctuation and symbols while preserving letters across languages.
  */
 export function normalizeLyricMatchText(value: string): string {
-    const romajiValue = wanakana.toRomaji(value);
+    const romajiValue = wanakana.toRomaji(value, { customRomajiMapping: LOANWORD_ROMAJI });
     const simpValue = t2sConverter(romajiValue);
 
     return simpValue
@@ -81,7 +99,7 @@ function normalizeTitleForMatch(value: string): string {
 const TITLE_VERSION_MARKERS: ReadonlyArray<readonly [string, RegExp]> = [
     ['tv', /\btv\b|テレビサイズ/u],
     ['short', /\bshort\b|ショート/u],
-    ['instrumental', /instrumental|\binst\b|off\s*vocal|karaoke|伴奏|カラオケ|インスト/u],
+    ['instrumental', /instrumental|\binst\b|off\s*vocal|karaoke|伴奏|カラオケ|インスト|music\s*box|オルゴール|八音盒/u],
     ['acoustic', /acoustic|アコースティック|不插电/u],
     ['piano', /piano|ピアノ|钢琴/u],
     ['live', /\blive\b|ライブ|现场/u],
@@ -90,11 +108,27 @@ const TITLE_VERSION_MARKERS: ReadonlyArray<readonly [string, RegExp]> = [
     ['remaster', /remaster/u],
     ['edit', /\bedit\b/u],
     ['arrange', /arrange|アレンジ/u],
+    ['orchestra', /orchestra|symphonic|オーケストラ|管弦/u],
     ['tempo', /sped\s*up|speed\s*up|slowed|nightcore/u],
     ['demo', /\bdemo\b/u],
 ];
 // "Ver." in brackets the kinds above do not name (an English version, an album version): told apart by their words.
 const GENERIC_VERSION_WORDS = /\bver\b\.?|\bversion\b|バージョン|版/gu;
+// A bracket naming only a language ("(中文)", "[English]", "(Japanese ver.)"): a take sung in it, whose words are its
+// own. Read in brackets only: outside them the word is part of the title ("Japanese Denim").
+const LANGUAGE_NAMES: ReadonlyArray<readonly [string, RegExp]> = [
+    ['zh', /^(?:中文|华语|華語|国语|國語|汉语|漢語|普通话|普通話|中国語|chinese|mandarin)$/u],
+    ['yue', /^(?:粤语|粵語|广东话|廣東話|cantonese)$/u],
+    ['en', /^(?:英文|英语|英語|english)$/u],
+    ['ja', /^(?:日文|日语|日語|日本語|japanese)$/u],
+    ['ko', /^(?:韩文|韓文|韩语|韓語|韓国語|한국어|korean)$/u],
+];
+
+/** The language a bracket's content names, alone or as a version ("English ver."): null for anything else. */
+function bracketLanguage(content: string): string | null {
+    const words = content.replace(GENERIC_VERSION_WORDS, '').replace(/[\p{P}\p{S}\s]+/gu, '');
+    return LANGUAGE_NAMES.find(([, pattern]) => pattern.test(words))?.[0] ?? null;
+}
 
 /** The cut or take `title` names (TITLE_VERSION_MARKERS), as keys: none for the plain song. */
 function titleVersionMarkers(title: string): Set<string> {
@@ -104,17 +138,32 @@ function titleVersionMarkers(title: string): Set<string> {
         if (pattern.test(text)) markers.add(kind);
     }
     for (const [, content] of text.matchAll(/[([（【]([^)\]）】]+)[)\]）】]/gu)) {
+        const language = bracketLanguage(content);
+        if (language) {
+            markers.add(`lang:${language}`);
+            continue;
+        }
         if (!content.match(GENERIC_VERSION_WORDS) || TITLE_VERSION_MARKERS.some(([, pattern]) => pattern.test(content))) continue;
         markers.add(`ver:${normalizeLyricMatchText(content.replace(GENERIC_VERSION_WORDS, ''))}`);
     }
     return markers;
 }
 
+const sameMarkers = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every(marker => b.has(marker));
+
 /** Whether two titles name the same cut or take of a song: the same version markers, or none on either. */
 export function isSameTitleVersion(a: string, b: string): boolean {
-    const markersA = titleVersionMarkers(a);
-    const markersB = titleVersionMarkers(b);
-    return markersA.size === markersB.size && [...markersA].every(marker => markersB.has(marker));
+    return sameMarkers(titleVersionMarkers(a), titleVersionMarkers(b));
+}
+
+// The takes whose words are not the song's though their length is: a backing track has none, a take in another
+// language has others. The other takes differ in length (a TV size, a live take, a remix) or keep the words (a remaster).
+const wordsVersionMarkers = (title: string): Set<string> => new Set([...titleVersionMarkers(title)]
+    .filter(marker => marker === 'instrumental' || marker.startsWith('lang:')));
+
+/** Whether two titles name takes with the same words (wordsVersionMarkers): the same backing track or language, or none. */
+function isSameWordsVersion(a: string, b: string): boolean {
+    return sameMarkers(wordsVersionMarkers(a), wordsVersionMarkers(b));
 }
 
 /**
@@ -138,8 +187,8 @@ const nameIdentity = (name: string): string => normalizeLyricMatchText(name).rep
 
 /**
  * The artists `text` names, each as the identities of the names it goes by: the name as written, and both halves of
- * a channel-style name. Only titles are read with these: the artist score compares names as written, as two channels
- * of one group share a half ("… Ch. hololive-EN").
+ * a channel-style name. Only titles, and the original a cover mark names, are read with these: the artist score
+ * compares names as written, as two channels of one group share a half ("… Ch. hololive-EN").
  */
 function artistNameIdentities(text: string): string[][] {
     return text
@@ -169,8 +218,8 @@ function namesOtherVersion(text: string): boolean {
 
 // What a bracket naming a cover says: only that it is one ("(Cover)", "【翻唱】"); who sings it ("(Covered by Ado)");
 // whose song it covers ("(Cover：米津玄師)", "(米津玄師 cover)"); or more than that ("(Piano Cover)", "(Cover Me)"),
-// which the title keeps.
-type CoverMark = { kind: 'plain' } | { kind: 'by' | 'of'; name: string } | { kind: 'other' };
+// which the title keeps. A name before the word (`before`) may be the singer's too: "周深翻唱" is 周深's cover.
+type CoverMark = { kind: 'plain' } | { kind: 'by'; name: string } | { kind: 'of'; name: string; before: boolean } | { kind: 'other' };
 
 function readCoverMark(content: string): CoverMark | null {
     const text = content.trim();
@@ -178,8 +227,9 @@ function readCoverMark(content: string): CoverMark | null {
     if (/^(?:cover(?:ed)?|カバー|翻唱)$/iu.test(text)) return { kind: 'plain' };
     const by = text.match(/^cover(?:ed)?\s+by\s*[:：]?\s*(.+)$/iu);
     if (by) return { kind: 'by', name: by[1] };
-    const of = text.match(/^(?:cover|カバー|翻唱)\s*[:：]\s*(.+)$/iu) ?? text.match(/^(.+?)(?:\s+cover|\s*カバー|\s*翻唱)$/iu);
-    if (of && !namesOtherVersion(of[1])) return { kind: 'of', name: of[1] };
+    const after = text.match(/^(?:cover|カバー|翻唱)\s*[:：]\s*(.+)$/iu);
+    const of = after ?? text.match(/^(.+?)(?:\s+cover|\s*カバー|\s*翻唱)$/iu);
+    if (of && !namesOtherVersion(of[1])) return { kind: 'of', name: of[1], before: !after };
     return { kind: 'other' };
 }
 
@@ -266,8 +316,13 @@ function readSongTitleOnce(title: string, artist: string): SongTitleReading {
     const coverSingerNamed = new Set<string>();
     const coverOriginal = new Set<string>();
     for (const mark of marks) {
-        if (mark.kind === 'by') namedBy(mark.name).forEach(name => coverSingerNamed.add(name));
-        if (mark.kind === 'of') namedBy(mark.name).forEach(name => coverOriginal.add(name));
+        if (mark.kind !== 'by' && mark.kind !== 'of') continue;
+        const named = namedBy(mark.name);
+        // A name before the word that is every one of the song's artists leaves no one else to sing the cover: it
+        // names the singer ("Lemon (周深翻唱)" by 周深), and no original.
+        const namesSinger = mark.kind === 'by'
+            || (mark.before && artists.length > 0 && artists.every(identities => identities.some(identity => named.has(identity))));
+        named.forEach(name => (namesSinger ? coverSingerNamed : coverOriginal).add(name));
     }
     const firstOtherArtist = artists.find(identities => !identities.some(identity => coverOriginal.has(identity)));
     const coverSinger = performer ?? (coverSingerNamed.size > 0 ? coverSingerNamed : new Set(firstOtherArtist ?? []));
@@ -282,6 +337,16 @@ function sungByAnyOf(searchArtist: string): (names: ReadonlySet<string>) => bool
 }
 
 /**
+ * Whether a candidate by `searchArtist` is by the original a cover mark names (SongTitleReading.coverOriginal): as
+ * sungByAnyOf, but a channel-style name counts by either half too ("Sakuna Ch. 結城さくな" is 結城さくな). Not for
+ * who sings a cover: two channels of one group share a half.
+ */
+function byCoveredOriginal(searchArtist: string): (names: ReadonlySet<string>) => boolean {
+    const searchNames = artistNameIdentities(searchArtist);
+    return names => searchNames.some(identities => identities.some(identity => names.has(identity)));
+}
+
+/**
  * The readings of `song`'s title that count against a candidate by `searchArtist`: the title as it is; without the
  * singer it names, on that singer's recording only (elsewhere the bare title is another singer's song of the same
  * name); and without its cover mark, on the cover singer's recording only, never on one by the singer it covers.
@@ -293,7 +358,7 @@ function titleReadingsFor(song: { title: string; artist: string }, searchArtist:
     const sungBy = sungByAnyOf(searchArtist);
     const readings = [song.title];
     if (reading.performer && sungBy(reading.performer)) readings.push(reading.title);
-    if (reading.coverless && sungBy(reading.coverSinger) && !sungBy(reading.coverOriginal)) readings.push(reading.coverless);
+    if (reading.coverless && sungBy(reading.coverSinger) && !byCoveredOriginal(searchArtist)(reading.coverOriginal)) readings.push(reading.coverless);
     return readings;
 }
 
@@ -322,31 +387,14 @@ function readsAsCover(title: string, artist: string): boolean {
 function isCoverOfTitle(song: { title: string; artist: string }, searchTitle: string, searchArtist: string): boolean {
     const { coverless, coverOriginal } = readSongTitle(song.title, song.artist);
     if (!coverless) return false;
-    if (coverOriginal.size > 0 && !sungByAnyOf(searchArtist)(coverOriginal)) return false;
+    if (coverOriginal.size > 0 && !byCoveredOriginal(searchArtist)(coverOriginal)) return false;
     const read = normalizeTitleForMatch(coverless);
     return Boolean(read) && read === normalizeTitleForMatch(searchTitle) && isSameTitleVersion(coverless, searchTitle);
 }
 
-/**
- * Calculates Jaccard character similarity between two normalized strings.
- */
+/** How alike two texts are once normalized (normalizedTextSimilarity), from 0 to 1. */
 function stringSimilarity(s1: string, s2: string, normalizer: (value: string) => string = normalizeLyricMatchText): number {
-    const n1 = normalizer(s1);
-    const n2 = normalizer(s2);
-    if (!n1 || !n2) return 0;
-    if (n1 === n2) return 1.0;
-    if (n1.includes(n2) || n2.includes(n1)) return Math.min(n1.length, n2.length) / Math.max(n1.length, n2.length);
-    
-    const set1 = new Set(n1);
-    const set2 = new Set(n2);
-    let intersection = 0;
-    for (const char of set1) {
-        if (set2.has(char)) {
-            intersection++;
-        }
-    }
-    const union = new Set([...set1, ...set2]).size;
-    return union > 0 ? intersection / union : 0;
+    return normalizedTextSimilarity(normalizer(s1), normalizer(s2));
 }
 
 function getArtistText(result: SongResult): string {
@@ -392,33 +440,15 @@ function splitArtistsForMatch(artistText: string): string[] {
         .filter(a => a.length > 0);
 }
 
+/** The share of the artists named on both sides (isSameArtistName), at least 0.7 when the first ones are one. */
 function calculateArtistSimilarity(target: string, search: string): number {
     const tArtists = splitArtistsForMatch(target);
     const sArtists = splitArtistsForMatch(search);
-    
-    if (tArtists.length === 0 || sArtists.length === 0) {
-        return stringSimilarity(target, search);
-    }
-    
-    let matchCount = 0;
-    for (const a1 of tArtists) {
-        for (const a2 of sArtists) {
-            if (a1 === a2 || (a1.length >= 3 && a2.includes(a1)) || (a2.length >= 3 && a1.includes(a2))) {
-                matchCount++;
-                break;
-            }
-        }
-    }
-    
+    if (tArtists.length === 0 || sArtists.length === 0) return 0;
+
+    const matchCount = tArtists.filter(a1 => sArtists.some(a2 => isSameArtistName(a1, a2))).length;
     const tokenSim = matchCount / Math.max(tArtists.length, sArtists.length);
-    const isMainArtistMatched = tArtists[0] && sArtists[0] && 
-        (tArtists[0] === sArtists[0] || 
-        (tArtists[0].length >= 3 && sArtists[0].includes(tArtists[0])) || 
-        (sArtists[0].length >= 3 && tArtists[0].includes(sArtists[0])));
-        
-    const mainBonus = isMainArtistMatched ? Math.max(tokenSim, 0.7) : tokenSim;
-    
-    return Math.max(mainBonus, stringSimilarity(target, search));
+    return isSameArtistName(tArtists[0], sArtists[0]) ? Math.max(tokenSim, 0.7) : tokenSim;
 }
 
 export function calculateMatchScoreDetails(
@@ -453,20 +483,21 @@ export function calculateMatchScoreDetails(
         : null;
     const albumScore = albumSimilarity === null
         ? (hasTargetAlbum ? 0 : SCORE_WEIGHTS.album)
-        : albumSimilarity * SCORE_WEIGHTS.album;
+        : Math.max(albumSimilarity, ALBUM_MISS_SIMILARITY) * SCORE_WEIGHTS.album;
 
     const identityScore = titleScore + artistScore + albumScore;
-    // For lyrics a title that matches only as read must match in length too.
-    const titleMatched = titleSimilarity >= TITLE_MATCH_MIN_SIMILARITY && (
+    // For lyrics a title that matches only as read must match in length too. A backing track or a take in another
+    // language is as long as the song and named after it, but its words are not the song's (isSameWordsVersion).
+    const titleMatched = titleSimilarity >= TITLE_MATCH_MIN_SIMILARITY && isSameWordsVersion(song.title, searchTitle) && (
         purpose === 'metadata' || plainTitleSimilarity >= TITLE_MATCH_MIN_SIMILARITY || duration.matched === true
     );
     const artistMatched = !song.artist.trim() || artistSimilarity >= 0.5;
-    const albumMatched = !hasTargetAlbum ? null : (hasSearchAlbum ? (albumSimilarity ?? 0) >= 0.65 : null);
-    const hasReliableIdentityMatch = artistMatched || albumMatched === true;
+    const albumMatched = !hasTargetAlbum ? null : (hasSearchAlbum ? (albumSimilarity ?? 0) >= ALBUM_MATCH_MIN_SIMILARITY : null);
+    const identityMatched = artistMatched || (albumMatched === true && !areWrittenAlike(song.artist, searchArtist));
     // A title read as a cover's on the timing alone is no identity and leaves the score as it is: it is kept only for
     // autoMatchBestLyric's last resort.
     const coverTimingMatched = purpose === 'lyrics' && duration.matched === true && isCoverOfTitle(song, searchTitle, searchArtist);
-    const cappedIdentityScore = (!titleMatched || !hasReliableIdentityMatch)
+    const cappedIdentityScore = (!titleMatched || !identityMatched)
         ? Math.min(identityScore, AUTO_MATCH_COMPONENT_MISS_SCORE_CAP)
         : identityScore;
     const finalScore = cappedIdentityScore * duration.multiplier;
@@ -484,6 +515,7 @@ export function calculateMatchScoreDetails(
         titleMatched,
         artistMatched,
         albumMatched,
+        identityMatched,
         durationMatched: duration.matched,
         coverTimingMatched,
     };

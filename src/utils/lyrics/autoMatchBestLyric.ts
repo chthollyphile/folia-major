@@ -134,7 +134,7 @@ function selectBestCandidate(
     target: { title: string; artist: string; durationMs: number; album?: string }
 ): CandidatePick {
     const isReliableCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
-        details.titleMatched && (details.artistMatched || details.albumMatched === true);
+        details.titleMatched && details.identityMatched;
     const isAcceptedCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
         isReliableCandidate(details) && details.score >= AUTO_MATCH_MIN_SCORE;
 
