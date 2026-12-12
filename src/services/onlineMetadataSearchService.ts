@@ -6,6 +6,7 @@ import { participants } from './onlineMusic/crossSource';
 import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
+import type { LocalSongShownMetadata } from './localSongShownMetadata';
 import {
     getMatchResultAlbumId,
     getMatchResultAlbumName,
@@ -42,19 +43,25 @@ export interface OnlineMetadataCandidate {
 
 const stripAudioExtension = (fileName: string) => fileName.replace(/\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i, '');
 
-export const buildLocalSongMetadataSearchTarget = (song: LocalSong): OnlineMetadataSearchTarget => ({
+/**
+ * What a match dialog searches for and scores against: the song as it is shown. `shown` is what its assignment says
+ * (localSongShownMetadata.ts); without it the file's artists and album stand in, never the stored online match.
+ */
+export const buildLocalSongMetadataSearchTarget = (
+    song: LocalSong,
+    shown?: Pick<LocalSongShownMetadata, 'artists' | 'album'>,
+): OnlineMetadataSearchTarget => ({
     title: song.title || stripAudioExtension(song.fileName),
-    artist: song.titleOrigin === 'import'
-        ? song.importedMetadata.artistNames.join(', ')
-        : song.onlineMetadata?.artists.map(artist => artist.name).join(', ') || song.importedMetadata.artistNames.join(', '),
-    album: song.titleOrigin === 'import'
-        ? song.importedMetadata.albumName || ''
-        : song.onlineMetadata?.album?.name || song.importedMetadata.albumName || '',
+    artist: (shown?.artists ?? song.importedMetadata.artistNames).join(', '),
+    album: shown?.album ?? song.importedMetadata.albumName ?? '',
     durationMs: song.duration || 0,
 });
 
-export const buildLocalSongMetadataSearchQuery = (song: LocalSong): string => {
-    const target = buildLocalSongMetadataSearchTarget(song);
+export const buildLocalSongMetadataSearchQuery = (
+    song: LocalSong,
+    shown?: Pick<LocalSongShownMetadata, 'artists' | 'album'>,
+): string => {
+    const target = buildLocalSongMetadataSearchTarget(song, shown);
     return buildLyricSearchQuery(target.title, target.artist, target.album);
 };
 
