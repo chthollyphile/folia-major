@@ -38,6 +38,16 @@ export const FORMAL_MODELS = [
         model: 'test/formal/analysisScheduler.model.test.ts',
         invariants: '同一时刻最多一个单元在跑；每个单元只回答一次；暂停的留着、不要的答 null；按期限余量、紧急度、先后的顺序交出；让帧档位只在 0、1、2、4、8 之间走，等过才交；出错或丢弃后不会一直占着',
     },
+    {
+        module: 'src/components/external-sources/externalSourcesNotice.ts',
+        model: 'test/formal/externalSourcesNotice.model.test.ts',
+        invariants: '安装中与移除中互斥：移除中别的回答不起作用也关不掉，安装中（不论谁发起的）不能移除、也不在装着时清除它；每个音源的回答最多记一次，失败、社区模组没答应、清除被拒都不记，之后关掉也不记；提示发起的安装装上了就记 installed，中途关掉也照常记并用提示条说结果；清除成功或部分成功记 removed 并轮到下一个；队列与 status 一致；下载和清除都了结后不停在安装中、移除中',
+    },
+    {
+        module: 'src/components/external-sources/externalSourceInstall.ts',
+        model: 'test/formal/externalSourcesNotice.model.test.ts',
+        invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */
