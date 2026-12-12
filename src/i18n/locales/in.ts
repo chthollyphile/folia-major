@@ -2645,7 +2645,8 @@ export default {
   },
   "lyricProvider": {
     "amll": "AMLLDB",
-    "qq": "QQ Music"
+    "qq": "QQ Music",
+    "kugou": "Kugou Music"
   },
   "globalLyricOffset": {
     "title": "Offset Waktu Global",

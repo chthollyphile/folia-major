@@ -2646,6 +2646,7 @@ export default {
   "lyricProvider": {
     "amll": "AMLLDB",
     "qq": "QQ 音乐",
+    "kugou": "酷狗音乐",
   },
   "globalLyricOffset": {
     "title": "全局时间偏移",
