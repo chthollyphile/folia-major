@@ -1,17 +1,18 @@
 import { URL } from 'url';
 import {
   LYRIC_FALLBACK_RELAY_USE,
-  LYRIC_RELAY_TABLE,
-  RELAY_OUTCOME_HEADER,
   isLyricRelayCredentialHeader,
-  parseLyricFallbackPlatforms,
+  lyricFallbackRelayOwnAnswer,
+  lyricFallbackRelayPlatforms,
+  lyricFallbackResponseHeaders,
   relayLyricFallbackRequest,
+  type LyricFallbackRelayAnswer,
 } from '../shared/lyricRelay.mjs';
 
 // 当前文件：Vercel 歌词请求代理函数的 TypeScript 源文件（Docker 的 backend 跑它编出的 api/lyric-proxy.js）。
 // 匿名保底的请求（`use=fallback`）按 shared/lyricRelay.mjs 的放行表走；其余请求按下面的主机名单，转发时丢掉凭据头。
-// 带哪几家保底由运行时的 FOLIA_LYRIC_FALLBACK_PLATFORMS 定，没设时是公共网页站的那几家（放行表的 defaults.web）；
-// Docker 的 backend 镜像设成自托管的那几家（deploy/docker/images/backend.Dockerfile）。
+// 带哪几家保底由运行时的 FOLIA_LYRIC_FALLBACK_PLATFORMS 定；没设时按 APP_RELEASE_CHANNEL：Docker 的 backend 镜像设了 docker
+// （deploy/docker/images/backend.Dockerfile），是自托管的那几家，其余（Vercel）是公共网页站的那几家（shared/lyricFallbackHosts.mjs 的 defaults）。
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -60,35 +61,40 @@ interface RelayResponse {
   status(code: number): { send(body: Buffer): unknown };
 }
 
-// The raw text of a request body as Express (Docker) or Vercel handed it: parsed JSON is written back as JSON.
-function requestBodyText(body: unknown): string | undefined {
-  if (body === undefined || body === null) return undefined;
-  if (typeof body === 'string') return body;
-  if (Buffer.isBuffer(body)) return body.toString('utf8');
-  return JSON.stringify(body);
+// The text of a request body as Express (Docker) or Vercel handed it. A body parsed from JSON is written back as JSON;
+// one parsed from anything else (a form) is not the fallback's: refused rather than re-serialised into something else.
+function requestBodyText(body: unknown, contentType: string): { text?: string } | null {
+  if (body === undefined || body === null) return {};
+  if (typeof body === 'string') return { text: body };
+  if (Buffer.isBuffer(body)) return { text: body.toString('utf8') };
+  if (/^application\/(?:[\w.+-]+\+)?json\b/i.test(contentType.trim())) return { text: JSON.stringify(body) };
+  return null;
 }
 
 // Whether the request is marked as the lyric fallback's (`use=fallback`).
 const isFallbackUse = (req: { query?: Record<string, unknown> }): boolean => req.query?.use === LYRIC_FALLBACK_RELAY_USE;
 
+const headerOf = (req: RelayRequest, name: string): string | undefined => {
+  const value = req.headers[name.toLowerCase()];
+  return Array.isArray(value) ? value.join(', ') : value;
+};
+
 // A request of the lyric fallback (shared/lyricRelay.mjs).
 async function relayFallback(req: RelayRequest, res: RelayResponse, targetUrl: string): Promise<unknown> {
-  const answer = await relayLyricFallbackRequest({
-    targetUrl,
-    method: req.method ?? 'GET',
-    readHeader: (name: string) => {
-      const value = req.headers[name.toLowerCase()];
-      return Array.isArray(value) ? value.join(', ') : value;
-    },
-    body: requestBodyText(req.body),
-    platforms: parseLyricFallbackPlatforms(process.env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE.defaults.web),
-  });
-  if (answer.relay) {
-    console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
-    res.setHeader(RELAY_OUTCOME_HEADER, answer.relay);
-  }
-  if (answer.contentType) res.setHeader('Content-Type', answer.contentType);
-  if (answer.retryAfter) res.setHeader('Retry-After', answer.retryAfter);
+  const method = (req.method ?? 'GET').toUpperCase();
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  const body = hasBody ? requestBodyText(req.body, headerOf(req, 'content-type') ?? '') : {};
+  const answer: LyricFallbackRelayAnswer = body === null
+    ? lyricFallbackRelayOwnAnswer('refused', 415, 'body type not taken')
+    : await relayLyricFallbackRequest({
+      targetUrl,
+      method,
+      readHeader: (name: string) => headerOf(req, name),
+      body: body.text,
+      platforms: lyricFallbackRelayPlatforms(process.env),
+    });
+  if (answer.relay) console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
+  Object.entries(lyricFallbackResponseHeaders(answer)).forEach(([name, value]) => res.setHeader(name, value));
   return res.status(answer.status).send(Buffer.from(answer.body));
 }
 

@@ -6,24 +6,36 @@ import { handleLyricProxy } from '../../../worker/lyric-proxy';
 import {
     LYRIC_RELAY_TABLE,
     findLyricFallbackRule,
+    lyricFallbackBodyRefusal,
+    lyricFallbackRelayPlatforms,
     relayLyricFallbackRequest,
 } from '../../../shared/lyricRelay.mjs';
 import { resolveLyricFallbackPlatforms } from '../../../dev/build/lyricFallbackPlatforms.mjs';
 
 // test/unit/services/lyricFallbackRelay.test.ts
-// The lyric relay's fallback use (shared/lyricRelay.mjs, the table shared/lyricFallbackHosts.json) as each web relay runs
+// The lyric relay's fallback use (shared/lyricRelay.mjs, the table shared/lyricFallbackHosts.mjs) as each web relay runs
 // it: Vercel's source in api-ts/, the file built from it in api/ (Vercel and the Docker backend), Cloudflare's in worker/.
 // They let the same requests through, send only the table's headers on, and drop the page's credentials in either use.
-// The dev server's relay and the desktop's (vite.config.ts, electron/main.cjs) call the same shared function and are
-// not loaded here. A fake fetch records what would leave; nothing does.
+// The dev server's relay (vite.config.ts) calls the same shared function and is not loaded here; the desktop's has its
+// own test (test/unit/electron/lyricFallbackRelay.test.ts). A fake fetch records what would leave; nothing does.
 
 const MUSICU = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
+const call = (module: string, method: string) => ({ module, method, param: {} });
+const musicuBody = (...calls: Array<ReturnType<typeof call>>) => JSON.stringify({
+    comm: { ct: 11, tmeAppID: 'qqmusiclight', uid: '0' },
+    ...Object.fromEntries(calls.map((one, index) => [index === 0 ? 'request' : `req_${index}`, one])),
+});
+const QQ_SEARCH = musicuBody(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'));
+const QQ_VKEY = musicuBody(call('music.vkey.GetVkey', 'UrlGetVkey'));
 const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=abc';
 const COMPLEX_SEARCH = 'http://complexsearch.kugou.com/v2/search/song?keyword=x';
 
 type Recorded = { url: string; init: RequestInit };
 
-const recordFetch = (answer: () => Response = () => new Response('{"code":0}', { status: 200, headers: { 'content-type': 'application/json' } })) => {
+const recordFetch = (answer: () => Response = () => new Response('{"code":0}', {
+    status: 200,
+    headers: { 'content-type': 'text/html', 'set-cookie': 'platform=1' },
+})) => {
     const requests: Recorded[] = [];
     const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         requests.push({ url: String(url), init: init ?? {} });
@@ -47,7 +59,14 @@ const recordingResponse = () => {
 
 const lower = (headers: RequestInit['headers']) => Object.fromEntries(Object.entries(headers as Record<string, string>).map(([key, value]) => [key.toLowerCase(), value]));
 
-type Relayed = { status: number; relay: string | null; sentHeaders: Record<string, string> | null; fetched: number };
+type Relayed = {
+    status: number;
+    relay: string | null;
+    sentHeaders: Record<string, string> | null;
+    fetched: number;
+    fetchedUrl: string | null;
+    answerHeaders: Record<string, string>;
+};
 
 /** One request through a relay, as the page sends it: method, target, the page's headers and body; `use` marks the fallback. */
 type RelayRunner = (request: { method: string; target: string; headers: Record<string, string>; body?: string; use?: string }) => Promise<Relayed>;
@@ -66,6 +85,8 @@ const vercel = (handler: (req: any, res: any) => Promise<unknown>): RelayRunner 
         relay: recorded.headers['x-folia-relay'] ?? null,
         sentHeaders: requests[0] ? lower(requests[0].init.headers) : null,
         fetched: requests.length,
+        fetchedUrl: requests[0]?.url ?? null,
+        answerHeaders: recorded.headers,
     };
 };
 
@@ -79,6 +100,8 @@ const cloudflare: RelayRunner = async ({ method, target, headers, body, use }) =
         relay: response.headers.get('x-folia-relay'),
         sentHeaders: sent ? (sent instanceof Headers ? Object.fromEntries(sent.entries()) : lower(sent)) : null,
         fetched: requests.length,
+        fetchedUrl: requests[0]?.url ?? null,
+        answerHeaders: Object.fromEntries(response.headers.entries()),
     };
 };
 
@@ -108,18 +131,43 @@ describe('the fallback table', () => {
         ['GET', MUSICU, false],
         ['POST', 'https://u.y.qq.com/cgi-bin/musicu.fcg/../vkey', false],
         ['POST', 'https://u.y.qq.com/cgi-bin/musicu.fcgX', false],
+        ['POST', `${MUSICU}?data=x`, false],
         ['POST', 'http://u.y.qq.com/cgi-bin/musicu.fcg', false],
         ['POST', 'https://user:pass@u.y.qq.com/cgi-bin/musicu.fcg', false],
         ['GET', KRC_SEARCH, true],
         ['GET', 'https://krcs.kugou.com/searchx', false],
+        ['GET', 'https://krcs.kugou.com/search/more', false],
         ['GET', COMPLEX_SEARCH, true],
         ['GET', 'https://complexsearch.kugou.com/v2/search/song', false],
         ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=abc', false],
         ['GET', 'https://y.gtimg.cn/music/photo_new/T002R300x300M000x.jpg', false],
+        // An escape in the path, which a gateway may decode into another path: none passes, whatever it spells.
+        ['POST', 'https://u.y.qq.com/cgi-bin/musicu.fcg/..%2f..%2fapp/x', false],
+        ['GET', 'https://lyrics.kugou.com/download/..%2F..%2Fsecret', false],
+        ['GET', 'https://krcs.kugou.com/search/..%5C..%5Cadmin', false],
+        ['GET', 'https://krcs.kugou.com/search/%2e%2e/admin', false],
+        ['GET', 'https://krcs.kugou.com/%73earch', false],
         ['GET', 'not a url', false],
     ])('%s %s: let through %s', (method, url, allowed) => {
         // The URL parser folds `..` away before the path is matched: what goes out is what was matched.
         expect(findLyricFallbackRule(url, method, ALL) !== null).toBe(allowed);
+    });
+
+    it('lets through musicu only the calls the QQ fallback makes', () => {
+        const rule = findLyricFallbackRule(MUSICU, 'POST', ALL)!;
+        expect(lyricFallbackBodyRefusal(rule, QQ_SEARCH)).toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, musicuBody(
+            call('music.musichallSong.PlayLyricInfo', 'GetPlayLyricInfo'),
+            call('music.pf_song_detail_svr', 'get_song_detail_yqq'),
+        ))).toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, QQ_VKEY)).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, musicuBody(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), call('music.vkey.GetVkey', 'UrlGetVkey')))).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, JSON.stringify({ comm: {} }))).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, JSON.stringify({ request: { ...call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), url: 'x' } }))).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, '[1]')).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, 'data=1')).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(rule, undefined)).not.toBeNull();
+        expect(lyricFallbackBodyRefusal(findLyricFallbackRule(KRC_SEARCH, 'GET', ALL)!, undefined)).toBeNull();
     });
 
     it('lets a platform through only while the deployment carries it', () => {
@@ -138,10 +186,11 @@ describe('the fallback table', () => {
 
 describe.each(RELAYS)('the relay %s', (_file, relay) => {
     it('lets a fallback request in the table through with the table\'s headers and the page\'s Content-Type only', async () => {
-        const answer = await relay({ method: 'POST', target: MUSICU, headers: PAGE_HEADERS, body: '{"q":1}', use: 'fallback' });
+        const answer = await relay({ method: 'POST', target: MUSICU, headers: PAGE_HEADERS, body: QQ_SEARCH, use: 'fallback' });
 
         expect(answer.status).toBe(200);
         expect(answer.relay).toBeNull();
+        expect(answer.fetchedUrl).toBe(MUSICU);
         expect(answer.sentHeaders).toEqual({
             'content-type': 'application/json',
             referer: 'https://y.qq.com/',
@@ -157,9 +206,40 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
             use: 'fallback',
         });
 
-        expect(answer.sentHeaders).toMatchObject({ mid: 'm1', 'kg-clienttimems': '123' });
+        expect(answer.sentHeaders).toMatchObject({ mid: 'm1', 'kg-clienttimems': '123', 'x-router': 'complexsearch.kugou.com' });
         expect(answer.sentHeaders).not.toHaveProperty('cookie');
         expect(answer.sentHeaders).not.toHaveProperty('x-other');
+    });
+
+    it('answers the platform\'s body as plain text, not to be sniffed, without the platform\'s cookie', async () => {
+        const answer = await relay({ method: 'GET', target: KRC_SEARCH, headers: {}, use: 'fallback' });
+
+        expect(answer.answerHeaders['content-type']).toBe('text/plain; charset=utf-8');
+        expect(answer.answerHeaders['x-content-type-options']).toBe('nosniff');
+        expect(answer.answerHeaders).not.toHaveProperty('set-cookie');
+    });
+
+    it('sends the address as parsed, not the text the page gave', async () => {
+        const answer = await relay({ method: 'GET', target: 'HTTPS://KRCS.KUGOU.COM:443/search?hash=a b', headers: {}, use: 'fallback' });
+
+        expect(answer.fetchedUrl).toBe('https://krcs.kugou.com/search?hash=a%20b');
+    });
+
+    it('refuses a musicu call the table does not list (a play address\'s vkey), without fetching', async () => {
+        const answer = await relay({ method: 'POST', target: MUSICU, headers: { 'Content-Type': 'application/json' }, body: QQ_VKEY, use: 'fallback' });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
+    });
+
+    it.each([
+        'https://u.y.qq.com/cgi-bin/musicu.fcg/..%2f..%2fapp/x',
+        'https://lyrics.kugou.com/download/..%2F..%2Fsecret',
+        'https://krcs.kugou.com/search/..%5C..%5Cadmin',
+        'https://krcs.kugou.com/search/%2E%2E/admin',
+    ])('refuses %s, an escape in the path, without fetching', async (target) => {
+        const answer = await relay({ method: target.includes('musicu') ? 'POST' : 'GET', target, headers: { 'Content-Type': 'application/json' }, body: target.includes('musicu') ? QQ_SEARCH : undefined, use: 'fallback' });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
     });
 
     it.each([
@@ -181,6 +261,40 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.sentHeaders).not.toHaveProperty('cookie');
         expect(answer.sentHeaders).not.toHaveProperty('authorization');
         expect(answer.sentHeaders).not.toHaveProperty('x-vercel-protection-bypass');
+    });
+});
+
+describe('the Vercel relay\'s bodies', () => {
+    it('refuses in fallback use a body parsed from anything but JSON, rather than send it re-serialised', async () => {
+        const { requests } = recordFetch();
+        const { res, recorded } = recordingResponse();
+        await vercelLyricProxy({
+            method: 'POST',
+            query: { url: MUSICU, use: 'fallback' },
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: { request: 'x' },
+        }, res);
+
+        expect([recorded.status, recorded.headers['x-folia-relay'], requests.length]).toEqual([415, 'refused', 0]);
+    });
+
+    it('takes a JSON body as JSON, and a raw one as it came', async () => {
+        const { requests } = recordFetch();
+        const { res } = recordingResponse();
+        await vercelLyricProxy({
+            method: 'POST',
+            query: { url: MUSICU, use: 'fallback' },
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+            body: JSON.parse(QQ_SEARCH) as unknown,
+        }, res);
+        await vercelLyricProxy({
+            method: 'POST',
+            query: { url: MUSICU, use: 'fallback' },
+            headers: { 'content-type': 'application/octet-stream' },
+            body: Buffer.from(QQ_SEARCH),
+        }, recordingResponse().res);
+
+        expect(requests.map(request => request.init.body)).toEqual([QQ_SEARCH, QQ_SEARCH]);
     });
 });
 
@@ -223,7 +337,7 @@ describe('relayLyricFallbackRequest', () => {
             targetUrl: MUSICU,
             method: 'POST',
             readHeader: () => 'application/json',
-            body: 'x'.repeat(LYRIC_RELAY_TABLE.maxRequestBytes + 1),
+            body: ' '.repeat(LYRIC_RELAY_TABLE.maxRequestBytes + 1),
             platforms: ['qq'],
             fetchImpl: fetchImpl as unknown as typeof fetch,
         });
@@ -240,6 +354,13 @@ describe('FOLIA_LYRIC_FALLBACK_PLATFORMS', () => {
         expect(resolveLyricFallbackPlatforms({ APP_RELEASE_CHANNEL: 'docker' })).toEqual(LYRIC_RELAY_TABLE.defaults.docker);
         expect(resolveLyricFallbackPlatforms({})).toEqual(LYRIC_RELAY_TABLE.defaults.web);
         expect(LYRIC_RELAY_TABLE.defaults.web).not.toContain('netease');
+    });
+
+    it('lets a relay through by its own environment: the variable where set, else where it runs', () => {
+        expect(lyricFallbackRelayPlatforms({})).toEqual(LYRIC_RELAY_TABLE.defaults.web);
+        expect(lyricFallbackRelayPlatforms({ APP_RELEASE_CHANNEL: 'docker' })).toEqual(LYRIC_RELAY_TABLE.defaults.docker);
+        expect(lyricFallbackRelayPlatforms({ APP_RELEASE_CHANNEL: 'docker', FOLIA_LYRIC_FALLBACK_PLATFORMS: 'qq' })).toEqual(['qq']);
+        expect(lyricFallbackRelayPlatforms({ FOLIA_LYRIC_FALLBACK_PLATFORMS: 'qq,kuwo' })).toEqual(['qq']);
     });
 
     it('takes what it is set to, empty as none, and refuses an id it does not know', () => {

@@ -1,9 +1,8 @@
 import {
   LYRIC_FALLBACK_RELAY_USE,
-  LYRIC_RELAY_TABLE,
-  RELAY_OUTCOME_HEADER,
   isLyricRelayCredentialHeader,
-  parseLyricFallbackPlatforms,
+  lyricFallbackRelayPlatforms,
+  lyricFallbackResponseHeaders,
   relayLyricFallbackRequest,
 } from '../shared/lyricRelay.mjs';
 
@@ -68,15 +67,12 @@ export async function handleLyricProxy(request: Request, env: LyricProxyEnv = {}
       method: request.method,
       readHeader: name => request.headers.get(name),
       body: hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined,
-      platforms: parseLyricFallbackPlatforms(env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE.defaults.web),
+      // The public web site's unless the worker variable says otherwise.
+      platforms: lyricFallbackRelayPlatforms({ FOLIA_LYRIC_FALLBACK_PLATFORMS: env.FOLIA_LYRIC_FALLBACK_PLATFORMS }),
     });
+    if (answer.relay) console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
     const headers = new Headers(corsHeaders);
-    if (answer.contentType) headers.set('Content-Type', answer.contentType);
-    if (answer.retryAfter) headers.set('Retry-After', answer.retryAfter);
-    if (answer.relay) {
-      console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
-      headers.set(RELAY_OUTCOME_HEADER, answer.relay);
-    }
+    Object.entries(lyricFallbackResponseHeaders(answer)).forEach(([name, value]) => headers.set(name, value));
     return new Response(answer.body, { status: answer.status, headers });
   }
 

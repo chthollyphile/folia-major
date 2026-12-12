@@ -3,7 +3,7 @@ import { lyricFallbackRelayWebUrl, requestLyricProxyOnDesktop } from '../lyricPr
 // src/services/lyricFallback/transport.ts
 // How a request of the anonymous lyric fallback leaves the app. A platform's fallback only says what to ask
 // ({ url, method, headers?, body? }); this file sends it through the app's own lyric relay, which lets it through by the
-// fallback's table only (shared/lyricFallbackHosts.json) and sets the platform's fixed headers itself:
+// fallback's table only (shared/lyricFallbackHosts.mjs) and sets the platform's fixed headers itself:
 //
 // | runtime                          | route                                                                   |
 // | -------------------------------- | ----------------------------------------------------------------------- |

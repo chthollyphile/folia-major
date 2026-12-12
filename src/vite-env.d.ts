@@ -922,7 +922,7 @@ declare global {
           method?: string;
           headers?: Record<string, string>;
           body?: string;
-          /** 'fallback': a request of the anonymous lyric fallback, let through by shared/lyricFallbackHosts.json only. */
+          /** 'fallback': a request of the anonymous lyric fallback, let through by shared/lyricFallbackHosts.mjs only. */
           use?: 'fallback';
         },
       ) => Promise<ElectronLyricProxyResponse>;

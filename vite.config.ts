@@ -12,8 +12,8 @@ import { resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatform
 import {
   LYRIC_FALLBACK_PLATFORMS,
   LYRIC_FALLBACK_RELAY_USE,
-  RELAY_OUTCOME_HEADER,
   isLyricRelayCredentialHeader,
+  lyricFallbackResponseHeaders,
   parseLyricFallbackPlatforms,
   relayLyricFallbackRequest,
 } from './shared/lyricRelay.mjs';
@@ -118,9 +118,7 @@ function devLyricProxyPlugin() {
             });
             setLyricProxyCorsHeaders(res);
             res.statusCode = answer.status;
-            if (answer.contentType) res.setHeader('Content-Type', answer.contentType);
-            if (answer.retryAfter) res.setHeader('Retry-After', answer.retryAfter);
-            if (answer.relay) res.setHeader(RELAY_OUTCOME_HEADER, answer.relay);
+            Object.entries(lyricFallbackResponseHeaders(answer)).forEach(([name, value]) => res.setHeader(name, value));
             res.end(Buffer.from(answer.body));
           } catch (error) {
             console.error('Vite lyric fallback relay failed:', error);
