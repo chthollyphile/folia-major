@@ -38,6 +38,14 @@ describe('isRelevantLocalLibraryChange', () => {
         expect(isRelevantLocalLibraryChange(record('appeared', 'readme.txt'))).toBe(false);
     });
 
+    it('keeps .foliaignore, the one dotfile the scan reads', () => {
+        // Its rules decide what the scan takes in, so a change to it is a change to the library.
+        expect(isRelevantLocalLibraryChange(record('modified', '.foliaignore'))).toBe(true);
+        expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '.foliaignore'))).toBe(true);
+        expect(isRelevantLocalLibraryChange(record('disappeared', 'Album', '.foliaignore'))).toBe(true);
+        expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '.foliaignore.swp'))).toBe(false);
+    });
+
     it('treats an errored record as a watch failure rather than a change', () => {
         expect(isObserverErrorRecord({ type: 'errored' })).toBe(true);
         expect(isRelevantLocalLibraryChange({ type: 'errored' })).toBe(false);

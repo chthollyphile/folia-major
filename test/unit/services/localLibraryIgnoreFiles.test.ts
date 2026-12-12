@@ -90,6 +90,7 @@ describe('listing', () => {
         expect(await listLocalLibraryIgnoreRoots()).toEqual([{
             rootFolderName: 'Music',
             ignoreFilePaths: ['Music/Album/.foliaignore'],
+            ignoreFilesRecorded: true,
             ignoredFolderPaths: ['Music/Gone'],
             folderPaths: ['Music', 'Music/Album'],
         }]);
@@ -104,10 +105,17 @@ describe('listing', () => {
         expect(root.ignoreFilePaths).toEqual(['Music/.foliaignore', 'Music/Gonear/.foliaignore']);
     });
 
+    it('tells a snapshot that never recorded the files from one whose scan found none', () => {
+        // Saved before the paths were recorded: files may well be on disk, the page cannot list them until a rescan.
+        expect(describeIgnoreRoot('Music', snapshot()).ignoreFilesRecorded).toBe(false);
+        expect(describeIgnoreRoot('Music', snapshot({ ignoreFilePaths: [] })).ignoreFilesRecorded).toBe(true);
+        expect(describeIgnoreRoot('Music', null).ignoreFilesRecorded).toBe(false);
+    });
+
     it('reads a snapshot saved before the paths were recorded as having none', () => {
         expect(describeIgnoreRoot('Music', snapshot()).ignoreFilePaths).toEqual([]);
         expect(describeIgnoreRoot('Music', null)).toEqual({
-            rootFolderName: 'Music', ignoreFilePaths: [], ignoredFolderPaths: [], folderPaths: ['Music'],
+            rootFolderName: 'Music', ignoreFilePaths: [], ignoreFilesRecorded: false, ignoredFolderPaths: [], folderPaths: ['Music'],
         });
     });
 

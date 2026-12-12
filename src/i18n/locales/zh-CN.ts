@@ -3133,6 +3133,7 @@ export default {
     "localLibraryIgnoreLoading": "正在读取…",
     "localLibraryIgnoreNoFolders": "还没有导入本地文件夹",
     "localLibraryIgnoreNoFiles": "上次扫描没有读到 .foliaignore",
+    "localLibraryIgnoreNotRecorded": "还没有记录：重扫这个文件夹后才能列出里面已有的规则文件",
     "localLibraryIgnoreEdit": "编辑",
     "localLibraryIgnoreClose": "收起",
     "localLibraryIgnoreSave": "保存并重新扫描",

@@ -3133,6 +3133,7 @@ export default {
     "localLibraryIgnoreLoading": "Reading…",
     "localLibraryIgnoreNoFolders": "No local folder imported yet",
     "localLibraryIgnoreNoFiles": "The last scan read no .foliaignore",
+    "localLibraryIgnoreNotRecorded": "Not listed yet: rescan this folder to list the rule files already in it",
     "localLibraryIgnoreEdit": "Edit",
     "localLibraryIgnoreClose": "Close",
     "localLibraryIgnoreSave": "Save and rescan",

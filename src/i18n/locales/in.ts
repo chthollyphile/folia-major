@@ -3133,6 +3133,7 @@ export default {
     "localLibraryIgnoreLoading": "Membaca…",
     "localLibraryIgnoreNoFolders": "Belum ada folder lokal yang diimpor",
     "localLibraryIgnoreNoFiles": "Pemindaian terakhir tidak membaca .foliaignore",
+    "localLibraryIgnoreNotRecorded": "Belum terdaftar: pindai ulang folder ini untuk mendaftar file aturan yang sudah ada",
     "localLibraryIgnoreEdit": "Sunting",
     "localLibraryIgnoreClose": "Tutup",
     "localLibraryIgnoreSave": "Simpan dan pindai ulang",

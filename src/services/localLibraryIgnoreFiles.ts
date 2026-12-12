@@ -14,6 +14,11 @@ export interface LocalLibraryIgnoreRoot {
     rootFolderName: string;
     /** The .foliaignore files the last scan read, root-prefixed (`Root/sub/.foliaignore`). */
     ignoreFilePaths: string[];
+    /**
+     * False when no scan has recorded them yet (never scanned, or a snapshot saved before they were recorded): files
+     * may be on disk all the same, and the list only fills in after a rescan. True with an empty list means none.
+     */
+    ignoreFilesRecorded: boolean;
     /** Subfolders ignored inside the app (deleted from the library), root-prefixed. */
     ignoredFolderPaths: string[];
     /** Folders the last scan went into, root first: where a new .foliaignore can be put. */
@@ -55,6 +60,7 @@ export const describeIgnoreRoot = (rootFolderName: string, snapshot: LocalLibrar
     const ignoredFolderPaths = [...(snapshot?.ignoredFolderPaths ?? [])].sort((a, b) => a.localeCompare(b));
     return {
         rootFolderName,
+        ignoreFilesRecorded: Array.isArray(snapshot?.ignoreFilePaths),
         ignoreFilePaths: (snapshot?.ignoreFilePaths ?? [])
             .filter(path => !ignoredFolderPaths.some(folder => isInsideFolder(path, folder)))
             .sort((a, b) => a.localeCompare(b)),

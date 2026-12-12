@@ -80,9 +80,10 @@ export const IgnoreRulesGroup: React.FC = () => {
         }
         const path = ignoreFilePathInFolder(folderPath);
         setNewFolders(current => ({ ...current, [root.rootFolderName]: '' }));
-        // One that is already there is opened as it is rather than started over empty.
-        if (root.ignoreFilePaths.includes(path)) void openFile(path);
-        else setEditor({ path, text: '', state: 'ready' });
+        // Always read from disk, never started empty: the list only has what the last scan recorded (an old snapshot
+        // recorded nothing, a file made outside since is not in it), and saving overwrites the whole file. One that is
+        // not there reads as empty.
+        void openFile(path);
     };
 
     const save = async () => {
@@ -172,7 +173,7 @@ export const IgnoreRulesGroup: React.FC = () => {
                     <React.Fragment key={root.rootFolderName}>
                         {root.ignoreFilePaths.length === 0 && (
                             <Row sub label={root.rootFolderName}>
-                                <Value>{t('options.localLibraryIgnoreNoFiles')}</Value>
+                                <Value>{t(root.ignoreFilesRecorded ? 'options.localLibraryIgnoreNoFiles' : 'options.localLibraryIgnoreNotRecorded')}</Value>
                             </Row>
                         )}
                         {root.ignoreFilePaths.map(path => (editor?.path === path ? editorRow(path) : (

@@ -16,6 +16,9 @@ const RELEVANT_EXTENSIONS = new Set([
 
 const IGNORED_EXTENSIONS = new Set(['tmp', 'temp', 'part', 'partial', 'crdownload', 'download', 'bak']);
 
+/** The one dotfile the scan reads: its rules decide what is taken in, so editing it changes the library. */
+const FOLIA_IGNORE_FILE_NAME = '.foliaignore';
+
 /** `errored` means the observation itself broke; it is handled as a watch failure, not as a change. */
 export const isObserverErrorRecord = (record: LocalLibraryChangeRecordLike): boolean => record.type === 'errored';
 
@@ -35,6 +38,7 @@ export const isRelevantLocalLibraryChange = (record: LocalLibraryChangeRecordLik
     if (!components || components.length === 0) return true;
 
     const name = components[components.length - 1];
+    if (name === FOLIA_IGNORE_FILE_NAME) return true;
     if (!name || name.startsWith('.') || name.startsWith('~')) return false;
 
     const dotIndex = name.lastIndexOf('.');

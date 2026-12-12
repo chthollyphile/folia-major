@@ -3133,6 +3133,7 @@ export default {
     "localLibraryIgnoreLoading": "Đang đọc…",
     "localLibraryIgnoreNoFolders": "Chưa nhập thư mục nội bộ nào",
     "localLibraryIgnoreNoFiles": "Lần quét gần nhất không đọc .foliaignore nào",
+    "localLibraryIgnoreNotRecorded": "Chưa liệt kê: quét lại thư mục này để liệt kê các tệp quy tắc đã có",
     "localLibraryIgnoreEdit": "Sửa",
     "localLibraryIgnoreClose": "Đóng",
     "localLibraryIgnoreSave": "Lưu và quét lại",
