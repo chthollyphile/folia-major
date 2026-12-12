@@ -50,19 +50,26 @@ describe('sourceSwitchedOff', () => {
 });
 
 describe('sourcesSettledNow', () => {
-    it('is true from the start, false while the wait set is open, and true again with builtinSourcesSettled', async () => {
+    it('is true from the start, false while the wait set is open, and true again with builtinSourcesSettled; listeners hear each change', async () => {
         expect(sourcesSettledNow()).toBe(true);
         const wait = deferred();
-        const listener = vi.fn();
+        const heard: boolean[] = [];
+        const listener = vi.fn(() => { heard.push(sourcesSettledNow()); });
         const stop = subscribeSourcesSettled(listener);
         setBuiltinSourcesSettled(wait.promise);
         expect(sourcesSettledNow()).toBe(false);
+        // A second wait while one is open changes nothing the listeners hear.
+        const also = deferred();
+        addSourcesSettledWait(also.promise);
+        also.resolve();
+        await also.promise;
         let seenAtResolve: boolean | null = null;
         const awaited = builtinSourcesSettled().then(() => { seenAtResolve = sourcesSettledNow(); });
         wait.resolve();
         await awaited;
         expect(seenAtResolve).toBe(true);
-        expect(listener).toHaveBeenCalledTimes(1);
+        // Told when it turned false and when it turned true again, once each.
+        expect(heard).toEqual([false, true]);
         stop();
     });
 

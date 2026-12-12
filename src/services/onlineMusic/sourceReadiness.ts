@@ -19,9 +19,13 @@ let alsoSettled: Promise<void> = Promise.resolve();
 let mainWait = { open: false };
 let addedWaitsOpen = 0;
 const settledListeners = new Set<() => void>();
+// What sourcesSettledNow answered when the listeners last heard, so that they hear each change and only a change.
+let settledAsHeard = true;
 
-const noteWaitClosed = () => {
-    if (!sourcesSettledNow()) return;
+const noteSettledChange = () => {
+    const now = sourcesSettledNow();
+    if (now === settledAsHeard) return;
+    settledAsHeard = now;
     settledListeners.forEach((listener) => {
         try {
             listener();
@@ -37,7 +41,7 @@ export const builtinSourcesSettled = (): Promise<void> => Promise.all([settled, 
 /** Whether `builtinSourcesSettled` has resolved by now: a synchronous read, for a decision that cannot wait for it. */
 export const sourcesSettledNow = (): boolean => !mainWait.open && addedWaitsOpen === 0;
 
-/** Calls `listener` each time sourcesSettledNow turns true; returns the function that stops it. */
+/** Calls `listener` each time sourcesSettledNow changes (a wait begins, the last open one closes); returns the function that stops it. */
 export const subscribeSourcesSettled = (listener: () => void): (() => void) => {
     settledListeners.add(listener);
     return () => {
@@ -49,11 +53,12 @@ export const subscribeSourcesSettled = (listener: () => void): (() => void) => {
 export const setBuiltinSourcesSettled = (promise: Promise<unknown>): void => {
     const wait = { open: true };
     mainWait = wait;
+    noteSettledChange();
     settled = promise.then(() => undefined, () => undefined);
     // Attached before anyone awaits `settled`, so that the record is closed by the time they go on.
     void settled.then(() => {
         wait.open = false;
-        noteWaitClosed();
+        noteSettledChange();
     });
 };
 
@@ -65,9 +70,10 @@ export const addSourcesSettledWait = (promise: Promise<unknown>): void => {
     const before = alsoSettled;
     const next = promise.then(() => undefined, () => undefined);
     addedWaitsOpen += 1;
+    noteSettledChange();
     void next.then(() => {
         addedWaitsOpen -= 1;
-        noteWaitClosed();
+        noteSettledChange();
     });
     alsoSettled = Promise.all([before, next]).then(() => undefined);
 };
