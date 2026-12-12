@@ -428,6 +428,12 @@ describe('artist names in Han characters and kana', () => {
         expect(takenForLyrics(calculateMatchScoreDetails(target, scored('Song Title', [other], 'Album Title'), 'lyrics'))).toBe(true);
     });
 
+    // Names are paired one by one: the other singer's characters do not dilute the one name written two ways.
+    it('takes the album for one of the song\'s artists written another way', () => {
+        const target = { title: 'Song Title', artist: '中島みゆき, 坂本真綾', album: 'Album Title', durationMs: 200_000 };
+        expect(takenForLyrics(calculateMatchScoreDetails(target, scored('Song Title', ['中岛美雪'], 'Album Title'), 'lyrics'))).toBe(true);
+    });
+
     // Sharing no character, or no more than half of the shorter name's, a name in Han and one in kana are other
     // artists, as two names in Han would be.
     it.each([
