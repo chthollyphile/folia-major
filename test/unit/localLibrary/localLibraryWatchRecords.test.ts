@@ -33,17 +33,12 @@ describe('isRelevantLocalLibraryChange', () => {
 
     it('drops dotfiles, editor leftovers and unrelated file types', () => {
         expect(isRelevantLocalLibraryChange(record('appeared', '.DS_Store'))).toBe(false);
+        // Rules edited outside take effect on the next scan, not at once: a save in settings asks first when songs
+        // would leave, and a rescan triggered by the edit would skip that question.
+        expect(isRelevantLocalLibraryChange(record('modified', 'Album', '.foliaignore'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '~$notes.doc'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('modified', 'Album', 'track.mp3.part'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('appeared', 'readme.txt'))).toBe(false);
-    });
-
-    it('keeps .foliaignore, the one dotfile the scan reads', () => {
-        // Its rules decide what the scan takes in, so a change to it is a change to the library.
-        expect(isRelevantLocalLibraryChange(record('modified', '.foliaignore'))).toBe(true);
-        expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '.foliaignore'))).toBe(true);
-        expect(isRelevantLocalLibraryChange(record('disappeared', 'Album', '.foliaignore'))).toBe(true);
-        expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '.foliaignore.swp'))).toBe(false);
     });
 
     it('treats an errored record as a watch failure rather than a change', () => {
