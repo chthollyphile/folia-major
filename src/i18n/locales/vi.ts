@@ -3107,7 +3107,7 @@ export default {
     "localLibraryFillRunning": "Đang bổ sung ở nền: {{running}} đang chạy, {{queued}} đang chờ",
     "localLibraryFillDone": "Lần bổ sung gần nhất xong lúc {{time}}",
     "localLibraryFillCoversOnly": "Đã tìm xong, vẫn đang tải ảnh bìa",
-    "localLibraryFillProcessed": "Đã xử lý {{completed}} / {{total}}",
+    "localLibraryFillPaused": "Nhiều lần tìm liên tiếp thất bại: tạm dừng đến {{time}}",
     "localLibraryFillRate": "khoảng {{rate}} bài mỗi phút",
     "localLibraryFillRateCalculating": "đang tính tốc độ",
     "localLibraryFillCovers": "Ảnh bìa: {{running}} đang tải, {{waiting}} đang chờ",

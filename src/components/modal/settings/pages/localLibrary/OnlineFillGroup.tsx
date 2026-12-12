@@ -19,8 +19,8 @@ import { useLocalMetadataCoverProgress, useLocalMetadataFillProgress, useLocalMe
 
 // src/components/modal/settings/pages/localLibrary/OnlineFillGroup.tsx
 // The 在线补全 group: the five switches for what an online match may fill in on a local song, the background fill's
-// progress (songs processed, speed, the cover downloads after it), "match all missing" and "restore all to the file's
-// metadata" (asked first: it cannot be undone).
+// progress (songs processed, speed, a pause after many failed searches, the cover downloads after it), "match all
+// missing" and "restore all to the file's metadata" (asked first: it cannot be undone).
 
 /** Whole songs from ten a minute up; one decimal below, where rounding would hide the pace. */
 const formatRate = (rate: number) => (rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1));
@@ -46,7 +46,9 @@ export const OnlineFillGroup: React.FC = () => {
     const setSwitch = useLocalLibrarySettingsStore(state => state.setAutoMatchSetting);
     const progress = useLocalMetadataFillProgress();
     const covers = useLocalMetadataCoverProgress();
-    const rate = useLocalMetadataFillRate(progress.active, progress.completed);
+    // Only while songs are waiting or being searched: with just retry timers left, or paused, there is no pace to show.
+    const searching = progress.pending + progress.running > 0 && progress.pausedUntil === null;
+    const rate = useLocalMetadataFillRate(searching, progress.completed);
     // Re-renders when a source comes or goes; whether the button works is asked of the same predicate the command uses.
     const metadataSources = useCrossSourceParticipants('metadata');
     const canFill = canFillMissingLocalMetadata();
@@ -100,16 +102,20 @@ export const OnlineFillGroup: React.FC = () => {
     };
 
     const queued = progress.pending + progress.waitingRetry;
-    const progressText = progress.active
-        ? t('options.localLibraryFillRunning', { running: progress.running, queued })
-        : covers.active
-            ? t('options.localLibraryFillCoversOnly')
-            : progress.lastFinishedAt
-                ? t('options.localLibraryFillDone', { time: new Date(progress.lastFinishedAt).toLocaleString() })
-                : t('options.localLibraryFillNever');
+    const progressText = (() => {
+        if (progress.pausedUntil !== null) {
+            const time = new Date(progress.pausedUntil).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+            return t('options.localLibraryFillPaused', { time });
+        }
+        if (progress.active) return t('options.localLibraryFillRunning', { running: progress.running, queued });
+        if (covers.active) return t('options.localLibraryFillCoversOnly');
+        return progress.lastFinishedAt
+            ? t('options.localLibraryFillDone', { time: new Date(progress.lastFinishedAt).toLocaleString() })
+            : t('options.localLibraryFillNever');
+    })();
+    // Songs processed are on the progress bar; the hint has the speed and the covers.
     const progressDetails = [
-        progress.active ? t('options.localLibraryFillProcessed', { completed: progress.completed, total: progress.total }) : null,
-        progress.active
+        searching
             ? rate === null ? t('options.localLibraryFillRateCalculating') : t('options.localLibraryFillRate', { rate: formatRate(rate) })
             : null,
         covers.active ? t('options.localLibraryFillCovers', { running: covers.running, waiting: covers.waiting }) : null,
@@ -127,10 +133,14 @@ export const OnlineFillGroup: React.FC = () => {
                 <Row notice={t('options.localLibraryAllOff')} />
             </Reveal>
             <Row
-                label={<Status tone={progress.active || covers.active ? 'ok' : undefined}>{progressText}</Status>}
+                label={(
+                    <Status tone={progress.pausedUntil !== null ? 'warn' : progress.active || covers.active ? 'ok' : undefined}>
+                        {progressText}
+                    </Status>
+                )}
                 hint={progressDetails || undefined}
             >
-                {(progress.active || covers.active) && (
+                {(progress.active || covers.active || progress.pausedUntil !== null) && (
                     <>
                         {progress.active && (
                             <Progress value={progress.total > 0 ? progress.completed / progress.total : 0}>

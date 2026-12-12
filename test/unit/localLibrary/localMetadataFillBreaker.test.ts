@@ -9,7 +9,7 @@ import {
 // test/unit/localLibrary/localMetadataFillBreaker.test.ts
 // The breaker over the background fill queue: enough failed runs in a row stop every search for a while, those
 // failures are taken back (they do not count towards giving a song up), and a run that fails during the pause is not
-// counted either.
+// counted either. Also: a cancel starts the count and the speed afresh, and there is no speed with only retries left.
 
 interface Timer {
     callback: () => void;
@@ -132,5 +132,39 @@ describe('local metadata fill breaker', () => {
         expect(live()).toHaveLength(0);
         queue.enqueue(['again']);
         expect(runs.map(run => run.songId)).toEqual(['again']);
+    });
+});
+
+describe('local metadata fill progress after a cancel', () => {
+    it('starts the count and the speed afresh when songs are queued right after a cancel', async () => {
+        const { queue, runs, finish, advance } = harness(2);
+        queue.enqueue(songs(6));
+        for (let index = 0; index < 4; index += 1) {
+            advance(5_000);
+            await finish('matched');
+        }
+        expect(queue.getRatePerMinute()).not.toBeNull();
+
+        // The aborted runs are still winding down when the next fill is queued.
+        queue.cancel();
+        expect(runs).toHaveLength(2);
+        queue.enqueue(['next']);
+
+        expect(queue.getProgress()).toMatchObject({ completed: 0, total: 1 });
+        expect(queue.getRatePerMinute()).toBeNull();
+    });
+
+    it('gives no speed while only retry timers are left', async () => {
+        const { queue, finish, advance } = harness();
+        queue.enqueue(songs(4));
+        for (let index = 0; index < 3; index += 1) {
+            advance(5_000);
+            await finish('matched');
+        }
+        advance(5_000);
+        await finish('failed');
+
+        expect(queue.getProgress()).toMatchObject({ active: true, pending: 0, running: 0, waitingRetry: 1 });
+        expect(queue.getRatePerMinute()).toBeNull();
     });
 });

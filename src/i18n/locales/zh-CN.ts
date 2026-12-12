@@ -3107,7 +3107,7 @@ export default {
     "localLibraryFillRunning": "正在后台补全：进行中 {{running}} 首，排队 {{queued}} 首",
     "localLibraryFillDone": "上次补全完成于 {{time}}",
     "localLibraryFillCoversOnly": "搜索已做完，还在下载封面",
-    "localLibraryFillProcessed": "已处理 {{completed}} / {{total}} 首",
+    "localLibraryFillPaused": "连续多首搜索失败，先暂停，{{time}} 继续",
     "localLibraryFillRate": "每分钟约 {{rate}} 首",
     "localLibraryFillRateCalculating": "速度计算中",
     "localLibraryFillCovers": "封面下载：{{running}} 张在下，{{waiting}} 张排队",

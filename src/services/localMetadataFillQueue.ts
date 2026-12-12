@@ -70,7 +70,10 @@ export interface LocalMetadataFillQueue {
      */
     drop: (songIds: readonly string[]) => void;
     getProgress: () => LocalMetadataFillProgress;
-    /** Songs finished per minute lately (localMetadataFillRate.ts), read at `deps.now()`; null while idle, paused or too early to say. */
+    /**
+     * Songs finished per minute lately (localMetadataFillRate.ts), read at `deps.now()`; null while nothing is waiting
+     * or running (idle, only retry timers left, or paused) or too early to say.
+     */
     getRatePerMinute: () => number | null;
     getState: () => LocalMetadataFillQueueState;
     subscribe: (listener: () => void) => () => void;
@@ -273,6 +276,11 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         cancelPause?.();
         cancelPause = null;
         pausedUntil = null;
+        // What was asked before no longer counts, even while the aborted runs are still winding down: a fill queued
+        // right after starts its count and its rate afresh.
+        completed = 0;
+        total = 0;
+        rate.start(deps.now());
     };
 
     return {
@@ -317,7 +325,9 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             emit();
         },
         getProgress: () => progress,
-        getRatePerMinute: () => (isActive() && pausedUntil === null ? rate.perMinute(deps.now()) : null),
+        getRatePerMinute: () => (
+            (pending.size > 0 || running.size > 0) && pausedUntil === null ? rate.perMinute(deps.now()) : null
+        ),
         getState: () => ({
             enabled,
             paused: pausedUntil !== null,
