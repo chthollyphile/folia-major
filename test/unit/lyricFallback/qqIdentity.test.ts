@@ -1,3 +1,4 @@
+// @builtin-sources
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFallbackPlatforms, type FallbackPlatform, type FallbackRequest } from '@folia/lyric-fallback';
 import type { SongResult } from '@/types';
@@ -6,6 +7,7 @@ import { toHostSong } from '@/mods/folium/registries/sourceDtos';
 import { normalizeOnlineMetadataCandidate } from '@/services/onlineMetadataSearchService';
 import { fallbackAccessOf } from '@/services/lyricFallback/register';
 import { toFallbackSong, toHostFallbackSong } from '@/services/lyricFallback/toProviderResult';
+import { getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
 import { fetchQQLyrics, searchQQSongs } from '../../../sources/qq/core/qqLyricProvider';
 import { createQqCore } from '../helpers/qqSource';
 import searchAnswer from './fixtures/qq/search.json';
@@ -16,8 +18,11 @@ import lyricAnswer from './fixtures/qq/lyric.json';
 // The same recorded search answer goes through the source's own anonymous search (sources/qq/core, the web build's core,
 // its requests to a stubbed fetch) and through the fallback; the host turns each into its song as it does for that way.
 // The ids a match is stored and found by must come out the same: the song's id (the numeric songid), `qqMid`, the
-// source reference, the data the lyric request reads, the key a lyric source knows a song by, the metadata match's
-// stored id (the songmid). Neither has a way to fetch by id alone (knownById): the source mod gives no lyrics@1.songIdOf.
+// source reference, the data the lyric request reads, the key a lyric source knows a song by (whatever the source's
+// route makes it), the metadata match's stored id (the songmid). Neither has a way to fetch by id alone (knownById): the
+// source mod gives no lyrics@1.songIdOf. What is pinned is that the two ways agree, not which id each key is: that the
+// song key and the stored metadata id are different ids is a known fault of both (the exact match never recognises the
+// stored songmid), to be fixed in the host for both at once.
 // And a song of either way asks QQ for its lyrics by the same songid.
 
 let sourceDef: FoliumSourceDef;
@@ -81,15 +86,15 @@ describe('QQ fallback and the QQ source give one song', () => {
     });
 
     it('known by the same key and stored by the same metadata id', async () => {
-        const access = fallbackAccessOf(fallbackQq(searchAnswer).qq);
+        const fallbackAccess = fallbackAccessOf(fallbackQq(searchAnswer).qq);
+        // The QQ source's own route (the built-in QQ source is registered here, so no fallback stands in).
+        const sourceAccess = getLyricSourceAccess('qq');
         for (const { source, fallback } of await bothWays()) {
-            // A source mod's lyric source knows a song by its id (lyricMatchSources.ts platformAccess).
-            expect(access.songKey(fallback)).toBe(String(source.id));
-            expect(access.songKey(source)).toBe(access.songKey(fallback));
+            expect(fallbackAccess.songKey(fallback)).toBe(sourceAccess.songKey(source));
+            expect(fallbackAccess.songKey(source)).toBe(sourceAccess.songKey(source));
             const fromSource = normalizeOnlineMetadataCandidate('qq', source, TARGET);
             const fromFallback = normalizeOnlineMetadataCandidate('qq', fallback, TARGET);
             expect(fromFallback.songId).toBe(fromSource.songId);
-            expect(fromFallback.songId).toBe(source.qqMid);
         }
     });
 
