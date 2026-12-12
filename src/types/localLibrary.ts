@@ -30,7 +30,35 @@ export interface LocalSongImportedMetadata {
   title: string;
   titleSource: 'embedded' | 'filename';
   artistNames: string[];
+  /**
+   * Where artistNames came from: the file's tags, its name, or nowhere. Records scanned before the field
+   * existed have none until their next scan, and are read as 'embedded' meanwhile (see localSongFieldPlan.ts).
+   */
+  artistSource?: 'embedded' | 'filename' | 'none';
   albumName?: string;
+}
+
+/**
+ * Which parts of a local song may come from an online match (stores/useLocalLibrarySettingsStore.ts). An online
+ * value only fills what the file does not have (utils/localSongFieldPlan.ts); with all five off, a local song makes
+ * no network request.
+ */
+export interface LocalSongAutoMatchSettings {
+  autoMatchLyrics: boolean;
+  autoMatchTitle: boolean;
+  autoMatchArtists: boolean;
+  autoMatchAlbum: boolean;
+  autoMatchCover: boolean;
+}
+
+/**
+ * The last automatic metadata search for a song (services/localMetadataFill.ts). A 'no-match' is not retried
+ * on its own; a 'failed' one is, with backoff, up to three times (`failures` counts them).
+ */
+export interface LocalSongMetadataMatchState {
+  attemptedAt: number;
+  result: 'matched' | 'no-match' | 'failed';
+  failures?: number;
 }
 
 export interface LocalSongOnlineMetadata {

@@ -34,12 +34,17 @@ export const buildImportedMetadataSnapshot = ({
     || stripLocalAudioExtension(fileName)
     || fileName;
   const embeddedArtistNames = (embeddedArtists || []).flatMap(splitLocalLibraryArtistNames);
+  const singleEmbeddedArtistNames = splitLocalLibraryArtistNames(embeddedArtist);
+  const artistNames = embeddedArtistNames.length > 0
+    ? embeddedArtistNames
+    : singleEmbeddedArtistNames.length > 0 ? singleEmbeddedArtistNames : splitLocalLibraryArtistNames(fallbackArtist);
   return {
     title,
     titleSource: normalizedEmbeddedTitle ? 'embedded' : 'filename',
-    artistNames: embeddedArtistNames.length > 0
-      ? embeddedArtistNames
-      : splitLocalLibraryArtistNames(embeddedArtist || fallbackArtist),
+    artistNames,
+    artistSource: embeddedArtistNames.length > 0 || singleEmbeddedArtistNames.length > 0
+      ? 'embedded'
+      : artistNames.length > 0 ? 'filename' : 'none',
     albumName: cleanLocalLibraryName(embeddedAlbum || fallbackAlbum),
   };
 };
