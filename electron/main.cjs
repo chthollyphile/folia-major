@@ -14,6 +14,7 @@ const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
 const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
+const { createDesktopLyricFallbackRelay } = require('./lyricFallbackRelay.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
 const { MOD_SYSTEM_STORE_NAME, isFreshProfile: judgeFreshProfile } = require('./modSystem/freshProfile.cjs');
@@ -3822,38 +3823,14 @@ function isAmllDbHost(hostname) {
   return hostname === 'api.amll.dev';
 }
 
-// A request of the host's anonymous lyric fallback (`init.use === 'fallback'`): let through by the shared table only
-// (shared/lyricRelay.mjs): the page's headers are dropped but Content-Type and the rule's `pass` list, the rule's fixed
-// ones go on, no redirect is followed, and the request has the table's time limit and size caps. It goes out through
-// Node's fetch, which carries no cookie of the app's sessions. Answers rather than throws, so that the page can tell
-// the relay's own refusal or failure (`relay`) from the platform's answer.
-async function proxyLyricFallbackRequest(targetUrlStr, init) {
-  const { LYRIC_RELAY_TABLE, relayLyricFallbackRequest } = await import('../shared/lyricRelay.mjs');
-  const given = init?.headers && typeof init.headers === 'object' ? init.headers : {};
-  const answer = await relayLyricFallbackRequest({
-    targetUrl: targetUrlStr,
-    method: typeof init?.method === 'string' ? init.method : 'GET',
-    readHeader: (name) => {
-      const found = Object.keys(given).find((key) => key.toLowerCase() === name.toLowerCase());
-      return found === undefined || typeof given[found] !== 'string' ? undefined : given[found];
-    },
-    body: typeof init?.body === 'string' ? init.body : undefined,
-    platforms: LYRIC_RELAY_TABLE.defaults.desktop,
-  });
-  if (answer.relay) {
-    console.warn(`[LyricFallback] relay ${answer.relay} (${answer.reason}): ${URL.canParse(targetUrlStr) ? new URL(targetUrlStr).host : 'an unreadable address'}`);
-  }
-  const headers = {};
-  if (answer.contentType) headers['content-type'] = answer.contentType;
-  if (answer.retryAfter) headers['retry-after'] = answer.retryAfter;
-  return {
-    ok: !answer.relay && answer.status >= 200 && answer.status < 300,
-    status: answer.status,
-    statusText: answer.reason,
-    headers,
-    bodyText: new TextDecoder().decode(answer.body),
-    ...(answer.relay ? { relay: answer.relay } : {}),
-  };
+// A request of the host's anonymous lyric fallback (`init.use === 'fallback'`): let through by the shared table only,
+// for the platforms this build carries (electron/lyricFallbackRelay.cjs). It goes out through Node's fetch, which
+// carries no cookie of the app's sessions. Answers rather than throws, so that the page can tell the relay's own
+// refusal or failure (`relay`) from the platform's answer.
+let lyricFallbackRelay = null;
+function proxyLyricFallbackRequest(targetUrlStr, init) {
+  lyricFallbackRelay ??= createDesktopLyricFallbackRelay({ packaged: app.isPackaged, appPath: app.getAppPath(), env: process.env });
+  return lyricFallbackRelay(targetUrlStr, init);
 }
 
 async function proxyLyricRequest(targetUrlStr, init = {}) {

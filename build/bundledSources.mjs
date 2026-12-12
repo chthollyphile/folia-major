@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packageExclusionPattern, upstreamPackageExclusions } from '../dev/sources/packaging.mjs';
 import { bundledSourceIds, listSourceIds, selectSourceIds, sourceModId } from '../dev/sources/selection.mjs';
+import { resolveLyricFallbackPlatforms } from '../dev/build/lyricFallbackPlatforms.mjs';
 // build/bundledSources.mjs
 // electron-builder 的上层配置（package.json 的 build.extends 指过来，electron-builder 先读它，再把 package.json 的 build 合上去）：
 // 内置音源在安装包里的样子（Folium 2.0 方案 §6.2「打包」、§11「合规预案」）。随包带哪些由构建参数 FOLIA_BUNDLED_SOURCES 定
@@ -11,6 +12,8 @@ import { bundledSourceIds, listSourceIds, selectSourceIds, sourceModId } from '.
 //   - extraMetadata.foliaBundledSources：写进安装包里的 package.json，主进程据此判断「不带」的音源（builtinSources.cjs）；
 //   - files 的排除规则：各音源自己带着的上游库都不进 app.asar（dev/sources/packaging.mjs），不带的音源的原生件也不进；
 //   - Apple Music 的伴侣程序（win / mac 的 extraResources）只在带 Apple Music 时放。
+// 另把匿名歌词保底带哪几家（构建参数 FOLIA_LYRIC_FALLBACK_PLATFORMS，dev/build/lyricFallbackPlatforms.mjs，按桌面版取默认）写进
+// extraMetadata.foliaLyricFallbackPlatforms：主进程的中转照它放行（electron/lyricFallbackRelay.cjs），和窗口构建时注入的是同一份。
 // 受信表（electron/modSystem/builtinSources.cjs）里每一行都留着，彻底移除的内置音源也一样（汽水，标成 retired，只有官方签名的
 // 存档版能接管；网易云，标成 external，由第三方音源模组经确认接管）：外部模组接管一个不带的音源时，它声明的旧登录（sources[].claims）要拿那一行核对（sourceOwnership.cjs 的
 // claimRefusal），删了那一行接管就拿不到旧登录。
@@ -63,9 +66,14 @@ export const builtModsMismatch = (selected, outRoot) => {
 
 /**
  * 交给 electron-builder 的配置。`checkBuilt` 时核对 dist-mods/ 与选择一致（真打包时；单测不核对）。
- * @param {{ root?: string, bundled?: string, checkBuilt?: boolean }} [options]
+ * @param {{ root?: string, bundled?: string, lyricFallback?: string, checkBuilt?: boolean }} [options]
  */
-export const bundledSourcesConfig = ({ root = ROOT, bundled = process.env.FOLIA_BUNDLED_SOURCES, checkBuilt = false } = {}) => {
+export const bundledSourcesConfig = ({
+    root = ROOT,
+    bundled = process.env.FOLIA_BUNDLED_SOURCES,
+    lyricFallback = process.env.FOLIA_LYRIC_FALLBACK_PLATFORMS,
+    checkBuilt = false,
+} = {}) => {
     const selected = bundledSourceDirs({ root, bundled });
     if (checkBuilt) {
         const mismatch = builtModsMismatch(selected, path.join(root, 'dist-mods'));
@@ -78,8 +86,9 @@ export const bundledSourcesConfig = ({ root = ROOT, bundled = process.env.FOLIA_
     const foliaBundledSources = bundledSourceIds(selected.map((id) => sourceModId(path.join(root, 'sources', id))));
     const keepNative = (_name, owners) => owners.some((owner) => selected.includes(owner.sourceId));
     const withAppleMusic = selected.includes(APPLE_MUSIC);
+    const foliaLyricFallbackPlatforms = resolveLyricFallbackPlatforms({ ELECTRON: 'true', FOLIA_LYRIC_FALLBACK_PLATFORMS: lyricFallback });
     return {
-        extraMetadata: { foliaBundledSources },
+        extraMetadata: { foliaBundledSources, foliaLyricFallbackPlatforms },
         files: upstreamPackageExclusions({ root, keepNative }).map(packageExclusionPattern),
         extraResources: selected.map((id) => ({ from: `dist-mods/${id}`, to: `builtin-mods/${id}`, filter: ['**/*', '!**/*.tmp'] })),
         win: { extraResources: withAppleMusic ? [WINDOWS_COMPANION] : [] },
@@ -93,5 +102,6 @@ export const bundlesSource = (sourceId, options) => bundledSourceDirs(options).i
 export default () => {
     const config = bundledSourcesConfig({ checkBuilt: true });
     console.log(`[bundledSources] foliaBundledSources = ${JSON.stringify(config.extraMetadata.foliaBundledSources)}`);
+    console.log(`[bundledSources] foliaLyricFallbackPlatforms = ${JSON.stringify(config.extraMetadata.foliaLyricFallbackPlatforms)}`);
     return config;
 };

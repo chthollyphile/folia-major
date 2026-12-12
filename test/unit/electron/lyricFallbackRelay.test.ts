@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { createRequire } from 'node:module';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LYRIC_RELAY_TABLE } from '../../../shared/lyricRelay.mjs';
+import { bundledSourcesConfig } from '../../../build/bundledSources.mjs';
+
+// test/unit/electron/lyricFallbackRelay.test.ts
+// The desktop's lyric relay in its fallback use (electron/lyricFallbackRelay.cjs): it lets through the platforms the
+// build carries, read from the installer's package.json (written by build/bundledSources.mjs from the build parameter),
+// or the parameter as the environment gives it when run from the source tree; and it answers as the IPC does, the body
+// as plain text, never throwing. A fake fetch records what would leave; nothing does.
+
+const require = createRequire(import.meta.url);
+const { createDesktopLyricFallbackRelay, desktopLyricFallbackPlatforms } = require('../../../electron/lyricFallbackRelay.cjs') as {
+    createDesktopLyricFallbackRelay: (where: Record<string, unknown>) => (url: string, init?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    desktopLyricFallbackPlatforms: (where: Record<string, unknown>) => Promise<string[]>;
+};
+
+const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&hash=abc';
+const packageJson = (fields: Record<string, unknown>) => () => JSON.stringify({ name: 'folia', ...fields });
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+describe('the desktop lyric fallback relay', () => {
+    it('lets through what the installer declares, the platforms the build carries', async () => {
+        const readFile = packageJson({ foliaLyricFallbackPlatforms: ['kugou'] });
+        await expect(desktopLyricFallbackPlatforms({ packaged: true, appPath: '/app', env: { FOLIA_LYRIC_FALLBACK_PLATFORMS: 'qq' }, readFile }))
+            .resolves.toEqual(['kugou']);
+        await expect(desktopLyricFallbackPlatforms({ packaged: true, appPath: '/app', env: {}, readFile: packageJson({ foliaLyricFallbackPlatforms: [] }) }))
+            .resolves.toEqual([]);
+    });
+
+    it('reads a missing or broken declaration as the desktop defaults', async () => {
+        for (const readFile of [packageJson({}), packageJson({ foliaLyricFallbackPlatforms: 'qq' }), () => { throw new Error('no file'); }]) {
+            await expect(desktopLyricFallbackPlatforms({ packaged: true, appPath: '/app', env: {}, readFile })).resolves.toEqual(LYRIC_RELAY_TABLE.defaults.desktop);
+        }
+    });
+
+    it('takes the build parameter from the environment when run from the source tree', async () => {
+        await expect(desktopLyricFallbackPlatforms({ packaged: false, appPath: '/src', env: { FOLIA_LYRIC_FALLBACK_PLATFORMS: 'qq' } })).resolves.toEqual(['qq']);
+        await expect(desktopLyricFallbackPlatforms({ packaged: false, appPath: '/src', env: {} })).resolves.toEqual(LYRIC_RELAY_TABLE.defaults.desktop);
+    });
+
+    it('is the same list the installer is built with', () => {
+        expect(bundledSourcesConfig({ bundled: undefined, lyricFallback: undefined }).extraMetadata.foliaLyricFallbackPlatforms)
+            .toEqual(LYRIC_RELAY_TABLE.defaults.desktop);
+        expect(bundledSourcesConfig({ bundled: undefined, lyricFallback: 'kugou' }).extraMetadata.foliaLyricFallbackPlatforms).toEqual(['kugou']);
+        expect(() => bundledSourcesConfig({ bundled: undefined, lyricFallback: 'kuwo' })).toThrow(/kuwo/);
+    });
+
+    it('refuses a platform the build does not carry, without fetching', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const fetchImpl = vi.fn<typeof fetch>(async () => new Response('ok'));
+        const relay = createDesktopLyricFallbackRelay({ packaged: true, appPath: '/app', env: {}, readFile: packageJson({ foliaLyricFallbackPlatforms: ['qq'] }), fetchImpl });
+        await expect(relay(KRC_SEARCH, { method: 'GET', use: 'fallback' })).resolves.toMatchObject({ ok: false, status: 403, relay: 'refused' });
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('answers the platform\'s body as plain text, with only the table\'s headers sent', async () => {
+        const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{"candidates":[]}', { status: 200, headers: { 'content-type': 'text/html', 'set-cookie': 'a=1' } }));
+        const relay = createDesktopLyricFallbackRelay({ packaged: false, appPath: '/src', env: {}, fetchImpl });
+        const answer = await relay(KRC_SEARCH, { method: 'GET', headers: { Cookie: 'x', 'X-Other': 'y' }, use: 'fallback' });
+        expect(answer).toEqual({
+            ok: true,
+            status: 200,
+            statusText: '',
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' },
+            bodyText: '{"candidates":[]}',
+        });
+        const [url, init] = fetchImpl.mock.calls[0];
+        expect(url).toBe(KRC_SEARCH);
+        expect(Object.keys(init?.headers as Record<string, string>)).toEqual(['User-Agent']);
+    });
+});
