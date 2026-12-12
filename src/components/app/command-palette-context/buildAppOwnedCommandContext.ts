@@ -15,6 +15,7 @@ import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
 import { openHifiSignalPath } from '../../hifi/hifiPanelStore';
 import {
+    canRestoreCurrentLocalSong,
     getEditableLocalSongId,
     openCurrentLocalSongEditor,
     restoreCurrentLocalSongToFileMetadata,
@@ -92,6 +93,7 @@ export const buildPlaybackCommandContext = (
         canAddCurrentSongToPlaylist: useAddToPlaylistStore.getState().availability.canAdd,
         canToggleCurrentSongPureMusicMark: isLocalPlaybackSong(usePlaybackStore.getState().currentSong),
         canEditCurrentLocalSong: getEditableLocalSongId(usePlaybackStore.getState().currentSong) !== null,
+        canRestoreCurrentLocalSong,
         openCurrentLocalSongEditor,
         restoreCurrentLocalSongToFileMetadata,
         // The picker follows the extra radio on air, if FM plays one, and the Personal FM otherwise.

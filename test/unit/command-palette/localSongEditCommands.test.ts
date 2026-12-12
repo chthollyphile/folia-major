@@ -6,13 +6,15 @@ import {
     closeLocalSongEditor,
     getEditableLocalSongId,
     useLocalSongEditStore,
+    useLocalSongRestorableStore,
 } from '@/components/app/local-song-edit/localSongEdit';
 import { setCurrentSong } from '@/stores/usePlaybackStore';
 import type { SongResult } from '@/types';
 
 // test/unit/command-palette/localSongEditCommands.test.ts
-// "Edit current song info" and "Restore current song to file metadata" are there exactly when the playing song is a
-// local one: the same question (getEditableLocalSongId) the player panel's pencils and restore button ask.
+// "Edit current song info" is there exactly when the playing song is a local one: the same question
+// (getEditableLocalSongId) the player panel's pencils ask. "Restore current song to file metadata" also needs the
+// answer the file tab's button reads: that the playing song has something to restore.
 
 const localSong: SongResult = {
     id: 'a', name: 'Local', artists: [], album: { id: '', name: '' }, durationMs: 1000,
@@ -41,6 +43,7 @@ const contextFor = (song: SongResult | null): CommandPaletteContext => {
 
 beforeEach(() => {
     closeLocalSongEditor();
+    useLocalSongRestorableStore.setState({ songId: null, canRestore: null });
     setCurrentSong(null);
 });
 
@@ -52,11 +55,32 @@ describe('local song edit commands', () => {
         expect(getEditableLocalSongId(null)).toBeNull();
     });
 
-    it.each(['playback-edit-local-song-info', 'playback-restore-file-metadata'])('%s is offered only for a local song', (id) => {
-        expect(command(id).isAvailable?.(contextFor(localSong))).toBe(true);
-        expect(command(id).isAvailable?.(contextFor(onlineSong))).toBe(false);
-        expect(command(id).isAvailable?.(contextFor(navidromeSong))).toBe(false);
-        expect(command(id).isAvailable?.(contextFor(null))).toBe(false);
+    it('offers editing only for a local song', () => {
+        const edit = command('playback-edit-local-song-info');
+        expect(edit.isAvailable?.(contextFor(localSong))).toBe(true);
+        expect(edit.isAvailable?.(contextFor(onlineSong))).toBe(false);
+        expect(edit.isAvailable?.(contextFor(navidromeSong))).toBe(false);
+        expect(edit.isAvailable?.(contextFor(null))).toBe(false);
+    });
+
+    it('offers the restore only while the playing local song has something to restore, as the file tab\'s button', () => {
+        const restore = command('playback-restore-file-metadata');
+        const context = contextFor(localSong);
+        // Not known yet (the song just started): not offered until the answer is in.
+        expect(restore.isAvailable?.(context)).toBe(false);
+
+        // Read when asked, not when the context was built: the answer comes after the song changed.
+        useLocalSongRestorableStore.setState({ songId: 'a', canRestore: true });
+        expect(restore.isAvailable?.(context)).toBe(true);
+        useLocalSongRestorableStore.setState({ songId: 'a', canRestore: false });
+        expect(restore.isAvailable?.(context)).toBe(false);
+        // The answer for another song is not this one's.
+        useLocalSongRestorableStore.setState({ songId: 'b', canRestore: true });
+        expect(restore.isAvailable?.(context)).toBe(false);
+
+        useLocalSongRestorableStore.setState({ songId: 'o', canRestore: true });
+        expect(restore.isAvailable?.(contextFor(onlineSong))).toBe(false);
+        expect(restore.isAvailable?.(contextFor(null))).toBe(false);
     });
 
     it('opens the match window for the playing local song', async () => {

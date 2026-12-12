@@ -144,6 +144,50 @@ describe('restore to the file metadata', () => {
         expect(await fieldsOf('hand')).toEqual(['title', 'cover']);
     });
 
+    // Each kind of record: the list is non-empty exactly when the restore itself changes the song (the same plan with
+    // every switch off, compared the way the write compares).
+    it.each([
+        ['an automatic fill', async () => {
+            await assignImportedSongs([fromFileName('case')]);
+            await fill('case');
+        }],
+        ['tags only', async () => {
+            await assignImportedSongs([tagged('case')]);
+        }],
+        ['manual artists and album over a fill', async () => {
+            await assignImportedSongs([fromFileName('case')]);
+            await fill('case');
+            await applyManualMetadata('case', ['Hand Artist'], 'Hand Album');
+        }],
+        ['an online cover picked by hand', async () => {
+            await assignImportedSongs([tagged('case', {
+                useOnlineCover: true,
+                onlineMetadata: { source: 'qq', songId: 'mid', artists: [], coverUrl: 'https://example.test/c.jpg', matchMode: 'manual', matchedAt: 1 },
+            })]);
+        }],
+        ['an online cover from before the v8 migration', async () => {
+            await assignImportedSongs([tagged('case', {
+                useOnlineCover: true,
+                onlineMetadata: { source: 'qq', songId: 'mid', artists: [], coverUrl: 'https://example.test/c.jpg', matchMode: 'legacy', matchedAt: 1 },
+            })]);
+        }],
+        ['no assignment yet', async () => {
+            await appDatabase.local_music.put(tagged('case'));
+        }],
+        ['a title of origin import that is not the tag title', async () => {
+            await assignImportedSongs([tagged('case')]);
+            await appDatabase.local_music.update('case', { title: 'Other Title' });
+        }],
+    ])('lists something to restore exactly when the restore changes the song: %s', async (_name, setUp) => {
+        await setUp();
+        const listed = await fieldsOf('case');
+
+        const changed = await restoreAutoMatchedMetadata(['case']);
+
+        expect(listed.length > 0).toBe(changed.includes('case'));
+        expect(await fieldsOf('case')).toEqual([]);
+    });
+
     it('lists nothing for a record whose tags are not read yet', () => {
         const midScan = fromFileName('mid-scan', { titleOrigin: 'auto-match', useOnlineCover: true, embeddedMetadataVersion: undefined });
         expect(getAutoMatchedFieldsToRestore(midScan, { artistOrigin: 'auto-match', albumOrigin: 'auto-match' })).toEqual([]);

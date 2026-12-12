@@ -33,6 +33,7 @@ import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/fo
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { findNavidromeLyricFallback } from './navidromeLyricFallback';
+import { createLocalSongRebuilder } from './localSongRebuild';
 import { refreshShownLocalSong } from './refreshShownLocalSong';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
@@ -343,6 +344,23 @@ export function useLibraryPlaybackController({
         return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
     }, [patchLocalSongsInState]);
 
+    // The shown local song's instrumental mark flipped in a rebuild (the match window, the library, the command
+    // palette): its lyrics change where they are, without playing it again. Shared by the library reload below and
+    // the refresh of the playing song when its record is patched.
+    const followPureMusicMark = useCallback(async (shownBefore: SongResult, rebuilt: SongResult, record: LocalSong) => {
+        if (Boolean(rebuilt.isPureMusic) === Boolean(shownBefore.isPureMusic)) return;
+        const resolvedLyrics = await resolveLocalSongLyrics(record, useLyricSettingsStore.getState().localLyricsPriority);
+        const shown = usePlaybackStore.getState();
+        if (!isSamePlaybackSong(shown.currentSong, shownBefore)) return;
+        // The screen has this source and these lyrics or none already (a stale flag in a snapshot
+        // "flipping"): nothing changes, so the current line is not cleared.
+        if (resolvedLyrics.source === shown.activeLocalLyricsSource
+            && Boolean(resolvedLyrics.lyrics?.lines.length) === Boolean(shown.lyrics?.lines.length)) return;
+        setLyrics(resolvedLyrics.lyrics);
+        setActiveLocalLyricsSource(resolvedLyrics.source);
+        setCurrentLineIndex(-1);
+    }, [setLyrics]);
+
     const onRefreshLocalSongs = useCallback(async () => {
         const [songs, catalog] = await Promise.all([
             getLocalSongs(),
@@ -350,14 +368,11 @@ export function useLibraryPlaybackController({
             loadFoliaPlaylists(),
         ]);
         setLocalSongs(songs);
-        const songsById = new Map(songs.map(song => [song.id, song]));
-        const rebuild = (snapshot: SongResult): SongResult | null => {
-            if (!isLocalPlaybackSong(snapshot)) return snapshot;
-            const localSong = songsById.get(snapshot.localRef.songId);
-            return localSong ? buildLocalQueue([localSong], undefined, catalog)[0] || null : null;
-        };
+        // One rebuilder for the shown song and the whole queue: the catalog is indexed once for all of them.
+        const rebuild = createLocalSongRebuilder(songs, catalog);
         const playingBefore = usePlaybackStore.getState().currentSong;
-        if (playingBefore && !rebuild(playingBefore)) {
+        const rebuiltPlaying = playingBefore ? rebuild(playingBefore) : null;
+        if (playingBefore && !rebuiltPlaying) {
             // The playing local file is no longer in the library: no song is shown. Its load, if one
             // is still running, stops at its next check and never clears these two itself. Where
             // another song was asked for meanwhile, the two are that play's and stay.
@@ -372,41 +387,29 @@ export function useLibraryPlaybackController({
         }
         setPlayQueue(previous => previous.map(rebuild).filter((song): song is SongResult => Boolean(song)));
 
-        // The playing song marked as instrumental or unmarked (the match window, the library, the command
-        // palette): its lyrics change where they are, without playing it again.
-        if (!isLocalPlaybackSong(playingBefore)) return;
-        const record = songsById.get(playingBefore.localRef.songId);
-        const rebuilt = rebuild(playingBefore);
-        if (!record || !rebuilt || Boolean(rebuilt.isPureMusic) === Boolean(playingBefore.isPureMusic)) return;
-        const resolvedLyrics = await resolveLocalSongLyrics(record, useLyricSettingsStore.getState().localLyricsPriority);
-        const shown = usePlaybackStore.getState();
-        if (!isSamePlaybackSong(shown.currentSong, playingBefore)) return;
-        // The screen has this source and these lyrics or none already (a stale flag in a snapshot
-        // "flipping"): nothing changes, so the current line is not cleared.
-        if (resolvedLyrics.source === shown.activeLocalLyricsSource
-            && Boolean(resolvedLyrics.lyrics?.lines.length) === Boolean(shown.lyrics?.lines.length)) return;
-        setLyrics(resolvedLyrics.lyrics);
-        setActiveLocalLyricsSource(resolvedLyrics.source);
-        setCurrentLineIndex(-1);
-    }, [loadFoliaPlaylists, setCurrentSong, setIsLyricsLoading, setLyrics, setPlayQueue, shouldAutoPlayRef]);
+        if (!isLocalPlaybackSong(playingBefore) || !rebuiltPlaying) return;
+        const record = songs.find(song => song.id === playingBefore.localRef.songId);
+        if (record) await followPureMusicMark(playingBefore, rebuiltPlaying, record);
+    }, [followPureMusicMark, loadFoliaPlaylists, setCurrentSong, setIsLyricsLoading, setPlayQueue, shouldAutoPlayRef]);
 
     // The playing song among the patched ones (its match window, a restore to the file's metadata, the background
-    // fill): what the player shows of it follows the record, without playing it again.
+    // fill): that one song is rebuilt from its record where the player shows it, without playing it again.
     useEffect(() => {
         const handleShownSongPatched = (event: Event) => {
             const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
             refreshShownLocalSong(songIds, {
-                reloadLibrary: onRefreshLocalSongs,
                 readSong: getLocalSong,
+                readCatalog: getLocalLibraryCatalogSnapshot,
                 loadCover: loadCachedOrFetchCover,
                 showCover: setManagedCachedCoverUrl,
+                followPureMusicMark,
             }).catch((error: unknown) => {
                 console.warn('[LocalMusic] Failed to refresh the playing local song:', error);
             });
         };
         window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
         return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
-    }, [onRefreshLocalSongs, setManagedCachedCoverUrl]);
+    }, [followPureMusicMark, setManagedCachedCoverUrl]);
 
     const favoritePlaylist = useMemo(
         () => localPlaylists.find(playlist => playlist.isFavorite) ?? null,

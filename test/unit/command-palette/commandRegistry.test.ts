@@ -71,6 +71,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleCurrentSongPureMusicMark: vi.fn(async () => true),
             canToggleCurrentSongPureMusicMark: true,
             canEditCurrentLocalSong: true,
+            canRestoreCurrentLocalSong: () => true,
             openCurrentLocalSongEditor: vi.fn(() => true),
             restoreCurrentLocalSongToFileMetadata: vi.fn(async () => true),
             isHifiRoute: () => false,

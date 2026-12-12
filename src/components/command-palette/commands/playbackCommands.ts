@@ -242,9 +242,10 @@ export const playbackCommands: CommandPaletteCommand[] = [
     }),
     defineCommand({
         id: 'playback-restore-file-metadata',
-        // 与本地文件页的「还原为文件元数据」同一个判断。不弹确认：只撤自动匹配写的字段，手动改的不动，
+        // 与本地文件页的「还原为文件元数据」按钮读同一个答案（localSongEdit.ts 的小 store：正在放的本地歌有没有
+        // 可还原的字段），按下时现读，不用建上下文时的快照。不弹确认：只撤自动匹配写的字段，手动改的不动，
         // 想要回来可以再匹配。也不给 executeShortcut：改的是曲库数据，误按一个前缀键不该悄悄改掉。
-        isAvailable: context => (context ? context.playback.canEditCurrentLocalSong : true),
+        isAvailable: context => (context ? context.playback.canRestoreCurrentLocalSong() : true),
         group: 'playback',
         title: 'Restore current song to file metadata',
         description: 'Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay',
