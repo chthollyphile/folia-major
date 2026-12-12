@@ -5,6 +5,7 @@ import { LOCAL_MUSIC_UPDATED_EVENT } from '../../../../../services/localMusicEve
 import {
     ignoreFilePathInFolder,
     listLocalLibraryIgnoreRoots,
+    previewLocalLibraryIgnoreFile,
     readLocalLibraryIgnoreFile,
     saveLocalLibraryIgnoreFile,
     type LocalLibraryIgnoreRoot,
@@ -19,7 +20,8 @@ import { IGNORE, O } from './options';
 // and saved back to disk here (saving rescans the folder), a field to start a new one in the folder or a subfolder of
 // it, and the subfolders ignored inside the app, each with a way back in. Read again whenever the library changes.
 // Reads come back in any order: only the answer to the latest request is shown. Edits not saved yet are not dropped
-// for another file, a new one or closing without asking first.
+// for another file, a new one or closing without asking first. A save that would take songs out of the library (and
+// out of playlists) says how many and asks first; one that takes none out goes straight through.
 
 const SYNTAX_DOC_URL = `https://github.com/chthollyphile/folia-major/blob/main/docs/local-library-management.md#${encodeURIComponent('使用-foliaignore-排除内容')}`;
 
@@ -27,6 +29,9 @@ const SYNTAX_DOC_URL = `https://github.com/chthollyphile/folia-major/blob/main/d
 type Editor = { path: string; text: string; original: string; state: 'loading' | 'ready' | 'saving' };
 
 const hasUnsavedChanges = (editor: Editor | null): boolean => editor?.state === 'ready' && editor.text !== editor.original;
+
+/** A save held back until the user agrees to the songs it takes out. */
+type PendingRemoval = { path: string; text: string; original: string; count: number; inPlaylists: number };
 
 /** A folder typed relative to the imported folder, as the snapshot writes it: `Root/a/b`, or the root for nothing. */
 const folderPathInRoot = (rootFolderName: string, typed: string): string => {
@@ -43,6 +48,7 @@ export const IgnoreRulesGroup: React.FC = () => {
     const [unignoring, setUnignoring] = useState<string | null>(null);
     /** What to do once the user agrees to drop the editor's unsaved changes. */
     const [discardThen, setDiscardThen] = useState<(() => void) | null>(null);
+    const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
     /** The file asked for last: a read that answers after another was asked for is dropped. */
     const requestedPath = useRef<string | null>(null);
 
@@ -119,9 +125,7 @@ export const IgnoreRulesGroup: React.FC = () => {
         });
     };
 
-    const save = async () => {
-        if (!editor || editor.state !== 'ready') return;
-        const { path, text, original } = editor;
+    const write = async (path: string, text: string, original: string) => {
         setEditor({ path, text, original, state: 'saving' });
         try {
             const result = await saveLocalLibraryIgnoreFile(path, text);
@@ -143,6 +147,38 @@ export const IgnoreRulesGroup: React.FC = () => {
             setEditor({ path, text, original, state: 'ready' });
             setStatusMessage({ type: 'error', text: t('options.localLibraryIgnoreWriteFailed') });
         }
+    };
+
+    // Works out first, writing nothing, which songs the rescan after the save would take out: none, it saves; some,
+    // it asks (the editor keeps the text either way until the save goes through).
+    const save = async () => {
+        if (!editor || editor.state !== 'ready') return;
+        const { path, text, original } = editor;
+        const backToEditing = () => setEditor({ path, text, original, state: 'ready' });
+        setEditor({ path, text, original, state: 'saving' });
+        let preview: Awaited<ReturnType<typeof previewLocalLibraryIgnoreFile>>;
+        try {
+            preview = await previewLocalLibraryIgnoreFile(path, text);
+        } catch (error) {
+            console.error(`[LocalLibrarySettings] Working out what "${path}" would take out failed:`, error);
+            backToEditing();
+            setStatusMessage({ type: 'error', text: t('options.localLibraryIgnoreReadFailed') });
+            return;
+        }
+        if (preview.status !== 'ready') {
+            backToEditing();
+            setStatusMessage({
+                type: 'error',
+                text: t(preview.status === 'denied' ? 'options.localLibraryIgnoreWriteDenied' : 'options.localLibraryIgnoreUnavailable'),
+            });
+            return;
+        }
+        if (preview.removedSongIds.length > 0) {
+            backToEditing();
+            setPendingRemoval({ path, text, original, count: preview.removedSongIds.length, inPlaylists: preview.inPlaylistCount });
+            return;
+        }
+        await write(path, text, original);
     };
 
     const unignore = async (folderPath: string) => {
@@ -246,6 +282,22 @@ export const IgnoreRulesGroup: React.FC = () => {
                     </Button>
                 </Row>
             ))}
+            <ConfirmDialog
+                isOpen={pendingRemoval !== null}
+                title={t('options.localLibraryIgnoreRemovalTitle')}
+                description={pendingRemoval && (pendingRemoval.inPlaylists > 0
+                    ? t('options.localLibraryIgnoreRemovalConfirm', { count: pendingRemoval.count, inPlaylists: pendingRemoval.inPlaylists })
+                    : t('options.localLibraryIgnoreRemovalConfirmNoPlaylists', { count: pendingRemoval.count }))}
+                confirmText={t('options.localLibraryIgnoreRemovalAction')}
+                confirmVariant="danger"
+                isDaylight={isDaylight}
+                onConfirm={() => {
+                    const removal = pendingRemoval;
+                    setPendingRemoval(null);
+                    if (removal) void write(removal.path, removal.text, removal.original);
+                }}
+                onClose={() => setPendingRemoval(null)}
+            />
             <ConfirmDialog
                 isOpen={discardThen !== null}
                 title={t('options.localLibraryIgnoreDiscardTitle')}

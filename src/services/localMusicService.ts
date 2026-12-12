@@ -73,6 +73,18 @@ interface SnapshotTraversalNotes {
 }
 
 /**
+ * 只算不写的遍历（设置页保存 .foliaignore 前的预算）用的几个开关；扫描本身不传，走的仍是同一段代码。
+ */
+interface SnapshotTraversalOptions {
+    /** 按路径（以根目录名开头）顶替磁盘上那个 .foliaignore 的内容；磁盘上没有这个文件时就当它在。 */
+    ignoreTextOverrides?: ReadonlyMap<string, string>;
+    /** 收下被 .foliaignore 规则挡掉的条目（以根目录名开头）；挡掉的目录不再往里走，所以只记目录本身。 */
+    ruleExcluded?: { files: string[]; directories: string[] };
+    /** 只列目录、不打开文件：判断规则挡掉什么只要名字。 */
+    listOnly?: boolean;
+}
+
+/**
  * 导入的文件夹这次扫不了，整次扫描已经放弃：曲库里的歌、存下的快照都没有动。
  * - unreadable：根目录列不出内容（移动硬盘没插、NAS 离线）。
  * - empty：根目录读得到，但一个文件都没读到，而曲库里这个文件夹原本有歌——多半是挂载点还在、盘不在。
@@ -567,6 +579,7 @@ async function buildSnapshotTree(
     filesByPath = new Map<string, SnapshotTraversalFile>(),
     ignoredFolderPaths: ReadonlySet<string> = new Set(),
     notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] },
+    options: SnapshotTraversalOptions = {},
 ): Promise<SnapshotTraversalResult> {
     const files: LocalLibrarySnapshotFile[] = [];
     const children: LocalLibrarySnapshotNode[] = [];
@@ -605,11 +618,14 @@ async function buildSnapshotTree(
 
     childEntries.sort((a, b) => a.name.localeCompare(b.name));
     const ignoreHandle = childEntries.find(entry => entry.kind === 'file' && entry.name === '.foliaignore');
-    const localIgnoreMatcher = await loadFoliaIgnoreMatcher(
-        ignoreHandle as FileSystemFileHandle | undefined,
-        directoryRelativePath,
-        handle.name,
-    );
+    const ignoreTextOverride = options.ignoreTextOverrides?.get(`${currentPath}/.foliaignore`);
+    const localIgnoreMatcher = ignoreTextOverride !== undefined
+        ? createFoliaIgnoreMatcher(ignoreTextOverride, directoryRelativePath)
+        : await loadFoliaIgnoreMatcher(
+            ignoreHandle as FileSystemFileHandle | undefined,
+            directoryRelativePath,
+            handle.name,
+        );
     const ignoreMatchers = localIgnoreMatcher.ruleCount > 0
         ? [...inheritedIgnoreMatchers, localIgnoreMatcher]
         : inheritedIgnoreMatchers;
@@ -630,6 +646,7 @@ async function buildSnapshotTree(
             ? entryPath.slice(rootFolderName.length + 1)
             : entryPath;
         if (isIgnoredByFoliaMatchers(ignoreMatchers, importRelativePath, entry.kind === 'directory')) {
+            options.ruleExcluded?.[entry.kind === 'directory' ? 'directories' : 'files'].push(entryPath);
             continue;
         }
 
@@ -645,6 +662,7 @@ async function buildSnapshotTree(
                     filesByPath,
                     ignoredFolderPaths,
                     notes,
+                    options,
                 );
                 children.push(childResult.tree);
                 relevantFileCount += childResult.relevantFileCount;
@@ -659,7 +677,7 @@ async function buildSnapshotTree(
         }
 
         const kind = getSnapshotFileKind(entry.name);
-        if (kind === 'other') {
+        if (kind === 'other' || options.listOnly) {
             continue;
         }
 
@@ -724,6 +742,32 @@ function flattenSnapshotFiles(node: LocalLibrarySnapshotNode, target = new Map<s
     });
     node.children.forEach(child => flattenSnapshotFiles(child, target));
     return target;
+}
+
+/**
+ * 设置页保存 .foliaignore 前的预算：假如 `ignoreFilePath` 这一层的内容换成 `text`，重扫这个根目录时会因为规则
+ * 被移出曲库的歌。走和扫描同一段遍历（buildSnapshotTree），只是这一层的规则换成新的、只列不读文件：其他各层
+ * 的 .foliaignore、应用内忽略的文件夹、读不到的分支都和真扫描一样处理。只算不写。新规则放回来的歌不算。
+ * 根目录列不出内容时抛 LocalFolderUnavailableError，和扫描一样。
+ */
+export async function previewFoliaIgnoreExclusions(
+    dirHandle: FileSystemDirectoryHandle,
+    rootFolderName: string,
+    ignoreFilePath: string,
+    text: string,
+): Promise<LocalSong[]> {
+    const snapshot = await getLocalLibrarySnapshot(rootFolderName);
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
+    const ruleExcluded = { files: [] as string[], directories: [] as string[] };
+    await buildSnapshotTree(
+        dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(snapshot?.ignoredFolderPaths || []), notes,
+        { ignoreTextOverrides: new Map([[ignoreFilePath, text]]), ruleExcluded, listOnly: true },
+    );
+    const excludedFiles = new Set(ruleExcluded.files);
+    const isExcluded = (filePath: string) => (
+        excludedFiles.has(filePath) || ruleExcluded.directories.some(directory => filePath.startsWith(`${directory}/`))
+    );
+    return (await getLocalSongs()).filter(song => song.filePath.startsWith(`${rootFolderName}/`) && isExcluded(song.filePath));
 }
 
 async function collectImportDiffPlan(

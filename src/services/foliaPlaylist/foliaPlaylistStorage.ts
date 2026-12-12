@@ -389,6 +389,13 @@ export const readExistingKeys = async (playlistId: string, keys: readonly string
     return new Set(found.map(([, key]) => key));
 };
 
+/** 这些本地歌里哪些被某张歌单引用（只读 localSongId 索引的主键，不读条目本身）。 */
+export const readLocalSongIdsInPlaylists = async (songIds: readonly string[]): Promise<Set<string>> => {
+    if (songIds.length === 0) return new Set();
+    const found = await db.entries.where('localSongId').anyOf([...songIds]).primaryKeys();
+    return new Set(found.flatMap(([, key]) => getFoliaEntryLocalSongId({ key }) ?? []));
+};
+
 // ---- 改一张歌单的条目（都在调用方的写事务里） ----
 
 /**

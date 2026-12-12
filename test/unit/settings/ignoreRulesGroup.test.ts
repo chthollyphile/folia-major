@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IgnoreRulesGroup } from '@/components/modal/settings/pages/localLibrary/IgnoreRulesGroup';
 import {
     listLocalLibraryIgnoreRoots,
+    previewLocalLibraryIgnoreFile,
     readLocalLibraryIgnoreFile,
     saveLocalLibraryIgnoreFile,
     type LocalLibraryIgnoreRoot,
@@ -15,16 +16,23 @@ import { setStatusMessage } from '@/stores/useStatusMessageStore';
 
 // test/unit/settings/ignoreRulesGroup.test.ts
 // The 忽略规则 group on the 本地曲库 page: a new .foliaignore never starts over a file already on disk, a refused
-// read is not reported as a folder taken back in, answers that come back late never replace newer ones, and edits not
-// saved are not thrown away without asking.
+// read is not reported as a folder taken back in, answers that come back late never replace newer ones, edits not
+// saved are not thrown away without asking, and a save that would take songs out of the library is confirmed first.
 
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
+    // Counts are spelled out after the key, so the tests can see the numbers a message names.
+    useTranslation: () => ({
+        t: (key: string, options?: { count?: number; inPlaylists?: number }) => (
+            options?.count === undefined ? key : `${key} count=${options.count} inPlaylists=${options.inPlaylists}`
+        ),
+        i18n: { language: 'en' },
+    }),
     initReactI18next: { type: '3rdParty', init: () => undefined },
 }));
 vi.mock('@/services/localLibraryIgnoreFiles', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
     listLocalLibraryIgnoreRoots: vi.fn(),
+    previewLocalLibraryIgnoreFile: vi.fn(),
     readLocalLibraryIgnoreFile: vi.fn(),
     saveLocalLibraryIgnoreFile: vi.fn(),
 }));
@@ -95,6 +103,7 @@ beforeEach(() => {
     vi.mocked(listLocalLibraryIgnoreRoots).mockResolvedValue([musicRoot()]);
     vi.mocked(readLocalLibraryIgnoreFile).mockImplementation(async path => ({ access: 'granted', text: `rules of ${path}\n` }));
     vi.mocked(saveLocalLibraryIgnoreFile).mockResolvedValue({ status: 'saved', rescanned: true });
+    vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: [], inPlaylistCount: 0 });
     vi.mocked(clearFolderIgnore).mockResolvedValue(undefined);
 });
 
@@ -249,5 +258,76 @@ describe('edits not saved yet', () => {
 
         expect(readLocalLibraryIgnoreFile).toHaveBeenLastCalledWith('Music/Album/.foliaignore');
         expect(document.body.textContent).not.toContain('options.localLibraryIgnoreDiscardConfirm');
+    });
+});
+
+describe('a save that takes songs out', () => {
+    const openAndChange = async (text: string) => {
+        await mount();
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        await type(textarea(), text);
+        await click(buttons('options.localLibraryIgnoreSave')[0]);
+    };
+
+    it('asks first, naming how many songs leave the library and how many of them leave playlists', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: ['a', 'b', 'c'], inPlaylistCount: 2 });
+        await openAndChange('*.flac\n');
+
+        expect(previewLocalLibraryIgnoreFile).toHaveBeenCalledWith('Music/.foliaignore', '*.flac\n');
+        expect(document.body.textContent).toContain('options.localLibraryIgnoreRemovalConfirm count=3 inPlaylists=2');
+        expect(saveLocalLibraryIgnoreFile).not.toHaveBeenCalled();
+    });
+
+    it('says none of them are in playlists when none are', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: ['a'], inPlaylistCount: 0 });
+        await openAndChange('*.flac\n');
+
+        expect(document.body.textContent).toContain('options.localLibraryIgnoreRemovalConfirmNoPlaylists count=1');
+    });
+
+    it('writes nothing when the answer is no, and keeps the edits', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: ['a'], inPlaylistCount: 1 });
+        await openAndChange('*.flac\n');
+
+        await click(buttons('status.cancel')[0]);
+
+        expect(saveLocalLibraryIgnoreFile).not.toHaveBeenCalled();
+        expect(textarea()?.value).toBe('*.flac\n');
+        expect(textarea()?.disabled).toBe(false);
+    });
+
+    it('writes and rescans once confirmed', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: ['a'], inPlaylistCount: 1 });
+        await openAndChange('*.flac\n');
+
+        await click(buttons('options.localLibraryIgnoreRemovalAction')[0]);
+
+        expect(saveLocalLibraryIgnoreFile).toHaveBeenCalledWith('Music/.foliaignore', '*.flac\n');
+        expect(statusTexts()).toEqual(['options.localLibraryIgnoreSaved']);
+        expect(textarea()).toBeNull();
+    });
+
+    it('saves straight away when no song would leave', async () => {
+        await openAndChange('*.tmp\n');
+
+        expect(document.body.textContent).not.toContain('options.localLibraryIgnoreRemovalConfirm');
+        expect(saveLocalLibraryIgnoreFile).toHaveBeenCalledWith('Music/.foliaignore', '*.tmp\n');
+    });
+
+    it('writes nothing when the folder cannot be read for the check', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'unavailable' });
+        await openAndChange('*.flac\n');
+
+        expect(saveLocalLibraryIgnoreFile).not.toHaveBeenCalled();
+        expect(statusTexts()).toEqual(['options.localLibraryIgnoreUnavailable']);
+        expect(textarea()?.value).toBe('*.flac\n');
+    });
+
+    it('writes nothing when read-write access is refused at the check', async () => {
+        vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'denied' });
+        await openAndChange('*.flac\n');
+
+        expect(saveLocalLibraryIgnoreFile).not.toHaveBeenCalled();
+        expect(statusTexts()).toEqual(['options.localLibraryIgnoreWriteDenied']);
     });
 });

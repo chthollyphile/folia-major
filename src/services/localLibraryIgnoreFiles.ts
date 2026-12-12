@@ -1,12 +1,14 @@
 import type { LocalLibrarySnapshot, LocalLibrarySnapshotNode } from '../types';
 import { getDirHandles, getLocalLibrarySnapshot } from './db';
-import { querySavedHandlePermission, resyncFolder } from './localMusicService';
+import { LocalFolderUnavailableError, previewFoliaIgnoreExclusions, querySavedHandlePermission, resyncFolder } from './localMusicService';
+import { countLocalSongsInFoliaPlaylists } from './foliaPlaylist/foliaPlaylistService';
 
 // src/services/localLibraryIgnoreFiles.ts
 // The .foliaignore files of each imported folder, for the 本地曲库 settings page: which ones the last scan read
 // (LocalLibrarySnapshot.ignoreFilePaths), what one says, and writing one back to disk. A write asks for read-write
 // access to the imported folder first (the import itself only asked to read); refused, nothing is written. A saved
-// file only takes effect on a scan, so the folder is rescanned right after.
+// file only takes effect on a scan, so the folder is rescanned right after. Before a save the page works out, without
+// writing, which library songs the new rules would take out (previewLocalLibraryIgnoreFile), to ask first.
 
 export const FOLIA_IGNORE_FILE_NAME = '.foliaignore';
 
@@ -29,6 +31,11 @@ export type LocalLibraryIgnoreFileAccess = 'granted' | 'denied' | 'unavailable';
 
 export type SaveLocalLibraryIgnoreFileResult =
     | { status: 'saved'; rescanned: boolean }
+    | { status: 'denied' }
+    | { status: 'unavailable' };
+
+export type PreviewLocalLibraryIgnoreFileResult =
+    | { status: 'ready'; removedSongIds: string[]; inPlaylistCount: number }
     | { status: 'denied' }
     | { status: 'unavailable' };
 
@@ -123,6 +130,26 @@ export const readLocalLibraryIgnoreFile = async (path: string): Promise<{ access
     } catch (error) {
         // Gone since the scan (deleted, folder moved): the editor starts empty and saving creates it again.
         if ((error as Error).name === 'NotFoundError') return { access, text: '' };
+        throw error;
+    }
+};
+
+/**
+ * What saving `text` as this .foliaignore would do to the library, worked out without writing anything: the songs the
+ * rescan after the save takes out because of the rules (see previewFoliaIgnoreExclusions), and how many of them are in
+ * playlists (they are removed from those too). Asks for read-write access, as the save does, so confirming asks
+ * nothing more; refused or unreachable, the save should not go ahead.
+ */
+export const previewLocalLibraryIgnoreFile = async (path: string, text: string): Promise<PreviewLocalLibraryIgnoreFileResult> => {
+    const { rootFolderName } = splitIgnoreFilePath(path);
+    const { access, root } = await getRootWithAccess(rootFolderName, 'readwrite');
+    if (!root) return { status: access === 'denied' ? 'denied' : 'unavailable' };
+    try {
+        const removed = await previewFoliaIgnoreExclusions(root, rootFolderName, path, text);
+        const removedSongIds = removed.map(song => song.id);
+        return { status: 'ready', removedSongIds, inPlaylistCount: await countLocalSongsInFoliaPlaylists(removedSongIds) };
+    } catch (error) {
+        if (error instanceof LocalFolderUnavailableError) return { status: 'unavailable' };
         throw error;
     }
 };

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     describeIgnoreRoot,
     listLocalLibraryIgnoreRoots,
+    previewLocalLibraryIgnoreFile,
     readLocalLibraryIgnoreFile,
     saveLocalLibraryIgnoreFile,
     splitIgnoreFilePath,
 } from '@/services/localLibraryIgnoreFiles';
 import { getDirHandles, getLocalLibrarySnapshot } from '@/services/db';
-import { querySavedHandlePermission, resyncFolder } from '@/services/localMusicService';
+import { LocalFolderUnavailableError, previewFoliaIgnoreExclusions, querySavedHandlePermission, resyncFolder } from '@/services/localMusicService';
+import { countLocalSongsInFoliaPlaylists } from '@/services/foliaPlaylist/foliaPlaylistService';
 import type { LocalLibrarySnapshot } from '@/types';
 
 // test/unit/services/localLibraryIgnoreFiles.test.ts
@@ -19,9 +21,12 @@ vi.mock('@/services/db', () => ({
     getLocalLibrarySnapshot: vi.fn(),
 }));
 vi.mock('@/services/localMusicService', () => ({
+    LocalFolderUnavailableError: class LocalFolderUnavailableError extends Error {},
+    previewFoliaIgnoreExclusions: vi.fn(),
     querySavedHandlePermission: vi.fn(),
     resyncFolder: vi.fn(),
 }));
+vi.mock('@/services/foliaPlaylist/foliaPlaylistService', () => ({ countLocalSongsInFoliaPlaylists: vi.fn() }));
 
 class FakeFile {
     constructor(public name: string, public content: string) {}
@@ -202,5 +207,38 @@ describe('saving', () => {
         expect(await saveLocalLibraryIgnoreFile('Music/Album/.foliaignore', '*.wav\n')).toEqual({ status: 'saved', rescanned: false });
         expect((album.entries[0] as FakeFile).content).toBe('*.wav\n');
         warn.mockRestore();
+    });
+});
+
+describe('checking a save before it is made', () => {
+    const songAt = (filePath: string) => ({ id: `id:${filePath}`, filePath }) as never;
+
+    it('names the songs the new rules take out and how many of them are in playlists, writing nothing', async () => {
+        vi.mocked(previewFoliaIgnoreExclusions).mockResolvedValue([songAt('Music/Album/a.flac'), songAt('Music/Album/b.flac')]);
+        vi.mocked(countLocalSongsInFoliaPlaylists).mockResolvedValue(1);
+
+        const result = await previewLocalLibraryIgnoreFile('Music/Album/.foliaignore', '*.flac\n');
+
+        expect(result).toEqual({ status: 'ready', removedSongIds: ['id:Music/Album/a.flac', 'id:Music/Album/b.flac'], inPlaylistCount: 1 });
+        expect(previewFoliaIgnoreExclusions).toHaveBeenCalledWith(root, 'Music', 'Music/Album/.foliaignore', '*.flac\n');
+        expect(countLocalSongsInFoliaPlaylists).toHaveBeenCalledWith(['id:Music/Album/a.flac', 'id:Music/Album/b.flac']);
+        // Asked for what the save needs, so confirming does not ask again.
+        expect(root.requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
+        expect((album.entries[0] as FakeFile).content).toBe('*.flac\n');
+        expect(resyncFolder).not.toHaveBeenCalled();
+    });
+
+    it('checks nothing when read-write access is refused', async () => {
+        root.requestPermission.mockResolvedValue('denied');
+        expect(await previewLocalLibraryIgnoreFile('Music/.foliaignore', 'x\n')).toEqual({ status: 'denied' });
+        expect(previewFoliaIgnoreExclusions).not.toHaveBeenCalled();
+    });
+
+    it('reports a folder it cannot read through as unavailable', async () => {
+        vi.mocked(previewFoliaIgnoreExclusions).mockRejectedValue(new LocalFolderUnavailableError('Music', 'unreadable'));
+        expect(await previewLocalLibraryIgnoreFile('Music/.foliaignore', 'x\n')).toEqual({ status: 'unavailable' });
+
+        vi.mocked(getDirHandles).mockResolvedValue({});
+        expect(await previewLocalLibraryIgnoreFile('Music/.foliaignore', 'x\n')).toEqual({ status: 'unavailable' });
     });
 });
