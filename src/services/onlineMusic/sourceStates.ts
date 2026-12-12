@@ -1,5 +1,5 @@
 import { readStoredString, setStoredString } from '../../stores/storagePrimitives';
-import { LYRIC_SOURCES } from '../../utils/lyrics/lyricSources';
+import { getRegisteredLyricSource } from '../../utils/lyrics/lyricSources';
 import { getSourceDeclaration, listSourceDeclarations, subscribeSourceDeclarations, type SourceDeclaration } from './sourceDeclarations';
 
 // src/services/onlineMusic/sourceStates.ts
@@ -73,9 +73,9 @@ export const canSourceMatchOnly = (sourceId: string): boolean => {
     if (declaration) return declaresMatchOnly(declaration);
     const remembered = readRememberedMatchOnly();
     if (Object.hasOwn(remembered, sourceId)) return remembered[sourceId];
-    return LYRIC_SOURCES.some((source) => (
-        source.platform && source.id === sourceId && (Boolean(source.metadataMatch) || !source.needsAccount)
-    ));
+    // The main layer only: the host's anonymous fallback of a platform says nothing of what its source mod can do.
+    const source = getRegisteredLyricSource(sourceId);
+    return Boolean(source?.platform && (source.metadataMatch || !source.needsAccount));
 };
 
 /**
@@ -85,7 +85,7 @@ export const canSourceMatchOnly = (sourceId: string): boolean => {
 export const knowsWhetherSourceMatchesOnly = (sourceId: string): boolean => (
     getSourceDeclaration(sourceId) !== undefined
     || Object.hasOwn(readRememberedMatchOnly(), sourceId)
-    || LYRIC_SOURCES.some(source => source.platform && source.id === sourceId)
+    || Boolean(getRegisteredLyricSource(sourceId)?.platform)
 );
 
 const declaresMatchOnly = (declaration: SourceDeclaration): boolean => (

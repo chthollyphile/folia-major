@@ -20,7 +20,7 @@ import {
     registerOnlineMusicProvider,
     unregisterOnlineMusicProvider,
 } from '@/services/onlineMusic/providerRegistry';
-import { setSourceStates } from '@/services/onlineMusic/sourceStates';
+import { canSourceMatchOnly, knowsWhetherSourceMatchesOnly, setSourceStates } from '@/services/onlineMusic/sourceStates';
 import { setBuiltinSourcesSettled } from '@/services/onlineMusic/sourceReadiness';
 import {
     registerLyricSourceFallback,
@@ -199,6 +199,12 @@ describe('crossSource · the fallback table, live', () => {
         expect(participantRoute('metadata', 'qq')).toBe('fallback');
         expect(participants('lyrics', { report: true }).standIns.qq).toBe('not-enabled');
         expect(console.info).toHaveBeenCalledWith('[crossSource] lyrics: qq via fallback (not-enabled)');
+    });
+
+    it('a fallback says nothing of whether its platform\'s source can be kept for matching (Settings → Sources)', () => {
+        undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()));
+        expect(knowsWhetherSourceMatchesOnly('netease')).toBe(false);
+        expect(canSourceMatchOnly('netease')).toBe(false);
     });
 
     it('a platform the user switched off: skipped as not-enabled, fallback or not', () => {
