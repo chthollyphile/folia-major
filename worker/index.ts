@@ -1,7 +1,7 @@
 import "./bufferGlobal.ts";
 import { handleGenerateTheme } from "./generate-theme.ts";
 import { handleGenerateOpenAITheme } from "./generate-theme_openai.ts";
-import { handleLyricProxy } from "./lyric-proxy.ts";
+import { handleLyricProxy, type LyricProxyEnv } from "./lyric-proxy.ts";
 import { handleSegmentLyrics } from "./segment-lyrics.ts";
 import { QQ_API_PREFIX, type QqServerlessEnv, handleQq } from "./qq.ts";
 
@@ -23,7 +23,7 @@ type Env = {
   OPENAI_API_URL?: string;
   OPENAI_API_MODEL?: string;
   OPENAI_API_TEMPERATURE?: string;
-} & QqServerlessEnv;
+} & QqServerlessEnv & LyricProxyEnv;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -38,7 +38,7 @@ export default {
     }
 
     if (url.pathname === "/api/lyric-proxy") {
-      return handleLyricProxy(request);
+      return handleLyricProxy(request, env);
     }
 
     if (url.pathname === "/api/segment-lyrics") {

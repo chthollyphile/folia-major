@@ -87,7 +87,7 @@ export const switchSourceState = async (
         undoOff?.();
         throw error;
     }
-    if (answer.ok && answer.states) setSourceStates(answer.states);
+    if (answer.ok && answer.states) setSourceStates(answer.states, { sourcesOnboarding: answer.sourcesOnboarding });
     else if (!answer.ok) undoOff?.();
     console.info(`[Folium] source ${sourceId} → ${state}: ${answer.ok ? 'done' : answer.error ?? 'refused'}`);
     return answer;

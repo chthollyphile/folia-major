@@ -126,6 +126,8 @@ export interface ModSourceStatesPayload {
     /** Every known source's state (no record reads as enabled). */
     states: Record<string, ModSourceState>;
     sources: ModSourceStateRow[];
+    /** Whether the start prompt's sources page is still owed, as of these states (left out by an older main process). */
+    sourcesOnboarding?: boolean;
 }
 
 /** Folium 2.0: what "clear data" of a source removes (folia-mods:source-data). */
