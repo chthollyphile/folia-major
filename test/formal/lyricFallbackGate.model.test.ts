@@ -12,17 +12,19 @@ import { explore, type FormalAction } from './explorer';
 // module with a fake clock: every timer the gate sets is an entry the model fires in time order (`tick` moves the clock to
 // the earliest one and fires all that are due). Two models:
 //
-// The calls: up to three calls of two keys at foreground or background priority, each started call (its work) ended as
-// an answer, an empty answer, a rate-limited failure or a network failure, and the clock's ticks, in every order. Small
+// The calls: up to three calls of three keys at foreground, prefetch or background priority, each started call (its
+// work) ended as an answer, an empty answer, a rate-limited, a network or another failure (a broken answer), and the
+// clock's ticks, in every order. Small
 // limits (two at once, one tick apart, three per four ticks, a three-tick time limit, two network failures to pause, a
 // five-tick pause) so that each mechanism is reached within the bound. What the file header promises:
 //   - never more than `concurrency` calls running; never a start while the breaker is open, nor while half-open unless
 //     nothing runs (the probe runs alone); starts at least `spacingMs` apart and at most `perWindow` in a window;
-//   - a start takes the most urgent waiting call (foreground before background): a waiting foreground call is never
-//     passed over for a background one;
+//   - a start takes the most urgent waiting call (foreground, prefetch, background): a waiting call is never passed over
+//     for a less urgent one;
 //   - the breaker opens on a counted rate-limited failure, and while open nothing waits (the waiting calls were answered);
-//   - a kept answer is given again without a start; a waiter is answered once and never again; a foreground waiter is
-//     answered by its time limit;
+//     a half-open one closes only on an answer: another failure of the probe leaves it half-open;
+//   - a kept answer is given again without a start; a waiter is answered once and never again; a foreground or prefetch
+//     waiter is answered by its time limit;
 //   - left alone (every running call answers, the clock runs on), every waiter is answered, nothing waits or runs, and
 //     the breaker is closed or half-open (at rest: a half-open breaker waits for the next call to probe with).
 //
@@ -66,7 +68,7 @@ interface Work {
 
 interface Waiter {
     key: string;
-    priority: 'foreground' | 'background';
+    priority: 'foreground' | 'prefetch' | 'background';
     status: string;
     at: number;
 }
@@ -239,7 +241,7 @@ describe('lyricFallbackGate model', () => {
                     // The keys already asked, and the next one: which letter a fresh key gets makes no difference.
                     const used = KEYS.filter(key => system.waiters.some(waiter => waiter.key === key));
                     const keys = used.length < KEYS.length ? [...used, KEYS[used.length]] : used;
-                    keys.forEach(key => (['foreground', 'background'] as const).forEach(priority => list.push({
+                    keys.forEach(key => (['foreground', 'prefetch', 'background'] as const).forEach(priority => list.push({
                         label: `call ${key} ${priority}`,
                         run: s => step(s, () => call(s, key, priority)),
                     })));
@@ -256,6 +258,7 @@ describe('lyricFallbackGate model', () => {
                     end('empty', w => w.resolve([]));
                     end('rate-limited', w => w.reject(failure('rate-limited')));
                     end('network', w => w.reject(failure('network')));
+                    end('other', w => w.reject(failure('other')));
                 });
                 if (system.timers.length > 0) list.push({ label: 'tick', run: s => step(s, () => tick(s)) });
                 return list;
@@ -269,6 +272,7 @@ describe('lyricFallbackGate model', () => {
                     if (observed.running.some(job => job.endsWith(':stale'))) reached.add('stale');
                     observed.waiters.forEach(waiter => reached.add(waiter.replace(/^[abc]:/, '').replace(/:\d+$/, '')));
                     if (observed.lastStarts.some(start => start.breaker === 'half-open')) reached.add('probe');
+                    if (observed.breaker === 'half-open' && observed.waiters.some(waiter => waiter.endsWith(':failed:other'))) reached.add('half-open after other');
                     if (observed.callHadCache) reached.add('cache hit');
                     return null;
                 },
@@ -277,9 +281,9 @@ describe('lyricFallbackGate model', () => {
                 '熔断开着时没有排着的': observed => (observed.breaker !== 'open' || observed.queued.length === 0 ? null : '熔断开着，还有排着的调用'),
                 '试探期间只有一个在算数': observed => (observed.breaker !== 'half-open' || observed.running.filter(job => !job.endsWith(':stale')).length <= 1
                     ? null : '半开时有不止一个算数的调用在跑'),
-                '前台调用到时限就有回答': observed => {
-                    const late = observed.waiters.find(waiter => waiter.includes(':foreground:pending:') && Number(waiter.split(':').at(-1)) >= LIMITS.searchTimeoutMs);
-                    return late ? `前台调用 ${late} 过了时限还在等` : null;
+                '前台和预取调用到时限就有回答': observed => {
+                    const late = observed.waiters.find(waiter => /:(?:foreground|prefetch):pending:/.test(waiter) && Number(waiter.split(':').at(-1)) >= LIMITS.searchTimeoutMs);
+                    return late ? `调用 ${late} 过了时限还在等` : null;
                 },
                 '速率：间隔与窗口': (observed) => {
                     const starts = observed.allStarts;
@@ -310,6 +314,14 @@ describe('lyricFallbackGate model', () => {
                     if (after.lastStarts.length > 0) return '有留着的回答还开始了请求';
                     return after.waiters.at(-1)?.endsWith(':answered') ? null : `有留着的回答却答了 ${after.waiters.at(-1)}`;
                 },
+                '半开只因回答关上': (before, label, after) => {
+                    if (before.breaker !== 'half-open' || after.breaker !== 'closed') return null;
+                    return label.endsWith(' answers') || label.endsWith(' empty') ? null : `${label} 让半开的熔断关上了`;
+                },
+                '半开时试探的其他失败不动熔断': (before, label, after) => {
+                    if (before.breaker !== 'half-open' || !label.endsWith(' other')) return null;
+                    return after.breaker === 'half-open' ? null : `${label} 之后熔断是 ${after.breaker}`;
+                },
                 '算数的限流失败打开熔断': (before, label, after) => {
                     if (!label.endsWith(' rate-limited')) return null;
                     const index = Number(label.split('#')[1].split(' ')[0]);
@@ -330,12 +342,13 @@ describe('lyricFallbackGate model', () => {
                 },
             },
             maxDepth: 14,
-            maxStates: 60_000,
+            maxStates: 250_000,
         });
         expect(result.exhausted).toBe(true);
         expect([...reached].sort()).toEqual(expect.arrayContaining([
             'breaker closed', 'breaker open', 'breaker half-open', 'full', 'cached', 'cache hit', 'stale', 'probe',
             'foreground:failed:timeout', 'background:failed:paused', 'foreground:failed:rate-limited', 'background:answered',
+            'prefetch:failed:timeout', 'prefetch:answered', 'foreground:failed:other', 'half-open after other',
         ]));
     }, 600_000);
 

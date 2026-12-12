@@ -210,8 +210,14 @@ export interface FallbackExtras {
     getSongDetail(songId: number | string): Promise<SongResult | null>;
 }
 
-/** How a fallback is reached: the whole of a lyric source's access, and the extras. */
-export type LyricSourceFallbackAccess = LyricSourceAccess & FallbackExtras;
+/**
+ * How a fallback is reached: a lyric source's access and the extras, but searched by the words and a limit only. A
+ * fallback's answers are kept and shared (its gate, lyricFallback/gate.ts) by what it was asked, so its search cannot
+ * depend on the song being matched (`target`): the host sorts the candidates for that song itself.
+ */
+export type LyricSourceFallbackAccess = Omit<LyricSourceAccess, 'search'> & FallbackExtras & {
+    search(query: string, limit: number): Promise<SongResult[]>;
+};
 
 /**
  * Registers the fallback of the platform `entry.id`, or replaces the one of that id. Its entry is in the merged view

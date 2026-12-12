@@ -69,22 +69,22 @@ describe('lyricFallback gate · what is kept', () => {
         const access = fakeAccess();
         const reached = gate.reach('qq', access, 'foreground');
 
-        await reached.search('song', 10, target);
-        await reached.search('song', 10, target);
-        await reached.search('song', 5, target);
+        await reached.search('song', 10);
+        await reached.search('song', 10);
+        await reached.search('song', 5);
         expect(access.search).toHaveBeenCalledTimes(2);
 
         await advance(10 * 60_000);
-        await reached.search('song', 10, target);
+        await reached.search('song', 10);
         expect(access.search).toHaveBeenCalledTimes(3);
 
-        await reached.search('none', 10, target);
-        await reached.search('none', 10, target);
+        await reached.search('none', 10);
+        await reached.search('none', 10);
         expect(access.search).toHaveBeenCalledTimes(4);
 
         access.search.mockRejectedValueOnce(new Error('broken'));
-        await expect(reached.search('again', 10, target)).rejects.toThrow('broken');
-        await reached.search('again', 10, target);
+        await expect(reached.search('again', 10)).rejects.toThrow('broken');
+        await reached.search('again', 10);
         expect(access.search).toHaveBeenCalledTimes(6);
     });
 
@@ -117,10 +117,10 @@ describe('lyricFallback gate · what is kept', () => {
         const gate = createLyricFallbackGate({ clock, cache, limits: { spacingMs: 0 } });
         const access = fakeAccess();
         const reached = gate.reach('qq', access, 'foreground');
-        await reached.search('a', 1, target);
-        await reached.search('b', 1, target);
-        await reached.search('a', 1, target);
-        await reached.search('c', 1, target);
+        await reached.search('a', 1);
+        await reached.search('b', 1);
+        await reached.search('a', 1);
+        await reached.search('c', 1);
         expect(gate.view('qq').cached.map(entry => entry.key)).toEqual(['1\u0000a', '1\u0000c']);
     });
 });
@@ -204,5 +204,24 @@ describe('lyricFallback gate · failures', () => {
         expect(gate.paused('qq')).toBe(true);
         expect(gate.paused('kugou')).toBe(false);
         await expect(gate.run('qq', { kind: 'search', key: '7', priority: 'foreground', work: async () => 1 })).rejects.toMatchObject({ reason: 'paused' });
+    });
+
+    it('closes a half-open breaker only on an answer: a broken answer leaves it half-open, a refusal at the start is not heard', async () => {
+        const { clock, advance } = fakeClock();
+        const gate = createLyricFallbackGate({ clock, limits: { spacingMs: 0 } });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        const once = (key: string, work: () => Promise<unknown>) => gate.run('qq', { kind: 'search', key, priority: 'foreground', work }).catch(() => undefined);
+        await once('limited', () => Promise.reject(new LyricFallbackRequestError('rate-limited', 'x', 429)));
+        expect(gate.view('qq').breaker).toBe('open');
+        await advance(5 * 60_000);
+        expect(gate.view('qq').breaker).toBe('half-open');
+
+        await once('broken', () => Promise.reject(new Error('unreadable answer')));
+        expect(gate.view('qq').breaker).toBe('half-open');
+        await once('refused', () => Promise.reject(new LyricFallbackGateError('off', 'off')));
+        expect(gate.view('qq').breaker).toBe('half-open');
+        await once('answered', async () => ['x']);
+        expect(gate.view('qq').breaker).toBe('closed');
     });
 });

@@ -24,8 +24,9 @@ import type {
 // - The fallback's breaker: a call that fails as rate-limited (HTTP 429 / 403, a platform's risk code), or the third
 //   network failure in a row, opens it for `pauseMs`: nothing is sent, the waiting calls are answered 'paused', and the
 //   policy says 'paused' (crossSource.ts then leaves the fallback out). When the pause ends it is half-open: one call (the
-//   probe) is let through alone; it closes the breaker unless it fails as above, which opens it again. A call that started
-//   before a change of the breaker does not count towards the next state.
+//   probe) is let through alone; an answer closes the breaker, a failure as above opens it again, any other failure
+//   (a broken answer) leaves it half-open for the next call to probe. A call that started before a change of the breaker
+//   does not count towards the next state, nor does one the policy refused at its start (nothing was sent).
 // - The source's breaker (the source mod the fallback stands by for, lyricMatchSources.ts tells its outcomes): two
 //   failures in a row of network, invalid-response or rate-limited kind pause the source for `sourcePauseMs`, and its
 //   fallback stands in; any other outcome ends the run. The pause only ends by its time: then the source is asked again
@@ -345,13 +346,16 @@ export const createLyricFallbackGate = (options: {
         notify();
     };
 
-    // The breaker's part of a finished job (the top of this file).
-    const account = (job: Job, failure: LyricFallbackFailure | null) => {
+    // The breaker's part of a finished job (the top of this file). 'unsent': the call refused itself at its start (the
+    // policy's check, policy.ts), nothing was asked, so it says nothing of the platform.
+    const account = (job: Job, failure: LyricFallbackFailure | 'unsent' | null) => {
         const state = stateOf(job.platform);
-        if (job.generation !== state.generation) return;
+        if (job.generation !== state.generation || failure === 'unsent') return;
         if (state.breaker === 'half-open') {
+            // Only an answer closes it; a failure that is neither (a broken answer, a refusal) proves nothing either
+            // way, and the next call probes again.
             if (failure === 'rate-limited' || failure === 'network') open(job.platform);
-            else close(job.platform);
+            else if (failure === null) close(job.platform);
             return;
         }
         if (failure === 'rate-limited') {
@@ -374,7 +378,7 @@ export const createLyricFallbackGate = (options: {
         } else {
             answer(job, waiter => waiter.reject(outcome.error));
         }
-        account(job, outcome.ok ? null : lyricFallbackFailureOf(outcome.error));
+        account(job, outcome.ok ? null : outcome.error instanceof LyricFallbackGateError ? 'unsent' : lyricFallbackFailureOf(outcome.error));
         pump(job.platform);
     };
 
@@ -474,9 +478,9 @@ export const createLyricFallbackGate = (options: {
     return {
         run,
         reach: (platform, access, priority) => ({
-            search: (query, limit, target) => run(platform, {
+            search: (query, limit) => run(platform, {
                 kind: 'search', key: `${limit}\u0000${query}`, priority,
-                work: () => access.search(query, limit, target),
+                work: () => access.search(query, limit),
                 empty: songs => songs.length === 0,
             }),
             fetch: (song, lent) => run(platform, {

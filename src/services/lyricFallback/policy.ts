@@ -4,7 +4,7 @@ import {
     type LyricSourceFallbackAccess,
     type LyricSourceFallbackPolicy,
 } from '../../utils/lyrics/lyricSources';
-import { isSourcesOnboardingOwed, subscribeSourceStates } from '../onlineMusic/sourceStates';
+import { getSourceState, isSourcesOnboardingOwed, subscribeSourceStates } from '../onlineMusic/sourceStates';
 import { isLyricFallbackSwitchOn, subscribeLyricFallbackSwitch } from './fallbackSwitch';
 import { createLyricFallbackGate, LyricFallbackGateError, type LyricFallbackGate } from './gate';
 
@@ -16,8 +16,9 @@ import { createLyricFallbackGate, LyricFallbackGateError, type LyricFallbackGate
 // - the start prompt's sources page is not owed (sourceStates.ts): it turns answered together with the states the
 //   answer wrote, so that a platform just declined is never asked in between.
 // While the gate's breaker has the platform paused it is 'paused'. Every call of a fallback goes through the gate
-// (`reach`), which checks the above again as the call is made: an access taken while it was on asks nothing once it is
-// off. The source's breaker (the gate's) answers `sourcePaused`.
+// (`reach`), and the above is checked again, with the platform not switched off (a disabled source has no fallback,
+// crossSource.ts), both as the call is made and as the gate starts it: an access taken while it was on, or a background
+// call queued then, asks nothing once it is off. The source's breaker (the gate's) answers `sourcePaused`.
 //
 // Installed in the main window only (bootstrap.tsx): the other windows have no source states of their own, and run no
 // automatic match.
@@ -29,6 +30,8 @@ export interface LyricFallbackPolicyInputs {
     buildPlatforms: readonly string[];
     switchOn: () => boolean;
     onboardingOwed: () => boolean;
+    /** Whether the listener switched the platform off (its source state 'disabled'). */
+    sourceDisabled: (id: string) => boolean;
 }
 
 /** The platforms this build carries (dev/build/lyricFallbackPlatforms.mjs); none where the build did not say (tests). */
@@ -40,22 +43,22 @@ const refuse = (id: string) => Promise.reject(new LyricFallbackGateError('off', 
 
 export const createLyricFallbackPolicy = (inputs: LyricFallbackPolicyInputs): LyricSourceFallbackPolicy => {
     const allowed = (id: string) => inputs.buildPlatforms.includes(id) && inputs.switchOn() && !inputs.onboardingOwed();
+    const callable = (id: string) => allowed(id) && !inputs.sourceDisabled(id);
+    // `access` with each call checked first: put in front of the gate (when a call is made) and behind it (when it starts).
+    const checked = (id: string, access: LyricSourceFallbackAccess): LyricSourceFallbackAccess => ({
+        ...access,
+        search: (query, limit) => (callable(id) ? access.search(query, limit) : refuse(id)),
+        fetch: (song, lent) => (callable(id) ? access.fetch(song, lent) : refuse(id)),
+        getChorusRanges: songId => (callable(id) ? access.getChorusRanges(songId) : refuse(id)),
+        getSongDetail: songId => (callable(id) ? access.getSongDetail(songId) : refuse(id)),
+    });
     return {
         availability: (id) => {
             if (!allowed(id)) return 'off';
             return inputs.gate.paused(id) ? 'paused' : 'on';
         },
         sourcePaused: id => inputs.gate.sourcePaused(id),
-        reach: (id, access, priority): LyricSourceFallbackAccess => {
-            const gated = inputs.gate.reach(id, access, priority);
-            return {
-                ...gated,
-                search: (query, limit, target) => (allowed(id) ? gated.search(query, limit, target) : refuse(id)),
-                fetch: (song, lent) => (allowed(id) ? gated.fetch(song, lent) : refuse(id)),
-                getChorusRanges: songId => (allowed(id) ? gated.getChorusRanges(songId) : refuse(id)),
-                getSongDetail: songId => (allowed(id) ? gated.getSongDetail(songId) : refuse(id)),
-            };
-        },
+        reach: (id, access, priority) => checked(id, inputs.gate.reach(id, checked(id, access), priority)),
         noteSourceOutcome: (id, outcome) => inputs.gate.noteSourceOutcome(id, outcome),
     };
 };
@@ -82,6 +85,7 @@ export const installLyricFallbackPolicy = (): (() => void) => {
         buildPlatforms: lyricFallbackBuildPlatforms(),
         switchOn: isLyricFallbackSwitchOn,
         onboardingOwed: isSourcesOnboardingOwed,
+        sourceDisabled: id => getSourceState(id) === 'disabled',
     });
     // The sources lists follow what the policy answers: a breaker, the switch, the start prompt's answer.
     let owedAsHeard = isSourcesOnboardingOwed();

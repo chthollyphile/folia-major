@@ -69,6 +69,7 @@ describe('lyricFallback policy · when the fallback may be asked', () => {
             buildPlatforms: now.buildPlatforms,
             switchOn: () => now.switchOn,
             onboardingOwed: () => now.onboardingOwed,
+            sourceDisabled: () => false,
         });
     };
 
@@ -81,7 +82,7 @@ describe('lyricFallback policy · when the fallback may be asked', () => {
         const access = fakeAccess();
         expect(policy.availability('qq')).toBe('off');
         const reached = policy.reach!('qq', access, 'foreground');
-        await expect(reached.search('song', 10, target)).rejects.toMatchObject({ reason: 'off' });
+        await expect(reached.search('song', 10)).rejects.toMatchObject({ reason: 'off' });
         await expect(reached.fetch(found, { chorusRanges: [] })).rejects.toMatchObject({ reason: 'off' });
         await expect(reached.getChorusRanges(7)).rejects.toMatchObject({ reason: 'off' });
         await expect(reached.getSongDetail(7)).rejects.toMatchObject({ reason: 'off' });
@@ -95,7 +96,7 @@ describe('lyricFallback policy · when the fallback may be asked', () => {
         const policy = policyWith({});
         const access = fakeAccess();
         expect(policy.availability('qq')).toBe('on');
-        await expect(policy.reach!('qq', access, 'foreground').search('song', 10, target)).resolves.toEqual([found]);
+        await expect(policy.reach!('qq', access, 'foreground').search('song', 10)).resolves.toEqual([found]);
         expect(access.search).toHaveBeenCalledTimes(1);
     });
 
@@ -106,17 +107,48 @@ describe('lyricFallback policy · when the fallback may be asked', () => {
             buildPlatforms: now.buildPlatforms,
             switchOn: () => now.switchOn,
             onboardingOwed: () => now.onboardingOwed,
+            sourceDisabled: () => false,
         });
         const access = fakeAccess();
         const reached = policy.reach!('kugou', access, 'background');
         now.switchOn = false;
-        await expect(reached.search('song', 10, target)).rejects.toMatchObject({ reason: 'off' });
+        await expect(reached.search('song', 10)).rejects.toMatchObject({ reason: 'off' });
         expect(access.search).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the switch is turned off', (now: { switchOn: boolean; disabled: boolean }) => { now.switchOn = false; }],
+        ['the platform is switched off', (now: { switchOn: boolean; disabled: boolean }) => { now.disabled = true; }],
+    ])('sends nothing of a queued background call once %s before it starts', async (_name, turnOff) => {
+        const now = { switchOn: true, disabled: false };
+        let release: () => void = () => {};
+        const gate = createLyricFallbackGate({ clock: realClock, limits: { concurrency: 1, spacingMs: 0 } });
+        const policy = createLyricFallbackPolicy({
+            gate,
+            buildPlatforms: ['qq'],
+            switchOn: () => now.switchOn,
+            onboardingOwed: () => false,
+            sourceDisabled: () => now.disabled,
+        });
+        const access = fakeAccess();
+        access.search.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([found]); }));
+        const reached = policy.reach!('qq', access, 'background');
+        const first = reached.search('first', 10);
+        const queued = reached.search('queued', 10);
+        expect(gate.view('qq').queued.map(job => job.key)).toEqual(['10\u0000queued']);
+
+        turnOff(now);
+        release();
+        await first;
+        await expect(queued).rejects.toMatchObject({ reason: 'off' });
+        expect(access.search).toHaveBeenCalledTimes(1);
+        // Nothing was sent: the breaker heard nothing of it.
+        expect(gate.view('qq')).toMatchObject({ breaker: 'closed', networkFailures: 0 });
     });
 
     it('is paused while the gate\'s breaker has the platform paused', async () => {
         const gate = createLyricFallbackGate({ clock: realClock });
-        const policy = createLyricFallbackPolicy({ gate, buildPlatforms: ['qq'], switchOn: () => true, onboardingOwed: () => false });
+        const policy = createLyricFallbackPolicy({ gate, buildPlatforms: ['qq'], switchOn: () => true, onboardingOwed: () => false, sourceDisabled: () => false });
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         await gate.run('qq', { kind: 'search', key: 'x', priority: 'foreground', work: () => Promise.reject(Object.assign(new Error('429'), { kind: 'rate-limited' })) }).catch(() => undefined);
         expect(policy.availability('qq')).toBe('paused');
@@ -211,7 +243,7 @@ describe('lyricFallback policy · installed', () => {
         await expect(own.search('b', 5, target)).rejects.toThrow('down');
         expect(getLyricSourceFallbackPolicy().sourcePaused?.('qq')).toBe(true);
         await getLyricSourceAccess('qq').search('c', 5, target);
-        expect(access.search).toHaveBeenCalledWith('c', 5, target);
+        expect(access.search).toHaveBeenCalledWith('c', 5);
         expect(failing.search).toHaveBeenCalledTimes(2);
     });
 });
