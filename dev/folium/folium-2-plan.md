@@ -384,7 +384,7 @@ packages/folium-source-kit/   纯 TS 的共用函数（exploreReads、listeningR
 - **顺序**：没有写死的平台顺序。自动歌词匹配按用户的来源优先级。元数据匹配按声明了 `metadataMatch` 的音源的登记顺序，不跟歌词来源优先级：九家都在时就是 2.0 之前的「网易云 → QQ → 酷狗」（首选歌词来源默认是 QQ，跟着它排会把这个顺序改掉）。其余按注册顺序。
 - **依赖别家 id 的步骤**：AMLL 库按网易云 / QQ 的歌曲 id 查。歌自己带着这个 id（`lyricIds`）就直接查；要靠去那个平台搜出 id 的，那个平台被跳过时这一步跳过，不算失败。
 - **一个都没有**：`ready` 为空时功能入口本身隐藏（搜索页只剩当前音源，匹配按钮不出现），不弹错。本地歌的信息匹配窗口例外：它还管恢复本地信息、标记纯音乐、选封面，入口留着，只是页签为空、不发搜索。
-- 匿名调用用音源自己的匿名通道（网易云的匿名 cookie、酷狗的设备标识），宿主不替它造身份。
+- 匿名调用用音源自己的匿名通道（网易云的匿名 cookie、酷狗的设备标识），宿主不替它造身份。音源不在场（没装、没起来、没就绪，或没声明这项能力）时，歌词匹配和元数据匹配由宿主的匿名保底按平台自己的 id 顶替（歌词来源登记表的保底层，`src/utils/lyrics/lyricSources.ts`）；用户停用的平台不顶替，联邦搜索不用保底。走音源还是走保底见 `src/services/onlineMusic/crossSource.ts` 顶上的第二张表。
 
 涉及的调用方：`components/app/search/searchSources.ts`、`onlineMetadataSearchService.ts`、`LocalSongMetadataMatchDialog.tsx`、`localMusicService.ts:1429-1490`、`utils/lyrics/lyricMatchSources.ts`、`autoMatchBestLyric.ts`、`hooks/useLyricMatchSources.ts`、`sourcePriority.ts`、`providers/amllDbProvider.ts`、`navidromeSongMatch.ts`、`useLibraryPlaybackController.ts:1000-1041`、`electron/stageApi.cjs` 的搜索。
 

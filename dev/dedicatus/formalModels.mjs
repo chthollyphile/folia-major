@@ -63,6 +63,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/localMetadataFillWrites.model.test.ts',
         invariants: '还原、取消、全关之后，之前开始的那次不再写库、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal）；每次写库和下载都带着那次运行的 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着',
     },
+    {
+        module: 'src/services/onlineMusic/sourceReadiness.ts',
+        model: 'test/formal/sourcesSettled.model.test.ts',
+        invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

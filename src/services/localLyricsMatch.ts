@@ -1,4 +1,4 @@
-import type { LocalSong, LyricData } from '../types';
+import type { LocalSong, LyricData, LyricProviderSource } from '../types';
 import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
 import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata } from '../utils/lyrics/localSongMatchContext';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
@@ -8,7 +8,6 @@ import { getLocalLibraryCatalogSnapshot } from './localLibraryEntityRepository';
 import { resolveLocalSongMetadata } from './playbackAdapters';
 import { participants } from './onlineMusic/crossSource';
 import { patchLocalSongLyricMatch } from './localLibraryFieldPlanWrites';
-import type { LocalSongMetadataSource } from '../types/localLibrary';
 
 // src/services/localLyricsMatch.ts
 // The automatic lyric match of a local song when it plays. It looks lyrics up by the song's shown metadata and writes
@@ -44,11 +43,13 @@ export async function matchLocalSongLyrics(song: LocalSong): Promise<LyricData |
         console.log(`[LocalMusic] Searching lyrics for: "${buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album)}"`);
 
         const shouldUseBestLyric = lyricSettings.autoUseBestLyric;
-        // Without "best lyric" and without a selected identity only one source is asked: the first that can match a
-        // local song now (crossSource.ts), scored as always, its lyrics taken whether word-by-word or not, no other
-        // source tried. None ready: no match.
+        // Without "best lyric" and without a selected identity only one source is asked: the first that takes part in
+        // lyric matching now (crossSource.ts), scored as always, its lyrics taken whether word-by-word or not, no other
+        // source tried. None ready: no match. It is read from the 'lyrics' feature because autoMatchBestLyric reaches the
+        // source through getLyricSourceAccess for 'lyrics': a source routed to its fallback (or left out) for lyrics but
+        // not for metadata must not be picked here by the metadata list.
         const onlySource = !shouldUseBestLyric && !matchContext.metadataCandidate
-            ? participants('metadata').ready[0] as LocalSongMetadataSource | undefined
+            ? participants('lyrics').ready[0] as LyricProviderSource | undefined
             : undefined;
         if (!shouldUseBestLyric && !matchContext.metadataCandidate && !onlySource) return null;
         // A selected metadata identity is authoritative: without "best lyric" only that song's own lyrics are taken.

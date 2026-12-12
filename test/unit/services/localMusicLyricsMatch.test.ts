@@ -25,12 +25,15 @@ vi.mock('@/services/localLibraryEntityRepository', () => ({
     getLocalLibraryCatalogSnapshot: vi.fn().mockResolvedValue({ entities: [], assignments: [] }),
 }));
 const metadataSources = vi.hoisted(() => ({ ready: null as string[] | null }));
+const lyricSources = vi.hoisted(() => ({ ready: null as string[] | null }));
 vi.mock('@/services/onlineMusic/crossSource', async (importOriginal) => {
     const real = await importOriginal<typeof CrossSource>();
     return {
         ...real,
         participants: ((kind: Parameters<typeof real.participants>[0], options?: Parameters<typeof real.participants>[1]) => (
-            kind === 'metadata' && metadataSources.ready ? { ready: metadataSources.ready, skipped: [] } : real.participants(kind, options)
+            kind === 'metadata' && metadataSources.ready ? { ready: metadataSources.ready, skipped: [] }
+                : kind === 'lyrics' && lyricSources.ready ? { ready: lyricSources.ready, skipped: [] }
+                    : real.participants(kind, options)
         )) as typeof real.participants,
     };
 });
@@ -81,6 +84,7 @@ describe('matchLocalSongLyrics', () => {
         lyricSettings.localLyricsPriority = 'local';
         lyricSettings.autoUseBestLyric = true;
         metadataSources.ready = null;
+        lyricSources.ready = null;
         useLocalLibrarySettingsStore.setState({ autoMatchLyrics: true });
         vi.mocked(getLocalLibraryCatalogSnapshot).mockResolvedValue({ entities: [], assignments: [] });
     });
@@ -170,10 +174,13 @@ describe('matchLocalSongLyrics', () => {
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
     });
 
-    // 中-2（维护者定）：「自动使用最佳歌词」关、没有已选身份：只问第一个能匹配本地歌的源，同一套打分。
-    it('asks only the first source that can match a local song when best lyric is off and no identity is selected', async () => {
+    // 中-2（维护者定）：「自动使用最佳歌词」关、没有已选身份：只问第一个参与歌词匹配的源，同一套打分。
+    // 取歌词经 getLyricSourceAccess 的 'lyrics' 路由，所以这个源也从 'lyrics' 的就绪列表取，不能拿元数据的列表：
+    // 两张列表不同时（某模组只声明元数据、歌词走保底或不参与），用的必须是歌词那张。
+    it('asks only the first source that takes part in lyric matching when best lyric is off and no identity is selected', async () => {
         lyricSettings.autoUseBestLyric = false;
-        metadataSources.ready = ['kugou', 'qq'];
+        metadataSources.ready = ['qq', 'kugou'];
+        lyricSources.ready = ['kugou', 'qq'];
         vi.mocked(autoMatchBestLyric).mockResolvedValue(null);
         const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
 
@@ -184,9 +191,10 @@ describe('matchLocalSongLyrics', () => {
         expect(vi.mocked(autoMatchBestLyric).mock.calls[0][3]?.preferredSource).toBeUndefined();
     });
 
-    it('matches nothing when best lyric is off, no identity is selected and no source can match a local song', async () => {
+    it('matches nothing when best lyric is off, no identity is selected and no source takes part in lyric matching', async () => {
         lyricSettings.autoUseBestLyric = false;
-        metadataSources.ready = [];
+        metadataSources.ready = ['qq'];
+        lyricSources.ready = [];
         const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
 
         await expect(matchLocalSongLyrics(local)).resolves.toBeNull();

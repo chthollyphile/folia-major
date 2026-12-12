@@ -1010,7 +1010,9 @@ export function useLibraryPlaybackController({
                     }
 
                     // Plan §7.1: the first source ready to match, not one named here (navidromeLyricFallback.ts).
-                    const fallback = isAutoMatched ? null : await findNavidromeLyricFallback(`${navidromeSong.name} ${artistName}`.trim());
+                    const fallback = isAutoMatched ? null : await findNavidromeLyricFallback(`${navidromeSong.name} ${artistName}`.trim(), {
+                        title: navidromeSong.name, artist: artistName, album: albumName, durationMs: navidromeMetadata.durationMs,
+                    });
                     if (fallback) {
                         const { source: fallbackSource, song: matchedSong, lyrics: lyricResult } = fallback;
                         nextLyrics = lyricResult.lyrics || null;
