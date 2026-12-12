@@ -4,6 +4,7 @@ import {
     LOCAL_METADATA_FILL_BREAKER_MAX_PAUSE_MS,
     LOCAL_METADATA_FILL_BREAKER_PAUSE_MS,
     LOCAL_METADATA_FILL_BREAKER_THRESHOLD,
+    type LocalMetadataFillOutcome,
     type LocalMetadataFillForgiven,
     type LocalMetadataFillQueueDeps,
     type LocalMetadataFillResult,
@@ -432,5 +433,175 @@ describe('local metadata fill end', () => {
         queue.setEnabled(false);
 
         expect(queue.getProgress()).toMatchObject({ active: true, lastEnd: 'stopped' });
+    });
+});
+
+/**
+ * The sources down for good on the real clock's scale: every search fails `runMs` after it starts (but the ones
+ * `answer` picks), the default concurrency and threshold, timers and runs taken in time order.
+ */
+const simulate = async (songCount: number, answer: (call: number, now: number) => LocalMetadataFillOutcome | null = () => null, runMs = 2_000) => {
+    let now = 0;
+    let calls = 0;
+    const timers: Array<{ callback: () => void; due: number; delayMs: number; cancelled: boolean }> = [];
+    const runs: Array<{ due: number; call: number; end: (result: LocalMetadataFillResult) => void }> = [];
+    const pauses: number[] = [];
+    let idlePaused = 0;
+    const queue = createLocalMetadataFillQueue({
+        process: () => new Promise((resolve) => {
+            calls += 1;
+            runs.push({ due: now + runMs, call: calls, end: resolve });
+        }),
+        schedule: (callback, delayMs) => {
+            const timer = { callback, due: now + delayMs, delayMs, cancelled: false };
+            if (delayMs >= LOCAL_METADATA_FILL_BREAKER_PAUSE_MS) pauses.push(delayMs / MINUTE);
+            timers.push(timer);
+            return () => { timer.cancelled = true; };
+        },
+        now: () => now,
+    });
+    queue.enqueue(songs(songCount));
+    for (let guard = 0; guard < 100_000; guard += 1) {
+        const timer = timers.filter(candidate => !candidate.cancelled).sort((a, b) => a.due - b.due)[0];
+        const run = [...runs].sort((a, b) => a.due - b.due)[0];
+        if (!timer && !run) break;
+        if (run && (!timer || run.due <= timer.due)) {
+            runs.splice(runs.indexOf(run), 1);
+            now = Math.max(now, run.due);
+            run.end(answer(run.call, now) ?? { outcome: 'failed', stored: true });
+        } else {
+            timer.cancelled = true;
+            now = Math.max(now, timer.due);
+            timer.callback();
+        }
+        await settle();
+        const progress = queue.getProgress();
+        if (!progress.active && progress.pausedUntil !== null) idlePaused += 1;
+    }
+    return { queue, pauses, idlePaused, hours: now / 3_600_000, calls };
+};
+
+describe('local metadata fill breaker: the sources down for good', () => {
+    // 第四轮中-1：小曲库最后一次熔断时已经没事可做，不再空停四十、六十分钟，结局是连不上而不是完成。
+    for (const count of [5, 10]) {
+        it(`ends a fill of ${count} songs as out of reach, never paused with nothing to do`, async () => {
+            const { queue, idlePaused, pauses } = await simulate(count);
+
+            expect(queue.getProgress()).toMatchObject({ active: false, pausedUntil: null, lastEnd: 'unreachable' });
+            expect(idlePaused).toBe(0);
+            expect(pauses.every(minutes => minutes <= 60)).toBe(true);
+        });
+    }
+
+    // 维护者定的 B：六十分钟这一档连续暂停满两次、其间没有回答，这一轮结束；大曲库一直有能撤回的失败也一样。
+    for (const count of [10, 2000]) {
+        it(`ends a fill of ${count} songs as out of reach within 3 h 30 min`, async () => {
+            const { queue, hours, pauses } = await simulate(count);
+
+            expect(queue.getProgress()).toMatchObject({ active: false, lastEnd: 'unreachable' });
+            expect(hours).toBeLessThan(3.5);
+            if (count === 2000) expect(pauses).toEqual([5, 10, 20, 40, 60, 60]);
+        });
+    }
+
+    it('counts the pauses of an hour again after an answer in between', async () => {
+        let answered = false;
+        const { queue, pauses } = await simulate(2000, (_call, now) => {
+            // The first search after the first hour's pause is answered.
+            if (answered || now < (5 + 10 + 20 + 40 + 60) * MINUTE) return null;
+            answered = true;
+            return 'no-match';
+        });
+
+        expect(pauses).toEqual([5, 10, 20, 40, 60, 5, 10, 20, 40, 60, 60]);
+        expect(queue.getProgress().lastEnd).toBe('unreachable');
+    });
+
+    it('ends the fill out of reach, without a pause, when a trip leaves nothing to do', async () => {
+        const { queue, runs, live, finish } = harness(2, { breakerThreshold: 2, maxFailures: 1 });
+        queue.enqueue(['a', 'b']);
+        await finish('failed');
+        // a given up; b, still out, fails: the run in a row of two trips and takes both back.
+        await finish('failed');
+        expect(queue.getState().paused).toBe(true);
+        expect(runs).toHaveLength(0);
+        queue.lift();
+        // Both let off once already: their next failures count, and give them up.
+        await finish('failed');
+        await finish('failed');
+
+        expect(queue.getProgress()).toMatchObject({ active: false, pausedUntil: null, lastEnd: 'unreachable' });
+        expect(live().filter(isPause)).toHaveLength(0);
+    });
+
+    it('ends a pause once nothing is left to wait for, the fill out of reach', async () => {
+        const { queue, live, finish } = harness();
+        queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1));
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD; index += 1) await finish('failed');
+        expect(queue.getState().paused).toBe(true);
+
+        // Every song waiting is restored meanwhile.
+        queue.drop(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1));
+
+        expect(queue.getProgress()).toMatchObject({ active: false, pausedUntil: null, lastEnd: 'unreachable' });
+        expect(live()).toHaveLength(0);
+    });
+});
+
+describe('local metadata fill breaker: what does not start the backoff over', () => {
+    // 第四轮低-1（K4）：skipped 不算回答。
+    it('keeps the backoff over a skipped run', async () => {
+        const { queue, live, finish, fire } = harness(1, { breakerThreshold: 1, maxFailures: 10 });
+        queue.enqueue(['s0', 's1']);
+        await finish('failed');
+        expect(queue.getState().backoffMs).toBe(10 * MINUTE);
+        await fire(live().find(isPause)!);
+        await finish('skipped');
+
+        expect(queue.getState().backoffMs).toBe(10 * MINUTE);
+    });
+
+    // 第四轮低-1（K5）：lift 只解除这一次暂停。
+    it('keeps the backoff when a pause is lifted by hand', async () => {
+        const { queue, finish } = harness(1, { breakerThreshold: 1, maxFailures: 10 });
+        queue.enqueue(['s0', 's1']);
+        await finish('failed');
+        expect(queue.getState().paused).toBe(true);
+
+        queue.lift();
+        expect(queue.getState().paused).toBe(false);
+        expect(queue.getState().backoffMs).toBe(10 * MINUTE);
+    });
+});
+
+describe('local metadata fill: asked again by hand', () => {
+    // 桌面复测 A：只有在等重试时用户点「匹配全部」，计数和速度从这次重新算，等重试的也在新的 total 里。
+    it('counts afresh, the retries waiting included, when nothing is running', async () => {
+        const { queue, finish, advance } = harness();
+        queue.enqueue(songs(3));
+        for (let index = 0; index < 2; index += 1) {
+            advance(5_000);
+            await finish('matched');
+        }
+        advance(5_000);
+        await finish('failed');
+        expect(queue.getProgress()).toMatchObject({ active: true, running: 0, waitingRetry: 1, completed: 3, total: 3 });
+        advance(60_000);
+
+        queue.enqueue(['n0', 'n1'], { restart: true });
+
+        expect(queue.getProgress()).toMatchObject({ completed: 0, total: 3, waitingRetry: 1 });
+        expect(queue.getRatePerMinute()).toBeNull();
+    });
+
+    it('goes on counting when something is running', async () => {
+        const { queue, finish, advance } = harness(2);
+        queue.enqueue(songs(4));
+        advance(5_000);
+        await finish('matched');
+
+        queue.enqueue(['n0'], { restart: true });
+
+        expect(queue.getProgress()).toMatchObject({ completed: 1, total: 5 });
     });
 });

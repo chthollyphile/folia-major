@@ -209,6 +209,8 @@ export interface EnqueueLocalMetadataFillOptions {
     force?: boolean;
     /** Only songs missing one of these fields; all switched-on fields when left out. */
     fields?: readonly LocalSongPlannedField[];
+    /** Asked by hand: with nothing running, a new count and speed (localMetadataFillQueue.ts, enqueue). */
+    restart?: boolean;
 }
 
 const selectSongsToFill = (
@@ -237,7 +239,7 @@ export const enqueueLocalMetadataFill = async (
     if (!isLocalMetadataAutoMatchEnabled()) return 0;
     if (participants('metadata').ready.length === 0) return 0;
     const ids = selectSongsToFill(await readSongsWithAssignments(songIds), options, Date.now());
-    queue.enqueue(ids);
+    queue.enqueue(ids, { restart: options.restart });
     return ids.length;
 };
 
@@ -255,7 +257,7 @@ export const canFillMissingLocalMetadata = (): boolean => (
  */
 export const fillAllMissingLocalMetadata = (): Promise<number> => {
     queue.lift();
-    return enqueueLocalMetadataFill('all', { force: true });
+    return enqueueLocalMetadataFill('all', { force: true, restart: true });
 };
 
 /**

@@ -476,6 +476,27 @@ describe('local metadata fill throughput', () => {
         warn.mockRestore();
     });
 
+    // 桌面复测 A：只有在等重试时点「为缺失项匹配全部」，计数从这次重新算（不从上一轮的 1/1 接着数成 1/2）。
+    it('counts afresh when "match all missing" is asked while only a retry waits', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await assignImportedSongs([fromFileName('a')]);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockRejectedValueOnce(new Error('source down'));
+        await enqueueLocalMetadataFill(['a']);
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress()).toMatchObject({ running: 0, waitingRetry: 1, completed: 1, total: 1 }));
+        let answer: (candidate: OnlineMetadataCandidate | null) => void = () => {};
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+
+        try {
+            await fillAllMissingLocalMetadata();
+            expect(getLocalMetadataFillProgress()).toMatchObject({ completed: 0, total: 1 });
+        } finally {
+            // Held search let go either way, so a failure here leaves no run behind for the next test.
+            answer(null);
+        }
+        await queueIdle();
+        warn.mockRestore();
+    });
+
     // 进度显示：暂停时用户点「为缺失项匹配全部」，解除暂停。
     it('ends a breaker pause when "match all missing" is asked for by hand', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
