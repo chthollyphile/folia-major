@@ -135,7 +135,17 @@ describe('getLocalSongFieldsToFill', () => {
     it('lists nothing for a record whose tags are not read yet', () => {
         const quickPass = fromFileName({ onlineMetadata: undefined, embeddedMetadataVersion: undefined });
         expect(getLocalSongFieldsToFill(quickPass, assignment(), ALL_ON)).toEqual([]);
-        expect(getLocalSongFieldsToFill({ ...quickPass, embeddedMetadataVersion: EMBEDDED_METADATA_VERSION - 1 }, assignment(), ALL_ON)).toEqual([]);
+    });
+
+    // 第二轮中-1：上一版（版本 7）扫过的记录标签已经读过，升级后不用等重扫就参与计划；没有 artistSource 的歌手按标签算。
+    it('plans a record the previous release scanned without waiting for a re-read', () => {
+        const previous = fromFileName({
+            onlineMetadata: undefined,
+            embeddedMetadataVersion: 7,
+            importedMetadata: { title: 'Title', titleSource: 'filename', artistNames: ['Artist'] },
+        });
+        expect(getLocalSongFieldsToFill(previous, assignment(), ALL_ON)).toEqual(['title', 'album', 'cover']);
+        expect(getLocalSongFieldsToFill({ ...previous, embeddedMetadataVersion: 6 }, assignment(), ALL_ON)).toEqual([]);
     });
 
     it('lists switched-on fields that are missing or from the file name once stored matches are counted', () => {

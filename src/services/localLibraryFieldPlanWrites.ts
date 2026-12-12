@@ -32,7 +32,7 @@ import { sanitizeLocalSongForStorage } from './repositories/localSongRepository'
 // those fields goes through here: the online fill, a switch turned off or on, a restore, a changed file. The match
 // dialogs write through applyMatchedMetadata instead (localLibraryCatalogService.ts) and record their choice as manual.
 //
-// Records whose tags are not read yet (mid-scan, or awaiting a re-read) are never planned: see
+// Records whose tags are not read yet (mid-scan) are never planned: see
 // isLocalSongReadyForFieldPlan. Library-wide writes go in batches, one transaction each, with the entities a batch
 // needs read by index (localLibraryFieldPlanLookup.ts) and the main thread given back between batches.
 
@@ -294,7 +294,8 @@ export const applyAutoMatchedOnlineMetadata = async (
 
 /**
  * Records the outcome of an automatic search that found nothing or failed, worked out from the state stored now (a
- * failure counts on from the last one); the song's fields are not touched. Nothing is written once `signal` is aborted.
+ * failure counts on from the last one); the song's fields are not touched. Nothing is written once `signal` is aborted,
+ * nor for a record whose tags are not read (yet): what was searched for was not what its tags say.
  */
 export const recordLocalSongMetadataMatchState = async (
     songId: string,
@@ -304,7 +305,7 @@ export const recordLocalSongMetadataMatchState = async (
     await appDatabase.transaction('rw', [appDatabase.local_music], async () => {
         if (options.signal?.aborted) return;
         const song = await appDatabase.local_music.get(songId);
-        if (!song || options.signal?.aborted) return;
+        if (!song || options.signal?.aborted || !isLocalSongReadyForFieldPlan(song)) return;
         await appDatabase.local_music.put(sanitizeLocalSongForStorage({ ...song, metadataMatchState: next(song.metadataMatchState) }));
     });
 };

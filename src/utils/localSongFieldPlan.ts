@@ -5,7 +5,7 @@ import type {
     LocalSongAutoMatchSettings,
 } from '../types/localLibrary';
 import { cleanLocalLibraryName, getImportedAlbumName, getImportedArtistNames, getMatchedArtistNames } from './localLibraryNames';
-import { hasCurrentEmbeddedMetadata } from './localSongMetadata';
+import { hasReadEmbeddedMetadata } from './localSongMetadata';
 
 // src/utils/localSongFieldPlan.ts
 // Which layer each shown field of a local song comes from: manual > the file's tags > an online match (only where
@@ -56,10 +56,11 @@ export const canFillFromOnlineMetadata = (song: LocalSong): boolean => (
 
 /**
  * Whether the field plan may be applied to this record at all. A record mid-scan (the quick pass, before its tags are
- * read) or awaiting a re-read has an importedMetadata that only knows the file name: planning it would take tags
- * for missing. Such records are left as they are; the scan plans the changed files once their tags are in.
+ * read) has an importedMetadata that only knows the file name: planning it would take tags for missing. Such records
+ * are left as they are; the scan plans the changed files once their tags are in. A record an older release read
+ * (down to OLDEST_TRUSTED_EMBEDDED_METADATA_VERSION) is planned as it is: an upgrade must not leave the library unplanned.
  */
-export const isLocalSongReadyForFieldPlan = (song: LocalSong): boolean => hasCurrentEmbeddedMetadata(song);
+export const isLocalSongReadyForFieldPlan = (song: LocalSong): boolean => hasReadEmbeddedMetadata(song);
 
 /** A cover still being moved into the asset store counts as there: it must not be swapped for an online one meanwhile. */
 export const hasLocalCoverForPlan = (song: LocalSong): boolean => (

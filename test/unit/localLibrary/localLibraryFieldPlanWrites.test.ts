@@ -8,7 +8,7 @@ import {
     reconcileLocalSongFieldPlans,
 } from '../../../src/services/localLibraryCatalogService';
 import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
-import { applyAutoMatchedOnlineMetadata } from '../../../src/services/localLibraryFieldPlanWrites';
+import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '../../../src/services/localLibraryFieldPlanWrites';
 import { fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
@@ -267,6 +267,42 @@ describe('local song field plan writes', () => {
 
         expect(await shown('mid-scan')).toEqual(before);
         expect((await appDatabase.local_music.get('mid-scan'))?.onlineMetadata?.title).toBe('Online Title');
+    });
+
+    // 第二轮中-1：上一版（版本 7）扫过、没有 artistSource 的记录升级后照样能补、能被关开关收回、能还原，
+    // 包括旧的宽松流程按 auto-match 写进去的专辑。
+    it('plans a record the previous release scanned like a current one', async () => {
+        const previous = {
+            embeddedMetadataVersion: 7,
+            importedMetadata: { title: 'Name Title', titleSource: 'filename' as const, artistNames: ['Name Artist'] },
+        };
+        await assignImportedSongs([fromFileName('filled', previous), fromFileName('loose', previous)]);
+        await appDatabase.local_library_entities.put({
+            id: 'wrong-album', kind: 'album', displayName: 'Wrong Album', normalizedAliases: ['wrong album'], createdAt: 1, updatedAt: 1,
+        } as never);
+        await appDatabase.local_library_assignments.update('loose', { albumEntityId: 'wrong-album', albumOrigin: 'auto-match' });
+
+        await expect(fill('filled')).resolves.toMatchObject({ status: 'matched' });
+        expect(await shown('filled')).toMatchObject({
+            title: 'Online Title', titleOrigin: 'auto-match', artists: ['Name Artist'], artistOrigin: 'import', album: 'Online Album',
+        });
+
+        await reconcileLocalSongFieldPlans('all', { ...ALL_ON, autoMatchAlbum: false }, ['album']);
+        expect(await shown('filled')).toMatchObject({ title: 'Online Title', album: undefined, albumOrigin: 'import' });
+        expect(await shown('loose')).toMatchObject({ album: undefined, albumOrigin: 'import' });
+
+        await restoreAutoMatchedMetadata('all');
+        expect(await shown('filled')).toMatchObject({ title: 'Name Title', titleOrigin: 'import', useOnlineCover: false });
+    });
+
+    // 第二轮中-1：还没读标签的记录（快速阶段）连"没找到"也不记，免得它读完标签后被当成找过。
+    it('records no search outcome for a record whose tags are not read yet', async () => {
+        await assignImportedSongs([fromFileName('quick', { embeddedMetadataVersion: undefined })]);
+        const before = await appDatabase.local_music.get('quick');
+
+        await recordLocalSongMetadataMatchState('quick', () => ({ attemptedAt: 1, result: 'no-match' }));
+
+        expect(await appDatabase.local_music.get('quick')).toEqual(before);
     });
 
     // 中-5：旧的宽松匹配显示着的字段：打开开关（fill）不收回；新的严格匹配缺的字段也不清掉旧值。
