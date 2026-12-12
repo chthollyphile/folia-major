@@ -744,6 +744,16 @@ export interface FoliumSourceLyrics {
     /** Another name the song's artist goes by elsewhere; null where there is none. */
     getAlternateArtistName?(song: FoliumSourceSong): Promise<string | null>;
     /**
+     * With `crossSource`: the other names the artists of these songs go by (an artist's name in its own language,
+     * where the source writes it in another), by artist id (the `id` of the songs' `artists`). Only what the source
+     * lists in the artist's own record: never names read from a song's description, its lyrics or its album (a
+     * cover's "original by" names another artist). The host asks it in one call, for the few songs of a search
+     * whose title and length match a song being matched but whose artist does not, and keeps the answer a while;
+     * a name counts only as the song's artist written the same, and only when the lengths match. Leave out the
+     * artists with none; an artist id the songs do not have is not read.
+     */
+    getArtistAliases?(songs: FoliumSourceSong[]): Promise<Record<string, string[]>>;
+    /**
      * With `crossSource`: the id to fetch a song's lyrics by when only its id is known (a song picked for a local
      * song before), or null when `id` cannot be one of the source's songs. With it, such a song is fetched by its id
      * without a search, and a local song matched to one of the source's songs keeps that match as its identity.

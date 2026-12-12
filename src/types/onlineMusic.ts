@@ -598,6 +598,12 @@ export interface OnlineLyricsProvider {
     getChorusRanges?(songId: MediaId): Promise<ChorusRange[]>;
     // 这首歌的歌手在别的平台上可能用的另一个名字；没有就返回 null。
     getAlternateArtistName?(song: SongResult): Promise<string | null>;
+    /**
+     * The other names these songs' artists go by, as the platform lists them in each artist's own record, keyed by
+     * artist id; artists with none are left out. Asked by the match (matchAliases.ts) for the few candidates whose
+     * title and length match but whose artist does not.
+     */
+    getArtistAliases?(songs: SongResult[]): Promise<Record<string, string[]>>;
 }
 
 export interface OnlineSongMetadataProvider {
