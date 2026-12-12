@@ -16,7 +16,7 @@ import type { SongResult } from '@/types';
 // search. Nothing is reached: the fallbacks are fakes and AMLL DB answers nothing.
 
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@/utils/lyrics/providers/amllDbProvider')>(),
+    ...await importOriginal<Record<string, unknown>>(),
     fetchAmllDbLyrics: vi.fn(async () => null),
     searchAmllDbSongs: vi.fn(async () => []),
 }));

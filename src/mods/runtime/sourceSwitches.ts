@@ -104,9 +104,8 @@ const markSwitchedOff = (sourceId: string): (() => void) | null => {
     return () => {
         const now = getSourceStates();
         if (now[sourceId] !== 'disabled') return;
-        const restored: Record<string, string> = { ...now };
+        const restored = Object.fromEntries(Object.entries(now).filter(([id]) => id !== sourceId));
         if (Object.hasOwn(before, sourceId)) restored[sourceId] = before[sourceId];
-        else delete restored[sourceId];
         setSourceStates(restored);
     };
 };
