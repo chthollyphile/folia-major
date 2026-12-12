@@ -186,6 +186,8 @@ describe('answers that come back out of order', () => {
         await flush();
 
         expect(textarea()?.value).toBe('album rules\n');
+        // The late failure is about a file no longer asked for: nothing to tell the user.
+        expect(statusTexts()).toEqual([]);
     });
 
     it('shows the listing asked for last when an earlier one answers after it', async () => {
