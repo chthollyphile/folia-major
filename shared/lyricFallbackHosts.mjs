@@ -57,8 +57,6 @@ export default Object.freeze({
                 zero: Object.freeze(['udid', 'uid']),
             }),
         }),
-        Object.freeze({ platform: 'qq', origin: 'https://c.y.qq.com', paths: Object.freeze(['/lyric/fcgi-bin/fcg_query_lyric_new.fcg']), methods: Object.freeze(['GET']), headers: QQ_HEADERS }),
-        Object.freeze({ platform: 'qq', origin: 'https://c6.y.qq.com', paths: Object.freeze(['/soso/fcgi-bin/search_for_qq_cp']), methods: Object.freeze(['GET']), headers: QQ_HEADERS }),
         // The signed search: its signature headers are the page's to make (the signature covers the query).
         Object.freeze({
             platform: 'kugou',

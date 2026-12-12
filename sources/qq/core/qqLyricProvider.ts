@@ -1,5 +1,5 @@
 import type { FoliumSourceLyricsResult, FoliumSourceSong } from '@folia/folium';
-import { qrcDecrypt } from './qrcDecrypt';
+import { qrcDecrypt } from '@folia/folium-source-kit';
 import { qqError } from './qqEnv';
 import { normalizeQqSong, qqSongIdNumberOf, qqSongMidOf } from './qqNormalize';
 import { sendQqMusicuPayload } from './qqTransport';

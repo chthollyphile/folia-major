@@ -2644,7 +2644,8 @@ export default {
     "listenCount_other": "Diputar {{count}} kali"
   },
   "lyricProvider": {
-    "amll": "AMLLDB"
+    "amll": "AMLLDB",
+    "qq": "QQ Music"
   },
   "globalLyricOffset": {
     "title": "Offset Waktu Global",

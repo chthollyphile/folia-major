@@ -118,7 +118,9 @@ async function startVite() {
   const logFile = path.join(WORK_DIR, 'vite.log');
   fs.writeFileSync(logFile, '');
   const vite = spawn(process.execPath, [path.join(REPO, 'node_modules/vite/bin/vite.js'), '--port', String(DEV_PORT), '--strictPort'], {
-    cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    // ELECTRON_DEV as `npm run dev:electron` gives it: the page then builds as the desktop's (its build defaults, e.g.
+    // the lyric fallback's platforms, shared/lyricRelay.mjs), not the web site's.
+    cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ELECTRON_DEV: 'true' },
   });
   const sink = (chunk) => fs.appendFileSync(logFile, chunk);
   vite.stdout.on('data', sink);

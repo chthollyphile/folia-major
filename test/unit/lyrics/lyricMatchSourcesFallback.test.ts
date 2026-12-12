@@ -36,8 +36,8 @@ const target = { title: 'Song Title', artist: 'Singer', durationMs: 180_000 };
 const undo: Array<() => void> = [];
 
 beforeEach(() => {
-    // The fallbacks may be asked (the policy fails closed until one is installed).
-    undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on' }));
+    // The fallbacks may be asked (the policy fails closed until one is installed), straight through: no gate here.
+    undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
 });
 
 afterEach(() => {

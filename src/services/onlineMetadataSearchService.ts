@@ -6,6 +6,7 @@ import type { LyricSourceFallbackPriority } from '../utils/lyrics/lyricSources';
 import { participants } from './onlineMusic/crossSource';
 import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
+import { metadataIdentityOf } from '../utils/lyrics/metadataIdentity';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
 import { isAnyLocalSongFieldSwitchOn } from '../utils/localSongFieldPlan';
 import type { LocalSongShownMetadata } from './localSongShownMetadata';
@@ -77,11 +78,7 @@ export const normalizeOnlineMetadataCandidate = (
     const albumId = getMatchResultAlbumId(result);
     return {
         source,
-        songId: source === 'qq' && result.qqMid
-            ? result.qqMid
-            : source === 'kugou' && result.kgHash
-                ? result.kgHash
-                : result.id,
+        songId: metadataIdentityOf(source, result),
         title: result.name || '',
         artists: getMatchResultArtistEntities(result),
         album: albumName ? { id: albumId, name: albumName } : undefined,

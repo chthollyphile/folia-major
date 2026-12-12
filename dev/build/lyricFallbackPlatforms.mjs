@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { LYRIC_FALLBACK_PLATFORMS, lyricFallbackDefaultsFor } from '../../shared/lyricRelay.mjs';
 
 // dev/build/lyricFallbackPlatforms.mjs
@@ -63,3 +64,52 @@ export const lyricFallbackStampMismatch = (platforms, distDir) => {
     if (Array.isArray(stamped) && JSON.stringify(stamped) === JSON.stringify(platforms)) return null;
     return `页面构建时带的保底平台是 ${JSON.stringify(stamped)}，打包要写的是 ${JSON.stringify(platforms)}：两步要用同一个 FOLIA_LYRIC_FALLBACK_PLATFORMS`;
 };
+
+// 虚拟模块 `virtual:folia-lyric-fallback-platforms`：这份构建带的保底平台的工厂（src/services/lyricFallback/register.ts 取）。
+// 只 import 构建带着、包里也有目录的那几家的 packages/lyric-fallback/src/<id>/index.ts（各自导出 createFallback），构建没带的
+// 那一家连同它的目录都不进包（规格 §5）。仿网页版音源的 `virtual:folia-web-sources`（dev/sources/webSourcePlugin.mjs）。
+// 包的入口不列平台：平台清单是构建的事，包里不 import 宿主。清单里有、包里还没有目录的平台（还没写的那几家）不进模块。
+export const LYRIC_FALLBACK_PLATFORMS_MODULE = 'virtual:folia-lyric-fallback-platforms';
+const RESOLVED_PLATFORMS_MODULE = `\0${LYRIC_FALLBACK_PLATFORMS_MODULE}`;
+export const LYRIC_FALLBACK_PACKAGE_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../packages/lyric-fallback/src');
+
+/**
+ * 包里的平台目录（`src/<id>/`，有 index.ts 的），按名字排。
+ * @param {string} [root]
+ * @returns {string[]}
+ */
+export const lyricFallbackPlatformDirs = (root = LYRIC_FALLBACK_PACKAGE_SRC) => fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, 'index.ts')))
+    .map(entry => entry.name)
+    .sort();
+
+/**
+ * `virtual:folia-lyric-fallback-platforms` 的代码：`platforms` 里包里有目录的每一家一行，按 `platforms` 的顺序。
+ * @param {readonly string[]} platforms
+ * @param {string} [root]
+ * @returns {string}
+ */
+export const lyricFallbackPlatformsModuleCode = (platforms, root = LYRIC_FALLBACK_PACKAGE_SRC) => {
+    const dirs = lyricFallbackPlatformDirs(root);
+    const carried = platforms.filter(id => dirs.includes(id));
+    const imports = carried.map((id, index) => (
+        `import { createFallback as create${index} } from ${JSON.stringify(path.join(root, id, 'index.ts').replace(/\\/g, '/'))};`
+    ));
+    const entries = carried.map((id, index) => `    { id: ${JSON.stringify(id)}, create: create${index} },`);
+    return [...imports, 'export default [', ...entries, '];', ''].join('\n');
+};
+
+/**
+ * 提供 `virtual:folia-lyric-fallback-platforms` 的插件：vite.config.ts 传这份构建的列表，vitest.config.ts 不传（单测带全部）。
+ * @param {{ platforms?: readonly string[], root?: string }} [options]
+ */
+export const lyricFallbackPlatformsPlugin = ({ platforms = LYRIC_FALLBACK_PLATFORMS, root = LYRIC_FALLBACK_PACKAGE_SRC } = {}) => ({
+    name: 'folia-lyric-fallback-platforms',
+    enforce: 'pre',
+    resolveId(id) {
+        return id === LYRIC_FALLBACK_PLATFORMS_MODULE ? RESOLVED_PLATFORMS_MODULE : null;
+    },
+    load(id) {
+        return id === RESOLVED_PLATFORMS_MODULE ? lyricFallbackPlatformsModuleCode(platforms, root) : null;
+    },
+});

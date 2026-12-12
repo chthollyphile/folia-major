@@ -8,7 +8,7 @@ import { webSourcePlugin } from './dev/sources/webSourcePlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
-import { lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
+import { lyricFallbackPlatformsPlugin, lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
 import {
   LYRIC_FALLBACK_PLATFORMS,
   LYRIC_FALLBACK_RELAY_USE,
@@ -318,6 +318,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       webSourcePlugin(),
       icuFoliaDataPlugin(),
       nebbiaStrokesPlugin(),
+      // Only the fallback platforms this build carries are bundled (virtual:folia-lyric-fallback-platforms).
+      lyricFallbackPlatformsPlugin({ platforms: lyricFallbackPlatforms }),
       // The desktop build leaves the fallback's list in dist/, for the installer's to be checked against.
       ...(process.env.ELECTRON === 'true' ? [lyricFallbackStampPlugin(lyricFallbackPlatforms)] : []),
       react(),
@@ -383,6 +385,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
         '@': path.resolve(__dirname, './src'),
         // 音源模组共用的纯函数（packages/folium-source-kit），宿主和 sources/ 都从包的入口取。
         '@folia/folium-source-kit': path.resolve(__dirname, './packages/folium-source-kit/src/index.ts'),
+        // 宿主的匿名歌词保底（packages/lyric-fallback），只有 src/services/lyricFallback/ 取（D133）。
+        '@folia/lyric-fallback': path.resolve(__dirname, './packages/lyric-fallback/src/index.ts'),
       }
     }
   };

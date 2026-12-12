@@ -141,7 +141,7 @@ describe('crossSource · the fallback table (pure, spec §3.1)', () => {
     });
 });
 
-const OPEN: LyricSourceFallbackPolicy = { availability: () => 'on' };
+const OPEN: LyricSourceFallbackPolicy = { availability: () => 'on', reach: (_id, access) => access };
 
 const fallbackEntry = (id: string): LyricSourceEntry => ({
     id, labelKey: `lyricProvider.${id}`, platform: true, metadataMatch: true, localMetadataIdentity: true,
