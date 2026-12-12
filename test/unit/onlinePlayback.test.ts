@@ -1,5 +1,6 @@
 // @builtin-sources
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as AutoMatchModule from '@/utils/lyrics/autoMatchBestLyric';
 
 const cachedAudioMock = vi.hoisted(() => vi.fn());
 const songCacheMock = vi.hoisted(() => vi.fn());
@@ -49,7 +50,8 @@ vi.mock('@/stores/useLyricSettingsStore', () => ({
     },
 }));
 
-vi.mock('@/utils/lyrics/autoMatchBestLyric', () => ({
+vi.mock('@/utils/lyrics/autoMatchBestLyric', async (importOriginal) => ({
+    ...(await importOriginal<typeof AutoMatchModule>()),
     autoMatchBestLyric: autoMatchMock,
 }));
 
@@ -466,6 +468,22 @@ describe('online QQ lyric candidate plumbing', () => {
             }),
         }));
         expect(saveLyricsStateMock).not.toHaveBeenCalled();
+    });
+
+    // An original's lyrics taken on a cover's timing alone never stand in for the song's own answer: its lyrics, or its
+    // platform's pure-music verdict.
+    it.each([
+        ['lyrics to show', { lyrics: { lines: [{ startTime: 0, endTime: 1, fullText: 'line', words: [] }], isWordByWord: false }, isPureMusic: false }, true],
+        ['a pure-music verdict', { lyrics: null, isPureMusic: true }, true],
+        ['nothing', { lyrics: null, isPureMusic: false }, false],
+    ])('tells auto-match whether the song\'s platform gave %s', async (_case, own, songHasLyrics) => {
+        const ytmSong: SongResult = { ...song, sourceRef: { kind: 'online', providerId: 'ytm', mediaId: 'online-song' } };
+        lyricsMock.mockResolvedValue(own);
+        autoMatchMock.mockResolvedValue(null);
+
+        await loadOnlineSongLyrics(ytmSong, null, null, { isCurrent: () => true, onLyrics: vi.fn(), onDone: vi.fn() });
+
+        expect(autoMatchMock).toHaveBeenCalledWith('Song', '', 1000, expect.objectContaining({ songHasLyrics }));
     });
 
     it('lets auto-match ask the song\'s provider for the artist\'s other name', async () => {

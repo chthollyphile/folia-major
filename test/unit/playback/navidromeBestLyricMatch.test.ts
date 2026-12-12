@@ -10,8 +10,15 @@ const omni = vi.hoisted(() => ({
     getSongDetail: vi.fn(),
 }));
 vi.mock('@/services/onlineMusic/omni', () => ({ omni }));
+// The lyric parser runs in a worker, which the test environment has none of: the parse stands in here, the plain
+// lyrics given read as one line.
+vi.mock('@/utils/appNavidromeLyrics', () => ({
+    resolvePreferredNavidromeLyrics: async (song: { cachedPlainLyrics?: string }) => (song.cachedPlainLyrics?.trim()
+        ? { lines: [{ fullText: song.cachedPlainLyrics.trim(), startTime: 0, endTime: 1, words: [] }], isWordByWord: false }
+        : null),
+}));
 
-import { navidromeBestLyricMatchData } from '@/components/app/playback/start/navidromeBestLyricMatch';
+import { navidromeBestLyricMatchData, navidromeSongHasServerLyrics } from '@/components/app/playback/start/navidromeBestLyricMatch';
 
 afterEach(() => {
     omni.getSongDetail.mockReset();
@@ -45,5 +52,15 @@ describe('navidromeBestLyricMatchData', () => {
         expect(data).not.toHaveProperty('matchedCoverUrl');
         expect(data).not.toHaveProperty('useOnlineCover');
         expect(omni.getSongDetail).not.toHaveBeenCalled();
+    });
+});
+
+// The manual best-lyric match of a Navidrome song passes this as songHasLyrics: the server's own lyrics are not
+// replaced by an original's taken on a cover's timing alone.
+describe('navidromeSongHasServerLyrics', () => {
+    it('tells a song the server gave lyrics from one it gave none', async () => {
+        await expect(navidromeSongHasServerLyrics({ cachedPlainLyrics: '[00:01.00]A line' })).resolves.toBe(true);
+        await expect(navidromeSongHasServerLyrics({ cachedPlainLyrics: '  ' })).resolves.toBe(false);
+        await expect(navidromeSongHasServerLyrics({})).resolves.toBe(false);
     });
 });

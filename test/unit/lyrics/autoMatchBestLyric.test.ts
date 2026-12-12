@@ -1,6 +1,6 @@
 // @builtin-sources
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoMatchBestLyric, type AutoMatchProviderCandidate } from '@/utils/lyrics/autoMatchBestLyric';
+import { autoMatchBestLyric, hasOwnLyricAnswer, type AutoMatchProviderCandidate } from '@/utils/lyrics/autoMatchBestLyric';
 import type { FoliumSourceDef, FoliumSourceSong } from '@/mods/folium/sources/contract';
 import { registerFoliumSource, sourcesRegistry } from '@/mods/folium/registries/sources';
 import { markFoliumSourceMod } from '@/mods/runtime/guard';
@@ -801,6 +801,17 @@ describe('autoMatchBestLyric', () => {
             expect(fetchQQLyricsMock).not.toHaveBeenCalled();
         });
 
+        it.each([
+            ['打上花火【中文翻唱】', '打上花火', 'DAOKO'],
+            ['Lemon (English Cover)', 'Lemon', '米津玄師'],
+            ['紅蓮華 (粤语翻唱)', '紅蓮華', 'LiSA'],
+            ['Lemon (Cover：米津玄師)', 'Lemon', '別人'],
+        ])('takes nothing for %s from %s by %s, not the singer its mark names', async (title, otherTitle, otherSinger) => {
+            searchQQLyricsMock.mockResolvedValue([qqEntry('other', otherTitle, otherSinger, otherTitle)]);
+            expect(await autoMatchBestLyric(title, 'Cover Singer', 200000)).toBeNull();
+            expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        });
+
         // The original may be a backing track its title does not say: its source's pure-music verdict is not the cover's.
         it('gives no pure-music verdict from an original taken on the lengths alone', async () => {
             searchQQLyricsMock.mockResolvedValue([qqEntry('original', 'Lemon', '米津玄師', 'Lemon')]);
@@ -842,12 +853,64 @@ describe('autoMatchBestLyric', () => {
             expect(result).not.toMatchObject({ qqMid: 'original' });
         });
 
+        // A song its platform calls pure music has its answer (hasOwnLyricAnswer, which playback and prefetch pass on).
+        it('takes no original for a song its platform calls pure music', async () => {
+            searchQQLyricsMock.mockResolvedValue([qqEntry('original', 'Lemon', '米津玄師', 'Lemon')]);
+            const ytmSong = {
+                id: 'ytm-song', name: 'Lemon (Cover)', durationMs: 200000, artists: [{ id: 1, name: 'Ado' }], album: { id: 0, name: '' },
+                sourceRef: { kind: 'online' as const, providerId: 'ytm', mediaId: 'ytm-song' },
+            };
+            const result = await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000, {
+                providerCandidate: {
+                    providerId: 'ytm' as AutoMatchProviderCandidate['providerId'],
+                    song: ytmSong,
+                    lyricsResult: { lyrics: null, isPureMusic: true },
+                },
+            });
+            expect(result).not.toMatchObject({ qqMid: 'original' });
+            expect(hasOwnLyricAnswer(null, true)).toBe(true);
+            expect(hasOwnLyricAnswer(createLyrics(false), false)).toBe(true);
+            expect(hasOwnLyricAnswer(null, false)).toBe(false);
+        });
+
         it('asks the artist\'s other name before taking the original on the lengths alone', async () => {
             searchQQLyricsMock.mockImplementation(async (query: string) => query.includes('結城さくな')
                 ? [qqEntry('cover', 'Lemon', '結城さくな', 'Covers')]
                 : [qqEntry('original', 'Lemon', '米津玄師', 'Lemon')]);
             const result = await autoMatchBestLyric('Lemon (Cover)', 'Sakuna', 200000, { alternateArtist: async () => '結城さくな' });
             expect(result).toMatchObject({ source: 'qq', qqMid: 'cover' });
+        });
+
+        // A search under the song's other title that finds only the original on the timing does not displace the lines
+        // the first search found by the song's identity.
+        it('keeps the lines found by identity over an original found under the other title', async () => {
+            cloudSearchMock.mockImplementation(async (query: string) => query.includes('レモン')
+                ? { result: { songs: [{ id: 101, name: 'レモン', dt: 200000, ar: [{ name: 'Ado' }], al: { id: 3, name: 'Covers' } }] } }
+                : { result: { songs: [] } });
+            getLyricMock.mockResolvedValue({});
+            processNeteaseLyricsMock.mockResolvedValue({ lyrics: createLyrics(false), isPureMusic: false });
+            searchQQLyricsMock.mockImplementation(async (query: string) => query.includes('Lemon') ? [qqEntry('original', 'Lemon', '米津玄師', 'Lemon')] : []);
+
+            const result = await autoMatchBestLyric('レモン', 'Ado', 200000, { searchAlias: async () => ({ song: qqEntry('alias', 'Lemon (Cover)', 'Ado', ''), title: 'Lemon (Cover)', artist: 'Ado' }) });
+
+            expect(result).toMatchObject({ source: 'netease' });
+            expect(result).not.toHaveProperty('coverTimingOnly');
+        });
+
+        it('asks the artist\'s other name after the other title finds only an original on the timing, and falls back to it', async () => {
+            searchQQLyricsMock.mockImplementation(async (query: string) => query.includes('結城さくな')
+                ? [qqEntry('cover', 'Lemon', '結城さくな', 'Covers')]
+                : query.includes('Lemon') ? [qqEntry('original', 'Lemon', '米津玄師', 'Lemon')] : []);
+            const alternateArtist = vi.fn(async () => '結城さくな');
+            const searchAlias = async () => ({ song: qqEntry('alias', 'Lemon (Cover)', 'Sakuna', ''), title: 'Lemon (Cover)', artist: 'Sakuna' });
+
+            expect(await autoMatchBestLyric('レモン', 'Sakuna', 200000, { searchAlias, alternateArtist })).toMatchObject({ qqMid: 'cover' });
+            expect(alternateArtist).toHaveBeenCalledOnce();
+
+            const nothingElse = vi.fn(async () => 'Nobody');
+            expect(await autoMatchBestLyric('レモン', 'Sakuna', 200000, { searchAlias, alternateArtist: nothingElse }))
+                .toMatchObject({ qqMid: 'original', coverTimingOnly: true });
+            expect(nothingElse).toHaveBeenCalledOnce();
         });
 
         // #1415: a song with no cover mark is not given another singer's cover of the same name, its length close or not.

@@ -4,7 +4,7 @@ import { PrefetchedSongData, isUrlValid, updatePrefetchedAudioUrl } from './pref
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
 import { readCachedPlaybackLyrics } from './onlineMusic/cachedPlaybackLyrics';
 import { loadOnlineLyricsState, markOnlineLyricsPureMusic, resolveOnlineLyrics, resolveOnlineLyricsPureMusic, saveOnlineLyricsState } from '../utils/onlineLyricsState';
-import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
+import { autoMatchBestLyric, hasOwnLyricAnswer } from '../utils/lyrics/autoMatchBestLyric';
 import { getPlatformLyricSource } from '../utils/lyrics/lyricSources';
 import { settlesOnOwnWordTiming } from '../utils/lyrics/ownWordTiming';
 import { createSafeObjectUrl } from '../utils/blobGuards';
@@ -16,7 +16,7 @@ import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { deleteCachedSongAudio, getCachedSongAudioBlob, getCachedSongReplayGain } from './onlineMusic/resourceCache';
 import { measureSongAudio, notTheSongWhy } from './wholeSongCheck';
 import { isCachedSongAudioDistrusted } from './playbackRecovery/mediaCacheGuard';
-import { hasRenderableLyrics, toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
+import { toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
 import { getOnlineProviderIdForSong } from '../utils/appPlaybackGuards';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
@@ -333,7 +333,7 @@ export async function loadOnlineSongLyrics(
                 keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(song),
                 searchAlias: () => omni.getLyricSearchAlias(song),
-                songHasLyrics: hasRenderableLyrics(resolvedLyrics),
+                songHasLyrics: hasOwnLyricAnswer(resolvedLyrics, processed.isPureMusic),
                 providerCandidate: ownLyricSource
                     ? {
                         providerId: ownLyricSource.id,

@@ -1,8 +1,10 @@
 import type { OmniProviderId } from '../../../../types/onlineMusic';
-import type { NavidromeMatchData } from '../../../../types/navidrome';
+import type { NavidromeMatchData, NavidromeSong } from '../../../../types/navidrome';
 import type { AutoMatchBestLyricMatch } from '../../../../utils/lyrics/autoMatchBestLyric';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
+import { resolvePreferredNavidromeLyrics } from '../../../../utils/appNavidromeLyrics';
+import { hasRenderableLyrics } from '../../../../utils/appPlaybackHelpers';
 
 // src/components/app/playback/start/navidromeBestLyricMatch.ts
 // What a Navidrome song's automatic best-lyric match stores. A match under `detailSource` (the one source whose song
@@ -45,3 +47,11 @@ export const navidromeBestLyricMatchData = async (
     }
     return matchData;
 };
+
+/**
+ * Whether the server gave the song lyrics (those already on the song, nothing fetched): a best-lyric match then takes
+ * no original's lyrics on a cover's timing alone (AutoMatchBestLyricOptions.songHasLyrics).
+ */
+export const navidromeSongHasServerLyrics = async (
+    navidromeSong: Pick<NavidromeSong, 'cachedStructuredLyrics' | 'cachedPlainLyrics'>,
+): Promise<boolean> => hasRenderableLyrics(await resolvePreferredNavidromeLyrics(navidromeSong));

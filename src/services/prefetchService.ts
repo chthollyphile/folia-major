@@ -8,7 +8,7 @@
 import { ReplayGainInfo, SongResult, LyricData, OnlineLyricsState, type LyricProviderSource } from '../types';
 import { readCachedPlaybackLyrics } from './onlineMusic/cachedPlaybackLyrics';
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
-import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
+import { autoMatchBestLyric, hasOwnLyricAnswer } from '../utils/lyrics/autoMatchBestLyric';
 import { getPlatformLyricSource } from '../utils/lyrics/lyricSources';
 import { settlesOnOwnWordTiming } from '../utils/lyrics/ownWordTiming';
 import { loadOnlineLyricsState, markOnlineLyricsPureMusic, resolveOnlineLyrics, saveOnlineLyricsState } from '../utils/onlineLyricsState';
@@ -19,7 +19,7 @@ import { omni } from './onlineMusic/omni';
 import { itemTraits, soundsInHost } from './onlineMusic/itemTraits';
 import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { hasCachedSongAudio } from './onlineMusic/resourceCache';
-import { hasRenderableLyrics, toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
+import { toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { ensureTrackProfile, setAnalysisScope } from './automix/profileService';
 import { loadBalanceRecord } from './volumeBalance/balanceRecords';
@@ -434,7 +434,7 @@ const prefetchSong = async (
                             keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                             alternateArtist: () => omni.getAlternateArtistName(song),
                             searchAlias: () => omni.getLyricSearchAlias(song),
-                            songHasLyrics: hasRenderableLyrics(resolvedLyrics),
+                            songHasLyrics: hasOwnLyricAnswer(resolvedLyrics, processed.isPureMusic),
                             ...(ownLyricSource
                                 ? { providerCandidate: {
                                     providerId: ownLyricSource.id,

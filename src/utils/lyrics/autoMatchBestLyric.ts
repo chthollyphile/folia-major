@@ -60,8 +60,9 @@ export interface AutoMatchBestLyricOptions {
      */
     keepOwnWordTiming?: boolean;
     /**
-     * The song has lyrics of its own (embedded or beside a local file, its platform's): an original's lyrics taken on a
-     * cover's timing alone never stand in for them. Its platform's lyrics in `providerCandidate` count without it.
+     * The song has lyrics of its own (embedded or beside a local file, its platform's) or its platform calls it pure
+     * music (hasOwnLyricAnswer): an original's lyrics taken on a cover's timing alone never stand in for them. Those in
+     * `providerCandidate` count without it.
      */
     songHasLyrics?: boolean;
     /** Another name the artist may be listed under; asked for only when the given one finds nothing. */
@@ -281,7 +282,8 @@ async function matchUnderArtist(
     const bestCandidates = new Map<LyricProviderSource, SongResult | null>();
     // Each source's song only a cover's timing takes (selectBestCandidate), asked after everything else.
     const coverTimingCandidates = new Map<LyricProviderSource, SongResult>();
-    const songHasLyrics = options.songHasLyrics === true || hasRenderableLyrics(providerCandidate?.lyricsResult.lyrics ?? null);
+    const songHasLyrics = options.songHasLyrics === true
+        || hasOwnLyricAnswer(providerCandidate?.lyricsResult.lyrics, providerCandidate?.lyricsResult.isPureMusic);
     // Written by the steps below; the cast keeps the type wide for the reads after them.
     let lineByLineFallback = null as AutoMatchBestLyricMatch | null;
 
@@ -642,6 +644,16 @@ async function matchUnderArtist(
     return null;
 }
 
+/**
+ * Whether a song already has its answer from its own lyrics (`AutoMatchBestLyricOptions.songHasLyrics`): lyrics to
+ * show, or its platform's pure-music verdict.
+ */
+export const hasOwnLyricAnswer = (lyrics: LyricData | null | undefined, isPureMusic?: boolean): boolean =>
+    hasRenderableLyrics(lyrics ?? null) || isPureMusic === true;
+
+const isLastResort = (result: AutoMatchBestLyricResult): boolean =>
+    result !== null && !result.isPureMusic && result.coverTimingOnly === true;
+
 const INSTRUMENTAL_MARKER = /instrumental|\binst\b|off\s*vocal|karaoke|伴奏|カラオケ|インスト/iu;
 
 // A song's provider may name the artist differently from the lyric sources, which then find
@@ -662,9 +674,10 @@ export async function autoMatchBestLyric(
         && match.source === options.providerCandidate?.providerId
         && getOnlineMusicProvider(match.source)?.lyrics?.prefersOwnWordByWord === true
         && asksBeforeOwnWordTiming(match.source, options.preferredSource);
-    // A match on a cover's timing alone is the last resort: another name is still asked first.
-    const lastResort = match !== null && !match.isPureMusic && match.coverTimingOnly === true;
-    if (match && (match.isPureMusic || match.lyrics.isWordByWord) && !ownWordsAfterAsking && !lastResort) return match;
+    // A match on a cover's timing alone is the last resort: another name is still asked first, and it is kept only
+    // while none gives anything else.
+    let best = match;
+    if (match && (match.isPureMusic || match.lyrics.isWordByWord) && !ownWordsAfterAsking && !isLastResort(match)) return match;
     // The alias comes from the song's own provider, not the active Omni one: the caller asks it,
     // since a platform that is not a lyric source has no providerCandidate here.
     if (options.searchAlias) {
@@ -675,20 +688,22 @@ export async function autoMatchBestLyric(
         if (alias && alias.title !== title && !dropsInstrumental) {
             console.log(`[autoMatchBestLyric] Searching again as "${alias.title}" by "${alias.artist}"`);
             const result = await matchUnderArtist(alias.title, alias.artist, durationMs, { ...options, album: alias.album || options.album }, run);
-            if (result && (!match || (!result.isPureMusic && result.lyrics.isWordByWord) || (lastResort && (result.isPureMusic || !result.coverTimingOnly)))) {
+            if (isLastResort(result)) {
+                best ??= result;
+            } else if (result && (!best || isLastResort(best) || (!result.isPureMusic && result.lyrics.isWordByWord))) {
                 return result;
             }
         }
     }
-    if ((match && !lastResort) || !options.alternateArtist) return match;
+    if ((best && !isLastResort(best)) || !options.alternateArtist) return best;
     const alternate = await withTimeout(
         options.alternateArtist().catch(() => null),
         PROVIDER_SEARCH_TIMEOUT_MS,
         'Alternate artist name',
         null
     );
-    if (!alternate || alternate === artist) return match;
+    if (!alternate || alternate === artist) return best;
     console.log(`[autoMatchBestLyric] Searching again with the artist as "${alternate}"`);
     const alternateMatch = await matchUnderArtist(title, alternate, durationMs, options, run);
-    return alternateMatch && (alternateMatch.isPureMusic || !alternateMatch.coverTimingOnly) ? alternateMatch : match ?? alternateMatch;
+    return alternateMatch && !isLastResort(alternateMatch) ? alternateMatch : best ?? alternateMatch;
 }

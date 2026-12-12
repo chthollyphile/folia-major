@@ -275,6 +275,12 @@ function readSongTitleOnce(title: string, artist: string): SongTitleReading {
     return { title: read, performer, coverless: coverless || null, coverSinger, coverOriginal };
 }
 
+/** Whether a candidate by `searchArtist` is sung by one of a set of names (nameIdentity's), each name compared whole. */
+function sungByAnyOf(searchArtist: string): (names: ReadonlySet<string>) => boolean {
+    const searchNames = searchArtist.split(ARTIST_SEPARATOR).map(nameIdentity).filter(Boolean);
+    return names => searchNames.some(name => names.has(name));
+}
+
 /**
  * The readings of `song`'s title that count against a candidate by `searchArtist`: the title as it is; without the
  * singer it names, on that singer's recording only (elsewhere the bare title is another singer's song of the same
@@ -284,8 +290,7 @@ function readSongTitleOnce(title: string, artist: string): SongTitleReading {
 function titleReadingsFor(song: { title: string; artist: string }, searchArtist: string): string[] {
     const reading = readSongTitle(song.title, song.artist);
     if (!reading.performer && !reading.coverless) return [song.title];
-    const searchNames = searchArtist.split(ARTIST_SEPARATOR).map(nameIdentity).filter(Boolean);
-    const sungBy = (names: ReadonlySet<string>) => searchNames.some(name => names.has(name));
+    const sungBy = sungByAnyOf(searchArtist);
     const readings = [song.title];
     if (reading.performer && sungBy(reading.performer)) readings.push(reading.title);
     if (reading.coverless && sungBy(reading.coverSinger) && !sungBy(reading.coverOriginal)) readings.push(reading.coverless);
@@ -310,11 +315,14 @@ function readsAsCover(title: string, artist: string): boolean {
 /**
  * Whether `song`'s title, without its cover mark and the singer it names, is `searchTitle` (normalized as titles are
  * scored: an exact match, as a near one is another song, Lemon and Melon) naming the same cut. Only a title with a
- * cover mark is read so: "Song / Singer" alone does not say it is a cover.
+ * cover mark is read so: "Song / Singer" alone does not say it is a cover. A mark naming whose song it covers
+ * ("Cover：X", "X cover", "X 翻唱") takes only X's recording: what it names may be a language ("中文翻唱",
+ * "English Cover"), and the original's words are not that cover's.
  */
-function isCoverOfTitle(song: { title: string; artist: string }, searchTitle: string): boolean {
-    const { coverless } = readSongTitle(song.title, song.artist);
+function isCoverOfTitle(song: { title: string; artist: string }, searchTitle: string, searchArtist: string): boolean {
+    const { coverless, coverOriginal } = readSongTitle(song.title, song.artist);
     if (!coverless) return false;
+    if (coverOriginal.size > 0 && !sungByAnyOf(searchArtist)(coverOriginal)) return false;
     const read = normalizeTitleForMatch(coverless);
     return Boolean(read) && read === normalizeTitleForMatch(searchTitle) && isSameTitleVersion(coverless, searchTitle);
 }
@@ -457,7 +465,7 @@ export function calculateMatchScoreDetails(
     const hasReliableIdentityMatch = artistMatched || albumMatched === true;
     // A title read as a cover's on the timing alone is no identity and leaves the score as it is: it is kept only for
     // autoMatchBestLyric's last resort.
-    const coverTimingMatched = purpose === 'lyrics' && duration.matched === true && isCoverOfTitle(song, searchTitle);
+    const coverTimingMatched = purpose === 'lyrics' && duration.matched === true && isCoverOfTitle(song, searchTitle, searchArtist);
     const cappedIdentityScore = (!titleMatched || !hasReliableIdentityMatch)
         ? Math.min(identityScore, AUTO_MATCH_COMPONENT_MISS_SCORE_CAP)
         : identityScore;

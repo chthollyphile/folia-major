@@ -216,6 +216,24 @@ describe('a cover matched for lyrics', () => {
 
     // The title without the mark must be the candidate's, naming the same cut: a near title is another song, and a
     // backing track, a live take, a remix or a TV size has other lyrics or other timing.
+    // A mark naming whose song it covers takes only that singer's recording: what it names may be a language, whose
+    // cover sings other words.
+    it.each([
+        ['打上花火【中文翻唱】', '打上花火', 'DAOKO'],
+        ['打上花火（中文翻唱）', '打上花火', 'DAOKO'],
+        ['Lemon (English Cover)', 'Lemon', '米津玄師'],
+        ['紅蓮華 (粤语翻唱)', '紅蓮華', 'LiSA'],
+        ['Lemon (Cover：米津玄師)', 'Lemon', '別人'],
+    ])('does not take %s for %s by %s on the lengths alone', (title, other, singer) => {
+        const details = calculateMatchScoreDetails({ title, artist: 'Cover Singer', durationMs: 240_000 }, candidate(other, [singer], 'Other Album'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+    });
+
+    it('takes the recording by the singer a mark names as covered', () => {
+        const details = calculateMatchScoreDetails({ title: 'Lemon (Cover：米津玄師)', artist: 'Ado', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(true);
+    });
+
     it.each([
         ['Song Title (Cover)', 'Song Title (Instrumental)'],
         ['Song Title (Cover)', 'Song Title (Remix)'],
