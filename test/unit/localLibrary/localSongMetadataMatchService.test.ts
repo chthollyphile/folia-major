@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalSong } from '@/types';
 import { findAutomaticOnlineMetadataCandidate } from '@/services/onlineMetadataSearchService';
 import { applyLocalSongMatchSelection } from '@/services/localSongMatchSelectionService';
+import type * as MatchSelection from '@/services/localSongMatchSelectionService';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '@/services/localLibraryFieldPlanWrites';
 import { getLocalLibraryAssignment, resolveEntityRedirect } from '@/services/localLibraryEntityRepository';
 import { fetchCoverBlob, storeLocalSongOnlineCover } from '@/services/coverCache';
@@ -16,7 +17,7 @@ import {
 // Covers manual-command routing, the automatic fill's write path and search target, cancellation, and the two-worker limit.
 
 vi.mock('@/services/localSongMatchSelectionService', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@/services/localSongMatchSelectionService')>(),
+    ...await importOriginal<typeof MatchSelection>(),
     applyLocalSongMatchSelection: vi.fn(),
 }));
 vi.mock('@/services/onlineMetadataSearchService', () => ({
