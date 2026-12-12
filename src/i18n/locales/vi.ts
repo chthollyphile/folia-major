@@ -75,6 +75,7 @@ export default {
       "claim-not-official": "chỉ bản lưu trữ có chữ ký chính thức mới được tiếp quản",
       "mod-does-not-claim": "Mod này không khai báo tiếp quản nó",
       "source-is-carried": "Bản cài có sẵn nguồn này; mod khác không thể tiếp quản",
+      "mod-system-disabled": "Hệ thống mod đang tắt nên chưa thể xóa lúc này",
       "unknown": "Không rõ lý do"
     }
   },
@@ -6204,7 +6205,7 @@ export default {
     "marketTitle": "Tìm thêm trong chợ mod",
     "marketBody": "Xem các mod nguồn nhạc khác.",
     "marketAction": "Mở chợ mod",
-    "later": "Để sau",
+    "close": "Đã hiểu",
     "laterHint": "Sau này cũng có thể cài trong Cài đặt → Nguồn.",
     "askAgainHint": "Nếu đóng bây giờ, bạn sẽ được nhắc lại ở lần mở sau.",
     "closeWhileInstallingHint": "Có thể đóng cửa sổ này: việc cài đặt vẫn tiếp tục ở chế độ nền, và bạn sẽ được báo kết quả.",

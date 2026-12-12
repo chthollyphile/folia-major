@@ -6,7 +6,7 @@ import ThemedDialog from '../shared/ThemedDialog';
 import { SheetButton } from '../shared/Sheet';
 import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
 import { sourceErrorReason } from '../modal/settings/pages/sources/sourcesModel';
-import { installFailureText } from './externalSourceInstall';
+import { installFailureText, useExternalSourceInstalls } from './externalSourceInstall';
 import { externalSourceName } from './externalSourceName';
 import {
     closeExternalSourcesPrompt,
@@ -20,8 +20,8 @@ import { useRecommendedModName } from './useRecommendedModName';
 // src/components/external-sources/ExternalSourcesPrompt.tsx
 // The notice for a source Folia no longer ships (externalSourcesNotice.ts says when it shows and what each answer
 // does), laid out as the Qishui notice is: one card per way on (remove it, download the recommended mod, find more in
-// the mod market) and one button to close it for now. One source at a time. It may be closed while it installs: the
-// install goes on, and a toast says how it ended.
+// the mod market) and one button to close it ("got it": answered, see the notice). One source at a time. It may be
+// closed while it installs: the install goes on, and a toast says how it ended.
 
 export const ExternalSourcesPrompt: React.FC = () => {
     const { t, i18n } = useTranslation();
@@ -35,7 +35,9 @@ export const ExternalSourcesPrompt: React.FC = () => {
     const shown = isOpen && item !== null;
     const modName = useRecommendedModName(shown ? item.awesome : null);
     const name = item ? externalSourceName(t, item.sourceId) : '';
-    const busy = installing || removing;
+    // Its mod being installed from elsewhere ("Settings → Sources") counts too: it may not be removed meanwhile.
+    const installRunning = useExternalSourceInstalls(state => (item ? state.running.has(item.sourceId) : false));
+    const busy = installing || removing || installRunning;
     const failed = error !== null || removeError !== null;
 
     return (
@@ -54,8 +56,8 @@ export const ExternalSourcesPrompt: React.FC = () => {
                 </span>
             )}
             footer={(
-                <SheetButton data-testid="external-sources-later" onClick={closeExternalSourcesPrompt} disabled={removing}>
-                    {t('externalSources.later')}
+                <SheetButton data-testid="external-sources-close" onClick={closeExternalSourcesPrompt} disabled={removing}>
+                    {t('externalSources.close')}
                 </SheetButton>
             )}
         >

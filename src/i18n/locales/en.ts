@@ -75,6 +75,7 @@ export default {
       "claim-not-official": "only its officially signed archived version may take it over",
       "mod-does-not-claim": "This mod does not claim it",
       "source-is-carried": "The installation carries this source; no other mod can take it over",
+      "mod-system-disabled": "The mod system is off, so this cannot be cleared now",
       "unknown": "Unknown reason"
     }
   },
@@ -6204,7 +6205,7 @@ export default {
     "marketTitle": "Find more in the mod market",
     "marketBody": "Look at other source mods.",
     "marketAction": "Open the mod market",
-    "later": "Later",
+    "close": "Got it",
     "laterHint": "You can also install it later in Settings → Sources.",
     "askAgainHint": "Close it now and you will be reminded at the next start.",
     "closeWhileInstallingHint": "You can close this window: the install goes on in the background, and you will be told how it ends.",

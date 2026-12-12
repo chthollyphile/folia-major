@@ -1368,9 +1368,15 @@ ${partition}`;
         /*
          * Nobody carries it, but it is an external row (builtinSources.cjs): what the copy Folia shipped left behind,
          * under the mod id it ran as and its row's old data, so the external sources notice can clear it ("remove").
-         * Not while an installed mod has that id: its folders would be that mod's.
+         * Not while an installed mod has that id: its folders would be that mod's. Nor while the master switch is off:
+         * the user's mods are not discovered then, so one that holds the source, or has that id, is not in `mods`, and
+         * its data would be cleared as the old copy's.
          */
-        const external = !picked && Object.hasOwn(EXTERNAL_SOURCES, sourceId) && !mods.has(EXTERNAL_SOURCES[sourceId].modId)
+        const isExternal = !picked && Object.hasOwn(EXTERNAL_SOURCES, sourceId);
+        if (isExternal && !isModSystemEnabled()) {
+            return { ok: false, error: 'mod-system-disabled' };
+        }
+        const external = isExternal && !mods.has(EXTERNAL_SOURCES[sourceId].modId)
             ? EXTERNAL_SOURCES[sourceId]
             : null;
         if (!picked && !external) {

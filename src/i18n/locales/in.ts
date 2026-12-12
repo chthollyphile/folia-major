@@ -75,6 +75,7 @@ export default {
       "claim-not-official": "hanya versi arsip yang ditandatangani resmi yang boleh mengambil alih",
       "mod-does-not-claim": "Mod ini tidak mengklaimnya",
       "source-is-carried": "Instalasi membawa sumber ini; mod lain tidak dapat mengambil alihnya",
+      "mod-system-disabled": "Sistem mod nonaktif, jadi ini tidak bisa dihapus sekarang",
       "unknown": "Alasan tidak diketahui"
     }
   },
@@ -6202,7 +6203,7 @@ export default {
     "marketTitle": "Cari lagi di pasar mod",
     "marketBody": "Lihat mod sumber lain.",
     "marketAction": "Buka pasar mod",
-    "later": "Nanti saja",
+    "close": "Mengerti",
     "laterHint": "Nanti juga bisa dipasang di Pengaturan → Sumber.",
     "askAgainHint": "Jika ditutup sekarang, kamu akan diingatkan lagi saat aplikasi dibuka berikutnya.",
     "closeWhileInstallingHint": "Jendela ini boleh ditutup: pemasangan berlanjut di latar belakang, dan hasilnya akan diberitahukan.",

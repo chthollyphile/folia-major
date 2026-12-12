@@ -75,6 +75,7 @@ export default {
       "claim-not-official": "只有官方签名的存档版能接管它",
       "mod-does-not-claim": "这个模组没有声明接管它",
       "source-is-carried": "安装包带着这个音源，不能由别的模组接管",
+      "mod-system-disabled": "模组系统没开，现在不能清除",
       "unknown": "未知原因"
     }
   },
@@ -6202,7 +6203,7 @@ export default {
     "marketTitle": "去模组市场找更多",
     "marketBody": "看看别的音源模组。",
     "marketAction": "打开模组市场",
-    "later": "稍后再说",
+    "close": "知道了",
     "laterHint": "之后也可以在「设置 → 音源」里安装。",
     "askAgainHint": "现在关掉的话，下次启动会再提醒。",
     "closeWhileInstallingHint": "可以先关掉这个窗口，安装会在后台继续，装好或失败都会提示你。",

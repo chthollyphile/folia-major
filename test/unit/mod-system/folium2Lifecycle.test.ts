@@ -208,6 +208,19 @@ module.exports = async function activate(api) {
         expect(system.describeSourceData('netease')).toEqual({ ok: false, error: 'source-not-found' });
     });
 
+    it('of an external row is refused while the master switch is off: the user\'s mods are not discovered then', async () => {
+        // A mod in the user's folder under the id the copy ran as: with the switch off it is not in the list, and its
+        // folders would be taken for the old copy's.
+        writeMod('user', { id: 'netease' });
+        const kept = path.join(harness().userData, 'mods-data', 'netease');
+        fs.mkdirSync(kept, { recursive: true });
+        const system = launch({ switchOn: false });
+        expect(system.describeSourceData('netease')).toEqual({ ok: false, error: 'mod-system-disabled' });
+        dialogAnswer.response = 1;
+        expect(await system.clearSourceData('netease')).toEqual({ ok: false, error: 'mod-system-disabled' });
+        expect(fs.existsSync(kept)).toBe(true);
+    });
+
     it('is still the data of a built-in source that is switched off', async () => {
         writeSignedIn();
         const system = launch();
