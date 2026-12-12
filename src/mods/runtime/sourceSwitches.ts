@@ -1,6 +1,6 @@
 import type { ModClearSourceDataResult, ModSourceState, ModSourceStatesPayload } from '../types';
 import { invokeClearSourceData, invokeSetSourceState, subscribeSourcesStopping } from '../ipc';
-import { canSourceMatchOnly, setSourceStates } from '@/services/onlineMusic/sourceStates';
+import { canSourceMatchOnly, getSourceStates, setSourceStates } from '@/services/onlineMusic/sourceStates';
 import { PlayerState } from '@/types';
 import { selectDisplaySong, usePlaybackStore } from '@/stores/usePlaybackStore';
 import { getPlaybackSourceRef } from '@/utils/appPlaybackGuards';
@@ -66,6 +66,10 @@ const stopPlaybackOf = async (sourceIds: readonly string[]) => {
 /**
  * Switches `sourceId` to `state`. 'matching' is refused for a source that cannot match anonymously
  * (canSourceMatchOnly). Leaving 'enabled' stops its playback first. Resolves the main process's answer.
+ *
+ * Switching off is written into this window's table before the main process is asked, and put back if it refuses or
+ * fails: the main process unloads the source before it answers, and in between the source would read as not there
+ * but not switched off, which the anonymous lyric fallback stands in for (crossSource.ts) when it must not.
  */
 export const switchSourceState = async (
     sourceId: string,
@@ -75,10 +79,36 @@ export const switchSourceState = async (
         return { ok: false, error: 'source-cannot-match-only' };
     }
     if (state !== 'enabled') await stopPlaybackOf([sourceId]);
-    const answer = await invokeSetSourceState(sourceId, state);
+    const undoOff = state === 'disabled' ? markSwitchedOff(sourceId) : null;
+    let answer: Awaited<ReturnType<typeof invokeSetSourceState>>;
+    try {
+        answer = await invokeSetSourceState(sourceId, state);
+    } catch (error) {
+        undoOff?.();
+        throw error;
+    }
     if (answer.ok && answer.states) setSourceStates(answer.states);
+    else if (!answer.ok) undoOff?.();
     console.info(`[Folium] source ${sourceId} → ${state}: ${answer.ok ? 'done' : answer.error ?? 'refused'}`);
     return answer;
+};
+
+/*
+ * Writes `sourceId` as switched off into this window's table ahead of the main process's answer. The function it returns
+ * puts back what was there, unless the table has changed it since (the main process's own table arrived).
+ */
+const markSwitchedOff = (sourceId: string): (() => void) | null => {
+    const before = getSourceStates();
+    if (before[sourceId] === 'disabled') return null;
+    setSourceStates({ ...before, [sourceId]: 'disabled' });
+    return () => {
+        const now = getSourceStates();
+        if (now[sourceId] !== 'disabled') return;
+        const restored: Record<string, string> = { ...now };
+        if (Object.hasOwn(before, sourceId)) restored[sourceId] = before[sourceId];
+        else delete restored[sourceId];
+        setSourceStates(restored);
+    };
 };
 
 /* Removes every stored key that starts with one of `prefixes`; the count it removed. */
