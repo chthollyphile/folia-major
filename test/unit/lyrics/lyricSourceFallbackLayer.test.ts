@@ -106,7 +106,7 @@ describe('lyricSources · the fallback layer', () => {
         remove();
         expect(getLyricSourceRegistryVersion()).toBeGreaterThan(added);
         const removed = getLyricSourceRegistryVersion();
-        const unset = setLyricSourceFallbackPolicy({ available: () => false });
+        const unset = setLyricSourceFallbackPolicy({ availability: () => 'on' });
         unset();
         expect(getLyricSourceRegistryVersion()).toBe(removed + 2);
         expect(listener).toHaveBeenCalledTimes(4);

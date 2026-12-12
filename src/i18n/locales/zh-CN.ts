@@ -3195,6 +3195,7 @@ export default {
     "crossSourceSkipNeedsAccount": "需要登录",
     "crossSourceSkipMatchingOnly": "只用于匹配",
     "crossSourceSkipFallbackOff": "现在用不了，匿名保底也关着",
+    "crossSourceSkipFallbackPaused": "现在用不了，匿名保底暂停中",
     "keepProviderWordTiming": "保留平台自带的逐字歌词",
     "keepProviderWordTimingDesc": "Apple Music 的歌自带逐字歌词时，只有“歌词匹配优先级”选的歌词源也有逐字歌词才换掉它，其他歌词源不再搜索。关闭后和其他歌一样，按优先级在各歌词源里择优。",
     "localLyricsPriority": "本地歌曲歌词优先级",

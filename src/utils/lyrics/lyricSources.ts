@@ -240,18 +240,21 @@ export const listLyricSourceFallbacks = (): LyricSource[] => {
     return list;
 };
 
+/** Whether a fallback may be asked now: 'on'; 'off' (its switch, the build); 'paused' for a while (its own breaker, the first-run question not answered yet). */
+export type LyricSourceFallbackAvailability = 'on' | 'off' | 'paused';
+
 /**
- * Whether a fallback may be asked now (its switch, the first-run question, the build, its own breaker), and whether a
- * source mod is paused by its breaker, so that its fallback stands in for now. Set by the fallback's feature; until
- * then every registered fallback may be asked and no source is paused.
+ * Whether each fallback may be asked now, and whether a source mod is paused by its breaker, so that its fallback stands
+ * in for now. Installed by the fallback's feature. Until one is, and once it is taken out again, no fallback may be
+ * asked (CLOSED_POLICY): nothing is sent before the feature has said it may be (the first-run question answered).
  */
 export interface LyricSourceFallbackPolicy {
-    available(id: string): boolean;
+    availability(id: string): LyricSourceFallbackAvailability;
     sourcePaused?(id: string): boolean;
 }
 
-const OPEN_POLICY: LyricSourceFallbackPolicy = { available: () => true };
-let fallbackPolicy: LyricSourceFallbackPolicy = OPEN_POLICY;
+const CLOSED_POLICY: LyricSourceFallbackPolicy = { availability: () => 'off' };
+let fallbackPolicy: LyricSourceFallbackPolicy = CLOSED_POLICY;
 
 /** Puts `policy` in force; returns the function that takes it out again (unless another replaced it since). */
 export const setLyricSourceFallbackPolicy = (policy: LyricSourceFallbackPolicy): (() => void) => {
@@ -259,7 +262,7 @@ export const setLyricSourceFallbackPolicy = (policy: LyricSourceFallbackPolicy):
     changed();
     return () => {
         if (fallbackPolicy !== policy) return;
-        fallbackPolicy = OPEN_POLICY;
+        fallbackPolicy = CLOSED_POLICY;
         changed();
     };
 };

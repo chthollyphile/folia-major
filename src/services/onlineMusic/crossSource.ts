@@ -8,6 +8,7 @@ import {
     getLyricSourceFallbackPolicy,
     getRegisteredLyricSource,
     listLyricSourceFallbacks,
+    type LyricSourceFallbackAvailability,
 } from '../../utils/lyrics/lyricSources';
 import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclarations';
 
@@ -53,7 +54,9 @@ import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclaratio
 // | its source is skipped as not-configured, runtime-unavailable,     | the fallback                           |
 // |   needs-account or matching-only, or is not registered            |                                        |
 // | the user switched it off                                          | skipped, `not-enabled`: no fallback    |
-// | the fallback would stand in but may not be asked now (its policy) | skipped, `fallback-off`                |
+// | the fallback would stand in but its policy has it off             | skipped, `fallback-off`                |
+// | the fallback would stand in but its policy has it paused          | skipped, `fallback-paused`             |
+// |   (its own breaker, the first-run question not answered yet)      |                                        |
 // | the fallback would stand in but the sources have not settled yet  | skipped, as the source is (as before)  |
 // |   (sourceReadiness.sourcesSettledNow)                             |                                        |
 //
@@ -62,11 +65,12 @@ import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclaratio
 export type CrossSourceFeature = 'search' | 'metadata' | 'lyrics';
 /** Whether a source does the feature with no one signed in ('anonymous') or only with an account ('account'). */
 export type CrossSourceAccess = 'anonymous' | 'account';
-export type CrossSourceSkipReason = 'not-enabled' | 'not-configured' | 'runtime-unavailable' | 'needs-account' | 'matching-only' | 'fallback-off';
+export type CrossSourceSkipReason =
+    | 'not-enabled' | 'not-configured' | 'runtime-unavailable' | 'needs-account' | 'matching-only' | 'fallback-off' | 'fallback-paused';
 /** Which of the two is asked for a ready platform: its source, or the host's fallback in its stead. */
 export type CrossSourceRoute = 'source' | 'fallback';
 /** Why the fallback stands in: the source's skip reason, or that it does not declare the feature, or its breaker. */
-export type CrossSourceStandInReason = Exclude<CrossSourceSkipReason, 'fallback-off'> | 'not-declared' | 'paused';
+export type CrossSourceStandInReason = Exclude<CrossSourceSkipReason, 'fallback-off' | 'fallback-paused'> | 'not-declared' | 'paused';
 
 export interface CrossSourceDeclaration {
     sourceId: string;
@@ -92,10 +96,10 @@ export interface CrossSourceState {
     /** The user switched the source off (not merely not there): its fallback does not stand in. */
     switchedOff?: boolean;
     /**
-     * Read only where the declaration has a fallback: 'on' while it may be asked, 'off' while its policy says not,
-     * 'unsettled' while the sources have not settled. Left out, it counts as 'unsettled'.
+     * Read only where the declaration has a fallback: 'on' while it may be asked, 'off' or 'paused' as its policy says
+     * (lyricSources.ts), 'unsettled' while the sources have not settled. Left out, it counts as 'unsettled'.
      */
-    fallback?: 'on' | 'off' | 'unsettled';
+    fallback?: LyricSourceFallbackAvailability | 'unsettled';
     /** The source's breaker has paused it: its fallback stands in while it may be asked. */
     paused?: boolean;
 }
@@ -121,7 +125,7 @@ const sourceSkipReason = (
     declaration: CrossSourceDeclaration,
     state: CrossSourceState,
     feature: CrossSourceFeature,
-): Exclude<CrossSourceSkipReason, 'fallback-off'> | null => {
+): Exclude<CrossSourceSkipReason, 'fallback-off' | 'fallback-paused'> | null => {
     // Used only for matching: the lyric and metadata match with no account, and nothing else.
     const matchingOnly = !state.enabled && Boolean(state.matchingOnly);
     if (!state.enabled && !matchingOnly) return 'not-enabled';
@@ -142,6 +146,7 @@ const judge = (declaration: CrossSourceDeclaration, state: CrossSourceState, fea
     const standIn = (because: CrossSourceStandInReason, otherwise: CrossSourceSkipReason): Judgement => {
         if (state.fallback === 'on') return { route: 'fallback', because };
         if (state.fallback === 'off') return { skip: 'fallback-off' };
+        if (state.fallback === 'paused') return { skip: 'fallback-paused' };
         return { skip: otherwise };
     };
     if (fallback === 'only') {
@@ -266,7 +271,7 @@ const liveState = (feature: CrossSourceFeature, declaration: CrossSourceDeclarat
     return {
         ...state,
         switchedOff: sourceSwitchedOff(sourceId),
-        fallback: !sourcesSettledNow() ? 'unsettled' : policy.available(sourceId) ? 'on' : 'off',
+        fallback: sourcesSettledNow() ? policy.availability(sourceId) : 'unsettled',
         paused: Boolean(policy.sourcePaused?.(sourceId)),
     };
 };

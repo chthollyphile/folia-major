@@ -3195,6 +3195,7 @@ export default {
     "crossSourceSkipNeedsAccount": "cần đăng nhập",
     "crossSourceSkipMatchingOnly": "chỉ dùng để khớp",
     "crossSourceSkipFallbackOff": "hiện không dùng được và nguồn dự phòng ẩn danh đang tắt",
+    "crossSourceSkipFallbackPaused": "hiện không dùng được và nguồn dự phòng ẩn danh đang tạm dừng",
     "keepProviderWordTiming": "Giữ lời từng từ có sẵn của nền tảng",
     "keepProviderWordTimingDesc": "Khi bài trên Apple Music có sẵn lời từng từ, chỉ thay lời đó nếu nguồn chọn ở Ưu tiên khớp lời bài hát cũng có lời từng từ; không tìm ở nguồn khác. Tắt để chọn trong mọi nguồn theo thứ tự ưu tiên như các bài khác.",
     "localLyricsPriority": "Ưu tiên lời bài hát nội bộ",

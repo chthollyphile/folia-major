@@ -3195,6 +3195,7 @@ export default {
     "crossSourceSkipNeedsAccount": "perlu masuk akun",
     "crossSourceSkipMatchingOnly": "hanya dipakai untuk pencocokan",
     "crossSourceSkipFallbackOff": "tidak bisa dipakai sekarang dan cadangan anonimnya mati",
+    "crossSourceSkipFallbackPaused": "tidak bisa dipakai sekarang dan cadangan anonimnya sedang dijeda",
     "keepProviderWordTiming": "Pertahankan lirik per kata bawaan platform",
     "keepProviderWordTimingDesc": "Saat lagu Apple Music punya lirik per kata bawaan, lirik itu hanya diganti jika sumber yang dipilih di Prioritas pencocokan lirik juga punya lirik per kata; sumber lain tidak dicari. Matikan untuk memilih dari semua sumber sesuai prioritas, seperti lagu lain.",
     "localLyricsPriority": "Prioritas lirik lagu lokal",

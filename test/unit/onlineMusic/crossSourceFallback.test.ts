@@ -27,6 +27,7 @@ import {
     setLyricSourceFallbackPolicy,
     type LyricSourceEntry,
     type LyricSourceFallbackAccess,
+    type LyricSourceFallbackPolicy,
 } from '@/utils/lyrics/lyricSources';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 
@@ -102,6 +103,13 @@ describe('crossSource · the fallback table (pure, spec §3.1)', () => {
         expect(one(declaration({ fallback: 'standby', access: 'account' }), state({ fallback: 'off' }))).toEqual({ skip: 'fallback-off' });
     });
 
+    it('skips as fallback-paused where the fallback would stand in but is paused (its breaker, the first-run question)', () => {
+        expect(one(only, state({ enabled: false, fallback: 'paused' }))).toEqual({ skip: 'fallback-paused' });
+        expect(one(standby, state({ availability: { configured: false }, fallback: 'paused' }))).toEqual({ skip: 'fallback-paused' });
+        // A source paused by its own breaker is asked again while its fallback is paused too.
+        expect(one(standby, state({ paused: true, fallback: 'paused' }))).toEqual({ route: 'source' });
+    });
+
     it('skips as before, with the source\'s own reason, while the sources have not settled', () => {
         expect(one(only, state({ enabled: false, fallback: 'unsettled' }))).toEqual({ skip: 'not-enabled' });
         expect(one(declaration({ fallback: 'standby', access: 'account' }), state({ fallback: 'unsettled' }))).toEqual({ skip: 'needs-account' });
@@ -121,6 +129,8 @@ describe('crossSource · the fallback table (pure, spec §3.1)', () => {
     });
 });
 
+const OPEN: LyricSourceFallbackPolicy = { availability: () => 'on' };
+
 const fallbackEntry = (id: string): LyricSourceEntry => ({
     id, labelKey: `lyricProvider.${id}`, platform: true, metadataMatch: true, localMetadataIdentity: true,
 });
@@ -138,6 +148,8 @@ describe('crossSource · the fallback table, live', () => {
 
     beforeEach(() => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
+        // What the fallback's feature installs once the first-run question is answered and its switch is on.
+        undo.push(setLyricSourceFallbackPolicy(OPEN));
     });
 
     afterEach(() => {
@@ -218,16 +230,35 @@ describe('crossSource · the fallback table, live', () => {
         expect(participants('metadata').ready).toEqual(['kugou']);
     });
 
-    it('a fallback its policy keeps off: fallback-off; a source paused by its breaker: the fallback', () => {
+    it('a fallback its policy keeps off: fallback-off; paused: fallback-paused; a source paused by its breaker: the fallback', () => {
         undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()));
+        undo.push(registerLyricSourceFallback(fallbackEntry('qq'), fakeAccess()));
         undo.push(registerLyricSourceFallback(fallbackEntry('kugou'), fakeAccess()));
-        const unset = setLyricSourceFallbackPolicy({ available: id => id !== 'netease', sourcePaused: id => id === 'kugou' });
+        takeQqAway();
+        undo.push(setLyricSourceFallbackPolicy({
+            availability: (id: string) => (id === 'netease' ? 'off' : id === 'qq' ? 'paused' : 'on'),
+            sourcePaused: (id: string) => id === 'kugou',
+        }));
         expect(participantSkipReason('lyrics', 'netease')).toBe('fallback-off');
+        expect(participantSkipReason('lyrics', 'qq')).toBe('fallback-paused');
         expect(participants('lyrics').standIns.kugou).toBe('paused');
         expect(participantRoute('lyrics', 'kugou')).toBe('fallback');
-        unset();
+        undo.push(setLyricSourceFallbackPolicy(OPEN));
         expect(participantRoute('lyrics', 'netease')).toBe('fallback');
+        expect(participantRoute('lyrics', 'qq')).toBe('fallback');
         expect(participantRoute('lyrics', 'kugou')).toBe('source');
+    });
+
+    it('fails closed: with no policy installed, or once it is taken out, no fallback is asked', () => {
+        undo.splice(0).reverse().forEach(step => step());
+        undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()));
+        expect(participantSkipReason('lyrics', 'netease')).toBe('fallback-off');
+        expect(participants('metadata').ready).toEqual(['qq', 'kugou']);
+        const unset = setLyricSourceFallbackPolicy(OPEN);
+        expect(participantRoute('lyrics', 'netease')).toBe('fallback');
+        unset();
+        expect(participantSkipReason('lyrics', 'netease')).toBe('fallback-off');
+        expect(participantRoute('lyrics', 'netease')).toBeNull();
     });
 
     it('before the sources have settled: skipped as before, and the fallback stands in once they have', async () => {
@@ -259,14 +290,14 @@ describe('crossSource · the fallback table, live', () => {
             act(() => { remove = registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()); });
             expect(seen.at(-1)![0]).toBe('netease');
             let unset: () => void = () => {};
-            act(() => { unset = setLyricSourceFallbackPolicy({ available: () => false }); });
+            act(() => { unset = setLyricSourceFallbackPolicy({ availability: () => 'off' }); });
             expect(seen.at(-1)).not.toContain('netease');
             act(() => unset());
+            act(() => { undo.push(setLyricSourceFallbackPolicy(OPEN)); });
+            expect(seen.at(-1)![0]).toBe('netease');
             let settle: () => void = () => {};
             const wait = new Promise<void>((resolve) => { settle = resolve; });
             act(() => setBuiltinSourcesSettled(wait));
-            // Nothing tells the hook the wait began; it reads it at its next render.
-            act(() => setSourceStates({ kugou: 'enabled' }));
             expect(seen.at(-1)).not.toContain('netease');
             await act(async () => {
                 settle();

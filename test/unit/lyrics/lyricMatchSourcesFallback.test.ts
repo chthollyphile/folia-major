@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // @builtin-sources
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAmllDbPlatformChorusRanges, getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
-import { registerLyricSource, registerLyricSourceFallback, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
+import { registerLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
 import { getOnlineMusicProvider, registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { declareSource } from '@/services/onlineMusic/sourceDeclarations';
 import { setSourceStates } from '@/services/onlineMusic/sourceStates';
@@ -34,6 +34,11 @@ const fakeAccess = (): LyricSourceFallbackAccess => ({
 
 const target = { title: 'Song Title', artist: 'Singer', durationMs: 180_000 };
 const undo: Array<() => void> = [];
+
+beforeEach(() => {
+    // The fallbacks may be asked (the policy fails closed until one is installed).
+    undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on' }));
+});
 
 afterEach(() => {
     undo.splice(0).reverse().forEach(step => step());
