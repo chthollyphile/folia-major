@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     addSongsToFoliaPlaylist,
-    countLocalSongsInFoliaPlaylists,
+    countLocalSongsLeavingFoliaPlaylists,
     createFoliaPlaylist,
     createFoliaPlaylistFromEntries,
     deleteFoliaPlaylist,
@@ -383,9 +383,9 @@ describe('order after adding, removing and reordering', () => {
         await createFoliaPlaylistFromEntries('One', [localEntry('s1'), localEntry('s2'), entryOf('netease', 7)]);
         await createFoliaPlaylistFromEntries('Two', [localEntry('s1')]);
 
-        expect(await countLocalSongsInFoliaPlaylists(['s1', 's2', 's3'])).toBe(2);
-        expect(await countLocalSongsInFoliaPlaylists(['s3'])).toBe(0);
-        expect(await countLocalSongsInFoliaPlaylists([])).toBe(0);
+        expect(await countLocalSongsLeavingFoliaPlaylists(['s1', 's2', 's3'])).toBe(2);
+        expect(await countLocalSongsLeavingFoliaPlaylists(['s3'])).toBe(0);
+        expect(await countLocalSongsLeavingFoliaPlaylists([])).toBe(0);
     });
 
     it('keeps the cover details on the summary in step with the head of the playlist', async () => {

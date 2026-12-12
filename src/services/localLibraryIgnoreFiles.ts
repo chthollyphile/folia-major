@@ -1,7 +1,7 @@
 import type { LocalLibrarySnapshot, LocalLibrarySnapshotNode } from '../types';
 import { getDirHandles, getLocalLibrarySnapshot } from './db';
 import { LocalFolderUnavailableError, previewFoliaIgnoreExclusions, querySavedHandlePermission, resyncFolder } from './localMusicService';
-import { countLocalSongsInFoliaPlaylists } from './foliaPlaylist/foliaPlaylistService';
+import { countLocalSongsLeavingFoliaPlaylists } from './foliaPlaylist/foliaPlaylistService';
 
 // src/services/localLibraryIgnoreFiles.ts
 // The .foliaignore files of each imported folder, for the 本地曲库 settings page: which ones the last scan read
@@ -147,7 +147,7 @@ export const previewLocalLibraryIgnoreFile = async (path: string, text: string):
     try {
         const removed = await previewFoliaIgnoreExclusions(root, rootFolderName, path, text);
         const removedSongIds = removed.map(song => song.id);
-        return { status: 'ready', removedSongIds, inPlaylistCount: await countLocalSongsInFoliaPlaylists(removedSongIds) };
+        return { status: 'ready', removedSongIds, inPlaylistCount: await countLocalSongsLeavingFoliaPlaylists(removedSongIds) };
     } catch (error) {
         if (error instanceof LocalFolderUnavailableError) return { status: 'unavailable' };
         throw error;

@@ -9,7 +9,7 @@ import {
 } from '@/services/localLibraryIgnoreFiles';
 import { getDirHandles, getLocalLibrarySnapshot } from '@/services/db';
 import { LocalFolderUnavailableError, previewFoliaIgnoreExclusions, querySavedHandlePermission, resyncFolder } from '@/services/localMusicService';
-import { countLocalSongsInFoliaPlaylists } from '@/services/foliaPlaylist/foliaPlaylistService';
+import { countLocalSongsLeavingFoliaPlaylists } from '@/services/foliaPlaylist/foliaPlaylistService';
 import type { LocalLibrarySnapshot } from '@/types';
 
 // test/unit/services/localLibraryIgnoreFiles.test.ts
@@ -26,7 +26,7 @@ vi.mock('@/services/localMusicService', () => ({
     querySavedHandlePermission: vi.fn(),
     resyncFolder: vi.fn(),
 }));
-vi.mock('@/services/foliaPlaylist/foliaPlaylistService', () => ({ countLocalSongsInFoliaPlaylists: vi.fn() }));
+vi.mock('@/services/foliaPlaylist/foliaPlaylistService', () => ({ countLocalSongsLeavingFoliaPlaylists: vi.fn() }));
 
 class FakeFile {
     constructor(public name: string, public content: string) {}
@@ -215,13 +215,13 @@ describe('checking a save before it is made', () => {
 
     it('names the songs the new rules take out and how many of them are in playlists, writing nothing', async () => {
         vi.mocked(previewFoliaIgnoreExclusions).mockResolvedValue([songAt('Music/Album/a.flac'), songAt('Music/Album/b.flac')]);
-        vi.mocked(countLocalSongsInFoliaPlaylists).mockResolvedValue(1);
+        vi.mocked(countLocalSongsLeavingFoliaPlaylists).mockResolvedValue(1);
 
         const result = await previewLocalLibraryIgnoreFile('Music/Album/.foliaignore', '*.flac\n');
 
         expect(result).toEqual({ status: 'ready', removedSongIds: ['id:Music/Album/a.flac', 'id:Music/Album/b.flac'], inPlaylistCount: 1 });
         expect(previewFoliaIgnoreExclusions).toHaveBeenCalledWith(root, 'Music', 'Music/Album/.foliaignore', '*.flac\n');
-        expect(countLocalSongsInFoliaPlaylists).toHaveBeenCalledWith(['id:Music/Album/a.flac', 'id:Music/Album/b.flac']);
+        expect(countLocalSongsLeavingFoliaPlaylists).toHaveBeenCalledWith(['id:Music/Album/a.flac', 'id:Music/Album/b.flac']);
         // Asked for what the save needs, so confirming does not ask again.
         expect(root.requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
         expect((album.entries[0] as FakeFile).content).toBe('*.flac\n');
