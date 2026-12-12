@@ -116,8 +116,6 @@ export interface CrossSourceParticipants {
     standIns: Record<string, CrossSourceStandInReason>;
 }
 
-const READY_STATE: CrossSourceState = { enabled: true, availability: { configured: true }, signedIn: true };
-
 /** The first table at the top of this file, for the source itself: why it is skipped, or null while it takes part. */
 const sourceSkipReason = (
     declaration: CrossSourceDeclaration,
@@ -188,13 +186,13 @@ export const resolveParticipants = (
     return { ready, skipped, routes, standIns };
 };
 
+// A fallback declares only itself: it needs nobody and no setup.
+const fallbackOnly = (sourceId: string): CrossSourceDeclaration => ({ sourceId, access: 'anonymous', checksAvailability: false, fallback: 'only' });
+
 /**
  * What the sources declare for `feature`, in order (the seam S3 replaces, see the top of this file). A source
  * that is not registered is still declared where a table names it, so that it is reported as `not-enabled`.
  */
-// A fallback declares only itself: it needs nobody and no setup.
-const fallbackOnly = (sourceId: string): CrossSourceDeclaration => ({ sourceId, access: 'anonymous', checksAvailability: false, fallback: 'only' });
-
 export const declaredParticipants = (feature: CrossSourceFeature): CrossSourceDeclaration[] => {
     if (feature === 'lyrics') {
         // The merged view: a main entry where there is one (with its fallback standing by), else the fallback's.
