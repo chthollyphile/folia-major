@@ -1,4 +1,4 @@
-import { LyricData, LyricProviderSource, SongResult } from '../../types';
+import { AmllDbPlatform, LyricData, LyricProviderSource, SongResult } from '../../types';
 import { getOnlineMusicProvider } from '../../services/onlineMusic/providerRegistry';
 import type { ProviderLyricSearchAlias, ProviderLyricsResult } from '../../types/onlineMusic';
 import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider';
@@ -12,6 +12,7 @@ import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
 import { hasRenderableLyrics } from './validity';
 import {
+    amllDbPlatformSource,
     getAmllDbPlatformChorusRanges,
     getLyricSourceAccess,
     isLyricMatchSourceOffered,
@@ -285,8 +286,11 @@ async function matchUnderArtist(
         },
     } : undefined);
     const activeProviderChorusRanges: ChorusRange[] = providerCandidate?.lyricsResult.chorusRanges ?? [];
-    // The chorus ranges a source that shares them (NetEase) gave in this run.
+    // The chorus ranges a source that shares them gave in this run, that source and the id of its song they are of (more
+    // than one platform lends).
     let sharedChorusRanges: ChorusRange[] = [];
+    let sharedChorusSource: LyricProviderSource | null = null;
+    let sharedChorusSongId: string | null = null;
     const bestCandidates = new Map<LyricProviderSource, SongResult | null>();
     // Each source's song only a cover's timing takes (selectBestCandidate), asked after everything else.
     const coverTimingCandidates = new Map<LyricProviderSource, SongResult>();
@@ -416,6 +420,16 @@ async function matchUnderArtist(
         song,
     });
 
+    // The chorus ranges of the song AMLL DB kept a lyric under: the ranges lent in this run where they are that very song's
+    // (lent by its platform, for its id), else its platform's for its id, else (none there, or not had) the lent ones.
+    const amllDbPlatformChorus = async (platform: AmllDbPlatform, songId: number | string): Promise<ChorusRange[]> => {
+        if (sharedChorusRanges.length > 0 && sharedChorusSource === amllDbPlatformSource(platform) && sharedChorusSongId === String(songId)) {
+            return sharedChorusRanges;
+        }
+        const own = await getAmllDbPlatformChorusRanges(platform, songId, options.fallbackPriority);
+        return own.length > 0 ? own : sharedChorusRanges;
+    };
+
     const tryAmllDbCandidate = async (
         platform: 'ncm' | 'qq',
         song: any,
@@ -437,9 +451,7 @@ async function matchUnderArtist(
             ? activeProviderChorusRanges.length > 0
                 ? activeProviderChorusRanges
                 : platform === 'ncm'
-                    ? (sharedChorusRanges.length > 0
-                        ? sharedChorusRanges
-                        : await getAmllDbPlatformChorusRanges(platform, (song as SongResult).id, options.fallbackPriority))
+                    ? await amllDbPlatformChorus(platform, (song as SongResult).id)
                     : []
             : [];
         const decoratedLyrics = chorusRanges.length > 0
@@ -480,6 +492,8 @@ async function matchUnderArtist(
             }
             if (access.sharesChorusRanges && processed.chorusRanges && processed.chorusRanges.length > 0) {
                 sharedChorusRanges = processed.chorusRanges;
+                sharedChorusSource = source;
+                sharedChorusSongId = String(song.id);
             }
         }
         if (!hasRenderableLyrics(processed.lyrics)) return null;

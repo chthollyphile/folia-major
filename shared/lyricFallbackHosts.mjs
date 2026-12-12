@@ -13,6 +13,7 @@
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const QQ_HEADERS = Object.freeze({ Referer: 'https://y.qq.com/', 'User-Agent': BROWSER_UA });
 const BROWSER_HEADERS = Object.freeze({ 'User-Agent': BROWSER_UA });
+const NETEASE_HEADERS = Object.freeze({ Referer: 'https://music.163.com/', 'User-Agent': BROWSER_UA });
 
 export default Object.freeze({
     timeoutMs: 5000,
@@ -70,5 +71,14 @@ export default Object.freeze({
         Object.freeze({ platform: 'kugou', origin: 'https://krcs.kugou.com', paths: Object.freeze(['/search']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
         Object.freeze({ platform: 'kugou', origin: 'https://lyrics.kugou.com', paths: Object.freeze(['/download']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
         Object.freeze({ platform: 'kugou', origin: 'https://expendablekmr.kugou.com', paths: Object.freeze(['/v1/audio_climax/audio']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
+        // NetEase's plain-text web API: the song search, a song's lyrics, details and chorus (no weapi / eapi). Not in
+        // the public web site's defaults: only the desktop and Docker carry it.
+        Object.freeze({
+            platform: 'netease',
+            origin: 'https://music.163.com',
+            paths: Object.freeze(['/api/cloudsearch/pc', '/api/song/lyric/v1', '/api/song/detail/', '/api/song/chorus']),
+            methods: Object.freeze(['GET']),
+            headers: NETEASE_HEADERS,
+        }),
     ]),
 });
