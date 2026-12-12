@@ -15,8 +15,9 @@ import { Segments } from './shell/Segments';
 // src/components/panelTab/SourceTab.tsx
 // The panel tab that follows the playing song, as one layout for every kind of song: where the
 // lyrics come from, the timeline offset, online matching and the lyric file window, the audio gain,
-// and what is known about the file. LocalTab, NaviTab and OnlineLyricsTab each work out these
-// things for their kind of song and hand them over; a new kind of song is one more such file.
+// and what is known about the file, with actions on the song's own data where its kind has some.
+// LocalTab, NaviTab and OnlineLyricsTab each work out these things for their kind of song and hand
+// them over; a new kind of song is one more such file.
 // Each of them keys this layout by the song: a number half typed in the offset field and an open
 // lyric file window belong to one song, and go when another song starts.
 
@@ -39,6 +40,8 @@ type SourceTabProps<K extends string> = {
     onLyricTimelineOffsetChange: (offsetMs: number) => void;
     /** What is known about the song's file or its copy on a server. */
     facts?: ReadonlyArray<Fact>;
+    /** Actions on the song's own data (a local file's metadata), in a row under the facts. */
+    fileActions?: React.ReactNode;
     isDaylight: boolean;
 };
 
@@ -55,6 +58,7 @@ export const SourceTab = <K extends string>({
     lyricTimelineOffsetMs,
     onLyricTimelineOffsetChange,
     facts,
+    fileActions,
     isDaylight,
 }: SourceTabProps<K>): React.ReactElement => {
     const { t } = useTranslation();
@@ -100,6 +104,11 @@ export const SourceTab = <K extends string>({
                     <GroupLine />
                     <FactList facts={facts} />
                 </>
+            )}
+            {fileActions && (
+                <div className="flex flex-wrap gap-2 px-1 py-2">
+                    {fileActions}
+                </div>
             )}
         </div>
     );

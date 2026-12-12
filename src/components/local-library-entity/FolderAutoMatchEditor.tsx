@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HardDrive, Loader2, Square, WandSparkles } from 'lucide-react';
+import { HardDrive, Info, Loader2, Square, WandSparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
-import { batchAutoMatchLocalSongMetadata, useImportedSnapshotForLocalSong } from '../../services/localSongMetadataMatchService';
+import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipants';
+import { batchAutoMatchLocalSongMetadata, useImportedSnapshotForLocalSong, type LocalSongMetadataMatchUpdate } from '../../services/localSongMetadataMatchService';
 import type { OnlineMetadataCandidate } from '../../services/onlineMetadataSearchService';
+import { getLocalSongAutoMatchSettings, useLocalLibrarySettingsStore } from '../../stores/useLocalLibrarySettingsStore';
+import { getLocalSongFieldsToFill, isAnyLocalSongFieldSwitchOn } from '../../utils/localSongFieldPlan';
 import { FolderSongPicker } from './FolderSongPicker';
+import { folderAutoMatchOutcome, partitionFolderAutoMatchSongs, type FolderAutoMatchOutcome } from './folderAutoMatchStatus';
 
 // src/components/local-library-entity/FolderAutoMatchEditor.tsx
-// Runs and reports the metadata-and-cover folder batch while keeping manual song matching available.
+// Runs and reports the metadata-and-cover folder batch while keeping manual song matching available. Each song says
+// what really happened (filled, nothing to add, nothing missing, not found); with no metadata switch on or no source to
+// ask, nothing runs and the editor says why, with the way to the 本地曲库 settings.
 
 interface FolderAutoMatchEditorProps {
     songs: LocalSong[];
@@ -16,7 +22,20 @@ interface FolderAutoMatchEditorProps {
     isDaylight: boolean;
     onManualMatch: (song: LocalSong) => void;
     onChanged: () => Promise<void>;
+    /** Leaves the folder panel for the 本地曲库 settings page, where the online fill switches are. */
+    onOpenLocalLibrarySettings: () => void;
 }
+
+const OUTCOME_KEYS: Record<FolderAutoMatchOutcome, string> = {
+    filled: 'localLibrarySettings.folderMatch.filled',
+    'nothing-new': 'localLibrarySettings.folderMatch.nothingNew',
+    'nothing-to-fill': 'localLibrarySettings.folderMatch.nothingToFill',
+    'not-found': 'localLibrarySettings.folderMatch.notFound',
+    failed: 'localLibrarySettings.folderMatch.failed',
+    skipped: 'localLibrarySettings.folderMatch.skipped',
+    'passed-over': 'localLibrarySettings.folderMatch.passedOver',
+    'not-ready': 'localLibrarySettings.folderMatch.notReady',
+};
 
 const formatMatchCandidate = (candidate: OnlineMetadataCandidate) => [
     candidate.title,
@@ -24,15 +43,19 @@ const formatMatchCandidate = (candidate: OnlineMetadataCandidate) => [
     candidate.album?.name,
 ].filter(Boolean).join(' · ');
 
-export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManualMatch, onChanged }: FolderAutoMatchEditorProps) => {
+export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManualMatch, onChanged, onOpenLocalLibrarySettings }: FolderAutoMatchEditorProps) => {
     const { t } = useTranslation();
     const assignmentBySongId = useMemo(() => new Map(assignments.map(item => [item.songId, item])), [assignments]);
+    // Picked at first: the songs a search could fill something in for, with the switches as they are now.
     const [selectedSongIds, setSelectedSongIds] = useState(() => new Set(songs
-        .filter(song => {
-            const assignment = assignmentBySongId.get(song.id);
-            return !song.noAutoMatch && (!assignment?.artistEntityIds.length || !assignment.albumEntityId);
-        })
+        .filter(song => !song.noAutoMatch
+            && getLocalSongFieldsToFill(song, assignmentBySongId.get(song.id), getLocalSongAutoMatchSettings()).length > 0)
         .map(song => song.id)));
+    const metadataSwitchOn = useLocalLibrarySettingsStore(isAnyLocalSongFieldSwitchOn);
+    const hasMetadataSource = useCrossSourceParticipants('metadata').ready.length > 0;
+    const blockedReason = !metadataSwitchOn
+        ? t('localLibrarySettings.folderMatch.switchesOff')
+        : !hasMetadataSource ? t('localLibrarySettings.folderMatch.noSource') : null;
     const [running, setRunning] = useState(false);
     const [restoringLocalInfo, setRestoringLocalInfo] = useState(false);
     const [completed, setCompleted] = useState(0);
@@ -58,26 +81,21 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
 
     const run = async () => {
         const selectedSongs = songs.filter(song => selectedSongIds.has(song.id));
-        if (selectedSongs.length === 0) return;
+        if (selectedSongs.length === 0 || blockedReason) return;
+        const { toSearch, settled } = partitionFolderAutoMatchSongs(selectedSongs, assignmentBySongId, getLocalSongAutoMatchSettings());
         const controller = new AbortController();
         abortControllerRef.current = controller;
         setRunning(true);
-        setCompleted(0);
-        setStatusBySongId(new Map());
+        setCompleted(settled.length);
+        // Known without a search: said at once, without asking any source.
+        setStatusBySongId(new Map(settled.map(({ song, outcome }) => [song.id, t(OUTCOME_KEYS[outcome])])));
         try {
-            await batchAutoMatchLocalSongMetadata(selectedSongs, {
+            await batchAutoMatchLocalSongMetadata(toSearch, {
                 signal: controller.signal,
                 concurrency: 2,
                 onUpdate: update => {
                     setCompleted(value => value + 1);
-                    const statusText = t(`localMusic.autoMatchStatus.${update.status}`);
-                    const candidateText = update.candidate ? formatMatchCandidate(update.candidate) : '';
-                    const displayText = update.status === 'matched'
-                        ? candidateText || statusText
-                        : update.status === 'matched-cover-failed' && candidateText
-                            ? `${candidateText} · ${statusText}`
-                            : statusText;
-                    setStatusBySongId(current => new Map(current).set(update.songId, displayText));
+                    setStatusBySongId(current => new Map(current).set(update.songId, describeUpdate(update)));
                 },
             });
             await onChanged();
@@ -85,6 +103,14 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
             abortControllerRef.current = null;
             setRunning(false);
         }
+    };
+
+    const describeUpdate = (update: LocalSongMetadataMatchUpdate): string => {
+        const outcome = folderAutoMatchOutcome(update);
+        const text = t(OUTCOME_KEYS[outcome]);
+        const candidateText = outcome === 'filled' && update.candidate ? formatMatchCandidate(update.candidate) : '';
+        const coverFailed = update.status === 'matched-cover-failed' ? t('localLibrarySettings.folderMatch.coverFailed') : '';
+        return [text, candidateText, coverFailed].filter(Boolean).join(' · ');
     };
 
     const useLocalInfo = async () => {
@@ -121,12 +147,21 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
                             {restoringLocalInfo ? <Loader2 size={15} className="animate-spin" /> : <HardDrive size={15} />}
                             {t('localMusic.useLocalInfoForSelected', { count: selectedCount })}
                         </button>
-                        <button type="button" disabled={selectedCount === 0 || busy} onClick={() => void run()} className="flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-35">
+                        <button type="button" disabled={selectedCount === 0 || busy || blockedReason !== null} onClick={() => void run()} className="flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-35">
                             <WandSparkles size={15} /> {t('localMusic.startAutoMatch', { count: selectedCount })}
                         </button>
                     </div>
                 )}
             </div>
+            {blockedReason && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
+                    <Info size={14} className="shrink-0" />
+                    <span className="min-w-0 flex-1">{blockedReason}</span>
+                    <button type="button" onClick={onOpenLocalLibrarySettings} className="font-bold underline underline-offset-2">
+                        {t('localLibrarySettings.folderMatch.openSettings')}
+                    </button>
+                </div>
+            )}
             {running && (
                 <div className="h-1.5 overflow-hidden rounded-full bg-current/10">
                     <div className="h-full rounded-full bg-blue-500 transition-[width]" style={{ width: `${selectedCount ? completed / selectedCount * 100 : 0}%` }} />

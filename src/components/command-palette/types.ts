@@ -27,6 +27,7 @@ import type { CommandPaletteSurface } from './surfaces/types';
 import type { CommandSyntaxSpec } from './syntax/types';
 import type { PlaybackEntryView } from '../../stores/usePlaybackEntryViewStore';
 import type { GpuPreference } from '../../stores/useDesktopSettingsStore';
+import type { LocalSongAutoMatchSettingKey } from '../../stores/useLocalLibrarySettingsStore';
 import type { PonderHintVisibility } from '../../types/ponder';
 import type { LibraryWallLook } from '../../utils/libraryWallLook';
 import type { LibraryWallSeamStyle } from '../../utils/libraryWallSeamStyle';
@@ -221,6 +222,24 @@ export type CommandPalettePlaybackContext = {
     /** Whether the current song is a local song, the only kind the instrumental mark applies to. */
     canToggleCurrentSongPureMusicMark: boolean;
     /**
+     * Whether the current song is a local song, whose metadata can be edited in its match window (local-song-edit's
+     * getEditableLocalSongId, as the player panel's pencils ask).
+     */
+    canEditCurrentLocalSong: boolean;
+    /**
+     * Whether the current local song has anything to restore to the file's metadata: the answer the file tab's
+     * restore button reads (local-song-edit's store). A getter read at the press: the answer is read after the song
+     * changed, and this context is not rebuilt when it comes.
+     */
+    canRestoreCurrentLocalSong: () => boolean;
+    /** Opens the match window of the current local song. */
+    openCurrentLocalSongEditor: () => boolean;
+    /**
+     * Puts the file's metadata back over what automatic matching set for the current local song; says so in a status
+     * message, also when there was nothing to take back.
+     */
+    restoreCurrentLocalSongToFileMetadata: () => Promise<boolean>;
+    /**
      * Whether the current song plays through the HiFi engine (mpv) rather than the Web engine.
      * A getter: the route changes with each song, and the context is not rebuilt for it.
      */
@@ -374,6 +393,20 @@ export type CommandPaletteSettingsContext = {
      */
     canAutoScanLocalLibrary: () => boolean;
     toggleLocalLibraryAutoScan: () => void;
+    /** One of the 本地曲库 page's online fill switches (useLocalLibrarySettingsStore): flips the stored value. */
+    toggleLocalLibraryAutoMatch: (key: LocalSongAutoMatchSettingKey) => void;
+    /**
+     * Whether "match all missing" can do anything now (a metadata switch on, a source to ask). A getter: switches and
+     * sources change while the palette is open. The page's button asks the same predicate (canFillMissingLocalMetadata).
+     */
+    canFillMissingLocalMetadata: () => boolean;
+    /** Queues every local song that misses a switched-on field; resolves to how many were queued. */
+    fillMissingLocalMetadata: () => Promise<number>;
+    /**
+     * Opens the 本地曲库 page with its "restore all to the file's metadata" confirm dialog up. The restore cannot be
+     * undone, so the palette only asks; the page's dialog runs it.
+     */
+    requestRestoreLocalMetadata: () => void;
     /**
      * Whether listening reports can be turned on at all - a provider takes them and its
      * account is signed in. A getter because signing in and out changes the answer while the palette

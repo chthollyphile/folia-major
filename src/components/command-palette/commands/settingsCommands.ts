@@ -10,6 +10,7 @@ import { sleepTimerCommand } from './sleepTimerCommand';
 import { providerSetupCommand } from './providerSetupCommand';
 import { subtitleSettingsCommand } from './subtitleSettingsCommand';
 import { lyricExportCommands } from './lyricExportCommands';
+import { localLibraryCommands } from './localLibraryCommands';
 import { Gauge, Images, Languages, Layers3, Library } from 'lucide-react';
 import { latticePosterTintSurface } from '../surfaces/latticePosterTintSurface';
 import { gridViewCardsSurface } from '../surfaces/gridViewCardsSurface';
@@ -387,24 +388,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
         },
     },
     ...lyricExportCommands,
-    createSettingsCommand(
-        'settings-local-library-watch',
-        'Local folder watch settings',
-        'Open the auto scan settings for imported local folders',
-        ['local folder watch', 'auto scan', 'watch folder', '本地文件夹监视', '自动扫描'],
-        'options',
-        'storage',
-        { isAvailable: context => context?.settings.canAutoScanLocalLibrary() ?? true },
-    ),
-    createToggleCommand(
-        'local-library-auto-scan-toggle',
-        'settings',
-        'Auto scan local folders',
-        'Turn automatic rescanning of imported local folders on or off',
-        ['auto scan local', 'watch local folders', 'rescan folders', '自动扫描本地', '监视文件夹'],
-        context => context.settings.toggleLocalLibraryAutoScan(),
-        { isAvailable: context => context?.settings.canAutoScanLocalLibrary() ?? true },
-    ),
+    ...localLibraryCommands,
     createSettingsCommand('settings-desktop', 'Desktop settings', 'Open desktop app settings', ['desktop', 'electron', '桌面', '桌面端'], 'options', 'desktop', { platform: ['electron'] }),
     createSettingsCommand('settings-sources', 'Sources settings', 'Open the online sources: enable each, use it only for matching, or disable it', ['sources', 'online sources', 'providers', 'platforms', 'disable source', 'matching only', '音源', '音源设置', '平台', '停用音源', '只用于匹配'], 'options', 'sources', { platform: ['electron'] }),
     createSettingsCommand('settings-remote', 'Remote Control settings', 'Open the Remote Control window settings: its switches and lyric rows', ['remote control', 'remote window', 'mini player', 'remote lyrics', '遥控窗口', '遥控窗口设置', '妙控窗', '迷你播放器', '遥控歌词'], 'options', 'remote', { platform: ['electron'] }),
