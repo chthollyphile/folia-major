@@ -1593,7 +1593,7 @@ export default {
         "separating": "Memisahkan",
         "ready": "Stem sedang aktif",
         "failed": {
-          "notCached": "Audio lagu ini tidak bisa dibaca: belum di-cache dan tidak ada URL yang bisa dibaca. Diputar apa adanya",
+          "notCached": "Audio lagu ini tidak bisa dibaca: belum di-cache dan tidak ada URL yang bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
           "unreadable": "URL atau file audio lagu ini tidak bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
           "preview": "Hanya cuplikan pratinjau, bukan lagu utuh: tidak dipisah. Diputar apa adanya",
           "decode": "Audio lagu ini gagal didekode. Diputar apa adanya",

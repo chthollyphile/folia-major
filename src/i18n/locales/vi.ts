@@ -1593,7 +1593,7 @@ export default {
         "separating": "Đang tách",
         "ready": "Đang dùng các track đã tách",
         "failed": {
-          "notCached": "Không đọc được âm thanh bài này: chưa lưu đệm và không có URL để đọc. Đang phát bản gốc",
+          "notCached": "Không đọc được âm thanh bài này: chưa lưu đệm và không có URL để đọc. Đang phát bản gốc; tua để thử lại",
           "unreadable": "Không đọc được URL hoặc tệp âm thanh của bài này. Đang phát bản gốc; tua để thử lại",
           "preview": "Chỉ có đoạn nghe thử, không phải cả bài: không tách. Đang phát bản gốc",
           "decode": "Không giải mã được âm thanh bài này. Đang phát bản gốc",
