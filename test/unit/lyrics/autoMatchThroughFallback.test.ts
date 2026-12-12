@@ -136,5 +136,18 @@ describe('autoMatchBestLyric through the fallbacks', () => {
             const lentOnly = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'kugou' });
             expect(chorusLines(lentOnly)).toEqual([['Verse', true], ['Chorus', false]]);
         });
+
+        it('keeps the lyric, with no chorus, where NetEase\'s chorus fails and nothing was lent', async () => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            // NetEase has no lyric of its own (so lends nothing), and asking its chorus fails (a time limit, a refusal).
+            vi.mocked(netease.fetch).mockResolvedValue(null);
+            vi.mocked(netease.getChorusRanges).mockRejectedValue(new Error('rate limited'));
+            vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce(amllLyrics() as never);
+            const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'netease' });
+            expect(netease.getChorusRanges).toHaveBeenCalledWith(101);
+            expect(match).toMatchObject({ source: 'amll', id: 101 });
+            expect(match && 'lyrics' in match && match.lyrics.isWordByWord).toBe(true);
+            expect(chorusLines(match)).toEqual([['Verse', false], ['Chorus', false]]);
+        });
     });
 });

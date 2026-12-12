@@ -418,14 +418,10 @@ async function matchUnderArtist(
         song,
     });
 
-    // The chorus ranges of the platform AMLL DB kept a lyric under, for its id; where it has none (or, with ranges another
-    // platform lent in hand, cannot be asked), the lent ones.
+    // The chorus ranges of the platform AMLL DB kept a lyric under, for its id; where it has none (or they were not had),
+    // the lent ones.
     const amllDbPlatformChorusOr = async (platform: AmllDbPlatform, songId: number | string, lent: ChorusRange[]): Promise<ChorusRange[]> => {
-        const own = await getAmllDbPlatformChorusRanges(platform, songId, options.fallbackPriority).catch((error: unknown) => {
-            if (lent.length === 0) throw error;
-            console.warn(`[autoMatchBestLyric] AMLLDB ${platform}/${songId}: its platform's chorus was not had; the lent ranges stand in`, error);
-            return [];
-        });
+        const own = await getAmllDbPlatformChorusRanges(platform, songId, options.fallbackPriority);
         return own.length > 0 ? own : lent;
     };
 

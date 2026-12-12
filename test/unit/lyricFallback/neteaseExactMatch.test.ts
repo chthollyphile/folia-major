@@ -14,6 +14,7 @@ import { setLyricSourceFallbackPolicy } from '@/utils/lyrics/lyricSources';
 import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
 import lyricAnswer from './fixtures/netease/lyric.json';
 import chorusAnswer from './fixtures/netease/chorus.json';
+import riskAnswer from './fixtures/netease/search-risk.json';
 
 // The host parses a source's tracks in the lyrics worker; run the same parser inline.
 vi.mock('@/utils/lyrics/workerClient', async () => {
@@ -41,7 +42,8 @@ vi.mock('@/utils/lyrics/providers/amllDbProvider', async importOriginal => ({
 //   older build, a number). Without "best lyric" only that song's lyrics are taken (exactMatchOnly), and NetEase's
 //   lyrics are fetched by the id alone (knownById): no search, the lyric and its chorus, the chorus marked;
 // - an AMLL DB lyric kept under a NetEase id (`ncm`) that marks no chorus borrows NetEase's chorus for that id, through
-//   the same route (lyricMatchSources.ts getAmllDbPlatformChorusRanges).
+//   the same route (lyricMatchSources.ts getAmllDbPlatformChorusRanges); where that chorus fails, the lyric is kept
+//   without one.
 // The answers are the NetEase fixtures (hand-written lyrics, NetEase's recorded chorus); nothing is reached.
 
 const ID = '186016';
@@ -69,6 +71,7 @@ const CHORUS_MARKED = [['Hello world', false], ['Second line', false], ['Chorus 
 
 const undo: Array<() => void> = [];
 let request: ReturnType<typeof vi.fn<FallbackEnv['request']>>;
+let answers: Record<string, unknown>;
 
 beforeEach(() => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -81,7 +84,7 @@ beforeEach(() => {
         onboardingOwed: () => false,
         sourceDisabled: () => false,
     })));
-    const answers: Record<string, unknown> = { [LYRIC]: lyricAnswer, [CHORUS]: chorusAnswer };
+    answers = { [LYRIC]: lyricAnswer, [CHORUS]: chorusAnswer };
     request = vi.fn<FallbackEnv['request']>(async sent => ({ status: 200, text: JSON.stringify(answers[addressOf(sent.url)]) }));
     undo.push(registerLyricFallbackPlatforms({ platforms: ['netease'], request }));
 });
@@ -127,5 +130,24 @@ describe('NetEase through its fallback, with no NetEase source', () => {
         const fetched = await fetchLyricsForMatchSource('amll', amll);
         expect(fetched?.matchedLyricsProviderPlatform).toBe('ncm');
         expect(chorusOf(fetched?.lyrics?.lines)).toEqual(CHORUS_MARKED);
+    });
+
+    it('keeps the AMLL DB lyric, with no chorus, where NetEase refuses its chorus', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        answers[CHORUS] = riskAnswer;
+        await expect(getAmllDbPlatformChorusRanges('ncm', 186016)).resolves.toEqual([]);
+
+        vi.mocked(fetchAmllDbLyrics).mockResolvedValue({
+            lines: [
+                { fullText: 'Hello world', startTime: 1, endTime: 3, words: [] },
+                { fullText: 'Chorus line', startTime: 85, endTime: 88, words: [] },
+            ],
+            isWordByWord: true,
+        } as never);
+        const amll = toAmllDbSongResult({ id: 1, ncmMusicIds: [ID], qqMusicIds: [], musicNames: ['晴天'], artistNames: ['周杰伦'] } as never)!;
+        const fetched = await fetchLyricsForMatchSource('amll', amll);
+        expect(fetched?.matchedLyricsProviderPlatform).toBe('ncm');
+        expect(fetched?.lyrics?.isWordByWord).toBe(true);
+        expect(chorusOf(fetched?.lyrics?.lines)).toEqual([['Hello world', false], ['Chorus line', false]]);
     });
 });
