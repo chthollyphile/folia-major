@@ -244,13 +244,14 @@ describe('the KuGou fallback', () => {
         expect(queryOf(requests[1])).toMatchObject({ hash: HASH, album_audio_id: '32100650' });
     });
 
-    it('answers a pure-music notice as pure music, by the host\'s rule, and asks no chorus for it', async () => {
+    it('answers a pure-music notice as pure music, by the host\'s rule, without a chorus', async () => {
         const notice = '[0,5000]<0,5000,0>纯音乐，请欣赏\n';
         const pure = { ...lyricAnswer, contenttype: 2, content: btoa(String.fromCharCode(...new TextEncoder().encode(notice))) };
         const { kugou, requests } = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: pure }, text => isPureMusicLyricText(text));
         const lyrics = await kugou.lyrics({ id: HASH, title: '晴天', artists: [] });
         expect(lyrics).toEqual({ main: { format: 'krc', text: notice }, wordByWord: { format: 'krc', text: notice }, isPureMusic: true });
-        expect(requests.map(request => addressOf(request.url))).toEqual([LYRIC_SEARCH, LYRIC_DOWNLOAD]);
+        // The climax was asked beside the download; a notice goes without it.
+        expect(requests.map(request => addressOf(request.url))).toEqual([LYRIC_SEARCH, LYRIC_DOWNLOAD, CLIMAX]);
         // Without the host's rule, it is a lyric like any other.
         const { kugou: ruleless } = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: pure });
         expect((await ruleless.lyrics({ id: HASH, title: '晴天', artists: [] }))?.isPureMusic).toBeUndefined();
@@ -266,16 +267,59 @@ describe('the KuGou fallback', () => {
 
         const empty = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: { ...lyricAnswer, content: '' } });
         await expect(empty.kugou.lyrics({ id: HASH, title: '晴天', artists: [] })).resolves.toBeNull();
-        // Tags only, no timed line: nothing the host could parse, and no chorus asked.
+        // Tags only, no timed line: nothing the host could parse (the climax asked beside the download goes unused).
         const tags = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: { ...lyricAnswer, contenttype: 2, content: btoa('[ti:x]\n[ar:y]\n') } });
         await expect(tags.kugou.lyrics({ id: HASH, title: '晴天', artists: [] })).resolves.toBeNull();
-        expect(tags.requests.map(request => addressOf(request.url))).toEqual([LYRIC_SEARCH, LYRIC_DOWNLOAD]);
+        expect(tags.requests.map(request => addressOf(request.url))).toEqual([LYRIC_SEARCH, LYRIC_DOWNLOAD, CLIMAX]);
     });
 
     it('takes a lyric KuGou gives as plain LRC as a line-timed one', async () => {
         const lrc = '[00:01.00]Hello world\n[00:03.00]Second line\n';
         const { kugou } = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: { ...lyricAnswer, contenttype: 2, content: btoa(lrc) } });
         await expect(kugou.lyrics({ id: HASH, title: '晴天', artists: [] })).resolves.toEqual({ main: { format: 'lrc', text: lrc } });
+    });
+
+    it('asks the climax beside the download, and waits for it 1.5 s at most once the lyric is in hand', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const requests: string[] = [];
+            // A KRC given as plain text: no decryption to wait for, only the answers.
+            const plainKrc = { ...lyricAnswer, contenttype: 2, content: btoa('[1000,2000]<0,1000,0>Hello <1000,1000,0>world\n') };
+            const answers: Answers = { ...LYRIC_ANSWERS, [LYRIC_DOWNLOAD]: plainKrc };
+            const answered = (answer: unknown) => Promise.resolve({ status: 200, text: JSON.stringify(answer) });
+            // The climax never answers.
+            const kugou = createFallback({
+                request: (sent) => {
+                    const address = addressOf(sent.url);
+                    requests.push(address);
+                    return address === CLIMAX ? new Promise(() => {}) : answered(answers[address]);
+                },
+            });
+            let lyrics: Awaited<ReturnType<typeof kugou.lyrics>> | undefined;
+            void kugou.lyrics({ id: HASH, title: '晴天', artists: [] }).then((value) => { lyrics = value; });
+            await vi.advanceTimersByTimeAsync(1_499);
+            expect(requests).toEqual([LYRIC_SEARCH, LYRIC_DOWNLOAD, CLIMAX]);
+            expect(lyrics).toBeUndefined();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(lyrics?.wordByWord).toMatchObject({ format: 'krc' });
+            expect(lyrics?.chorusRanges).toBeUndefined();
+
+            // A climax that answers within the time is taken.
+            const late = createFallback({
+                request: (sent) => {
+                    const address = addressOf(sent.url);
+                    if (address !== CLIMAX) return answered(answers[address]);
+                    return new Promise(resolve => setTimeout(() => resolve({ status: 200, text: JSON.stringify(chorusAnswer) }), 1_000));
+                },
+            });
+            let withChorus: Awaited<ReturnType<typeof late.lyrics>> | undefined;
+            void late.lyrics({ id: HASH, title: '晴天', artists: [] }).then((value) => { withChorus = value; });
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(withChorus?.chorusRanges).toEqual([{ startTime: 84.17, endTime: 142.17 }]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('keeps the lyric where only its chorus fails, and throws a lyric that does not decrypt as invalid', async () => {

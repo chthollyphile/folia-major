@@ -16,8 +16,9 @@ import { kugouHashOf } from './songs';
 // KRC (encrypted unless the answer says it is plain text; the kit's krcDecrypt opens it). It goes back raw, as the KuGou
 // source hands it: one KRC track as both the line-timed and the word-timed one, which the host parses (its translation
 // and romanization are in the text's [language:] tag, read by the host's KRC parser). Its chorus comes with it where
-// the text has timed lines, from KuGou's climax data (the source does the same); the platform lends it to a source
-// asked after it (index.ts `sharesChorusRanges`).
+// the text has timed lines, from KuGou's climax data, as the source's does; the source asks the climax after the
+// download, this asks it beside the download so that the call stays within the gate's time limit (fetchKugouLyrics).
+// The platform lends the chorus to a source asked after it (index.ts `sharesChorusRanges`).
 
 // A KRC line with its timing ([start,duration]); a text without one has tags only.
 const KRC_TIMED_LINE = /^\s*\[\d+,\d+\]/mu;
@@ -72,26 +73,45 @@ const download = async (env: FallbackEnv, id: string, accessKey: string): Promis
     }
 };
 
+// How long a lyric in hand waits for its chorus. The climax is asked beside the download, so this is only the time it
+// may take past the download's answer; a chorus later than that is left out (the gate's time limit for the whole call
+// is 5 s, and the lyric search and the download come first).
+const CHORUS_GRACE_MS = 1_500;
+
+type ChorusOutcome = { ranges: FallbackChorusRange[] } | { error: unknown } | { late: true };
+
+/** `chorus`'s outcome, or late once `ms` have passed. */
+const withinGrace = (chorus: Promise<ChorusOutcome>, ms: number): Promise<ChorusOutcome> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<ChorusOutcome>((resolve) => { timer = setTimeout(() => resolve({ late: true }), ms); });
+    return Promise.race([chorus, late]).finally(() => clearTimeout(timer));
+};
+
 /**
  * The lyrics of `song`; null where KuGou has none, or the song has no hash to ask by. A pure-music notice is answered as
- * one (env.isPureMusicText). The chorus is left out where it cannot be had: the lyric is in hand, and a failure of the
- * climax alone does not fail it.
+ * one (env.isPureMusicText). The chorus is asked as soon as there is a candidate, beside the download; once the lyric
+ * is in hand it waits for the chorus CHORUS_GRACE_MS at most, and goes without it where the chorus is later, or failed.
+ * A lyric with no timed line (pure music, tags, LRC) goes without it whatever came of it.
  */
 export const fetchKugouLyrics = async (env: FallbackEnv, song: FallbackSong): Promise<FallbackLyrics | null> => {
     const hash = kugouHashOf(song);
     if (!hash) return null;
     const candidate = await candidateOf(env, song, hash);
     if (!candidate) return null;
-    const lyric = await download(env, candidate.id, candidate.accessKey);
+    const lyricAnswer = download(env, candidate.id, candidate.accessKey);
+    // Settled into an outcome at once: a chorus the lyric does not wait for never rejects unheard.
+    const chorus: Promise<ChorusOutcome> = fetchKugouChorus(env, hash).then(ranges => ({ ranges }), (error: unknown) => ({ error }));
+    const lyric = await lyricAnswer;
     if (!lyric) return null;
     const krc = { format: 'krc' as const, text: lyric };
     if (env.isPureMusicText?.(lyric)) return { main: krc, wordByWord: krc, isPureMusic: true };
     if (!KRC_TIMED_LINE.test(lyric)) return LRC_TIMED_LINE.test(lyric) ? { main: { format: 'lrc', text: lyric } } : null;
-    let chorusRanges: FallbackChorusRange[] = [];
-    try {
-        chorusRanges = await fetchKugouChorus(env, hash);
-    } catch (error) {
-        console.warn('[LyricFallback] kugou: the lyric goes without its chorus, the climax was not had', error);
-    }
+    const outcome = await withinGrace(chorus, CHORUS_GRACE_MS);
+    // A failure of the climax, its risk control too, is only logged: the lyric is in hand, and failing the call for it
+    // would throw the lyric away. KuGou's risk control on the lyric search or the download still fails the call, which
+    // is what the fallback's breaker reads.
+    if ('error' in outcome) console.warn('[LyricFallback] kugou: the lyric goes without its chorus, the climax was not had', outcome.error);
+    if ('late' in outcome) console.warn(`[LyricFallback] kugou: the lyric goes without its chorus, the climax took over ${CHORUS_GRACE_MS} ms`);
+    const chorusRanges = 'ranges' in outcome ? outcome.ranges : [];
     return { main: krc, wordByWord: krc, ...(chorusRanges.length > 0 ? { chorusRanges } : {}) };
 };
