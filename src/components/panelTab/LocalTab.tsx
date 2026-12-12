@@ -2,20 +2,36 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { UnifiedSong, ReplayGainMode } from '../../types';
 import { FileAudio, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { getLyricProviderLabel } from '../../utils/lyrics/lyricSourceLabels';
 import { detectLyricFileIssues } from '../../utils/lyrics/lyricFileIssues';
-import { getLocalSongs } from '../../services/db';
-import type { LocalSong } from '../../types';
+import { getLocalSong } from '../../services/db';
+import { getLocalLibraryAssignment } from '../../services/localLibraryEntityRepository';
+import {
+    LOCAL_MUSIC_UPDATED_EVENT,
+    LOCAL_SONGS_PATCHED_EVENT,
+    type LocalSongsPatchedDetail,
+} from '../../services/localMusicEvents';
+import type { ActiveLocalLyricsSource, LocalSong } from '../../types';
+import type { LocalLibraryAssignment } from '../../types/localLibrary';
 import { isLocalPlaybackSong } from '../../utils/appPlaybackGuards';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
 import SourceTab from './SourceTab';
 import { EmptyState } from './shell/EmptyState';
-import { RestoreFileMetadataButton } from '../app/local-song-edit/RestoreFileMetadataButton';
 import { getEditableLocalSongId } from '../app/local-song-edit/localSongEdit';
+import { LocalSongMetadataGroup } from './local/LocalSongMetadataGroup';
+import {
+    listLocalLyricSources,
+    resolveLocalLyricOrigin,
+    resolveShownLocalSongFieldSources,
+    type LocalLyricOrigin,
+} from './local/localSongSources';
 
 // src/components/panelTab/LocalTab.tsx
-// The song's tab for a local file: reads the song's record from the library and hands SourceTab
-// what it shows for it.
+// The song's tab for a local file: reads the song's record and its assignment from the library and hands SourceTab
+// what it shows for it, in groups by what they act on: the lyrics, the song's metadata (where its fields come from,
+// matching, and the restore to the file's metadata), the audio gain and the file.
 
 interface LocalTabProps {
     currentSong: UnifiedSong;
@@ -29,12 +45,49 @@ interface LocalTabProps {
     isDaylight: boolean;
 }
 
+type LoadedLocalSong = {
+    songId: string;
+    data: LocalSong | null;
+    assignment?: LocalLibraryAssignment;
+};
+
 const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
     const sizes = ['B', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+};
+
+/**
+ * The name of the lyric source a song's online lyric came from. Empty when that source is not installed (its mod is
+ * gone): the source has no name then.
+ */
+const matchedLyricSourceName = (song: LocalSong): string => (
+    getLyricProviderLabel(song.matchedLyricsSource, song.matchedLyricsProviderPlatform)
+);
+
+/** A lyric source's name in the choice between several. */
+const lyricSourceLabel = (song: LocalSong, source: ActiveLocalLyricsSource, t: TFunction): string => {
+    if (source === 'local') return t('localMusic.statusLocal');
+    if (source === 'embedded') return t('localMusic.statusEmbedded');
+    return matchedLyricSourceName(song) || t('localMusic.statusOnline');
+};
+
+const lyricOriginText = (song: LocalSong, origin: LocalLyricOrigin, t: TFunction): string => {
+    switch (origin) {
+        case 'file': return t('localMusic.lyricOriginFile');
+        case 'upload': return t('localMusic.lyricOriginUpload');
+        case 'embedded': return t('localMusic.lyricOriginEmbedded');
+        case 'online':
+        case 'manual': {
+            const how = origin === 'online' ? t('localMusic.lyricOriginOnline') : t('localMusic.lyricOriginManual');
+            const source = matchedLyricSourceName(song);
+            return source ? `${how} · ${source}` : how;
+        }
+        case 'pure-music': return t('localMusic.statusPureMusic');
+        case 'none': return t('localMusic.statusNone');
+    }
 };
 
 const LocalTab: React.FC<LocalTabProps> = ({
@@ -50,56 +103,73 @@ const LocalTab: React.FC<LocalTabProps> = ({
 }) => {
     const { t } = useTranslation();
     const activeSource = usePlaybackStore(state => state.activeLocalLyricsSource);
+    const localLyricsPriority = useLyricSettingsStore(state => state.localLyricsPriority);
 
-    const [loadedLocalData, setLoadedLocalData] = useState<{
-        songId: string;
-        data: LocalSong | null;
-    } | null>(null);
+    const [loaded, setLoaded] = useState<LoadedLocalSong | null>(null);
+    // Counts the library's word that this song's record or assignment changed; each one reads them again.
+    const [revision, setRevision] = useState(0);
     const localSongId = currentSong.localRef?.songId;
     const isLocalSong = isLocalPlaybackSong(currentSong);
     const editableLocalSongId = getEditableLocalSongId(currentSong);
-    const isLocalDataLoading = Boolean(localSongId && loadedLocalData?.songId !== localSongId);
+    const isLocalDataLoading = Boolean(localSongId && loaded?.songId !== localSongId);
     // While the playing song's record is being read, the record read last stays on screen, out of
     // reach: the panel is as tall as its tab, so an empty moment would fold it and open it again.
-    const localData = localSongId ? loadedLocalData?.data ?? null : null;
+    const localData = localSongId ? loaded?.data ?? null : null;
+    const assignment = localSongId ? loaded?.assignment : undefined;
+
+    // A write can change where the song's fields come from and leave what it shows as it was (a match that picked the
+    // values already shown, a restore to file values equal to the online ones, an assignment moved to an entity of the
+    // same name). The player then keeps its song as it is, so the tab listens to the library itself.
+    useEffect(() => {
+        if (!localSongId) return;
+        const reread = () => setRevision(value => value + 1);
+        const rereadIfThisSong = (event: Event) => {
+            if ((event as CustomEvent<LocalSongsPatchedDetail>).detail.songIds.includes(localSongId)) reread();
+        };
+        window.addEventListener(LOCAL_MUSIC_UPDATED_EVENT, reread);
+        window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, rereadIfThisSong);
+        return () => {
+            window.removeEventListener(LOCAL_MUSIC_UPDATED_EVENT, reread);
+            window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, rereadIfThisSong);
+        };
+    }, [localSongId]);
 
     useEffect(() => {
         let active = true;
         if (!localSongId) {
             return;
         }
-        void getLocalSongs().then(songs => {
+        Promise.all([
+            getLocalSong(localSongId),
+            // Without its assignment the song shows the file's artists and album, and the tab names them so.
+            getLocalLibraryAssignment(localSongId).catch((error: unknown) => {
+                console.warn('[LocalTab] Reading the song\'s assignment failed:', error);
+                return undefined;
+            }),
+        ]).then(([data, readAssignment]) => {
             if (active) {
-                setLoadedLocalData({
-                    songId: localSongId,
-                    data: songs.find(song => song.id === localSongId) || null,
-                });
+                setLoaded({ songId: localSongId, data: data ?? null, assignment: readAssignment });
+            }
+        }, (error: unknown) => {
+            // Unreadable: the tab says the song is not in the library rather than keep another song's record. Read again
+            // for the song already shown (after a library event), it keeps what it shows.
+            console.warn('[LocalTab] Reading the song\'s record failed:', error);
+            if (active) {
+                setLoaded(previous => (previous?.songId === localSongId ? previous : { songId: localSongId, data: null }));
             }
         });
         return () => { active = false; };
-    // Source changes keep the same local song id, but the controller refreshes the current-song
-    // snapshot after persisting them. Re-read the record so this panel does not keep stale source UI.
-    }, [localSongId, currentSong]);
+    // A lyric source change keeps the same song id; the controller refreshes the current-song snapshot after persisting
+    // it, and that is read again here too.
+    }, [localSongId, currentSong, revision]);
 
-    // Compute available lyrics sources
-    const availableSources = useMemo(() => {
-        const sources: { key: 'local' | 'embedded' | 'online'; label: string }[] = [];
-        if (!localData) return sources;
-        if (localData.hasLocalLyrics) {
-            sources.push({ key: 'local', label: t('localMusic.statusLocal') });
-        }
-        if (localData.hasEmbeddedLyrics) {
-            sources.push({ key: 'embedded', label: t('localMusic.statusEmbedded') });
-        }
-        if ((localData.matchedLyrics?.lines?.length ?? 0) > 0) {
-            sources.push({ key: 'online', label: getLyricProviderLabel(localData.matchedLyricsSource, localData.matchedLyricsProviderPlatform) });
-        } else if (sources.length === 0 && localData.markedPureMusic) {
-            // A song marked instrumental has no lyrics on purpose: its row says so. A lone entry is
-            // shown as a name, not as a choice, so its key is never picked.
-            sources.push({ key: 'online', label: t('localMusic.statusPureMusic') });
-        }
-        return sources;
-    }, [localData, t]);
+    const lyricSources = useMemo(() => (
+        localData ? listLocalLyricSources(localData).map(key => ({ key, label: lyricSourceLabel(localData, key, t) })) : []
+    ), [localData, t]);
+    const fieldSources = useMemo(
+        () => (localData ? resolveShownLocalSongFieldSources(localData, assignment) : null),
+        [localData, assignment],
+    );
     const localLyricFileIssues = useMemo(
         () => detectLyricFileIssues(localData?.localLyricsContent, localData?.localLyricsFormat),
         [localData?.localLyricsContent, localData?.localLyricsFormat]
@@ -110,7 +180,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
     }
 
     // Nothing has been read yet.
-    if (localSongId && !loadedLocalData) {
+    if (localSongId && !loaded) {
         return <div aria-busy="true" />;
     }
 
@@ -121,6 +191,11 @@ const LocalTab: React.FC<LocalTabProps> = ({
             </EmptyState>
         );
     }
+
+    const lyricOrigin = lyricOriginText(localData, resolveLocalLyricOrigin(localData, activeSource, localLyricsPriority), t);
+    // Several sources are a choice, which names them but not how the one in use came: that goes under the row's
+    // name. One source or none is named by where it comes from, in the row itself.
+    const isLyricChoice = lyricSources.length > 1;
 
     return (
         <div inert={isLocalDataLoading}>
@@ -139,11 +214,16 @@ const LocalTab: React.FC<LocalTabProps> = ({
             )}
             <SourceTab
                 key={localSongId}
-                lyricSources={availableSources}
+                // A lone entry is shown as a name, not as a choice, so its key is never picked.
+                lyricSources={isLyricChoice ? lyricSources : [{ key: lyricSources[0]?.key ?? 'online', label: lyricOrigin }]}
                 activeLyricSource={activeSource}
+                lyricHint={isLyricChoice ? lyricOrigin : undefined}
                 onChangeLyricSource={onChangeLyricsSource}
                 onMatchOnline={onMatchOnline}
                 onImportLyrics={(content, fileName) => onUpdateLocalLyrics(content, false, fileName)}
+                metadataGroup={editableLocalSongId && fieldSources
+                    ? <LocalSongMetadataGroup songId={editableLocalSongId} sources={fieldSources} />
+                    : undefined}
                 gainValues={{
                     trackGain: localData.replayGainTrackGain ?? localData.replayGain,
                     albumGain: localData.replayGainAlbumGain,
@@ -159,7 +239,6 @@ const LocalTab: React.FC<LocalTabProps> = ({
                         value: `${formatBytes(localData.fileSize)}${localData.bitrate ? ` / ${Math.round(localData.bitrate / 1000)} kbps` : ''}`,
                     },
                 ]}
-                fileActions={editableLocalSongId ? <RestoreFileMetadataButton songId={editableLocalSongId} /> : undefined}
                 isDaylight={isDaylight}
             />
         </div>

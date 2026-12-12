@@ -28,6 +28,7 @@ import { hydrateNavidromeLyricPayload, resolvePreferredNavidromeLyrics } from '.
 import { readCachedPlaybackLyrics } from '../../../../services/onlineMusic/cachedPlaybackLyrics';
 import { migrateMatchedLyricsCarrierRenderHints } from '../../../../utils/lyrics/storageMigration';
 import { autoMatchBestLyric, hasOwnLyricAnswer } from '../../../../utils/lyrics/autoMatchBestLyric';
+import { canOpenLyricMatchFor, hasLyricMatchWindowFor } from './lyricMatchAvailability';
 import { getPlatformLyricSource } from '../../../../utils/lyrics/lyricSources';
 import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/formatDetection';
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
@@ -248,9 +249,12 @@ export function useLibraryPlaybackController({
     }, [localSongs]);
     // A local song's window is filled from its library record: without the record there is no
     // window to draw, so none is open.
-    const hasLyricMatchWindow = useCallback((song: SongResult): boolean => (
-        !isLocalPlaybackSong(song) || resolveLocalSongRecord(song) !== undefined
+    const hasLocalSongRecord = useCallback((song: SongResult): boolean => (
+        resolveLocalSongRecord(song) !== undefined
     ), [resolveLocalSongRecord]);
+    const hasLyricMatchWindow = useCallback((song: SongResult): boolean => (
+        hasLyricMatchWindowFor(song, hasLocalSongRecord)
+    ), [hasLocalSongRecord]);
     const isLyricMatchOpen = lyricMatchSongKey !== null && currentSong !== null
         && getPlaybackSongKey(currentSong) === lyricMatchSongKey
         && hasLyricMatchWindow(currentSong);
@@ -1263,14 +1267,16 @@ export function useLibraryPlaybackController({
     }, [currentSong, loadLocalSongs, resolveLatestLocalSongRecord, setCurrentLineIndex, setCurrentSong, setLyrics, setStatusMsg]);
 
     // Opens that window for the song that plays, whatever its kind. A stage song has none.
-    const openLyricMatch = useCallback(() => {
-        if (!currentSong || isStagePlaybackSong(currentSong) || !hasLyricMatchWindow(currentSong)) {
-            return;
+    const canOpenLyricMatch = canOpenLyricMatchFor(currentSong, hasLocalSongRecord);
+    const openLyricMatch = useCallback((): boolean => {
+        if (!canOpenLyricMatchFor(currentSong, hasLocalSongRecord)) {
+            return false;
         }
 
         setIsPanelOpen(false);
         setLyricMatchSongKey(getPlaybackSongKey(currentSong));
-    }, [currentSong, hasLyricMatchWindow, setIsPanelOpen]);
+        return true;
+    }, [currentSong, hasLocalSongRecord, setIsPanelOpen]);
 
     const closeLyricMatch = useCallback(() => {
         setLyricMatchSongKey(null);
@@ -1800,6 +1806,7 @@ export function useLibraryPlaybackController({
         localSongs,
         localPlaylists,
         isLyricMatchOpen,
+        canOpenLyricMatch,
         openLyricMatch,
         closeLyricMatch,
         loadLocalSongs,
