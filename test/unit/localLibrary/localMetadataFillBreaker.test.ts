@@ -76,24 +76,102 @@ describe('local metadata fill breaker', () => {
     });
 
     it('does not give a song up for failures the breaker took back', async () => {
-        const { queue, runs, live, finish, fire } = harness();
-        // s0 fails twice on its own (one short of being given up), then a whole round fails with it.
+        const { queue, runs, live, forgiven, finish, fire } = harness();
+        // s0 fails twice on its own (one short of being given up), then the others fail after it.
         queue.enqueue(['s0']);
         await finish('failed');
         await fire(live()[0]);
         await finish('failed');
         expect(queue.getState().retrySongIds).toEqual(['s0']);
-        await fire(live()[0]);
+        // Failing again does not lengthen the run: s0 is one song in it.
+        expect(queue.getState().streak).toEqual(['s0']);
         queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD).slice(1));
-        // The first two failures plus these make the threshold only with the round; s0 fails a third time inside it.
-        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD - 2; index += 1) await finish('failed');
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD - 1; index += 1) await finish('failed');
         expect(queue.getState().paused).toBe(true);
+        // Both of s0's failures were in the run: both taken back.
+        expect(forgiven[0].filter(songId => songId === 's0')).toHaveLength(2);
         await fire(live().find(timer => timer.delayMs === LOCAL_METADATA_FILL_BREAKER_PAUSE_MS)!);
 
-        // Its third failure was taken back: one more failure is still retried.
+        // One more failure is still retried.
         while (runs[0]?.songId !== 's0') await finish('matched');
         await finish('failed');
         expect(queue.getState().retrySongIds).toContain('s0');
+    });
+
+    // 中-A：两首一直失败的歌（审查的复现）：熔断不能让「三次后放弃」失效，补全最终停下。
+    it('still gives up two songs that always fail, and stops', async () => {
+        const { queue, runs, live, finish, fire } = harness(4);
+        let ran = 0;
+        queue.enqueue(['a', 'b']);
+        for (let guard = 0; guard < 200 && (runs.length > 0 || live().length > 0); guard += 1) {
+            if (runs.length > 0) {
+                ran += 1;
+                await finish('failed');
+            } else {
+                await fire(live()[0]);
+            }
+        }
+
+        expect(queue.getProgress().active).toBe(false);
+        expect(queue.getState().paused).toBe(false);
+        expect(ran).toBe(2 * 3);
+    });
+
+    // 中-A：每首最多被放过一次：放过之后再失败照常计次，三次后照常放弃；音源一直不通时所有歌最终放弃。
+    it('lets each song off once: after the pause its failures count, and every song is given up in the end', async () => {
+        const count = LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1;
+        const { queue, runs, live, forgiven, finish, fire } = harness(4);
+        const ran = new Map<string, number>();
+        queue.enqueue(songs(count));
+        for (let guard = 0; guard < 500 && (runs.length > 0 || live().length > 0); guard += 1) {
+            if (runs.length > 0) {
+                ran.set(runs[0].songId, (ran.get(runs[0].songId) ?? 0) + 1);
+                await finish('failed');
+            } else {
+                await fire(live()[0]);
+            }
+        }
+
+        expect(queue.getProgress().active).toBe(false);
+        // Each song once let off, so at most one failure more than the limit.
+        expect(new Set(forgiven.flat()).size).toBe(count);
+        expect(forgiven.flat()).toHaveLength(count);
+        ran.forEach(times => expect(times).toBeLessThanOrEqual(3 + 1));
+    });
+
+    it('takes the runs it lets off back off the finished count: they wait again', async () => {
+        const { queue, finish } = harness();
+        queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1));
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD; index += 1) await finish('failed');
+
+        expect(queue.getProgress()).toMatchObject({ completed: 0, total: LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1 });
+    });
+
+    it('starts the speed afresh when the pause is over', async () => {
+        const { queue, live, finish, fire, advance } = harness();
+        queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 4));
+        for (let index = 0; index < 3; index += 1) {
+            advance(5_000);
+            await finish('matched');
+        }
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD; index += 1) await finish('failed');
+        advance(LOCAL_METADATA_FILL_BREAKER_PAUSE_MS);
+        await fire(live().find(timer => timer.delayMs === LOCAL_METADATA_FILL_BREAKER_PAUSE_MS)!);
+
+        // Not "0 a minute" from the songs of before the pause.
+        expect(queue.getRatePerMinute()).toBeNull();
+    });
+
+    it('ends the pause when lifted by hand', async () => {
+        const { queue, runs, live, finish } = harness();
+        queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1));
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD; index += 1) await finish('failed');
+        expect(queue.getState().paused).toBe(true);
+
+        queue.lift();
+        expect(queue.getState().paused).toBe(false);
+        expect(live().filter(timer => timer.delayMs === LOCAL_METADATA_FILL_BREAKER_PAUSE_MS)).toHaveLength(0);
+        expect(runs).toHaveLength(1);
     });
 
     it('starts the count over on an answer: a no-match between failures keeps the queue going', async () => {

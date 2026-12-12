@@ -76,13 +76,25 @@ const notePatchedSong = (songId: string) => {
 };
 
 /**
- * The queue's breaker took these failures back: each also counted on the song's stored state (which decides whether a
- * later fill may try it again), so they come off there too. A song once per failure taken back.
+ * Failures this fill wrote onto a song's stored state since its last answer, per song: the most the breaker may take
+ * back there. A run that threw before writing, or whose write failed, adds nothing, so a take-back never eats into
+ * the failures an earlier session stored.
+ */
+const storedFailures = new Map<string, number>();
+
+/**
+ * The queue's breaker took these failures back: those this fill stored also counted on the song's stored state (which
+ * decides whether a later fill may try it again), so they come off there too. A song once per failure taken back.
  */
 const forgiveStoredFailures = (songIds: readonly string[]) => {
     const counts = new Map<string, number>();
     songIds.forEach(songId => counts.set(songId, (counts.get(songId) ?? 0) + 1));
-    counts.forEach((count, songId) => {
+    counts.forEach((asked, songId) => {
+        const stored = storedFailures.get(songId) ?? 0;
+        const count = Math.min(asked, stored);
+        if (count === 0) return;
+        if (stored > count) storedFailures.set(songId, stored - count);
+        else storedFailures.delete(songId);
         void recordLocalSongMetadataMatchState(songId, (previous) => {
             if (previous?.result !== 'failed') return previous;
             const failures = (previous.failures ?? 1) - count;
@@ -106,6 +118,11 @@ const queue = createLocalMetadataFillQueue({
         if (!song || getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).length === 0) return 'skipped';
         const update = await fillLocalSongMetadataOnline(song, { signal });
         if (signal.aborted) return 'skipped';
+        if (update.status === 'failed') {
+            if (update.failureRecorded) storedFailures.set(songId, (storedFailures.get(songId) ?? 0) + 1);
+        } else if (update.status !== 'skipped') {
+            storedFailures.delete(songId);
+        }
         // A match that only confirms what is shown changes nothing the views show.
         if ((update.status === 'matched' || update.status === 'matched-cover-failed') && update.changed) notePatchedSong(songId);
         // Checked just above, in the same task: a cancel or restore before this point already aborted the signal.
@@ -244,7 +261,11 @@ export const canFillMissingLocalMetadata = (): boolean => (
 );
 
 /** "Match all missing": every song of the library that misses a switched-on field, earlier misses included. */
-export const fillAllMissingLocalMetadata = (): Promise<number> => enqueueLocalMetadataFill('all', { force: true });
+/** "Match all missing", asked by hand: also ends a breaker pause (the user's explicit ask goes first). */
+export const fillAllMissingLocalMetadata = (): Promise<number> => {
+    queue.lift();
+    return enqueueLocalMetadataFill('all', { force: true });
+};
 
 /**
  * New or changed files, once a scan has read their tags: their fields are planned again (a tag now present wins over an
@@ -363,6 +384,7 @@ export const resetLocalMetadataFill = async (): Promise<void> => {
     patchedSongIds.clear();
     changedSinceIdle = false;
     coverFailures = 0;
+    storedFailures.clear();
     updateCoverProgress();
 };
 

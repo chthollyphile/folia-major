@@ -6,11 +6,13 @@ import { createFillRateMeter } from './localMetadataFillRate';
 // exponential backoff up to `maxFailures` times, a 'no-match' never retried on its own. Cancelling or disabling aborts
 // the runs in flight (their signal), drops the pending ones and the retry timers (dropping some songs does the same
 // for those songs only); an aborted run still holds its song
-// and its slot until it settles, so a song is never run twice at once. A breaker stands over the whole queue: after
-// `breakerThreshold` failed runs in a row (a 'no-match' is an answer, not a failure) nothing new starts for
-// `breakerPauseMs`; those failures, and the ones of the runs that end during the pause, are taken back (they said
-// something of the sources, not of the songs), and the songs wait their turn again. Knows nothing of songs or the
-// network: the run itself is `deps.process`. Model: test/formal/localMetadataFillQueue.model.test.ts.
+// and its slot until it settles, so a song is never run twice at once. A breaker stands over the whole queue: once
+// `breakerThreshold` different songs have failed in a row (a 'no-match' is an answer, not a failure; a song failing
+// again in the run does not lengthen it) nothing new starts for `breakerPauseMs`; those failures, and the ones of the
+// runs that end during the pause, are taken back (they said something of the sources, not of the songs), and the songs
+// wait their turn again. A song is let off that way once: failing again after the pause counts as usual, so with the
+// sources down for good every song is still given up after `maxFailures` and the queue stops. Knows nothing of songs
+// or the network: the run itself is `deps.process`. Model: test/formal/localMetadataFillQueue.model.test.ts.
 
 export type LocalMetadataFillOutcome = 'matched' | 'no-match' | 'failed' | 'skipped';
 
@@ -29,8 +31,8 @@ export interface LocalMetadataFillQueueDeps {
     breakerThreshold?: number;
     breakerPauseMs?: number;
     /**
-     * The breaker took these failures back (a song once per failure): whatever counted them outside the queue should
-     * forget them too.
+     * The breaker took these failures back (a song once per failure taken back): whatever counted them outside the
+     * queue should forget them too.
      */
     onFailuresForgiven?: (songIds: readonly string[]) => void;
 }
@@ -53,6 +55,8 @@ export interface LocalMetadataFillProgress {
 export interface LocalMetadataFillQueueState {
     enabled: boolean;
     paused: boolean;
+    /** The different songs that have failed in a row since the last answer, oldest first: the breaker's count. */
+    streak: readonly string[];
     pendingSongIds: readonly string[];
     runningSongIds: readonly string[];
     retrySongIds: readonly string[];
@@ -64,6 +68,8 @@ export interface LocalMetadataFillQueue {
     /** Off cancels everything (as cancel) and refuses new songs until on again. */
     setEnabled: (enabled: boolean) => void;
     cancel: () => void;
+    /** Ends a breaker pause now (someone asked for the fill by hand). */
+    lift: () => void;
     /**
      * Lets go of these songs only: their runs in flight are aborted (their results dropped), and they leave the
      * pending list and the retry timers. For a restore of some songs; the others keep going.
@@ -118,8 +124,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     let completed = 0;
     let total = 0;
     let lastFinishedAt: number | null = null;
-    /** The songs of the failed runs in a row (a song once per failure), oldest first. */
-    let streak: string[] = [];
+    /** The different songs failed in a row, oldest first, each with how many of its failures are in the run. */
+    let streak = new Map<string, number>();
+    /** Songs the breaker has already let off once (until queued again from outside). */
+    const forgivenOnce = new Set<string>();
     let pausedUntil: number | null = null;
     let cancelPause: (() => void) | null = null;
     const rate = createFillRateMeter();
@@ -165,32 +173,52 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         }
     };
 
-    /** Puts a song whose failure was taken back to wait its turn again, as its retry would have. */
+    /**
+     * Puts a song whose failures were taken back to wait its turn again, as its retry would have. Already counted in
+     * `total` as waiting when it is still out (taken back from `completed`, or never finished): not counted again.
+     */
     const requeue = (songId: string) => {
         retryTimers.get(songId)?.();
         retryTimers.delete(songId);
         if (pending.has(songId) || running.has(songId)) return;
         pending.add(songId);
-        total += 1;
+    };
+
+    const endPause = () => {
+        cancelPause?.();
+        cancelPause = null;
+        pausedUntil = null;
     };
 
     const resume = () => {
-        cancelPause = null;
-        pausedUntil = null;
+        endPause();
+        // The pause says nothing of the pace: the rate starts over rather than showing the songs of before it spread
+        // over the pause.
+        rate.start(deps.now());
         pump();
         if (!isActive()) lastFinishedAt = deps.now();
         emit();
     };
 
-    /** The breaker trips: nothing starts until the pause is over, and the failures in a row are taken back. */
+    /**
+     * The breaker trips: nothing starts until the pause is over, and the failures in a row of the songs not let off
+     * before are taken back. They no longer count as finished either: the song is one waiting again, as before it ran.
+     */
     const trip = () => {
-        const forgiven = streak;
-        streak = [];
-        forgiven.forEach((songId) => {
-            const count = (failures.get(songId) ?? 0) - 1;
+        const run = streak;
+        streak = new Map();
+        const forgiven: string[] = [];
+        run.forEach((times, songId) => {
+            if (forgivenOnce.has(songId)) return;
+            forgivenOnce.add(songId);
+            const count = (failures.get(songId) ?? 0) - times;
             if (count > 0) failures.set(songId, count);
             else failures.delete(songId);
+            completed -= times;
+            total -= times;
+            if (!pending.has(songId) && !running.has(songId)) total += 1;
             requeue(songId);
+            for (let index = 0; index < times; index += 1) forgiven.push(songId);
         });
         pausedUntil = deps.now() + breakerPauseMs;
         cancelPause = deps.schedule(resume, breakerPauseMs);
@@ -199,8 +227,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
 
     const settle = (songId: string, controller: AbortController, outcome: LocalMetadataFillOutcome) => {
         if (running.get(songId) === controller) running.delete(songId);
-        if (!controller.signal.aborted && outcome === 'failed' && pausedUntil !== null) {
-            // Failed during the pause, most likely for the same reason: not counted, tried again after it.
+        if (!controller.signal.aborted && outcome === 'failed' && pausedUntil !== null && !forgivenOnce.has(songId)) {
+            // Failed during the pause, most likely for the same reason: not counted (it still waits, as far as
+            // `completed` and `total` go), tried again after it. Its one let-off.
+            forgivenOnce.add(songId);
             if (enabled) requeue(songId);
             forgive([songId]);
         } else if (!controller.signal.aborted) {
@@ -223,11 +253,14 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                     }, retryBaseMs * 2 ** (count - 1));
                     retryTimers.set(songId, cancelTimer);
                 }
-                streak.push(songId);
-                if (streak.length >= breakerThreshold) trip();
+                // During the pause there is no run in a row to count: it starts after the pause.
+                if (pausedUntil === null) {
+                    streak.set(songId, (streak.get(songId) ?? 0) + 1);
+                    if (streak.size >= breakerThreshold) trip();
+                }
             } else {
                 failures.delete(songId);
-                streak = [];
+                streak = new Map();
             }
         }
         pump();
@@ -272,10 +305,9 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         retryTimers.forEach(cancelTimer => cancelTimer());
         retryTimers.clear();
         failures.clear();
-        streak = [];
-        cancelPause?.();
-        cancelPause = null;
-        pausedUntil = null;
+        forgivenOnce.clear();
+        streak = new Map();
+        endPause();
         // What was asked before no longer counts, even while the aborted runs are still winding down: a fill queued
         // right after starts its count and its rate afresh.
         completed = 0;
@@ -289,6 +321,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             startRunIfIdle();
             for (const songId of songIds) {
                 failures.delete(songId);
+                forgivenOnce.delete(songId);
                 const cancelTimer = retryTimers.get(songId);
                 if (cancelTimer) {
                     cancelTimer();
@@ -311,6 +344,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             cancelAll();
             emit();
         },
+        lift: () => {
+            if (pausedUntil === null) return;
+            resume();
+        },
         drop: (songIds) => {
             if (songIds.length === 0) return;
             const dropped = new Set(songIds);
@@ -319,9 +356,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 retryTimers.get(songId)?.();
                 retryTimers.delete(songId);
                 failures.delete(songId);
+                forgivenOnce.delete(songId);
+                streak.delete(songId);
             });
             dropped.forEach(songId => pending.delete(songId));
-            streak = streak.filter(songId => !dropped.has(songId));
             emit();
         },
         getProgress: () => progress,
@@ -331,6 +369,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         getState: () => ({
             enabled,
             paused: pausedUntil !== null,
+            streak: [...streak.keys()],
             pendingSongIds: [...pending],
             runningSongIds: [...running.keys()],
             retrySongIds: [...retryTimers.keys()],

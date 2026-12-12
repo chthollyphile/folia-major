@@ -103,4 +103,25 @@ describe('cacheAutoMatchedCover', () => {
         expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
         warn.mockRestore();
     });
+
+    // 低-5：不靠 AbortSignal.any（Safari 17.4 以前没有）。
+    it('downloads, and follows the caller\'s signal, where AbortSignal.any is missing', async () => {
+        const any = AbortSignal.any;
+        Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true, writable: true });
+        try {
+            let downloadSignal: AbortSignal | undefined;
+            vi.mocked(fetchCoverBlob).mockImplementation(async (_url, signal) => {
+                downloadSignal = signal;
+                return new Blob(['cover']);
+            });
+            const caller = new AbortController();
+
+            await expect(cacheAutoMatchedCover('a', COVER, caller.signal)).resolves.toBe(true);
+            expect(storeLocalSongOnlineCover).toHaveBeenCalled();
+            caller.abort();
+            expect(downloadSignal?.aborted).toBe(true);
+        } finally {
+            Object.defineProperty(AbortSignal, 'any', { value: any, configurable: true, writable: true });
+        }
+    });
 });

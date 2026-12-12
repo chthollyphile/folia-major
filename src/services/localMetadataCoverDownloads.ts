@@ -21,15 +21,22 @@ const abortError = () => {
 };
 
 /**
- * fetchCoverBlob that also gives up after COVER_DOWNLOAD_TIMEOUT_MS. The download's signal follows `signal` for good
- * (AbortSignal.any), so what is handed on with the picture still tells whether the download was let go. The timer is a
- * plain one rather than AbortSignal.timeout so that tests can move the clock.
+ * fetchCoverBlob that also gives up after COVER_DOWNLOAD_TIMEOUT_MS. The download's signal follows `signal` for good,
+ * so what is handed on with the picture still tells whether the download was let go: the listener goes with the first
+ * abort (`once`), or at the time limit, when there is nothing left to follow. Written out rather than AbortSignal.any,
+ * which Safari has only since 17.4; a plain timer rather than AbortSignal.timeout, so that tests can move the clock.
  */
 const fetchCoverWithTimeout = async (coverUrl: string, signal?: AbortSignal): Promise<Blob> => {
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), COVER_DOWNLOAD_TIMEOUT_MS);
+    const controller = new AbortController();
+    const follow = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener('abort', follow, { once: true });
+    const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', follow);
+        controller.abort();
+    }, COVER_DOWNLOAD_TIMEOUT_MS);
     try {
-        return await fetchCoverBlob(coverUrl, signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal);
+        return await fetchCoverBlob(coverUrl, controller.signal);
     } finally {
         clearTimeout(timer);
     }

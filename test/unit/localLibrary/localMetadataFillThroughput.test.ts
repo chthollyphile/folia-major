@@ -5,6 +5,7 @@ import { assignImportedSongs } from '../../../src/services/localLibraryCatalogSe
 import {
     cancelLocalMetadataFill,
     enqueueLocalMetadataFill,
+    fillAllMissingLocalMetadata,
     getLocalMetadataCoverProgress,
     getLocalMetadataFillProgress,
     handleLocalSongFilesChanged,
@@ -421,5 +422,109 @@ describe('local metadata fill throughput', () => {
         expect(findAutomaticOnlineMetadataCandidate).toHaveBeenCalledTimes(count);
         expect(getLocalMetadataFillProgress()).toMatchObject({ running: 0, pending: count, waitingRetry: 0 });
         warn.mockRestore();
+    });
+
+    // 低-4：撤回存库的失败次数，只撤回这次补全确实写进库的那几次；没写库就抛错的失败不碰以前留下的次数。
+    it('takes back only the failures this fill stored, not those an earlier session left', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const count = LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1;
+        await assignImportedSongs(songIds(count).map(id => ({
+            ...fromFileName(id),
+            metadataMatchState: { attemptedAt: 0, result: 'failed' as const, failures: 2 },
+        })));
+        // Every run throws before the search: nothing is written for it.
+        const read = vi.spyOn(appDatabase.local_library_assignments, 'get').mockRejectedValue(new Error('read failed'));
+        try {
+            await enqueueLocalMetadataFill('all', { force: true });
+            await vi.waitFor(() => expect(getLocalMetadataFillProgress().pausedUntil).not.toBeNull());
+            await vi.waitFor(() => expect(getLocalMetadataFillProgress().running).toBe(0));
+            await new Promise(resolve => setTimeout(resolve, 20));
+        } finally {
+            read.mockRestore();
+        }
+
+        const states = (await appDatabase.local_music.toArray()).map(song => song.metadataMatchState);
+        expect(states.every(state => state?.result === 'failed' && state.failures === 2)).toBe(true);
+        warn.mockRestore();
+    });
+
+    // 进度显示：暂停时用户点「为缺失项匹配全部」，解除暂停。
+    it('ends a breaker pause when "match all missing" is asked for by hand', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await assignImportedSongs(songIds(LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1).map(fromFileName));
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockRejectedValue(new Error('source down'));
+        await enqueueLocalMetadataFill('all');
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress().pausedUntil).not.toBeNull());
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress().running).toBe(0));
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(null);
+
+        await fillAllMissingLocalMetadata();
+
+        expect(getLocalMetadataFillProgress().pausedUntil).toBeNull();
+        await queueIdle();
+        warn.mockRestore();
+    });
+
+    // 低-2（M2）：背压的等待跟着运行的 signal：取消后台补全时，即使车道里还堆着批量的封面，在等的那次也立刻放开。
+    it('lets a run waiting for the covers to thin out go at once when the fill is stopped', async () => {
+        await assignImportedSongs([...songIds(7), 'z'].map(fromFileName));
+        holdDownloads();
+        const batchSongs = await Promise.all(songIds(7).map(async id => (await appDatabase.local_music.get(id))!));
+        const controller = new AbortController();
+        const batch = batchAutoMatchLocalSongMetadata(batchSongs, { signal: controller.signal });
+        await vi.waitFor(() => expect(autoMatchedCoverLane.getProgress()).toMatchObject({ running: 2, pending: 5 }));
+
+        await enqueueLocalMetadataFill(['z']);
+        await vi.waitFor(() => expect(autoMatchedCoverLane.getProgress().pending).toBe(6));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(getLocalMetadataFillProgress().running).toBe(1);
+
+        cancelLocalMetadataFill();
+        await queueIdle();
+        controller.abort();
+        await batch;
+    });
+
+    // 低-2（M3）：批量的封面加急，排在后台等着的前面。
+    it('starts a folder batch\'s cover before the background fill\'s covers waiting', async () => {
+        await assignImportedSongs([...songIds(4), 'w'].map(fromFileName));
+        const downloads = holdDownloads();
+        await enqueueLocalMetadataFill(songIds(4));
+        await queueIdle();
+        await vi.waitFor(() => expect(downloads).toHaveLength(2));
+
+        const batch = batchAutoMatchLocalSongMetadata([(await appDatabase.local_music.get('w'))!]);
+        await vi.waitFor(() => expect(autoMatchedCoverLane.getProgress().pending).toBe(3));
+        downloads[0].finish();
+
+        await vi.waitFor(() => expect(downloads).toHaveLength(3));
+        expect(downloads[2].songId).toBe('w');
+        downloads.slice(1).forEach(download => download.finish());
+        await vi.waitFor(() => expect(downloads.length).toBeGreaterThanOrEqual(5));
+        downloads.slice(3).forEach(download => download.finish());
+        await batch;
+    });
+
+    // 低-2（M7、M8）：全部还原、全关取消整路，文件夹批量交的封面也停。
+    it('stops a folder batch\'s cover too when everything is restored', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        const batch = batchAutoMatchLocalSongMetadata([(await appDatabase.local_music.get('a'))!]);
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+
+        await restoreAutoMatchedMetadata('all');
+        expect(downloads[0].signal?.aborted).toBe(true);
+        await batch;
+    });
+
+    it('stops a folder batch\'s cover too when every metadata switch is turned off', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        const batch = batchAutoMatchLocalSongMetadata([(await appDatabase.local_music.get('a'))!]);
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+
+        useLocalLibrarySettingsStore.setState({ autoMatchTitle: false, autoMatchArtists: false, autoMatchAlbum: false, autoMatchCover: false });
+        expect(downloads[0].signal?.aborted).toBe(true);
+        await batch;
     });
 });
