@@ -8,7 +8,7 @@
 import { ReplayGainInfo, SongResult, LyricData, OnlineLyricsState, type LyricProviderSource } from '../types';
 import { readCachedPlaybackLyrics } from './onlineMusic/cachedPlaybackLyrics';
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
-import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
+import { autoMatchBestLyric, hasOwnLyricAnswer } from '../utils/lyrics/autoMatchBestLyric';
 import { getPlatformLyricSource } from '../utils/lyrics/lyricSources';
 import { settlesOnOwnWordTiming } from '../utils/lyrics/ownWordTiming';
 import { loadOnlineLyricsState, markOnlineLyricsPureMusic, resolveOnlineLyrics, saveOnlineLyricsState } from '../utils/onlineLyricsState';
@@ -435,6 +435,7 @@ const prefetchSong = async (
                             keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                             alternateArtist: () => omni.getAlternateArtistName(song),
                             searchAlias: () => omni.getLyricSearchAlias(song),
+                            songHasLyrics: hasOwnLyricAnswer(resolvedLyrics, processed.isPureMusic),
                             ...(ownLyricSource
                                 ? { providerCandidate: {
                                     providerId: ownLyricSource.id,

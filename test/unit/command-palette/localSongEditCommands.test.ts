@@ -12,7 +12,7 @@ import { setCurrentSong } from '@/stores/usePlaybackStore';
 import type { SongResult } from '@/types';
 
 // test/unit/command-palette/localSongEditCommands.test.ts
-// "Edit current song info" is there exactly when the playing song is a local one: the same question
+// "Match metadata for current song" is there exactly when the playing song is a local one: the same question
 // (getEditableLocalSongId) the player panel's pencils ask. "Restore current song to file metadata" also needs the
 // answer the file tab's button reads: that the playing song has something to restore.
 

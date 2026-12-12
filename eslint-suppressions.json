@@ -2656,13 +2656,13 @@
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-unnecessary-type-arguments": {
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 8
@@ -3602,9 +3602,6 @@
   },
   "src/components/panelTab/LocalTab.tsx": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/restrict-plus-operands": {
@@ -10820,7 +10817,7 @@
       "count": 1
     },
     "no-useless-escape": {
-      "count": 9
+      "count": 8
     }
   },
   "src/utils/lyrics/navidromeStructuredLyrics.ts": {
