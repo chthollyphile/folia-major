@@ -154,7 +154,9 @@ const insertByRank = (list: LyricSource[], source: LyricSource) => {
  * that entry goes.
  */
 const fallbacksById = new Map<string, { source: LyricSource; access: LyricSourceFallbackAccess }>();
-// The merged view: the main layer's entries, and the fallback's for an id the main layer has not, in rank order.
+// The merged view: the main layer's entries, and the fallback's for an id the main layer has not, in rank order. A
+// fallback's entry is in it whether or not the fallback may be asked now (its policy): as a source mod's entry is while
+// its source is not ready. Whether it takes part in a feature is crossSource.ts's to say, not the view's.
 const merged: LyricSource[] = [];
 const mergedById = new Map<unknown, LyricSource>();
 

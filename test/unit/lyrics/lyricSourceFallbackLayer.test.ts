@@ -4,7 +4,9 @@ import {
     getLyricSource,
     getLyricSourceFallback,
     getLyricSourceFallbackAccess,
+    getLyricSourceFallbackPolicy,
     getLyricSourceRegistryVersion,
+    getPlatformLyricSource,
     getRegisteredLyricSource,
     isLyricProviderSource,
     listLyricSourceFallbacks,
@@ -57,6 +59,17 @@ describe('lyricSources · the fallback layer', () => {
         expect(getLyricSourceFallback('netease')?.id).toBe('netease');
         expect(getLyricSourceFallbackAccess('netease')).toBe(access);
         expect(listLyricSourceFallbacks().map(source => source.id)).toEqual(['netease', 'kugou']);
+    });
+
+    it('shows a fallback in the merged view whether or not its policy lets it be asked, as a mod entry whose source is not ready', () => {
+        // No policy installed: it fails closed, every fallback is off.
+        expect(getLyricSourceFallbackPolicy().availability('netease')).toBe('off');
+        undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()));
+        expect(getPlatformLyricSource('netease')?.id).toBe('netease');
+        expect(isLyricProviderSource('netease')).toBe(true);
+        expect(ids()).toContain('netease');
+        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'paused' }));
+        expect(getPlatformLyricSource('netease')?.id).toBe('netease');
     });
 
     it('steps behind a main entry of its id, and is back where it stood once that entry goes', () => {
