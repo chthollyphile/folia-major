@@ -24,10 +24,22 @@ const keywordOf = (query: string): string => {
     return (trimmed.split(/\s+-\s+/u)[0]?.trim() || trimmed).slice(0, SEARCH_MAX_KEYWORD_LENGTH);
 };
 
-const listOf = (answer: Record<string, unknown>, key: 'lists' | 'info'): unknown[] | null => {
+const itemsOf = (answer: Record<string, unknown>, key: 'lists' | 'info'): unknown[] | null => {
     const items = fieldsOf(answer.data)?.[key];
-    return answer.status === 1 && answerCodeOf(answer) === 0 && Array.isArray(items) ? items : null;
+    return Array.isArray(items) ? items : null;
 };
+
+// The signed search's songs, read as the KuGou source reads its answer (kugouTransport.ts readAnonymousSearch): its
+// error_code 0, 200 or none, whatever its status says.
+const signedSongsOf = (answer: Record<string, unknown>): unknown[] | null => {
+    const code = answerCodeOf(answer);
+    return code === undefined || code === 0 || code === 200 ? itemsOf(answer, 'lists') : null;
+};
+
+// The backup search's songs: its status 1 and errcode 0, as it answers a search it read.
+const backupSongsOf = (answer: Record<string, unknown>): unknown[] | null => (
+    answer.status === 1 && answerCodeOf(answer) === 0 ? itemsOf(answer, 'info') : null
+);
 
 const search = async (env: FallbackEnv, query: string, limit: number): Promise<FallbackSong[]> => {
     const keyword = keywordOf(query);
@@ -35,14 +47,14 @@ const search = async (env: FallbackEnv, query: string, limit: number): Promise<F
     const pagesize = Math.max(1, Math.min(Math.floor(limit), SEARCH_MAX_PAGE_SIZE));
     let signed: unknown[] | null = null;
     try {
-        signed = listOf(readAnswer(await env.request(signedSearchRequest(keyword, 1, pagesize)), 'search'), 'lists');
+        signed = signedSongsOf(readAnswer(await env.request(signedSearchRequest(keyword, 1, pagesize)), 'search'));
     } catch (error) {
         // Only an answer that is not one goes on to the backup: risk control, or KuGou not reached, is thrown as it is.
         if (!(error instanceof FallbackError && error.kind === 'invalid-response')) throw error;
     }
     if (signed) return toKugouSongs(signed);
     const answer = readAnswer(await env.request(backupSearchRequest(keyword, 1, pagesize)), 'backup search');
-    const backup = listOf(answer, 'info');
+    const backup = backupSongsOf(answer);
     if (!backup) throw notAnswered('backup search', answer);
     return toKugouSongs(backup).slice(0, pagesize);
 };

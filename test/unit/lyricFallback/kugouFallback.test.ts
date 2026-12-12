@@ -143,6 +143,16 @@ describe('the KuGou fallback', () => {
         });
     });
 
+    it('takes the signed search\'s songs where its code is 0, 200 or none, whatever its status, as the KuGou source does', async () => {
+        const { status: _status, error_code: _code, ...bare } = searchAnswer;
+        for (const answer of [{ ...searchAnswer, status: 0, error_code: 200 }, bare]) {
+            const { kugou, requests } = fakeKugou({ [SIGNED_SEARCH]: answer, [BACKUP_SEARCH]: backupAnswer });
+            const songs = await kugou.search('晴天', 3);
+            expect(songs.map(song => song.id)).toEqual([HASH, 'EB2CD30DD7258994F008E6DBDCE79024', '76096C059B26EBAA16B482F921A07BE0']);
+            expect(requests).toHaveLength(1);
+        }
+    });
+
     it('caps a page at 100 and a keyword at 200 characters, and asks nothing for an empty query', async () => {
         const { kugou, requests } = fakeKugou({ [SIGNED_SEARCH]: searchAnswer });
         await expect(kugou.search('   ', 10)).resolves.toEqual([]);
