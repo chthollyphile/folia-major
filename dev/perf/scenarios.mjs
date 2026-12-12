@@ -45,6 +45,7 @@ const STYLES = [
     ['cappella', 'Cappella', 'DOM'],
     ['diorama', '镜台', 'three.js'],
     ['still', 'Still', 'DOM，不画背景'],
+    ['claudefm', 'Claude FM', 'PixiJS，ASCII 场景与漂浮像素歌词'],
 ];
 
 const style = ([id, name, drawsWith]) => ({
