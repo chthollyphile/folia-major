@@ -53,6 +53,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/externalSourcesNotice.model.test.ts',
         invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
     },
+    {
+        module: 'src/services/fontStrokes/fontStrokesPlanner.ts',
+        model: 'test/formal/fontStrokesPlanner.model.test.ts',
+        invariants: '没有使用方时不查盘、不推理，也不留退避或字体等待的计时器；同一时刻最多一批在推理；盘上或内存里已有的字不再推理；退避中只有到点的计时器能开新推理，确定用不了以后不再推理、不排重试；「在算」的标记只在正在推理的字上；字体加载好、推理都答上之后停下，有使用方时要的字都进了内存',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

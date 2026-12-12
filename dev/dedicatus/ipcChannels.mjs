@@ -57,6 +57,7 @@ export const IPC_CHANNELS = {
     'lyric-api-publish': { level: 'first-party', why: '现状：有来源校验' },
     'lyric-api-set-enabled': { level: 'first-party', why: '现状：有来源校验' },
     'lyric-proxy-fetch': { level: 'first-party', why: '现状：有来源校验' },
+    'nebbia-strokes-gpu-weights': { level: 'first-party', why: '本机没有笔顺模型时会去网上下载（宿主注入的来源校验，不可信来源回 null）' },
     'obs-browser-source-get-status': { level: 'first-party', why: '现状：有来源校验' },
     'obs-browser-source-publish-audio': { level: 'first-party', why: '现状：有来源校验' },
     'obs-browser-source-publish-clock': { level: 'first-party', why: '现状：有来源校验' },
