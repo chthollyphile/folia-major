@@ -3,6 +3,7 @@ import { Tags, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
+import { openSettings } from '../../stores/useSettingsModalStore';
 import { FolderAutoMatchEditor } from '../local-library-entity/FolderAutoMatchEditor';
 import { LocalSongMetadataMatchDialog } from './LocalSongMetadataMatchDialog';
 
@@ -42,6 +43,10 @@ export const LocalFolderSongInfoPanel = ({ folderName, songs, assignments, isDay
                         isDaylight={isDaylight}
                         onManualMatch={setManualMatchSong}
                         onChanged={onChanged}
+                        onOpenLocalLibrarySettings={() => {
+                            onClose();
+                            openSettings('options', 'localLibrary', null, 'localLibraryOnlineFill');
+                        }}
                     />
                 </main>
             </div>

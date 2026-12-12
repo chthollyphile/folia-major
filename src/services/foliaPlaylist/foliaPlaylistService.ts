@@ -34,6 +34,7 @@ import {
     readEntryRow,
     readEntryRows,
     readExistingKeys,
+    readLocalSongIdsLeavingPlaylists,
     readPlaylistRow,
     readPlaylistRows,
     removeEntryRows,
@@ -506,6 +507,16 @@ export const createFoliaPlaylistFromPickedSongs = async (
 export const toggleLocalSongFavorite = async (song: LocalSong): Promise<boolean> => {
     const canonicalSong = await canonicalLocalSongOf(song);
     return writeFoliaPlaylists(write => toggleFavorite(write, foliaLocalSongKey(canonicalSong.id), buildLocalEntrySong(canonicalSong)));
+};
+
+/**
+ * 曲库移出这些本地歌之后，有几首会从歌单里删掉（在几张里都只算一首）：移出前告诉用户。和真正移出时修歌单条目
+ * （repairLocalEntryRows）用同一个判断。
+ */
+export const countLocalSongsLeavingFoliaPlaylists = async (songIds: readonly string[]): Promise<number> => {
+    if (songIds.length === 0) return 0;
+    await ensureFoliaPlaylistStorage();
+    return (await readLocalSongIdsLeavingPlaylists(songIds)).size;
 };
 
 /** 本地曲库删了歌：每张歌单里那一行直接删掉。 */
