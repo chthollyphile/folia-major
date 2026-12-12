@@ -448,6 +448,34 @@ describe('local metadata fill throughput', () => {
         warn.mockRestore();
     });
 
+    it('takes back nothing stored for a failure whose own write failed', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const count = LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 1;
+        await assignImportedSongs(songIds(count).map(id => ({
+            ...fromFileName(id),
+            metadataMatchState: { attemptedAt: 0, result: 'failed' as const, failures: 2 },
+        })));
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockRejectedValue(new Error('source down'));
+        // The search fails, and so does writing that failure down (the third): nothing of this run is stored.
+        const put = appDatabase.local_music.put.bind(appDatabase.local_music);
+        const write = vi.spyOn(appDatabase.local_music, 'put').mockImplementation((song, key) => {
+            if (song.metadataMatchState?.failures === 3) throw new Error('write failed');
+            return put(song, key);
+        });
+        try {
+            await enqueueLocalMetadataFill('all', { force: true });
+            await vi.waitFor(() => expect(getLocalMetadataFillProgress().pausedUntil).not.toBeNull());
+            await vi.waitFor(() => expect(getLocalMetadataFillProgress().running).toBe(0));
+            await new Promise(resolve => setTimeout(resolve, 20));
+        } finally {
+            write.mockRestore();
+        }
+
+        const states = (await appDatabase.local_music.toArray()).map(song => song.metadataMatchState);
+        expect(states.every(state => state?.result === 'failed' && state.failures === 2)).toBe(true);
+        warn.mockRestore();
+    });
+
     // 进度显示：暂停时用户点「为缺失项匹配全部」，解除暂停。
     it('ends a breaker pause when "match all missing" is asked for by hand', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
