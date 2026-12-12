@@ -37,7 +37,8 @@ const search = async (env: FallbackEnv, query: string, limit: number): Promise<F
         grp: 1,
     });
     const items = fieldsOf(data?.body)?.item_song;
-    return Array.isArray(items) ? items.map(toQqSong) : [];
+    // An item with neither a songmid nor a songid is no song any way could ask for again.
+    return Array.isArray(items) ? items.map(toQqSong).filter(song => song.id !== '') : [];
 };
 
 const detail = async (env: FallbackEnv, id: string): Promise<FallbackSong | null> => {

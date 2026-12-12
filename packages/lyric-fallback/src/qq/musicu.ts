@@ -74,9 +74,11 @@ export const callMusicu = async (
     } catch {
         body = undefined;
     }
-    const request = fieldsOf(body?.request);
-    if (!body || !request) throw new FallbackError('invalid-response', `QQ ${call.method}: the answer is not musicu's`);
-    if (body.code !== 0) throw refusal(call.method, body.code);
+    if (!body) throw new FallbackError('invalid-response', `QQ ${call.method}: the answer is not musicu's`);
+    // The whole answer's refusal first: a risk code there comes with no call's answer at all.
+    if (typeof body.code === 'number' && body.code !== 0) throw refusal(call.method, body.code);
+    const request = fieldsOf(body.request);
+    if (body.code !== 0 || !request) throw new FallbackError('invalid-response', `QQ ${call.method}: the answer is not musicu's`);
     const code = request.code;
     if (code !== 0 && !(typeof code === 'number' && accept.includes(code))) throw refusal(call.method, code);
     return { code: code as number, data: fieldsOf(request.data) };

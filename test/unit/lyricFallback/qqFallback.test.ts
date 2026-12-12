@@ -131,6 +131,19 @@ describe('the QQ fallback', () => {
         expect(lyricFallbackFailureOf(other)).toBe('other');
         const outer = await fakeQq({ DoSearchForQQMusicLite: { code: 2001, request: { code: 0 } } }).qq.search('a', 1).catch((error: unknown) => error);
         expect(outer).toMatchObject({ kind: 'rate-limited', code: 2001 });
+        // The whole answer refused by risk control, with no call's answer in it: rate-limited still.
+        const bare = await fakeQq({ DoSearchForQQMusicLite: { code: 2001 } }).qq.search('a', 1).catch((error: unknown) => error);
+        expect(bare).toMatchObject({ kind: 'rate-limited', code: 2001 });
+        expect(lyricFallbackFailureOf(bare)).toBe('rate-limited');
+    });
+
+    it('leaves out a search item with neither a songmid nor a songid', async () => {
+        const items = (searchAnswer.request.data.body.item_song as unknown[]).slice(0, 1);
+        const answer = { ...searchAnswer, request: { ...searchAnswer.request, data: { ...searchAnswer.request.data, body: {
+            ...searchAnswer.request.data.body, item_song: [{ name: 'No ids', singer: [] }, ...items],
+        } } } };
+        const songs = await fakeQq({ DoSearchForQQMusicLite: answer }).qq.search('晴天', 20);
+        expect(songs.map(song => song.id)).toEqual(['0039MnYb0qxYhV']);
     });
 
     it('reads a song by its numeric songid or its songmid, and none from the empty shell', async () => {
