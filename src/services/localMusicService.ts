@@ -1606,7 +1606,7 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
             console.info('[LocalMusic] No online source can match local songs now; lyric match skipped.');
             return null;
         }
-        const access = getLyricSourceAccess(source);
+        const access = getLyricSourceAccess(source, 'metadata');
         const searchItems = await access.search(searchQuery, 50, {
             title: matchContext.title,
             artist: matchContext.artist,
