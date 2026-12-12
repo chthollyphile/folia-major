@@ -158,7 +158,7 @@ describe('autoMatchBestLyric through the fallbacks', () => {
                 isWordByWord: true,
             });
             vi.mocked(fetchAmllDbLyrics).mockImplementation(async (_platform, ids) => (
-                ids.map(String).includes('202') ? searchedLyrics() as never : null
+                [ids].flat().map(String).includes('202') ? searchedLyrics() as never : null
             ));
             vi.mocked(searchAmllDbSongs).mockResolvedValue([{
                 id: 1, filename: '', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
