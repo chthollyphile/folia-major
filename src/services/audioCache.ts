@@ -130,19 +130,23 @@ export function notifyAudioCached(cacheKey: string, keptUrl?: string): void {
   }
 }
 
-export async function saveAudioBlob(cacheKey: string, blob: Blob): Promise<void> {
+/** The optional guard runs just before the write is handed to storage. */
+export async function saveAudioBlob(cacheKey: string, blob: Blob, shouldSave = () => true): Promise<boolean> {
   if (!isBlob(blob)) {
     throw new TypeError('Audio cache only accepts Blob values');
   }
   if (isElectronAudioCacheAvailable()) {
     const buffer = await blob.arrayBuffer();
+    if (!shouldSave()) return false;
     await window.electron!.saveAudioCache(cacheKey, buffer, blob.type || 'audio/mpeg', cacheLimitBytes());
   } else {
+    if (!shouldSave()) return false;
     await saveToCache(cacheKey, blob);
   }
 
   // After the write.
   notifyAudioCached(cacheKey);
+  return true;
 }
 
 /**

@@ -68,6 +68,16 @@ export const FORMAL_MODELS = [
         model: 'test/formal/sourcesSettled.model.test.ts',
         invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',
     },
+    {
+        module: 'src/services/automix/profileService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '离开范围后旧地址不能入队，旧解码不能发布；仅替换相邻曲目时分析仍有效；重新入围后新请求在解码完成时只发布一次，队列能排空',
+    },
+    {
+        module: 'src/services/prefetchService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '同一曲目、音质与授权共用查找；循环更新授权后，仅当前地址进入预取缓存和分析',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

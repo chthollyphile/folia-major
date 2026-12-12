@@ -21,7 +21,7 @@ import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { hasCachedSongAudio } from './onlineMusic/resourceCache';
 import { toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
-import { ensureTrackProfile, setAnalysisScope } from './automix/profileService';
+import { ensureTrackProfile, getTrackAnalysisScope, setAnalysisScope } from './automix/profileService';
 import { loadBalanceRecord } from './volumeBalance/balanceRecords';
 import { getNavidromeConfig, navidromeApi } from './navidromeService';
 import { onPlaybackRepresentationRegistered } from './playbackRecovery/representationRegistry';
@@ -57,7 +57,7 @@ const MAX_PREFETCH_CACHE_SIZE = 200; // Evict least recently used entries beyond
  * URL", and the analyser finds those on its own - so it gets a null instead of a string it would
  * try to fetch. Never awaited: a slow decode must not hold up the song after this one.
  */
-const analyseForAutomix = (song: SongResult, audioUrl: string | null | undefined) => {
+const analyseForAutomix = (song: SongResult, audioUrl: string | null | undefined, preparedScope?: symbol | null) => {
   const settingsAudioSettings = useAudioSettingsStore.getState();
   const settingsAutomixSettings = useAutomixSettingsStore.getState();
   const settingsLyricSettings = useLyricSettingsStore.getState();
@@ -89,7 +89,7 @@ const analyseForAutomix = (song: SongResult, audioUrl: string | null | undefined
         audioUrl: audioUrl === 'CACHED_IN_DB' ? null : audioUrl ?? null,
         enableMediaCache: settingsAudioSettings.enableMediaCache,
         wantGrid: settingsAutomixSettings.automixEnabled && modeNeedsBeatGrid(settingsAutomixSettings.transitionMode),
-    });
+    }, preparedScope);
 };
 
 /**
@@ -116,6 +116,21 @@ const libraryAudioUrl = (song: SongResult): string | null => {
  */
 let analysisScopeSongs: readonly SongResult[] = [];
 
+// Analysis follows live playback even if no metadata prefetch can start for the new queue.
+const syncAnalysisScope = ({ waitForQueueWrite = false } = {}) => {
+    const { activePlaybackContext, currentSong, playQueue, isFmMode } = usePlaybackStore.getState();
+    const current = activePlaybackContext === 'main' ? currentSong : null;
+    const songs: SongResult[] = [];
+    if (current) {
+        songs.push(current);
+        const next = nextTransitionSong(playQueue, current, useAudioSettingsStore.getState().loopMode, isFmMode);
+        if (next) songs.push(next);
+    }
+    analysisScopeSongs = songs;
+    if (waitForQueueWrite) setAnalysisScope(songs, { waitForQueueWrite });
+    else setAnalysisScope(songs);
+};
+
 // A transcode registering for a track in scope moves its analysis to the transcode's key, and nothing
 // asks about that key on its own: the request made at the track change went out under the original's
 // key and read the file the browser could not play, and the next prefetch pass comes with a queue
@@ -138,6 +153,7 @@ export interface PrefetchedSongData {
     audioUrl: string | null;
     audioUrlFetchedAt: number;
     audioUrlQuality: string | null; // Track which quality the URL was fetched for
+    playbackOnlyAudio?: boolean;
     replayGain?: ReplayGainInfo;
     lyrics: LyricData | null;
     lyricRaw: {
@@ -152,18 +168,40 @@ export interface PrefetchedSongData {
 
 // In-memory prefetch cache (not persisted to IndexedDB to avoid stale URLs)
 const prefetchCache = new Map<string, PrefetchedSongData>();
+const pendingAudio = new Map<string, {
+    scope: symbol | null;
+    consumers: Set<AbortSignal | undefined>;
+    work: Promise<void>;
+}>();
 
 const getPrefetchSongKey = (song: SongResult): string => getSongResourceCacheKey('audio', song);
 
-// Switched on mid-song: the playing and the next track are measured now, not from the next song change.
+syncAnalysisScope();
 usePlaybackStore.subscribe((state, previous) => {
+    if (state.playQueue !== previous.playQueue || state.activePlaybackContext !== previous.activePlaybackContext) {
+        syncAnalysisScope();
+    } else if (state.currentSong !== previous.currentSong) {
+        syncAnalysisScope({ waitForQueueWrite: true });
+    }
+    if (previous.activePlaybackContext === 'stage' && state.activePlaybackContext === 'main') {
+        // Stage restores the main song and queue after changing context.
+        queueMicrotask(requestRestoredProfiles);
+    }
+    // An FM attempt can set its flag before playback actually lands. The current song and queue
+    // writes (or the prefetch of the landed song) pick up the new mode once it is in use.
+    // Switched on mid-song: the playing and the next track are measured now, not from the next song change.
     if (state.replayGainMode !== 'auto' || previous.replayGainMode === 'auto') return;
-    analysisScopeSongs.forEach(song => analyseForAutomix(song, prefetchCache.get(getPrefetchSongKey(song))?.audioUrl ?? libraryAudioUrl(song)));
+    const { audioQuality } = useAudioSettingsStore.getState();
+    analysisScopeSongs.forEach(song => analysePrefetchedTrack(song, audioQuality));
 });
 
 const touchPrefetchCacheEntry = (songKey: string, data: PrefetchedSongData): PrefetchedSongData => {
     prefetchCache.delete(songKey);
     prefetchCache.set(songKey, data);
+    if (prefetchCache.size > MAX_PREFETCH_CACHE_SIZE) {
+        const oldest = prefetchCache.keys().next().value;
+        if (oldest !== undefined) prefetchCache.delete(oldest);
+    }
     return data;
 };
 
@@ -253,12 +291,12 @@ export interface PrefetchedAudioUrl {
  * 预取一首歌的音源地址；拿不到时返回 null，调用方什么都不写。
  *
  * 平台要求稍后再试的冷却期内不请求（failure/onlineRequestCooldown.ts）；请求失败只在平台要求等时登记冷却，
- * 从不回写预取条目、可用性或缓存。每个 await 之后检查 signal：预取已被新的队列取代时，结果直接丢弃。
+ * 从不回写预取条目、可用性或缓存。提供 signal 时在每个 await 后检查，丢弃被新队列取代的预取结果。
  */
 export const resolvePrefetchAudioUrl = async (
     song: SongResult,
     audioQuality: AudioQualityPreference,
-    signal: AbortSignal,
+    signal?: Pick<AbortSignal, 'aborted'>,
 ): Promise<PrefetchedAudioUrl | null> => {
     const sourceRef = getPlaybackSourceRef(song);
     const providerId = sourceRef.kind === 'online' ? sourceRef.providerId : undefined;
@@ -268,7 +306,7 @@ export const resolvePrefetchAudioUrl = async (
         // A copy fetched at another level than the one asked for does not count: playback will
         // pass it over, so the song gets a URL here like one with no copy.
         const audioExists = await hasCachedSongAudio(song, providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined);
-        if (signal.aborted) return null;
+        if (signal?.aborted) return null;
         if (audioExists) {
             console.log(`[Prefetch] Audio already cached for: ${song.name}`);
             return { audioUrl: 'CACHED_IN_DB' };
@@ -281,7 +319,7 @@ export const resolvePrefetchAudioUrl = async (
         }
 
         const audioSource = await omni.getAudioSource(song, audioQuality);
-        if (signal.aborted) return null;
+        if (signal?.aborted) return null;
         const url = toPlayableAudioUrl(audioSource?.url);
         if (!url) return null;
         console.log(`[Prefetch] Got audio URL for: ${song.name} (quality: ${audioQuality})`);
@@ -294,6 +332,109 @@ export const resolvePrefetchAudioUrl = async (
     }
 };
 
+const needsTrackProfile = () => useAutomixSettingsStore.getState().automixEnabled
+    || usePlaybackStore.getState().replayGainMode === 'auto';
+
+const scopedAudioUrl = (entry: PrefetchedSongData | null, quality: AudioQualityPreference, scope: symbol | null) => {
+    if (!entry || (entry.playbackOnlyAudio && scope !== null && needsTrackProfile())) return null;
+    return entry.audioUrl === 'CACHED_IN_DB' || entry.audioUrlQuality === quality ? entry.audioUrl : null;
+};
+
+// Ordinary prefetch and repeat-all share an audio lookup for the same quality and scope. An
+// ordinary pass can be replaced while the repeat-all caller still needs the answer.
+const prefetchOnlineAudio = async (
+    song: SongResult,
+    audioQuality: AudioQualityPreference,
+    cached: PrefetchedSongData | null,
+    signal?: AbortSignal,
+): Promise<void> => {
+    const qualityIsCurrent = () => useAudioSettingsStore.getState().audioQuality === audioQuality;
+    if (!qualityIsCurrent()) return;
+    const scope = getTrackAnalysisScope(song);
+    const cachedUrl = scopedAudioUrl(cached, audioQuality, scope);
+    if (cachedUrl && cachedUrl !== 'CACHED_IN_DB') {
+        analyseForAutomix(song, cachedUrl, scope);
+        return;
+    }
+    const key = `${getPrefetchSongKey(song)}:${audioQuality}`;
+    const pending = pendingAudio.get(key);
+    if (pending?.scope === scope) {
+        pending.consumers.add(signal);
+        return pending.work;
+    }
+
+    const consumers = new Set([signal]);
+    const isCurrent = (): boolean => {
+        if (!qualityIsCurrent()) return false;
+        if (pendingAudio.get(key)?.work !== work) return false;
+        const currentScope = getTrackAnalysisScope(song);
+        if (currentScope === scope) return [...consumers].some(consumer => !consumer?.aborted);
+        // An ordinary window may still need audio for playback after analysis drops the track.
+        return (currentScope === null || !needsTrackProfile()) && [...consumers].some(consumer => consumer && !consumer.aborted);
+    };
+    // A cache marker is only a hint: the media copy can already have been evicted.
+    const work = resolvePrefetchAudioUrl(song, audioQuality, {
+        get aborted() { return !isCurrent(); },
+    }).then(audio => {
+        if (!isCurrent()) return;
+
+        // Playback can have resolved a usable address while this lookup waited.
+        const currentUrl = scopedAudioUrl(getPrefetchedData(song), audioQuality, scope);
+        if (currentUrl && currentUrl !== 'CACHED_IN_DB') {
+            analyseForAutomix(song, currentUrl, scope);
+            return;
+        }
+        if (audio) {
+            const quality = audio.audioUrl === 'CACHED_IN_DB' ? null : audioQuality;
+            const playbackOnly = getTrackAnalysisScope(song) !== scope;
+            updatePrefetchedAudioUrl(song, audio.audioUrl, quality, audio.replayGain, playbackOnly);
+        }
+        analyseForAutomix(song, audio?.audioUrl, scope);
+    }).finally(() => {
+        if (pendingAudio.get(key)?.work === work) pendingAudio.delete(key);
+    });
+    pendingAudio.set(key, { scope, consumers, work });
+    return work;
+};
+
+const requestTrackProfile = (song: SongResult, audioQuality: AudioQualityPreference): void => {
+    const { kind } = getPlaybackSourceRef(song);
+    if (kind === 'local' || kind === 'navidrome') {
+        analyseForAutomix(song, libraryAudioUrl(song));
+        return;
+    }
+    if (kind === 'online' && omni.canPlaySong(song)) {
+        void prefetchOnlineAudio(song, audioQuality, getPrefetchedData(song));
+    }
+};
+
+const analysePrefetchedTrack = (song: SongResult, audioQuality: AudioQualityPreference) => {
+    const cached = prefetchCache.get(getPrefetchSongKey(song));
+    if (cached?.playbackOnlyAudio && needsTrackProfile()) {
+        requestTrackProfile(song, audioQuality);
+        return;
+    }
+    analyseForAutomix(song, cached?.audioUrl ?? libraryAudioUrl(song));
+};
+
+const requestRestoredProfiles = () => {
+    if (usePlaybackStore.getState().activePlaybackContext !== 'main' || !needsTrackProfile()) return;
+    syncAnalysisScope();
+    const { audioQuality } = useAudioSettingsStore.getState();
+    analysisScopeSongs.forEach(song => requestTrackProfile(song, audioQuality));
+};
+
+useAudioSettingsStore.subscribe((state, previous) => {
+    if (state.loopMode === previous.loopMode) return;
+    const oldNext = analysisScopeSongs.at(1);
+    syncAnalysisScope();
+    const next = analysisScopeSongs.at(1);
+    if (!next || (oldNext && getPlaybackSongKey(oldNext) === getPlaybackSongKey(next))) return;
+    if (!needsTrackProfile()) return;
+    // A loop change does not run the metadata prefetch that would normally request this profile.
+    requestTrackProfile(next, state.audioQuality);
+});
+
 /**
  * Prefetch a single song's resources
  */
@@ -303,7 +444,8 @@ const prefetchSong = async (
     signal: AbortSignal,
     userId?: MediaId | null
 ): Promise<void> => {
-    if (signal.aborted) return;
+    const wasAborted = () => signal.aborted;
+    if (wasAborted()) return;
 
     const sourceRef = getPlaybackSourceRef(song);
     if (sourceRef.kind === 'local' || sourceRef.kind === 'navidrome') {
@@ -325,50 +467,26 @@ const prefetchSong = async (
     const songId = song.id;
     const songKey = getPrefetchSongKey(song);
 
-    // Check if already prefetched with valid URL
-    const existing = prefetchCache.get(songKey);
-    if (existing?.audioUrl && existing.audioUrl !== 'CACHED_IN_DB') {
-        existing.audioUrl = toSafePlaybackUrl(existing.audioUrl) ?? null;
-    }
+    const existing = getPrefetchedData(song);
   const currentSettingsLyricSettings = useLyricSettingsStore.getState();
     const lyricPreferenceMatches = !currentSettingsLyricSettings.autoUseBestLyric
         || existing?.lyricPreferenceSource === currentSettingsLyricSettings.preferredAlternativeLyricSource;
-    if (existing && lyricPreferenceMatches && existing.audioUrl && isUrlValid(existing.audioUrlFetchedAt) && (existing.lyrics || existing.lyricRaw?.isPureMusic)) {
+    await prefetchOnlineAudio(song, audioQuality, existing, signal);
+    if (wasAborted()) return;
+
+    if (existing?.audioUrl && lyricPreferenceMatches && (existing.lyrics || existing.lyricRaw?.isPureMusic)) {
         console.log(`[Prefetch] Already cached: ${song.name}`);
-        touchPrefetchCacheEntry(songKey, existing);
-        analyseForAutomix(song, existing.audioUrl);
         return;
     }
 
     console.log(`[Prefetch] Starting prefetch for: ${song.name} (quality: ${audioQuality})`);
 
-    const data: PrefetchedSongData = {
-        songKey,
-        songId,
-        audioUrl: existing?.audioUrl && existing.audioUrlQuality === audioQuality && isUrlValid(existing.audioUrlFetchedAt) ? existing.audioUrl : null,
-        audioUrlFetchedAt: existing?.audioUrlFetchedAt || 0,
-        audioUrlQuality: existing?.audioUrlQuality || null,
-        replayGain: existing?.replayGain ?? song.replayGain,
+    const data = {
         lyrics: existing?.lyrics || null,
         lyricRaw: existing?.lyricRaw || null,
         lyricPreferenceSource: existing?.lyricPreferenceSource || null,
         coverUrl: existing?.coverUrl || null,
     };
-
-    // Prefetch audio URL (if not cached or expired)
-    if (!data.audioUrl) {
-        const resolved = await resolvePrefetchAudioUrl(song, audioQuality, signal);
-        if (resolved) {
-            data.audioUrl = resolved.audioUrl;
-            data.audioUrlFetchedAt = Date.now();
-            if (resolved.audioUrl !== 'CACHED_IN_DB') {
-                data.audioUrlQuality = audioQuality;
-                data.replayGain = resolved.replayGain
-                    ? { ...data.replayGain, ...resolved.replayGain }
-                    : data.replayGain;
-            }
-        }
-    }
 
     // Prefetch lyrics (if not cached), for an item that has any (itemTraits, plan §4.4)
     if (!data.lyrics && itemTraits(song).lyrics !== 'none') {
@@ -502,31 +620,27 @@ const prefetchSong = async (
         }
     }
 
-    prefetchCache.delete(songKey);
-
-    // Evict least recently used entries if cache exceeds limit
-    while (prefetchCache.size >= MAX_PREFETCH_CACHE_SIZE) {
-        const oldestKey = prefetchCache.keys().next().value;
-        if (oldestKey !== undefined) {
-            prefetchCache.delete(oldestKey);
-        } else {
-            break;
-        }
-    }
-
-    prefetchCache.set(songKey, data);
-
-    // Measured here because this is where the bytes are cheapest: the track is about to be cached
-    // anyway, so with song caching on it is one download feeding both the cache and the analysis,
-    // and with it off nothing is fetched at all.
-    analyseForAutomix(song, data.audioUrl);
+    if (wasAborted()) return;
+    // A late lyric result merges with the live audio entry it no longer owns.
+    const audio = prefetchCache.get(songKey);
+    touchPrefetchCacheEntry(songKey, {
+        songKey,
+        songId,
+        audioUrl: audio?.audioUrl ?? null,
+        audioUrlFetchedAt: audio?.audioUrlFetchedAt ?? 0,
+        audioUrlQuality: audio?.audioUrlQuality ?? null,
+        playbackOnlyAudio: audio?.playbackOnlyAudio,
+        replayGain: audio?.replayGain ?? song.replayGain,
+        ...data,
+    });
 };
 
 export const updatePrefetchedAudioUrl = (
     song: SongResult,
     audioUrl: string,
-    audioQuality: string,
+    audioQuality: string | null,
     replayGain?: ReplayGainInfo,
+    playbackOnlyAudio = false,
 ): void => {
     const songKey = getPrefetchSongKey(song);
     const existing = prefetchCache.get(songKey);
@@ -537,6 +651,7 @@ export const updatePrefetchedAudioUrl = (
         audioUrl,
         audioUrlFetchedAt: Date.now(),
         audioUrlQuality: audioQuality,
+        playbackOnlyAudio,
         replayGain: replayGain
             ? { ...song.replayGain, ...existing?.replayGain, ...replayGain }
             : existing?.replayGain ?? song.replayGain,
@@ -566,15 +681,11 @@ export const prefetchNearbySongs = async (
     if (omni.canPlayExternally(currentSong) && !(await waitForExternalPrefetch(currentSong, signal))) return;
     if (signal.aborted) return;
 
-    const currentSongKey = getPrefetchSongKey(currentSong);
     const currentIndex = queueIndexOf(queue, currentSong);
 
-    // Told before anything is asked for, so the analyser can drop work it has queued for tracks that
-    // are no longer either half of the next transition. This function is called when a track
-    // starts playing, when a session is restored, when the queue is shuffled and when an edit changes
-    // what is next (refreshPrefetchAfterQueueEdit) - analysis is serial, so a stale entry does not merely
-    // waste itself, it delays the track the listener just chose. It is not called when the repeat mode
-    // changes: the scope follows that at the next track change.
+    // A prefetch may have waited before getting here. Only live playback can set the analysis scope,
+    // even when the metadata being prefetched still refers to an earlier queue.
+    syncAnalysisScope();
     // The next half is the track automix would blend into, by the same function automix asks: in
     // repeat-all the last track's is the queue's first, and the last Personal FM track has none.
     const nextSong = nextTransitionSong(
@@ -583,8 +694,6 @@ export const prefetchNearbySongs = async (
         useAudioSettingsStore.getState().loopMode,
         usePlaybackStore.getState().isFmMode,
     );
-    analysisScopeSongs = nextSong ? [currentSong, nextSong] : [currentSong];
-    setAnalysisScope(analysisScopeSongs);
 
     if (currentIndex === -1) {
         console.log('[Prefetch] Current song not in queue, skipping prefetch');
@@ -631,7 +740,7 @@ export const prefetchNearbySongs = async (
     // The track playing right now is the other half of every transition it is about to be in, and
     // it is not in the prefetch set, so it would otherwise only ever be analysed on a second
     // listen. Its own prefetch entry usually still holds the URL it was resolved from.
-    analyseForAutomix(currentSong, prefetchCache.get(currentSongKey)?.audioUrl ?? libraryAudioUrl(currentSong));
+    analysePrefetchedTrack(currentSong, audioQuality);
 
     // Prefetch using requestIdleCallback for non-blocking execution
     const prefetchWithIdle = (songs: SongResult[], index: number) => {
@@ -682,7 +791,9 @@ export const clearPrefetchRuntime = (): void => {
     currentPrefetchAbortController?.abort();
     currentPrefetchAbortController = null;
     prefetchCache.clear();
+    pendingAudio.clear();
     analysisScopeSongs = [];
+    setAnalysisScope(analysisScopeSongs);
 };
 
 /**
@@ -703,7 +814,7 @@ export const getPrefetchWindowKey = (currentSong: SongResult, queue: readonly So
  * 队列被就地编辑（拖拽排序、下一首播放、移到末尾、移除、批量操作、Electron 舞台的 move / remove）之后要不要重新预取：
  * 正在播放那首前后的预取窗口变了才要。编辑后当前歌不在队列里（窗口键为空）时不要——prefetchNearbySongs 表达不了
  * 「当前歌不在队列里」：invalidateAndRefetch 会先按新队列清缓存（把当前歌自己的预取删掉）、中止进行中的邻近预取，
- * 然后因为找不到当前歌直接返回、不再重启，setAnalysisScope 还会把原来的下一首踢出分析范围。保留旧窗口的预取更正确：
+ * 然后因为找不到当前歌直接返回、不再重启。分析范围已随队列更新，这里仍保留旧窗口的轻量预取：
  * 下一次切歌（handleNextTrack 在当前歌不在队列里时回到队首）会照常按新队列预取。
  */
 export const shouldRefreshPrefetchAfterQueueEdit = (

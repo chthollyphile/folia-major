@@ -41,7 +41,7 @@ describe('prefetchNearbySongs analysis scope', () => {
         vi.stubGlobal('window', globalThis);
         vi.stubGlobal('requestIdleCallback', (run: () => void) => { run(); return 0; });
         useAudioSettingsStore.setState({ loopMode: 'off' });
-        usePlaybackStore.setState({ isFmMode: false });
+        usePlaybackStore.setState({ currentSong: null, playQueue: [], isFmMode: false });
     });
 
     afterEach(() => {
@@ -49,10 +49,11 @@ describe('prefetchNearbySongs analysis scope', () => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
         useAudioSettingsStore.setState({ loopMode: 'off' });
-        usePlaybackStore.setState({ isFmMode: false });
+        usePlaybackStore.setState({ currentSong: null, playQueue: [], isFmMode: false });
     });
 
     const run = async (currentSong: SongResult, playQueue: SongResult[] = queue) => {
+        usePlaybackStore.setState({ currentSong, playQueue });
         await prefetchNearbySongs(currentSong, playQueue, 'high');
         await new Promise(resolve => setTimeout(resolve, 0));
         return {
@@ -87,6 +88,66 @@ describe('prefetchNearbySongs analysis scope', () => {
 
         expect(await run(charlie, [alpha, bravo, alphaAgain, charlie]))
             .toEqual({ scope: ['Charlie', 'Alpha'], prefetched: ['Alpha'] });
+    });
+
+    it.each([
+        { edit: 'cleared', playQueue: [] },
+        { edit: 'reduced to the current track', playQueue: [bravo] },
+    ])('drops the former next track when the queue is $edit', async ({ playQueue }) => {
+        await run(bravo);
+        canPlaySong.mockClear();
+        usePlaybackStore.setState({ playQueue });
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([bravo]);
+        expect(canPlaySong).not.toHaveBeenCalled();
+    });
+
+    it('drops the old analysis scope as soon as playback switches, before another prefetch starts', async () => {
+        await run(alpha);
+        const delta = song('d', 'Delta');
+        usePlaybackStore.setState({ currentSong: delta, playQueue: [delta, charlie] });
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([delta, charlie]);
+    });
+
+    it('updates the wrapping next track when repeat-all is toggled at the end of the queue', async () => {
+        useAudioSettingsStore.setState({ loopMode: 'all' });
+        await run(charlie);
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([charlie, alpha]);
+
+        canPlaySong.mockClear();
+        useAudioSettingsStore.setState({ loopMode: 'off' });
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([charlie]);
+        useAudioSettingsStore.setState({ loopMode: 'all' });
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([charlie, alpha]);
+        expect(canPlaySong).not.toHaveBeenCalled();
+    });
+
+    it('preserves a next track shared by two successively selected queues', async () => {
+        await run(alpha);
+        setAnalysisScope.mockClear();
+        usePlaybackStore.setState({ currentSong: charlie });
+        usePlaybackStore.setState({ playQueue: [charlie, bravo] });
+        const applied = setAnalysisScope.mock.calls.filter(([, options]) => !options?.waitForQueueWrite);
+        expect(applied).toEqual([[[charlie, bravo]]]);
+    });
+
+    it('keeps the live scope when an earlier prefetch starts late', async () => {
+        await run(alpha);
+        usePlaybackStore.setState({ currentSong: charlie, playQueue: [charlie] });
+        await prefetchNearbySongs(alpha, queue, 'high');
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([charlie]);
+    });
+
+    it('drops the scope when a stage takes over from the main playback context', async () => {
+        await run(bravo);
+        usePlaybackStore.setState({ activePlaybackContext: 'stage' });
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([]);
+        usePlaybackStore.setState({ activePlaybackContext: 'main' });
+    });
+
+    it('clears the analyser scope when prefetch is reset', async () => {
+        await run(bravo);
+        clearPrefetchRuntime();
+        expect(setAnalysisScope).toHaveBeenLastCalledWith([]);
     });
 
     it('has no next track on the last Personal FM track, repeat-all or not', async () => {

@@ -36,7 +36,7 @@ import {
 // setting: see `downloadRuleOf`.
 
 const profiles = new Map<string, TrackProfile | null>();
-const inFlight = new Set<string>();
+const inFlight = new Map<string, symbol>();
 /**
  * Tracks whose bytes were not reachable this time round.
  *
@@ -118,27 +118,48 @@ let queue: Promise<unknown> = Promise.resolve();
  * the track they moved TO. Skipping through four songs used to leave four full analyses ahead of the
  * one that mattered.
  *
- * Set by the prefetcher, which is the only thing that knows where the queue is. Checked when a task
- * reaches the front rather than when it is enqueued, because the point is precisely that the answer
- * changes while it waits.
+ * Keep the same token while a song stays in range, even when the other track changes. A song that
+ * leaves and returns gets a new token so an earlier request cannot publish to its new scope.
  *
  * Keyed by the song, not by the analysis key. The analysis key changes when a transcode registers
  * (getPlaybackAnalysisTarget), and the scope is set at the track change, before playback has found it
  * cannot play the file - so a scope of analysis keys dropped the one request that reads the transcode,
  * for a track that never left the scope.
  */
-let wanted: ReadonlySet<string> = new Set();
+let wanted: ReadonlyMap<string, symbol> = new Map();
+let pendingScope: readonly SongResult[] | null = null;
 
 /**
- * Narrows analysis to these tracks. Anything queued for a track not in the list is dropped when its
- * turn comes; anything already running finishes, since a decode cannot be taken back mid-way.
- *
- * Dropping is safe to do at any time: nothing measured is remembered for a dropped track (only that
- * it was dropped, for the log), so it is simply measured on a later pass if it comes back into range.
+ * Narrows analysis to these tracks. A decode already started cannot be taken back, but its result
+ * no longer belongs to a track that has since left the scope.
  */
-export const setAnalysisScope = (songs: readonly SongResult[]): void => {
-    wanted = new Set(songs.map(getPlaybackSongKey));
+export const setAnalysisScope = (songs: readonly SongResult[], { waitForQueueWrite = false } = {}): void => {
+    if (waitForQueueWrite) {
+        // A play writes its current song before its new queue. The latter can preserve a song
+        // which was a neighbour both before and after the play.
+        if (pendingScope === null) queueMicrotask(flushPendingScope);
+        pendingScope = songs;
+        return;
+    }
+    pendingScope = null;
+    wanted = new Map(songs.map(song => {
+        const key = getPlaybackSongKey(song);
+        return [key, wanted.get(key) ?? Symbol()];
+    }));
 };
+
+const flushPendingScope = () => {
+    if (pendingScope) setAnalysisScope(pendingScope);
+};
+
+const scopeTokenFor = (key: string): symbol | undefined => {
+    // A decode's completion may already be ahead of the scheduled update in the microtask queue.
+    flushPendingScope();
+    return wanted.get(key);
+};
+
+/** Capture this before preparing an analysis request across a wait. */
+export const getTrackAnalysisScope = (song: SongResult): symbol | null => scopeTokenFor(getPlaybackSongKey(song)) ?? null;
 
 /**
  * Resolves once everything queued for analysis so far has finished. Awaited by separation.
@@ -347,6 +368,7 @@ const readBytes = async (
     representation: PlaybackRepresentation | null,
     /** A head-only profile is already stored, so there is nothing a second range request buys. */
     hasStoredPartial: boolean,
+    isInScope: () => boolean,
 ): Promise<BytesResult> => {
     if (representation) {
         try {
@@ -442,11 +464,14 @@ const readBytes = async (
             // so it is not measured either.
             const level = omni.levelOfAudioSource(audioUrl);
             const check = await mayStoreSongAudio(song, audioUrl, blob, false);
+            // A new generation reads this cache before using its own URL.
+            if (!isInScope()) return { skipped: '' };
             if (!check.store) {
                 console.log(`[Automix] "${song.name}" not saved to the media cache from the analysis read, the file fetched at ${level ?? 'an unknown level'} is ${check.why}`);
                 return { skipped: noteNotTheSong(notTheSongDownloads, downloadKey, `the file fetched is ${check.why}`) };
             }
-            await saveAudioBlob(getSongResourceCacheKey('audio', song), blob);
+            const saved = await saveAudioBlob(getSongResourceCacheKey('audio', song), blob, isInScope);
+            if (!saved) return { skipped: '' };
             // With the level this URL was fetched at, so that playback can tell the copy from one of
             // the level the quality option asks for later.
             await saveSongAudioLevel(song, level);
@@ -466,35 +491,38 @@ const readBytes = async (
  * Every outcome is remembered, failures included: a track that cannot be analysed - no bytes, an
  * unsupported codec - must not be retried on every pass of the prefetcher.
  */
-export const ensureTrackProfile = async (request: ProfileRequest): Promise<void> => {
+export const ensureTrackProfile = async (request: ProfileRequest, preparedScope?: symbol | null): Promise<void> => {
     // Resolved together: the bytes read below must be the representation this key names.
     const { key: songKey, representation } = getPlaybackAnalysisTarget(request.song);
     // The scope is kept by song (see `wanted`): a transcode registering moves `songKey` - which, despite
     // its name, is the analysis key - and not this.
     const scopeKey = getPlaybackSongKey(request.song);
-    if (inFlight.has(songKey)) return;
+    const scope = scopeTokenFor(scopeKey);
+    if (preparedScope !== undefined && preparedScope !== (scope ?? null)) return;
+    if (scope !== undefined && inFlight.get(songKey) === scope) return;
     if (profiles.has(songKey) && !needsGrid(request, profiles.get(songKey))) {
         // Only asked, never stored from here: this runs on every track change, ahead of the
         // queue that drops the songs a listener skips past, and a download cannot be taken back.
         void keepWithProvider(request.song, request.audioUrl, false);
         return;
     }
-    inFlight.add(songKey);
+    if (scope === undefined) {
+        noteOutcome(songKey, 'dropped, not the current or the next track when its turn came');
+        return;
+    }
+    inFlight.set(songKey, scope);
+    const isInScope = () => scopeTokenFor(scopeKey) === scope;
     const queuedAt = performance.now();
     let profiled: (at: number | null) => void = () => undefined;
 
     queue = queue.then(async () => {
         const startedAt = performance.now();
         try {
-            // Asked here, at the front of the queue, not when this was enqueued - see `wanted`. The
-            // listener may have skipped past this track while it was waiting its turn, and the whole
-            // point is to not spend a decode and a model pass on where they no longer are.
-            if (!wanted.has(scopeKey)) {
-                noteOutcome(songKey, 'dropped, not the current or the next track when its turn came');
-                return;
-            }
+            // A stale request never gets to spend time in the serial queue reading or decoding.
+            if (!isInScope()) return;
 
             const stored = await getFromCache<TrackProfile>(storageKey(songKey));
+            if (!isInScope()) return;
             // A whole-file profile names the length of the file it measured. One under half the
             // song was made from a clip (a version before the check above kept them): it is not
             // used, and the song is measured again; a new profile takes its place. A head-only one
@@ -522,7 +550,11 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                 return;
             }
 
-            const result = await readBytes(request, representation, Boolean(usable?.partial));
+            const result = await readBytes(request, representation, Boolean(usable?.partial), isInScope);
+            // Reading the bytes may take seconds. Check before recording any outcome, keeping the
+            // bytes for the other analysers, or starting a decode for a track that has left.
+            if (!isInScope()) return;
+
             const bytesAt = performance.now();
             if ('skipped' in result) {
                 if (usable) {
@@ -540,15 +572,6 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                 return;
             }
             skipped.delete(songKey);
-            // Asked a second time, because reading the bytes is the slow part: a full track off the
-            // media cache or the network is seconds, and everything after this line - the decode, the
-            // spectrogram, the beat model - is the expensive part it would be buying for nobody.
-            // Asked before the bytes are kept too (from the PR #750 review): a dropped song's bytes would
-            // push the current or next song's out of the shared cache.
-            if (!wanted.has(scopeKey)) {
-                noteOutcome(songKey, 'dropped, not the current or the next track when its turn came');
-                return;
-            }
 
             // The whole song, read or downloaded under this file's rules, is kept for 智能动感模式 and
             // the stems (analysis/trackBytes.ts), so neither reads or streams it again. Only kept from
@@ -568,7 +591,9 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                 } else {
                     const song = request.song;
                     void whyNotTheSong(song, null, new Blob([copy]))
-                        .then((notTheSong) => { if (!notTheSong) giveTrackBytes(songKey, copy); })
+                        .then((notTheSong) => {
+                            if (!notTheSong && isInScope()) giveTrackBytes(songKey, copy);
+                        })
                         .catch(() => undefined);
                 }
             }
@@ -579,12 +604,15 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
             const buffer = result.partial
                 ? await decodeAtRate(result.bytes, PROFILE_SAMPLE_RATE)
                 : await decodeTrackAtRate(songKey, PROFILE_SAMPLE_RATE, result.bytes, decodeAtRate, 'automix profile', 'own');
+            if (!isInScope()) return;
+
             const channels = buffer ? toMidSide(buffer) : null;
             // The volume balance's reading, ahead of the beat model: a whole track is read once, so its
             // loudness is known seconds sooner than the profile it also goes into.
             if (buffer && channels && !result.partial) {
                 const decodedAt = performance.now();
                 const program = await measureProgramLoudnessOffThread(channels.mid, channels.side, buffer.sampleRate);
+                if (!isInScope()) return;
                 if (program) {
                     const measurement: ProgramMeasurement = {
                         key: songKey, song: request.song, ...program, queuedAt, startedAt, bytesAt, decodedAt,
@@ -594,6 +622,7 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                     programListeners.forEach(listener => listener(measurement));
                 }
             }
+            if (!isInScope()) return;
             // The beat grid, from a model rather than autocorrelation, when this build has one. Asked
             // for here rather than inside `analyseTrack` because it is the impure step - it crosses
             // into the main process. Null keeps `analyseTrack` on the estimator it has always used,
@@ -617,6 +646,8 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                     ? await analyseBeatGrid(await melSpectrogramOffThread(mid), { cpuFallback: true })
                     : await getTrackBeatGrid(songKey, async () => mid, { cpuFallback: true })
                 : null;
+            if (!isInScope()) return;
+
             const profile = buffer && channels
                 ? await analyseTrackOffThread(channels.mid, buffer.sampleRate, {
                     partial: result.partial,
@@ -625,9 +656,11 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                     gridless: !runModel,
                 })
                 : null;
+            if (!isInScope()) return;
+
             remember(songKey, profile);
             profiled(profile ? performance.now() : null);
-            if (profile) {
+            if (profile && isInScope()) {
                 await saveToCache(storageKey(songKey), profile);
                 // The analysed length is printed for the partial case on purpose: "nothing found"
                 // and "nothing found in the twelve seconds we were allowed to read" look identical
@@ -671,11 +704,19 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                 );
             }
         } catch (error) {
+            if (!isInScope()) return;
             console.warn('[Automix] track analysis failed', error);
             remember(songKey, null);
-            profiled(null);
         } finally {
-            inFlight.delete(songKey);
+            // A listener may already be waiting on the whole-track loudness notification.
+            profiled(null);
+            // When the same song returns, the new request owns this slot even while the old one finishes.
+            if (inFlight.get(songKey) === scope) {
+                inFlight.delete(songKey);
+                if (!isInScope() && !profiles.has(songKey)) {
+                    noteOutcome(songKey, 'dropped, the track left its analysis scope');
+                }
+            }
         }
     });
 
@@ -773,5 +814,5 @@ export const clearTrackProfileRuntime = () => {
     // What the requests came to goes with the profiles: kept, it would describe a session that is gone.
     outcomes.clear();
     // Nothing is in range until a prefetch pass says so again, which is what a cleared session means.
-    wanted = new Set();
+    setAnalysisScope([]);
 };
