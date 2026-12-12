@@ -1,6 +1,7 @@
-import type { ActiveLocalLyricsSource, LocalSong } from '../../../types';
+import type { ActiveLocalLyricsSource, LocalLyricsPriority, LocalSong } from '../../../types';
 import type { LocalLibraryAssignment } from '../../../types/localLibrary';
 import { getImportedAlbumName, getImportedArtistNames } from '../../../utils/localLibraryNames';
+import { selectLocalSongLyricsSource } from '../../../utils/lyrics/localSongLyrics';
 import {
     hasLocalCoverForPlan,
     isManualAssignmentOrigin,
@@ -15,6 +16,10 @@ import {
 // cover switch), not planned again from the switches: a value an older loose match filled stays shown until the plan
 // replaces it, and the tab says what is on screen. With no assignment yet the file's artists and album are shown
 // (services/localSongShownMetadata.ts), and so they are named here.
+// An online lyric is told manual or automatic by hasManualLyricSelection, which says the last lyric choice was made by
+// hand, not that this lyric was. Two cases are named wrong, and that is accepted: a song set by hand to its own lyric
+// file and then switched back to its automatically matched online lyric in the panel reads "matched by hand", and a
+// record from before the flag existed whose online lyric was picked by hand reads "filled online".
 
 export type ShownFieldAssignment = Pick<LocalLibraryAssignment, 'artistOrigin' | 'albumOrigin'>;
 
@@ -76,12 +81,16 @@ export const listLocalLyricSources = (song: LocalSong): ActiveLocalLyricsSource[
 ];
 
 /**
- * Where the lyrics of the song come from, given the source the player loaded (selectLocalSongLyricsSource; null before
- * it has, or when it found none). Before the player has loaded them, a lone source is the one it will use.
+ * Where the lyrics of the song come from, given the source the player loaded (null before it has, or when it found
+ * none). Without one, the player's own choice (selectLocalSongLyricsSource) is asked: before loading it names the source
+ * that will be used, and when a source the song is set to has gone it names none, as the player then shows none.
  */
-export const resolveLocalLyricOrigin = (song: LocalSong, active: ActiveLocalLyricsSource | null): LocalLyricOrigin => {
-    const sources = listLocalLyricSources(song);
-    const inUse = active ?? (sources.length === 1 ? sources[0] : null);
+export const resolveLocalLyricOrigin = (
+    song: LocalSong,
+    active: ActiveLocalLyricsSource | null,
+    priority: LocalLyricsPriority,
+): LocalLyricOrigin => {
+    const inUse = active ?? selectLocalSongLyricsSource(song, priority);
     if (inUse === 'local') return song.localLyricsOrigin === 'upload' ? 'upload' : 'file';
     if (inUse === 'embedded') return 'embedded';
     if (inUse === 'online') {

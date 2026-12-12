@@ -7,10 +7,16 @@ import { getLyricProviderLabel } from '../../utils/lyrics/lyricSourceLabels';
 import { detectLyricFileIssues } from '../../utils/lyrics/lyricFileIssues';
 import { getLocalSong } from '../../services/db';
 import { getLocalLibraryAssignment } from '../../services/localLibraryEntityRepository';
+import {
+    LOCAL_MUSIC_UPDATED_EVENT,
+    LOCAL_SONGS_PATCHED_EVENT,
+    type LocalSongsPatchedDetail,
+} from '../../services/localMusicEvents';
 import type { ActiveLocalLyricsSource, LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
 import { isLocalPlaybackSong } from '../../utils/appPlaybackGuards';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
 import SourceTab from './SourceTab';
 import { EmptyState } from './shell/EmptyState';
 import { getEditableLocalSongId } from '../app/local-song-edit/localSongEdit';
@@ -97,8 +103,11 @@ const LocalTab: React.FC<LocalTabProps> = ({
 }) => {
     const { t } = useTranslation();
     const activeSource = usePlaybackStore(state => state.activeLocalLyricsSource);
+    const localLyricsPriority = useLyricSettingsStore(state => state.localLyricsPriority);
 
     const [loaded, setLoaded] = useState<LoadedLocalSong | null>(null);
+    // Counts the library's word that this song's record or assignment changed; each one reads them again.
+    const [revision, setRevision] = useState(0);
     const localSongId = currentSong.localRef?.songId;
     const isLocalSong = isLocalPlaybackSong(currentSong);
     const editableLocalSongId = getEditableLocalSongId(currentSong);
@@ -108,12 +117,29 @@ const LocalTab: React.FC<LocalTabProps> = ({
     const localData = localSongId ? loaded?.data ?? null : null;
     const assignment = localSongId ? loaded?.assignment : undefined;
 
+    // A write can change where the song's fields come from and leave what it shows as it was (a match that picked the
+    // values already shown, a restore to file values equal to the online ones, an assignment moved to an entity of the
+    // same name). The player then keeps its song as it is, so the tab listens to the library itself.
+    useEffect(() => {
+        if (!localSongId) return;
+        const reread = () => setRevision(value => value + 1);
+        const rereadIfThisSong = (event: Event) => {
+            if ((event as CustomEvent<LocalSongsPatchedDetail>).detail.songIds.includes(localSongId)) reread();
+        };
+        window.addEventListener(LOCAL_MUSIC_UPDATED_EVENT, reread);
+        window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, rereadIfThisSong);
+        return () => {
+            window.removeEventListener(LOCAL_MUSIC_UPDATED_EVENT, reread);
+            window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, rereadIfThisSong);
+        };
+    }, [localSongId]);
+
     useEffect(() => {
         let active = true;
         if (!localSongId) {
             return;
         }
-        void Promise.all([
+        Promise.all([
             getLocalSong(localSongId),
             // Without its assignment the song shows the file's artists and album, and the tab names them so.
             getLocalLibraryAssignment(localSongId).catch((error: unknown) => {
@@ -124,12 +150,15 @@ const LocalTab: React.FC<LocalTabProps> = ({
             if (active) {
                 setLoaded({ songId: localSongId, data: data ?? null, assignment: readAssignment });
             }
+        }, (error: unknown) => {
+            // Unreadable: the tab says the song is not in the library rather than keep another song's record.
+            console.warn('[LocalTab] Reading the song\'s record failed:', error);
+            if (active) setLoaded({ songId: localSongId, data: null });
         });
         return () => { active = false; };
-    // Source changes keep the same local song id, but the controller refreshes the current-song
-    // snapshot after persisting them, and after a metadata match or restore patched the record.
-    // Re-read the record so this panel does not keep stale source UI.
-    }, [localSongId, currentSong]);
+    // A lyric source change keeps the same song id; the controller refreshes the current-song snapshot after persisting
+    // it, and that is read again here too.
+    }, [localSongId, currentSong, revision]);
 
     const lyricSources = useMemo(() => (
         localData ? listLocalLyricSources(localData).map(key => ({ key, label: lyricSourceLabel(localData, key, t) })) : []
@@ -160,7 +189,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
         );
     }
 
-    const lyricOrigin = lyricOriginText(localData, resolveLocalLyricOrigin(localData, activeSource), t);
+    const lyricOrigin = lyricOriginText(localData, resolveLocalLyricOrigin(localData, activeSource, localLyricsPriority), t);
     // Several sources are a choice, which names them but not how the one in use came: that goes under the row's
     // name. One source or none is named by where it comes from, in the row itself.
     const isLyricChoice = lyricSources.length > 1;

@@ -152,28 +152,41 @@ describe('where the local tab says the lyrics come from', () => {
     });
 
     it('tells a lyric file beside the song from one imported in the panel', () => {
-        expect(resolveLocalLyricOrigin(song({ hasLocalLyrics: true, localLyricsOrigin: 'sidecar' }), 'local')).toBe('file');
-        expect(resolveLocalLyricOrigin(song({ hasLocalLyrics: true, localLyricsOrigin: 'upload' }), 'local')).toBe('upload');
-        expect(resolveLocalLyricOrigin(song({ hasEmbeddedLyrics: true }), 'embedded')).toBe('embedded');
+        expect(resolveLocalLyricOrigin(song({ hasLocalLyrics: true, localLyricsOrigin: 'sidecar' }), 'local', 'local')).toBe('file');
+        expect(resolveLocalLyricOrigin(song({ hasLocalLyrics: true, localLyricsOrigin: 'upload' }), 'local', 'local')).toBe('upload');
+        expect(resolveLocalLyricOrigin(song({ hasEmbeddedLyrics: true }), 'embedded', 'local')).toBe('embedded');
     });
 
     it('tells an online lyric matched automatically from one picked by hand', () => {
-        expect(resolveLocalLyricOrigin(song({ matchedLyrics: lines }), 'online')).toBe('online');
-        expect(resolveLocalLyricOrigin(song({ matchedLyrics: lines, hasManualLyricSelection: true }), 'online')).toBe('manual');
+        expect(resolveLocalLyricOrigin(song({ matchedLyrics: lines }), 'online', 'local')).toBe('online');
+        expect(resolveLocalLyricOrigin(song({ matchedLyrics: lines, hasManualLyricSelection: true }), 'online', 'local')).toBe('manual');
     });
 
-    it('names the source in use of several, and a lone source before the player has loaded it', () => {
+    it('names the source in use of several, and the one the player will take before it has loaded', () => {
         const several = song({ hasLocalLyrics: true, hasEmbeddedLyrics: true });
-        expect(resolveLocalLyricOrigin(several, 'embedded')).toBe('embedded');
-        expect(resolveLocalLyricOrigin(several, null)).toBe('none');
-        expect(resolveLocalLyricOrigin(song({ hasEmbeddedLyrics: true }), null)).toBe('embedded');
+        expect(resolveLocalLyricOrigin(several, 'embedded', 'local')).toBe('embedded');
+        // Nothing loaded and no content to load: the player shows none.
+        expect(resolveLocalLyricOrigin(several, null, 'local')).toBe('none');
+        expect(resolveLocalLyricOrigin(song({ hasEmbeddedLyrics: true, embeddedLyricsContent: 'la' }), null, 'local')).toBe('embedded');
+    });
+
+    it('names no source when the one the song is set to is gone, without guessing another', () => {
+        // Set to its embedded lyric, which a rescan found missing: the player shows none (selectLocalSongLyricsSource).
+        const setToMissing = song({ lyricsSource: 'embedded', hasLocalLyrics: true, localLyricsContent: '[00:01]la' });
+        expect(resolveLocalLyricOrigin(setToMissing, null, 'local')).toBe('none');
+        // Before the player has loaded: the source its own choice will take, by the configured priority.
+        const both = song({
+            hasLocalLyrics: true, localLyricsContent: '[00:01]la', localLyricsOrigin: 'sidecar', matchedLyrics: lines,
+        });
+        expect(resolveLocalLyricOrigin(both, null, 'local')).toBe('file');
+        expect(resolveLocalLyricOrigin(both, null, 'online')).toBe('online');
     });
 
     it('names an instrumental song as such, also when it has a lyric file the mark keeps off screen', () => {
         // The mark pins the source to online with no lines (selectLocalSongLyricsSource).
-        expect(resolveLocalLyricOrigin(song({ markedPureMusic: true, matchedIsPureMusic: true, hasLocalLyrics: true }), 'online')).toBe('pure-music');
-        expect(resolveLocalLyricOrigin(song({ markedPureMusic: true }), null)).toBe('pure-music');
-        expect(resolveLocalLyricOrigin(song({ matchedIsPureMusic: true }), 'online')).toBe('pure-music');
-        expect(resolveLocalLyricOrigin(song(), null)).toBe('none');
+        expect(resolveLocalLyricOrigin(song({ markedPureMusic: true, matchedIsPureMusic: true, hasLocalLyrics: true }), 'online', 'local')).toBe('pure-music');
+        expect(resolveLocalLyricOrigin(song({ markedPureMusic: true }), null, 'local')).toBe('pure-music');
+        expect(resolveLocalLyricOrigin(song({ matchedIsPureMusic: true }), 'online', 'local')).toBe('pure-music');
+        expect(resolveLocalLyricOrigin(song(), null, 'local')).toBe('none');
     });
 });
