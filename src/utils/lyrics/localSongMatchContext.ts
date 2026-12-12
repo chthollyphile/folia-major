@@ -1,5 +1,5 @@
 import type { LocalSong } from '../../types';
-import { isParticipantReady } from '../../services/onlineMusic/crossSource';
+import { isParticipantReady, participantSkipReason } from '../../services/onlineMusic/crossSource';
 import { sourcesSettledNow } from '../../services/onlineMusic/sourceReadiness';
 import { getPlatformLyricSource, type PlatformLyricSource } from './lyricSources';
 
@@ -36,10 +36,18 @@ const stripAudioExtension = (fileName: string): string => (
  */
 const takesPartNow = (source: PlatformLyricSource): boolean => isParticipantReady('lyrics', source);
 
+/*
+ * Whether the platform is left out only for a while: the sources have not settled yet (the first seconds of a start,
+ * sourceReadiness.sourcesSettledNow), or the fallback standing in for it is paused by its breaker (gate.ts).
+ */
+const outForNow = (source: PlatformLyricSource): boolean => (
+    !sourcesSettledNow() || participantSkipReason('lyrics', source) === 'fallback-paused'
+);
+
 // Uses the canonical title for scoring and the latest provider identity only as a lookup accelerator. The identity is
-// kept while its platform takes part in lyric matching, and also while the sources have not settled (the first seconds
-// of a start, sourceReadiness.sourcesSettledNow): the match then finds nothing rather than taking another platform's
-// lyrics just before the song's own platform registers.
+// kept while its platform takes part in lyric matching, and also while it is left out only for a while (outForNow):
+// without "best lyric" the match then finds nothing this time rather than keeping another platform's lyrics for good.
+// With "best lyric" the other platforms are asked as usual.
 export const buildLocalSongLyricMatchContext = (
     song: LocalSong,
     resolvedMetadata?: ResolvedLocalSongLyricMetadata,
@@ -55,7 +63,7 @@ export const buildLocalSongLyricMatchContext = (
     const source = getPlatformLyricSource(song.onlineMetadata?.source);
     const songId = song.onlineMetadata?.songId;
     const hasSelectedIdentity = source?.localMetadataIdentity === true
-        && (!sourcesSettledNow() || takesPartNow(source.id))
+        && (takesPartNow(source.id) || outForNow(source.id))
         && songId !== undefined
         && songId !== null
         && String(songId).trim() !== '';
@@ -75,7 +83,7 @@ export const buildLocalSongLyricMatchContext = (
 };
 
 // Explicit metadata identity may accelerate lookup without bypassing the normal lyric scoring pipeline. It overrides
-// the song's no-auto-match flag only while its platform takes part now: not in the first seconds of a start, when the
+// the song's no-auto-match flag only while its platform takes part now: not while it is left out for a while, when the
 // match would ask the other platforms in its stead.
 export const shouldRunLocalSongAutomaticMatch = (song: LocalSong): boolean => {
     if (!song.noAutoMatch) return true;
@@ -83,12 +91,14 @@ export const shouldRunLocalSongAutomaticMatch = (song: LocalSong): boolean => {
     return Boolean(candidate && takesPartNow(candidate.source));
 };
 
-// Legacy automatic lyric records have no provider-scoped lyric ID and are refreshed once against the selected metadata.
-// A song the user marked as instrumental is never refreshed.
-export const shouldRefreshLocalSongLyricsFromMetadata = (song: LocalSong): boolean => (
-    !song.markedPureMusic
+// Legacy automatic lyric records have no provider-scoped lyric ID and are refreshed once against the selected metadata,
+// once its platform takes part (so the one refresh is not spent while it is left out for a while). A song the user
+// marked as instrumental is never refreshed.
+export const shouldRefreshLocalSongLyricsFromMetadata = (song: LocalSong): boolean => {
+    const candidate = buildLocalSongLyricMatchContext(song).metadataCandidate;
+    return !song.markedPureMusic
     && !song.hasManualLyricSelection
-    && Boolean(buildLocalSongLyricMatchContext(song).metadataCandidate)
+    && Boolean(candidate && takesPartNow(candidate.source))
     && Boolean(song.matchedLyrics || song.matchedIsPureMusic)
-    && song.matchedLyricsSongId === undefined
-);
+    && song.matchedLyricsSongId === undefined;
+};

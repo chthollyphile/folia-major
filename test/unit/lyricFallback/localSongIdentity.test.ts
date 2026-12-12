@@ -7,7 +7,7 @@ import { createLyricFallbackPolicy } from '@/services/lyricFallback/policy';
 import { registerLyricFallbackPlatforms } from '@/services/lyricFallback/register';
 import { setBuiltinSourcesSettled } from '@/services/onlineMusic/sourceReadiness';
 import { setSourceStates } from '@/services/onlineMusic/sourceStates';
-import { buildLocalSongLyricMatchContext, shouldRunLocalSongAutomaticMatch } from '@/utils/lyrics/localSongMatchContext';
+import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '@/utils/lyrics/localSongMatchContext';
 import { setLyricSourceFallbackPolicy } from '@/utils/lyrics/lyricSources';
 
 // test/unit/lyricFallback/localSongIdentity.test.ts
@@ -42,13 +42,14 @@ const realClock = {
 
 const undo: Array<() => void> = [];
 const conditions = { switchOn: true, onboardingOwed: false };
+let gate: ReturnType<typeof createLyricFallbackGate>;
 
 beforeEach(() => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     Object.assign(conditions, { switchOn: true, onboardingOwed: false });
     setSourceStates({}, { sourcesOnboarding: false });
     undo.push(setLyricSourceFallbackPolicy(createLyricFallbackPolicy({
-        gate: createLyricFallbackGate({ clock: realClock }),
+        gate: (gate = createLyricFallbackGate({ clock: realClock })),
         buildPlatforms: ['qq'],
         switchOn: () => conditions.switchOn,
         onboardingOwed: () => conditions.onboardingOwed,
@@ -90,5 +91,17 @@ describe('a local song matched on QQ, with no QQ source', () => {
         setBuiltinSourcesSettled(new Promise(() => {}));
         expect(buildLocalSongLyricMatchContext(qqSong()).metadataCandidate).toEqual({ source: 'qq', songId: '0039MnYb0qxYhV' });
         expect(shouldRunLocalSongAutomaticMatch(qqSong({ noAutoMatch: true }))).toBe(false);
+    });
+
+    it('keeps its identity while the fallback is paused, but neither overrides no-auto-match nor spends its refresh then', async () => {
+        const legacy = qqSong({ matchedLyrics: { lines: [] } as unknown as LocalSong['matchedLyrics'] });
+        expect(shouldRefreshLocalSongLyricsFromMetadata(legacy)).toBe(true);
+        await gate.run('qq', {
+            kind: 'search', key: 'trip', priority: 'foreground',
+            work: () => Promise.reject(Object.assign(new Error('429'), { kind: 'rate-limited' })),
+        }).catch(() => undefined);
+        expect(buildLocalSongLyricMatchContext(qqSong()).metadataCandidate).toEqual({ source: 'qq', songId: '0039MnYb0qxYhV' });
+        expect(shouldRunLocalSongAutomaticMatch(qqSong({ noAutoMatch: true }))).toBe(false);
+        expect(shouldRefreshLocalSongLyricsFromMetadata(legacy)).toBe(false);
     });
 });
