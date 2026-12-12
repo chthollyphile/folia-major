@@ -12,8 +12,11 @@ import { IPC, cleanHarness, confirmMod, invoke, launch, persisted, resetHarness,
 const require = createRequire(import.meta.url);
 // The loader took `shell` from Electron's stub as it loaded (loaderHarness.ts); that stub is what `require` hands out here.
 const { shell } = require('electron') as { shell: { trashItem: (target: string) => Promise<void> } };
+// The file system the loader moves and deletes mod folders with (`original-fs` in Electron, `fs` here).
+const { rawFs } = require('../../../electron/modSystem/rawFs.cjs') as { rawFs: typeof fs };
 
 const originalTrashItem = shell.trashItem;
+const originalRename = rawFs.promises.rename;
 const TRUST_KEY = 'mods.enabled.stuck-mod';
 
 describe('uninstalling without a recycle bin', () => {
@@ -27,6 +30,7 @@ describe('uninstalling without a recycle bin', () => {
 
     afterEach(() => {
         shell.trashItem = originalTrashItem;
+        rawFs.promises.rename = originalRename;
         cleanHarness();
     });
 
@@ -41,18 +45,24 @@ describe('uninstalling without a recycle bin', () => {
         expect(answer.error).toBeUndefined();
         expect(answer.ok).toBe(true);
         expect(stateOf(system, 'stuck-mod')).toBeUndefined();
+        expect((persisted.get(TRUST_KEY) as { enabled?: boolean } | undefined)?.enabled ?? false).toBe(false);
     });
 
     it('keeps the stored approval of a mod whose folder is still there', async () => {
-        const dir = writeMod('user', { id: 'stuck-mod' });
+        // The folder cannot be moved either (Windows answers EBUSY while a file in it is held open).
+        rawFs.promises.rename = async () => {
+            throw Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' });
+        };
+        const dir = writeMod('user', { id: 'stuck-mod' }, { main: true });
         confirmMod(dir, 'stuck-mod');
-        launch();
+        const system = launch();
         const before = persisted.get(TRUST_KEY);
 
-        await invoke(IPC.uninstall, 'stuck-mod');
-        // The folder could not be removed: its approval stays as it was.
-        if (fs.existsSync(dir)) {
-            expect(persisted.get(TRUST_KEY)).toEqual(before);
-        }
+        const answer = await invoke(IPC.uninstall, 'stuck-mod');
+        expect(answer).toMatchObject({ ok: false, error: 'uninstall-trash-failed' });
+        expect(fs.existsSync(dir)).toBe(true);
+        expect(persisted.get(TRUST_KEY)).toEqual(before);
+        // Nothing was written, so the mod comes back as it was.
+        expect(stateOf(system, 'stuck-mod')?.status).toBe('loaded');
     });
 });

@@ -65,7 +65,7 @@ const { createModGuard } = require('./guard.cjs');
 const { createSafeStart } = require('./safeStart.cjs');
 const { createModDiscovery } = require('./discovery.cjs');
 const { createBuiltinBuildWatch, readBuildFingerprint } = require('./builtinBuildWatch.cjs');
-const { createZipInstall, INSTALL_LIMITS } = require('./zipInstall.cjs');
+const { createZipInstall, INSTALL_LIMITS, STAGING_DIRECTORY } = require('./zipInstall.cjs');
 const { createNetFetch } = require('./netFetch.cjs');
 const { createPickedFiles } = require('./pickedFiles.cjs');
 const { createModApproval } = require('./approval.cjs');
@@ -1736,7 +1736,7 @@ ${partition}`;
         // rawFs (`original-fs` in Electron): a `.asar` file inside the mod folder (e.g. `deps.<hash>.asar`)
         // must be treated as a regular file, not a virtual directory, when moving or deleting.
         const stagedName = `${path.basename(folder)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        const staged = path.join(getUserModsDirectory(), '.staging', stagedName);
+        const staged = path.join(getUserModsDirectory(), STAGING_DIRECTORY, stagedName);
         try {
             await rawFs.promises.mkdir(path.dirname(staged), { recursive: true });
             await rawFs.promises.rename(folder, staged);
