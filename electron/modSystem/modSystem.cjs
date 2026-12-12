@@ -1363,18 +1363,28 @@ ${partition}`;
             ?? carrying.find(({ entry: found }) => !found.takeover)
             ?? carrying.find(({ runtime }) => runtime.manifest.id === recordedHolder)
             ?? null;
-        const owner = picked?.runtime ?? null;
-        const entry = picked?.entry ?? null;
-        if (!owner) {
+        /*
+         * Nobody carries it, but it is an external row (builtinSources.cjs): what the copy Folia shipped left behind,
+         * under the mod id it ran as and its row's old data, so the external sources notice can clear it ("remove").
+         * Not while an installed mod has that id: its folders would be that mod's.
+         */
+        const external = !picked && Object.hasOwn(EXTERNAL_SOURCES, sourceId) && !mods.has(EXTERNAL_SOURCES[sourceId].modId)
+            ? EXTERNAL_SOURCES[sourceId]
+            : null;
+        if (!picked && !external) {
             return { ok: false, error: bundledSources.ids.includes(sourceId) ? 'source-not-a-mod' : 'source-not-found' };
         }
-        const { dataDir, cacheDir } = resolveModStorageDirs(app.getPath('userData'), owner.manifest.id);
-        const legacy = entry.legacy ?? { storeKeys: [], partitions: [], userDataDirs: [], native: [] };
-        const ownPartitions = readSourcePartitions()[owner.manifest.id];
+        const modId = picked ? picked.runtime.manifest.id : external.modId;
+        const row = external ? builtinSourceRow(external.modId) : null;
+        const legacy = picked
+            ? picked.entry.legacy ?? { storeKeys: [], partitions: [], userDataDirs: [], native: [] }
+            : { storeKeys: row.storeKeys, partitions: row.partitions, userDataDirs: row.userDataDirs, cacheDirs: row.legacyCacheDirs ?? [] };
+        const { dataDir, cacheDir } = resolveModStorageDirs(app.getPath('userData'), modId);
+        const ownPartitions = readSourcePartitions()[modId];
         return {
             ok: true,
             sourceId,
-            modId: owner.manifest.id,
+            modId,
             storeKeys: [...legacy.storeKeys],
             partitions: [...new Set([...legacy.partitions, ...(Array.isArray(ownPartitions) ? ownPartitions : [])])],
             userDataDirs: legacy.userDataDirs.map((folder) => path.join(app.getPath('userData'), folder)),

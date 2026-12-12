@@ -185,6 +185,29 @@ module.exports = async function activate(api) {
         expect(fs.existsSync(path.join(harness().userData, 'mods-data', 'aaa-qq'))).toBe(false);
     });
 
+    it('of an external row no mod carries is what the copy Folia shipped left behind, under the id it ran as', async () => {
+        const leftBehind = path.join(harness().userData, 'mods-data', 'netease');
+        fs.mkdirSync(leftBehind, { recursive: true });
+        fs.writeFileSync(path.join(leftBehind, 'kept.json'), '{}');
+        const system = launch();
+        expect(system.describeSourceData('netease')).toMatchObject({
+            ok: true, modId: 'netease', storeKeys: [], pageStorePrefixes: ['online_provider:netease:', 'online_provider_netease_'],
+        });
+        dialogAnswer.response = 0;
+        expect(await system.clearSourceData('netease')).toEqual({ ok: false, error: 'clear-declined' });
+        expect(fs.existsSync(leftBehind)).toBe(true);
+        dialogAnswer.response = 1;
+        expect(await system.clearSourceData('netease')).toMatchObject({ ok: true, pageStorePrefixes: ['online_provider:netease:', 'online_provider_netease_'] });
+        expect(dialogs.at(-1)!.detail).toContain('online_provider:netease:*');
+        expect(fs.existsSync(leftBehind)).toBe(false);
+    });
+
+    it('of an external row is not the folders of an installed mod that has the id the copy ran as', async () => {
+        writeMod('user', { id: 'netease' });
+        const system = launch();
+        expect(system.describeSourceData('netease')).toEqual({ ok: false, error: 'source-not-found' });
+    });
+
     it('is still the data of a built-in source that is switched off', async () => {
         writeSignedIn();
         const system = launch();

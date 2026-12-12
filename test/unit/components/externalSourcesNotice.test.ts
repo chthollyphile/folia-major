@@ -6,9 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // external row that names an Awesome-Folia entry, that no mod holds and no installed mod replaces, that this computer
 // used before (its page store, beyond an anonymous session when it was used only for matching; a recorded 'enabled',
 // the platform chosen last, songs in the kept queue) and whose notice was never answered; never with the mod system
-// off. Install records the answer when it installs and keeps the notice open with the reason when it does not; closing
-// records it unless an install failed this run or is under way (then the install records its own result and says it
-// in a toast); "do not remind me" always records it. A failure reported by the start prompt opens the same notice.
+// off. Three ways on: remove clears what the source left through "clear data" and records the answer once anything was
+// cleared (declined: as it was; failed: open with the reason); download the recommended mod records the answer when it
+// installs and keeps the notice open with the reason when it does not; find more closes it (recorded as closed) and
+// opens the mods window on the source mods. Closing ("later") records it unless an install or a removal failed this
+// run or an install is under way (then the install records its own result and says it in a toast). A failure reported
+// by the start prompt opens the same notice.
 
 const ipc = vi.hoisted(() => ({ getSourceStates: vi.fn(), listMods: vi.fn() }));
 vi.mock('@/mods/ipc', () => ipc);
@@ -22,6 +25,11 @@ const install = vi.hoisted(() => ({
     SOURCE_MODS_QUERY: '@source',
 }));
 vi.mock('@/components/external-sources/externalSourceInstall', () => install);
+
+const switches = vi.hoisted(() => ({
+    clearSourceData: vi.fn<(sourceId: string) => Promise<{ ok: boolean; error?: string }>>(async () => ({ ok: true })),
+}));
+vi.mock('@/mods/runtime/sourceSwitches', () => switches);
 
 const ANSWERS_KEY = 'folia_external_source_notices';
 
@@ -57,6 +65,7 @@ beforeEach(() => {
     db.getFromCache.mockReset().mockResolvedValue(null);
     install.installExternalSourceMod.mockReset().mockResolvedValue({ kind: 'installed', switchedOn: true });
     install.openModsWindowOn.mockReset();
+    switches.clearSourceData.mockReset().mockResolvedValue({ ok: true });
     vi.spyOn(console, 'info').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -232,25 +241,21 @@ describe('the answers', () => {
         expect(loaded.notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
     });
 
-    it('closing without trying records it; "do not remind me" records it even after a failure', async () => {
-        let notice = await owedNotice();
+    it('closing without trying records it', async () => {
+        const notice = await owedNotice();
         notice.closeExternalSourcesPrompt();
         expect(answers()).toEqual({ gone: 'closed' });
-
-        localStorage.removeItem(ANSWERS_KEY);
-        install.installExternalSourceMod.mockResolvedValue({ kind: 'failed', error: 'install-failed' });
-        notice = await owedNotice();
-        await notice.installFromExternalSourcesPrompt();
-        notice.dismissExternalSourcesPrompt();
-        expect(answers()).toEqual({ gone: 'dismissed' });
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
     });
 
-    it('opens the mods window on the mod, or on the source mods when the catalog does not list it', async () => {
+    it('find more: closes it as closing does and opens the mods window on the source mods', async () => {
         let notice = await owedNotice();
         notice.openExternalSourceMarket();
-        expect(install.openModsWindowOn).toHaveBeenLastCalledWith('gone-mod');
+        expect(install.openModsWindowOn).toHaveBeenLastCalledWith('@source');
         expect(answers()).toEqual({ gone: 'closed' });
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [] });
 
+        // After a failed install it still closes and opens the source mods, but records nothing.
         localStorage.removeItem(ANSWERS_KEY);
         install.installExternalSourceMod.mockResolvedValue({ kind: 'failed', error: 'market-mod-not-found' });
         notice = await owedNotice();
@@ -258,6 +263,70 @@ describe('the answers', () => {
         notice.openExternalSourceMarket();
         expect(install.openModsWindowOn).toHaveBeenLastCalledWith('@source');
         expect(answers()).toEqual({});
+        expect(notice.useExternalSourcesNoticeStore.getState().isOpen).toBe(false);
+    });
+
+    it('remove: clears the source\'s data, records it and says so', async () => {
+        const notice = await owedNotice();
+        const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+        await notice.removeFromExternalSourcesPrompt();
+        expect(switches.clearSourceData).toHaveBeenCalledWith('gone');
+        expect(answers()).toEqual({ gone: 'removed' });
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: false, status: 'none', items: [], removing: false });
+        expect(useStatusMessageStore.getState().message).toMatchObject({ type: 'success' });
+    });
+
+    it('remove: a partial clear still counts, and says it was partial', async () => {
+        switches.clearSourceData.mockResolvedValue({ ok: false, error: 'clear-partial' });
+        const notice = await owedNotice();
+        const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+        await notice.removeFromExternalSourcesPrompt();
+        expect(answers()).toEqual({ gone: 'removed' });
+        expect(useStatusMessageStore.getState().message).toMatchObject({ type: 'info' });
+    });
+
+    it('remove: declined in the main process leaves the notice as it was', async () => {
+        switches.clearSourceData.mockResolvedValue({ ok: false, error: 'clear-declined' });
+        const notice = await owedNotice();
+        await notice.removeFromExternalSourcesPrompt();
+        expect(answers()).toEqual({});
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: true, removing: false, removeError: null });
+        // Closing then records it as closed, as before.
+        notice.closeExternalSourcesPrompt();
+        expect(answers()).toEqual({ gone: 'closed' });
+    });
+
+    it('remove: a failure keeps it open with the reason; closing then records nothing', async () => {
+        switches.clearSourceData.mockResolvedValue({ ok: false, error: 'source-not-found' });
+        let notice = await owedNotice();
+        await notice.removeFromExternalSourcesPrompt();
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: true, removing: false, removeError: 'source-not-found' });
+        notice.closeExternalSourcesPrompt();
+        expect(answers()).toEqual({});
+
+        // A throw is a failure too.
+        switches.clearSourceData.mockRejectedValue(new Error('ipc gone'));
+        notice = await owedNotice();
+        await notice.removeFromExternalSourcesPrompt();
+        expect(notice.useExternalSourcesNoticeStore.getState()).toMatchObject({ isOpen: true, removeError: 'clear-failed' });
+    });
+
+    it('while it removes, nothing else is answered and it cannot be closed', async () => {
+        let finish: (answer: { ok: boolean; error?: string }) => void = () => {};
+        switches.clearSourceData.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+        const notice = await owedNotice();
+        const removing = notice.removeFromExternalSourcesPrompt();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(notice.useExternalSourcesNoticeStore.getState().removing).toBe(true);
+        notice.closeExternalSourcesPrompt();
+        notice.openExternalSourceMarket();
+        await notice.installFromExternalSourcesPrompt();
+        expect(notice.useExternalSourcesNoticeStore.getState().isOpen).toBe(true);
+        expect(install.installExternalSourceMod).not.toHaveBeenCalled();
+        expect(install.openModsWindowOn).not.toHaveBeenCalled();
+        finish({ ok: true });
+        await removing;
+        expect(answers()).toEqual({ gone: 'removed' });
     });
 });
 

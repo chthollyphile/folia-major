@@ -1,4 +1,7 @@
+import { create } from 'zustand';
+import type { TFunction } from 'i18next';
 import { assignSourceClaim } from '../../mods/ipc';
+import { translateModError } from '../../mods/manager/modErrors';
 import type { ModRuntimeInfo } from '../../mods/types';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { openSettings } from '../../stores/useSettingsModalStore';
@@ -15,6 +18,8 @@ import { openSettings } from '../../stores/useSettingsModalStore';
 //      id (switched on while Folia still carried the source, so that confirmation named no takeover) gets the
 //      takeover confirmation of "Settings → Sources" instead (modSystem.cjs assignSourceClaim).
 // The mods modules load on demand, as the mods window does, so a start that never installs one does not load them.
+// One install per source at a time, whoever asks (the notice, the start prompt, "Settings → Sources"): a second ask
+// while one runs gets the same outcome, and useExternalSourceInstalls says which run and how the last one failed.
 
 export type ExternalSourceInstallOutcome =
     /** Installed. `switchedOn` is false when it was not switched on (the listener said no, or it failed: `error`). */
@@ -26,14 +31,26 @@ export type ExternalSourceInstallOutcome =
     /** Not installed: a mod error code (mods.errors.*). */
     | { kind: 'failed'; error: string };
 
+/** A failed install in words: the catalog not listing the mod yet gets a sentence of its own. */
+export const installFailureText = (t: TFunction, error: string): string => (
+    error === 'market-mod-not-found'
+        ? t('externalSources.notListed')
+        : t('externalSources.installFailed', { reason: translateModError(t, error, 'install-failed') })
+);
+
 /** The search filter of the mods view for source mods (modsQuery.ts). */
 export const SOURCE_MODS_QUERY = '@source';
 
-/** Opens the mods window (over Settings → Mods) with `query` in its search box, as the palette's mods commands do. */
-export const openModsWindowOn = (query: string) => {
+/** Puts `query` in the mods window's search box, now or when it opens next (the market store loads on demand). */
+export const requestModsQuery = (query: string) => {
     void import('../../mods/market/useModMarketStore').then(({ useModMarketStore }) => {
         useModMarketStore.getState().requestQuery(query);
     });
+};
+
+/** Opens the mods window (over Settings → Mods) with `query` in its search box, as the palette's mods commands do. */
+export const openModsWindowOn = (query: string) => {
+    requestModsQuery(query);
     openSettings('options', 'modsWindow');
 };
 
@@ -62,11 +79,47 @@ const takeOver = async (mod: ModRuntimeInfo, sourceId: string, refresh: () => Pr
     }
 };
 
+interface ExternalSourceInstallsState {
+    /** The source ids whose mod is being installed. */
+    running: ReadonlySet<string>;
+    /** Why the last install of a source failed (a mod error code), by source id; gone once one is tried again. */
+    failed: Readonly<Partial<Record<string, string>>>;
+}
+
+export const useExternalSourceInstalls = create<ExternalSourceInstallsState>(() => ({ running: new Set(), failed: {} }));
+
+const inFlight = new Map<string, Promise<ExternalSourceInstallOutcome>>();
+
+// Notes a source's install starting (`outcome` null) or ending.
+const noteInstall = (sourceId: string, outcome: ExternalSourceInstallOutcome | null) => {
+    useExternalSourceInstalls.setState((state) => {
+        const running = new Set(state.running);
+        const { [sourceId]: _previous, ...failed } = state.failed;
+        if (outcome === null) running.add(sourceId);
+        else running.delete(sourceId);
+        return { running, failed: outcome?.kind === 'failed' ? { ...failed, [sourceId]: outcome.error } : failed };
+    });
+};
+
 /**
  * Installs and switches on the mod of `target`'s Awesome-Folia entry, so that it holds `target.sourceId`. `onDownload`
- * hears when the download starts (community mods are on by then). Never rejects.
+ * hears when the download starts (community mods are on by then); an install of the source already under way is
+ * joined, without it. Never rejects.
  */
-export const installExternalSourceMod = async (target: ExternalSourceTarget, onDownload?: () => void): Promise<ExternalSourceInstallOutcome> => {
+export const installExternalSourceMod = (target: ExternalSourceTarget, onDownload?: () => void): Promise<ExternalSourceInstallOutcome> => {
+    const running = inFlight.get(target.sourceId);
+    if (running) return running;
+    noteInstall(target.sourceId, null);
+    const started = runInstall(target, onDownload).then((outcome) => {
+        inFlight.delete(target.sourceId);
+        noteInstall(target.sourceId, outcome);
+        return outcome;
+    });
+    inFlight.set(target.sourceId, started);
+    return started;
+};
+
+const runInstall = async (target: ExternalSourceTarget, onDownload?: () => void): Promise<ExternalSourceInstallOutcome> => {
     const { sourceId, awesome: awesomeId } = target;
     try {
         // Already on, this asks nothing (the main process answers at once).
