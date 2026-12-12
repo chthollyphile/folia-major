@@ -10,7 +10,7 @@ import {
     lyricFallbackRelayPlatforms,
     relayLyricFallbackRequest,
 } from '../../../shared/lyricRelay.mjs';
-import { resolveLyricFallbackPlatforms } from '../../../dev/build/lyricFallbackPlatforms.mjs';
+import { lyricFallbackPlatformsModuleCode, resolveLyricFallbackPlatforms } from '../../../dev/build/lyricFallbackPlatforms.mjs';
 
 // test/unit/services/lyricFallbackRelay.test.ts
 // The lyric relay's fallback use (shared/lyricRelay.mjs, the table shared/lyricFallbackHosts.mjs) as each web relay runs
@@ -29,6 +29,7 @@ const QQ_SEARCH = musicuBody(call('music.search.SearchCgiService', 'DoSearchForQ
 const QQ_VKEY = musicuBody(call('music.vkey.GetVkey', 'UrlGetVkey'));
 const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=abc';
 const COMPLEX_SEARCH = 'http://complexsearch.kugou.com/v2/search/song?keyword=x';
+const NETEASE_LYRIC = 'https://music.163.com/api/song/lyric/v1?id=186016&lv=-1&kv=-1&tv=-1&rv=-1&yv=1';
 
 type Recorded = { url: string; init: RequestInit };
 
@@ -144,6 +145,18 @@ describe('the fallback table', () => {
         ['GET', 'https://complexsearch.kugou.com/v2/search/song', false],
         ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=abc', false],
         ['GET', 'https://y.gtimg.cn/music/photo_new/T002R300x300M000x.jpg', false],
+        ['GET', NETEASE_LYRIC, true],
+        ['GET', 'https://music.163.com/api/cloudsearch/pc?s=x&type=1&limit=3&offset=0', true],
+        ['GET', 'https://music.163.com/api/song/detail/?ids=%5B186016%5D', true],
+        ['GET', 'https://music.163.com/api/song/chorus?ids=%5B186016%5D', true],
+        ['POST', NETEASE_LYRIC, false],
+        ['GET', 'http://music.163.com/api/song/lyric/v1?id=1', false],
+        ['GET', 'https://interface.music.163.com/api/song/lyric/v1?id=1', false],
+        ['GET', 'https://music.163.com/api/song/detail?ids=%5B1%5D', false],
+        ['GET', 'https://music.163.com/api/song/lyric?id=1', false],
+        ['GET', 'https://music.163.com/api/song/enhance/player/url?ids=%5B1%5D', false],
+        ['GET', 'https://music.163.com/weapi/cloudsearch/get/web', false],
+        ['GET', 'https://music.163.com/api/search/get/web?s=x', false],
         // An escape in the path, which a gateway may decode into another path: none passes, whatever it spells.
         ['POST', 'https://u.y.qq.com/cgi-bin/musicu.fcg/..%2f..%2fapp/x', false],
         ['GET', 'https://lyrics.kugou.com/download/..%2F..%2Fsecret', false],
@@ -286,6 +299,19 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.fetched).toBe(0);
     });
 
+    it('refuses NetEase on the public web site (the default where nothing says otherwise), without fetching', async () => {
+        const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {}, use: 'fallback' });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
+    });
+
+    it('refuses NetEase unmarked too: its host is not on the relay\'s own list', async () => {
+        const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {} });
+
+        expect(answer.status).toBe(403);
+        expect(answer.fetched).toBe(0);
+    });
+
     it('drops the page\'s credentials from a request that is not the fallback\'s too', async () => {
         const answer = await relay({ method: 'GET', target: 'https://c.y.qq.com/some/path', headers: PAGE_HEADERS });
 
@@ -293,6 +319,23 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.sentHeaders).not.toHaveProperty('cookie');
         expect(answer.sentHeaders).not.toHaveProperty('authorization');
         expect(answer.sentHeaders).not.toHaveProperty('x-vercel-protection-bypass');
+    });
+});
+
+describe.each(RELAYS.slice(0, 2))('the relay %s in the Docker backend', (_file, relay) => {
+    it('lets NetEase through with the table\'s headers only (a browser\'s User-Agent, NetEase\'s Referer)', async () => {
+        vi.stubEnv('APP_RELEASE_CHANNEL', 'docker');
+        try {
+            const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: PAGE_HEADERS, use: 'fallback' });
+
+            expect([answer.status, answer.relay, answer.fetchedUrl]).toEqual([200, null, NETEASE_LYRIC]);
+            expect(answer.sentHeaders).toEqual({
+                referer: 'https://music.163.com/',
+                'user-agent': LYRIC_RELAY_TABLE.rules.find(rule => rule.platform === 'netease')?.headers?.['User-Agent'],
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });
 
@@ -405,6 +448,14 @@ describe('FOLIA_LYRIC_FALLBACK_PLATFORMS', () => {
         expect(resolveLyricFallbackPlatforms({ APP_RELEASE_CHANNEL: 'docker' })).toEqual(LYRIC_RELAY_TABLE.defaults.docker);
         expect(resolveLyricFallbackPlatforms({})).toEqual(LYRIC_RELAY_TABLE.defaults.web);
         expect(LYRIC_RELAY_TABLE.defaults.web).not.toContain('netease');
+    });
+
+    it('bundles none of NetEase\'s fallback in the public web site\'s build, and it in the desktop\'s and Docker\'s', () => {
+        const bundled = (env: Record<string, string>) => lyricFallbackPlatformsModuleCode(resolveLyricFallbackPlatforms(env));
+        expect(bundled({})).not.toMatch(/\/netease\//);
+        expect(bundled({})).toMatch(/\/qq\/index\.ts/);
+        expect(bundled({ ELECTRON: 'true' })).toMatch(/\/netease\/index\.ts/);
+        expect(bundled({ APP_RELEASE_CHANNEL: 'docker' })).toMatch(/\/netease\/index\.ts/);
     });
 
     it('lets a relay through by its own environment: the variable where set, else where it runs', () => {
