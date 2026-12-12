@@ -42,7 +42,7 @@ export const PLATFORM_NAME_PLACES = {
     'src/components/app/home/gridViewCollectionAdapters.ts': { n: { netease: 1 }, kind: 'doc' },
     'src/components/app/playback/createLyricsSetter.ts': { n: { netease: 13, qq: 1 }, kind: 'lyric', why: 'the stored lyric source id and the chorus ranges that source gives' },
     'src/components/app/playback/restore/createOnlineRecoveryController.ts': { n: { qq: 1 }, kind: 'stored', why: 'a comment on QQ\'s stream URLs; the URL schemes of YouTube Music\'s and Spotify\'s own audio addresses went with their moves to source mods (2026-11-20)' },
-    'src/components/app/playback/start/useLibraryPlaybackController.ts': { n: { netease: 4 }, kind: 'lyric', why: 'a Navidrome song\'s lyric match: the stored lyric source id, and that source\'s platform asked for the matched song' },
+    'src/components/app/playback/start/useLibraryPlaybackController.ts': { n: { netease: 3 }, kind: 'lyric', why: 'a Navidrome song\'s lyric match: the stored lyric source id, and that source\'s platform asked for the matched song' },
     'src/components/command-palette/commands/settingsCommands.ts': { n: { netease: 5 }, kind: 'text', why: 'two commands of the listening report: their ids (also i18n keys), English titles and search words name the one platform that takes reports' },
     'src/components/modal/LocalSongMetadataMatchDialog.tsx': { n: { netease: 1, qq: 1, kugou: 1 }, kind: 'lyric', why: 'the metadata dialog\'s own list of sources' },
     'src/components/modal/lyric-match/LocalSongLyricMatch.tsx': { n: { netease: 1 }, kind: 'lyric' },

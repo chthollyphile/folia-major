@@ -219,7 +219,11 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                         const resultCoverUrl = getMatchResultCoverUrl(result, source);
                                         const resultArtists = getMatchResultArtists(result);
                                         const resultAlbum = getMatchResultAlbumName(result);
-                                        const matchDetails = calculateMatchScoreDetails(songInfo, result);
+                                        // Scored as a lyric match; the results come sorted by the metadata score
+                                        // (lyricMatchSources.ts). The two differ only for a title that matches as read
+                                        // (without the singer or cover mark it names) on a song whose length is not known
+                                        // to match: held to 74 here, it may show a lower score than a row below it.
+                                        const matchDetails = calculateMatchScoreDetails(songInfo, result, 'lyrics');
                                         return (
                                             <div
                                                 key={resultKey}
