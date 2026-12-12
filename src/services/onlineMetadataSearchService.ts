@@ -4,7 +4,8 @@ import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
 import type { LyricSourceFallbackPriority } from '../utils/lyrics/lyricSources';
 import { participants } from './onlineMusic/crossSource';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, type MatchAliases } from '../utils/lyrics/matchScore';
+import { getMatchArtistAliases, isNearAliasCandidate } from '../utils/lyrics/matchAliases';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
 import { metadataIdentityOf } from '../utils/lyrics/metadataIdentity';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
@@ -72,8 +73,9 @@ export const normalizeOnlineMetadataCandidate = (
     source: OnlineMetadataSource,
     result: SongResult,
     target: OnlineMetadataSearchTarget,
+    aliases?: MatchAliases,
 ): OnlineMetadataCandidate => {
-    const details = calculateMatchScoreDetails(target, result);
+    const details = calculateMatchScoreDetails(target, result, 'metadata', aliases);
     const albumName = getMatchResultAlbumName(result).trim();
     const albumId = getMatchResultAlbumId(result);
     return {
@@ -147,8 +149,15 @@ export async function searchOnlineMetadata(
     const access = getLyricSourceAccess(source, 'metadata', options.priority);
     const results = await waitForProvider(access.search(safeQuery, limit, target), options.signal);
     throwIfAborted(options.signal);
-    return results
-        .map(result => normalizeOnlineMetadataCandidate(source, result, target))
+    const candidates = results.map(result => normalizeOnlineMetadataCandidate(source, result, target));
+    // Candidates whose title and length match while the artist does not are scored again with the other names the
+    // source lists for their artists (matchAliases.ts): for the automatic match and the match window alike.
+    const near = target.artist.trim() ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
+    const aliases = near.length > 0
+        ? await getMatchArtistAliases(source, access, near, { signal: options.signal })
+        : undefined;
+    throwIfAborted(options.signal);
+    return (aliases ? results.map(result => normalizeOnlineMetadataCandidate(source, result, target, aliases)) : candidates)
         .sort((left, right) => right.score - left.score)
         .slice(0, limit);
 }

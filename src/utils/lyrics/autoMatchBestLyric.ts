@@ -5,7 +5,8 @@ import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider
 import { applyChorusRangesByTime } from './chorusEffects';
 import type { ChorusRange } from './chorusEffects';
 import { normalizeLyricMatchDurationMs } from './duration';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isCoverSingersRecording, isSameSongTitleVersion } from './matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isCoverSingersRecording, isSameSongTitleVersion, type MatchAliases } from './matchScore';
+import { getMatchArtistAliases, isNearAliasCandidate } from './matchAliases';
 import { buildLyricSearchQuery } from './searchQuery';
 import { metadataIdentityOf } from './metadataIdentity';
 import { buildLyricSourceOrder } from './sourcePriority';
@@ -134,7 +135,8 @@ interface CandidatePick {
 function selectBestCandidate(
     source: LyricProviderSource,
     songs: SongResult[],
-    target: { title: string; artist: string; durationMs: number; album?: string }
+    target: { title: string; artist: string; durationMs: number; album?: string },
+    aliases?: MatchAliases,
 ): CandidatePick {
     const isReliableCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
         details.titleMatched && details.identityMatched;
@@ -145,7 +147,7 @@ function selectBestCandidate(
     const scored = songs
         .slice(0, AUTO_MATCH_SEARCH_LIMIT)
         .map((song) => {
-            const details = calculateMatchScoreDetails(target, song, 'lyrics');
+            const details = calculateMatchScoreDetails(target, song, 'lyrics', aliases);
             return { song, details, coverSingers: isAcceptedCandidate(details) && isCoverSingersRecording(target, song) };
         })
         .sort((a, b) => Number(b.coverSingers) - Number(a.coverSingers) || b.details.score - a.details.score);
@@ -355,7 +357,14 @@ async function matchUnderArtist(
         }
         const pick = selectBestCandidate(source, songs, targetSong);
         if (pick.coverTiming) coverTimingCandidates.set(source, pick.coverTiming);
-        return pick.song;
+        if (pick.song || !access.artistAliases || !artist.trim()) return pick.song;
+        // None taken: the candidates whose title and length match while the artist does not are scored again with
+        // the other names the source lists for their artists (matchAliases.ts). A cover's timing reads no alias.
+        const near = songs
+            .slice(0, AUTO_MATCH_SEARCH_LIMIT)
+            .filter(song => isNearAliasCandidate(calculateMatchScoreDetails(targetSong, song, 'lyrics')));
+        const aliases = near.length > 0 ? await getMatchArtistAliases(source, access, near) : undefined;
+        return aliases ? selectBestCandidate(source, songs, targetSong, aliases).song : null;
     };
 
     // The source's lyrics for `song`: those already in hand when it is the active song, else fetched.

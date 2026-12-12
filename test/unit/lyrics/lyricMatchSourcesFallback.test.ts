@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // @builtin-sources
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAmllDbPlatformChorusRanges, getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
+import { getAmllDbPlatformChorusRanges, getLyricSourceAccess, searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
 import { registerLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
 import { getOnlineMusicProvider, registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { declareSource } from '@/services/onlineMusic/sourceDeclarations';
 import { setSourceStates } from '@/services/onlineMusic/sourceStates';
 import { searchOnlineMetadata } from '@/services/onlineMetadataSearchService';
-import type { SongResult } from '@/types';
+import type { SongResult, UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 
 // test/unit/lyrics/lyricMatchSourcesFallback.test.ts
@@ -117,5 +117,55 @@ describe('lyricMatchSources · the AMLL DB chorus through the route', () => {
         await expect(getAmllDbPlatformChorusRanges('ncm', 101)).resolves.toEqual([]);
         expect(getChorusRanges).toHaveBeenCalledTimes(1);
         expect(access.getChorusRanges).toHaveBeenCalledTimes(1);
+    });
+});
+
+// The other names a source lists for its artists (lyrics@1.getArtistAliases) are asked through the same access as its
+// search: watched for its breaker like the search, never of a fallback, and not at all of a source without the member.
+describe('lyricMatchSources · the artists\' other names', () => {
+    const qqLyrics = () => getOnlineMusicProvider('qq')!.lyrics as unknown as Record<string, unknown>;
+    let had = false;
+    let original: unknown;
+    beforeEach(() => {
+        had = 'getArtistAliases' in qqLyrics();
+        original = qqLyrics().getArtistAliases;
+    });
+    afterEach(() => {
+        if (had) qqLyrics().getArtistAliases = original;
+        else delete qqLyrics().getArtistAliases;
+    });
+
+    it('asks the source through its access, and tells the breaker how it went, as for a search', async () => {
+        const outcomes: unknown[] = [];
+        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access, noteSourceOutcome: (_id, outcome) => outcomes.push(outcome) }));
+        undo.push(registerLyricSourceFallback(fallbackEntry('qq'), fakeAccess()));
+        const aliases = vi.fn(async () => { throw new Error('offline'); });
+        qqLyrics().getArtistAliases = aliases;
+        const access = getLyricSourceAccess('qq', 'metadata');
+        await expect(access.artistAliases!([found])).rejects.toThrow('offline');
+        expect(aliases).toHaveBeenCalledWith([found]);
+        expect(outcomes).toEqual([{ ok: false, error: expect.any(Error) }]);
+    });
+
+    it('ranks the lyric match window with them', async () => {
+        const near = { id: 'mari', name: 'マリーゴールド (金盏花)', artists: [{ id: 'window-aimyon', name: '爱缪' }], album: { id: 1, name: 'マリーゴールド' }, durationMs: 308_000 } as SongResult;
+        // The song by her as written, on another album (85): above the one QQ writes as 爱缪 (74) until her aliases are read (100).
+        const other = { id: 'other', name: 'マリーゴールド', artists: [{ id: 'aimyon-jp', name: 'あいみょん' }], album: { id: 2, name: 'Other Album' }, durationMs: 308_000 } as SongResult;
+        vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue({ items: [other, near] as UnifiedSong[], hasMore: false, nextOffset: 2 });
+        const windowTarget = { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308_000 };
+        delete qqLyrics().getArtistAliases;
+        expect((await searchLyricsByMatchSource('qq', 'q', windowTarget)).map(song => song.id)).toEqual(['other', 'mari']);
+        const aliases = vi.fn(async () => ({ 'window-aimyon': ['あいみょん'] }));
+        qqLyrics().getArtistAliases = aliases;
+        expect((await searchLyricsByMatchSource('qq', 'q', windowTarget)).map(song => song.id)).toEqual(['mari', 'other']);
+        expect(aliases).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no aliases to ask of a source without the member, nor of a fallback', () => {
+        delete qqLyrics().getArtistAliases;
+        expect(getLyricSourceAccess('qq', 'metadata').artistAliases).toBeUndefined();
+        const fallback = fakeAccess();
+        undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fallback));
+        expect(getLyricSourceAccess('netease', 'metadata').artistAliases).toBeUndefined();
     });
 });

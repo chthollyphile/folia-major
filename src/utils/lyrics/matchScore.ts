@@ -51,6 +51,16 @@ export type MatchScoreDetails = {
     identityMatched: boolean;
     durationMatched: boolean | null;
     /**
+     * The candidate's artist matched only under another name its source lists for that artist (MatchAliases.artists):
+     * taken only when both lengths are known and match.
+     */
+    artistAliasUsed: boolean;
+    /**
+     * The candidate's title matched only as a title it gives in brackets ("メインテーマ (Main Theme)") or lists as its
+     * translation or alias (candidateTitleAliases): taken only when both lengths are known and match.
+     */
+    titleAliasUsed: boolean;
+    /**
      * Read for lyrics only: the song's title carries a cover mark, the title without it (and without the singer it
      * names) is the candidate's title, normalized, naming the same cut (isSameTitleVersion), and both lengths are known
      * and match. A cover with no lyrics of its own may take the original's this way, whoever sings it: the timing is
@@ -65,6 +75,16 @@ export type MatchScoreDetails = {
  * length, apart (MatchScoreDetails.coverTimingMatched). `metadata` is the default.
  */
 export type MatchScorePurpose = 'metadata' | 'lyrics';
+
+/**
+ * Other names a candidate's artists go by, as the candidate's source lists them for each artist (lyrics@1
+ * .getArtistAliases), keyed by the artist's id there. They prove an artist is the song's artist written another way and
+ * nothing more: each is taken as the name written alike (isSameArtistCredit), not as a name the artist's is in, and only
+ * when both lengths are known and match (calculateMatchScoreDetails). Asked for in matchAliases.ts.
+ */
+export interface MatchAliases {
+    artists?: ReadonlyMap<string, readonly string[]>;
+}
 
 // Kana for sounds Japanese borrowed, as Hepburn writes them: wanakana reads the small vowel alone ("ティ" as "tei"),
 // and the name then no longer matches its Latin spelling ("ルルティア", "RURUTIA").
@@ -496,10 +516,74 @@ function readSongSide(song: { title: string; artist: string; album?: string }): 
     return side;
 }
 
+// An alias is read only when its name says something: two letters or characters at least, once normalized; and only
+// the first few of an artist's (a record lists a handful; a long list is no one artist's names).
+const ALIAS_MIN_LENGTH = 2;
+const ALIASES_READ_PER_ARTIST = 8;
+const FEATURED_ARTIST = /^(?:feat|featuring|ft)\b/iu;
+const titleKey = (title: string): string => normalizeTitleForMatch(title).replace(/\s+/gu, '');
+
+/**
+ * The other titles a candidate gives itself: what its title says in brackets that names no cut or take of the song, no
+ * language, no cover and no featured artist ("メインテーマ (Main Theme)": a catalog's title in another language), and
+ * the translations and aliases its source lists. Compared with the song's title only whole (calculateMatchScoreDetails).
+ */
+function candidateTitleAliases(result: SongResult): string[] {
+    const bracketed = [...(result.name || '').matchAll(BRACKETED_PART)]
+        .map(([, content]) => content.trim())
+        .filter(content => content
+            && !readCoverMark(content)
+            && !namesOtherVersion(content)
+            && !bracketLanguage(content.normalize('NFKC').toLowerCase())
+            && !FEATURED_ARTIST.test(content));
+    const metadata = createProviderSongMetadata(result);
+    return [...bracketed, ...metadata.translatedNames, ...metadata.aliases].filter(title => typeof title === 'string' && title.trim() !== '');
+}
+
+/**
+ * The candidate's artist text with each artist that the song names under another of its names (MatchAliases.artists)
+ * written as the song writes it; null when none is. An alias counts only as the name written alike (isSameArtistCredit),
+ * never as a name the artist's is in. An artist's aliases are not read at all where one of them is the name of another
+ * artist of the candidate's credit, or where they name two of the song's artists: that record says more than one
+ * artist's names (a cover's "original by", a group's members).
+ */
+function artistTextWithAliases(target: ArtistCreditForMatch, result: SongResult, aliases: MatchAliases | undefined): string | null {
+    const byId = aliases?.artists;
+    if (!byId || byId.size === 0) return null;
+    const artists = createProviderSongMetadata(result).artists;
+    const credited = artists.map(artist => nameIdentity(artist.name));
+    const names = artists.map((artist, index): { name: string; aliased: boolean } => {
+        const asWritten = { name: artist.name, aliased: false };
+        const id: unknown = (artist as { id?: unknown } | null)?.id;
+        const listed = typeof id === 'string' || typeof id === 'number' ? byId.get(String(id)) : undefined;
+        if (!listed || listed.length === 0) return asWritten;
+        const usable = listed
+            .slice(0, ALIASES_READ_PER_ARTIST)
+            .map(alias => (typeof alias === 'string' ? alias.trim() : ''))
+            .filter(alias => nameIdentity(alias).length >= ALIAS_MIN_LENGTH);
+        if (usable.some(alias => credited.some((name, other) => other !== index && name === nameIdentity(alias)))) return asWritten;
+        const named = new Set<number>();
+        const matching = usable.filter((alias) => {
+            const read = artistNameForMatch(alias);
+            const of = target.names.flatMap((name, targetIndex) => (isSameArtistCredit(name, read) ? [targetIndex] : []));
+            of.forEach(targetIndex => named.add(targetIndex));
+            return of.length > 0;
+        });
+        return named.size === 1 && matching.length > 0 ? { name: matching[0], aliased: true } : asWritten;
+    });
+    return names.some(name => name.aliased) ? names.map(name => name.name).join(', ') : null;
+}
+
+/**
+ * How `result` matches `song`. `aliases` are the other names the candidate's source lists for its artists: with them,
+ * and with the titles the candidate gives in brackets (candidateTitleAliases), a name written another way may match,
+ * but only where both lengths are known and match, and only as the same name: no threshold is lowered.
+ */
 export function calculateMatchScoreDetails(
     song: { title: string; artist: string; durationMs: number; album?: string },
     result: SongResult,
     purpose: MatchScorePurpose = 'metadata',
+    aliases?: MatchAliases,
 ): MatchScoreDetails {
     const searchTitle = result.name || '';
     const searchArtist = getArtistText(result);
@@ -513,15 +597,30 @@ export function calculateMatchScoreDetails(
     // The best of the readings that count for this candidate (titleReadingsFor): the title as it is is always one, so
     // reading it never scores a title lower than it did.
     const plainTitleSimilarity = stringSimilarity(song.title, searchTitle, normalizeTitleForMatch);
-    const titleSimilarity = Math.max(plainTitleSimilarity, ...titleReadingsFor(song, searchArtist)
+    const readTitleSimilarity = Math.max(plainTitleSimilarity, ...titleReadingsFor(song, searchArtist)
         .slice(1)
         .map(title => stringSimilarity(title, searchTitle, normalizeTitleForMatch)));
+    // A name written another way counts only where the lengths say it is one recording.
+    const aliasesCount = duration.matched === true;
+    const songTitleKey = aliasesCount && readTitleSimilarity < 1 ? titleKey(song.title) : '';
+    const titleAliasUsed = Boolean(songTitleKey)
+        && isSameTitleVersion(song.title, searchTitle)
+        && candidateTitleAliases(result).some(alias => titleKey(alias) === songTitleKey);
+    const titleSimilarity = titleAliasUsed ? 1 : readTitleSimilarity;
     const titleScore = titleSimilarity * SCORE_WEIGHTS.title;
 
     const hasTargetArtist = Boolean(song.artist.trim());
-    const artistSimilarity = hasTargetArtist
+    const writtenArtistSimilarity = hasTargetArtist
         ? calculateArtistSimilarity(songSide.artists, searchCredit)
         : 1;
+    const aliasedArtistText = aliasesCount && writtenArtistSimilarity < 1
+        ? artistTextWithAliases(songSide.artists, result, aliases)
+        : null;
+    const aliasedArtistSimilarity = aliasedArtistText
+        ? calculateArtistSimilarity(songSide.artists, artistCreditForMatch(aliasedArtistText))
+        : 0;
+    const artistAliasUsed = aliasedArtistSimilarity > writtenArtistSimilarity;
+    const artistSimilarity = artistAliasUsed ? aliasedArtistSimilarity : writtenArtistSimilarity;
     const artistScore = artistSimilarity * SCORE_WEIGHTS.artist;
     const artistMatched = !hasTargetArtist || artistSimilarity >= 0.5;
 
@@ -568,6 +667,8 @@ export function calculateMatchScoreDetails(
         albumMatched,
         identityMatched,
         durationMatched: duration.matched,
+        artistAliasUsed,
+        titleAliasUsed,
         coverTimingMatched,
     };
 }

@@ -534,3 +534,133 @@ describe('names compared closely', () => {
         expect(calculateMatchScoreDetails({ title: 'Story', artist: 'Ai', durationMs: 200_000 }, scored('Story', ['Ai Otsuka'])).artistMatched).toBe(false);
     });
 });
+
+// Other names of a candidate's artists, as its source lists them for the artist (lyrics@1.getArtistAliases), and the
+// title a candidate's title gives in brackets ("メインテーマ (Main Theme)"). The songs are QQ's anonymous search
+// answers of 2026-12-13, trimmed; the aliases are QQ's GetSingerDetail `foreign_name` of the same singers.
+describe('names a candidate goes by elsewhere', () => {
+    const candidate = (name: string, artists: Array<[string, string]>, album: string, durationMs: number): SongResult => ({
+        id: name,
+        name,
+        artists: artists.map(([id, artistName]) => ({ id, name: artistName })),
+        album: { id: 0, name: album },
+        durationMs,
+    });
+    const aliasesOf = (entries: Record<string, string[]>) => ({ artists: new Map(Object.entries(entries)) });
+    const AIMYON = '001YpeWE18tFes';
+    const TENMON = '000wG7Zt1SVDBX';
+    const MIYUKI = '001bsZns078Teb';
+    const HIKARU = '002JptyK0sIn6P';
+    const known = aliasesOf({ [AIMYON]: ['あいみょん'], [TENMON]: ['てんもん'], [MIYUKI]: ['中島みゆき'], [HIKARU]: ['宇多田ヒカル'] });
+    const marigold = { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308_000 };
+    const mainTheme = { title: 'Main Theme', artist: 'TENMON', album: 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack', durationMs: 88_000 };
+    const kumo = '劇場映画「雲のむこう、約束の場所 」SoundTracks';
+    const takenBoth = (target: typeof mainTheme, result: SongResult, aliases?: ReturnType<typeof aliasesOf>) => {
+        const metadata = calculateMatchScoreDetails(target, result, 'metadata', aliases);
+        return {
+            metadata: acceptsAutomaticMetadataCandidate(target, metadata),
+            lyrics: takenForLyrics(calculateMatchScoreDetails(target, result, 'lyrics', aliases)),
+            score: metadata.score,
+        };
+    };
+
+    it('takes a singer QQ writes in Chinese for the file\'s name of her (マリーゴールド)', () => {
+        const qq = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000);
+        const details = calculateMatchScoreDetails(marigold, qq, 'metadata', known);
+        expect(details).toMatchObject({ artistMatched: true, identityMatched: true, artistAliasUsed: true, titleAliasUsed: false });
+        expect(takenBoth(marigold, qq, known)).toEqual({ metadata: true, lyrics: true, score: 100 });
+    });
+
+    // #1395: the title is in the candidate's brackets and the singer goes by "てんもん", read as "tenmon".
+    it('takes the OST\'s Main Theme by 天门 for the file\'s Main Theme by TENMON (#1395)', () => {
+        const qq = candidate('メインテーマ (Main Theme)', [[TENMON, '天门']], kumo, 88_000);
+        expect(calculateMatchScoreDetails(mainTheme, qq, 'metadata', known)).toMatchObject({
+            titleMatched: true, artistMatched: true, titleAliasUsed: true, artistAliasUsed: true,
+        });
+        expect(takenBoth(mainTheme, qq, known)).toEqual({ metadata: true, lyrics: true, score: 85 });
+    });
+
+    it.each([
+        ['糸', '中島みゆき', [MIYUKI, '中岛美雪'], 307_000],
+        ['First Love', '宇多田ヒカル', [HIKARU, '宇多田光'], 257_000],
+    ] as const)('takes %s by %s written in Han characters alone, with no album to go by', (title, artist, credit, durationMs) => {
+        const target = { title, artist, durationMs };
+        expect(takenBoth({ ...target, album: '' }, candidate(title, [[...credit]], 'Other Album', durationMs), known).metadata).toBe(true);
+    });
+
+    // The title alone, in the candidate's brackets: the artist matches as written.
+    it('takes the title a candidate gives in brackets when the artist and the length match', () => {
+        const target = { ...mainTheme, artist: '天門' };
+        expect(takenBoth(target, candidate('メインテーマ (Main Theme)', [['x', '天门']], kumo, 88_000)).metadata).toBe(true);
+    });
+
+    // What an alias may take needs both lengths known and matching: the file of #1395 is cut to 5 s.
+    it.each([0, 5_000, 120_000])('takes nothing on aliases when the file is %i ms long', (durationMs) => {
+        const qq = candidate('メインテーマ (Main Theme)', [[TENMON, '天门']], kumo, 88_000);
+        expect(takenBoth({ ...mainTheme, durationMs }, qq, known)).toMatchObject({ metadata: false, lyrics: false });
+    });
+
+    it.each([
+        ['MainTheme', '「彼女と彼女の猫」-Soundtracks', 83_000],
+        ['メインテーマ (Main Theme) (Live)', kumo, 88_000],
+    ])('takes no %s for the 88 s Main Theme', (name, album, durationMs) => {
+        expect(takenBoth(mainTheme, candidate(name, [[TENMON, '天门']], album, durationMs), known)).toMatchObject({ metadata: false, lyrics: false });
+    });
+
+    // Two songs of one length whose bracketed titles happen to be alike, by artists of other names: not one song.
+    it('takes no song of the same length whose bracketed title is alike, by an artist of another name', () => {
+        const other = candidate('メインテーマ (Main Theme)', [['other', '某作曲家']], kumo, 88_000);
+        expect(takenBoth(mainTheme, other, aliasesOf({ other: ['Someone Else', 'ぼうさっきょくか'] }))).toMatchObject({ metadata: false, lyrics: false });
+    });
+
+    it.each([
+        ['First Love - From THE FIRST TAKE', 259_000],
+        ['初恋 (First Love)', 280_000],
+    ])('takes no %s for First Love', (name, durationMs) => {
+        const target = { title: 'First Love', artist: '宇多田ヒカル', durationMs: 257_000 };
+        expect(takenBoth({ ...target, album: '' }, candidate(name, [[HIKARU, '宇多田光']], name, durationMs), known).metadata).toBe(false);
+    });
+
+    it('reads an alias only for the artist it was given for', () => {
+        const qq = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000);
+        expect(calculateMatchScoreDetails(marigold, qq, 'metadata', aliasesOf({ someoneElse: ['あいみょん'] })).artistMatched).toBe(false);
+    });
+
+    it('takes an alias as the name written alike, not as a name with the artist\'s in it', () => {
+        const qq = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000);
+        expect(calculateMatchScoreDetails(marigold, qq, 'metadata', aliasesOf({ [AIMYON]: ['あいみょん Tribute Band'] })).artistMatched).toBe(false);
+    });
+
+    // An artist's record that names another artist of the same credit, or two of the song's artists, says more than
+    // one artist's other names: none of it is read.
+    it('reads nothing of aliases that name another artist of the credit', () => {
+        const cover = candidate('マリーゴールド', [['cover', '浅葱喵asagiinyo'], [AIMYON, '爱缪']], '', 308_000);
+        const details = calculateMatchScoreDetails(marigold, cover, 'metadata', aliasesOf({ cover: ['爱缪', 'あいみょん'] }));
+        expect(details.artistMatched).toBe(false);
+        expect(details.artistSimilarity).toBe(0);
+    });
+
+    it('reads nothing of aliases that name two of the song\'s artists', () => {
+        const target = { ...marigold, artist: 'あいみょん, 中島みゆき' };
+        const group = candidate('マリーゴールド', [['group', '某组合']], 'マリーゴールド', 308_000);
+        expect(calculateMatchScoreDetails(target, group, 'metadata', aliasesOf({ group: ['あいみょん', '中島みゆき'] })).artistSimilarity).toBe(0);
+    });
+
+    it('reads no alias of a single letter', () => {
+        const target = { title: 'Song', artist: 'A', durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, candidate('Song', [['x', 'Somebody']], '', 200_000), 'metadata', aliasesOf({ x: ['A'] })).artistMatched).toBe(false);
+    });
+
+    // Without aliases (a source that gives none) the scores are main's before aliases (recorded at 39730f2aa).
+    it.each([
+        [marigold, candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000), 74],
+        [marigold, candidate('マリーゴールド (Live in Hanshin Koshien Stadium, 2022.11.05)', [[AIMYON, '爱缪']], 'AIMYON HIKIGATARI LIVE 2022 -Searchlight- in Hanshin Koshien Stadium', 307_000), 12],
+        [{ title: '糸', artist: '中島みゆき', durationMs: 307_000 }, candidate('糸', [[MIYUKI, '中岛美雪']], 'East Asia', 307_000), 74],
+        [{ title: 'First Love', artist: '宇多田ヒカル', durationMs: 257_000 }, candidate('First Love', [[HIKARU, '宇多田光']], 'First Love', 257_000), 74],
+    ])('scores as before with no aliases given (%#)', (target, result, score) => {
+        for (const purpose of ['metadata', 'lyrics'] as const) {
+            expect(calculateMatchScoreDetails(target, result, purpose)).toMatchObject({ score, artistMatched: false, identityMatched: false });
+            expect(calculateMatchScoreDetails(target, result, purpose, { artists: new Map() }).score).toBe(score);
+        }
+    });
+});
