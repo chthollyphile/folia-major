@@ -383,6 +383,12 @@ describe('artist names in Han characters and kana', () => {
         ['水樹奈々', '水樹奈奈'],
         // Only one name once 桜 is folded to 樱: two of four characters in common otherwise.
         ['桜井翔', '樱井翔'],
+        // Two Han characters and kana: one name only once 沢 is folded to 泽.
+        ['沢城みゆき', '泽城みゆき'],
+        // Three of five characters in common once 斉 and 斎 are folded: the least share taken (HAN_NAME_MIN_SHARE).
+        ['斉藤壮馬', '斎藤壮馬'],
+        // One of four characters other, taken for one name too: the cost of that least share.
+        ['鈴木愛理', '鈴木愛奈'],
     ])('takes %s and %s for one artist', (name, other) => {
         const target = { title: 'Song Title', artist: name, durationMs: 200_000 };
         const result = scored('Song Title', [other]);
@@ -422,11 +428,17 @@ describe('artist names in Han characters and kana', () => {
         expect(takenForLyrics(calculateMatchScoreDetails(target, scored('Song Title', [other], 'Album Title'), 'lyrics'))).toBe(true);
     });
 
-    // Sharing no character, a name in Han and one in kana are other artists, as two names in Han would be.
+    // Sharing no character, or no more than half of the shorter name's, a name in Han and one in kana are other
+    // artists, as two names in Han would be.
     it.each([
         ['Lemon', '米津玄師', 'ゆいこんぬ'],
         ['夜に駆ける', '周深', '結城さくな'],
         ['ただ君に晴れ', 'ヨルシカ', '周深'],
+        ['糸', '中島みゆき', '島津亜矢'],
+        ['Song Title', '上坂すみれ', '坂本真綾'],
+        ['Song Title', '水瀬いのり', '水樹奈々'],
+        ['Song Title', '美空ひばり', '美波'],
+        ['Song Title', '高田憂希/山口愛/戸田めぐみ/竹尾歩美', '山田太郎/田中'],
     ])('does not take the album of %s for %s when %s sings it', (title, artist, other) => {
         const target = { title, artist, album: title, durationMs: 255_000 };
         expect(takenForLyrics(calculateMatchScoreDetails(target, scored(title, [other], title, 255_000), 'lyrics'))).toBe(false);

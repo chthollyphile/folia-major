@@ -6,7 +6,9 @@ import {
     isSameArtistCredit,
     isSameArtistName,
     normalizedTextSimilarity,
+    readArtistName,
     traditionalToSimplified,
+    type ArtistCreditForMatch,
     type ArtistNameForMatch,
 } from './matchSimilarity';
 
@@ -435,14 +437,27 @@ function calculateDurationScore(targetDurationMs: number, searchDurationMs: numb
     return { multiplier: 0.1, matched: false };
 }
 
-const artistNameForMatch = (written: string): ArtistNameForMatch => ({ written: written.trim(), normalized: normalizeLyricMatchText(written) });
+// Artist names read (readArtistName) for the candidates scored lately: the same names come back in result after result.
+const readArtistNames = new Map<string, ArtistNameForMatch>();
+const READ_ARTIST_NAMES_KEPT = 2000;
 
-/** The artists an artist text names, each as written and normalized. */
-function splitArtistsForMatch(artistText: string): ArtistNameForMatch[] {
-    return artistText
+function artistNameForMatch(text: string): ArtistNameForMatch {
+    const written = text.trim();
+    const known = readArtistNames.get(written);
+    if (known) return known;
+    if (readArtistNames.size >= READ_ARTIST_NAMES_KEPT) readArtistNames.clear();
+    const name = readArtistName(written, normalizeLyricMatchText(written));
+    readArtistNames.set(written, name);
+    return name;
+}
+
+/** The artists an artist text names, each read to compare (artistNameForMatch), and the text as a whole. */
+function artistCreditForMatch(artistText: string): ArtistCreditForMatch {
+    const names = artistText
         .split(ARTIST_SEPARATOR)
         .map(artistNameForMatch)
         .filter(name => name.normalized.length > 0);
+    return { names, whole: artistNameForMatch(artistText) };
 }
 
 /**
@@ -450,20 +465,20 @@ function splitArtistsForMatch(artistText: string): ArtistNameForMatch[] {
  * the two texts as a whole are one credit (isSameArtistCredit), its names in another order ("周深, 王菲",
  * "王菲 周深"). Not when one is in the other: one of three artists is not the three.
  */
-function calculateArtistSimilarity(target: SongSide['artists'], search: string): number {
-    const sArtists = splitArtistsForMatch(search);
+function calculateArtistSimilarity(target: ArtistCreditForMatch, search: ArtistCreditForMatch): number {
+    const sArtists = search.names;
     if (target.names.length === 0 || sArtists.length === 0) return 0;
 
     const matchCount = target.names.filter(a1 => sArtists.some(a2 => isSameArtistName(a1, a2))).length;
     const tokenSim = matchCount / Math.max(target.names.length, sArtists.length);
-    const oneName = isSameArtistName(target.names[0], sArtists[0]) || isSameArtistCredit(target.whole, artistNameForMatch(search));
+    const oneName = isSameArtistName(target.names[0], sArtists[0]) || isSameArtistCredit(target.whole, search.whole);
     return oneName ? Math.max(tokenSim, 0.7) : tokenSim;
 }
 
 /** What the score reads off the song itself, the same for every candidate: kept for the last song scored. */
 interface SongSide {
     wordsMarkers: ReadonlySet<string>;
-    artists: { names: ArtistNameForMatch[]; whole: ArtistNameForMatch };
+    artists: ArtistCreditForMatch;
     album: string;
 }
 
@@ -474,7 +489,7 @@ function readSongSide(song: { title: string; artist: string; album?: string }): 
     if (lastSongSide?.title === song.title && lastSongSide.artist === song.artist && lastSongSide.album === album) return lastSongSide.side;
     const side: SongSide = {
         wordsMarkers: wordsVersionMarkers(song.title),
-        artists: { names: splitArtistsForMatch(song.artist), whole: artistNameForMatch(song.artist) },
+        artists: artistCreditForMatch(song.artist),
         album: normalizeTitleForMatch(album),
     };
     lastSongSide = { title: song.title, artist: song.artist, album, side };
@@ -494,6 +509,7 @@ export function calculateMatchScoreDetails(
 
     const duration = calculateDurationScore(targetDurationMs, searchDurationMs);
     const songSide = readSongSide(song);
+    const searchCredit = artistCreditForMatch(searchArtist);
     // The best of the readings that count for this candidate (titleReadingsFor): the title as it is is always one, so
     // reading it never scores a title lower than it did.
     const plainTitleSimilarity = stringSimilarity(song.title, searchTitle, normalizeTitleForMatch);
@@ -504,7 +520,7 @@ export function calculateMatchScoreDetails(
 
     const hasTargetArtist = Boolean(song.artist.trim());
     const artistSimilarity = hasTargetArtist
-        ? calculateArtistSimilarity(songSide.artists, searchArtist)
+        ? calculateArtistSimilarity(songSide.artists, searchCredit)
         : 1;
     const artistScore = artistSimilarity * SCORE_WEIGHTS.artist;
     const artistMatched = !hasTargetArtist || artistSimilarity >= 0.5;
@@ -528,7 +544,7 @@ export function calculateMatchScoreDetails(
         purpose === 'metadata' || plainTitleSimilarity >= TITLE_MATCH_MIN_SIMILARITY || duration.matched === true
     );
     const albumMatched = !hasTargetAlbum ? null : (hasSearchAlbum ? (albumSimilarity ?? 0) >= ALBUM_MATCH_MIN_SIMILARITY : null);
-    const identityMatched = artistMatched || (albumMatched === true && !areWrittenAlike(song.artist, searchArtist));
+    const identityMatched = artistMatched || (albumMatched === true && !areWrittenAlike(songSide.artists, searchCredit));
     // A title read as a cover's on the timing alone is no identity and leaves the score as it is: it is kept only for
     // autoMatchBestLyric's last resort.
     const coverTimingMatched = purpose === 'lyrics' && duration.matched === true && isCoverOfTitle(song, searchTitle, searchArtist);

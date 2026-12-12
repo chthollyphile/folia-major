@@ -67,50 +67,76 @@ export function normalizedTextSimilarity(n1: string, n2: string): number {
     return union > 0 ? intersection / union : 0;
 }
 
-/** An artist's name as written, and normalized (normalizeLyricMatchText). */
+const HAN_CHARACTER = /\p{Script=Han}/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+// A name written in Han characters and kana alone (its middle dots, long marks and spaces aside).
+const HAN_AND_KANA_NAME = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・･\s]+$/u;
+
+/**
+ * An artist's name as written and normalized (normalizeLyricMatchText), with what comparing it needs read once:
+ * its key (nameKey), its Han characters as simplified ones, whether it has kana.
+ */
 export interface ArtistNameForMatch {
     written: string;
     normalized: string;
+    key: string;
+    han: ReadonlySet<string>;
+    /** Its characters as simplified ones, for a name in Han and kana alone (isSameHanName); null for any other. */
+    characters: ReadonlySet<string> | null;
+    hasKana: boolean;
 }
+
+/** The names of an artist text, each, and the text as a whole. */
+export interface ArtistCreditForMatch {
+    names: ArtistNameForMatch[];
+    whole: ArtistNameForMatch;
+}
+
+const toSimplified = (text: string): string => (HAN_CHARACTER.test(text) ? japaneseToSimplified(text) : text);
 
 /**
  * A normalized name with the ways one name is written folded together: Japanese forms of a character as simplified
  * ones ("茅原実里", "茅原实里"), accents dropped from Latin letters ("Kōtarō"), long vowels written once ("Yuuki",
  * "Kotarou", "Ootsuka").
  */
-const nameKey = (name: string): string => japaneseToSimplified(name)
+const nameKey = (name: string): string => toSimplified(name)
     .normalize('NFC')
     .replace(/\p{Script=Latin}/gu, letter => letter.normalize('NFKD').replace(/\p{M}+/gu, ''))
     .replace(/ou/gu, 'o')
     .replace(/([aeiou])\1+/gu, '$1');
 
+/** An artist's name ready to compare (ArtistNameForMatch), from its written and normalized forms. */
+export function readArtistName(written: string, normalized: string): ArtistNameForMatch {
+    const folded = HAN_CHARACTER.test(written) ? traditionalToSimplified(japaneseToSimplified(written)) : written;
+    return {
+        written,
+        normalized,
+        key: nameKey(normalized),
+        han: new Set(Array.from(folded).filter(char => HAN_CHARACTER.test(char))),
+        characters: HAN_AND_KANA_NAME.test(written) ? new Set(Array.from(folded.replace(/[・･\s]+/gu, ''))) : null,
+        hasKana: KANA.test(written),
+    };
+}
+
 const sortedWords = (name: string): string => name.split(' ').sort().join(' ');
 
-// A name written in Han characters and kana alone (its middle dots, long marks and spaces aside).
-const HAN_AND_KANA_NAME = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー・･\s]+$/u;
-const HAN_CHARACTER = /\p{Script=Han}/u;
-// The least share of characters two such names have in common to be taken for one name written with other forms of
-// a character: one of four (斉藤壮馬, 斎藤壮馬), or an iteration mark (水樹奈々, 水樹奈奈). One of three differing is
-// too much of a name that short (周杰伦, 周华健), and names of two characters are compared whole. Each name needs that
-// many Han characters: kana spell sounds, and names in them share their characters by chance (ジョン・レノン, ジョン).
-// Two names of four characters with one other (鈴木愛理, 鈴木愛奈) are taken for one: the cost of taking the forms of
-// a character for one name, and as before this score compared characters.
+// The least share of characters two names in Han and kana alone have in common to be taken for one name written with
+// other forms of a character: one of four (斉藤壮馬, 斎藤壮馬), or an iteration mark (水樹奈々, 水樹奈奈). One of three
+// differing is too much of a name that short (周杰伦, 周华健), and names of two characters are compared whole. Each name
+// needs that many Han characters: kana spell sounds, and names in them share their characters by chance
+// (ジョン・レノン, ジョン). Two names of four characters with one other (鈴木愛理, 鈴木愛奈) are taken for one: the cost
+// of taking the forms of a character for one name, and as before this score compared characters.
 const HAN_NAME_MIN_SHARE = 0.6;
 const HAN_NAME_MIN_CHARACTERS = 3;
 
-const hanNameCharacters = (written: string): Set<string> => new Set(
-    Array.from(traditionalToSimplified(japaneseToSimplified(written)).replace(/[・･\s]+/gu, '')),
-);
+const sharedCount = (a: ReadonlySet<string>, b: ReadonlySet<string>): number => [...a].filter(char => b.has(char)).length;
 
 /** Whether two names in Han and kana alone share enough of their characters (HAN_NAME_MIN_SHARE). */
-function isSameHanName(a: string, b: string): boolean {
-    if (!HAN_AND_KANA_NAME.test(a) || !HAN_AND_KANA_NAME.test(b)) return false;
-    const charsA = hanNameCharacters(a);
-    const charsB = hanNameCharacters(b);
-    const hanCount = (chars: Set<string>): number => [...chars].filter(char => HAN_CHARACTER.test(char)).length;
-    if (hanCount(charsA) < HAN_NAME_MIN_CHARACTERS || hanCount(charsB) < HAN_NAME_MIN_CHARACTERS) return false;
-    const shared = [...charsA].filter(char => charsB.has(char)).length;
-    return shared / (charsA.size + charsB.size - shared) >= HAN_NAME_MIN_SHARE;
+function isSameHanName(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
+    if (!a.characters || !b.characters) return false;
+    if (a.han.size < HAN_NAME_MIN_CHARACTERS || b.han.size < HAN_NAME_MIN_CHARACTERS) return false;
+    const shared = sharedCount(a.characters, b.characters);
+    return shared / (a.characters.size + b.characters.size - shared) >= HAN_NAME_MIN_SHARE;
 }
 
 /**
@@ -119,10 +145,8 @@ function isSameHanName(a: string, b: string): boolean {
  * (isSameHanName).
  */
 export function isSameArtistCredit(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
-    const keyA = nameKey(a.normalized);
-    const keyB = nameKey(b.normalized);
-    if (keyA.replace(/\s+/gu, '') === keyB.replace(/\s+/gu, '') || sortedWords(keyA) === sortedWords(keyB)) return true;
-    return isSameHanName(a.written, b.written);
+    if (a.key.replace(/\s+/gu, '') === b.key.replace(/\s+/gu, '') || sortedWords(a.key) === sortedWords(b.key)) return true;
+    return isSameHanName(a, b);
 }
 
 /**
@@ -132,13 +156,11 @@ export function isSameArtistCredit(a: ArtistNameForMatch, b: ArtistNameForMatch)
  */
 export function isSameArtistName(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
     if (isSameArtistCredit(a, b)) return true;
-    const keyA = nameKey(a.normalized);
-    const keyB = nameKey(b.normalized);
-    return (keyA.length >= 3 && containsWhole(keyB, keyA)) || (keyB.length >= 3 && containsWhole(keyA, keyB));
+    return (a.key.length >= 3 && containsWhole(b.key, a.key)) || (b.key.length >= 3 && containsWhole(a.key, b.key));
 }
 
 // The writing systems a name's letters are in, kana and Han counted as one (Japanese names mix them; see
-// isHanWritingOfKanaName for the exception).
+// isHanWritingOfKanaName for the exception, compared name by name).
 const WRITING_SYSTEMS: ReadonlyArray<readonly [string, RegExp]> = [
     ['latin', /\p{Script=Latin}/u],
     ['cjk', /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u],
@@ -155,29 +177,25 @@ const WRITING_SYSTEMS: ReadonlyArray<readonly [string, RegExp]> = [
 const NAME_ANNOTATIONS = /\b(?:cv|vo|ch|feat|featuring|ft)\b\.?/giu;
 
 /**
- * Whether two artist texts are written alike, in a writing system they share, so that names that do not match are
+ * Whether two artist credits are written alike, in a writing system they share, so that names that do not match are
  * other artists. "米津玄師" and "Kenshi Yonezu" share none, and "宇多田ヒカル" and "宇多田光" are written two ways
  * (isHanWritingOfKanaName): they may be one artist.
  */
-export function areWrittenAlike(a: string, b: string): boolean {
-    const nameA = a.replace(NAME_ANNOTATIONS, '');
-    const nameB = b.replace(NAME_ANNOTATIONS, '');
+export function areWrittenAlike(a: ArtistCreditForMatch, b: ArtistCreditForMatch): boolean {
+    const nameA = a.whole.written.replace(NAME_ANNOTATIONS, '');
+    const nameB = b.whole.written.replace(NAME_ANNOTATIONS, '');
     return WRITING_SYSTEMS.some(([system, pattern]) => pattern.test(nameA) && pattern.test(nameB)
-        && !(system === 'cjk' && isHanWritingOfKanaName(nameA, nameB)));
+        && !(system === 'cjk' && a.names.some(x => b.names.some(y => isHanWritingOfKanaName(x, y)))));
 }
 
-const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const hanCharacters = (text: string): Set<string> => new Set(
-    Array.from(traditionalToSimplified(japaneseToSimplified(text))).filter(char => HAN_CHARACTER.test(char)),
-);
-
 /**
- * Whether one text has kana and the other Han alone, with a Han character in common: Chinese catalogs write Japanese
- * names in Han characters, keeping those the name has and putting others for its kana (中島みゆき, 中岛美雪;
- * 宇多田ヒカル, 宇多田光). With none in common they are two names (米津玄師, ゆいこんぬ), written alike.
+ * Whether one name has kana and the other Han alone, with more than half of the Han characters of the one with fewer
+ * in common: Chinese catalogs write Japanese names in Han characters, keeping those the name has and putting others
+ * for its kana (中島みゆき, 中岛美雪: both of two; 宇多田ヒカル, 宇多田光: three of three). Names sharing no more are
+ * two names, written alike (中島みゆき, 島津亜矢; 美空ひばり, 美波). Names sharing their family name are not told
+ * apart: 中島美嘉 is taken for a writing of 中島みゆき.
  */
-function isHanWritingOfKanaName(a: string, b: string): boolean {
-    if (KANA.test(a) === KANA.test(b)) return false;
-    const hanB = hanCharacters(b);
-    return [...hanCharacters(a)].some(char => hanB.has(char));
+function isHanWritingOfKanaName(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
+    if (a.hasKana === b.hasKana) return false;
+    return sharedCount(a.han, b.han) * 2 > Math.min(a.han.size, b.han.size);
 }
