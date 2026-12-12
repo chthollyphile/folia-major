@@ -17,9 +17,11 @@ import {
 // replaces it, and the tab says what is on screen. With no assignment yet the file's artists and album are shown
 // (services/localSongShownMetadata.ts), and so they are named here.
 // An online lyric is told manual or automatic by hasManualLyricSelection, which says the last lyric choice was made by
-// hand, not that this lyric was. Two cases are named wrong, and that is accepted: a song set by hand to its own lyric
-// file and then switched back to its automatically matched online lyric in the panel reads "matched by hand", and a
-// record from before the flag existed whose online lyric was picked by hand reads "filled online".
+// hand, not that this lyric was. Three cases are named wrong, and that is accepted: a song set by hand to its own lyric
+// file and then switched back to its automatically matched online lyric in the panel reads "matched by hand"; a song
+// whose lyric was picked by hand and then replaced by the "Auto-match best lyrics" command still reads "matched by
+// hand", as that command leaves the flag set; and a record from before the flag existed whose online lyric was picked
+// by hand reads "auto-matched".
 
 export type ShownFieldAssignment = Pick<LocalLibraryAssignment, 'artistOrigin' | 'albumOrigin'>;
 

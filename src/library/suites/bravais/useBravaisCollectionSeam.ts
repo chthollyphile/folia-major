@@ -365,7 +365,7 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
                     ? { id: 'remove-entry', label: t('libraryBravaisCollection.dislike') }
                     : { id: 'remove-entry', label: t('libraryBravaisCollection.removeEntry'), danger: true });
             }
-            if (has('match-song') && isLocalSong(track)) entryMenu.push({ id: 'match-song', label: t('localMusic.manualMetadataMatch') });
+            if (has('match-song') && isLocalSong(track)) entryMenu.push({ id: 'match-song', label: t('localMusic.matchMetadataAction') });
             if (has('add-to-playlist')) entryMenu.push({ id: 'add-to-playlist', label: t('localMusic.addToPlaylist') });
             return entryMenu;
         },

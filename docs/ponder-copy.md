@@ -1168,7 +1168,7 @@
         "sourceTab": "本地、Navidrome 或在线来源的歌曲才有这一页，标签上写的是本地、Navidrome 或歌词；没有来源信息时只有四个标签。",
         "sourceInfo": "最底下是这首歌的来历：本地歌曲是文件名、大小和码率，Navidrome 是 Song ID；在线歌曲没有这一块。",
         "sourceGain": "音频增益就是 ReplayGain，可选关闭、单曲或专辑。名字下面那行小字是这首歌自带的单曲和专辑增益值；没有标签时写着「未检测到 ReplayGain」。",
-        "sourceLyrics": "歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或在线补全。",
+        "sourceLyrics": "歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或自动匹配。",
         "sourceOffset": "时间轴偏移按 250ms 调整，也可以直接输入。它只对当前播放生效；设置里的全局偏移会与它相加。",
         "sourceLyricsFile": "「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「匹配歌词」打开匹配歌词的窗口。",
         "sourceExportFormats": "窗口上面是导入，接受 lrc、vtt、ttml、qrc、yrc、krc、txt 和 Folia 导出的 .fia；Navidrome 的歌曲不能导入，窗口里只有导出。中间两块把这一首导成文件：.fia 保留逐字时间轴、翻译、背景和声和你保存的分词，能原样导回来；.lrc 是增强型 LRC，别的播放器也能读，但这些 Folia 专有的信息会丢掉。",
@@ -1636,7 +1636,7 @@
 | `panel-slide` | `panel-slide-keyboard` | 用键盘打开 | `ponder.captions.panelSlide.keyboardOutcome` | 直接按 {{mod}} + K，打开的是同一个窗口。 | palette：命令面板 | `ponder.anchors.panelSlide.palette` |
 | `panel-source-tab` | `panel-source-tab-where` | 这一格什么时候才在 | `ponder.captions.sidePanel.sourceTab` | 本地、Navidrome 或在线来源的歌曲才有这一页，标签上写的是本地、Navidrome 或歌词；没有来源信息时只有四个标签。 | tabs：标签页 | `ponder.anchors.sidePanel.tabs` |
 | `panel-source-tab` | `panel-source-tab-where` | 这一格什么时候才在 | `ponder.captions.sidePanel.sourceInfo` | 最底下是这首歌的来历：本地歌曲是文件名、大小和码率，Navidrome 是 Song ID；在线歌曲没有这一块。 | sourceInfo：来源信息 | `ponder.anchors.sidePanel.sourceInfo` |
-| `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceLyrics` | 歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或在线补全。 | sourceLyrics：歌词 | `ponder.anchors.sidePanel.sourceLyrics` |
+| `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceLyrics` | 歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或自动匹配。 | sourceLyrics：歌词 | `ponder.anchors.sidePanel.sourceLyrics` |
 | `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceOffset` | 时间轴偏移按 250ms 调整，也可以直接输入。它只对当前播放生效；设置里的全局偏移会与它相加。 | sourceOffset：时间轴偏移 | `ponder.anchors.sidePanel.sourceOffset` |
 | `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceGain` | 音频增益就是 ReplayGain，可选关闭、单曲或专辑。名字下面那行小字是这首歌自带的单曲和专辑增益值；没有标签时写着「未检测到 ReplayGain」。 | sourceGain：音频增益 | `ponder.anchors.sidePanel.sourceGain` |
 | `panel-source-tab` | `panel-source-tab-export` | 导入与导出歌词文件 | `ponder.captions.sidePanel.sourceLyricsFile` | 「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「匹配歌词」打开匹配歌词的窗口。 | sourceLyricsFile：导入 / 导出歌词 | `ponder.anchors.sidePanel.sourceLyricsFile` |

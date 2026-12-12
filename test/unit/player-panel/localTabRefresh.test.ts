@@ -12,7 +12,8 @@ import type { LocalSong, UnifiedSong } from '@/types';
 // test/unit/player-panel/localTabRefresh.test.ts
 // The local tab reads the song's record and assignment again when the library says they changed, also when what the
 // song shows stays the same (the player then keeps its song as it is): a match that picked the values already shown
-// changes only where they come from. A record that cannot be read leaves the tab saying the song is not in the library.
+// changes only where they come from. A record that cannot be read leaves the tab saying the song is not in the library,
+// unless it is the song already shown: a failed read of it again keeps what is on screen.
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -111,6 +112,22 @@ describe('the local tab follows the library', () => {
         await settle();
         expect(host!.textContent).toContain(i18n.t('status.localSongNotInLibrary'));
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('[LocalTab]'), expect.any(Error));
+        warn.mockRestore();
+    });
+
+    it('keeps the record it shows when reading the same song again fails', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.mocked(getLocalSong).mockResolvedValue(record({ titleOrigin: 'auto-match' }));
+        render();
+        await settle();
+        expect(titleSource()).toBe(i18n.t('localMusic.fieldSourceOnline'));
+
+        vi.mocked(getLocalSong).mockRejectedValue(new Error('broken'));
+        notifyLocalSongsPatched(['a']);
+        await settle();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('[LocalTab]'), expect.any(Error));
+        expect(titleSource()).toBe(i18n.t('localMusic.fieldSourceOnline'));
+        expect(host!.textContent).not.toContain(i18n.t('status.localSongNotInLibrary'));
         warn.mockRestore();
     });
 });

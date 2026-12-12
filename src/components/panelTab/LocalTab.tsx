@@ -151,9 +151,12 @@ const LocalTab: React.FC<LocalTabProps> = ({
                 setLoaded({ songId: localSongId, data: data ?? null, assignment: readAssignment });
             }
         }, (error: unknown) => {
-            // Unreadable: the tab says the song is not in the library rather than keep another song's record.
+            // Unreadable: the tab says the song is not in the library rather than keep another song's record. Read again
+            // for the song already shown (after a library event), it keeps what it shows.
             console.warn('[LocalTab] Reading the song\'s record failed:', error);
-            if (active) setLoaded({ songId: localSongId, data: null });
+            if (active) {
+                setLoaded(previous => (previous?.songId === localSongId ? previous : { songId: localSongId, data: null }));
+            }
         });
         return () => { active = false; };
     // A lyric source change keeps the same song id; the controller refreshes the current-song snapshot after persisting
