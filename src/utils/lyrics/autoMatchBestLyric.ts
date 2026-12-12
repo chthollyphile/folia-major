@@ -1,4 +1,4 @@
-import { LyricData, LyricProviderSource, SongResult } from '../../types';
+import { AmllDbPlatform, LyricData, LyricProviderSource, SongResult } from '../../types';
 import { getOnlineMusicProvider } from '../../services/onlineMusic/providerRegistry';
 import type { ProviderLyricSearchAlias, ProviderLyricsResult } from '../../types/onlineMusic';
 import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider';
@@ -12,6 +12,7 @@ import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
 import { hasRenderableLyrics } from './validity';
 import {
+    amllDbPlatformSource,
     getAmllDbPlatformChorusRanges,
     getLyricSourceAccess,
     isLyricMatchSourceOffered,
@@ -285,8 +286,9 @@ async function matchUnderArtist(
         },
     } : undefined);
     const activeProviderChorusRanges: ChorusRange[] = providerCandidate?.lyricsResult.chorusRanges ?? [];
-    // The chorus ranges a source that shares them (NetEase) gave in this run.
+    // The chorus ranges a source that shares them gave in this run, and that source (more than one platform lends).
     let sharedChorusRanges: ChorusRange[] = [];
+    let sharedChorusSource: LyricProviderSource | null = null;
     const bestCandidates = new Map<LyricProviderSource, SongResult | null>();
     // Each source's song only a cover's timing takes (selectBestCandidate), asked after everything else.
     const coverTimingCandidates = new Map<LyricProviderSource, SongResult>();
@@ -416,6 +418,17 @@ async function matchUnderArtist(
         song,
     });
 
+    // The chorus ranges of the platform AMLL DB kept a lyric under, for its id; where it has none (or, with ranges another
+    // platform lent in hand, cannot be asked), the lent ones.
+    const amllDbPlatformChorusOr = async (platform: AmllDbPlatform, songId: number | string, lent: ChorusRange[]): Promise<ChorusRange[]> => {
+        const own = await getAmllDbPlatformChorusRanges(platform, songId, options.fallbackPriority).catch((error: unknown) => {
+            if (lent.length === 0) throw error;
+            console.warn(`[autoMatchBestLyric] AMLLDB ${platform}/${songId}: its platform's chorus was not had; the lent ranges stand in`, error);
+            return [];
+        });
+        return own.length > 0 ? own : lent;
+    };
+
     const tryAmllDbCandidate = async (
         platform: 'ncm' | 'qq',
         song: any,
@@ -437,9 +450,10 @@ async function matchUnderArtist(
             ? activeProviderChorusRanges.length > 0
                 ? activeProviderChorusRanges
                 : platform === 'ncm'
-                    ? (sharedChorusRanges.length > 0
+                    // Ranges the platform lent itself are its own song's; another platform's lent ranges only stand in.
+                    ? (sharedChorusRanges.length > 0 && sharedChorusSource === amllDbPlatformSource(platform)
                         ? sharedChorusRanges
-                        : await getAmllDbPlatformChorusRanges(platform, (song as SongResult).id, options.fallbackPriority))
+                        : await amllDbPlatformChorusOr(platform, (song as SongResult).id, sharedChorusRanges))
                     : []
             : [];
         const decoratedLyrics = chorusRanges.length > 0
@@ -480,6 +494,7 @@ async function matchUnderArtist(
             }
             if (access.sharesChorusRanges && processed.chorusRanges && processed.chorusRanges.length > 0) {
                 sharedChorusRanges = processed.chorusRanges;
+                sharedChorusSource = source;
             }
         }
         if (!hasRenderableLyrics(processed.lyrics)) return null;

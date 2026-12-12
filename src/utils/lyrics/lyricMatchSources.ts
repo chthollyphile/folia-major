@@ -44,6 +44,9 @@ export const isLyricMatchSourceOffered = (source: LyricProviderSource): boolean 
 // platform's to give.
 const AMLL_DB_PLATFORM_SOURCES: Record<AmllDbPlatform, LyricProviderSource> = { ncm: 'netease', qq: 'qq' };
 
+/** The lyric source of the online platform AMLL DB keeps a lyric under, by AMLL DB's name for it. */
+export const amllDbPlatformSource = (platform: AmllDbPlatform): LyricProviderSource => AMLL_DB_PLATFORM_SOURCES[platform];
+
 /*
  * A call of a source that a fallback stands by for is told to the fallback's policy as it ends (noteSourceOutcome), for
  * the source's breaker: a source that keeps failing is paused and its fallback stands in for a while (crossSource.ts).
