@@ -168,6 +168,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const pending = new Set<string>();
     const running = new Map<string, AbortController>();
     const retryTimers = new Map<string, () => void>();
+    /** Retries a restart already counted in `total` while they waited: not counted again when they come up. */
+    const retriesCounted = new Set<string>();
     /** Failed runs in a row per song, since it was last queued from outside. */
     const failures = new Map<string, number>();
     const listeners = new Set<() => void>();
@@ -198,7 +200,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     };
 
     const pauseLength = (count: number) => Math.min(breakerPauseMs * 2 ** count, breakerMaxPauseMs);
-    /** Of the first `count` pauses, those of the longest length. */
+    /**
+     * Of the first `count` pauses, those of the longest length. A pause lifted by hand before its time counts as served:
+     * no search was answered all along, so the hour lifted early still says the sources are not there.
+     */
     const pausesAtMax = (count: number) => {
         let atMax = 0;
         for (let index = 0; index < count; index += 1) if (pauseLength(index) >= breakerMaxPauseMs) atMax += 1;
@@ -255,6 +260,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const requeue = (songId: string) => {
         retryTimers.get(songId)?.();
         retryTimers.delete(songId);
+        retriesCounted.delete(songId);
         if (pending.has(songId) || running.has(songId)) return;
         pending.add(songId);
     };
@@ -268,7 +274,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     /**
      * Once nothing is left: a pause would only hold an empty queue, so it ends. A fill that ran out of songs is done,
      * unless no search was answered since the breaker last tripped (the sources out of reach); one that was stopped
-     * keeps the time it was stopped at.
+     * keeps the time it was stopped at. That holds too when the last song left is restored or dropped during a pause:
+     * no search was answered since the trip, so the fill ends as out of reach, not as done.
      */
     const noteIdle = () => {
         if (isActive()) return;
@@ -366,10 +373,12 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 if (count < maxFailures && enabled && !pending.has(songId)) {
                     const cancelTimer = deps.schedule(() => {
                         retryTimers.delete(songId);
+                        // Counted already by a restart while it waited.
+                        const counted = retriesCounted.delete(songId);
                         if (!enabled) return;
                         if (!pending.has(songId)) {
                             pending.add(songId);
-                            total += 1;
+                            if (!counted) total += 1;
                         }
                         pump();
                         emit();
@@ -429,6 +438,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         pending.clear();
         retryTimers.forEach(cancelTimer => cancelTimer());
         retryTimers.clear();
+        retriesCounted.clear();
         failures.clear();
         forgivenOnce.clear();
         streak = new Map();
@@ -463,12 +473,18 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                     cancelTimer();
                     retryTimers.delete(songId);
                 }
+                // A retry a restart counted, asked again: it waits now instead, counted once.
+                const counted = retriesCounted.delete(songId);
                 if (pending.has(songId)) continue;
                 pending.add(songId);
-                total += 1;
+                if (!counted) total += 1;
             }
-            // The retries not asked again still wait in this count.
-            if (restart) total += retryTimers.size;
+            // The retries not asked again still wait in this count (once: not again when they come up).
+            if (restart) {
+                retriesCounted.clear();
+                retryTimers.forEach((_cancel, songId) => retriesCounted.add(songId));
+                total += retryTimers.size;
+            }
             pump();
             emit();
         },
@@ -493,6 +509,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 running.get(songId)?.abort();
                 retryTimers.get(songId)?.();
                 retryTimers.delete(songId);
+                retriesCounted.delete(songId);
                 failures.delete(songId);
                 forgivenOnce.delete(songId);
                 streak.delete(songId);

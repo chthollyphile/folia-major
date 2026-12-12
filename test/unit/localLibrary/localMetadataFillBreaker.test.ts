@@ -608,6 +608,47 @@ describe('local metadata fill: asked again by hand', () => {
         expect(queue.getProgress()).toMatchObject({ completed: 1, total: LOCAL_METADATA_FILL_BREAKER_THRESHOLD });
     });
 
+    // 第五轮低-1：restart 预先算进 total 的等重试，到点时不再算一次，最后 total 等于 completed。
+    it('counts a retry the restart counted once, when it comes up', async () => {
+        const { queue, live, finish, fire } = harness();
+        queue.enqueue(['a', 'b']);
+        await finish('matched');
+        await finish('failed');
+        queue.enqueue(['n0'], { restart: true });
+        expect(queue.getProgress()).toMatchObject({ completed: 0, total: 2 });
+        await finish('matched');
+        await fire(live()[0]);
+        await finish('matched');
+
+        expect(queue.getProgress()).toMatchObject({ active: false, completed: 2, total: 2 });
+    });
+
+    it('counts a retry the restart counted once, when it is queued again before it comes up', async () => {
+        const { queue, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        await finish('matched');
+        await finish('failed');
+        queue.enqueue(['n0'], { restart: true });
+        queue.enqueue(['b']);
+        await finish('matched');
+        await finish('matched');
+
+        expect(queue.getProgress()).toMatchObject({ active: false, completed: 2, total: 2 });
+    });
+
+    // 第五轮低-2（L11）：restart 只重算计数和速度，不清退避。
+    it('keeps the backoff over a restart', async () => {
+        const { queue, runs, finish } = harness(1, { breakerThreshold: 1, maxFailures: 10 });
+        queue.enqueue(['s0']);
+        await finish('failed');
+        expect(queue.getState()).toMatchObject({ paused: true, backoffMs: 10 * MINUTE });
+        expect(runs).toHaveLength(0);
+
+        queue.enqueue(['n0'], { restart: true });
+
+        expect(queue.getState().backoffMs).toBe(10 * MINUTE);
+    });
+
     it('goes on counting when something is running', async () => {
         const { queue, finish, advance } = harness(2);
         queue.enqueue(songs(4));
