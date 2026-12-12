@@ -122,6 +122,16 @@ describe('crossSource · the fallback table (pure, spec §3.1)', () => {
         expect(one(standby, state({ paused: true }), 'search')).toEqual({ route: 'source' });
     });
 
+    it('answers nothing for an id it was not given, whatever the id is called', () => {
+        const result = resolveParticipants([declaration({ fallback: 'only' })], () => state());
+        expect(result.routes.constructor).toBeUndefined();
+        expect(result.standIns.toString).toBeUndefined();
+        expect(Object.hasOwn(result.routes, 'alpha')).toBe(true);
+        expect(participants('lyrics').routes.constructor).toBeUndefined();
+        expect(participantRoute('lyrics', 'constructor')).toBeNull();
+        expect(participantRoute('metadata', '__proto__')).toBeNull();
+    });
+
     it('without a fallback, the first table alone, as before', () => {
         expect(one(declaration(), state({ enabled: false }))).toEqual({ skip: 'not-enabled' });
         expect(one(declaration({ access: 'account' }), state())).toEqual({ skip: 'needs-account' });

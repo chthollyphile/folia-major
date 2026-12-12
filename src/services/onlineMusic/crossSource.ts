@@ -114,9 +114,9 @@ export interface CrossSourceParticipants {
     ready: string[];
     /** The ones left out, in the declared order, each with why. */
     skipped: CrossSourceSkip[];
-    /** For each ready source, which of the two is asked (the second table at the top of this file). */
+    /** For each ready source, which of the two is asked (the second table at the top of this file). No prototype. */
     routes: Record<string, CrossSourceRoute>;
-    /** For each ready source the fallback stands in for, why. */
+    /** For each ready source the fallback stands in for, why. No prototype. */
     standIns: Record<string, CrossSourceStandInReason>;
 }
 
@@ -171,8 +171,9 @@ export const resolveParticipants = (
 ): CrossSourceParticipants => {
     const ready: string[] = [];
     const skipped: CrossSourceSkip[] = [];
-    const routes: Record<string, CrossSourceRoute> = {};
-    const standIns: Record<string, CrossSourceStandInReason> = {};
+    // No prototype: a lookup by any id (`constructor`, `toString`) answers only what was put in.
+    const routes = Object.create(null) as Record<string, CrossSourceRoute>;
+    const standIns = Object.create(null) as Record<string, CrossSourceStandInReason>;
     const seen = new Set<string>();
     for (const declaration of declarations) {
         if (seen.has(declaration.sourceId)) continue;
