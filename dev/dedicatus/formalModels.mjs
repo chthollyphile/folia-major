@@ -36,7 +36,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/hooks/useElectronVideoExportController.ts',
         model: 'test/formal/videoExportRetry.model.test.ts',
-        invariants: '已有有效数据后不重试、停止或取消后不再开录、曲目更换不影响新曲、文件与音视频资源最终释放',
+        invariants: '已有有效数据后不重试、停止或取消后不再开录、曲目更换不影响新曲、录到歌曲结尾后队列换歌不作废这次录制、文件与音视频资源最终释放',
     },
     {
         module: 'src/services/analysis/scheduler.ts',

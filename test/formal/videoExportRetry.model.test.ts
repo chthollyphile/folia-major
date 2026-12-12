@@ -68,6 +68,7 @@ function fixture() {
     let resumeAudio: (() => void) | null = null;
     let readyToPlay: (() => void) | null = null;
     let originalEndedAfter: number | null = null;
+    let songEnded = false;
 
     class Track extends EventTarget {
         readyState = 'live';
@@ -96,13 +97,24 @@ function fixture() {
     class Recorder {
         readonly track: Track;
         state = 'inactive';
+        // Chromium queues the stop event; while held, other events can land before it.
+        holdStop = false;
+        private heldStop = false;
         onstop: (() => void) | null = null;
         onerror: ((event: { error: Error }) => void) | null = null;
         ondataavailable: ((event: { data: Blob }) => void) | null = null;
         static isTypeSupported(mime: string) { return mime.includes('mp4a.40.2'); }
         constructor(stream: Stream) { this.track = stream.getAudioTracks()[0]; }
         start() { this.state = 'recording'; attempts.push(this.track.id); recorders.push(this); }
-        stop() { this.state = 'inactive'; this.onstop?.(); }
+        stop() {
+            this.state = 'inactive';
+            if (this.holdStop) this.heldStop = true;
+            else this.onstop?.();
+        }
+        releaseStop() {
+            this.holdStop = false;
+            if (this.heldStop) { this.heldStop = false; this.onstop?.(); }
+        }
         sendChunk() { this.ondataavailable?.({ data: new Blob([this.track.id]) }); }
         fail() {
             this.onerror?.({ error: new DOMException('unsupported native rate', 'EncodingError') });
@@ -177,7 +189,7 @@ function fixture() {
         snapshot: () => ({
             state, attempts: [...attempts], writes: [...writes], released: [...released].sort(),
             pendingAudio: resumeAudio !== null, pendingPlayback: readyToPlay !== null,
-            recording: recorder()?.state === 'recording', originalEndedAfter,
+            recording: recorder()?.state === 'recording', originalEndedAfter, songEnded,
             aborts, finishes, closeCount, stoppedAfter, discardSent, crossedSource,
             position: deck.currentTime, paused: deck.paused, loop: deck.loop,
         }),
@@ -195,6 +207,20 @@ function fixture() {
             originalEndedAfter = attempts.length;
             original.readyState = 'ended';
             original.dispatchEvent(new Event('ended'));
+            await flush();
+        },
+        // The song plays out and the queue loads the next one before the recorder's stop event.
+        endSong: async () => {
+            const active = recorder();
+            if (active) active.holdStop = true;
+            songEnded = true;
+            deck.ended = true;
+            deck.dispatchEvent(new Event('ended'));
+            deck.currentSrc = 'next.wav';
+            deck.ended = false;
+            original.readyState = 'ended';
+            original.dispatchEvent(new Event('ended'));
+            active?.releaseStop();
             await flush();
         },
         replace: async () => {
@@ -243,6 +269,7 @@ it('finalizes at most one attempt and releases it across retry, stop, cancel and
             if (observed.recording) {
                 if (observed.writes.length === 0) actions.push({ label: 'write chunk', run: system.write });
                 if (observed.attempts.length === 1) actions.push({ label: 'encoder error', run: system.fail });
+                if (observed.writes.length > 0 && !observed.songEnded) actions.push({ label: 'song ends', run: system.endSong });
             }
             return actions;
         },
@@ -255,6 +282,8 @@ it('finalizes at most one attempt and releases it across retry, stop, cancel and
                 originalEndedAfter !== null && attempts.length > originalEndedAfter ? 'replayed an ended capture' : null,
             'at most one terminal file operation': ({ aborts, finishes, discardSent, writes }) =>
                 aborts + finishes > 1 || (finishes > 0 && (discardSent || writes.length === 0)) ? 'file was not discarded as requested' : null,
+            'a recording that reached the end of the song is saved': ({ songEnded, stoppedAfter, aborts, finishes }) =>
+                songEnded && stoppedAfter === null && (aborts > 0 || finishes === 0) ? 'the finished recording was discarded' : null,
             'replacement playback is preserved': ({ crossedSource, position, paused, loop, aborts }) =>
                 crossedSource && (position !== 2 || paused || (aborts > 0 && !loop)) ? 'replacement inherited old playback state' : null,
         },

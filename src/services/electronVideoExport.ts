@@ -138,6 +138,9 @@ export const needsVideoExportAudioResampling = (
     const rate = stream.getAudioTracks().at(0)?.getSettings().sampleRate;
     return rate !== undefined && Number.isFinite(rate) && rate > 0 && rate !== 44_100 && rate !== 48_000;
 };
+
+// Returns the audio stream the recorder should take: the capture itself, or a 48 kHz copy of it
+// when AAC cannot encode its known rate. A returned cleanup releases the copy's audio graph.
 export const prepareVideoExportAudio = async (
     stream: MediaStream,
     format: VideoExportFormat,
@@ -156,7 +159,9 @@ export const prepareVideoExportAudio = async (
     let destination: MediaStreamAudioDestinationNode | null = null;
     const cleanup = () => {
         stopMediaStream(destination?.stream ?? null);
-        void context.close().catch(() => {});
+        void context.close().catch((error: unknown) => {
+            console.warn('[VideoExport] Could not close the resampling audio context', error);
+        });
     };
 
     try {

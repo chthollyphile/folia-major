@@ -293,7 +293,11 @@ export const useElectronVideoExportController = ({
                 let writeChain: Promise<void> = Promise.resolve();
                 let writeError: unknown = null;
                 const captureEnded = () => {
-                    if (!audioElement.ended && !isStopRequested()) errorName ??= 'CaptureSourceChanged';
+                    // Once the recorder is stopping (the song ended or a stop was asked), the queue
+                    // may load the next song before the stop event; that is not a broken capture.
+                    if (recorder.state !== 'inactive' && !audioElement.ended && !isStopRequested()) {
+                        errorName ??= 'CaptureSourceChanged';
+                    }
                     requestStop();
                 };
                 const stopped = new Promise<{ errorName: string | null; hasWritableData: boolean }>(resolve => {
@@ -313,7 +317,9 @@ export const useElectronVideoExportController = ({
                             });
                     };
                     recorder.onerror = event => {
-                        errorName = (event as Event & { error?: DOMException }).error?.name ?? 'UnknownError';
+                        const recorderError = (event as Event & { error?: DOMException }).error;
+                        console.warn('[VideoExport] MediaRecorder error', recorderError);
+                        errorName = recorderError?.name ?? 'UnknownError';
                     };
                     recorder.onstop = () => resolve({ errorName, hasWritableData });
                 });
@@ -414,6 +420,7 @@ export const useElectronVideoExportController = ({
         } catch (error) {
             const interrupted = audioSetup.signal.aborted && error === audioSetup.signal.reason;
             const discard = isCancelled() || interrupted;
+            if (!discard) console.warn('[VideoExport] Export failed', error);
             const message = error instanceof Error ? error.message : String(error);
             setExportState({
                 ...idleVideoExportState(),
@@ -437,7 +444,9 @@ export const useElectronVideoExportController = ({
                 } else if (retryRestoreTime !== null && audioElement.paused) {
                     audioElement.currentTime = retryRestoreTime;
                     currentTime.set(retryRestoreTime);
-                    void resumePlayback().catch(() => {});
+                    void resumePlayback().catch((error: unknown) => {
+                        console.warn('[VideoExport] Could not resume playback after export', error);
+                    });
                 }
             }
             if (fileSessionId !== null) {
