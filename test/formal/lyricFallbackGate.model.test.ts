@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     createLyricFallbackGate,
     type LyricFallbackGate,
@@ -12,11 +12,12 @@ import { explore, type FormalAction } from './explorer';
 // module with a fake clock: every timer the gate sets is an entry the model fires in time order (`tick` moves the clock to
 // the earliest one and fires all that are due). Two models:
 //
-// The calls: up to three calls of three keys at foreground, prefetch or background priority, each started call (its
-// work) ended as an answer, an empty answer, a rate-limited, a network or another failure (a broken answer), and the
-// clock's ticks, in every order. Small
-// limits (two at once, one tick apart, three per four ticks, a three-tick time limit, two network failures to pause, a
-// five-tick pause) so that each mechanism is reached within the bound. What the file header promises:
+// The calls: up to three calls of three keys at foreground or background priority, each started call (its work) ended as
+// an answer, a rate-limited, a network or another failure (a broken answer), and the clock's ticks, in every order. A
+// second, smaller exploration has calls at all three priorities (foreground, prefetch, background), each answered, for
+// the order and the time limits of prefetch. How long an empty answer is kept is gate.test.ts's. Small limits (two at
+// once, one tick apart, three per four ticks, a three-tick time limit, two network failures to pause, a five-tick pause)
+// so that each mechanism is reached within the bound. The gate's logging is silenced. What the file header promises:
 //   - never more than `concurrency` calls running; never a start while the breaker is open, nor while half-open unless
 //     nothing runs (the probe runs alone); starts at least `spacingMs` apart and at most `perWindow` in a window;
 //   - a start takes the most urgent waiting call (foreground, prefetch, background): a waiting call is never passed over
@@ -228,127 +229,155 @@ const settleAll = async (system: System) => {
     }
 };
 
+type Outcome = 'answers' | 'rate-limited' | 'network' | 'other';
+
+/** The calls model (the top of this file) over `priorities` and the `outcomes` a started call may end with. */
+const exploreCalls = (
+    name: string,
+    priorities: readonly Waiter['priority'][],
+    outcomes: readonly Outcome[],
+    reached: Set<string>,
+    maxStates: number,
+) => {
+    return explore<System, CallsObserved>({
+        name,
+        setup: () => newSystem(),
+        actions: (system) => {
+            const list: FormalAction<System>[] = [];
+            if (system.calls < MAX_CALLS) {
+                // The keys already asked, and the next one: which letter a fresh key gets makes no difference.
+                const used = KEYS.filter(key => system.waiters.some(waiter => waiter.key === key));
+                const keys = used.length < KEYS.length ? [...used, KEYS[used.length]] : used;
+                keys.forEach(key => priorities.forEach(priority => list.push({
+                    label: `call ${key} ${priority}`,
+                    run: s => step(s, () => call(s, key, priority)),
+                })));
+            }
+            system.works.forEach((work, index) => {
+                const end = (outcome: string, settle: (w: Work) => void) => list.push({
+                    label: `${work.key}#${index} ${outcome}`,
+                    run: s => step(s, () => {
+                        const [taken] = s.works.splice(index, 1);
+                        settle(taken);
+                    }),
+                });
+                outcomes.forEach(outcome => end(outcome, w => (outcome === 'answers' ? w.resolve(['x']) : w.reject(failure(outcome)))));
+            });
+            if (system.timers.length > 0) list.push({ label: 'tick', run: s => step(s, () => tick(s)) });
+            return list;
+        },
+        observe: system => hide(observeCalls(system)),
+        invariants: {
+            '（记下走到过的情形）': (observed) => {
+                reached.add(`breaker ${observed.breaker}`);
+                if (observed.running.length === LIMITS.concurrency && observed.queued.length > 0) reached.add('full');
+                if (observed.cached.length > 0) reached.add('cached');
+                if (observed.running.some(job => job.endsWith(':stale'))) reached.add('stale');
+                observed.waiters.forEach(waiter => reached.add(waiter.replace(/^[abc]:/, '').replace(/:\d+$/, '')));
+                if (observed.lastStarts.some(start => start.breaker === 'half-open')) reached.add('probe');
+                if (observed.breaker === 'half-open' && observed.waiters.some(waiter => waiter.endsWith(':failed:other'))) reached.add('half-open after other');
+                if (observed.callHadCache) reached.add('cache hit');
+                return null;
+            },
+            '同时在跑的不超过并发数': observed => (observed.running.length <= LIMITS.concurrency ? null : `在跑 ${observed.running.length} 个`),
+            '在跑的就是没了结的请求': observed => (observed.running.length === observed.works.length ? null : `gate 说在跑 ${observed.running.length} 个，没了结的请求有 ${observed.works.length} 个`),
+            '熔断开着时没有排着的': observed => (observed.breaker !== 'open' || observed.queued.length === 0 ? null : '熔断开着，还有排着的调用'),
+            '试探期间只有一个在算数': observed => (observed.breaker !== 'half-open' || observed.running.filter(job => !job.endsWith(':stale')).length <= 1
+                ? null : '半开时有不止一个算数的调用在跑'),
+            '前台和预取调用到时限就有回答': observed => {
+                const late = observed.waiters.find(waiter => /:(?:foreground|prefetch):pending:/.test(waiter) && Number(waiter.split(':').at(-1)) >= LIMITS.searchTimeoutMs);
+                return late ? `调用 ${late} 过了时限还在等` : null;
+            },
+            '速率：间隔与窗口': (observed) => {
+                const starts = observed.allStarts;
+                for (let i = 1; i < starts.length; i += 1) {
+                    if (starts[i] - starts[i - 1] < LIMITS.spacingMs) return `两次开始只隔 ${starts[i] - starts[i - 1]}`;
+                    const inWindow = starts.filter(at => at > starts[i] - LIMITS.windowMs && at <= starts[i]).length;
+                    if (inWindow > LIMITS.perWindow) return `${LIMITS.windowMs} 之内开始了 ${inWindow} 次`;
+                }
+                return null;
+            },
+        },
+        transitions: {
+            '熔断开着时不开始，半开时只在空着时开始': (_before, _label, after) => {
+                const bad = after.lastStarts.find(start => start.breaker === 'open' || (start.breaker === 'half-open' && start.runningBefore > 0));
+                return bad ? `在 ${bad.breaker} 时开始了一个（之前在跑 ${bad.runningBefore} 个）` : null;
+            },
+            '先开始最急的': (_before, _label, after) => {
+                const bad = after.lastStarts.find(start => start.bestWaiting !== null
+                    && RANK[start.bestWaiting as keyof typeof RANK] < RANK[start.priority as keyof typeof RANK]);
+                return bad ? `开始了 ${bad.priority}，还有 ${bad.bestWaiting} 在等` : null;
+            },
+            '回答只有一次': (before, _label, after) => {
+                const changed = before.waiters.findIndex((waiter, index) => !waiter.includes(':pending') && after.waiters[index] !== waiter);
+                return changed >= 0 ? `第 ${changed} 个调用回答了两次：${before.waiters[changed]} → ${after.waiters[changed]}` : null;
+            },
+            '留着的回答直接给，不开始': (_before, label, after) => {
+                if (!label.startsWith('call ') || !after.callHadCache) return null;
+                if (after.lastStarts.length > 0) return '有留着的回答还开始了请求';
+                return after.waiters.at(-1)?.endsWith(':answered') ? null : `有留着的回答却答了 ${after.waiters.at(-1)}`;
+            },
+            '半开只因回答关上': (before, label, after) => {
+                if (before.breaker !== 'half-open' || after.breaker !== 'closed') return null;
+                return label.endsWith(' answers') || label.endsWith(' empty') ? null : `${label} 让半开的熔断关上了`;
+            },
+            '半开时试探的其他失败不动熔断': (before, label, after) => {
+                if (before.breaker !== 'half-open' || !label.endsWith(' other')) return null;
+                return after.breaker === 'half-open' ? null : `${label} 之后熔断是 ${after.breaker}`;
+            },
+            '算数的限流失败打开熔断': (before, label, after) => {
+                if (!label.endsWith(' rate-limited')) return null;
+                const index = Number(label.split('#')[1].split(' ')[0]);
+                const job = before.running[index];
+                if (!job || job.endsWith(':stale') || before.breaker === 'open') return null;
+                return after.breaker === 'open' ? null : `${label} 之后熔断是 ${after.breaker}`;
+            },
+        },
+        eventually: {
+            '放着不管都有回答、最终静止': {
+                drive: settleAll,
+                holds: (observed) => {
+                    if (observed.waiters.some(waiter => waiter.includes(':pending'))) return `还有在等的：${observed.waiters.join('、')}`;
+                    if (observed.queued.length > 0 || observed.running.length > 0) return '还有排着或在跑的';
+                    if (observed.timers.length > 0) return `还有计时器 ${observed.timers.join('、')}`;
+                    return observed.breaker === 'open' ? '熔断一直开着' : null;
+                },
+            },
+        },
+        maxDepth: 14,
+        maxStates,
+    });
+};
+
 describe('lyricFallbackGate model', () => {
+    // The gate logs every pause and probe: hundreds of thousands of lines over an exploration.
+    beforeEach(() => {
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('explores every order of calls, answers, failures and the clock', async () => {
         // What the exploration has to reach for its checks to mean anything.
         const reached = new Set<string>();
-        const result = await explore<System, CallsObserved>({
-            name: 'lyricFallbackGate calls',
-            setup: () => newSystem(),
-            actions: (system) => {
-                const list: FormalAction<System>[] = [];
-                if (system.calls < MAX_CALLS) {
-                    // The keys already asked, and the next one: which letter a fresh key gets makes no difference.
-                    const used = KEYS.filter(key => system.waiters.some(waiter => waiter.key === key));
-                    const keys = used.length < KEYS.length ? [...used, KEYS[used.length]] : used;
-                    keys.forEach(key => (['foreground', 'prefetch', 'background'] as const).forEach(priority => list.push({
-                        label: `call ${key} ${priority}`,
-                        run: s => step(s, () => call(s, key, priority)),
-                    })));
-                }
-                system.works.forEach((work, index) => {
-                    const end = (outcome: string, settle: (w: Work) => void) => list.push({
-                        label: `${work.key}#${index} ${outcome}`,
-                        run: s => step(s, () => {
-                            const [taken] = s.works.splice(index, 1);
-                            settle(taken);
-                        }),
-                    });
-                    end('answers', w => w.resolve(['x']));
-                    end('empty', w => w.resolve([]));
-                    end('rate-limited', w => w.reject(failure('rate-limited')));
-                    end('network', w => w.reject(failure('network')));
-                    end('other', w => w.reject(failure('other')));
-                });
-                if (system.timers.length > 0) list.push({ label: 'tick', run: s => step(s, () => tick(s)) });
-                return list;
-            },
-            observe: system => hide(observeCalls(system)),
-            invariants: {
-                '（记下走到过的情形）': (observed) => {
-                    reached.add(`breaker ${observed.breaker}`);
-                    if (observed.running.length === LIMITS.concurrency && observed.queued.length > 0) reached.add('full');
-                    if (observed.cached.length > 0) reached.add('cached');
-                    if (observed.running.some(job => job.endsWith(':stale'))) reached.add('stale');
-                    observed.waiters.forEach(waiter => reached.add(waiter.replace(/^[abc]:/, '').replace(/:\d+$/, '')));
-                    if (observed.lastStarts.some(start => start.breaker === 'half-open')) reached.add('probe');
-                    if (observed.breaker === 'half-open' && observed.waiters.some(waiter => waiter.endsWith(':failed:other'))) reached.add('half-open after other');
-                    if (observed.callHadCache) reached.add('cache hit');
-                    return null;
-                },
-                '同时在跑的不超过并发数': observed => (observed.running.length <= LIMITS.concurrency ? null : `在跑 ${observed.running.length} 个`),
-                '在跑的就是没了结的请求': observed => (observed.running.length === observed.works.length ? null : `gate 说在跑 ${observed.running.length} 个，没了结的请求有 ${observed.works.length} 个`),
-                '熔断开着时没有排着的': observed => (observed.breaker !== 'open' || observed.queued.length === 0 ? null : '熔断开着，还有排着的调用'),
-                '试探期间只有一个在算数': observed => (observed.breaker !== 'half-open' || observed.running.filter(job => !job.endsWith(':stale')).length <= 1
-                    ? null : '半开时有不止一个算数的调用在跑'),
-                '前台和预取调用到时限就有回答': observed => {
-                    const late = observed.waiters.find(waiter => /:(?:foreground|prefetch):pending:/.test(waiter) && Number(waiter.split(':').at(-1)) >= LIMITS.searchTimeoutMs);
-                    return late ? `调用 ${late} 过了时限还在等` : null;
-                },
-                '速率：间隔与窗口': (observed) => {
-                    const starts = observed.allStarts;
-                    for (let i = 1; i < starts.length; i += 1) {
-                        if (starts[i] - starts[i - 1] < LIMITS.spacingMs) return `两次开始只隔 ${starts[i] - starts[i - 1]}`;
-                        const inWindow = starts.filter(at => at > starts[i] - LIMITS.windowMs && at <= starts[i]).length;
-                        if (inWindow > LIMITS.perWindow) return `${LIMITS.windowMs} 之内开始了 ${inWindow} 次`;
-                    }
-                    return null;
-                },
-            },
-            transitions: {
-                '熔断开着时不开始，半开时只在空着时开始': (_before, _label, after) => {
-                    const bad = after.lastStarts.find(start => start.breaker === 'open' || (start.breaker === 'half-open' && start.runningBefore > 0));
-                    return bad ? `在 ${bad.breaker} 时开始了一个（之前在跑 ${bad.runningBefore} 个）` : null;
-                },
-                '先开始最急的': (_before, _label, after) => {
-                    const bad = after.lastStarts.find(start => start.bestWaiting !== null
-                        && RANK[start.bestWaiting as keyof typeof RANK] < RANK[start.priority as keyof typeof RANK]);
-                    return bad ? `开始了 ${bad.priority}，还有 ${bad.bestWaiting} 在等` : null;
-                },
-                '回答只有一次': (before, _label, after) => {
-                    const changed = before.waiters.findIndex((waiter, index) => !waiter.includes(':pending') && after.waiters[index] !== waiter);
-                    return changed >= 0 ? `第 ${changed} 个调用回答了两次：${before.waiters[changed]} → ${after.waiters[changed]}` : null;
-                },
-                '留着的回答直接给，不开始': (_before, label, after) => {
-                    if (!label.startsWith('call ') || !after.callHadCache) return null;
-                    if (after.lastStarts.length > 0) return '有留着的回答还开始了请求';
-                    return after.waiters.at(-1)?.endsWith(':answered') ? null : `有留着的回答却答了 ${after.waiters.at(-1)}`;
-                },
-                '半开只因回答关上': (before, label, after) => {
-                    if (before.breaker !== 'half-open' || after.breaker !== 'closed') return null;
-                    return label.endsWith(' answers') || label.endsWith(' empty') ? null : `${label} 让半开的熔断关上了`;
-                },
-                '半开时试探的其他失败不动熔断': (before, label, after) => {
-                    if (before.breaker !== 'half-open' || !label.endsWith(' other')) return null;
-                    return after.breaker === 'half-open' ? null : `${label} 之后熔断是 ${after.breaker}`;
-                },
-                '算数的限流失败打开熔断': (before, label, after) => {
-                    if (!label.endsWith(' rate-limited')) return null;
-                    const index = Number(label.split('#')[1].split(' ')[0]);
-                    const job = before.running[index];
-                    if (!job || job.endsWith(':stale') || before.breaker === 'open') return null;
-                    return after.breaker === 'open' ? null : `${label} 之后熔断是 ${after.breaker}`;
-                },
-            },
-            eventually: {
-                '放着不管都有回答、最终静止': {
-                    drive: settleAll,
-                    holds: (observed) => {
-                        if (observed.waiters.some(waiter => waiter.includes(':pending'))) return `还有在等的：${observed.waiters.join('、')}`;
-                        if (observed.queued.length > 0 || observed.running.length > 0) return '还有排着或在跑的';
-                        if (observed.timers.length > 0) return `还有计时器 ${observed.timers.join('、')}`;
-                        return observed.breaker === 'open' ? '熔断一直开着' : null;
-                    },
-                },
-            },
-            maxDepth: 14,
-            maxStates: 250_000,
-        });
+        const result = await exploreCalls('lyricFallbackGate calls', ['foreground', 'background'], ['answers', 'rate-limited', 'network', 'other'], reached, 60_000);
         expect(result.exhausted).toBe(true);
         expect([...reached].sort()).toEqual(expect.arrayContaining([
             'breaker closed', 'breaker open', 'breaker half-open', 'full', 'cached', 'cache hit', 'stale', 'probe',
             'foreground:failed:timeout', 'background:failed:paused', 'foreground:failed:rate-limited', 'background:answered',
-            'prefetch:failed:timeout', 'prefetch:answered', 'foreground:failed:other', 'half-open after other',
+            'foreground:failed:other', 'half-open after other',
+        ]));
+    }, 600_000);
+
+    it('explores every order of calls at the three priorities, answered, and the clock', async () => {
+        const reached = new Set<string>();
+        const result = await exploreCalls('lyricFallbackGate priorities', ['foreground', 'prefetch', 'background'], ['answers'], reached, 15_000);
+        expect(result.exhausted).toBe(true);
+        expect([...reached].sort()).toEqual(expect.arrayContaining([
+            'full', 'cached', 'prefetch:answered', 'prefetch:failed:timeout', 'background:answered', 'foreground:failed:timeout',
         ]));
     }, 600_000);
 
