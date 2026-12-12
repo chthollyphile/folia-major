@@ -53,7 +53,10 @@ const coverSource = (song: LocalSong): LocalSongFieldSource => {
         // Picked in the match dialog, or shown since before the v8 migration: the field plan keeps both as manual.
         return matchMode === 'manual' || matchMode === 'legacy' ? 'manual' : 'online';
     }
-    if (hasLocalCoverForPlan(song)) return matchMode === 'manual' ? 'manual' : 'import';
+    // The file's own cover kept in the match window is a choice made by hand. "Don't use online data" leaves matchMode
+    // 'manual' behind too, but sets the song to the file's own tags (noAutoMatch): its cover then reads as the file's,
+    // as its title, artists and album do.
+    if (hasLocalCoverForPlan(song)) return matchMode === 'manual' && !song.noAutoMatch ? 'manual' : 'import';
     return 'empty';
 };
 

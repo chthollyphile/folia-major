@@ -102,6 +102,21 @@ describe('where the local tab says the shown fields come from', () => {
         expect(resolveShownLocalSongFieldSources(keptOwnCover, assigned('split', 'manual')).cover).toBe('manual');
     });
 
+    it('names the file\'s cover as the file\'s once the match window was told not to use online data', () => {
+        // "Don't use online data" keeps matchMode 'manual' but sets the song to its own tags (noAutoMatch).
+        const fileOnly = song({
+            ...strictMatch,
+            onlineMetadata: { ...strictMatch.onlineMetadata!, matchMode: 'manual' },
+            titleOrigin: 'import',
+            useOnlineCover: false,
+            noAutoMatch: true,
+            localCoverAssetId: 'c',
+        });
+        expect(resolveShownLocalSongFieldSources(fileOnly, assigned('import', 'import'))).toEqual({
+            title: 'import', artists: 'import', album: 'import', cover: 'import',
+        });
+    });
+
     it('names an online value still shown from an older loose match as online, though the plan would not fill it again', () => {
         const loose = song({
             ...strictMatch,
