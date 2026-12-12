@@ -101,7 +101,7 @@ export const loadSourcesOnboarding = (): Promise<void> => {
         useSourcesOnboardingStore.setState({ status: listed > 0 ? 'owed' : 'none', sources, externals });
         if (answer.sourcesOnboarding && listed === 0) {
             const answered = await invokeAnswerSourcesOnboarding({});
-            if (answered.ok && answered.states) setSourceStates(answered.states);
+            if (answered.ok && answered.states) setSourceStates(answered.states, { sourcesOnboarding: answered.sourcesOnboarding });
         }
         if (listed > 0) console.info(`[SourcesOnboarding] a fresh profile: the start prompt asks about ${sources.length} sources and ${externals.length} to download`);
     })().catch((error: unknown) => {
@@ -130,7 +130,9 @@ export const submitSourcesOnboarding = async (): Promise<void> => {
         if (!answer.ok && answer.error === 'sources-onboarding-not-owed') {
             for (const [sourceId, state] of Object.entries(choices)) answer = await invokeSetSourceState(sourceId, state);
         }
-        if (answer.ok && answer.states) setSourceStates(answer.states);
+        // The states and that the page is answered arrive together: the anonymous lyric fallback, which waits for the
+        // answer, never sees it answered with the states from before it (a platform just declined still enabled).
+        if (answer.ok && answer.states) setSourceStates(answer.states, { sourcesOnboarding: answer.sourcesOnboarding });
         console.info(`[SourcesOnboarding] answered with ${sources.filter(source => ticked.has(source.sourceId)).length} of ${sources.length} ticked: ${answer.ok ? 'done' : answer.error ?? 'refused'}`);
     } catch (error) {
         console.warn('[SourcesOnboarding] handing the answer over failed', error);

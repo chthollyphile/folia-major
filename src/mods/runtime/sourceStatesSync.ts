@@ -1,5 +1,5 @@
 import { getSourceStates, isModsBridgeAvailable, subscribeSourceStates } from '../ipc';
-import { setSourceStates } from '@/services/onlineMusic/sourceStates';
+import { holdUntilSourceStatesArrive, setSourceStates } from '@/services/onlineMusic/sourceStates';
 
 // src/mods/runtime/sourceStatesSync.ts
 // Keeps the window's copy of the source states (services/onlineMusic/sourceStates.ts) in step with the main
@@ -17,10 +17,12 @@ export const installFoliumSourceStatesSync = (): Promise<boolean> => {
         installed = Promise.resolve(false);
         return installed;
     }
-    subscribeSourceStates((payload) => setSourceStates(payload.states));
+    // Until the first table says whether the start prompt's sources page is owed, it counts as owed.
+    holdUntilSourceStatesArrive();
+    subscribeSourceStates((payload) => setSourceStates(payload.states, { sourcesOnboarding: payload.sourcesOnboarding }));
     installed = getSourceStates()
         .then((payload) => {
-            setSourceStates(payload.states);
+            setSourceStates(payload.states, { sourcesOnboarding: payload.sourcesOnboarding });
             return payload.hasSourceMods;
         })
         .catch((error: unknown) => {
