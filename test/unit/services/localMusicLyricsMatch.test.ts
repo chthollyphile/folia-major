@@ -126,6 +126,34 @@ describe('localMusicService lyric matching', () => {
         expect(localSong.matchedLyrics).toBe(lyrics);
     });
 
+    // AMLL DB's own search gives lyric entries, not songs: their artists are one artist's names in several languages.
+    it('writes only the lyrics of a match AMLL DB\'s own search gave, leaving the song\'s metadata as it is', async () => {
+        const lyrics = { lines: [], isWordByWord: true };
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({
+            lyrics,
+            source: 'amll',
+            id: 555,
+            matchedLyricsProviderPlatform: 'ncm',
+            song: {
+                id: 555,
+                name: 'Plain title',
+                artists: [{ id: 0, name: 'Singer' }, { id: 1, name: 'Singer in another script' }],
+                album: { id: 0, name: 'Album' },
+                durationMs: 0,
+                amllDbPlatform: 'ncm',
+            },
+        });
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as unknown as LocalSong;
+
+        await expect(matchLyrics(local)).resolves.toBe(lyrics);
+
+        expect(applyMatchedMetadata).toHaveBeenCalledTimes(1);
+        expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', {}, expect.objectContaining({
+            lyricsOnly: true,
+            songPatch: expect.objectContaining({ matchedLyricsSource: 'amll', matchedLyricsSongId: 555, matchedLyricsProviderPlatform: 'ncm' }),
+        }));
+    });
+
     // Folium 2.0 方案 §7.1（审查第 1 条）：按能匹配本地歌的来源匹配，写进本地歌的是那个来源和它认歌的 id，不是写死的网易云
     // （网易云现在是外部音源模组，这里没有注册）。
     it('writes the source it matched with, and that source\'s own song id', async () => {

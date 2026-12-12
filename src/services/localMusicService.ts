@@ -1561,7 +1561,9 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                     song.matchedLyrics = bestMatch.lyrics;
                     song.matchedIsPureMusic = false;
 
-                    if (matchContext.metadataCandidate) {
+                    // A song AMLL DB's own search gave (amllDbPlatform) is a lyric entry, not the song's metadata: its
+                    // artists are one artist's names in several languages. Only its lyrics are written, as from the match window.
+                    if (matchContext.metadataCandidate || bestMatch.song.amllDbPlatform) {
                         await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
                         return bestMatch.lyrics;
                     }

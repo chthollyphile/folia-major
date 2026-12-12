@@ -16,6 +16,8 @@ import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/utils/lyrics/providers/amllDbProvider')>(),
     fetchAmllDbLyrics: vi.fn(),
+    // AMLL DB's own search finds nothing here (no request leaves the test).
+    searchAmllDbSongs: vi.fn(async () => []),
 }));
 
 const STORED_NAMES = ['amll', 'qq', 'kugou', 'spotify'] as const;

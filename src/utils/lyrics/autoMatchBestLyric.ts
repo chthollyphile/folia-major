@@ -10,7 +10,12 @@ import { buildLyricSearchQuery } from './searchQuery';
 import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
 import { hasRenderableLyrics } from './validity';
-import { getAmllDbPlatformChorusRanges, getLyricSourceAccess, isLyricMatchSourceOffered } from './lyricMatchSources';
+import {
+    getAmllDbPlatformChorusRanges,
+    getLyricSourceAccess,
+    isLyricMatchSourceOffered,
+    searchAmllDbLyricCandidates,
+} from './lyricMatchSources';
 import { participants } from '../../services/onlineMusic/crossSource';
 import { getLyricSource } from './lyricSources';
 import type { PlatformLyricSource } from './lyricSources';
@@ -95,13 +100,15 @@ const isSelectedMetadataCandidate = (
     return songKey(song) === songKey({ id: candidate.songId });
 };
 
+// `requiresArtist`: the artist has to match as well as the title; a matching album does not stand in for it.
 function selectBestCandidate(
     source: LyricProviderSource,
     songs: SongResult[],
-    target: { title: string; artist: string; durationMs: number; album?: string }
+    target: { title: string; artist: string; durationMs: number; album?: string },
+    { requiresArtist = false }: { requiresArtist?: boolean } = {},
 ): SongResult | null {
     const isReliableCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
-        details.titleMatched && (details.artistMatched || details.albumMatched === true);
+        details.titleMatched && (details.artistMatched || (!requiresArtist && details.albumMatched === true));
 
     const scored = songs
         .slice(0, AUTO_MATCH_SEARCH_LIMIT)
@@ -160,6 +167,12 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
     }
 }
 
+// What one autoMatchBestLyric call shares across its searches under another name (an alias, another artist name).
+interface AutoMatchRun {
+    // AMLL DB's own search is rate limited: a song gets one round of it, whichever name it is made under.
+    amllDbSearched: boolean;
+}
+
 /**
  * Searches and matches the best lyric across the lyric sources of lyricSources.ts.
  * Source priority follows the configured preference, while word-by-word lyrics outrank line-by-line lyrics.
@@ -170,7 +183,8 @@ async function matchUnderArtist(
     title: string,
     artist: string,
     durationMs: number,
-    options: AutoMatchBestLyricOptions
+    options: AutoMatchBestLyricOptions,
+    run: AutoMatchRun,
 ): Promise<AutoMatchBestLyricResult> {
     const searchQuery = buildLyricSearchQuery(title, artist, options.album);
     const normalizedDurationMs = normalizeLyricMatchDurationMs(durationMs);
@@ -382,37 +396,66 @@ async function matchUnderArtist(
         return null;
     };
 
-    // AMLL DB uses NetEase and QQ song IDs: try the metadata-selected candidate first.
-    // The NetEase candidate follows when available.
+    // AMLL DB's own search, for a song no platform candidate found lyrics in AMLL DB for. Its entries carry no
+    // duration (scored as unknown), so only one whose title and artist both match, scoring over the bar as any
+    // other source's must, is taken; with no artist to check, nothing is searched. Made once per song (`run`).
+    const findAmllDbSearchCandidate = async (): Promise<SongResult | null> => {
+        if (!title.trim() || !artist.trim()) {
+            console.log('[autoMatchBestLyric] Skipping AMLLDB search because the title or artist is empty.');
+            return null;
+        }
+        if (run.amllDbSearched) {
+            console.log('[autoMatchBestLyric] Skipping AMLLDB search because this song was already searched there once.');
+            return null;
+        }
+        run.amllDbSearched = true;
+        const songs = await withTimeout(
+            searchAmllDbLyricCandidates(searchQuery, targetSong),
+            PROVIDER_SEARCH_TIMEOUT_MS,
+            'amll search',
+            [],
+        );
+        return selectBestCandidate('amll', songs, targetSong, { requiresArtist: true });
+    };
+
+    // AMLL DB keeps lyrics under NetEase and QQ song IDs: the candidate picked in the metadata dialog is probed
+    // first, then the NetEase candidate when there is one. Only when neither gives AMLL DB lyrics (there being
+    // no such candidate, or AMLL DB having nothing under its id) is AMLL DB's own search asked.
     const tryAmllDb = async (): Promise<AutoMatchBestLyricResult> => {
+        // AMLL DB's lyrics under one platform id: line-by-line ones are kept as the fallback, word-by-word ones end the step.
+        const probe = async (platform: 'ncm' | 'qq', song: SongResult): Promise<AutoMatchBestLyricMatch | null> => {
+            const result = await tryAmllDbCandidate(platform, song);
+            if (result && !result.lyrics.isWordByWord) lineByLineFallback ??= result;
+            return result;
+        };
+        let platformCandidateHasLyrics = false;
+
         if (options.metadataCandidate?.source === 'qq') {
             const qqCandidate = await getBestCandidate('qq');
             if (qqCandidate && isSelectedMetadataCandidate('qq', qqCandidate, options.metadataCandidate)) {
-                const result = await tryAmllDbCandidate('qq', qqCandidate);
-                if (result) {
-                    if (result.lyrics.isWordByWord) {
-                        return result;
-                    }
-                    lineByLineFallback ??= result;
-                }
+                const result = await probe('qq', qqCandidate);
+                if (result?.lyrics.isWordByWord) return result;
+                platformCandidateHasLyrics ||= result !== null;
             }
         }
 
         const neteaseCandidate = await getBestCandidate('netease');
-        if (!neteaseCandidate) {
-            console.log('[autoMatchBestLyric] Skipping AMLLDB auto probe because no reliable NetEase candidate id was found.');
+        if (neteaseCandidate) {
+            const result = await probe('ncm', neteaseCandidate);
+            if (result?.lyrics.isWordByWord) return result;
+            platformCandidateHasLyrics ||= result !== null;
+        }
+
+        if (platformCandidateHasLyrics) {
+            console.log('[autoMatchBestLyric] AMLLDB has only line-by-line lyrics under the platform candidate; not searching AMLLDB.');
             return null;
         }
 
-        const result = await tryAmllDbCandidate('ncm', neteaseCandidate);
-        if (result) {
-            if (result.lyrics.isWordByWord) {
-                return result;
-            }
-            lineByLineFallback ??= result;
-        }
-        console.log('[autoMatchBestLyric] AMLLDB auto probe finished after NCM miss; QQ AMLLDB probing is reserved for manual matching.');
-        return null;
+        const searched = await findAmllDbSearchCandidate();
+        const platform = searched?.amllDbPlatform;
+        if (!searched || !platform) return null;
+        const result = await probe(platform, searched);
+        return result?.lyrics.isWordByWord ? result : null;
     };
 
     // AMLL DB is the one source that is not a platform: it has no songs of its own to search,
@@ -489,7 +532,8 @@ export async function autoMatchBestLyric(
 ): Promise<AutoMatchBestLyricResult> {
     // The sources left out of this run, and why, said once (crossSource.ts); the steps below pass them over.
     participants('lyrics', { report: true });
-    const match = await matchUnderArtist(title, artist, durationMs, options);
+    const run: AutoMatchRun = { amllDbSearched: false };
+    const match = await matchUnderArtist(title, artist, durationMs, options, run);
     // The song's own word timing is not final while the source asked first may still list the
     // song under its original name (a title in Latin letters, say).
     const ownWordsAfterAsking = match !== null && !match.isPureMusic
@@ -506,7 +550,7 @@ export async function autoMatchBestLyric(
         const dropsInstrumental = alias !== null && INSTRUMENTAL_MARKER.test(title) && !INSTRUMENTAL_MARKER.test(alias.title);
         if (alias && alias.title !== title && !dropsInstrumental) {
             console.log(`[autoMatchBestLyric] Searching again as "${alias.title}" by "${alias.artist}"`);
-            const result = await matchUnderArtist(alias.title, alias.artist, durationMs, { ...options, album: alias.album || options.album });
+            const result = await matchUnderArtist(alias.title, alias.artist, durationMs, { ...options, album: alias.album || options.album }, run);
             if (result && (!match || (!result.isPureMusic && result.lyrics.isWordByWord))) return result;
         }
     }
@@ -519,5 +563,5 @@ export async function autoMatchBestLyric(
     );
     if (!alternate || alternate === artist) return null;
     console.log(`[autoMatchBestLyric] Searching again with the artist as "${alternate}"`);
-    return matchUnderArtist(title, alternate, durationMs, options);
+    return matchUnderArtist(title, alternate, durationMs, options, run);
 }
