@@ -23,6 +23,11 @@ export interface FallbackResponse {
 /** What the host gives the package. The package sends nothing itself and reads no setting. */
 export interface FallbackEnv {
     request(request: FallbackRequest): Promise<FallbackResponse>;
+    /**
+     * Whether a lyric's text is only a pure-music notice, by the host's rule (as a source mod's folium.lyrics
+     * .isPureMusicText): for a platform whose source answers such a lyric as pure music. Left out, none is.
+     */
+    isPureMusicText?(text: string): boolean;
 }
 
 export type FallbackJsonValue = string | number | boolean | null | FallbackJsonValue[] | { [key: string]: FallbackJsonValue };
