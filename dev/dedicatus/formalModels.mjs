@@ -83,6 +83,16 @@ export const FORMAL_MODELS = [
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
         invariants: '可还原的答案总记在正在放的歌名下；有答案时它来自回来时仍是最后一次的读，旧读晚回来不覆盖；读都回来后答案就是最后一次读的',
     },
+    {
+        module: 'src/services/automix/profileService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '离开范围后旧地址不能入队，旧解码不能发布；仅替换相邻曲目时分析仍有效；重新入围后新请求在解码完成时只发布一次，队列能排空',
+    },
+    {
+        module: 'src/services/prefetchService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '同一曲目、音质与授权共用查找；循环更新授权后，仅当前地址进入预取缓存和分析',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

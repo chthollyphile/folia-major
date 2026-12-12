@@ -82,9 +82,11 @@ describe('prefetchNearbySongs on a library queue', () => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
         useAutomixSettingsStore.setState({ automixEnabled: false, transitionMode: 'automix' });
+        usePlaybackStore.setState({ currentSong: null, playQueue: [] });
     });
 
     const run = async (currentSong: SongResult, queue: SongResult[]) => {
+        usePlaybackStore.setState({ currentSong, playQueue: queue });
         await prefetchNearbySongs(currentSong, queue, 'high');
         await new Promise(resolve => setTimeout(resolve, 0));
         return ensureTrackProfile.mock.calls.map(([{ song, audioUrl }]) => [song.name, audioUrl]);
