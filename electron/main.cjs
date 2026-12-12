@@ -14,6 +14,7 @@ const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
 const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
+const { createDesktopLyricFallbackRelay } = require('./lyricFallbackRelay.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
 const { MOD_SYSTEM_STORE_NAME, isFreshProfile: judgeFreshProfile } = require('./modSystem/freshProfile.cjs');
@@ -3822,7 +3823,20 @@ function isAmllDbHost(hostname) {
   return hostname === 'api.amll.dev';
 }
 
+// A request of the host's anonymous lyric fallback (`init.use === 'fallback'`): let through by the shared table only,
+// for the platforms this build carries (electron/lyricFallbackRelay.cjs). It goes out through Node's fetch, which
+// carries no cookie of the app's sessions. Answers rather than throws, so that the page can tell the relay's own
+// refusal or failure (`relay`) from the platform's answer.
+let lyricFallbackRelay = null;
+function proxyLyricFallbackRequest(targetUrlStr, init) {
+  lyricFallbackRelay ??= createDesktopLyricFallbackRelay({ packaged: app.isPackaged, appPath: app.getAppPath(), env: process.env });
+  return lyricFallbackRelay(targetUrlStr, init);
+}
+
 async function proxyLyricRequest(targetUrlStr, init = {}) {
+  if (init?.use === 'fallback') {
+    return proxyLyricFallbackRequest(targetUrlStr, init);
+  }
   const targetUrl = new URL(targetUrlStr);
   const hostname = targetUrl.hostname;
   const isAmllDbRequest = isAmllDbHost(hostname);

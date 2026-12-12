@@ -58,9 +58,10 @@ import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclaratio
 // | its source is kept for matching but the feature needs an account  | the fallback: the user allows the      |
 // |   there (skipped as matching-only)                                |   anonymous match, which it is         |
 // | the user switched it off                                          | skipped, `not-enabled`: no fallback    |
-// | the fallback would stand in but its policy has it off             | skipped, `fallback-off`                |
+// | the fallback would stand in but its policy has it off (its        | skipped, `fallback-off`                |
+// |   switch, the build, the first-run question not answered yet)     |                                        |
 // | the fallback would stand in but its policy has it paused          | skipped, `fallback-paused`             |
-// |   (its own breaker, the first-run question not answered yet)      |                                        |
+// |   (its own breaker)                                               |                                        |
 // | the fallback would stand in but the sources have not settled yet  | skipped, as the source is (as before)  |
 // |   (sourceReadiness.sourcesSettledNow)                             |                                        |
 //
