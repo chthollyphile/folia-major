@@ -120,6 +120,25 @@ export const resolveLocalSongFieldPlan = (
     };
 };
 
+/**
+ * The fields a restore to the file's metadata would take back (restoreAutoMatchedFieldPlans in
+ * services/localLibraryFieldPlanWrites.ts, which re-plans with every switch off): a title, artists or album an
+ * automatic match set, and an online cover the plan chose. Never a manual field, and nothing of a record whose tags
+ * are not read yet, which the restore leaves alone.
+ */
+export const getAutoMatchedFieldsToRestore = (
+    song: LocalSong,
+    assignment: LocalSongFieldPlanAssignment | undefined,
+): LocalSongPlannedField[] => {
+    if (!isLocalSongReadyForFieldPlan(song)) return [];
+    const fields: LocalSongPlannedField[] = [];
+    if (song.titleOrigin === 'auto-match') fields.push('title');
+    if (assignment?.artistOrigin === 'auto-match') fields.push('artists');
+    if (assignment?.albumOrigin === 'auto-match') fields.push('album');
+    if (song.useOnlineCover && resolveCover(song, false) !== 'manual') fields.push('cover');
+    return fields;
+};
+
 /** Whether a field is something an online match could fill: missing, or only read off the file name. */
 export const isFillableFieldSource = (source: LocalSongFieldSource): boolean => (
     source === 'filename' || source === 'empty'

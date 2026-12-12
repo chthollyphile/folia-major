@@ -33,6 +33,7 @@ import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/fo
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { findNavidromeLyricFallback } from './navidromeLyricFallback';
+import { refreshShownLocalSong } from './refreshShownLocalSong';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resourceKeys';
@@ -388,6 +389,24 @@ export function useLibraryPlaybackController({
         setActiveLocalLyricsSource(resolvedLyrics.source);
         setCurrentLineIndex(-1);
     }, [loadFoliaPlaylists, setCurrentSong, setIsLyricsLoading, setLyrics, setPlayQueue, shouldAutoPlayRef]);
+
+    // The playing song among the patched ones (its match window, a restore to the file's metadata, the background
+    // fill): what the player shows of it follows the record, without playing it again.
+    useEffect(() => {
+        const handleShownSongPatched = (event: Event) => {
+            const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
+            refreshShownLocalSong(songIds, {
+                reloadLibrary: onRefreshLocalSongs,
+                readSong: getLocalSong,
+                loadCover: loadCachedOrFetchCover,
+                showCover: setManagedCachedCoverUrl,
+            }).catch((error: unknown) => {
+                console.warn('[LocalMusic] Failed to refresh the playing local song:', error);
+            });
+        };
+        window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
+        return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
+    }, [onRefreshLocalSongs, setManagedCachedCoverUrl]);
 
     const favoritePlaylist = useMemo(
         () => localPlaylists.find(playlist => playlist.isFavorite) ?? null,
@@ -1452,40 +1471,6 @@ export function useLibraryPlaybackController({
         }
     }, [currentSong, persistLastPlaybackCache, playQueue, resolveOnlineSongLyricsState, setCurrentLineIndex, setCurrentSong, setLyrics, setStatusMsg]);
 
-    const handleHomeMatchSong = useCallback(async (song: LocalSong) => {
-        await loadLocalSongs();
-
-        if (isLocalPlaybackSong(currentSong)) {
-            const currentLocalData = resolveLocalSongRecord(currentSong);
-            if (currentLocalData && currentLocalData.id === song.id) {
-                const updatedSongs = await getLocalSongs();
-                const updatedSong = updatedSongs.find(item => item.id === song.id);
-
-                if (updatedSong) {
-                    const resolvedUi = await resolveLocalMetadataUI(updatedSong, null);
-                    setCurrentSong(previous => isSamePlaybackSong(previous, resolvedUi.unifiedSong) ? resolvedUi.unifiedSong : previous);
-
-                    if (updatedSong.useOnlineCover && updatedSong.onlineMetadata?.coverUrl) {
-                        try {
-                            const resolvedCoverUrl = await loadCachedOrFetchCover(`cover_local_${updatedSong.id}`, updatedSong.onlineMetadata.coverUrl);
-                            setManagedCachedCoverUrl(resolvedCoverUrl || updatedSong.onlineMetadata.coverUrl);
-                        } catch (error) {
-                            console.warn('Failed to cache updated cover:', error);
-                            setManagedCachedCoverUrl(updatedSong.onlineMetadata.coverUrl);
-                        }
-                    } else {
-                        setManagedCachedCoverUrl(resolvedUi.coverUrl);
-                    }
-
-                    setLyrics(resolvedUi.lyrics);
-                    setActiveLocalLyricsSource(resolvedUi.lyricsSource);
-                    // The lyrics are set; a song still playing that was left without any may get some from a mod.
-                    if (isStillPlaying(currentSong)) supplyLyricsAfterEmptyLoad();
-                }
-            }
-        }
-    }, [currentSong, loadLocalSongs, resolveLocalMetadataUI, resolveLocalSongRecord, setCurrentSong, setLyrics, setManagedCachedCoverUrl]);
-
     const handleAutoMatchBestLyricForCurrentSong = useCallback(async (): Promise<boolean> => {
         if (!currentSong) {
             setStatusMsg({ type: 'info', text: t('status.noSongPlaying') || '' });
@@ -1824,7 +1809,6 @@ export function useLibraryPlaybackController({
         handleNaviLyricMatchComplete,
         handleOnlineLyricMatchComplete,
         handleClearOnlineLyricsState,
-        handleHomeMatchSong,
         handleAutoMatchBestLyricForCurrentSong,
         handleLike,
     });

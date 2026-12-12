@@ -81,6 +81,8 @@ exports[`command palette registry contract > keeps the registered command order 
   "playback-undo-queue-replace",
   "playback-auto-match-best-lyric",
   "playback-toggle-pure-music",
+  "playback-edit-local-song-info",
+  "playback-restore-file-metadata",
   "settings-help",
   "ponder-current-page",
   "sleep-timer",

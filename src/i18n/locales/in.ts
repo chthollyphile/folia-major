@@ -1373,6 +1373,8 @@ export default {
       "theme-source-cover": { "title": "Sumber tema: Warna sampul", "description": "Buat tema lagu dari palet warna sampul" },
       "playback-auto-match-best-lyric": { "title": "Cocokkan lirik terbaik", "description": "Jalankan pencocokan lirik terbaik otomatis untuk lagu saat ini" },
       "playback-toggle-pure-music": { "title": "Tandai atau hapus tanda instrumental", "description": "Tandai lagu lokal saat ini sebagai instrumental agar liriknya tidak lagi dicocokkan otomatis; jalankan lagi untuk menghapus tanda" },
+      "playback-edit-local-song-info": { "title": "Edit info lagu saat ini", "description": "Buka jendela pencocokan metadata lagu lokal saat ini untuk mengubah judul, artis, album, atau sampulnya" },
+      "playback-restore-file-metadata": { "title": "Pulihkan lagu saat ini ke metadata file", "description": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap" },
       "visualizer-picker": { "title": "Pilih visualizer", "description": "Telusuri mode animasi lirik lalu klik untuk beralih" },
       "background-picker": { "title": "Pilih latar", "description": "Telusuri tata letak latar lalu klik untuk beralih" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Alihkan ke visualizer statis yang hemat sumber daya" },
@@ -1681,7 +1683,8 @@ export default {
     "controls": "Kontrol",
     "visualizer": "Animasi Lirik",
     "playlist": "Playlist",
-    "account": "Kualitas"
+    "account": "Kualitas",
+    "localSongEdit": "Edit info lagu"
   },
   "lyricExport": {
     "exported": "Lirik diekspor",
@@ -5429,6 +5432,11 @@ export default {
     "path": "Path",
     "lyrics": "Lirik",
     "matchOnline": "Cocokkan Online",
+    "restoreToFileMetadata": "Pulihkan metadata file",
+    "restoreToFileMetadataHint": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap",
+    "restoreToFileMetadataNothing": "Pencocokan otomatis tidak mengubah apa pun pada lagu ini",
+    "restoreToFileMetadataDone": "Dipulihkan ke metadata file",
+    "restoreToFileMetadataFailed": "Gagal memulihkan metadata file",
     "original": "Asli",
     "translation": "Terjemahan",
     "statusLocal": "Lokal",

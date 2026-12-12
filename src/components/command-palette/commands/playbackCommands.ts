@@ -1,5 +1,5 @@
 import { PlayerState } from '../../../types';
-import { Heart, ListX, Pause, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Heart, ListX, Pause, Pencil, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { executeModeCommand } from './executeModeCommand';
 import { queueCommand } from './queueCommand';
 import { volumeCommand } from './volumeCommand';
@@ -228,5 +228,28 @@ export const playbackCommands: CommandPaletteCommand[] = [
         keywords: ['instrumental', 'pure music', 'no lyrics', '纯音乐', '标记纯音乐', '取消纯音乐', '无歌词'],
         icon: Piano,
         execute: (_input, context) => context.playback.toggleCurrentSongPureMusicMark(),
-    }
+    },
+    defineCommand({
+        id: 'playback-edit-local-song-info',
+        // 与播放面板封面页的铅笔同一个窗口、同一个判断（getEditableLocalSongId）。
+        isAvailable: context => (context ? context.playback.canEditCurrentLocalSong : true),
+        group: 'playback',
+        title: 'Edit current song info',
+        description: 'Open the metadata match window of the current local song to change its title, artists, album or cover',
+        keywords: ['edit song info', 'edit metadata', 'match metadata', '编辑歌曲信息', '修改元数据', '匹配元数据'],
+        icon: Pencil,
+        execute: (_input, context) => context.playback.openCurrentLocalSongEditor(),
+    }),
+    defineCommand({
+        id: 'playback-restore-file-metadata',
+        // 与本地文件页的「还原为文件元数据」同一个判断。不弹确认：只撤自动匹配写的字段，手动改的不动，
+        // 想要回来可以再匹配。也不给 executeShortcut：改的是曲库数据，误按一个前缀键不该悄悄改掉。
+        isAvailable: context => (context ? context.playback.canEditCurrentLocalSong : true),
+        group: 'playback',
+        title: 'Restore current song to file metadata',
+        description: 'Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay',
+        keywords: ['restore metadata', 'file metadata', 'undo auto match', 'file tags', '还原元数据', '文件元数据', '撤销自动匹配', '文件标签'],
+        icon: Undo2,
+        execute: (_input, context) => context.playback.restoreCurrentLocalSongToFileMetadata(),
+    }),
 ];
