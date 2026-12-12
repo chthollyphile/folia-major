@@ -20,6 +20,7 @@ import { registerWebSources } from './services/onlineMusic/web';
 import { startExternalWebSources } from './services/onlineMusic/web/externalWebSources';
 import { noteFoliumFirstScreenMounted, startFoliumForMainWindow } from './mods/runtime/mainWindowStart';
 import { installLyricFallbackPolicy } from './services/lyricFallback/policy';
+import { registerLyricFallbackPlatforms } from './services/lyricFallback/register';
 import { installNativeDragGuard } from './utils/nativeDragGuard';
 import { prewarmSavedVisualizer, prewarmVisualizersWhenIdle } from './components/visualizer/prewarmVisualizers';
 import { bootNavidromeServerPreset } from './services/navidromeServerPreset';
@@ -115,6 +116,8 @@ const externalWebSourcesUp = isModsBridgeAvailable()
     : startExternalWebSources(FOLIUM_SHARED_LIMITS.source.start.firstScreenMs);
 // The anonymous lyric fallback's policy (services/lyricFallback/policy.ts): main window only, the one with source states.
 if (isMainApp) installLyricFallbackPolicy();
+// Then the platforms it may stand in for that this build carries (services/lyricFallback/register.ts), asked only through it.
+if (isMainApp) registerLyricFallbackPlatforms();
 // One search command per registered online source (no default platform), put in again when the sources change.
 if (isMainApp) installProviderSearchCommands();
 // One command per state each source can be switched to (Settings → Sources), following the main process's states.
