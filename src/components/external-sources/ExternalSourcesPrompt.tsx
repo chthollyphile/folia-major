@@ -13,6 +13,7 @@ import {
     installFromExternalSourcesPrompt,
     openExternalSourceMarket,
     removeFromExternalSourcesPrompt,
+    externalSourcesFooterHint,
     useExternalSourcesNoticeStore,
 } from './externalSourcesNotice';
 import { useRecommendedModName } from './useRecommendedModName';
@@ -52,7 +53,7 @@ export const ExternalSourcesPrompt: React.FC = () => {
             closeDisabledTitle={t('externalSources.removing')}
             footerNote={(
                 <span className="text-[11px] leading-[17px] text-[color:var(--st-t3)]">
-                    {installing ? t('externalSources.closeWhileInstallingHint') : failed ? t('externalSources.askAgainHint') : t('externalSources.laterHint')}
+                    {t(externalSourcesFooterHint({ installing, failed, reason: item?.reason ?? null }))}
                 </span>
             )}
             footer={(

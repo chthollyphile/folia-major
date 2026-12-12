@@ -411,3 +411,13 @@ describe('a failure reported by the start prompt', () => {
         });
     });
 });
+
+describe('externalSourcesFooterHint', () => {
+    it('promises another reminder only for an item from use that failed', async () => {
+        const { externalSourcesFooterHint } = await import('../../../src/components/external-sources/externalSourcesNotice');
+        expect(externalSourcesFooterHint({ installing: true, failed: false, reason: 'used' })).toBe('externalSources.closeWhileInstallingHint');
+        expect(externalSourcesFooterHint({ installing: false, failed: true, reason: 'used' })).toBe('externalSources.askAgainHint');
+        expect(externalSourcesFooterHint({ installing: false, failed: true, reason: 'onboarding' })).toBe('externalSources.laterHint');
+        expect(externalSourcesFooterHint({ installing: false, failed: false, reason: 'used' })).toBe('externalSources.laterHint');
+    });
+});

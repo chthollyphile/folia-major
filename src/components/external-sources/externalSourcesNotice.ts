@@ -52,6 +52,19 @@ export interface ExternalSourceNoticeItem {
     reason: 'used' | 'onboarding';
 }
 
+/**
+ * The i18n key of the line under the notice. After a failure only an item from use comes back on the next launch (it
+ * records no answer and is still used); one the start prompt could not install does not, since nothing on this
+ * computer says it was used, so that one points at Settings → Sources like an untouched notice does.
+ */
+export const externalSourcesFooterHint = (
+    { installing, failed, reason }: { installing: boolean; failed: boolean; reason: ExternalSourceNoticeItem['reason'] | null },
+): string => {
+    if (installing) return 'externalSources.closeWhileInstallingHint';
+    if (failed && reason === 'used') return 'externalSources.askAgainHint';
+    return 'externalSources.laterHint';
+};
+
 /** 'unknown' until checked; 'owed' while a source waits for the notice. */
 export type ExternalSourcesNoticeStatus = 'unknown' | 'owed' | 'none';
 
