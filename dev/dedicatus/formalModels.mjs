@@ -68,6 +68,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/sourcesSettled.model.test.ts',
         invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',
     },
+    {
+        module: 'src/services/lyricFallback/gate.ts',
+        model: 'test/formal/lyricFallbackGate.model.test.ts',
+        invariants: '同一平台同时在跑的不超过并发数，在跑的就是没了结的请求；开始的间隔和窗口内次数不超限；熔断开着时不开始、没有排着的，半开时只在空着时放一个试探；先开始最急的，前台不被后台挤掉；算数的限流失败打开熔断；留着的回答直接给、不发请求；每个调用只回答一次，前台调用到时限就有回答；放着不管都有回答、最终静止（熔断关着或半开等下一次）；模组连续两次算数的失败才暂停，暂停只在到期时结束、到期就回模组',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */
