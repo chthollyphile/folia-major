@@ -146,6 +146,29 @@ describe('lyricFallback policy · when the fallback may be asked', () => {
         expect(gate.view('qq')).toMatchObject({ breaker: 'closed', networkFailures: 0 });
     });
 
+    it('gives the rate limit back for a call refused at its start', async () => {
+        const now = { switchOn: true };
+        let release: () => void = () => {};
+        const gate = createLyricFallbackGate({ clock: realClock, limits: { concurrency: 1, spacingMs: 0, perWindow: 2 } });
+        const policy = createLyricFallbackPolicy({
+            gate, buildPlatforms: ['qq'], switchOn: () => now.switchOn, onboardingOwed: () => false, sourceDisabled: () => false,
+        });
+        const access = fakeAccess();
+        access.search.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([found]); }));
+        const reached = policy.reach!('qq', access, 'background');
+        const first = reached.search('first', 10);
+        const refused = reached.search('refused', 10).catch(() => undefined);
+        now.switchOn = false;
+        release();
+        await first;
+        await refused;
+        now.switchOn = true;
+        // Two starts so far, one of them sent nothing: the third may start now, not a minute later.
+        const third = reached.search('third', 10);
+        expect(gate.view('qq').running.map(job => job.key)).toEqual(['10\u0000third']);
+        await third;
+    });
+
     it('is paused while the gate\'s breaker has the platform paused', async () => {
         const gate = createLyricFallbackGate({ clock: realClock });
         const policy = createLyricFallbackPolicy({ gate, buildPlatforms: ['qq'], switchOn: () => true, onboardingOwed: () => false, sourceDisabled: () => false });

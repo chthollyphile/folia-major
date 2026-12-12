@@ -26,7 +26,8 @@ import type {
 //   policy says 'paused' (crossSource.ts then leaves the fallback out). When the pause ends it is half-open: one call (the
 //   probe) is let through alone; an answer closes the breaker, a failure as above opens it again, any other failure
 //   (a broken answer) leaves it half-open for the next call to probe. A call that started before a change of the breaker
-//   does not count towards the next state, nor does one the policy refused at its start (nothing was sent).
+//   does not count towards the next state, nor does one the policy refused at its start (nothing was sent), which gives
+//   its place in the rate limit back too.
 // - The source's breaker (the source mod the fallback stands by for, lyricMatchSources.ts tells its outcomes): two
 //   failures in a row of network, invalid-response or rate-limited kind pause the source for `sourcePauseMs`, and its
 //   fallback stands in; any other outcome ends the run. The pause only ends by its time: then the source is asked again
@@ -196,6 +197,8 @@ interface Job {
     waiters: Waiter[];
     /** The breaker's generation the job started in; null while it waits. */
     generation: number | null;
+    /** When it started; null while it waits. */
+    startedAt: number | null;
 }
 
 interface PlatformState {
@@ -372,20 +375,27 @@ export const createLyricFallbackGate = (options: {
         const state = stateOf(job.platform);
         state.running.delete(job);
         if (inFlight.get(job.id) === job) inFlight.delete(job.id);
+        const unsent = !outcome.ok && outcome.error instanceof LyricFallbackGateError;
+        // A call the policy refused at its start sent nothing: it gives its place in the rate limit back.
+        if (unsent && job.startedAt !== null) {
+            const at = state.starts.indexOf(job.startedAt);
+            if (at >= 0) state.starts.splice(at, 1);
+        }
         if (outcome.ok) {
             keep(job, outcome.value);
             answer(job, waiter => waiter.resolve(outcome.value));
         } else {
             answer(job, waiter => waiter.reject(outcome.error));
         }
-        account(job, outcome.ok ? null : outcome.error instanceof LyricFallbackGateError ? 'unsent' : lyricFallbackFailureOf(outcome.error));
+        account(job, outcome.ok ? null : unsent ? 'unsent' : lyricFallbackFailureOf(outcome.error));
         pump(job.platform);
     };
 
     const start = (state: PlatformState, job: Job) => {
         state.queue.splice(state.queue.indexOf(job), 1);
         state.running.add(job);
-        state.starts.push(clock.now());
+        job.startedAt = clock.now();
+        state.starts.push(job.startedAt);
         job.generation = state.generation;
         // A background call's time limit counts from its start.
         job.waiters.forEach((waiter) => { if (!waiter.cancelDeadline) giveDeadline(job, waiter); });
@@ -445,7 +455,7 @@ export const createLyricFallbackGate = (options: {
             const job: Job = {
                 platform, kind: call.kind, key: call.key, id, seq,
                 work: call.work, empty: call.empty as ((value: unknown) => boolean) | undefined,
-                waiters: [waiter], generation: null,
+                waiters: [waiter], generation: null, startedAt: null,
             };
             inFlight.set(id, job);
             state.queue.push(job);
