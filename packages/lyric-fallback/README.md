@@ -8,7 +8,7 @@
 import type { FallbackPlatformFactory } from '@folia/lyric-fallback';
 import fallbackPlatforms from 'virtual:folia-lyric-fallback-platforms'; // 只在 src/services/lyricFallback/register.ts
 
-const platforms = fallbackPlatforms.map(({ create }) => create({ request })); // request 由宿主注入，包内不发网络请求、不读设置
+const platforms = fallbackPlatforms.map(({ create }) => create({ request, isPureMusicText })); // 都由宿主注入，包内不发网络请求、不读设置
 ```
 
 入口只导出类型和 `FallbackError`，不列平台。哪几家进包是构建的事：宿主构建的虚拟模块 `virtual:folia-lyric-fallback-platforms`
@@ -32,6 +32,7 @@ const platforms = fallbackPlatforms.map(({ create }) => create({ request })); //
   匹配记录换一条路就认不出来。每家用契约测试和模组自己的函数对照（`test/unit/lyricFallback/`）。
 - 请求只发到中转放行表（`shared/lyricFallbackHosts.mjs`）里的地址，按表里的方法和正文规矩：放行表没有的请求在中转被拒。
 - 平台的风控回答抛 `FallbackError`，`kind: 'rate-limited'`，宿主的熔断据此让这一家暂停一阵；读不懂的回答 `kind: 'invalid-response'`。
+- 纯音乐提示语按宿主的规则认（`env.isPureMusicText`），只在那个平台的音源模组也这样认时才问它。
 
 ## 加一个平台
 
