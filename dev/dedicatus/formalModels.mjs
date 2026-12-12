@@ -61,7 +61,12 @@ export const FORMAL_MODELS = [
     {
         module: 'src/services/localMetadataFill.ts',
         model: 'test/formal/localMetadataFillWrites.model.test.ts',
-        invariants: '还原、取消、全关之后，之前开始的那次不再写库、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal）；每次写库和下载都带着那次运行的 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着',
+        invariants: '还原、取消、全关之后，之前开始的那次不再写库、它的封面不再开始下载、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal，封面那一路一起放弃）；每次写库和下载都带着 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着，同一首先后两张封面只留后一张；库里不再显示的封面，还在下的都已 abort',
+    },
+    {
+        module: 'src/services/localMetadataCoverLane.ts',
+        model: 'test/formal/localMetadataCoverLane.model.test.ts',
+        invariants: '同一首同时最多一个在下，同时在下的不超过并发数，名额空着又有能下的歌时一定开下；同一首最多一张在等且是最后要的那张，不是最后要的那张还在下的都已 abort；放弃一首只 abort、作废那一首，取消之后没有在等的、在下的都 abort、不开下新的；每次要的封面恰好结束一次且结果对（abort 过的一律 dropped）；放着不管最终停下',
     },
     {
         module: 'src/services/onlineMusic/sourceReadiness.ts',

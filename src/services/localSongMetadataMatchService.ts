@@ -10,8 +10,8 @@ import {
     type AutoMatchedOnlineMetadata,
 } from './localLibraryFieldPlanWrites';
 import { getLocalLibraryAssignment, resolveEntityRedirect } from './localLibraryEntityRepository';
-import { fetchCoverBlob, getLocalSongCoverCacheKey, removeCachedCover, storeLocalSongOnlineCover } from './coverCache';
-import { appDatabase } from './appDatabase';
+import { getLocalSongCoverCacheKey, removeCachedCover } from './coverCache';
+import { autoMatchedCoverLane } from './localMetadataCoverDownloads';
 import { participants } from './onlineMusic/crossSource';
 import {
     findAutomaticOnlineMetadataCandidate,
@@ -22,7 +22,8 @@ import {
 
 // src/services/localSongMetadataMatchService.ts
 // The automatic metadata fill of one local song (search, strict acceptance, write through the field plan) and the
-// cancellable two-worker folder batch built on it; also the metadata dialog's manual writes.
+// cancellable two-worker folder batch built on it; also the metadata dialog's manual writes. The cover a match switched
+// a song to is downloaded by the caller, in the cover lane (localMetadataCoverDownloads.ts), not in the search slot.
 
 export type LocalSongMetadataMatchStatus = 'matched' | 'matched-cover-failed' | 'no-match' | 'skipped' | 'failed';
 
@@ -32,6 +33,11 @@ export interface LocalSongMetadataMatchUpdate {
     candidate?: OnlineMetadataCandidate;
     /** For a match: whether a shown field or the cover choice changed (a match may only confirm what is shown). */
     changed?: boolean;
+    /**
+     * For a match that switched the song to an online cover: its URL, not downloaded yet (the old cached picture is
+     * already dropped). The caller hands it to autoMatchedCoverLane.
+     */
+    coverToCache?: string;
     error?: unknown;
 }
 
@@ -124,51 +130,12 @@ const nextFailureState = (now: number) => (previous: LocalSongMetadataMatchState
     failures: (previous?.result === 'failed' ? previous.failures ?? 1 : 0) + 1,
 });
 
-/** Whether the song still shows the online cover at this URL: only then may its cover cache hold that picture. */
-const showsOnlineCover = async (songId: string, coverUrl: string): Promise<boolean> => {
-    const song = await appDatabase.local_music.get(songId);
-    return Boolean(song?.useOnlineCover && song.onlineMetadata?.coverUrl === coverUrl);
-};
-
-/**
- * Downloads the online cover a match switched the song to and puts it in the song's cover cache. The download stops
- * with `signal`; the cache is written only while the library still shows that cover, and taken back when a restore,
- * a switch turned off or a cancel landed while it was written. False when the download or the write failed.
- */
-const cacheAutoMatchedCover = async (songId: string, coverUrl: string, signal?: AbortSignal): Promise<boolean> => {
-    if (signal?.aborted) throw abortError();
-    let coverBlob: Blob;
-    try {
-        coverBlob = await fetchCoverBlob(coverUrl, signal);
-    } catch (error) {
-        if (signal?.aborted) throw abortError();
-        console.warn('[LocalMusic] Failed to download a matched cover:', error);
-        return false;
-    }
-    if (signal?.aborted) throw abortError();
-    // Nothing to cache any more: not a failure.
-    if (!(await showsOnlineCover(songId, coverUrl))) return true;
-    let stored: boolean;
-    try {
-        stored = await storeLocalSongOnlineCover(songId, coverBlob);
-    } catch (error) {
-        console.warn('[LocalMusic] Failed to cache a matched cover:', error);
-        stored = false;
-    }
-    if (signal?.aborted || !(await showsOnlineCover(songId, coverUrl))) {
-        await removeCachedCover(getLocalSongCoverCacheKey(songId));
-        if (signal?.aborted) throw abortError();
-        return true;
-    }
-    return stored;
-};
-
 /**
  * Searches one song online and, when a candidate passes the strict acceptance, stores it and lets it fill what the
  * field plan allows. Records 'no-match' or 'failed' on the song. 'skipped' (nothing recorded) when the song must not
  * be matched, every metadata switch is off, or no source can match a local song right now. Once `signal` is aborted
- * nothing more is written (each write checks it inside its transaction) or downloaded; the abort is thrown as an
- * AbortError.
+ * nothing more is written (each write checks it inside its transaction); the abort is thrown as an AbortError. Downloads
+ * nothing: a cover to download comes back as `coverToCache`.
  */
 export const fillLocalSongMetadataOnline = async (
     song: LocalSong,
@@ -202,10 +169,9 @@ export const fillLocalSongMetadataOnline = async (
         // The cached picture is the one shown before: dropped first, so a failed download leaves no stale cover.
         const coverChange = applied.coverChange;
         if (coverChange) await removeCachedCover(getLocalSongCoverCacheKey(song.id));
-        const coverCached = coverChange?.useOnlineCover && coverChange.coverUrl
-            ? await cacheAutoMatchedCover(song.id, coverChange.coverUrl, signal)
-            : true;
-        return { songId: song.id, status: coverCached ? 'matched' : 'matched-cover-failed', candidate, changed: applied.changed };
+        if (signal?.aborted) throw abortError();
+        const coverToCache = coverChange?.useOnlineCover && coverChange.coverUrl ? coverChange.coverUrl : undefined;
+        return { songId: song.id, status: 'matched', candidate, changed: applied.changed, coverToCache };
     } catch (error) {
         if ((error as Error).name === 'AbortError' || signal?.aborted) throw error;
         await recordLocalSongMetadataMatchState(song.id, nextFailureState(now()), { signal }).catch((recordError: unknown) => {
@@ -215,7 +181,12 @@ export const fillLocalSongMetadataOnline = async (
     }
 };
 
-// Processes at most two songs concurrently and reports every completed item immediately.
+/**
+ * Searches at most two songs at once (the folder editor; it may run beside the background fill, which asks the same
+ * sources). A matched song's cover is downloaded in the cover lane while the next song is searched, and the song is
+ * reported once its cover has ended ('matched-cover-failed' when the download failed). Cancelling drops the covers
+ * still to come; songs not reported by then are left out.
+ */
 export async function batchAutoMatchLocalSongMetadata(
     songs: LocalSong[],
     options: {
@@ -224,17 +195,35 @@ export async function batchAutoMatchLocalSongMetadata(
         concurrency?: number;
     } = {},
 ): Promise<BatchLocalSongMetadataMatchResult> {
+    const { signal } = options;
     const updates: LocalSongMetadataMatchUpdate[] = [];
+    const covers: Array<Promise<void>> = [];
+    const coverSongIds: string[] = [];
     let nextIndex = 0;
     const record = (update: LocalSongMetadataMatchUpdate) => {
         updates.push(update);
         options.onUpdate?.(update);
     };
+    const dropCovers = () => autoMatchedCoverLane.drop(coverSongIds);
+    signal?.addEventListener('abort', dropCovers, { once: true });
     const worker = async () => {
-        while (nextIndex < songs.length && !options.signal?.aborted) {
+        while (nextIndex < songs.length && !signal?.aborted) {
             const song = songs[nextIndex++];
             try {
-                record(await fillLocalSongMetadataOnline(song, { signal: options.signal }));
+                const update = await fillLocalSongMetadataOnline(song, { signal });
+                if (!update.coverToCache) {
+                    record(update);
+                    continue;
+                }
+                const coverUrl = update.coverToCache;
+                coverSongIds.push(song.id);
+                covers.push(new Promise<void>((resolve) => {
+                    autoMatchedCoverLane.submit(song.id, coverUrl, (result) => {
+                        // Dropped by a restore, every switch off or a later match of the song: nothing failed.
+                        if (!signal?.aborted) record({ ...update, status: result === 'failed' ? 'matched-cover-failed' : 'matched' });
+                        resolve();
+                    });
+                }));
             } catch (error) {
                 if ((error as Error).name === 'AbortError') return;
                 record({ songId: song.id, status: 'failed', error });
@@ -242,6 +231,11 @@ export async function batchAutoMatchLocalSongMetadata(
         }
     };
     const workerCount = Math.max(1, Math.min(options.concurrency ?? 2, 2, songs.length || 1));
-    await Promise.all(Array.from({ length: workerCount }, () => worker()));
-    return { updates, cancelled: Boolean(options.signal?.aborted) };
+    try {
+        await Promise.all(Array.from({ length: workerCount }, () => worker()));
+        await Promise.all(covers);
+    } finally {
+        signal?.removeEventListener('abort', dropCovers);
+    }
+    return { updates, cancelled: Boolean(signal?.aborted) };
 }

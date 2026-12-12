@@ -10,6 +10,7 @@ import {
 import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '../../../src/services/localLibraryFieldPlanWrites';
 import { applyOnlineMetadataCandidate, fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
+import { autoMatchedCoverLane } from '../../../src/services/localMetadataCoverDownloads';
 import { applyLocalSongMatchSelection, resolveLyricMatchMetadataSelection } from '../../../src/services/localSongMatchSelectionService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
@@ -97,10 +98,14 @@ const shown = async (songId: string) => {
     };
 };
 
+/** One automatic fill, and the download of the cover it switched to in the cover lane, as the background fill does. */
 const fill = async (songId: string, match: OnlineMetadataCandidate | null = candidate(), signal?: AbortSignal) => {
     vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(match);
     const song = (await appDatabase.local_music.get(songId))!;
-    return await fillLocalSongMetadataOnline(song, { signal });
+    const update = await fillLocalSongMetadataOnline(song, { signal });
+    const coverUrl = update.coverToCache;
+    if (coverUrl) await new Promise<void>((resolve) => { autoMatchedCoverLane.submit(songId, coverUrl, () => resolve()); });
+    return update;
 };
 
 const deferred = <T>() => {
@@ -338,7 +343,7 @@ describe('local song field plan writes', () => {
         expect(await appDatabase.local_music.get('aborted')).toEqual(before);
     });
 
-    // 中-4(b)：封面下载带 signal；下载完时库里已经不显示这张在线封面（被还原了）就不写缓存。
+    // 中-4(b)：封面下载带 signal（封面那一路的）；下载完时库里已经不显示这张在线封面（被还原了）就不写缓存。
     it('does not cache a downloaded cover the song no longer shows', async () => {
         await assignImportedSongs([fromFileName('restored')]);
         const download = deferred<Blob>();
@@ -346,7 +351,7 @@ describe('local song field plan writes', () => {
         const controller = new AbortController();
 
         const running = fill('restored', candidate(), controller.signal);
-        await vi.waitFor(() => expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/cover.jpg', controller.signal));
+        await vi.waitFor(() => expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/cover.jpg', expect.any(AbortSignal)));
         await restoreAutoMatchedMetadata(['restored']);
         download.resolve(new Blob(['cover']));
         await running.catch(() => undefined);
@@ -379,7 +384,7 @@ describe('local song field plan writes', () => {
         const after = await appDatabase.local_music.get('moved');
         expect(after).toMatchObject({ useOnlineCover: true, onlineMetadata: { coverUrl: 'https://example.test/new-cover.jpg' } });
         expect(removeCachedCover).toHaveBeenCalledWith('cover_local_moved');
-        expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/new-cover.jpg', undefined);
+        expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/new-cover.jpg', expect.any(AbortSignal));
         expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('moved', expect.any(Blob));
         expect(vi.mocked(removeCachedCover).mock.invocationCallOrder[0])
             .toBeLessThan(vi.mocked(storeLocalSongOnlineCover).mock.invocationCallOrder[0]);

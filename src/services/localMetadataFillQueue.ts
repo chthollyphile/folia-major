@@ -59,7 +59,11 @@ export interface LocalMetadataFillQueue {
     subscribe: (listener: () => void) => () => void;
 }
 
-const DEFAULT_CONCURRENCY = 2;
+/**
+ * Songs searched at once. Each run spends most of its time waiting on the sources one after another (the cover download
+ * has its own lane, localMetadataCoverLane.ts), so four keep a large library moving without hammering any one source.
+ */
+const DEFAULT_CONCURRENCY = 4;
 /** A song's failed runs in a row before it is left alone; the persisted state (metadataMatchState.failures) uses the same limit. */
 export const LOCAL_METADATA_FILL_MAX_FAILURES = 3;
 /** The first retry waits this long, each next one twice as long. */
