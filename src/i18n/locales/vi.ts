@@ -3112,6 +3112,8 @@ export default {
     "localLibraryAllOff": "Tắt hết: bài hát nội bộ không bao giờ lên mạng để lấy lời hay siêu dữ liệu.",
     "localLibraryFillRunning": "Đang bổ sung ở nền: {{running}} đang chạy, {{queued}} đang chờ",
     "localLibraryFillDone": "Lần bổ sung gần nhất xong lúc {{time}}",
+    "localLibraryFillStopped": "Đã dừng lúc {{time}}",
+    "localLibraryFillUnreachable": "Không kết nối được nguồn: đã dừng lúc {{time}}",
     "localLibraryFillCoversOnly": "Đã tìm xong, vẫn đang tải ảnh bìa",
     "localLibraryFillPaused": "Nhiều lần tìm liên tiếp thất bại: tạm dừng đến {{time}}",
     "localLibraryFillRate": "khoảng {{rate}} bài mỗi phút",

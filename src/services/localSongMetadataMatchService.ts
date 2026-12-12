@@ -38,7 +38,10 @@ export interface LocalSongMetadataMatchUpdate {
      * already dropped). The caller hands it to autoMatchedCoverLane.
      */
     coverToCache?: string;
-    /** For a failure: whether it was counted on the song's stored state (the write may itself fail). */
+    /**
+     * For a failure: whether it was counted on the song's stored state (the write may itself fail, or find the song
+     * gone or not ready).
+     */
     failureRecorded?: boolean;
     error?: unknown;
 }
@@ -176,8 +179,7 @@ export const fillLocalSongMetadataOnline = async (
         return { songId: song.id, status: 'matched', candidate, changed: applied.changed, coverToCache };
     } catch (error) {
         if ((error as Error).name === 'AbortError' || signal?.aborted) throw error;
-        const failureRecorded = await recordLocalSongMetadataMatchState(song.id, nextFailureState(now()), { signal }).then(
-            () => true,
+        const failureRecorded = await recordLocalSongMetadataMatchState(song.id, nextFailureState(now()), { signal }).catch(
             (recordError: unknown) => {
                 console.warn('[LocalMusic] Failed to record a failed metadata match:', recordError);
                 return false;

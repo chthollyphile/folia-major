@@ -13,6 +13,7 @@ import { useLocalLibrarySettingsStore, type LocalSongAutoMatchSettingKey } from 
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
 import { isAnyLocalSongFieldSwitchOn } from '../../../../../utils/localSongFieldPlan';
 import { Button, Group, Progress, Reveal, Row, Status, Toggle, useSettingsKitTheme, type SettingsOptionDef } from '../../kit';
+import { getLocalMetadataFillIdleStatusKey } from './fillStatus';
 import { FILL, O } from './options';
 import { useLocalLibraryRestoreRequestStore } from './useLocalLibraryRestoreRequestStore';
 import { useLocalMetadataCoverProgress, useLocalMetadataFillProgress, useLocalMetadataFillRate } from './useLocalMetadataFillProgress';
@@ -109,9 +110,8 @@ export const OnlineFillGroup: React.FC = () => {
         }
         if (progress.active) return t('options.localLibraryFillRunning', { running: progress.running, queued });
         if (covers.active) return t('options.localLibraryFillCoversOnly');
-        return progress.lastFinishedAt
-            ? t('options.localLibraryFillDone', { time: new Date(progress.lastFinishedAt).toLocaleString() })
-            : t('options.localLibraryFillNever');
+        const key = getLocalMetadataFillIdleStatusKey(progress);
+        return progress.lastFinishedAt === null ? t(key) : t(key, { time: new Date(progress.lastFinishedAt).toLocaleString() });
     })();
     // Songs processed are on the progress bar; the hint has the speed and the covers.
     const progressDetails = [

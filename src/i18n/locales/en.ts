@@ -3112,6 +3112,8 @@ export default {
     "localLibraryAllOff": "All off: local songs never go online for lyrics or metadata.",
     "localLibraryFillRunning": "Filling in the background: {{running}} in progress, {{queued}} queued",
     "localLibraryFillDone": "Last fill finished at {{time}}",
+    "localLibraryFillStopped": "Stopped at {{time}}",
+    "localLibraryFillUnreachable": "Sources out of reach: stopped at {{time}}",
     "localLibraryFillCoversOnly": "Search done, still downloading covers",
     "localLibraryFillPaused": "Several searches in a row failed: paused until {{time}}",
     "localLibraryFillRate": "about {{rate}} songs a minute",

@@ -15,11 +15,14 @@ import { explore, type FormalAction } from './explorer';
 // 连续三次之后不再重试；被 abort 的那次结果作废、不算失败。熔断（模型里阈值取 2）：连续失败的不同的歌到阈值就暂停（同一首再失败
 // 不加长这一串），暂停时不开跑；这一串里没被放过的歌的失败撤回（不算进次数、不排重试，歌回去排队，撤回的名单如实告知），暂停里
 // 了结的失败同样撤回；每首最多被放过一次（从外面重新入队、放弃、取消后重算）；中间有一次不是失败的结果就从头数；队列报的这一串
-// 和规格记的账一致；取消、关掉结束暂停（手动解除 lift 和暂停到点走同一个 resume，由单测查）。放着不管：都失败、暂停照常放行时最终停下，每首要么放弃（连续失败三次）
-// 要么没失败；都成功、计时器都到点时最终停下。
+// 和规格记的账一致；这一串只在一轮补全之内累计（队列空闲时入队从头数）；取消、关掉结束暂停（手动解除 lift 和暂停到点走同一个
+// resume，由单测查）。暂停按指数退避（模型里 1000 → 2000 封顶）：成功（matched / no-match）之前退避只增不减，不超过上限，
+// 成功、取消、关掉、空闲时入队、这一轮结束时从头算；熔断时没有能撤回的、上一次暂停已经是上限，就直接结束这一轮（全部取消，
+// 记作音源连不上），不再暂停。进度：任何时候 0 ≤ completed ≤ total，total − completed 不少于在等的加没 abort 的在跑的。
+// 放着不管：都失败、暂停照常放行时这一轮在有限步内结束，每首要么放弃（连续失败三次）要么没失败；都成功、计时器都到点时最终停下。
 //
 // process 换成替身：调用时记下来，交回一个由动作来了结的 promise。schedule 换成替身计时器，由动作来触发（暂停的计时器按时长认）。
-// 每个动作之后等到微任务全部跑完再看结果。连续失败次数和这一串失败是模型自己按规格记的账（入队、取消、非失败的结果清零）。
+// 每个动作之后等到微任务全部跑完再看结果。连续失败次数、这一串失败、退避和这一轮怎么结束是模型自己按规格记的账。
 
 const SONGS = ['a', 'b', 'c'] as const;
 type Song = typeof SONGS[number];
@@ -27,6 +30,8 @@ const CONCURRENCY = 2;
 const MAX_FAILURES = 3;
 const BREAKER_THRESHOLD = 2;
 const PAUSE_MS = 1000;
+const MAX_PAUSE_MS = 2000;
+const pauseLength = (pauses: number) => Math.min(PAUSE_MS * 2 ** pauses, MAX_PAUSE_MS);
 
 interface Run {
     song: Song;
@@ -44,6 +49,12 @@ interface System {
     streak: Array<[Song, number]>;
     paused: boolean;
     forgivenOnce: Song[];
+    /** 按规格记的：这一轮里上次成功以来暂停了几次（下一次暂停 pauseLength(pauses)），上一轮怎么结束的。 */
+    pauses: number;
+    lastEnd: 'finished' | 'stopped' | 'unreachable';
+    /** 这一步里按规格退避可以从头算 / 这一轮因为音源连不上结束了。 */
+    backoffReset: boolean;
+    endedNow: boolean;
     /** 队列告知撤回的失败，和按规格该撤回的，对不上就记一笔。 */
     violations: string[];
     /** 这一步里开跑的歌。 */
@@ -58,6 +69,9 @@ interface Observed {
     paused: boolean;
     streak: Song[];
     forgivenOnce: Song[];
+    /** 队列报的下一次暂停时长；按规格记的暂停次数（封顶到能区分是否已到上限）。 */
+    backoff: number;
+    pauses: number;
     violations: string[];
     pending: string[];
     running: Array<{ song: Song; aborted: boolean }>;
@@ -66,6 +80,9 @@ interface Observed {
     failures: Record<Song, number>;
     /** 不可枚举，不算进状态的指纹。 */
     started?: Song[];
+    progress?: { completed: number; total: number };
+    backoffReset?: boolean;
+    endedNow?: boolean;
 }
 
 const quiesce = () => new Promise<void>((resolve) => { setImmediate(resolve); });
@@ -78,6 +95,10 @@ const setup = (): System => {
         streak: [],
         paused: false,
         forgivenOnce: [],
+        pauses: 0,
+        lastEnd: 'finished',
+        backoffReset: false,
+        endedNow: false,
         violations: [],
         started: [],
     } as unknown as System;
@@ -99,7 +120,9 @@ const setup = (): System => {
         retryBaseMs: 1,
         breakerThreshold: BREAKER_THRESHOLD,
         breakerPauseMs: PAUSE_MS,
-        onFailuresForgiven: (songIds) => {
+        breakerMaxPauseMs: MAX_PAUSE_MS,
+        onFailuresForgiven: (failed) => {
+            const songIds = failed.map(failure => failure.songId);
             const expected = system.expectForgiven ?? [];
             system.expectForgiven = undefined;
             if (songIds.join() !== expected.join()) {
@@ -112,8 +135,24 @@ const setup = (): System => {
 
 const step = async (system: System, act: () => void) => {
     system.started = [];
+    system.backoffReset = false;
+    system.endedNow = false;
     act();
     await quiesce();
+};
+
+const resetLedger = (system: System) => {
+    SONGS.forEach(song => { system.failures[song] = 0; });
+    system.streak = [];
+    system.paused = false;
+    system.forgivenOnce = [];
+    system.pauses = 0;
+    system.backoffReset = true;
+};
+
+const isIdle = (system: System) => {
+    const state = system.queue.getState();
+    return state.pendingSongIds.length === 0 && state.runningSongIds.length === 0 && state.retrySongIds.length === 0;
 };
 
 const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => {
@@ -122,6 +161,8 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
         if (outcome !== 'failed') {
             system.failures[run.song] = 0;
             system.streak = [];
+            system.pauses = 0;
+            system.backoffReset = true;
         } else if (system.paused && !system.forgivenOnce.includes(run.song)) {
             system.expectForgiven = [run.song];
             system.forgivenOnce.push(run.song);
@@ -139,9 +180,17 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
                         system.failures[song] = Math.max(0, system.failures[song] - times);
                         for (let index = 0; index < times; index += 1) forgiven.push(song);
                     });
-                    system.expectForgiven = forgiven.length > 0 ? forgiven : undefined;
                     system.streak = [];
-                    system.paused = true;
+                    if (forgiven.length === 0 && system.pauses > 0 && pauseLength(system.pauses - 1) >= MAX_PAUSE_MS) {
+                        // 音源连不上：这一轮结束，全部取消。
+                        resetLedger(system);
+                        system.lastEnd = 'unreachable';
+                        system.endedNow = true;
+                    } else {
+                        system.expectForgiven = forgiven.length > 0 ? forgiven : undefined;
+                        system.paused = true;
+                        system.pauses += 1;
+                    }
                 }
             }
         }
@@ -149,13 +198,20 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
     run.resolve(outcome);
 };
 
-const isPauseTimer = (timer: { delayMs: number }) => timer.delayMs === PAUSE_MS;
+const isPauseTimer = (timer: { delayMs: number }) => timer.delayMs >= PAUSE_MS;
 
 const actions = (system: System): FormalAction<System>[] => {
     const list: FormalAction<System>[] = SONGS.map(song => ({
         label: `enqueue ${song}`,
         run: () => step(system, () => {
             if (system.queue.getState().enabled) {
+                // 空闲时入队是新的一轮：这一串和退避从头算。
+                if (isIdle(system)) {
+                    system.streak = [];
+                    system.pauses = 0;
+                    system.backoffReset = true;
+                }
+                system.lastEnd = 'finished';
                 system.failures[song] = 0;
                 system.forgivenOnce = system.forgivenOnce.filter(candidate => candidate !== song);
             }
@@ -177,10 +233,8 @@ const actions = (system: System): FormalAction<System>[] => {
         }),
     }));
     const reset = () => {
-        SONGS.forEach(song => { system.failures[song] = 0; });
-        system.streak = [];
-        system.paused = false;
-        system.forgivenOnce = [];
+        if (!isIdle(system)) system.lastEnd = 'stopped';
+        resetLedger(system);
     };
     SONGS.forEach(song => list.push({
         label: `drop ${song}`,
@@ -212,11 +266,18 @@ const observe = (system: System): Observed => {
     if (state.paused !== system.paused) violations.push(`队列${state.paused ? '' : '没'}在暂停，按规格${system.paused ? '' : '不'}该暂停`);
     const ledger = system.streak.map(([song]) => song);
     if (state.streak.join() !== ledger.join()) violations.push(`队列记的这一串是 ${state.streak.join('、') || '无'}，按规格是 ${ledger.join('、') || '无'}`);
+    if (state.backoffMs !== pauseLength(system.pauses)) {
+        violations.push(`队列的下一次暂停 ${state.backoffMs}，按规格 ${pauseLength(system.pauses)}`);
+    }
+    const progress = system.queue.getProgress();
+    if (progress.lastEnd !== system.lastEnd) violations.push(`队列说上一轮 ${progress.lastEnd}，按规格 ${system.lastEnd}`);
     const observed: Observed = {
         enabled: state.enabled,
         paused: state.paused,
         streak: system.streak.map(([song]) => song),
         forgivenOnce: [...system.forgivenOnce].sort(),
+        backoff: state.backoffMs,
+        pauses: Math.min(system.pauses, 2),
         violations,
         pending: [...state.pendingSongIds],
         running: system.runs.map(run => ({ song: run.song, aborted: run.signal.aborted })),
@@ -225,6 +286,9 @@ const observe = (system: System): Observed => {
         failures: { ...system.failures },
     };
     Object.defineProperty(observed, 'started', { value: [...system.started], enumerable: false });
+    Object.defineProperty(observed, 'progress', { value: { completed: progress.completed, total: progress.total }, enumerable: false });
+    Object.defineProperty(observed, 'backoffReset', { value: system.backoffReset, enumerable: false });
+    Object.defineProperty(observed, 'endedNow', { value: system.endedNow, enumerable: false });
     return observed;
 };
 
@@ -267,7 +331,7 @@ describe('formal: local metadata fill queue', () => {
         const result = await explore<System, Observed>({
             name: 'localMetadataFillQueue',
             maxDepth: 40,
-            maxStates: 60000,
+            maxStates: 150000,
             setup,
             actions,
             observe,
@@ -277,6 +341,7 @@ describe('formal: local metadata fill queue', () => {
                     return new Set(songs).size === songs.length ? null : `同时在跑：${songs.join('、')}`;
                 },
                 '同时在跑的不超过并发数': ({ running }) => (running.length <= CONCURRENCY ? null : `${running.length} 个在跑`),
+                '退避不超过上限': ({ backoff }) => (backoff <= MAX_PAUSE_MS ? null : `下一次暂停 ${backoff}，超过上限 ${MAX_PAUSE_MS}`),
                 '撤回和暂停如规格': ({ violations }) => (violations.length > 0 ? violations.join('；') : null),
                 '空着名额又有能跑的歌时一定开跑（暂停时除外）': ({ enabled, paused, pending, running }) => {
                     if (!enabled || paused || running.length >= CONCURRENCY) return null;
@@ -297,6 +362,16 @@ describe('formal: local metadata fill queue', () => {
                 },
             },
             transitions: {
+                // 进度不进指纹（只增不减会撑爆状态），所以按每一步查，不按每个新状态查。
+                '进度：0 ≤ completed ≤ total，total − completed 不少于在等的加没 abort 的在跑的': (_before, _label, after) => {
+                    const { completed, total } = after.progress!;
+                    if (completed < 0 || completed > total) return `completed ${completed}，total ${total}`;
+                    const outstanding = after.pending.length + after.running.filter(run => !run.aborted).length;
+                    return total - completed < outstanding ? `total − completed = ${total - completed}，在等和在跑的有 ${outstanding}` : null;
+                },
+                '成功之前退避只增不减': (before, label, after) => (
+                    after.backoff < before.backoff && !after.backoffReset ? `${label} 让下一次暂停从 ${before.backoff} 变成 ${after.backoff}` : null
+                ),
                 '只在开着时开跑': (before, _label, after) => (
                     (after.started?.length ?? 0) > 0 && !(before.enabled && after.enabled) ? `关着时开跑了 ${after.started!.join('、')}` : null
                 ),
@@ -346,6 +421,10 @@ describe('formal: local metadata fill queue', () => {
                     if (run.aborted || completed.outcome !== 'failed') {
                         return gainedRetry ? `${label}（${run.aborted ? '已 abort' : '没失败'}）之后有了重试` : null;
                     }
+                    // 这一轮因为音源连不上结束：全部取消，不排重试（取消那条的道理）。
+                    if (after.endedNow) {
+                        return after.retry.length > 0 || after.pending.length > 0 ? `${label} 结束了这一轮却还有在等的或重试` : null;
+                    }
                     // 熔断撤回了这次失败，或暂停里失败、这首还没被放过：不排重试，回去排队（上面那条查）。
                     if (after.paused && !before.forgivenOnce.includes(completed.song)) {
                         return gainedRetry ? `${label} 熔断或暂停时排了重试` : null;
@@ -359,7 +438,7 @@ describe('formal: local metadata fill queue', () => {
                 },
             },
             eventually: {
-                '放着不管、都失败、暂停照常放行：最终停下，每首要么放弃要么没失败': {
+                '放着不管、都失败、暂停照常放行：这一轮在有限步内结束，每首要么放弃要么没失败': {
                     drive: drain('failed'),
                     holds: (observed, system) => {
                         if (!system.drained) return '200 步之内没停下';

@@ -311,6 +311,16 @@ describe('local song field plan writes', () => {
         expect(await appDatabase.local_music.get('quick')).toEqual(before);
     });
 
+    // 第三轮低-2：没写就报没写（歌不在、标签没读），补全据此知道这次失败没进库、撤回时不扣。
+    it('says whether it wrote the search outcome', async () => {
+        await assignImportedSongs([fromFileName('quick', { embeddedMetadataVersion: undefined }), fromFileName('read')]);
+        const failed = () => ({ attemptedAt: 1, result: 'failed' as const, failures: 1 });
+
+        await expect(recordLocalSongMetadataMatchState('quick', failed)).resolves.toBe(false);
+        await expect(recordLocalSongMetadataMatchState('gone', failed)).resolves.toBe(false);
+        await expect(recordLocalSongMetadataMatchState('read', failed)).resolves.toBe(true);
+    });
+
     // 中-5：旧的宽松匹配显示着的字段：打开开关（fill）不收回；新的严格匹配缺的字段也不清掉旧值。
     it('takes back nothing an older loose match shows when a switch is turned on or a strict match lacks the field', async () => {
         await assignImportedSongs([fromFileName('old')]);

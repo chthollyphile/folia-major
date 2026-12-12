@@ -3112,6 +3112,8 @@ export default {
     "localLibraryAllOff": "Semua mati: lagu lokal tidak pernah online untuk lirik atau metadata.",
     "localLibraryFillRunning": "Mengisi di latar belakang: {{running}} berjalan, {{queued}} antre",
     "localLibraryFillDone": "Pengisian terakhir selesai {{time}}",
+    "localLibraryFillStopped": "Dihentikan pada {{time}}",
+    "localLibraryFillUnreachable": "Sumber tidak terjangkau: dihentikan pada {{time}}",
     "localLibraryFillCoversOnly": "Pencarian selesai, sampul masih diunduh",
     "localLibraryFillPaused": "Beberapa pencarian berturut-turut gagal: dijeda sampai {{time}}",
     "localLibraryFillRate": "sekitar {{rate}} lagu per menit",

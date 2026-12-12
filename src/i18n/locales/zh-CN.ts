@@ -3112,6 +3112,8 @@ export default {
     "localLibraryAllOff": "全部关闭：本地歌不会联网获取歌词和元数据。",
     "localLibraryFillRunning": "正在后台补全：进行中 {{running}} 首，排队 {{queued}} 首",
     "localLibraryFillDone": "上次补全完成于 {{time}}",
+    "localLibraryFillStopped": "已停止于 {{time}}",
+    "localLibraryFillUnreachable": "音源连不上，已停止于 {{time}}",
     "localLibraryFillCoversOnly": "搜索已做完，还在下载封面",
     "localLibraryFillPaused": "连续多首搜索失败，先暂停，{{time}} 继续",
     "localLibraryFillRate": "每分钟约 {{rate}} 首",
