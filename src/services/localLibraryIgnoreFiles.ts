@@ -44,13 +44,24 @@ const collectFolderPaths = (node: LocalLibrarySnapshotNode, target: string[]): s
     return target;
 };
 
-/** What the page lists for one imported folder; a folder never scanned yet lists only itself. */
-export const describeIgnoreRoot = (rootFolderName: string, snapshot: LocalLibrarySnapshot | null): LocalLibraryIgnoreRoot => ({
-    rootFolderName,
-    ignoreFilePaths: [...(snapshot?.ignoreFilePaths ?? [])].sort((a, b) => a.localeCompare(b)),
-    ignoredFolderPaths: [...(snapshot?.ignoredFolderPaths ?? [])].sort((a, b) => a.localeCompare(b)),
-    folderPaths: snapshot ? collectFolderPaths(snapshot.tree, []) : [rootFolderName],
-});
+const isInsideFolder = (path: string, folderPath: string): boolean => path.startsWith(`${folderPath}/`);
+
+/**
+ * What the page lists for one imported folder; a folder never scanned yet lists only itself. A .foliaignore inside
+ * a folder ignored in the app is left out: ignoring keeps the last scan's paths until the next scan, but the scan
+ * never goes into that folder, so the file does nothing there.
+ */
+export const describeIgnoreRoot = (rootFolderName: string, snapshot: LocalLibrarySnapshot | null): LocalLibraryIgnoreRoot => {
+    const ignoredFolderPaths = [...(snapshot?.ignoredFolderPaths ?? [])].sort((a, b) => a.localeCompare(b));
+    return {
+        rootFolderName,
+        ignoreFilePaths: (snapshot?.ignoreFilePaths ?? [])
+            .filter(path => !ignoredFolderPaths.some(folder => isInsideFolder(path, folder)))
+            .sort((a, b) => a.localeCompare(b)),
+        ignoredFolderPaths,
+        folderPaths: snapshot ? collectFolderPaths(snapshot.tree, []) : [rootFolderName],
+    };
+};
 
 /** Every imported folder with a saved handle, in name order. */
 export const listLocalLibraryIgnoreRoots = async (): Promise<LocalLibraryIgnoreRoot[]> => {

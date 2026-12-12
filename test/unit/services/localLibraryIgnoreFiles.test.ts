@@ -95,6 +95,15 @@ describe('listing', () => {
         }]);
     });
 
+    it('leaves out a file inside a folder ignored in the app since the last scan', () => {
+        const root = describeIgnoreRoot('Music', snapshot({
+            ignoreFilePaths: ['Music/.foliaignore', 'Music/Gone/.foliaignore', 'Music/Gone/Deep/.foliaignore', 'Music/Gonear/.foliaignore'],
+            ignoredFolderPaths: ['Music/Gone'],
+        }));
+
+        expect(root.ignoreFilePaths).toEqual(['Music/.foliaignore', 'Music/Gonear/.foliaignore']);
+    });
+
     it('reads a snapshot saved before the paths were recorded as having none', () => {
         expect(describeIgnoreRoot('Music', snapshot()).ignoreFilePaths).toEqual([]);
         expect(describeIgnoreRoot('Music', null)).toEqual({
