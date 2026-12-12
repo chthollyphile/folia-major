@@ -2645,6 +2645,7 @@ export default {
   },
   "lyricProvider": {
     "amll": "AMLLDB",
+    "qq": "QQ Music",
   },
   "globalLyricOffset": {
     "title": "Độ lệch thời gian toàn cục",

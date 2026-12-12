@@ -63,7 +63,8 @@ describe('autoMatchBestLyric through the fallbacks', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
         netease = neteaseFallback();
         qq = qqFallback();
-        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on' }));
+        // Asked straight through: no gate here.
+        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
         undo.push(registerLyricSourceFallback(entry('netease'), netease));
         undo.push(registerLyricSourceFallback(entry('qq'), qq));
     });

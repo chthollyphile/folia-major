@@ -5,6 +5,7 @@ import { commandPinyinPlugin } from './dev/pinyin/commandPinyinPlugin.mjs';
 import { traditionalLocalePlugin } from './dev/i18n/traditionalLocalePlugin.mjs';
 import { webSourcePlugin } from './dev/sources/webSourcePlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
+import { lyricFallbackPlatformsPlugin } from './dev/build/lyricFallbackPlatforms.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,7 +13,8 @@ export default defineConfig({
   // 命令面板的检索索引在单测里也要读到构建期生成的拼音字典。
   // 繁中 locale 由 zh-CN 在构建期转换生成，同样只以虚拟模块存在。
   // icu-folia 的 jieba 词典和 HMM 表同样以虚拟模块提供，单测走的是和正式构建同一条加载路径。
-  plugins: [commandPinyinPlugin(), traditionalLocalePlugin(), webSourcePlugin(), icuFoliaDataPlugin()],
+  // 匿名歌词保底的平台清单（virtual:folia-lyric-fallback-platforms）在单测里带全部平台。
+  plugins: [commandPinyinPlugin(), traditionalLocalePlugin(), webSourcePlugin(), icuFoliaDataPlugin(), lyricFallbackPlatformsPlugin()],
   // 单测默认按官方构建跑（vite.config 构建期注入的值）；非官方分支由各自的用例显式传入构建环境。
   define: {
     __BUILD_KIND__: JSON.stringify('official'),
@@ -23,6 +25,8 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       // 音源模组共用的纯函数（packages/folium-source-kit），宿主和 sources/ 都从包的入口取。
       '@folia/folium-source-kit': path.resolve(__dirname, './packages/folium-source-kit/src/index.ts'),
+      // 宿主的匿名歌词保底（packages/lyric-fallback），只有 src/services/lyricFallback/ 取（D133）。
+      '@folia/lyric-fallback': path.resolve(__dirname, './packages/lyric-fallback/src/index.ts'),
     }
   },
   test: {
