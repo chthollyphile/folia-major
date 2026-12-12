@@ -55,7 +55,7 @@ core 按功能分文件夹：`account/`、`artist/`、`collection/`（含 `resou
 | state | `use*Store.ts` | zustand store：浏览会话、目录会话、隐藏项、当前 suite、外观动作注册 |
 | binding | 其余 `use*.ts(x)` | React hooks：订阅资源、读写会话、拿到动作、注册外观动作 |
 
-没写后缀的文件按 model 查：它去调 service 或读状态，分层检查当场失败。判断写在 `dev/mcp/ts-code-map/libraryLayers.mjs` 一处，`test/unit/library/layerBoundaries.test.ts`、`test/unit/stores/storeContract.test.ts` 和 `dev/dedicatus/rules.mjs` 的 `BOUNDARY_RULES`（Dedicatus）都读它，违反会直接报错。
+没写后缀的文件按 model 查：它去调 service 或读状态，分层检查当场失败。判断写在 `dev/mcp/ts-code-map/libraryLayers.mjs` 一处，Dedicatus 的分层规则（D201–D211，`dev/dedicatus/rules.mjs` 的 `BOUNDARY_RULES` 和 `dev/dedicatus/importPins.mjs`）和 `test/unit/stores/storeContract.test.ts` 都读它，违反会直接报错。
 
 ## 环境与依赖注入
 
@@ -211,7 +211,7 @@ suite 可以为自己的「导航状态」（例如 bravais 的列表 / 目录�
 - **宿主怎么挂**：`GridViewOverlayHost` 经 `registry.resolveLibraryStage(store 的 suite)` 只挂**生效 suite** 的 stage（未知 id 生效的是 grid，grid 与 TUI 都没有 stage），挂载位 `app/LibrarySuiteStageSlot.tsx` 在首页容器之后、中性背景板与集合层之前，包 `Suspense`（fallback 为 null）。打开 / 关闭集合只换 props，不重挂；换 suite 时卸载（换成另一套带 stage 的 suite 时重挂）。首页外壳整个卸载时（播放页全屏约 350ms 后 `Home` 返回 null）stage 也卸载，跨卸载要保留的布局放进 sessionStorage 或模块级 store，并在 `layout.forget` 里能丢掉。设置弹窗盖在首页上时首页外壳**不卸载也不隐藏**（2026-10-09，用户要求）：首页层照常显示在设置的半透明遮罩下面（不淡出、不 `visibility: hidden`），只是不可交互（`isInteractive` 为假、首页层 `pointer-events: none`，键盘让给设置）；关掉设置原样回来，不重新入场、不重新请求。规则在 `components/app/presentation/buildHomeSurfacePresentation.ts`：`shouldKeepHomeMounted`（挂着）、`shouldRevealHomeSurface`（看得见：首页视图且没被面板盖住，或交接进 Lattice 期间）、`shouldShowHomeSurface`（可交互：首页视图且设置弹窗与面板都没盖着）。播放页上打开设置不受影响（首页本来就没显示）；面板盖着、回播放页、Lattice 照旧。
 - **背景板与首页**：渲染当前层（集合或歌手页）的 suite 正是挂着 stage 的那套时，宿主不渲染中性背景板，首页容器也不加 `visibility: hidden`（`aria-hidden` 与 `pointer-events: none` 照旧）；当前层回退到 grid 时与没有 stage 一样。规则是 `core/suite/libraryStage.ts` 的 `resolveLibraryLayerPresentation`。
 - **和 `transitions.Overlay` 的区别**：Overlay 是**每一套** suite 都常驻挂载的转场层，只拿到 `enabled`，`enabled=false`（降低动效、或当前层不归它）表示「不做转场」，承载不了常驻画面；stage 只在这套 suite 生效时挂载，是画面本身。网格的移形换影继续用 Overlay；有 stage 的 suite 一般不需要 Overlay。
-- **按需加载**：非默认 suite 的 stage 必须是 `React.lazy`（`test/unit/library/suiteEntries.test.ts` 按源码检查），没选它的用户不加载它的 chunk。
+- **按需加载**：非默认 suite 的 stage 必须是 `React.lazy`（D309，`dev/dedicatus/suiteEntries.mjs`），没选它的用户不加载它的 chunk。
 - **与 Lattice 的翻牌交接**（可选，manifest 的 `stageWallHandoff`）：进 / 出 Lattice 时 stage 与 Lattice 叠着换内容，而不是首页层瞬间卸载、Lattice 整层淡出。协议在 app 层的 `src/stores/useWallHandoffStore.ts`：stage 用 `registerHomePeer({ canHandoff, seeThrough, reduced })` 登记「首页墙」，App 的 director（`components/app/presentation/wallHandoffDirector.ts`）在视图切换的同一刻开会话；stage 按会话阶段（进 Lattice：closing → flipping；回来：waiting → flipping → opening）合上 / 张开缝与窗、翻出 / 翻进磁贴，用 `markHomeReady` 报准备好（进 Lattice 时带上起点与对齐信息，回来时带上有没有窗），回来时挂上就 `reportSeeThrough`。会话期间宿主让首页层留着（进）或 Lattice 留着（出），不跑首页层的 0.25s 淡入淡出；visualizer 的挂载多一条「交接要求挂着」（见下一节）。离开 Lattice 时 stage 还没挂上，宿主据 `registry.libraryStageHandsOffWall(suite)` 决定要不要让 Lattice 等它接手；不声明的 suite（grid / TUI）照旧。时间表与对齐几何在 wall 引擎的 `components/wall/wallHandoff.ts`，bravais 的实现见设计稿 §7「进 / 出 Lattice」。
 
 ### 遮挡播放页（`reportPlayerOcclusion`）
@@ -234,7 +234,7 @@ stage 用 `reportPlayerBackdrop({ lyrics, blur })` 告诉宿主：从它的透�
 suite 自己的外观操作（bravais 的缝等级、打开面板、定位正在播放、透光档位）不是 core 的资料动作，挂不到任何 surface 上，又不该占全局快捷键。它们走命令面板的 `suite-chrome` 作用范围。
 
 - **什么时候用**：只属于这套 UI 的呈现操作，别的 suite 没有对应物。core 的资料动作（播放、筛选、排序、删歌……）照旧走 grid / directory / artist surface；网格的三个局部动作（信息面板、曲目侧栏、编辑模式）仍是 grid surface 的 `extraActions`，不改造。
-- **manifest 声明**（静态，命令契约测试能枚举）：`chromeActions: [{ id, title, description, keywords, executeShortcut? }]`，类型 `LibrarySuiteChromeActionMeta`（`core/suite/suiteChrome.contract.ts`）。没有 `labelKey`：`id` 是 suite 内唯一的小写 kebab-case；`title` / `description` 只是缺译时的英文回退，正式文案写在 en / zh-CN / in 三份 locale 的 `commandPalette.commands.<命令 id>`（与其它命令同一约定，契约测试缺一份就红）。`keywords` 写英文与中文，不手写拼音、ASCII 关键词不照抄标题；拼音由构建期插件从中文生成，它只扫 `suites/<id>/entry.ts` 与同目录的 `chromeActions.ts`，所以声明只能放在这两种文件里。建索引时校验 id 格式、重复与空文案（`core/suite/suiteChrome.ts`）。
+- **manifest 声明**（静态，命令契约测试能枚举）：`chromeActions: [{ id, title, description, keywords, executeShortcut? }]`，类型 `LibrarySuiteChromeActionMeta`（`core/suite/suiteChrome.contract.ts`）。没有 `labelKey`：`id` 是 suite 内唯一的小写 kebab-case；`title` / `description` 只是缺译时的英文回退，正式文案写在 `src/i18n/locales/` 下每个语言文件的 `commandPalette.commands.<命令 id>`（与其它命令同一约定，契约测试缺一份就红）。`keywords` 写英文与中文，不手写拼音、ASCII 关键词不照抄标题；拼音由构建期插件从中文生成，它只扫 `suites/<id>/entry.ts` 与同目录的 `chromeActions.ts`，所以声明只能放在这两种文件里。建索引时校验 id 格式、重复与空文案（`core/suite/suiteChrome.ts`）。
 - **运行时注册**：suite 用 `useLibrarySuiteChromeRegistration({ suiteId, isInteractive, handlers })`（`core/suite/useLibrarySuiteChromeRegistration.ts`），`handlers` 是「动作 id → `{ isAvailable(): boolean; run(): void }`」，每次渲染可以给新对象（latest-ref，不重注册）。`isInteractive` 为假或组件卸载（换 suite）时注销；旧实例晚一步卸载不会清掉接手的新实例。store 是 `core/suite/useLibrarySuiteChromeStore`，命令面板经 `useCommandPaletteContext` 的 `scope.chrome` 读它。动作只描述做什么，不碰 DOM。
 - **命令 id 与可用性**：命令 id 为 `<suiteId>-<动作 id>`（`libraryChromeCommandId`），由 `createSuiteChromeCommand` 生成，group 为 `grid`。可用要同时满足：当前视图是首页（`suite-chrome` 作用范围要求 `view === 'home'`，集合层打开时也是首页视图）、注册着的正是这套 suite、它给了这条动作的实现且 `isAvailable()` 为真。执行时再问一次 `isAvailable()` 才调 `run()`。
 - **怎么进命令列表**：命令文件不 import registry（会把默认 suite 的整套组件拉进命令面板的模块图），所以命令不是静态声明的：`library/app/installLibrarySuiteChromeCommands` 在 bootstrap 渲染前（只在主窗口）用 registry 的可用 suite 生成命令，经 `commandRegistry.setSuiteChromeCommands` 装进列表（重复调用替换上一批）。契约测试与拼音覆盖测试用同一个 `buildSuiteChromeCommands(listLibrarySuites())` 自己生成并检查。Vitest 与 dev-probe 不经过 bootstrap：组件用例要从命令面板执行外观动作时，探针里先调一次 `installLibrarySuiteChromeCommands()`（幂等）。
@@ -566,12 +566,12 @@ entry 用同一个 `import.meta.env.DEV && import.meta.env.VITE_LIBRARY_TUI === 
 - 自带输入框的筛选（bravais 的当前页过滤）：契约 `CommandFilterAnchor.ownInput`（`src/stores/useAppViewStore.ts`）；分发 `src/components/command-palette/useCommandPalette.ts`；bravais `suites/bravais/useBravaisSeamFilter.ts`、`BravaisSeamFilterField.tsx`、`useBravaisCollectionFilter.ts`；按键规则 `bravaisKeyboardModel.resolveBravaisTypingKey`；探针替身 `dev/probes/paletteTypingStandIn.ts`
 - 与 Lattice 的翻牌交接：会话 `src/stores/useWallHandoffStore.ts`、director 与宿主的摆法 `src/components/app/presentation/wallHandoffDirector.ts` / `wallHandoffPresentation.ts`、时间表与对齐 `src/components/wall/wallHandoff.ts`、共用的工具按钮 `src/components/wall/WallToolsDock.tsx`、bravais 一半 `suites/bravais/useBravaisWallHandoff.ts`、Lattice 一半 `components/app/lattice/useLatticeWallHandoff.ts`；单测 `test/unit/stores/wallHandoffStore.test.ts`、`test/unit/wall/wallHandoff.test.ts`，e2e `test/ui/wallHandoff.spec.ts`
 - 外观动作：契约 `src/library/core/suite/suiteChrome.contract.ts`；规则 `core/suite/suiteChrome.ts`；store `core/suite/useLibrarySuiteChromeStore.ts`；绑定 `core/suite/useLibrarySuiteChromeRegistration.ts`；命令 `src/components/command-palette/commands/suiteChromeCommands.ts`、`commandFactories.createSuiteChromeCommand`、`commandRegistry.setSuiteChromeCommands`；装入 `src/library/app/installLibrarySuiteChromeCommands.ts`（bootstrap 调用）；单测 `test/unit/command-palette/suiteChromeCommands.test.ts`、`test/unit/library/core/useLibrarySuiteChromeRegistration.test.ts`、`suiteChrome.test.ts`
-- suite 选项与透光偏好：`src/library/app/librarySuiteChoice.ts`、`bravaisLibraryActive.ts`、`switchLibrarySuite.ts`；设置 `src/components/modal/settings/LibrarySuiteSection.tsx`、`BravaisSettingsSection.tsx`（Bravais 分组）、`LibraryWallLookSettings.tsx`；store `src/library/core/suite/useLibrarySuiteStore.ts`、`src/stores/useLibraryWallLookStore.ts`（取值规则 `src/utils/libraryWallLook.ts`）；命令 `settingsCommands.ts`（`settings-library-suite` / `library-suite-picker`）、`libraryWallLookCommands.ts`
+- suite 选项与透光偏好：`src/library/app/librarySuiteChoice.ts`、`bravaisLibraryActive.ts`、`switchLibrarySuite.ts`；设置在「主页与歌单」页 `src/components/modal/settings/pages/HomePage.tsx`（`librarySuite` 组）和 `pages/BravaisWallGroup.tsx`（Bravais 墙面一组）；store `src/library/core/suite/useLibrarySuiteStore.ts`、`src/stores/useLibraryWallLookStore.ts`（取值规则 `src/utils/libraryWallLook.ts`）；命令 `settingsCommands.ts`（`settings-library-suite` / `library-suite-picker`）、`libraryWallLookCommands.ts`
 - bravais 首页的探索页签：`suites/bravais/BravaisHomeExplore.tsx`（数据经 `src/components/app/lattice/useExploreWall.ts`，与 Lattice 的探索墙同一份）、墙形 `suites/bravais/bravaisWallShape.ts`；单测 `test/unit/library/bravais/bravaisWallShape.test.ts`
 - 定位正在播放：定位器 `src/components/app/playing-song-locator/`（`playingSongLocator.ts` 的 `locatePlayingSongOnPage`、规则 `resolveLocateStep.ts`、页键 `useNavigationPageKey.ts`）；bravais `suites/bravais/useBravaisLocate.ts`；单测 `test/unit/playing-song-locator/resolveLocateStep.test.ts`
-- 共享 wall 引擎：`src/components/wall/`（几何、相机、标题、海报样式 `wall.css`）；边界测试 `test/unit/wall/wallBoundaries.test.ts`
+- 共享 wall 引擎：`src/components/wall/`（几何、相机、标题、海报样式 `wall.css`）；边界由 Dedicatus 查（`dev/dedicatus/importPins.mjs`）
 - 页面教程解析与回归：`src/services/ponder/pagePonderTarget.ts`、`test/component/pagePonder.spec.ts`
-- 分层规则：`skills/codebase-navigation/SKILL.md` 的 Boundaries 段、`test/unit/library/layerBoundaries.test.ts`
+- 分层规则：D201–D211（`dev/dedicatus/rules.mjs`、`dev/dedicatus/importPins.mjs`），suite 入口的 lazy 是 D309；检查之外的判断见 `skills/codebase-navigation/SKILL.md` 的 Boundaries 段
 
 ## 验收入口
 
@@ -579,8 +579,8 @@ P5 的六项结构与行为条件可由以下入口复查。行为用例同时�
 
 | 条件 | 验证入口 |
 | --- | --- |
-| 第二 UI 独立于 grid / hex / morph 完成浏览与支持的动作 | `test/unit/library/layerBoundaries.test.ts`；`libraryBehavior` / `homeBehavior` / `artistBehavior` 组件用例 |
-| 业务契约、纯规则、controller 无展示依赖，环境依赖明确 | 分层测试与本页「环境与依赖注入」；React 订阅在 bindings |
+| 第二 UI 独立于 grid / hex / morph 完成浏览与支持的动作 | Dedicatus D201–D211；`libraryBehavior` / `homeBehavior` / `artistBehavior` 组件用例 |
+| 业务契约、纯规则、controller 无展示依赖，环境依赖明确 | 分层检查（D201–D211）与本页「环境与依赖注入」；React 订阅在 bindings |
 | 按钮、命令与 suite 能力 / 范围一致 | `collectionMutationCapabilities`、`collectionSurface`、`directorySurface`、`artistSurface` 单测与参数化行为用例 |
 | 切 suite 保持会话与队列，布局隔离 | 三组行为探针；真实应用 `libraryRendererSwitch.spec.ts` 的播放引用身份回归；`registry.test.ts` 的布局清理 |
 | Grid 视觉、500 / 5000 首性能与有界资源寿命 | `app.screenshot.spec.ts`；`gridEntrancePerf.spec.ts`；`npm run test:render`；资源 registry 与 suite resolver 单测 |
@@ -590,7 +590,7 @@ P5 的六项结构与行为条件可由以下入口复查。行为用例同时�
 
 | 条件 | 验证入口 |
 | --- | --- |
-| suite 不直接调扫码 / 登出接口、不读账户与网易后端 store | `src/library/suites/` 下 rg 无 Omni 扫码 / 登出调用与这两个 store 的引用；`layerBoundaries.test.ts` 钉住 suite 不用 core 的 service、账户服务只经端口 |
+| suite 不直接调扫码 / 登出接口、不读账户与网易后端 store | `src/library/suites/` 下 rg 无 Omni 扫码 / 登出调用与这两个 store 的引用；D206、D211 查 suite 不用 core 的 service、账户服务只经端口 |
 | 切换确认由 controller 持有，确认后的清理是宿主端口 | `providerAccountController.test.ts`；`libraryAccountPort.test.ts`；`accountBehavior` 的切换用例 |
 | 各套 suite 经登录窗口完成扫码登录（含 QQ 两步）、切换（含确认）、登出 | `accountBehavior.spec.ts` 的参数化用例 |
 | 登录进行中切 suite，会话与待确认切换保持 | `accountBehavior` 的 `[switch]` 用例 |
@@ -605,7 +605,7 @@ bravais 的验收入口：
 | home / collection / artist 三个 surface、动作集与 grid 相同（15 / 23 / 10），account 回退到 grid，外观动作文案齐全 | `suites/bravais/entry.ts`；`registry.test.ts`；`commandRegistryContract.test.ts` 与 `suiteChromeCommands.test.ts` |
 | 参数化行为用例与切换 suite | 四组 `*Behavior.spec.ts` 的 [bravais] 与 `[switch]`；`libraryRendererSwitch.spec.ts` |
 | 每一种返回只翻一次（应用内返回、浏览器后退、折叠往返、跳层） | `libraryNavigation.spec.ts` 的 bravais 用例（`data-bravais-shift` 序列）；`bravaisPanelFold.spec.ts` |
-| 选 grid 时不加载 bravais 的 chunk | entry 只静态 import react（`suiteEntries.test.ts`）；生产构建产物检查 |
+| 选 grid 时不加载 bravais 的 chunk | entry 只静态 import react（D309）；生产构建产物检查 |
 | 实色档卸载 visualizer，grid / TUI / Lattice 不变 | `bravaisVisualizerMount.spec.ts`；`playerVisualizerMount.test.ts`；`lattice*` 组件用例 |
 | 设置弹窗盖着首页时资料库原地留着（grid 与 bravais：同一节点、不重新请求、不重新入场，实色墙下 visualizer 不重挂） | `settingsKeepsLibrary.spec.ts`；`homeSurfacePresentation.test.ts`；`playerVisualizerMount.test.ts` |
 | 拖动 / 翻牌 / 聚焦让位的渲染开销有界 | `bravaisPerf.spec.ts`；`npm run test:render` |

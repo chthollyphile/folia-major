@@ -1,0 +1,60 @@
+// dev/dedicatus/formalModels.mjs
+// D702 的登记表：必须有有界穷举模型的模块，和各自的模型文件（test/formal/*.model.test.ts，检查器是 test/formal/explorer.ts）。
+// 什么样的模块要登记：有两个以上阶段的状态机、自己排队或调度的模块、靠计数或令牌判断“还是不是刚才那一次”的异步模块，
+// 也就是“动作的先后顺序会改变结果”的代码。这类代码的毛病出在作者没想到的交错上，单测只走想到的几条顺序。
+// 新写或大改这样的模块时，在同一个 PR 里加模型并登记在这里；`invariants` 写模型保证了什么，审查时对着看够不够。
+
+/** @typedef {{ module: string, model: string, invariants: string }} FormalModelEntry */
+
+/** @type {FormalModelEntry[]} */
+export const FORMAL_MODELS = [
+    {
+        module: 'src/stores/useWallHandoffStore.ts',
+        model: 'test/formal/wallHandoffStore.model.test.ts',
+        invariants: '会话在就有计时器推着走、不在就没有；过期会话的回报不改状态；阶段只往前；开翻后起点不变；放着不管一定结束',
+    },
+    {
+        module: 'electron/windowPlaybackHandoff.cjs',
+        model: 'test/formal/windowPlaybackHandoff.model.test.ts',
+        invariants: '过期的交接读不到也救不活；一次授予最多交出一次；新的 save 之后旧的不再出现；carryForward 只给最近读到它的窗口；活着的交接过得了重启；peek 不改变后面的结果',
+    },
+    {
+        module: 'src/mods/runtime/queue/queueVersion.ts',
+        model: 'test/formal/foliumQueueVersion.model.test.ts',
+        invariants: '歌和种类没变版本就不变、变了一定换；版本号不复用；事件只给内容没被换掉的那次 replace 点名，且最多点一次；记号丢掉后不再点名',
+    },
+    {
+        module: 'src/services/sync/syncCoordinator.ts',
+        model: 'test/formal/syncCoordinator.model.test.ts',
+        invariants: '同一时刻最多一次同步；进行中的标记成功失败都会放开；状态只按 syncing → success | error 走，不停在 syncing；失败之后不再发请求、不报成功',
+    },
+    {
+        module: 'src/components/app/playback/currentSong.ts',
+        model: 'test/formal/currentSong.model.test.ts',
+        invariants: '只有最新的、没被作废的播放答 yes；onceShown 在更新的播放都放弃后回到 yes；key 是最近那次还站着的询问的歌，没有就是亮着的歌；撤回询问和 replaceShownSong 不动更新的询问（同一首歌再播一次也算）；恢复被任何新询问或作废顶掉',
+    },
+    {
+        module: 'src/hooks/useElectronVideoExportController.ts',
+        model: 'test/formal/videoExportRetry.model.test.ts',
+        invariants: '已有有效数据后不重试、停止或取消后不再开录、曲目更换不影响新曲、录到歌曲结尾后队列换歌不作废这次录制、文件与音视频资源最终释放',
+    },
+    {
+        module: 'src/services/analysis/scheduler.ts',
+        model: 'test/formal/analysisScheduler.model.test.ts',
+        invariants: '同一时刻最多一个单元在跑；每个单元只回答一次；暂停的留着、不要的答 null；按期限余量、紧急度、先后的顺序交出；让帧档位只在 0、1、2、4、8 之间走，等过才交；出错或丢弃后不会一直占着',
+    },
+    {
+        module: 'src/components/external-sources/externalSourcesNotice.ts',
+        model: 'test/formal/externalSourcesNotice.model.test.ts',
+        invariants: '安装中与移除中互斥：移除中别的回答不起作用也关不掉，安装中（不论谁发起的）不能移除、也不在装着时清除它；每个音源的回答最多记一次，失败、社区模组没答应、清除被拒都不记，之后关掉也不记；提示发起的安装装上了就记 installed，中途关掉也照常记并用提示条说结果；清除成功或部分成功记 removed 并轮到下一个；队列与 status 一致；下载和清除都了结后不停在安装中、移除中',
+    },
+    {
+        module: 'src/components/external-sources/externalSourceInstall.ts',
+        model: 'test/formal/externalSourcesNotice.model.test.ts',
+        invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
+    },
+];
+
+/** 模型文件放在这里，文件名以这个结尾。 */
+export const FORMAL_MODEL_DIR = 'test/formal/';
+export const FORMAL_MODEL_SUFFIX = '.model.test.ts';

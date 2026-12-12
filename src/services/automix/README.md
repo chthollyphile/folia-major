@@ -441,8 +441,7 @@ build-up 占据 `swap` 之前的若干小节，**结束于 `swap`**。所谓的 
 小节线一侧从未单独做过听感对比，仅有客观数据：内置估算器在 30 首中仅回答 12 首、其中约半数正确
 （≈ 20% 可用），对比 Beat This! 的 F = 1.0000。
 
-浏览器构建另需注意：不存在本地 netease API 服务（桌面版由网易云音源模组的 main 入口拉起，`sources/netease/main/neteaseApiStartup.cjs`），
-须指向已部署实例；且音频元素带 `crossOrigin="anonymous"`，音频 CDN 必须返回 CORS 头，否则连播放都不可行。
+浏览器构建另需注意：没有桌面版音源模组在本机起的 API 服务，平台后端须指向已部署实例；且音频元素带 `crossOrigin="anonymous"`，音频 CDN 必须返回 CORS 头，否则连播放都不可行。
 
 ---
 
@@ -458,7 +457,7 @@ build-up 占据 `swap` 之前的若干小节，**结束于 `swap`**。所谓的 
 | `electron/analysis/worker.cjs` | `mnn.cjs`（MNN）+ 安装包里的 `models/htdemucs-wgsl.bin`、`models/beat_this-wgsl.bin`（与 GPU 共用的同两个文件） | htdemucs 与 beat_this 的 CPU 退路都在此，运行于不拥有窗口的进程（见 §6.4） |
 | `electron/analysis/host.cjs` | `utilityProcess` | 主进程侧：拉起 worker、匹配请求与回复、automix 关着时闲置两分钟终止（更正，PR #750 复审，2026-10-19：开着时也是）、关掉 automix 时让 worker 释放 htdemucs、崩溃自动重试一次 |
 | `electron/preload.cjs` / `electron/main.cjs` | `automix-beat-this`、`automix-htdemucs`、`automix-enabled`、`automix-beat-this-gpu-weights` | IPC 通道，主进程仅转发 |
-| `src/stores/useSettingsUiStore.ts` | `automixEnabled`、`transitionMode`、`crossfadeMaxSec`、`transitionPerformance` | 总开关 + 策略选择 + 交叉淡化长度 + 表现模式。开关同时挂在 `components/panelTab/controls/VolumeRow.tsx`，完整设置区在 `components/modal/settings/TransitionSettingsSection.tsx` |
+| `src/stores/useAutomixSettingsStore.ts` | `automixEnabled`、`transitionMode`、`crossfadeMaxSec`、`transitionPerformance` | 总开关 + 策略选择 + 交叉淡化长度 + 表现模式。开关同时挂在 `components/panelTab/controls/VolumeRow.tsx`，完整设置区在设置的「播放控制」页（`components/modal/settings/pages/PlaybackPage.tsx`） |
 
 ---
 

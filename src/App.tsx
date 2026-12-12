@@ -35,6 +35,7 @@ import ReleaseNotesDialog from './components/modal/ReleaseNotesDialog';
 import LegacyModelsPrompt from './components/modal/LegacyModelsPrompt';
 import { PlaybackEntryViewPrompt } from './components/modal/playback-entry-view/PlaybackEntryViewPrompt';
 import { LocalFolderAccessPrompt } from './components/local-folder-access/LocalFolderAccessPrompt';
+import { QishuiRetiredPrompt } from './components/qishui-retired/QishuiRetiredPrompt';
 import { useStartupExperienceGate } from './hooks/useStartupExperienceGate';
 import { useAppDialogsModel } from './components/app/dialogs/useAppDialogsModel';
 import { useHomeModel } from './components/app/home/useHomeModel';
@@ -285,8 +286,6 @@ export default function App() {
     // Player Data
     useOnlineSongMetadataHydration(currentSong, setCurrentSong);
 
-    // Queue
-
     // UI State
     const statusMsg = useStatusMessage();
     useProviderNotices(t);
@@ -371,9 +370,6 @@ export default function App() {
     // Progress Bar State
     // Removed isDragging and sliderValue as they are handled by ProgressBar component
 
-    // Audio Analysis State
-
-    // Refs
     // The mutable substrate the playback controllers coordinate through; see the hook for why it
     // has to be held here rather than by any one of them.
     const {
@@ -2986,6 +2982,7 @@ export default function App() {
             <UserGuideModal theme={theme} />
             <PlaybackEntryViewPrompt theme={theme} />
             <LocalFolderAccessPrompt theme={theme} />
+            <QishuiRetiredPrompt />
             {/* With 自动 AI 分词 on, segments a song that has no saved split by itself (issue #960). */}
             <AutoLyricSegmentationHost visualizerMode={visualizerMode} isLyricsLoading={isLyricsLoading} save={lyricSegmentationActions.save} />
             <TrackEndCountdownHost enabled={stageTrackPillOnScreen && nextUpTrack !== null} duration={displayDuration} />

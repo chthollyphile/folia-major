@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LyricProviderSource, SongResult } from '../../../types';
 import { useLyricMatchSources } from '../../../hooks/useLyricMatchSources';
 import { searchLyricsByMatchSource, type LyricMatchSearchTarget } from '../../../utils/lyrics/lyricMatchSources';
-import { LYRIC_SOURCES } from '../../../utils/lyrics/lyricSources';
+import { getLyricSource } from '../../../utils/lyrics/lyricSources';
 import type { LyricMatchSource } from '../../../utils/lyrics/matchResult';
 import { buildLyricSearchQuery } from '../../../utils/lyrics/searchQuery';
 
@@ -24,13 +24,17 @@ export interface LyricMatchSearchOptions {
     resetsQueryOnSourceChange?: boolean;
 }
 
-// The source the window is on, with the sources it offers: it opens on the first one. An account
-// can be signed out under the open window: its tab goes, and the window is then on the first
-// source that is left.
+// AMLL DB, the host's own source: the window opens on it only when no platform can match.
+const AMLL_SOURCE: LyricProviderSource = 'amll';
+
+// The source the window is on, with the sources it offers. Until one is chosen it is on the first platform on
+// offer (a registered source that can match now), else the first source on offer, else AMLL DB. An account can be
+// signed out under the open window: its tab goes, and the window is then on that default again.
 const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProviderSource) => void, LyricProviderSource[]] => {
     const offered = useLyricMatchSources();
-    const [chosen, setChosen] = useState<LyricProviderSource>(LYRIC_SOURCES[0].id);
-    return [offered.includes(chosen) ? chosen : offered[0], setChosen, offered];
+    const [chosen, setChosen] = useState<LyricProviderSource | null>(null);
+    const fallback = offered.find(id => getLyricSource(id)?.platform) ?? offered.at(0) ?? AMLL_SOURCE;
+    return [chosen !== null && offered.includes(chosen) ? chosen : fallback, setChosen, offered];
 };
 
 export const useLyricMatchSearch = (

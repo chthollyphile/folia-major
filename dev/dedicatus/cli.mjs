@@ -16,12 +16,20 @@ import {
     saveBaseline,
 } from './baseline.mjs';
 import { checkBoundaries } from './checks/boundaries.mjs';
+import { checkClosures } from './checks/closures.mjs';
 import { checkCycles } from './checks/cycles.mjs';
 import { checkFoliumApi } from './checks/foliumApi.mjs';
 import { checkForeignCredentials } from './checks/foreignCredentials.mjs';
+import { checkI18nKeys } from './checks/i18nKeys.mjs';
+import { checkImportPins } from './checks/importPins.mjs';
 import { checkModIntegration } from './checks/modIntegration.mjs';
+import { checkPlatformNames } from './checks/platformNames.mjs';
+import { checkRepoHygiene } from './checks/repoHygiene.mjs';
+import { cachedReader } from './checks/sourceText.mjs';
 import { checkStartupWeight } from './checks/startupWeight.mjs';
-import { checkNotes } from './checks/notes.mjs';
+import { checkStoreCoupling } from './checks/storeCoupling.mjs';
+import { checkSuiteEntries } from './checks/suiteEntries.mjs';
+import { checkNotes, NOTE_APPROVALS_FILE, newNoteApprovals } from './checks/notes.mjs';
 import { CODE_PATTERN, DEFAULT_MODE, codeInfo } from './codes.mjs';
 import { addedFiles, movedLines, parseDiff, renames, withUntracked, writtenLines } from './diff.mjs';
 import { diffFrom, extractTree, hasRef, resolveBase, showAt, untrackedFiles } from './git.mjs';
@@ -86,10 +94,21 @@ function loadDiffContext(options) {
     return { base, files, written: writtenLines(files), moved: movedLines(files), renameMap: renames(files), newFiles: addedFiles(files), touched };
 }
 
-/** 模块图上的全部检查：分层边界、循环依赖、模组接入点、首屏重型包。结果都能进基线。dir 是这张图对应的代码目录。 */
-const graphFindings = (graph, dir = root) => [
-    ...checkBoundaries(graph), ...checkCycles(graph), ...checkModIntegration(graph), ...checkStartupWeight(dir, graph),
-];
+/** 工作区的文件文本，一次运行里每个文件只读一次（几项检查各自要读一大片 src）。 */
+const readWorkspace = cachedReader(root);
+
+/**
+ * 模块图上的全部检查：分层边界、循环依赖、模组接入点、首屏重型包，以及登记表驱动的几项（入口闭包 D114、点名文件的
+ * import 规矩 D201 / D208–D211、suite 入口 D309、store 之间的依赖 D313）。结果都能进基线。dir 是这张图对应的代码目录。
+ */
+const graphFindings = (graph, dir = root) => {
+    const read = dir === root ? readWorkspace : cachedReader(dir);
+    return [
+        ...checkBoundaries(graph), ...checkCycles(graph), ...checkModIntegration(graph), ...checkStartupWeight(dir, graph),
+        ...checkClosures(dir, graph, { read }), ...checkImportPins(dir, graph, { read }), ...checkSuiteEntries(dir, graph, { read }),
+        ...checkStoreCoupling(graph),
+    ];
+};
 
 /** 比较基点上的模块图检查结果（key 已按这次的改名换成新路径），以及那时的基线。 */
 const BASE_TREE_PATHS = ['src', 'electron', 'dev', 'test', 'shared', 'worker', 'api-ts', 'api'];
@@ -196,6 +215,11 @@ function finishGraphChecks(options, context, entries, comparison, baseState) {
         fresh.push({ code: 'D003', file: BASELINE_FILE, message: `基线条目的代码不存在或已废弃：${key}`, key: `D003:${key}` });
     }
 
+    // 7xx（单测读文件、形式化模型、规则文档）只读工作区，不进基线，有没有比较基点都查。
+    fresh.push(...checkRepoHygiene(root));
+    // 平台点名的行数（D123）和 t() 的字面量键（D448）同样只读工作区、不进基线。--prune 顺带把 D123 登记表里偏高的数字降下来。
+    fresh.push(...checkPlatformNames(root, { prune: options.prune, read: readWorkspace }), ...checkI18nKeys(root, { read: readWorkspace }));
+
     if (context.base) {
         // 基点上没有基线文件：基点太旧（本机的 origin/main 没 fetch），D001 没法查，要明说而不是悄悄跳过（2026-11-08 云端实测）
         if (baseEntries === null) fresh.push(staleBaseWarning(context.base, BASELINE_FILE));
@@ -203,10 +227,11 @@ function finishGraphChecks(options, context, entries, comparison, baseState) {
         for (const key of growth) {
             fresh.push({ code: 'D001', file: BASELINE_FILE, message: `基线新增了条目：${key}（基线只减不增，修掉违规而不是登记它）`, key: `D001:${key}` });
         }
-        fresh.push(...checkNotes(context.files, baseState?.readOld ?? (file => showAt(root, context.base, file))));
-        fresh.push(...checkForeignCredentials(context.files));
         const readBase = baseState?.readOld ?? (file => showAt(root, context.base, file));
         const readCurrent = file => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null);
+        const noteApprovals = newNoteApprovals(readCurrent(NOTE_APPROVALS_FILE), showAt(root, context.base, NOTE_APPROVALS_FILE));
+        fresh.push(...checkNotes(context.files, readBase, noteApprovals));
+        fresh.push(...checkForeignCredentials(context.files));
         fresh.push(...checkFoliumApi(context.files, { readBase, readCurrent }));
     }
 

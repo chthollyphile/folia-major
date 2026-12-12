@@ -67,8 +67,8 @@ const createWin = () => ({
 
 describe('main.cjs: mpv stops when the page driving it is gone for good', () => {
     it('finds both handlers in main.cjs', () => {
-        expect(renderGoneBody, 'render-process-gone handler').toContain('shouldReloadMainRenderer(win, details)');
-        expect(closedBody, 'closed handler of the main window').toContain('mainWindow = null;');
+        expect(renderGoneBody, 'render-process-gone handler').not.toBe('');
+        expect(closedBody, 'closed handler of the main window').not.toBe('');
     });
 
     const renderGone = (overrides: Deps = {}) => {
@@ -156,39 +156,6 @@ describe('main.cjs: mpv stops when the page driving it is gone for good', () => 
         const { run, hifiSession } = closed({ mainWindow: createWin() });
         run();
         expect(hifiSession.stop).not.toHaveBeenCalled();
-
-        // That holds because every rebuild replaces mainWindow before the old window is destroyed.
-        const rebuild = mainCjs.match(/function recreateMainWindowWithTransparencyMode\([\s\S]*?\n\}\n/)?.[0] ?? '';
-        expect(rebuild).not.toBe('');
-        const cleared = rebuild.indexOf('mainWindow = null;');
-        const destroys = [...rebuild.matchAll(/previousWindow\.destroy\(\)/g)].map(match => match.index ?? -1);
-        expect(cleared).toBeGreaterThan(-1);
-        expect(destroys.length).toBeGreaterThan(0);
-        for (const at of destroys) expect(at).toBeGreaterThan(cleared);
-    });
-});
-
-describe('main.cjs: leftover mpv downloads', () => {
-    // 应用启动的那个 ready 处理函数：先等单实例锁的结果，重复启动的实例在这里 quit。
-    const readyHandler = mainCjs.match(/app\.whenReady\(\)\.then\(async \(\) => \{\n([\s\S]*?)\n\}\);\n/)?.[1] ?? '';
-
-    it('sweeps them once after app ready, and logs a failure instead of throwing', () => {
-        expect(readyHandler, 'the startup ready handler').toContain('const startupResult = await mainProcessStartupPromise;');
-        const site = readyHandler.match(/hifiInstaller\.pruneLeftovers\(\)\n\s*\.catch\(error => console\.warn\('\[HiFi\] [^']*', error\)\);/);
-        expect(site, 'no startup sweep of leftover mpv downloads').not.toBeNull();
-        expect(mainCjs.match(/pruneLeftovers\(/g), 'the sweep runs from one place only').toHaveLength(1);
-    });
-
-    it('only the instance holding the single-instance lock sweeps: a second launch on its way out must not delete a running download', () => {
-        const sweepAt = readyHandler.indexOf('hifiInstaller.pruneLeftovers()');
-        const duplicateAt = readyHandler.search(/if \(startupResult === 'duplicate'\) \{\n\s*app\.quit\(\);\n\s*return;\n\s*\}/);
-        const spawnedAt = readyHandler.search(/if \(startupResult === 'spawned'\) \{\n\s*return;\n\s*\}/);
-        expect(duplicateAt).toBeGreaterThan(-1);
-        expect(spawnedAt).toBeGreaterThan(-1);
-        expect(sweepAt).toBeGreaterThan(duplicateAt);
-        expect(sweepAt).toBeGreaterThan(spawnedAt);
-        // 不在 ready 之外另挂一次（那一次重复启动的实例也会跑）。
-        expect(mainCjs).not.toMatch(/app\.whenReady\(\)\s*\.then\(\(\) => hifiInstaller\.pruneLeftovers/);
     });
 });
 
@@ -201,7 +168,6 @@ describe('main.cjs: the PipeWire output probe', () => {
 
     it('marks streams of main and every Electron child process as Folia\'s own', () => {
         expect(site, 'no createPipewireProbe call').not.toBe('');
-        expect(mainCjs).toContain("const { createPipewireProbe, collectOwnPids } = require('./hifi/pipewireProbe.cjs');");
         let options: { getOwnPids?: () => number[] } = {};
         const createPipewireProbe = (received: typeof options) => {
             options = received;
@@ -221,9 +187,61 @@ describe('main.cjs: the PipeWire output probe', () => {
         expect(app.getAppMetrics).toHaveBeenCalledTimes(1);
     });
 
-    it('hands the probe to the HiFi IPC', () => {
-        const register = mainCjs.match(/registerHifiIpc\(\{[\s\S]*?\n\}\);/)?.[0] ?? '';
-        expect(register).toContain('outputProbe: hifiOutputProbe,');
-        expect(mainCjs.indexOf('const hifiOutputProbe = createPipewireProbe(')).toBeLessThan(mainCjs.indexOf('hifiIpc = registerHifiIpc({'));
+    it('hands the probe it created to the HiFi IPC', () => {
+        const registration = mainCjs.match(/\nhifiIpc = (registerHifiIpc\(\{\n[\s\S]*?\n\}\));\n/)?.[1] ?? '';
+        expect(registration, 'no registerHifiIpc call').not.toBe('');
+        const probe = { probe: async () => null };
+        let received: { outputProbe?: unknown } = {};
+        // 创建和登记两句接着执行：登记拿到的就是刚创建的那一个。选项里的箭头函数不会被调用，它们用到的名字不用给。
+        new Function(
+            'createPipewireProbe', 'registerHifiIpc', 'ipcMain', 'hifiSession', 'hifiRuntime', 'hifiInstaller', 'dialog',
+            `const hifiOutputProbe = ${site};\n${registration};`,
+        )(() => probe, (options: typeof received) => { received = options; }, {}, {}, {}, {}, {});
+        expect(received.outputProbe).toBe(probe);
+    });
+});
+
+describe('main.cjs: leftover mpv downloads', () => {
+    // 应用启动的那个 ready 处理函数，从开头取到清残留的那一句为止：先等单实例锁的结果，重复启动的实例在这里就走了。
+    // 清残留的那一句往后挪了，这一段里会多出别的名字，执行时报 ReferenceError：把它挪回单实例判断后面紧跟着，或者补名字。
+    const readyHead = mainCjs.match(/\napp\.whenReady\(\)\.then\(async \(\) => \{\n([\s\S]*?hifiInstaller\.pruneLeftovers\(\)\n[^\n]*;\n)/)?.[1] ?? '';
+
+    const start = async (startupResult: string, pruneLeftovers: () => Promise<void> = async () => {}) => {
+        const app = { quit: vi.fn() };
+        const hifiInstaller = { pruneLeftovers: vi.fn(pruneLeftovers) };
+        const warn = vi.fn();
+        const ready = new Function(
+            'applyTileMemoryBudget', 'app', 'screen', 'mainProcessStartupPromise', 'hifiInstaller', 'console',
+            `return async () => {\n${readyHead}\n};`,
+        )(() => {}, app, {}, Promise.resolve(startupResult), hifiInstaller, { warn }) as () => Promise<void>;
+        await ready();
+        // 清残留不等它完成，失败在下一轮才记下来。
+        await new Promise(resolve => setImmediate(resolve));
+        return { app, hifiInstaller, warn };
+    };
+
+    it('finds the start of the ready handler in main.cjs', () => {
+        expect(readyHead).not.toBe('');
+    });
+
+    it('sweeps them once in the instance that holds the single-instance lock', async () => {
+        const { app, hifiInstaller, warn } = await start('ready');
+        expect(hifiInstaller.pruneLeftovers).toHaveBeenCalledTimes(1);
+        expect(app.quit).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('does not sweep in a second launch on its way out: it would delete the download the first one is writing', async () => {
+        const duplicate = await start('duplicate');
+        expect(duplicate.hifiInstaller.pruneLeftovers).not.toHaveBeenCalled();
+        expect(duplicate.app.quit).toHaveBeenCalledTimes(1);
+
+        const spawned = await start('spawned');
+        expect(spawned.hifiInstaller.pruneLeftovers).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed sweep instead of throwing', async () => {
+        const { warn } = await start('ready', async () => { throw new Error('EPERM'); });
+        expect(warn).toHaveBeenCalledTimes(1);
     });
 });

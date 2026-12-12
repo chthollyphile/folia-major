@@ -6,6 +6,7 @@ import { selectDisplaySong, usePlaybackStore } from '@/stores/usePlaybackStore';
 import { getPlaybackSourceRef } from '@/utils/appPlaybackGuards';
 import { pauseFoliumHostPlayback } from '../folium/services';
 import { listStoredKeysStartingWith, removeStoredKey } from '@/stores/storagePrimitives';
+import { getCacheKeysByPrefix, removeCacheEntries } from '@/services/db';
 import { forgetOldPageKeys } from '../folium/registries/sourcePageStore';
 
 // src/mods/runtime/sourceSwitches.ts
@@ -13,7 +14,8 @@ import { forgetOldPageKeys } from '../folium/registries/sourcePageStore';
 // process unloads a source, the host stops what of it is playing (an external player or a surface is handed
 // back first): whoever owns playback registers that step here (`registerSourcePlaybackStop`). Then the main
 // process switches it: only its own mod reloads. "Clear data" also removes what the source keeps in this
-// window's storage (its page store and cache keys). "Settings → Sources" (S8) calls these; S2 has no button.
+// window's storage (its page store and cache keys, in localStorage and in the IndexedDB cache tables). "Settings →
+// Sources" (S8) calls these; S2 has no button.
 
 type SourcePlaybackStop = (sourceIds: readonly string[]) => void | Promise<void>;
 
@@ -91,16 +93,35 @@ const removeStoredKeys = (prefixes: readonly string[]): number => {
     }
 };
 
+/*
+ * Removes the cache entries (services/db, every cache table) whose keys start with one of `prefixes`: a source's
+ * account snapshot, user data and playlists are kept there under `online_provider_<id>_` (providerStorage.ts,
+ * providerAccountCache.ts), not in localStorage. The count it removed.
+ */
+const removeCachedEntries = async (prefixes: readonly string[]): Promise<number> => {
+    try {
+        const keys = await getCacheKeysByPrefix([...prefixes]);
+        await removeCacheEntries(keys);
+        return keys.length;
+    } catch (error) {
+        console.warn('[Folium] clearing the cache entries a source keeps in this window failed', error);
+        return 0;
+    }
+};
+
 /**
  * "Clear data" of `sourceId` (plan §5.3): its playback stops, the main process removes its sign-in, secrets, data
- * and cache (it restarts signed out), and this window's keys of it go. The caller has asked the user first.
+ * and cache (it restarts signed out), and this window's keys of it go (localStorage and the IndexedDB cache). The
+ * caller has asked the user first.
  */
 export const clearSourceData = async (sourceId: string): Promise<ModClearSourceDataResult & { removedKeys?: number }> => {
     await stopPlaybackOf([sourceId]);
     const answer = await invokeClearSourceData(sourceId);
     // Its keys under the prefixes, and the old names the store would move over once (never moved, if the store was not
     // made since the upgrade).
-    const removedKeys = answer.pageStorePrefixes ? removeStoredKeys(answer.pageStorePrefixes) + forgetOldPageKeys(sourceId) : 0;
+    const removedKeys = answer.pageStorePrefixes
+        ? removeStoredKeys(answer.pageStorePrefixes) + forgetOldPageKeys(sourceId) + await removeCachedEntries(answer.pageStorePrefixes)
+        : 0;
     console.info(`[Folium] data of source ${sourceId} cleared: ${answer.ok ? 'done' : answer.error ?? 'refused'}, ${removedKeys} window keys`);
     return { ...answer, removedKeys };
 };

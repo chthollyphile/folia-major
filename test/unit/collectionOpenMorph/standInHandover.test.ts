@@ -5,13 +5,18 @@ import { sameArtwork, standInHandoverKind } from '@/library/suites/grid/transiti
 // test/unit/collectionOpenMorph/standInHandover.test.ts
 
 describe('sameArtwork', () => {
-    it('takes a NetEase cover at two sizes, from two of its hosts, for one picture', () => {
+    it('takes a QQ Music cover at two sizes for one picture', () => {
+        const cover = (size: string) => `https://y.gtimg.cn/music/photo_new/T002${size}M000album-mid.jpg`;
+        expect(sameArtwork(cover('R300x300'), cover('R800x800'))).toBe(true);
+        expect(sameArtwork(cover(''), cover('R800x800'))).toBe(true);
+        expect(sameArtwork(cover('R300x300'), 'https://y.gtimg.cn/music/photo_new/T002R300x300M000other-mid.jpg')).toBe(false);
+    });
+
+    it('takes a NetEase cover from two of its hosts, over http or https, for one picture', () => {
         const cover = 'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg';
-        expect(sameArtwork(`${cover}?param=300y300`, `${cover}?param=512y512`)).toBe(true);
-        expect(sameArtwork(cover, `${cover}?param=512y512`)).toBe(true);
-        expect(sameArtwork(`${cover}?param=300y300`, `${cover.replace('p1.', 'p2.')}?param=512y512`)).toBe(true);
-        expect(sameArtwork(cover.replace('https:', 'http:'), `${cover}?param=512y512`)).toBe(true);
-        expect(sameArtwork(`${cover}?param=300y300`, 'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/109951163.jpg?param=300y300')).toBe(false);
+        expect(sameArtwork(cover, cover.replace('p1.', 'p2.'))).toBe(true);
+        expect(sameArtwork(cover.replace('https:', 'http:'), cover)).toBe(true);
+        expect(sameArtwork(cover, 'https://p1.music.126.net/6y-UleORITEDbvrOLV0Q8A==/109951163.jpg')).toBe(false);
     });
 
     it('takes a YouTube Music cover with any size ending for one picture', () => {

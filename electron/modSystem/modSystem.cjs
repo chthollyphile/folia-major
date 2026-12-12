@@ -53,8 +53,9 @@ const {
     FOLIUM_VERSION, resolveLoadPlan, satisfiesHostRange, classifyHostRange, parseDependency, permissionGuarding, isSourceManifest,
 } = require('./manifest.cjs');
 const { computeModDigest, shortDigest } = require('./modDigest.cjs');
+const { MOD_SYSTEM_STORE_NAME } = require('./freshProfile.cjs');
 const { verifyModSignature } = require('./modSignature.cjs');
-const { createModMarket, feedbackUrlOf, resolveMarketOrigin } = require('./market.cjs');
+const { createModMarket, feedbackUrlOf, resolveMarketOrigin, resolveReleaseProxies } = require('./market.cjs');
 const { clearDirectoryContents, isBrokenDirectory, measureDirectoryBytes, resolveModStorageDirs } = require('./modFiles.cjs');
 const { measureSourceUsage } = require('./sourceUsage.cjs');
 const { createFileGrantStore } = require('./fileGrants.cjs');
@@ -65,14 +66,14 @@ const { createModGuard } = require('./guard.cjs');
 const { createSafeStart } = require('./safeStart.cjs');
 const { createModDiscovery } = require('./discovery.cjs');
 const { createBuiltinBuildWatch, readBuildFingerprint } = require('./builtinBuildWatch.cjs');
-const { createZipInstall, INSTALL_LIMITS } = require('./zipInstall.cjs');
+const { createZipInstall, INSTALL_LIMITS, STAGING_DIRECTORY } = require('./zipInstall.cjs');
 const { createNetFetch } = require('./netFetch.cjs');
 const { createPickedFiles } = require('./pickedFiles.cjs');
 const { createModApproval } = require('./approval.cjs');
 const { createNodeEntryRuntime } = require('./nodeEntry.cjs');
 const { createModSecrets, SECRET_MAX_BYTES } = require('./modSecrets.cjs');
 const { oldNameWarnings, onOldNameWarning } = require('./deprecated.cjs');
-const { BUILTIN_LEGACY_MEDIA_SCHEMES, BUILTIN_SOURCE_IDS, builtinSourceRow, builtinModOfSource, readBundledSources } = require('./builtinSources.cjs');
+const { BUILTIN_LEGACY_MEDIA_SCHEMES, BUILTIN_SOURCE_IDS, EXTERNAL_SOURCES, builtinSourceRow, builtinModOfSource, readBundledSources } = require('./builtinSources.cjs');
 const { resolveSourceOwnership, claimRefusal, legacyOfClaims } = require('./sourceOwnership.cjs');
 const { resolveModNativeFile } = require('./nativeFiles.cjs');
 const { rawFs } = require('./rawFs.cjs');
@@ -168,8 +169,9 @@ const createModSystem = ({
     // The windows that run the app with the preload (main.cjs: the main window and the remote-control window), for
     // the few notices every one of them shows. Without it only the main window is told.
     getFirstPartyWindows = null,
-    // Whether the main config store was empty when main.cjs made it (nothing had written it yet): a fresh profile,
-    // which owes the start prompt's sources page (plan §5.3). An upgraded profile never does.
+    // Whether this start is a fresh profile's (freshProfile.cjs: the config store and this mod-system store were both
+    // empty before anything wrote them; main.cjs judges it once, for the community mods switch too): it owes the start
+    // prompt's sources page (plan §5.3). An upgraded profile never does, nor one that only lost its config store.
     freshProfile = false,
     // Folium 2.0, all optional: the main config store (api.legacy.store), the sign-in diagnostics registry
     // (loginBackendIpc.cjs), the crash report, the host's media cache prune and the folder a built-in source's
@@ -189,7 +191,7 @@ const createModSystem = ({
 }) => {
     let store = null;
     try {
-        store = new Store({ name: 'mod-system' });
+        store = new Store({ name: MOD_SYSTEM_STORE_NAME });
     } catch {
         // electron-store may fail in odd environments; degrade to a no-op store
         // so the loader itself can still run in-memory.
@@ -220,7 +222,7 @@ const createModSystem = ({
     let ffmpegProbePromise = null;
     // The last plan's ownership answer, for the source IPC (resolved ids, pending overrides).
     let lastOwnership = null;
-    // Mods kept from loading while their data is cleared (clearSourceData).
+    // Mods kept from loading while their data is cleared or their folder is removed (clearSourceData, uninstallMod).
     const clearing = new Set();
 
     const getMainWindowSafe = () => {
@@ -1125,7 +1127,7 @@ ${partition}`;
         (runtime.manifest.sources ?? []).forEach((entry) => {
             const shortId = entry.claims?.id;
             if (shortId && shownTakeovers.has(shortId) && !bundledSources.ids.includes(shortId)
-                && claimRefusal(entry.claims, sourceRowOf) === null) {
+                && claimRefusal(entry.claims, sourceRowOf, signature) === null) {
                 claims[shortId] = modId;
                 claimed = true;
             }
@@ -1179,7 +1181,9 @@ ${partition}`;
         if (claiming.length === 0) {
             return { ok: false, error: 'mod-does-not-claim' };
         }
-        const refusal = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf)).find(Boolean);
+        // A retired row's claim also needs the official signature, so the structural refusals come first and the
+        // signature's after it is read.
+        const refusal = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf, { status: 'verified' })).find(Boolean);
         if (refusal) {
             return { ok: false, error: refusal };
         }
@@ -1192,6 +1196,10 @@ ${partition}`;
         const signature = verifyModSignature(discovery.dirPath, discovery.manifest);
         if (signature.status === 'invalid') {
             return { ok: false, error: 'claim-signature-invalid' };
+        }
+        const unofficial = claiming.map((entry) => claimRefusal(entry.claims, sourceRowOf, signature)).find(Boolean);
+        if (unofficial) {
+            return { ok: false, error: unofficial };
         }
         if (communityBlocks({ tier: discovery.tier, manifest: discovery.manifest, signature })) {
             return { ok: false, error: 'community-off' };
@@ -1357,18 +1365,34 @@ ${partition}`;
             ?? carrying.find(({ entry: found }) => !found.takeover)
             ?? carrying.find(({ runtime }) => runtime.manifest.id === recordedHolder)
             ?? null;
-        const owner = picked?.runtime ?? null;
-        const entry = picked?.entry ?? null;
-        if (!owner) {
+        /*
+         * Nobody carries it, but it is an external row (builtinSources.cjs): what the copy Folia shipped left behind,
+         * under the mod id it ran as and its row's old data, so the external sources notice can clear it ("remove").
+         * Not while an installed mod has that id: its folders would be that mod's. Nor while the master switch is off:
+         * the user's mods are not discovered then, so one that holds the source, or has that id, is not in `mods`, and
+         * its data would be cleared as the old copy's.
+         */
+        const isExternal = !picked && Object.hasOwn(EXTERNAL_SOURCES, sourceId);
+        if (isExternal && !isModSystemEnabled()) {
+            return { ok: false, error: 'mod-system-disabled' };
+        }
+        const external = isExternal && !mods.has(EXTERNAL_SOURCES[sourceId].modId)
+            ? EXTERNAL_SOURCES[sourceId]
+            : null;
+        if (!picked && !external) {
             return { ok: false, error: bundledSources.ids.includes(sourceId) ? 'source-not-a-mod' : 'source-not-found' };
         }
-        const { dataDir, cacheDir } = resolveModStorageDirs(app.getPath('userData'), owner.manifest.id);
-        const legacy = entry.legacy ?? { storeKeys: [], partitions: [], userDataDirs: [], native: [] };
-        const ownPartitions = readSourcePartitions()[owner.manifest.id];
+        const modId = picked ? picked.runtime.manifest.id : external.modId;
+        const row = external ? builtinSourceRow(external.modId) : null;
+        const legacy = picked
+            ? picked.entry.legacy ?? { storeKeys: [], partitions: [], userDataDirs: [], native: [] }
+            : { storeKeys: row.storeKeys, partitions: row.partitions, userDataDirs: row.userDataDirs, cacheDirs: row.legacyCacheDirs ?? [] };
+        const { dataDir, cacheDir } = resolveModStorageDirs(app.getPath('userData'), modId);
+        const ownPartitions = readSourcePartitions()[modId];
         return {
             ok: true,
             sourceId,
-            modId: owner.manifest.id,
+            modId,
             storeKeys: [...legacy.storeKeys],
             partitions: [...new Set([...legacy.partitions, ...(Array.isArray(ownPartitions) ? ownPartitions : [])])],
             userDataDirs: legacy.userDataDirs.map((folder) => path.join(app.getPath('userData'), folder)),
@@ -1634,6 +1658,7 @@ ${partition}`;
         fetchImpl: (url, init) => electron.net.fetch(url, init),
         installModFromZip,
         onProgress: (progress) => sendToRenderer(IPC.fMarketProgress, progress),
+        releaseProxies: resolveReleaseProxies({ isPackaged: app.isPackaged }),
     });
 
     /*
@@ -1714,10 +1739,53 @@ ${partition}`;
     };
 
     /*
-     * Uninstalls a mod from the user mods folder: after a native confirmation its folder goes to the trash
-     * (never deleted outright), its approvals are dropped and its data stays. An override copy of a built-in
-     * mod gives the place back to the built-in copy. Mods elsewhere (built in, the source tree, resources/) are
-     * not removed here.
+     * Takes a user mod's folder out of the user mods folder: to the trash where the volume has one, deleted
+     * otherwise. `shell.trashItem` rejects on a volume whose recycle bin is off (Windows' `NukeOnDelete`, which
+     * company policy and cleaning tools set): the folder is then renamed into the staging directory zipInstall
+     * empties at the next start, which is all it takes to leave the mods folder, and deleted from there.
+     * Returns whether the folder is gone from the mods folder.
+     */
+    const removeUserModFolder = async (modId, folder) => {
+        try {
+            await shell.trashItem(folder);
+            return true;
+        } catch (error) {
+            console.warn(`[Mods] ${modId}: could not move its folder to the trash, deleting it instead`, error);
+        }
+        // rawFs (`original-fs` in Electron): a `.asar` file inside the mod folder (e.g. `deps.<hash>.asar`)
+        // must be treated as a regular file, not a virtual directory, when moving or deleting.
+        const stagedName = `${path.basename(folder)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const staged = path.join(getUserModsDirectory(), STAGING_DIRECTORY, stagedName);
+        try {
+            await rawFs.promises.mkdir(path.dirname(staged), { recursive: true });
+            await rawFs.promises.rename(folder, staged);
+        } catch (error) {
+            if (error?.code === 'ENOENT') {
+                try {
+                    await rawFs.promises.lstat(folder);
+                } catch (statError) {
+                    if (statError?.code === 'ENOENT') return true;
+                }
+            }
+            console.warn(`[Mods] ${modId}: could not remove its folder from the mods folder either`, error);
+            return false;
+        }
+        try {
+            await rawFs.promises.rm(staged, { recursive: true, force: true, maxRetries: 3 });
+        } catch (error) {
+            // Out of the mods folder, which is what uninstalling needs; the staging directory is emptied at the next start.
+            console.warn(`[Mods] ${modId}: could not delete its folder from the staging directory`, error);
+        }
+        return true;
+    };
+
+    /*
+     * Uninstalls a mod from the user mods folder: after a native confirmation its folder leaves the mods folder
+     * (to the trash where the volume has one, deleted otherwise), its approvals are dropped and its data stays.
+     * An override copy of a built-in mod gives the place back to the built-in copy. Mods elsewhere (built in, the
+     * source tree, resources/) are not removed here. The mod stops before its folder goes, so nothing of it (a
+     * source backend, a native program) holds its files; nothing is written until the folder is gone, so a
+     * folder that stays keeps its approvals and the mod comes back.
      */
     const uninstallMod = async (modId) => {
         const runtime = typeof modId === 'string' ? mods.get(modId) : undefined;
@@ -1732,22 +1800,28 @@ ${partition}`;
         if (!(await confirmUninstall(runtime, { restoresBuiltin }))) {
             return { ok: false, error: 'uninstall-declined', mods: listMods() };
         }
-        writeTrust(modId, false, null);
-        writeRangeOverride(modId, null);
-        writeOverrideApproval(modId, null);
-        const overridden = store.get(OVERRIDDEN_BUILTINS_KEY);
-        if (overridden && typeof overridden === 'object') {
-            store.set(OVERRIDDEN_BUILTINS_KEY, Object.fromEntries(Object.entries(overridden).filter(([, by]) => by !== modId)));
-        }
-        // Stop it first, so nothing of it (a source backend, a native program) holds its files.
-        await reloadChanged();
+        let removed;
+        // Kept out of every load while its folder goes (as a source whose data is cleared is).
+        clearing.add(modId);
         try {
-            await shell.trashItem(folder);
-        } catch (error) {
-            console.warn(`[Mods] ${modId}: could not move its folder to the trash`, error);
+            await reloadChanged();
+            removed = await removeUserModFolder(modId, folder);
+            if (removed) {
+                writeTrust(modId, false, null);
+                writeRangeOverride(modId, null);
+                writeOverrideApproval(modId, null);
+                const overridden = store.get(OVERRIDDEN_BUILTINS_KEY);
+                if (overridden && typeof overridden === 'object') {
+                    store.set(OVERRIDDEN_BUILTINS_KEY, Object.fromEntries(Object.entries(overridden).filter(([, by]) => by !== modId)));
+                }
+            }
+        } finally {
+            clearing.delete(modId);
+        }
+        if (!removed) {
             return { ok: false, error: 'uninstall-trash-failed', mods: await reloadChanged() };
         }
-        console.info(`[Mods] ${modId}: uninstalled, its folder moved to the trash`);
+        console.info(`[Mods] ${modId}: uninstalled, its folder removed from the mods folder`);
         return { ok: true, mods: await reloadChanged() };
     };
 
@@ -1770,6 +1844,8 @@ ${partition}`;
                     hostRange: entry.folia ? classifyHostRange(hostVersion, entry.folia) : 'ok',
                     communityBlocked: !communityOn && !(entry.origin === 'official' && entry.channel === 'release' && entry.kind === 'source'),
                 })),
+                // An Awesome-Folia release installs unsigned: the community mods switch must be on for it.
+                awesome: result.catalog.awesome.map((entry) => ({ ...entry, communityBlocked: !communityOn })),
             },
         };
     };
@@ -1910,7 +1986,10 @@ ${partition}`;
         // Folium 2.0 (plan §5.3): the sources' states and switches, what clearing one removes, the override
         // confirmation and who holds a taken-over id. "Settings → Sources" (S8) is drawn on these.
         // `sourcesOnboarding`: a fresh profile still owes the start prompt's sources page.
-        handle(IPC.sourceStates, () => ({ ok: true, ...listSourceStates(), hasSourceMods: hasSourceMods(), sourcesOnboarding: sourcesOnboardingOwed() }));
+        // `externalSources`: the trusted table's external rows (builtinSources.cjs), short id -> where its replacement comes from.
+        handle(IPC.sourceStates, () => ({
+            ok: true, ...listSourceStates(), hasSourceMods: hasSourceMods(), sourcesOnboarding: sourcesOnboardingOwed(), externalSources: EXTERNAL_SOURCES,
+        }));
         handle(IPC.setSourceState, (_event, sourceId, state) => setSourceState(sourceId, state));
         handle(IPC.answerSourcesOnboarding, (_event, choices) => answerSourcesOnboarding(choices));
         handle(IPC.sourceData, (_event, sourceId) => describeSourceData(sourceId));

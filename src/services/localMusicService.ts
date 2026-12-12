@@ -363,7 +363,6 @@ export function extractMetadataFromFilename(fileName: string): { title?: string;
     };
 }
 
-// Get audio duration from file
 async function getAudioDuration(file: File): Promise<number> {
     const playbackInput = await repairFlacMetadata(file, true);
     return new Promise((resolve) => {
@@ -1697,7 +1696,6 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
     }
 }
 
-// Delete local song
 export async function deleteLocalSong(id: string): Promise<void> {
     // Remove fileHandle from memory
     fileHandleMap.delete(id);
@@ -1948,7 +1946,6 @@ export async function getAudioFromFile(file: File): Promise<string> {
     return url;
 }
 
-// Delete songs by their specific IDs
 export async function deleteSongsByIds(songIds: string[]): Promise<void> {
     const uniqueSongIds = Array.from(new Set(songIds));
     if (uniqueSongIds.length === 0) return;
@@ -2265,7 +2262,6 @@ async function deleteFolderContents(folderName: string): Promise<void> {
     folderName = normalizeLocalFolderPath(folderName);
     if (!folderName.includes('/')) return removeImportedRootContents(folderName);
     await setLocalFolderIgnored(folderName, true);
-    // Get all local songs
     const allSongs = await getLocalSongs();
 
     // Filter songs that belong to this folder OR are nested under it

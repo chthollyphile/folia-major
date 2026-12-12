@@ -17,6 +17,7 @@ export type VideoExportFileExtension = typeof VIDEO_EXPORT_FILE_EXTENSIONS[numbe
 export type VideoExportFormat = {
     mimeType: string;
     extension: VideoExportFileExtension;
+    audioCodec?: 'aac';
     displayName: string;
 };
 
@@ -78,11 +79,13 @@ export const getSupportedVideoExportFormat = (): VideoExportFormat | null => {
         {
             mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
             extension: 'mp4',
+            audioCodec: 'aac',
             displayName: 'MP4 Video',
         },
         {
             mimeType: 'video/mp4;codecs=avc1,mp4a.40.2',
             extension: 'mp4',
+            audioCodec: 'aac',
             displayName: 'MP4 Video',
         },
         {
@@ -118,6 +121,76 @@ export const getVideoExportRecorderOptions = (preset: VideoExportPreset, format:
 
 export const stopMediaStream = (stream: MediaStream | null) => {
     stream?.getTracks().forEach(track => track.stop());
+};
+
+export const isWindowsAacVideoExport = (format: VideoExportFormat, platform: string | undefined) => (
+    platform === 'win32' && format.audioCodec === 'aac'
+);
+
+// A paused capture track can learn its format only after playback delivers
+// audio. Keep the original track until a rate incompatible with AAC is known.
+export const needsVideoExportAudioResampling = (
+    stream: MediaStream,
+    format: VideoExportFormat,
+    platform: string | undefined,
+): boolean => {
+    if (!isWindowsAacVideoExport(format, platform)) return false;
+    const rate = stream.getAudioTracks().at(0)?.getSettings().sampleRate;
+    return rate !== undefined && Number.isFinite(rate) && rate > 0 && rate !== 44_100 && rate !== 48_000;
+};
+
+// Returns the audio stream the recorder should take: the capture itself, or a 48 kHz copy of it
+// when AAC cannot encode its known rate. A returned cleanup releases the copy's audio graph.
+export const prepareVideoExportAudio = async (
+    stream: MediaStream,
+    format: VideoExportFormat,
+    platform: string | undefined,
+    signal?: AbortSignal,
+): Promise<{ stream: MediaStream; cleanup?: () => void }> => {
+    signal?.throwIfAborted();
+    if (!needsVideoExportAudioResampling(stream, format, platform)) return { stream };
+    const channelCount = stream.getAudioTracks().at(0)?.getSettings().channelCount;
+
+    // Use the silent sink so the recording graph does not acquire a second speaker output.
+    const options: AudioContextOptions & { sinkId: { type: 'none' } } = {
+        sampleRate: 48_000, sinkId: { type: 'none' },
+    };
+    const context = new AudioContext(options);
+    let destination: MediaStreamAudioDestinationNode | null = null;
+    const cleanup = () => {
+        stopMediaStream(destination?.stream ?? null);
+        void context.close().catch((error: unknown) => {
+            console.warn('[VideoExport] Could not close the resampling audio context', error);
+        });
+    };
+
+    try {
+        const source = context.createMediaStreamSource(stream);
+        destination = context.createMediaStreamDestination();
+        // Chromium's Web Audio stream source mixes to stereo. Keep mono when it is known.
+        if (channelCount === 1) destination.channelCount = 1;
+        // This graph feeds only the recording stream; the player continues to sound its own deck.
+        source.connect(destination);
+        if (context.state === 'suspended') {
+            let onAbort = () => {};
+            const stopped = new Promise<never>((_, reject) => {
+                onAbort = () => {
+                    const reason: unknown = signal?.reason;
+                    reject(reason instanceof Error ? reason : new DOMException('Recording setup aborted', 'AbortError'));
+                };
+                signal?.addEventListener('abort', onAbort, { once: true });
+            });
+            try {
+                await Promise.race([context.resume(), stopped]);
+            } finally {
+                signal?.removeEventListener('abort', onAbort);
+            }
+        }
+        return { stream: destination.stream, cleanup };
+    } catch (error) {
+        cleanup();
+        throw error;
+    }
 };
 
 // Forces the captured player document to stop painting cursor shapes during export.

@@ -28,7 +28,7 @@ export const useElectronWindowChrome = () => {
 
     useEffect(() => {
         // The main process polls the unlock hotspot itself, so it has to know which side the row is on.
-        void window.electron?.setMainWindowClickThroughUnlockHover(false, window.innerWidth, lastPointer.current, titlebarSide);
+        void window.electron?.setMainWindowClickThroughUnlockHover?.(false, window.innerWidth, lastPointer.current, titlebarSide);
     }, [titlebarSide]);
 
     useEffect(() => {
@@ -96,15 +96,16 @@ export const useElectronWindowChrome = () => {
     }, [isElectronWindow]);
 
     useEffect(() => {
-        if (!isElectronWindow || !isMainWindowClickThroughEnabled || !window.electron?.setMainWindowClickThroughUnlockHover) {
+        const setUnlockHover = window.electron?.setMainWindowClickThroughUnlockHover;
+        if (!isElectronWindow || !isMainWindowClickThroughEnabled || !setUnlockHover) {
             setIsClickThroughToggleHotspotActive(false);
-            void window.electron?.setMainWindowClickThroughUnlockHover?.(false);
+            void setUnlockHover?.(false);
             return;
         }
 
-        if (window.electron.platform === 'darwin') {
+        if (window.electron?.platform === 'darwin') {
             // The main process polls the real cursor, even while another window receives clicks.
-            const syncViewport = () => void window.electron!.setMainWindowClickThroughUnlockHover(false, window.innerWidth, lastPointer.current, titlebarSide);
+            const syncViewport = () => void setUnlockHover(false, window.innerWidth, lastPointer.current, titlebarSide);
             syncViewport();
             window.addEventListener('resize', syncViewport);
             return () => window.removeEventListener('resize', syncViewport);
@@ -112,7 +113,7 @@ export const useElectronWindowChrome = () => {
 
         const syncToggleHotspot = (active: boolean) => {
             setIsClickThroughToggleHotspotActive(prev => (prev === active ? prev : active));
-            void window.electron!.setMainWindowClickThroughUnlockHover(active);
+            void setUnlockHover(active);
         };
 
         const handleMouseMove = (event: MouseEvent) => {
@@ -123,7 +124,7 @@ export const useElectronWindowChrome = () => {
                     return prev;
                 }
 
-                void window.electron!.setMainWindowClickThroughUnlockHover(withinHotspot);
+                void setUnlockHover(withinHotspot);
                 return withinHotspot;
             });
         };

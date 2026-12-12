@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { libraryLayerOf } from '../../../dev/mcp/ts-code-map/libraryLayers.mjs';
 import { getStoredVisualizerTunings } from '../../../src/components/visualizer/tuningRegistry';
+import { storageKeysInFiles } from '../../../dev/dedicatus/storageKeys/scanStorageKeys.mjs';
 
 // test/unit/stores/storeContract.test.ts
 // Guards the invariants the settings-store split can silently break.
@@ -14,6 +15,8 @@ import { getStoredVisualizerTunings } from '../../../src/components/visualizer/t
 //   dependency graph — a cycle between stores surfaces as a default being `undefined` while a
 //                      store initialises, not as a warning (see the note in automix/stems.ts).
 //   per-frame values — a MotionValue's value in store state re-renders the tree at frame rate.
+//
+// Which store may depend on which is not here: that is Dedicatus D313 (dev/dedicatus/storeEdges.mjs holds the argued edges).
 //
 // Written against the source text rather than by importing the stores: several of them pull the
 // visualizer registry, which is deliberately kept out of node-environment tests. The one thing
@@ -53,7 +56,26 @@ const VISUALIZER_DIR = path.resolve(__dirname, '../../../src/components/visualiz
 const tuningFiles = readdirSync(VISUALIZER_DIR, { recursive: true, encoding: 'utf8' })
     .filter(name => /(^|[\\/])(tuning|settings)\.ts$/.test(name))
     .map(name => path.join(VISUALIZER_DIR, name));
-const STORAGE_CALL = /localStorage\.(?:get|set|remove)Item\(\s*'([^']+)'/g;
+// The keys come from the repo's shared scan (dev/dedicatus/storageKeys/scanStorageKeys.mjs, the one
+// D507 uses), which settingsCatalogCoverage.test.ts reads with too. Reading both from one place is
+// the point: when a scan goes blind to a key, the key is in neither the snapshot nor the catalog and
+// nothing is red. Every store file and every tuning file is scanned; the visualizer tunings add
+// their own keys below, from the registry rather than from the source text.
+// Files that store settings but are not stores themselves. The equalizer's key is written through
+// helpers in utils/audioEqualizer.ts, so a scan of the store files alone cannot see it.
+const COMPANION_FILES = [path.resolve(REPO_ROOT, 'src/utils/audioEqualizer.ts')];
+const storeAndTuningKeys = () => {
+    const keys = new Set<string>();
+    const files = [
+        ...[...storeFiles, ...tuningFiles]
+            .map(file => path.resolve(REPO_ROOT, storeDirOf.get(file) ?? '', file)),
+        ...COMPANION_FILES,
+    ].map(file => path.relative(REPO_ROOT, file).replace(/\\/g, '/'));
+    for (const found of storageKeysInFiles(REPO_ROOT, files).values()) {
+        for (const key of found) keys.add(key);
+    }
+    return keys;
+};
 
 /**
  * The stores the settings store reaches through the styles' and the backgrounds' folders. It
@@ -85,23 +107,7 @@ const SETTINGS_STORE = 'useVisualizerSettingsStore';
 
 describe('store contract', () => {
     it('keeps every localStorage key the stores read or write', () => {
-        const keys = new Set<string>();
-        for (const name of storeFiles) {
-            const source = readStore(name);
-            for (const match of source.matchAll(STORAGE_CALL)) {
-                keys.add(match[1]);
-            }
-            // Keys held in a constant, which is how most of them are written.
-            for (const match of source.matchAll(/^(?:export )?const \w*(?:KEY|Key) = '([^']+)';$/gm)) {
-                keys.add(match[1]);
-            }
-        }
-        for (const file of tuningFiles) {
-            const source = readFileSync(file, 'utf8');
-            for (const match of source.matchAll(STORAGE_CALL)) {
-                keys.add(match[1]);
-            }
-        }
+        const keys = storeAndTuningKeys();
         for (const { storage } of getStoredVisualizerTunings()) {
             keys.add(storage.key);
             storage.olderKeys?.forEach(key => keys.add(key));
@@ -145,59 +151,6 @@ describe('store contract', () => {
         for (const id of graph.keys()) walk(id, []);
 
         expect(cycles).toEqual([]);
-    });
-
-    it('keeps no per-frame value in store state', () => {
-        // motionSignals is the one module allowed to hold MotionValues: it holds the instances and
-        // never their values, which is the whole distinction. Everything else must stay clear.
-        const offenders = storeFiles
-            .filter(name => name !== 'motionSignals.ts')
-            .filter(name => /\bmotionValue\(|\buseMotionValue\(/.test(readStore(name)));
-
-        expect(offenders).toEqual([]);
-    });
-
-    it('keeps store-to-store coupling to the edges that were argued for', () => {
-        // tsc already rejects an import of something that does not exist. What it cannot see is a
-        // NEW dependency between two domain stores, which is how a set of independent stores turns
-        // back into one tangle. Every edge below had a reason; a new one needs the same.
-        const ALLOWED: Record<string, string[]> = {
-            // Clearing a monet/cappella asset has to fall its tuning back, so the settings store
-            // drives the asset store. The reverse edge is deliberately absent: it would close a cycle.
-            // The edge runs through the styles' folders (cappella, monet, the monet background),
-            // which the settings store loads: see storesBehindTunings.
-            useVisualizerSettingsStore: ['useVisualizerAssetStore'],
-            // Turning off "remember home card position" has to drop the positions already kept,
-            // so the settings store drives the position store. Same shape as the edge above, and
-            // the reverse edge is likewise absent: the position store imports no store at all.
-            useHomeLayoutSettingsStore: ['useHomeCardPositionStore'],
-            // The explore feed's own memory across sessions (section order, collections taken
-            // out): a module of the store's, not another store, kept beside it in src/stores/.
-            // Nothing else imports it, and it imports no store besides storagePrimitives.
-            useExploreFeedStore: ['exploreFeedMemory'],
-            // The command palette's three pinned slots (normalizing and persisting them): the
-            // settings modal store's own persistence module, not another store, kept beside it
-            // in src/stores/. It imports no store besides storagePrimitives.
-            useSettingsModalStore: ['pinnedCommandPreferences'],
-        };
-        const INFRASTRUCTURE = new Set([
-            'storagePrimitives', 'useStatusMessageStore', 'visualizerSettingsPersistence', 'motionSignals',
-        ]);
-
-        const edges: string[] = [];
-        for (const name of storeFiles) {
-            const from = name.replace(/\.ts$/, '');
-            if (INFRASTRUCTURE.has(from)) continue;
-            const direct = storeImportsOf(name, /^import [^;]*from '(\.{1,2}\/[\w./]+)';$/gm);
-            for (const to of from === SETTINGS_STORE ? [...direct, ...storesBehindTunings()] : direct) {
-                if (INFRASTRUCTURE.has(to) || ALLOWED[from]?.includes(to)) continue;
-                edges.push(`${from} -> ${to}`);
-            }
-        }
-
-        expect(edges).toEqual([]);
-        // The argued edge is there, and it is found: a scan that stopped following the folders would pass the lines above with nothing to check.
-        expect(storesBehindTunings()).toContain('useVisualizerAssetStore');
     });
 
     // It reads every .ts file under src/, test/ and dev/: next to the suite's real source builds (buildSources.test.ts)

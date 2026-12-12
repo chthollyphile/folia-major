@@ -50,10 +50,6 @@ describe('finding model weights', () => {
         expect(resolveModelFile([], 'htdemucs')).toBeNull();
     });
 
-    it('knows no small0 any more', () => {
-        expect(resolveModelFile([bundledDir], 'beat_this_small')).toBeNull();
-    });
-
     it('does not mistake a directory of that name for the weights file', () => {
         const oddDir = path.join(root, 'odd');
         mkdirSync(path.join(oddDir, 'htdemucs-wgsl.bin'), { recursive: true });

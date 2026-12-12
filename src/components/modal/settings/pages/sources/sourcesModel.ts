@@ -125,6 +125,7 @@ export type SourceNoticeKind =
     | 'claim-taken'
     | 'claim-signature-invalid'
     | 'claim-unknown-source'
+    | 'claim-not-official'
     | 'claim-outside-row'
     | 'override-unconfirmed'
     | 'override-not-verified'
@@ -155,7 +156,7 @@ export interface SourceNotice {
     action: SourceNoticeAction | null;
 }
 
-const CLAIM_NOTE_KINDS: readonly SourceNoticeKind[] = ['claim-unconfirmed', 'claim-signature-invalid', 'claim-unknown-source', 'claim-outside-row'];
+const CLAIM_NOTE_KINDS: readonly SourceNoticeKind[] = ['claim-unconfirmed', 'claim-signature-invalid', 'claim-unknown-source', 'claim-outside-row', 'claim-not-official'];
 const BLOCKED_KINDS: readonly SourceNoticeKind[] = [
     'claim-taken', 'override-unconfirmed', 'override-not-verified', 'override-not-newer', 'override-host-range', 'override-superseded', 'bundled-source-missing',
 ];

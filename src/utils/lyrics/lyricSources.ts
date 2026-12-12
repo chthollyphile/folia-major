@@ -115,7 +115,7 @@ export interface LyricSourceAccess {
  * settings' choices do not change when a platform moves to a mod. Every other source comes after these, in the
  * order it registered.
  */
-const BUILT_IN_ORDER: readonly string[] = ['netease', 'amll', 'qq', 'kugou', 'qishui', 'spotify', 'appleMusic'];
+const BUILT_IN_ORDER: readonly string[] = ['netease', 'amll', 'qq', 'kugou', 'spotify', 'appleMusic'];
 
 const sources: LyricSource[] = [];
 const sourcesById = new Map<unknown, LyricSource>();

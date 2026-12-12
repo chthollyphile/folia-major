@@ -4,9 +4,12 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS } from '../../../../dev/dedicatus/storageKeys.mjs';
 import { scanStorageKeys } from '../../../../dev/dedicatus/storageKeys/scanStorageKeys.mjs';
+import { SETTING_DESTINATIONS } from '../../../../src/services/settingsTransfer/settingDestinations';
+import { rendererKeysInUse } from './rendererKeysInUse';
 
 // test/unit/dedicatus/contracts/storageKeys.test.ts
-// D507：持久化的键（渲染进程、平台会话、主进程 electron-store）都登记在 dev/dedicatus/storageKeys.mjs。
+// D507：持久化的键都登记过：主进程 electron-store 和平台会话的键在 dev/dedicatus/storageKeys.mjs，渲染进程的键在
+// src/services/settingsTransfer/settingDestinations.ts（同一行写明去向）。
 // 已经发布的键不改名、不删（改名只会让用户的设置或登录静默丢失）；新键追加进登记表，diff 里看得见。
 // D501（src/stores 与 tuning.ts 的键快照，storeContract.test.ts）管经 helper 拼出来的 store 键。
 
@@ -14,6 +17,8 @@ const ROOT = path.resolve(__dirname, '../../../..');
 
 describe('D507 every persisted key is registered', () => {
     const current = scanStorageKeys(ROOT);
+    const rendererKeys = Object.keys(SETTING_DESTINATIONS);
+    const registered = new Set([...STORAGE_KEYS, ...rendererKeys.map(key => `web:${key}`)]);
 
     it('reads the keys, so the patterns still match something', () => {
         expect(current.some(key => key.startsWith('web:'))).toBe(true);
@@ -29,14 +34,21 @@ describe('D507 every persisted key is registered', () => {
         ]));
     });
 
+    it('keeps the renderer keys in one place', () => {
+        expect(STORAGE_KEYS.filter(key => key.startsWith('web:')), 'D507：渲染进程的键登记在 settingDestinations.ts，不在 storageKeys.mjs').toEqual([]);
+    });
+
     it('still uses every registered key under the same name', () => {
         const now = new Set(current);
         expect(STORAGE_KEYS.filter(key => !now.has(key)), 'D507：已发布的键不改名、不删；确要废弃，做好迁移后再从登记表删掉').toEqual([]);
+        // A renderer key may be written through a store helper the D507 scan cannot follow; the stores'
+        // own scan (the D501 file set) sees those, so a key counts as in use when either one finds it.
+        const inUse = rendererKeysInUse(ROOT);
+        expect(rendererKeys.filter(key => !inUse.has(key)), 'D507：已发布的键不改名、不删；确要废弃，做好迁移后再从 settingDestinations.ts 删掉').toEqual([]);
     });
 
     it('registers every key in use', () => {
-        const registered = new Set(STORAGE_KEYS);
-        expect(current.filter(key => !registered.has(key)), 'D507：新键追加进 dev/dedicatus/storageKeys.mjs').toEqual([]);
+        expect(current.filter(key => !registered.has(key)), 'D507：新的渲染进程键在 src/services/settingsTransfer/settingDestinations.ts 加一行并写明去向；主进程和平台会话的键追加进 dev/dedicatus/storageKeys.mjs').toEqual([]);
     });
 });
 

@@ -25,8 +25,8 @@ const source = (id: string, state: ModSourceInfo['state']): ModSourceInfo => ({
 });
 
 const mod = (more: Partial<ModRuntimeInfo> = {}): ModRuntimeInfo => ({
-    id: 'qishui',
-    name: 'Qishui',
+    id: 'bodian',
+    name: 'Bodian',
     version: '1.0.0',
     author: 'Folia',
     description: null,
@@ -44,7 +44,7 @@ const mod = (more: Partial<ModRuntimeInfo> = {}): ModRuntimeInfo => ({
     clientUrl: null,
     tier: 'builtin',
     kind: 'source',
-    sources: [source('qishui', 'enabled')],
+    sources: [source('bodian', 'enabled')],
     sourcesOff: false,
     ...more,
 });
@@ -74,7 +74,7 @@ describe('switchModOn', () => {
     it('a mod without sources flips its own switch', async () => {
         const toggle = okToggle();
         await switchModOn(mod({ kind: 'standard', sources: [] }), false, toggle);
-        expect(toggle).toHaveBeenCalledWith('qishui', false);
+        expect(toggle).toHaveBeenCalledWith('bodian', false);
         expect(switchSourceState).not.toHaveBeenCalled();
     });
 
@@ -104,7 +104,7 @@ describe('switchModOn', () => {
     it('turning on a disabled source mod whose sources are on leaves the sources as they are', async () => {
         const toggle = okToggle();
         await switchModOn(mod({ enabled: false, sources: [source('a', 'matching')] }), true, toggle);
-        expect(toggle).toHaveBeenCalledWith('qishui', true);
+        expect(toggle).toHaveBeenCalledWith('bodian', true);
         expect(switchSourceState).not.toHaveBeenCalled();
     });
 

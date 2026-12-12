@@ -111,7 +111,10 @@ const readStoredFontWeight = (key: string): number | null => {
     if (typeof window === 'undefined') return null;
 
     const saved = localStorage.getItem(key);
-    if (saved === null) return null;
+    // An empty (or blank) value means "no weight chosen", so the mode's own default applies.
+    // Number('') is 0, which normalizeFontWeight would clamp up to 100: a blank would silently
+    // become a concrete weight, and that value then travels in the appearance config / bundle.
+    if (saved === null || saved.trim() === '') return null;
 
     return normalizeFontWeight(Number(saved));
 };

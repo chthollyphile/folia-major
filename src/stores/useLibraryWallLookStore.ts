@@ -28,7 +28,7 @@ import { normalizeLibraryWallSeamDirection, type LibraryWallSeamDirection } from
 // （libraryWallSeamClear / libraryWallSeamStyle / libraryWallBackdropLyrics / libraryWallBackdropBlur / libraryWallSeamDirection，
 // 短码 lwsc / lwss / lwbl / lwbb / lwsd），同样不进同步快照。
 // collectionTilt 按用户 2026-11-08 的决定不进外观配置导入导出：配置码也用于 web 版 OBS 链接，只加 OBS 页面看得到的，
-// OBS 页面没有资料库墙（dev/dedicatus/appearanceDestinations.mjs 记着原因）。
+// OBS 页面没有资料库墙（src/services/settingsTransfer/settingDestinations.ts 记着原因）。
 //
 // homeFinite 按 collectionTilt 那条同样的决定不进外观配置导入导出：它管的是首页墙怎么排，OBS 页面同样看不到这面墙。
 //

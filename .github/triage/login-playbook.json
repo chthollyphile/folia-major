@@ -24,8 +24,8 @@
       "symptoms": "网页版（runtime: web），start:error 报 Failed to access environment variables for API base / Please configure VITE_*_API_BASE，或 runtime 显示 remote API not configured。这是部署配置问题，不是账号或网络问题。",
       "match": ["Please configure VITE_\\w+_API_BASE", "remote API not configured"],
       "steps": [
-        "这是自行部署的网页版缺少后端配置。网页版需要自己部署对应平台的 API 服务（网易云为 NeteaseCloudMusicApi，酷狗为 KuGouMusicApi，QQ 音乐见 `docs/qq-music-deployment.md`）。",
-        "在部署平台的环境变量里填写 `VITE_NETEASE_API_BASE`（酷狗为 `VITE_KUGOU_API_BASE`，QQ 音乐为 `VITE_QQ_API_BASE`），指向你部署好的 API 地址，说明见 `docs/technical.md`。",
+        "这是自行部署的网页版缺少后端配置。网页版内置的酷狗、QQ 音乐需要自己部署对应的 API 服务（酷狗为 KuGouMusicApi，QQ 音乐见 `docs/qq-music-deployment.md`）；其他平台（包括网易云）不内置，经外部网页音源模块接入，见 `docs/folium/web-sources.md`。",
+        "在部署平台的环境变量里填写 `VITE_KUGOU_API_BASE`（酷狗）或 `VITE_QQ_API_BASE`（QQ 音乐），指向你部署好的 API 地址，说明见 `docs/technical.md`。",
         "这些变量在构建时写入前端，修改后必须重新构建并部署。",
         "如果只是想直接使用，推荐下载 Electron 桌面版：桌面版内置了这些服务，不需要额外部署。"
       ]
@@ -41,7 +41,7 @@
         ["^user agent: (?![^\\n]*Electron/)", "(?:remote API|backend: remote) (?:https?://(?:localhost|127\\.[\\d.]+|\\[::1\\])\\b|https? local\\b)", "^generated: (?![\\s\\S]*^origin: https?://(?:localhost|127\\.|\\[::1\\]))"]
       ],
       "steps": [
-        "`VITE_NETEASE_API_BASE`（酷狗为 `VITE_KUGOU_API_BASE`，QQ 音乐为 `VITE_QQ_API_BASE`）要填成用户的设备能访问到的 API 地址，例如你部署好的 `https://api.example.com`，不能是 `localhost` 或 `127.0.0.1`：那指的是用户自己的手机或电脑。",
+        "`VITE_KUGOU_API_BASE`（酷狗）、`VITE_QQ_API_BASE`（QQ 音乐）要填成用户的设备能访问到的 API 地址，例如你部署好的 `https://api.example.com`，不能是 `localhost` 或 `127.0.0.1`：那指的是用户自己的手机或电脑。",
         "这些变量在构建时写入前端，修改后必须重新构建并部署；打包进 App 的要重新打包。",
         "如果只是想直接使用，推荐下载 Electron 桌面版：桌面版内置了这些服务，不需要额外部署。"
       ]

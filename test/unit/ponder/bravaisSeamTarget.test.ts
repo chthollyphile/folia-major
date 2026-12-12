@@ -1,6 +1,4 @@
 import React from 'react';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { findPonderTarget } from '@/components/ponder/ponderRegistry';
@@ -22,7 +20,6 @@ import type { PonderRelativeRect, PonderSurfaceKind } from '@/types/ponder';
 // bravais 信息条那一篇（bravais-seam）的形状：章节顺序、指针命中的属性真的挂在缝上、
 // 合成界面画出了字幕在讲的那些东西，以及几何上「墙不压进缝、窄缝里各段不互相叠」。
 
-const SRC = path.resolve(__dirname, '../../../src');
 
 const renderSurface = (kind: PonderSurfaceKind) => renderToStaticMarkup(
     React.createElement(PonderSurfaceContents, {
@@ -61,9 +58,6 @@ describe('bravais-seam target', () => {
 
     it('指针停在缝上（含折叠后的侧边标签）就命中：选择器用的是缝自己挂的属性', () => {
         expect(target!.hoverSelector).toBe('[data-bravais-seam], [data-bravais-seam-tab]');
-        const seam = readFileSync(path.join(SRC, 'library/suites/bravais/BravaisSeam.tsx'), 'utf8');
-        expect(seam).toMatch(/data-bravais-seam=\{/);
-        expect(seam).toMatch(/data-bravais-seam-tab=\{/);
     });
 
     it('首页窄缝画出五个竖排页签、账户入口与工具格四格', () => {

@@ -1,6 +1,6 @@
 name: Folium 2 Deps Archive Smoke
 
-# Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步：网易云、酷狗、QQ 三个上游库的生产依赖闭包各打成 deps.<指纹>.asar，
+# Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步：酷狗、QQ 两个上游库的生产依赖闭包各打成 deps.<指纹>.asar，
 # 在安装版的布局里（宿主入口在 resources/app.asar，样例模组在 resources/builtin-mods/）从归档加载并起后端。
 # Windows 在维护者本机实测；这里在三个系统上至少跑到「归档加载成功、后端起来」。请求一步要连国内的服务，
 # CI 的网络连不连得上不算失败，结果照样打在日志和报告里。
@@ -10,7 +10,7 @@ name: Folium 2 Deps Archive Smoke
 on:
   pull_request:
     paths:
-      # 根 package.json / 锁文件：升级三家上游的 PR 也要跑（样例钉的版本由 depsArchiveSamples.test.ts 核对）
+      # 根 package.json / 锁文件：升级这两家上游的 PR 也要跑（样例钉的版本由 depsArchiveSamples.test.ts 核对）
       - package.json
       - package-lock.json
       - dev/sources/**

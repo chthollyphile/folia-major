@@ -1,15 +1,11 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/stores/wallpaperEntryConfirm.test.ts
 // Entering wallpaper mode is confirmed once, in useDesktopSettingsStore, and every user-initiated
 // entry funnels into that gate. After the first successful entry the warning is spent; cancelling
 // does not spend it. Programmatic entries (startup restore, main-process recovery) never touch
-// the gate, otherwise they would block startup behind a dialog nobody can see.
-
-const ROOT = path.resolve(__dirname, '../../..');
-const read = (relative: string) => readFileSync(path.join(ROOT, relative), 'utf8');
+// the gate, otherwise they would block startup behind a dialog nobody can see. That nothing outside
+// the store enters unconfirmed is Dedicatus D514; the tray's side is in test/unit/electron/wallpaperEntryRequest.test.ts.
 
 describe('wallpaper mode entry confirmation (store behaviour)', () => {
     let values: Map<string, string>;
@@ -186,82 +182,5 @@ describe('wallpaper mode entry confirmation (store behaviour)', () => {
 
         expect(store.getState().wallpaperEntryConfirmed).toBe(true);
         expect(values.get('wallpaper_entry_confirmed')).toBe('true');
-    });
-});
-
-describe('wallpaper mode entry classification (source contract)', () => {
-    // Interactive entries: every one must reach the store's gated handleToggleWallpaperMode.
-    it('settings card and command palette use the gated store action', () => {
-        // The settings card is the wallpaper row of the desktop page, which takes the action from the store itself.
-        const desktopPage = read('src/components/modal/settings/pages/DesktopPage.tsx');
-        expect(desktopPage).toMatch(/setWallpaperMode:\s*state\.handleToggleWallpaperMode/);
-        expect(desktopPage).toMatch(/option=\{O\.wallpaperMode\}[^]*?onChange=\{desktop\.setWallpaperMode\}/);
-
-        const commandContext = read('src/components/app/command-palette-context/buildSettingsCommandContext.ts');
-        expect(commandContext).toMatch(/toggleWallpaperMode:\s*\(\)\s*=>\s*desktop\.handleToggleWallpaperMode\(/);
-
-        const commands = read('src/components/command-palette/commands/settingsCommands.ts');
-        expect(commands).toMatch(/context\.settings\.toggleWallpaperMode\(\)/);
-    });
-
-    it('the tray asks the renderer only until the first entry was recorded', () => {
-        const preferences = read('src/hooks/useAppPreferences.ts');
-        expect(preferences).toMatch(/onWallpaperEntryRequested\?\.\(\(\) => \{\s*useDesktopSettingsStore\.getState\(\)\.handleToggleWallpaperMode\(true\);/);
-
-        const main = read('electron/main.cjs');
-        const trayClick = main.slice(main.indexOf('label: locale.trayToggleWallpaperMode'));
-        const requestAt = trayClick.indexOf('requestWallpaperEntryConfirmation(');
-        const directEntryAt = trayClick.indexOf('store.set(WALLPAPER_MODE_SETTING_KEY, nextEnabled)');
-        expect(requestAt).toBeGreaterThan(-1);
-        expect(requestAt).toBeLessThan(directEntryAt);
-
-        // Only entering is asked about, and only while the one-time flag is still false.
-        const guard = trayClick.slice(trayClick.indexOf('if ('), requestAt);
-        expect(guard).toMatch(/nextEnabled/);
-        expect(guard).toMatch(/!readStoredBoolean\(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false\)/);
-
-        // A direct entry still counts as the first use, so the next click goes straight in.
-        const directEntry = trayClick.slice(directEntryAt, trayClick.indexOf('refreshTrayMenu();', directEntryAt));
-        expect(directEntry).toMatch(/store\.set\(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, true\)/);
-    });
-
-    it('the main process publishes the confirmation flag', () => {
-        const main = read('electron/main.cjs');
-        expect(main).toMatch(/\[WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY\]: readStoredBoolean\(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false\)/);
-        expect(main).toMatch(/key === WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY/);
-    });
-
-    // Programmatic entries must stay ungated: nothing outside the store may call the ungated apply
-    // or write wallpaper_mode itself, and the renderer has no startup-restore path through the gate.
-    it('only the store applies wallpaper mode unconfirmed', () => {
-        const store = read('src/stores/useDesktopSettingsStore.ts');
-        const confirm = store.slice(store.indexOf('confirmWallpaperEntry: () => {'), store.indexOf('applyWallpaperMode: (enable) => {'));
-        expect(confirm).toMatch(/get\(\)\.applyWallpaperMode\(true\)/);
-
-        const offenders: string[] = [];
-        const files = [
-            'src/App.tsx',
-            'src/hooks/useAppPreferences.ts',
-            'src/components/modal/SettingsModal.tsx',
-            'src/components/modal/settings/pages/DesktopPage.tsx',
-            'src/components/app/command-palette-context/buildSettingsCommandContext.ts',
-            'src/components/command-palette/commands/settingsCommands.ts',
-            'src/components/app/dialogs/useAppDialogsModel.ts',
-        ];
-        for (const file of files) {
-            const source = read(file);
-            if (/applyWallpaperMode/.test(source)) offenders.push(`${file}: applyWallpaperMode`);
-            if (/saveSettings\(\s*'wallpaper_mode'/.test(source)) offenders.push(`${file}: saveSettings('wallpaper_mode')`);
-        }
-        expect(offenders).toEqual([]);
-    });
-
-    it('the confirmation dialog is rendered by AppDialogs and wired to the store', () => {
-        const dialogs = read('src/components/app/dialogs/AppDialogs.tsx');
-        expect(dialogs).toMatch(/wallpaperEntryConfirmDialog && <ConfirmDialog/);
-
-        const model = read('src/components/app/dialogs/useAppDialogsModel.ts');
-        expect(model).toMatch(/confirmWallpaperEntry\(\)/);
-        expect(model).toMatch(/cancelWallpaperEntry\(\)/);
     });
 });

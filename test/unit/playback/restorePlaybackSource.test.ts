@@ -51,7 +51,7 @@ vi.mock('@/services/coverCache', () => ({
     getCachedCoverUrl: vi.fn(async () => null),
     loadCachedOrFetchCover: vi.fn(async () => null),
 }));
-vi.mock('@/services/db', () => ({ getLocalSongs: vi.fn(async () => []) }));
+vi.mock('@/services/db', () => ({ getLocalSongs: vi.fn(async () => []), saveToCache: vi.fn(async () => undefined) }));
 vi.mock('@/services/localMusicService', () => ({
     ensureLocalSongCoverAsset: vi.fn(),
     getAudioFromLocalSong: vi.fn(),
@@ -77,6 +77,8 @@ import { onlineFailureOf } from '@/services/onlineMusic/failure/onlineFailureCas
 import type { OnlineFailureCaseId, OnlineFailureDetail } from '@/types/onlineMusic';
 import { installPlaybackFailedListener } from '@/services/hostExtensionHooks';
 import { getLocalSongs } from '@/services/db';
+import { getSongCacheWithLegacyMigration } from '@/services/onlineMusic/resourceCache';
+import { resetCachedPlaybackLyricsRefreshes } from '@/services/onlineMusic/cachedPlaybackLyrics';
 import { ensureLocalSongCoverAsset, getAudioFromLocalSong } from '@/services/localMusicService';
 import { getLocalLibraryCatalogSnapshot } from '@/services/localLibraryEntityRepository';
 import { getNavidromeConfig } from '@/services/navidromeService';
@@ -230,6 +232,24 @@ describe('restorePlaybackSourceForSong (online)', () => {
         expect(setLyrics).not.toHaveBeenCalled();
         // The lyric fetch is still delegated to Omni (lyrics architecture test relies on it).
         expect(getLyricsMock).toHaveBeenCalledTimes(1);
+    });
+
+    // The cached lyrics are read the way every playback path reads them (cachedPlaybackLyrics): an entry saved
+    // before chorus origins (#1333) is fetched again, and the restored song shows what came.
+    it('fetches cached lyrics saved before chorus origins again and shows the new ones', async () => {
+        resetCachedPlaybackLyricsRefreshes();
+        vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        const chorus = { startTime: 4, endTime: 8, fullText: 'chorus', words: [{ text: 'chorus', startTime: 4, endTime: 8 }], isChorus: true, chorusEffect: 'bars' as const };
+        const saved = { lines: [chorus], isWordByWord: false };
+        const fetched = { lines: [{ ...chorus, chorusOrigin: 'source' as const }], isWordByWord: false };
+        loadAudioSourceMock.mockResolvedValue({ kind: 'ok', audioSrc: 'https://cdn.example/song.mp3' });
+        vi.mocked(getSongCacheWithLegacyMigration).mockResolvedValueOnce(saved as never);
+        getLyricsMock.mockResolvedValueOnce({ lyrics: fetched, isPureMusic: false } as never);
+
+        const { result, setLyrics } = restore();
+        await expect(result).resolves.toBe('restored');
+        expect(getLyricsMock).toHaveBeenCalledTimes(1);
+        expect(setLyrics).toHaveBeenCalledWith(expect.objectContaining({ lines: [expect.objectContaining({ chorusOrigin: 'source' })] }));
     });
 
     it('keeps a restored source when only the lyric fetch fails', async () => {

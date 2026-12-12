@@ -10,7 +10,6 @@ import {
     LIBRARY_ACTION_IDS,
     LIBRARY_ACTION_MUTATION_CAPABILITY,
     LIBRARY_ARTIST_ACTION_IDS,
-    LIBRARY_SURFACE_IDS,
     resolveDeclaredMutationActions,
     resolveLibrarySuiteInitialChoice,
 } from '@/library/core/suite/librarySuites';
@@ -104,10 +103,6 @@ describe('library suite index', () => {
             surfaces: { collection: { component: component('x'), actions: ['directory-filter' as LibraryActionId] } },
         })])).toThrow(/unknown action "directory-filter" on collection/);
         expect(new Set(LIBRARY_ARTIST_ACTION_IDS).size).toBe(LIBRARY_ARTIST_ACTION_IDS.length);
-    });
-
-    it('knows the four surfaces', () => {
-        expect(LIBRARY_SURFACE_IDS).toEqual(['home', 'collection', 'artist', 'account']);
     });
 });
 

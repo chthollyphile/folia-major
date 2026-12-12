@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SkipForward } from 'lucide-react';
-import fs from 'node:fs';
-import path from 'node:path';
 import { buildIconElement, createFoliumIcon, hasFoliumIcon } from '@/mods/folium/icons';
 
 // test/unit/mod-system/foliumIcons.test.ts
@@ -16,13 +14,6 @@ const shapesOf = (svg: Element) => Array.from(svg.children).map(child => [
 ]);
 
 describe('folium.ui.icon', () => {
-    it('names the lucide version Folia bundles in its contract text, so authors look up the right icon list', () => {
-        const contract = fs.readFileSync(path.join(process.cwd(), 'src/mods/folium/contract.ts'), 'utf8');
-        const bundled = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'node_modules/lucide-react/package.json'), 'utf8')).version as string;
-        const [major, minor] = bundled.split('.');
-        expect(contract).toContain(`lucide-react ${major}.${minor}, the version Folia bundles`);
-    });
-
     it('draws the same shapes as the host lucide component', async () => {
         const icon = await createFoliumIcon('skip-forward');
         expect(icon).not.toBeNull();

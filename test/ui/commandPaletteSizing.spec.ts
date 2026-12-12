@@ -44,7 +44,7 @@ const seedApp = async (page: Page, pinnedCommandIds: PinnedSlots) => {
         localStorage.setItem(pinnedKey, JSON.stringify(pinned));
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, PINNED_COMMANDS_STORAGE_KEY, pinnedCommandIds] as const);
 
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 };
