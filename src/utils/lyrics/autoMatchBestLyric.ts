@@ -5,7 +5,7 @@ import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider
 import { applyChorusRangesByTime } from './chorusEffects';
 import type { ChorusRange } from './chorusEffects';
 import { normalizeLyricMatchDurationMs } from './duration';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isSameTitleVersion } from './matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isSameSongTitleVersion } from './matchScore';
 import { buildLyricSearchQuery } from './searchQuery';
 import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
@@ -151,7 +151,7 @@ function selectBestCandidate(
 }
 
 // AMLL DB's own search gives entries with no duration, whose artists are one act's names in several languages.
-// One is taken when its title matches naming the same cut (isSameTitleVersion: a TV size has its own timing, and
+// One is taken when its title matches naming the same cut (isSameSongTitleVersion: a TV size has its own timing, and
 // with no duration nothing else tells the two apart) and one of its artist names matches; the album, often another
 // release of the song there, only ranks the entries that pass.
 function selectAmllDbSearchCandidate(
@@ -161,7 +161,7 @@ function selectAmllDbSearchCandidate(
     const passing = songs
         .slice(0, AUTO_MATCH_SEARCH_LIMIT)
         .flatMap((song) => {
-            if (!isSameTitleVersion(target.title, song.name)) return [];
+            if (!isSameSongTitleVersion(target, song)) return [];
             // Scored under each of its artist names alone, the best one kept.
             const best = (song.artists.length > 0 ? song.artists : [{ id: 0, name: '' }])
                 .map(alias => calculateMatchScoreDetails(target, { ...song, artists: [alias] }))

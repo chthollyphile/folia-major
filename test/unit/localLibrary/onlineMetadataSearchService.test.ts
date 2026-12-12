@@ -108,6 +108,40 @@ describe('onlineMetadataSearchService', () => {
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
     });
 
+    // 文件标题把演唱者和翻唱标记写进去了（「Henceforth / 結城さくな(Cover)」），歌手是频道式写法：采纳翻唱者自己的那一版，不采纳原唱。
+    describe('a cover whose title names the singer', () => {
+        const cover: typeof song = {
+            ...song,
+            title: 'Henceforth / 結城さくな(Cover)',
+            importedMetadata: { title: 'Henceforth / 結城さくな(Cover)', titleSource: 'filename', artistNames: ['Sakuna Ch. 結城さくな'], albumName: '' },
+            duration: 240000,
+        };
+        const qqResult = (mid: string, artists: string[], album = '') => ({
+            ...qqSong,
+            id: mid,
+            qqMid: mid,
+            name: 'Henceforth',
+            durationMs: 240500,
+            artists: artists.map((name, index) => ({ id: index + 1, name })),
+            album: { id: 8, name: album },
+        });
+
+        it('takes the singer\'s own recording, searched by the cleaned title', async () => {
+            searchQq.mockResolvedValue(results([
+                qqResult('kizuna', ['Kizuna AI']),
+                qqResult('sakuna', ['結城さくな']),
+                qqResult('orangestar', ['Orangestar', 'IA'], 'Henceforth'),
+            ]));
+            await expect(findAutomaticOnlineMetadataCandidate(cover)).resolves.toMatchObject({ source: 'qq', songId: 'sakuna' });
+            expect(searchQq).toHaveBeenCalledWith('Henceforth - Sakuna Ch. 結城さくな', 10, 0);
+        });
+
+        it('takes no recording by the original singers', async () => {
+            searchQq.mockResolvedValue(results([qqResult('kizuna', ['Kizuna AI']), qqResult('orangestar', ['Orangestar', 'IA'], 'Henceforth')]));
+            await expect(findAutomaticOnlineMetadataCandidate(cover)).resolves.toBeNull();
+        });
+    });
+
     it('takes no candidate whose length differs by more than three seconds', async () => {
         searchQq.mockResolvedValue(results([{ ...qqSong, durationMs: 204500 }]));
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();

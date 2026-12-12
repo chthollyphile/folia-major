@@ -1,15 +1,12 @@
 // src/utils/lyrics/searchQuery.ts
 // Shared helpers for constructing lyric search queries from song metadata.
 
-import { normalizeLyricMatchText } from './matchScore';
+import { readSongTitle } from './matchScore';
 
 const MAX_ALBUM_QUERY_LENGTH = 48;
 
-const normalizeArtistIdentity = (value: string): string => (
-    normalizeLyricMatchText(value).replace(/\s+/gu, '')
-);
-
-// Removes a duplicated "artist - title" prefix when the provider already supplies artists separately.
+// The title without the singer it names (readSongTitle: "Singer - Song", "Song / Singer") and, when there is an
+// artist to search by, without its cover marks: the artist part of the query already names the singer.
 export const normalizeSongTitleForLyricSearch = (
     title?: string | null,
     artist?: string | null,
@@ -18,12 +15,8 @@ export const normalizeSongTitleForLyricSearch = (
     const trimmedArtist = artist?.trim() || '';
     if (!trimmedTitle || !trimmedArtist) return trimmedTitle;
 
-    const separator = trimmedTitle.match(/^(.+?)\s+-\s+(.+)$/u);
-    if (!separator) return trimmedTitle;
-
-    return normalizeArtistIdentity(separator[1]) === normalizeArtistIdentity(trimmedArtist)
-        ? separator[2].trim()
-        : trimmedTitle;
+    const read = readSongTitle(trimmedTitle, trimmedArtist);
+    return read.coverless ?? read.title;
 };
 
 // Keeps long anime/single album names useful for provider search by dropping catalog notes and credits first.

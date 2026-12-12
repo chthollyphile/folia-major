@@ -731,6 +731,21 @@ describe('autoMatchBestLyric', () => {
         expect(result.qqMid).toBe('correct-mid');
     });
 
+    it('takes the singer\'s own recording of a cover whose title names the singer', async () => {
+        cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+        const original = { id: 210, name: 'Henceforth', durationMs: 240000, artists: [{ id: 1, name: 'Orangestar' }, { id: 2, name: 'IA' }], album: { id: 3, name: 'Henceforth' }, qqMid: 'original' };
+        const cover = { id: 211, name: 'Henceforth', durationMs: 240000, artists: [{ id: 4, name: '結城さくな' }], album: { id: 0, name: '' }, qqMid: 'cover' };
+        searchQQLyricsMock.mockResolvedValue([original, cover]);
+        fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+        const result = await autoMatchBestLyric('Henceforth / 結城さくな(Cover)', 'Sakuna Ch. 結城さくな', 240000);
+
+        expect(searchQQLyricsMock).toHaveBeenCalledWith('Henceforth - Sakuna Ch. 結城さくな', 10, 0);
+        expect(fetchQQLyricsMock).toHaveBeenCalledTimes(1);
+        expect(fetchQQLyricsMock).toHaveBeenCalledWith(expect.objectContaining({ qqMid: 'cover' }));
+        expect(result).toMatchObject({ source: 'qq', qqMid: 'cover' });
+    });
+
     it('applies KuGou active-provider chorus ranges to a QQ best lyric match', async () => {
         const kugouSong = {
             id: 'KUGOU-HASH',
@@ -1071,6 +1086,23 @@ describe('autoMatchBestLyric', () => {
             lyricsUnder('ncm', '555');
 
             expect(await autoMatchBestLyric(title, 'Artist Name', 200000)).toBeNull();
+            expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('takes the cover singer\'s own entry for a song marked as a cover', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric('Song Title (Cover)', 'Artist Name', 200000)).toMatchObject({ source: 'amll', id: 555 });
+        });
+
+        it('does not take the original singer\'s entry for a song marked as a cover', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ artistNames: ['Original Singer'] })]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric('Song Title (Cover)', 'Artist Name', 200000)).toBeNull();
             expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
         });
 

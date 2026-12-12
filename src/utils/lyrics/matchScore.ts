@@ -103,6 +103,91 @@ export function isSameTitleVersion(a: string, b: string): boolean {
 }
 
 /**
+ * Whether `result` is the cut or take of `song` its title names (isSameTitleVersion), the title read as readSongTitle
+ * reads it: a song marked as a cover is the same take as its singer's own recording without the mark
+ * (isCoverSingersRecording), never another singer's.
+ */
+export function isSameSongTitleVersion(song: { title: string; artist: string }, result: SongResult): boolean {
+    const searchTitle = result.name || '';
+    const readTitle = readSongTitle(song.title, song.artist);
+    if (isSameTitleVersion(song.title, searchTitle) || isSameTitleVersion(readTitle.title, searchTitle)) return true;
+    return readTitle.coverless !== null
+        && isCoverSingersRecording(song.artist, readTitle, getArtistText(result))
+        && isSameTitleVersion(readTitle.coverless, searchTitle);
+}
+
+// Between artists in one artist text. "feat" and "ft" only as words: inside a name (Daft Punk, Swift) they split nothing.
+const ARTIST_SEPARATOR = /[,&、/]|\b(?:feat|ft)\b\.?|\bfeaturing\b|与/iu;
+// A channel-style name, "Sakuna Ch. 結城さくな": the channel's name, then the singer's. "Ch." counts only after a space,
+// so a name with dots in it (Mr.Children, B.B. King) stays whole.
+const CHANNEL_NAME = /^(.*\S)\s+ch\.\s*(.*)$/iu;
+
+/** The names one artist goes by, normalized: the name as written, and both halves of a channel-style name. */
+function artistAliases(name: string): string[] {
+    const channel = name.match(CHANNEL_NAME);
+    const names = channel ? [name, channel[1], channel[2]] : [name];
+    return [...new Set(names.map(normalizeLyricMatchText).filter(Boolean))];
+}
+
+/** A name as compared for identity: normalized, its spaces dropped. */
+const nameIdentity = (name: string): string => normalizeLyricMatchText(name).replace(/\s+/gu, '');
+
+// A bracket naming a cover: "(Cover)", "【翻唱】", "（カバー）", "(Covered by …)".
+const BRACKETED_PART = /[([（【]([^)\]）】]*)[)\]）】]/gu;
+const COVER_WORD = /\bcover(?:ed)?\b|カバー|翻唱/iu;
+// The slash between a title and the singer it names: with a space on either side, or a full-width one. A bare "/"
+// is part of the title ("AC/DC", "Fate/Zero").
+const PERFORMER_SLASH = /\s+[/／]\s*|\s*[/／]\s+|／/gu;
+
+const collapseSpaces = (text: string): string => text.replace(/\s+/gu, ' ').trim();
+const removeCoverMarks = (text: string): string => collapseSpaces(text.replace(BRACKETED_PART, part => (COVER_WORD.test(part) ? ' ' : part)));
+
+/** Whether `text` names only the song's artists: the whole artist text, or names each of which one of them goes by. */
+function namesOnlySongArtists(text: string, artist: string): boolean {
+    const identity = nameIdentity(removeCoverMarks(text));
+    if (!identity) return false;
+    if (identity === nameIdentity(artist)) return true;
+    const aliases = new Set(splitArtistsForMatch(artist).flat().map(nameIdentity));
+    const names = removeCoverMarks(text).split(ARTIST_SEPARATOR).map(nameIdentity).filter(Boolean);
+    return names.length > 0 && names.every(name => aliases.has(name));
+}
+
+export interface ReadSongTitle {
+    title: string;
+    coverless: string | null;
+    singer: string | null;
+}
+
+/**
+ * A song's title read against its own artists. `title` drops the singer it names, when that is one of `artist`'s
+ * names: after a slash ("Henceforth / 結城さくな(Cover)", its cover mark kept) or before a dash ("Singer - Song");
+ * `singer` is the name dropped, without its cover marks. `coverless` is that title without its cover marks, or null
+ * when it has none.
+ */
+export function readSongTitle(title: string, artist: string): ReadSongTitle {
+    let read = title.trim();
+    let singer: string | null = null;
+    if (artist.trim()) {
+        const prefix = read.match(/^(.+?)\s+-\s+(.+)$/u);
+        if (prefix && namesOnlySongArtists(prefix[1], artist)) {
+            read = prefix[2].trim();
+            singer = prefix[1].trim();
+        }
+        for (const slash of read.matchAll(PERFORMER_SLASH)) {
+            const before = read.slice(0, slash.index).trim();
+            const after = read.slice(slash.index + slash[0].length);
+            if (!before || !namesOnlySongArtists(after, artist)) continue;
+            const marks = after.match(BRACKETED_PART)?.filter(part => COVER_WORD.test(part)) ?? [];
+            read = [before, ...marks].join(' ');
+            singer = removeCoverMarks(after);
+            break;
+        }
+    }
+    const coverless = removeCoverMarks(read);
+    return { title: read, coverless: coverless && coverless !== collapseSpaces(read) ? coverless : null, singer };
+}
+
+/**
  * Calculates Jaccard character similarity between two normalized strings.
  */
 function stringSimilarity(s1: string, s2: string, normalizer: (value: string) => string = normalizeLyricMatchText): number {
@@ -160,12 +245,17 @@ function calculateDurationScore(targetDurationMs: number, searchDurationMs: numb
 /**
  * Calculates component scores so automatic matching can distinguish title, artist, album, and duration misses.
  */
-function splitArtistsForMatch(artistText: string): string[] {
+function splitArtistsForMatch(artistText: string): string[][] {
     return artistText
-        .split(/[,&、\/]|feat\.?|ft\.?|featuring|与/i)
-        .map(a => normalizeLyricMatchText(a))
-        .filter(a => a.length > 0);
+        .split(ARTIST_SEPARATOR)
+        .map(artistAliases)
+        .filter(aliases => aliases.length > 0);
 }
+
+const isSameArtistName = (a: string, b: string): boolean => (
+    a === b || (a.length >= 3 && b.includes(a)) || (b.length >= 3 && a.includes(b))
+);
+const isSameArtist = (a: string[], b: string[]): boolean => a.some(nameA => b.some(nameB => isSameArtistName(nameA, nameB)));
 
 function calculateArtistSimilarity(target: string, search: string): number {
     const tArtists = splitArtistsForMatch(target);
@@ -177,23 +267,28 @@ function calculateArtistSimilarity(target: string, search: string): number {
     
     let matchCount = 0;
     for (const a1 of tArtists) {
-        for (const a2 of sArtists) {
-            if (a1 === a2 || (a1.length >= 3 && a2.includes(a1)) || (a2.length >= 3 && a1.includes(a2))) {
-                matchCount++;
-                break;
-            }
-        }
+        if (sArtists.some(a2 => isSameArtist(a1, a2))) matchCount++;
     }
     
     const tokenSim = matchCount / Math.max(tArtists.length, sArtists.length);
-    const isMainArtistMatched = tArtists[0] && sArtists[0] && 
-        (tArtists[0] === sArtists[0] || 
-        (tArtists[0].length >= 3 && sArtists[0].includes(tArtists[0])) || 
-        (sArtists[0].length >= 3 && tArtists[0].includes(sArtists[0])));
+    const isMainArtistMatched = isSameArtist(tArtists[0], sArtists[0]);
         
     const mainBonus = isMainArtistMatched ? Math.max(tokenSim, 0.7) : tokenSim;
     
     return Math.max(mainBonus, stringSimilarity(target, search));
+}
+
+// Whether `searchArtist` is the singer of a song marked as a cover: the artist (by any of its names) the title names,
+// else its first artist (the others may well be the original's). Exact names only, where the artist score also counts
+// names that contain one another: the cover mark is let go on this test alone, and another singer's recording keeps it.
+function isCoverSingersRecording(artist: string, readTitle: ReadSongTitle, searchArtist: string): boolean {
+    const artists = splitArtistsForMatch(artist);
+    const named = new Set((readTitle.singer ?? '').split(ARTIST_SEPARATOR).map(nameIdentity).filter(Boolean));
+    const namedArtists = artists.filter(aliases => aliases.some(alias => named.has(nameIdentity(alias))));
+    // A title naming the whole artist text ("A, B - Song") names all of them.
+    const singers = readTitle.singer === null ? artists.slice(0, 1) : namedArtists.length > 0 ? namedArtists : artists;
+    const singerNames = new Set(singers.flat().map(nameIdentity));
+    return splitArtistsForMatch(searchArtist).flat().some(name => singerNames.has(nameIdentity(name)));
 }
 
 export function calculateMatchScoreDetails(
@@ -206,7 +301,12 @@ export function calculateMatchScoreDetails(
     const targetDurationMs = normalizeLyricMatchDurationMs(song.durationMs);
     const searchDurationMs = normalizeLyricMatchDurationMs(createProviderSongMetadata(result).durationMs);
 
-    const titleSimilarity = stringSimilarity(song.title, searchTitle, normalizeTitleForMatch);
+    // The title as it is, without the singer it names, and (on the singer's own recording) without its cover mark:
+    // the best of them counts, so dropping a part never scores a title lower than it did.
+    const readTitle = readSongTitle(song.title, song.artist);
+    const titleVariants = [song.title, readTitle.title];
+    if (readTitle.coverless && isCoverSingersRecording(song.artist, readTitle, searchArtist)) titleVariants.push(readTitle.coverless);
+    const titleSimilarity = Math.max(...titleVariants.map(title => stringSimilarity(title, searchTitle, normalizeTitleForMatch)));
     const titleScore = titleSimilarity * SCORE_WEIGHTS.title;
 
     const artistSimilarity = song.artist.trim()

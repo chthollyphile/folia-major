@@ -10823,7 +10823,7 @@
       "count": 1
     },
     "no-useless-escape": {
-      "count": 9
+      "count": 8
     }
   },
   "src/utils/lyrics/navidromeStructuredLyrics.ts": {
