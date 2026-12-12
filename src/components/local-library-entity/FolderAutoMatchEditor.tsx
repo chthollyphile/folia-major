@@ -191,7 +191,7 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
                     return next;
                 })}
                 onManualMatch={onManualMatch}
-                manualMatchLabel={t('localMusic.manualMetadataMatch')}
+                manualMatchLabel={t('localMusic.matchMetadataAction')}
                 statusBySongId={statusBySongId}
                 disabled={busy}
                 isDaylight={isDaylight}

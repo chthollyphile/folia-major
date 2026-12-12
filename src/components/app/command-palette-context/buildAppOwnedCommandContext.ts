@@ -40,7 +40,7 @@ export type PlaybackCommandContextDeps = Pick<
     | 'shuffleQueue' | 'clearQueue' | 'applyQueueBatchOperation' | 'removeQueueSong'
     | 'moveQueueSongToNext' | 'moveQueueSongToEnd' | 'setReplayGainMode' | 'isFmMode'
     | 'isPersonalFmModeSupported' | 'setPersonalFmSelection' | 'isRecommendationPreferencesOffered'
-    | 'runAutoMatchBestLyric' | 'toggleCurrentSongPureMusicMark'
+    | 'runAutoMatchBestLyric' | 'toggleCurrentSongPureMusicMark' | 'canOpenLyricMatch' | 'openLyricMatch'
     | 'toggleSongLike' | 'isSongLiked'
 > & {
     playSong: (song: SongResult, queue?: SongResult[], isFmCall?: boolean, options?: PlaybackNavigationOptions) => void | Promise<void>;

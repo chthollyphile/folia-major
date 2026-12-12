@@ -11,7 +11,7 @@ import type { PonderSceneScript, PonderTargetDefinition } from '../../../../type
 // 这一格最不直观的地方是它时有时无：当前这首来自 Stage 或者没有来源信息时，
 // 标签排就只有四格，于是「我记得这里有一页」会变成找不到。
 //
-// 「导入 / 导出歌词」那颗按钮也在这里讲：它和在线匹配挨在一起，拆成单独的目标，
+// 「导入 / 导出歌词」那颗按钮也在这里讲：它和「匹配歌词」挨在一起，拆成单独的目标，
 // 悬停在它上面的人得到的会是一个只讲一颗按钮、却看不见左右邻居的教程。
 
 const anchors = SIDE_PANEL_SOURCE_ANCHORS;

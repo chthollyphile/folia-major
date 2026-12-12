@@ -74,6 +74,8 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             canRestoreCurrentLocalSong: () => true,
             openCurrentLocalSongEditor: vi.fn(() => true),
             restoreCurrentLocalSongToFileMetadata: vi.fn(async () => true),
+            canOpenLyricMatch: true,
+            openLyricMatch: vi.fn(() => true),
             isHifiRoute: () => false,
             openHifiSignalPath: vi.fn(),
         },
