@@ -49,10 +49,14 @@ import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclaratio
 // | the platform now                                                  | then                                   |
 // | ----------------------------------------------------------------- | -------------------------------------- |
 // | its source takes part by the table above                          | the source, `route: 'source'`          |
-// | its source takes part, but its breaker has paused it              | the fallback while it can be asked     |
+// | its source takes part, but its breaker has paused it              | the fallback while it can be asked;    |
+// |                                                                   |   the source again while the fallback  |
+// |                                                                   |   is off, paused or unsettled          |
 // | its source does not declare the feature (or is not there at all)  | the fallback                           |
 // | its source is skipped as not-configured, runtime-unavailable,     | the fallback                           |
-// |   needs-account or matching-only, or is not registered            |                                        |
+// |   needs-account, or is not registered                             |                                        |
+// | its source is kept for matching but the feature needs an account  | the fallback: the user allows the      |
+// |   there (skipped as matching-only)                                |   anonymous match, which it is         |
 // | the user switched it off                                          | skipped, `not-enabled`: no fallback    |
 // | the fallback would stand in but its policy has it off             | skipped, `fallback-off`                |
 // | the fallback would stand in but its policy has it paused          | skipped, `fallback-paused`             |
@@ -60,7 +64,9 @@ import { getSourceDeclaration, listSourceDeclarations } from './sourceDeclaratio
 // | the fallback would stand in but the sources have not settled yet  | skipped, as the source is (as before)  |
 // |   (sourceReadiness.sourcesSettledNow)                             |                                        |
 //
-// The last row keeps the first seconds of a start from asking the fallback just before the source registers.
+// The last row keeps the first seconds of a start from asking the fallback just before the source registers. The
+// source paused by its breaker is asked again rather than skipped while its fallback cannot be: the breaker spares a
+// failing source, and turning the fallback off must not take the source away with it.
 
 export type CrossSourceFeature = 'search' | 'metadata' | 'lyrics';
 /** Whether a source does the feature with no one signed in ('anonymous') or only with an account ('account'). */
