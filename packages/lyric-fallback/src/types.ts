@@ -54,6 +54,9 @@ export interface FallbackSong {
     album?: FallbackAlbumRef;
     /** Milliseconds. */
     durationMs?: number;
+    /** Other names of the song (a platform's aliases), and its title translated: the host matches by them too. */
+    aliases?: string[];
+    translatedTitles?: string[];
     /** The ids other sources know the song by: `{ '<source id>': '<the song's id there>' }`. */
     lyricIds?: Record<string, string>;
     /** The platform's own data of the song, handed back with it. */
