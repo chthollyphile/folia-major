@@ -154,6 +154,54 @@ describe('localMusicService lyric matching', () => {
         }));
     });
 
+    it('writes the details of the platform song the same match found when AMLL DB\'s own search gave the lyrics', async () => {
+        const lyrics = { lines: [], isWordByWord: true };
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({
+            lyrics,
+            source: 'amll',
+            id: 555,
+            matchedLyricsProviderPlatform: 'ncm',
+            song: { id: 555, name: 'Plain title', artists: [{ id: 0, name: 'Singer' }], album: { id: 0, name: 'Album' }, durationMs: 0, amllDbPlatform: 'ncm' },
+            platformSong: {
+                source: 'qq',
+                song: {
+                    id: 'mid-4242', qqMid: 'mid-4242', name: 'Plain title', artists: [{ id: 1, name: 'Singer' }],
+                    album: { id: 2, name: 'Album', coverUrl: 'https://cover.test/qq.jpg' }, durationMs: 200000,
+                },
+            },
+        });
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as unknown as LocalSong;
+
+        await expect(matchLyrics(local)).resolves.toBe(lyrics);
+
+        expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', expect.objectContaining({
+            source: 'qq', songId: 'mid-4242', coverUrl: 'https://cover.test/qq.jpg', artists: [expect.objectContaining({ name: 'Singer' })],
+        }), expect.objectContaining({
+            songPatch: expect.objectContaining({ matchedLyricsSource: 'amll', matchedLyricsSongId: 555, useOnlineCover: true }),
+        }));
+    });
+
+    it('writes the details of the NetEase song an AMLL DB match was found under, as before', async () => {
+        const lyrics = { lines: [], isWordByWord: true };
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({
+            lyrics,
+            source: 'amll',
+            id: 101,
+            matchedLyricsProviderPlatform: 'ncm',
+            song: {
+                id: 101, name: 'Plain title', artists: [{ id: 1, name: 'Singer' }],
+                album: { id: 2, name: 'Album', coverUrl: 'https://cover.test/ncm.jpg' }, durationMs: 200000,
+            },
+        });
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as unknown as LocalSong;
+
+        await matchLyrics(local);
+
+        expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', expect.objectContaining({
+            source: 'netease', songId: 101, coverUrl: 'https://cover.test/ncm.jpg',
+        }), expect.not.objectContaining({ lyricsOnly: true }));
+    });
+
     // Folium 2.0 方案 §7.1（审查第 1 条）：按能匹配本地歌的来源匹配，写进本地歌的是那个来源和它认歌的 id，不是写死的网易云
     // （网易云现在是外部音源模组，这里没有注册）。
     it('writes the source it matched with, and that source\'s own song id', async () => {

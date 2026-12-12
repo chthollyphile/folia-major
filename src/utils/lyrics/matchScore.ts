@@ -58,6 +58,48 @@ function normalizeTitleForMatch(value: string): string {
     );
 }
 
+// Words that mark a cut or take of a song (a TV size, a live take, a backing track), by kind: two titles that differ
+// in them name recordings of other lengths, whose lyrics are timed otherwise. Wider than the markers the title score
+// above keeps (`versionMarkerPattern`): widening those would change every source's score.
+const TITLE_VERSION_MARKERS: ReadonlyArray<readonly [string, RegExp]> = [
+    ['tv', /\btv\b|テレビサイズ/u],
+    ['short', /\bshort\b|ショート/u],
+    ['instrumental', /instrumental|\binst\b|off\s*vocal|karaoke|伴奏|カラオケ|インスト/u],
+    ['acoustic', /acoustic|アコースティック|不插电/u],
+    ['piano', /piano|ピアノ|钢琴/u],
+    ['live', /\blive\b|ライブ|现场/u],
+    ['remix', /remix|\bmix\b|リミックス/u],
+    ['cover', /\bcover\b|カバー|翻唱/u],
+    ['remaster', /remaster/u],
+    ['edit', /\bedit\b/u],
+    ['arrange', /arrange|アレンジ/u],
+    ['tempo', /sped\s*up|speed\s*up|slowed|nightcore/u],
+    ['demo', /\bdemo\b/u],
+];
+// "Ver." in brackets the kinds above do not name (an English version, an album version): told apart by their words.
+const GENERIC_VERSION_WORDS = /\bver\b\.?|\bversion\b|バージョン|版/gu;
+
+/** The cut or take `title` names (TITLE_VERSION_MARKERS), as keys: none for the plain song. */
+function titleVersionMarkers(title: string): Set<string> {
+    const text = title.normalize('NFKC').toLowerCase();
+    const markers = new Set<string>();
+    for (const [kind, pattern] of TITLE_VERSION_MARKERS) {
+        if (pattern.test(text)) markers.add(kind);
+    }
+    for (const [, content] of text.matchAll(/[([（【]([^)\]）】]+)[)\]）】]/gu)) {
+        if (!content.match(GENERIC_VERSION_WORDS) || TITLE_VERSION_MARKERS.some(([, pattern]) => pattern.test(content))) continue;
+        markers.add(`ver:${normalizeLyricMatchText(content.replace(GENERIC_VERSION_WORDS, ''))}`);
+    }
+    return markers;
+}
+
+/** Whether two titles name the same cut or take of a song: the same version markers, or none on either. */
+export function isSameTitleVersion(a: string, b: string): boolean {
+    const markersA = titleVersionMarkers(a);
+    const markersB = titleVersionMarkers(b);
+    return markersA.size === markersB.size && [...markersA].every(marker => markersB.has(marker));
+}
+
 /**
  * Calculates Jaccard character similarity between two normalized strings.
  */

@@ -257,7 +257,7 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
             id: 1, filename: 'entry.ttml', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
             ncmMusicIds: ['555'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
         }]);
-        vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 1, words: [] }], isWordByWord: true });
+        vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 170, words: [] }], isWordByWord: true });
 
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq' })).resolves.toMatchObject({
             source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true },
