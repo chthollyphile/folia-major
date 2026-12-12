@@ -47,11 +47,12 @@ const NomandAsciiLayer: React.FC<NomandAsciiLayerProps> = ({
 }) => {
     const drawn = useFirstFrameDrawn();
     const boxRef = useRef<HTMLDivElement | null>(null);
+    const hostRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const rendererRef = useRef<AsciiRenderer | null>(null);
     const phaseRef = useRef(0);
     const [ready, setReady] = useState(false);
-    // A lost context comes back on a new canvas: the key remounts it and everything built on it.
+    // A restored context is rebuilt from scratch: everything built on the old one is gone.
     const [generation, setGeneration] = useState(0);
 
     const motion = staticMode ? 0 : tuning.asciiMotion;
@@ -93,10 +94,17 @@ const NomandAsciiLayer: React.FC<NomandAsciiLayerProps> = ({
         drawNow();
     }).current;
 
-    // The renderer lives as long as its canvas.
+    // The renderer lives as long as its canvas. Each run makes its own canvas: dispose() loses the
+    // context, and a canvas whose context was lost hands the same dead context back to getContext,
+    // so a rerun on the old canvas (StrictMode, a new first-frame report) would draw nothing.
     useEffect(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return undefined;
+        const host = hostRef.current;
+        if (!host) return undefined;
+        const canvas = document.createElement('canvas');
+        canvas.className = 'absolute left-0 top-0';
+        canvas.style.imageRendering = 'pixelated';
+        host.appendChild(canvas);
+        canvasRef.current = canvas;
         let renderer: AsciiRenderer | null = null;
         try {
             renderer = createAsciiRenderer(canvas);
@@ -104,6 +112,8 @@ const NomandAsciiLayer: React.FC<NomandAsciiLayerProps> = ({
             console.warn('[nomand-ascii] renderer failed', error);
         }
         if (!renderer) {
+            canvas.remove();
+            canvasRef.current = null;
             drawn();
             return undefined;
         }
@@ -123,7 +133,9 @@ const NomandAsciiLayer: React.FC<NomandAsciiLayerProps> = ({
             canvas.removeEventListener('webglcontextlost', onLost);
             canvas.removeEventListener('webglcontextrestored', onRestored);
             rendererRef.current = null;
+            canvasRef.current = null;
             renderer.dispose();
+            canvas.remove();
         };
     }, [generation, drawn, fit]);
 
@@ -194,12 +206,7 @@ const NomandAsciiLayer: React.FC<NomandAsciiLayerProps> = ({
             className="absolute inset-0 overflow-hidden"
             style={{ backgroundColor: theme.backgroundColor }}
         >
-            <canvas
-                key={generation}
-                ref={canvasRef}
-                className="absolute left-0 top-0"
-                style={{ imageRendering: 'pixelated', opacity: ready ? 1 : 0 }}
-            />
+            <div ref={hostRef} className="absolute inset-0" style={{ opacity: ready ? 1 : 0 }} />
         </div>
     );
 };

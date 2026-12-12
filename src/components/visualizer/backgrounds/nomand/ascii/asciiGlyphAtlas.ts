@@ -1,6 +1,6 @@
 // src/components/visualizer/backgrounds/nomand/ascii/asciiGlyphAtlas.ts
 // The glyphs of the Nomand ASCII effect, after living-ascii (MIT, Copyright (c) 2026 Yusen,
-// https://github.com/yusen-dev/living-ascii): plain ASCII characters as 5×7 bitmaps — a ramp
+// https://github.com/yusen-dev/living-ascii; see livingAscii.LICENSE.txt): plain ASCII characters as 5×7 bitmaps — a ramp
 // from dark to bright for cells without a clear direction, and the line characters - / | \
 // for cells whose texture runs one way. living-ascii draws its own strokes at many angles and
 // weights there; on a screen of them the picture reads as a sheet of slashes, not as text.

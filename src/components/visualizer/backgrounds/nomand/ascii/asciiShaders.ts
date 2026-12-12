@@ -1,7 +1,8 @@
 import { ASCII_ANGLE_BINS, ASCII_CELL_H, ASCII_CELL_W, ASCII_DASH_INDEX, ASCII_GLYPH_COUNT, ASCII_RAMP_COUNT } from './asciiGlyphAtlas';
 
 // src/components/visualizer/backgrounds/nomand/ascii/asciiShaders.ts
-// The two passes of the Nomand ASCII effect, after living-ascii (MIT, Copyright (c) 2026 Yusen).
+// The two passes of the Nomand ASCII effect, after living-ascii (MIT, Copyright (c) 2026 Yusen;
+// see livingAscii.LICENSE.txt).
 // The cell pass reads, for each 5×7 cell, the picture's colour and the direction its texture
 // runs, and turns that direction with living-ascii's "school of fish" heading field, so whole
 // regions sway together and the line characters turn with them. living-ascii rebuilds the picture

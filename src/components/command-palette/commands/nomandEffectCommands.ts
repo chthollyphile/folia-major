@@ -1,5 +1,6 @@
 import type { CommandPaletteCommand } from '../types';
 import type { NomandBackgroundEffect } from '../../../types';
+import { createToggleCommand } from '../commandFactories';
 
 // src/components/command-palette/commands/nomandEffectCommands.ts
 // 漫游背景的六种效果，一种一条命令：切到漫游并换上那个效果。列在漫游自己的切换命令后面。
@@ -11,17 +12,9 @@ const nomandEffectCommand = (
     title: string,
     description: string,
     keywords: string[],
-): CommandPaletteCommand => ({
-    id,
-    group: 'visualizer',
-    title,
-    description,
-    keywords,
-    execute: (_input, context) => {
-        context.visualizer.setVisualizerBackgroundMode('nomand');
-        context.visualizer.setNomandBackgroundTuning({ effect });
-        return true;
-    },
+): CommandPaletteCommand => createToggleCommand(id, 'visualizer', title, description, keywords, context => {
+    context.visualizer.setVisualizerBackgroundMode('nomand');
+    context.visualizer.setNomandBackgroundTuning({ effect });
 });
 
 export const NOMAND_EFFECT_COMMANDS: CommandPaletteCommand[] = [
