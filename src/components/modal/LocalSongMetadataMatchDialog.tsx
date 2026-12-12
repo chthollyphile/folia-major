@@ -177,7 +177,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
             <div role="dialog" aria-modal="true" className={`${panelTheme} flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl`}>
                 <header className="flex items-center justify-between border-b border-current/10 px-5 py-4">
                     <div className="min-w-0">
-                        <h3 className="truncate text-lg font-bold">{t('localMusic.manualMetadataMatch')}</h3>
+                        <h3 className="truncate text-lg font-bold">{t('localMusic.matchMetadataAction')}</h3>
                         <p className="mt-1 truncate text-xs opacity-60">{song.title || song.importedMetadata.title}</p>
                         <div className="mt-1 flex min-w-0 items-center gap-2">
                             <span title={song.fileName} className="flex min-w-0 items-center gap-1 text-[11px] opacity-45">

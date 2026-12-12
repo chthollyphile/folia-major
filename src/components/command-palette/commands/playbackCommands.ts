@@ -213,9 +213,10 @@ export const playbackCommands: CommandPaletteCommand[] = [
         id: 'playback-auto-match-best-lyric',
         executeShortcut: 'a',
         group: 'playback',
-        title: 'Match best lyrics',
+        // 「自动」写进标题，和打开匹配窗口的「为当前歌曲匹配歌词」分开。
+        title: 'Auto-match best lyrics',
         description: 'Run automatic best lyric matching for the current song',
-        keywords: ['best lyrics', 'auto match lyrics', '最佳歌词', '匹配最佳歌词', '自动匹配歌词'],
+        keywords: ['best lyrics', 'auto match lyrics', '最佳歌词', '匹配最佳歌词', '自动匹配最佳歌词', '自动匹配歌词'],
         execute: (_input, context) => context.playback.runAutoMatchBestLyric(),
     },
     {
@@ -243,10 +244,11 @@ export const playbackCommands: CommandPaletteCommand[] = [
     }),
     defineCommand({
         id: 'playback-edit-local-song-info',
-        // 与播放面板封面页的铅笔同一个窗口、同一个判断（getEditableLocalSongId）。
+        // 与播放面板封面页的铅笔、本地页的「匹配元数据」同一个窗口、同一个判断（getEditableLocalSongId）。标题跟窗口
+        // 叫「匹配元数据」，关键词留着「编辑歌曲信息」，按旧叫法也搜得到。
         isAvailable: context => (context ? context.playback.canEditCurrentLocalSong : true),
         group: 'playback',
-        title: 'Edit current song info',
+        title: 'Match metadata for current song',
         description: 'Open the metadata match window of the current local song to change its title, artists, album or cover',
         keywords: ['edit song info', 'edit metadata', 'match metadata', '编辑歌曲信息', '修改元数据', '匹配元数据'],
         icon: Pencil,
