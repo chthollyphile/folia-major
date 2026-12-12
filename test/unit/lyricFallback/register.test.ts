@@ -67,7 +67,13 @@ describe('registerLyricFallbackPlatforms', () => {
 
     it('registers none the build does not carry, the build\'s list where none is given', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
-        undo.push(registerLyricFallbackPlatforms({ platforms: ['netease', 'kugou'], request: fakeRequest() }));
+        undo.push(registerLyricFallbackPlatforms({ platforms: ['kugou'], request: fakeRequest() }));
+        expect(listLyricSourceFallbacks()).toEqual([{
+            id: 'kugou', labelKey: 'lyricProvider.kugou', platform: true, metadataMatch: true, localMetadataIdentity: true,
+        }]);
+        undo.splice(0).forEach(step => step());
+        // A platform the build carries with no directory in the package (none of its code bundled) is not registered.
+        undo.push(registerLyricFallbackPlatforms({ platforms: ['missing-platform'], request: fakeRequest() }));
         expect(listLyricSourceFallbacks()).toEqual([]);
         undo.splice(0).forEach(step => step());
 

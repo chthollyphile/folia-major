@@ -5,6 +5,7 @@ import {
     type LyricSourceEntry,
     type LyricSourceFallbackAccess,
 } from '../../utils/lyrics/lyricSources';
+import { isPureMusicLyricText } from '../../utils/lyrics/pureMusic';
 import { lyricFallbackBuildPlatforms } from './policy';
 import { toFallbackSong, toHostFallbackSong, toProviderResult } from './toProviderResult';
 import { createLyricFallbackTransport } from './transport';
@@ -66,7 +67,8 @@ export const registerLyricFallbackPlatforms = (options: LyricFallbackRegistratio
     if (registered) return registered;
     const carried = options.platforms ?? lyricFallbackBuildPlatforms();
     const request = options.request ?? createLyricFallbackTransport();
-    const platforms = fallbackPlatforms.filter(platform => carried.includes(platform.id)).map(platform => platform.create({ request }));
+    const env: FallbackEnv = { request, isPureMusicText: text => isPureMusicLyricText(text) };
+    const platforms = fallbackPlatforms.filter(platform => carried.includes(platform.id)).map(platform => platform.create(env));
     const undo = platforms.map(platform => registerLyricSourceFallback(entryOf(platform), fallbackAccessOf(platform)));
     const unregister = () => {
         if (registered !== unregister) return;

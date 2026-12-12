@@ -12,7 +12,9 @@ import type {
 //
 // - Calls: one call is one member of the fallback's access (a search, a lyric, a detail, a chorus), however many requests
 //   it makes. At most `concurrency` run at once, starts are `spacingMs` apart and at most `perWindow` in any `windowMs`.
-//   Waiting calls start by priority (foreground, then prefetch, then background), in the order they came within one.
+//   These limits count calls, not HTTP requests: a platform's lyric call can make several in a row (a search for its
+//   candidate, the download, the chorus beside it), which go out as one call's and are not spaced. Waiting calls start
+//   by priority (foreground, then prefetch, then background), in the order they came within one.
 // - The same call (platform, member, arguments) while one is waiting or running joins it: one request, and the joined
 //   call's priority raises the waiting one's. A finished call's answer is kept in memory for a while (CACHE below), so
 //   asking again sends nothing; a failure is not kept.

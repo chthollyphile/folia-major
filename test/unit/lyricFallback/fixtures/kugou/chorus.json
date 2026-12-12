@@ -1,0 +1,17 @@
+{
+  "status": 1,
+  "error_code": 0,
+  "errcode": 0,
+  "errmsg": "",
+  "data": [
+    {
+      "start_time": "84170",
+      "end_time": "142170",
+      "timelength": "58000",
+      "author_name": "周杰伦",
+      "hash": "B3A52A7A958BF0AED0EBFBA2E9A818B7",
+      "audio_id": "20505418",
+      "audio_name": "晴天"
+    }
+  ]
+}
