@@ -45,8 +45,9 @@ const askFallback = async (
     target: LyricMatchSearchTarget,
 ): Promise<NavidromeLyricFallback | null> => {
     const access = getLyricSourceAccess(source, 'metadata');
-    const [song] = await access.search(query, 1, target);
-    if (!song) return null;
+    const songs = await access.search(query, 1, target);
+    if (songs.length === 0) return null;
+    const song = songs[0];
     const fetched = await access.fetch(song, { chorusRanges: [] }) ?? { lyrics: null, isPureMusic: false };
     // As omni.getLyrics does for a provider's answer: the chorus from the ranges it gave, or from the text.
     const { result } = await resolveProviderLyricsChorus(fetched, { providerId: source, songId: song.id });
