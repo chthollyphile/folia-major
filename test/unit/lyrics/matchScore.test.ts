@@ -372,3 +372,105 @@ describe('a backing track', () => {
         expect(calculateMatchScoreDetails(target, scored('Song Title (Off Vocal Ver.)', ['Aimer'], 'Album')).titleMatched).toBe(true);
     });
 });
+
+describe('artist names in Han characters and kana', () => {
+    // Japanese and Chinese catalogs write one name in their own forms of a character.
+    it.each([
+        ['茅原実里', '茅原实里'],
+        ['沢野弘之', '泽野弘之'],
+        ['桜井和寿', '樱井和寿'],
+        ['斎藤千和', '斋藤千和'],
+        ['水樹奈々', '水樹奈奈'],
+    ])('takes %s and %s for one artist', (name, other) => {
+        const target = { title: 'Song Title', artist: name, durationMs: 200_000 };
+        const result = scored('Song Title', [other]);
+        expect(calculateMatchScoreDetails(target, result).artistMatched).toBe(true);
+        expect(takenForMetadata(target, result)).toBe(true);
+    });
+
+    it('does not take a name sharing one character of three for the artist', () => {
+        const target = { title: 'Song Title', artist: '周杰伦', durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('Song Title', ['周华健'])).artistMatched).toBe(false);
+    });
+
+    // Written partly in Latin letters, partly in Han: compared as letters, which the romanized form does not match.
+    it('does not take a name mixing Latin letters and Han for its romanized form', () => {
+        const target = { title: 'Pretender', artist: 'Official髭男dism', durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('Pretender', ['Official HIGE DANdism'])).artistMatched).toBe(false);
+    });
+
+    // A name in kana and its Chinese name in Han alone are not compared by name; the album stands in for them.
+    it.each([
+        ['中島みゆき', '中岛美雪'],
+        ['宇多田ヒカル', '宇多田光'],
+    ])('takes the album for %s written %s', (name, other) => {
+        const target = { title: 'Song Title', artist: name, album: 'Album Title', durationMs: 200_000 };
+        expect(takenForLyrics(calculateMatchScoreDetails(target, scored('Song Title', [other], 'Album Title'), 'lyrics'))).toBe(true);
+    });
+});
+
+describe('artists written together', () => {
+    it.each(['周深;王菲', '周深；王菲', '周深，王菲', '周深／王菲', '周深＆王菲'])('splits %s into its artists', (artist) => {
+        const target = { title: '光年之外', artist, durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('光年之外', ['周深', '王菲'])).artistSimilarity).toBe(1);
+        const single = { title: '光年之外', artist: '周深', durationMs: 200_000 };
+        expect(takenForMetadata(single, scored('光年之外', [artist]))).toBe(true);
+    });
+
+    it('keeps a name with a middle dot whole', () => {
+        const target = { title: 'Imagine', artist: 'ジョン・レノン', durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('Imagine', ['ジョン'])).artistMatched).toBe(false);
+    });
+});
+
+describe('an album that is not the song\'s', () => {
+    // Counted half only when the artist and the length both match: then it is the same recording on another release.
+    it.each([
+        ['without an artist or a length', { title: 'Main Theme', artist: '', album: 'Kumo no Mukou OST', durationMs: 0 }],
+        ['without an artist or a length, in Han characters', { title: '主题曲', artist: '', album: '云之彼端约定的地方 原声带', durationMs: 0 }],
+        ['by the artist, of no known length', { title: 'Main Theme', artist: 'Nobuo Uematsu', album: 'Kumo no Mukou OST', durationMs: 0 }],
+    ])('does not raise a same-titled song on another album %s', (_label, target) => {
+        const other = target.title === '主题曲'
+            ? scored('主题曲', ['别的作曲家'], '火影忍者 原声带', 240_000)
+            : scored('Main Theme', ['Nobuo Uematsu'], 'Final Fantasy OST', 240_000);
+        expect(takenForMetadata(target, other)).toBe(false);
+        expect(takenForLyrics(calculateMatchScoreDetails(target, other, 'lyrics'))).toBe(false);
+    });
+
+    it('scores a candidate with no album as one on another album', () => {
+        const target = { title: '晴天', artist: '周杰伦', album: '叶惠美', durationMs: 240_000 };
+        const elsewhere = calculateMatchScoreDetails(target, scored('晴天', ['周杰伦'], '周杰伦精选', 240_000));
+        const unnamed = calculateMatchScoreDetails(target, scored('晴天', ['周杰伦'], '', 240_000));
+        expect(unnamed.score).toBe(elsewhere.score);
+        expect(unnamed.score).toBeGreaterThanOrEqual(AUTO_MATCH_MIN_SCORE);
+    });
+});
+
+describe('a take in another language', () => {
+    it.each([
+        ['Fancy (Japanese ver.)', 'FANCY -Japanese ver.-'],
+        ['FANCY -Japanese ver.-', 'Fancy (Japanese ver.)'],
+        ['Song (English Version)', 'Song - English Version'],
+    ])('is the same take written %s or %s', (title, other) => {
+        expect(calculateMatchScoreDetails({ title, artist: 'TWICE', durationMs: 200_000 }, scored(other, ['TWICE'])).titleMatched).toBe(true);
+    });
+
+    it('is not the song itself when only a dash names the language', () => {
+        expect(calculateMatchScoreDetails({ title: 'Song', artist: 'TWICE', durationMs: 200_000 }, scored('Song - English Version', ['TWICE'])).titleMatched).toBe(false);
+    });
+});
+
+describe('names compared closely', () => {
+    // A katakana loanword is not its English spelling: the title in Latin letters is found by the alias search.
+    it('does not take a katakana title for its English spelling', () => {
+        expect(calculateMatchScoreDetails({ title: 'レモン', artist: '米津玄師', durationMs: 200_000 }, scored('Lemon', ['米津玄師'])).titleMatched).toBe(false);
+    });
+
+    it('takes a long vowel written "ou" or "o" for one name', () => {
+        expect(calculateMatchScoreDetails({ title: 'Song', artist: 'Kotarou Oshio', durationMs: 200_000 }, scored('Song', ['Kotaro Oshio'])).artistMatched).toBe(true);
+    });
+
+    it('does not take a name of two letters inside a longer one for the artist', () => {
+        expect(calculateMatchScoreDetails({ title: 'Story', artist: 'Ai', durationMs: 200_000 }, scored('Story', ['Ai Otsuka'])).artistMatched).toBe(false);
+    });
+});

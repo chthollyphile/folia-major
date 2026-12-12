@@ -1,7 +1,7 @@
 import { SongResult } from '../../types';
 import { normalizeLyricMatchDurationMs } from './duration';
 import { createProviderSongMetadata } from '../songMetadata';
-import { areWrittenAlike, isSameArtistName, normalizedTextSimilarity } from './matchSimilarity';
+import { areWrittenAlike, isSameArtistName, normalizedTextSimilarity, type ArtistNameForMatch } from './matchSimilarity';
 
 import * as wanakana from 'wanakana';
 import * as OpenCC from 'opencc-js/t2cn';
@@ -18,8 +18,8 @@ const SCORE_WEIGHTS = {
 const AUTO_MATCH_COMPONENT_MISS_SCORE_CAP = 74;
 const TITLE_MATCH_MIN_SIMILARITY = 0.65;
 const ALBUM_MATCH_MIN_SIMILARITY = 0.65;
-// What a known album that is not the song's counts for: half. A single, an album and a best-of carry one recording,
-// so another album says little against a song whose title, artist and length match.
+// What a known album that is not the song's counts for when the artist and the length match: half. A single, an album
+// and a best-of carry one recording, so another album says little against a song whose title, artist and length match.
 const ALBUM_MISS_SIMILARITY = 0.5;
 /** The lowest score an automatic match takes, lyric (autoMatchBestLyric.ts) or metadata (onlineMetadataSearchService.ts). */
 export const AUTO_MATCH_MIN_SCORE = 75;
@@ -146,6 +146,10 @@ function titleVersionMarkers(title: string): Set<string> {
         if (!content.match(GENERIC_VERSION_WORDS) || TITLE_VERSION_MARKERS.some(([, pattern]) => pattern.test(content))) continue;
         markers.add(`ver:${normalizeLyricMatchText(content.replace(GENERIC_VERSION_WORDS, ''))}`);
     }
+    // A language may close the title after a dash too ("FANCY -Japanese ver.-", "Song - English Version").
+    const dashed = text.match(/\s-\s*([^-]+?)\s*-?\s*$/u) ?? text.match(/-([^-]+)-\s*$/u);
+    const dashedLanguage = dashed ? bracketLanguage(dashed[1]) : null;
+    if (dashedLanguage) markers.add(`lang:${dashedLanguage}`);
     return markers;
 }
 
@@ -161,10 +165,6 @@ export function isSameTitleVersion(a: string, b: string): boolean {
 const wordsVersionMarkers = (title: string): Set<string> => new Set([...titleVersionMarkers(title)]
     .filter(marker => marker === 'instrumental' || marker.startsWith('lang:')));
 
-/** Whether two titles name takes with the same words (wordsVersionMarkers): the same backing track or language, or none. */
-function isSameWordsVersion(a: string, b: string): boolean {
-    return sameMarkers(wordsVersionMarkers(a), wordsVersionMarkers(b));
-}
 
 /**
  * Whether `result` is the cut or take of `song` its title names (isSameTitleVersion), under any reading of the title
@@ -177,7 +177,7 @@ export function isSameSongTitleVersion(song: { title: string; artist: string }, 
 }
 
 // Between artists in one artist text. "feat" and "ft" only as words: inside a name (Daft Punk, Swift) they split nothing.
-const ARTIST_SEPARATOR = /[,&、/]|\b(?:feat|ft)\b\.?|\bfeaturing\b|与/iu;
+const ARTIST_SEPARATOR = /[,&、/;；，／＆]|\b(?:feat|ft)\b\.?|\bfeaturing\b|与/iu;
 // A channel-style name, "Sakuna Ch. 結城さくな": the channel's name, then the singer's. "Ch." counts only after a space,
 // so a name with dots in it (Mr.Children, B.B. King) stays whole.
 const CHANNEL_NAME = /^(.*\S)\s+ch\.\s*(.*)$/iu;
@@ -430,25 +430,49 @@ function calculateDurationScore(targetDurationMs: number, searchDurationMs: numb
     return { multiplier: 0.1, matched: false };
 }
 
-/**
- * Calculates component scores so automatic matching can distinguish title, artist, album, and duration misses.
- */
-function splitArtistsForMatch(artistText: string): string[] {
+const artistNameForMatch = (written: string): ArtistNameForMatch => ({ written: written.trim(), normalized: normalizeLyricMatchText(written) });
+
+/** The artists an artist text names, each as written and normalized. */
+function splitArtistsForMatch(artistText: string): ArtistNameForMatch[] {
     return artistText
         .split(ARTIST_SEPARATOR)
-        .map(a => normalizeLyricMatchText(a))
-        .filter(a => a.length > 0);
+        .map(artistNameForMatch)
+        .filter(name => name.normalized.length > 0);
 }
 
-/** The share of the artists named on both sides (isSameArtistName), at least 0.7 when the first ones are one. */
-function calculateArtistSimilarity(target: string, search: string): number {
-    const tArtists = splitArtistsForMatch(target);
+/**
+ * The share of the artists named on both sides (isSameArtistName), at least 0.7 when the first ones are one, or when
+ * the two texts are one name as a whole (written together in a way the separators do not split).
+ */
+function calculateArtistSimilarity(target: SongSide['artists'], search: string): number {
     const sArtists = splitArtistsForMatch(search);
-    if (tArtists.length === 0 || sArtists.length === 0) return 0;
+    if (target.names.length === 0 || sArtists.length === 0) return 0;
 
-    const matchCount = tArtists.filter(a1 => sArtists.some(a2 => isSameArtistName(a1, a2))).length;
-    const tokenSim = matchCount / Math.max(tArtists.length, sArtists.length);
-    return isSameArtistName(tArtists[0], sArtists[0]) ? Math.max(tokenSim, 0.7) : tokenSim;
+    const matchCount = target.names.filter(a1 => sArtists.some(a2 => isSameArtistName(a1, a2))).length;
+    const tokenSim = matchCount / Math.max(target.names.length, sArtists.length);
+    const oneName = isSameArtistName(target.names[0], sArtists[0]) || isSameArtistName(target.whole, artistNameForMatch(search));
+    return oneName ? Math.max(tokenSim, 0.7) : tokenSim;
+}
+
+/** What the score reads off the song itself, the same for every candidate: kept for the last song scored. */
+interface SongSide {
+    wordsMarkers: ReadonlySet<string>;
+    artists: { names: ArtistNameForMatch[]; whole: ArtistNameForMatch };
+    album: string;
+}
+
+let lastSongSide: { title: string; artist: string; album: string; side: SongSide } | null = null;
+
+function readSongSide(song: { title: string; artist: string; album?: string }): SongSide {
+    const album = song.album || '';
+    if (lastSongSide?.title === song.title && lastSongSide.artist === song.artist && lastSongSide.album === album) return lastSongSide.side;
+    const side: SongSide = {
+        wordsMarkers: wordsVersionMarkers(song.title),
+        artists: { names: splitArtistsForMatch(song.artist), whole: artistNameForMatch(song.artist) },
+        album: normalizeTitleForMatch(album),
+    };
+    lastSongSide = { title: song.title, artist: song.artist, album, side };
+    return side;
 }
 
 export function calculateMatchScoreDetails(
@@ -463,6 +487,7 @@ export function calculateMatchScoreDetails(
     const searchDurationMs = normalizeLyricMatchDurationMs(createProviderSongMetadata(result).durationMs);
 
     const duration = calculateDurationScore(targetDurationMs, searchDurationMs);
+    const songSide = readSongSide(song);
     // The best of the readings that count for this candidate (titleReadingsFor): the title as it is is always one, so
     // reading it never scores a title lower than it did.
     const plainTitleSimilarity = stringSimilarity(song.title, searchTitle, normalizeTitleForMatch);
@@ -471,27 +496,31 @@ export function calculateMatchScoreDetails(
         .map(title => stringSimilarity(title, searchTitle, normalizeTitleForMatch)));
     const titleScore = titleSimilarity * SCORE_WEIGHTS.title;
 
-    const artistSimilarity = song.artist.trim()
-        ? calculateArtistSimilarity(song.artist, searchArtist)
+    const hasTargetArtist = Boolean(song.artist.trim());
+    const artistSimilarity = hasTargetArtist
+        ? calculateArtistSimilarity(songSide.artists, searchArtist)
         : 1;
     const artistScore = artistSimilarity * SCORE_WEIGHTS.artist;
+    const artistMatched = !hasTargetArtist || artistSimilarity >= 0.5;
 
     const hasTargetAlbum = Boolean(song.album?.trim());
     const hasSearchAlbum = Boolean(searchAlbum.trim());
     const albumSimilarity = hasTargetAlbum && hasSearchAlbum
-        ? stringSimilarity(song.album || '', searchAlbum, normalizeTitleForMatch)
+        ? normalizedTextSimilarity(songSide.album, normalizeTitleForMatch(searchAlbum))
         : null;
-    const albumScore = albumSimilarity === null
-        ? (hasTargetAlbum ? 0 : SCORE_WEIGHTS.album)
-        : Math.max(albumSimilarity, ALBUM_MISS_SIMILARITY) * SCORE_WEIGHTS.album;
+    // The same recording on another release (ALBUM_MISS_SIMILARITY): only when the song names its artist and both the
+    // artist and the length match. Without them another album is another song's, as with no album named at all.
+    const sameRecordingElsewhere = hasTargetArtist && artistMatched && duration.matched === true;
+    const albumScore = !hasTargetAlbum
+        ? SCORE_WEIGHTS.album
+        : (sameRecordingElsewhere ? Math.max(albumSimilarity ?? 0, ALBUM_MISS_SIMILARITY) : albumSimilarity ?? 0) * SCORE_WEIGHTS.album;
 
     const identityScore = titleScore + artistScore + albumScore;
     // For lyrics a title that matches only as read must match in length too. A backing track or a take in another
-    // language is as long as the song and named after it, but its words are not the song's (isSameWordsVersion).
-    const titleMatched = titleSimilarity >= TITLE_MATCH_MIN_SIMILARITY && isSameWordsVersion(song.title, searchTitle) && (
+    // language is as long as the song and named after it, but its words are not the song's (wordsVersionMarkers).
+    const titleMatched = titleSimilarity >= TITLE_MATCH_MIN_SIMILARITY && sameMarkers(songSide.wordsMarkers, wordsVersionMarkers(searchTitle)) && (
         purpose === 'metadata' || plainTitleSimilarity >= TITLE_MATCH_MIN_SIMILARITY || duration.matched === true
     );
-    const artistMatched = !song.artist.trim() || artistSimilarity >= 0.5;
     const albumMatched = !hasTargetAlbum ? null : (hasSearchAlbum ? (albumSimilarity ?? 0) >= ALBUM_MATCH_MIN_SIMILARITY : null);
     const identityMatched = artistMatched || (albumMatched === true && !areWrittenAlike(song.artist, searchArtist));
     // A title read as a cover's on the timing alone is no identity and leaves the score as it is: it is kept only for
