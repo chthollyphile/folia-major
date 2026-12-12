@@ -8,6 +8,15 @@ import { webSourcePlugin } from './dev/sources/webSourcePlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
+import { resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
+import {
+  LYRIC_FALLBACK_PLATFORMS,
+  LYRIC_FALLBACK_RELAY_USE,
+  RELAY_OUTCOME_HEADER,
+  isLyricRelayCredentialHeader,
+  parseLyricFallbackPlatforms,
+  relayLyricFallbackRequest,
+} from './shared/lyricRelay.mjs';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'child_process';
 import { createHash } from 'crypto';
@@ -92,6 +101,34 @@ function devLyricProxyPlugin() {
           return;
         }
 
+        // The anonymous lyric fallback's requests go by the shared table (shared/lyricRelay.mjs), for every platform it
+        // knows unless FOLIA_LYRIC_FALLBACK_PLATFORMS narrows it.
+        if (requestUrl.searchParams.get('use') === LYRIC_FALLBACK_RELAY_USE) {
+          try {
+            const hasBody = !['GET', 'HEAD'].includes(req.method ?? 'GET');
+            const answer = await relayLyricFallbackRequest({
+              targetUrl: targetUrlStr,
+              method: req.method ?? 'GET',
+              readHeader: (name) => {
+                const value = req.headers[name.toLowerCase()];
+                return Array.isArray(value) ? value.join(', ') : value;
+              },
+              body: hasBody ? await readDevRequestBody(req) : undefined,
+              platforms: parseLyricFallbackPlatforms(process.env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_FALLBACK_PLATFORMS),
+            });
+            setLyricProxyCorsHeaders(res);
+            res.statusCode = answer.status;
+            if (answer.contentType) res.setHeader('Content-Type', answer.contentType);
+            if (answer.retryAfter) res.setHeader('Retry-After', answer.retryAfter);
+            if (answer.relay) res.setHeader(RELAY_OUTCOME_HEADER, answer.relay);
+            res.end(Buffer.from(answer.body));
+          } catch (error) {
+            console.error('Vite lyric fallback relay failed:', error);
+            sendLyricProxyJson(res, 500, { error: 'Proxy request failed', details: String(error) });
+          }
+          return;
+        }
+
         try {
           const targetUrl = new URL(targetUrlStr);
           if (!isAllowedLyricProxyHost(targetUrl.hostname)) {
@@ -101,7 +138,7 @@ function devLyricProxyPlugin() {
 
           const headers = new Headers();
           for (const [key, value] of Object.entries(req.headers)) {
-            if (!LYRIC_PROXY_IGNORED_FORWARD_HEADERS.includes(key.toLowerCase()) && value) {
+            if (!LYRIC_PROXY_IGNORED_FORWARD_HEADERS.includes(key.toLowerCase()) && !isLyricRelayCredentialHeader(key) && value) {
               headers.set(key, Array.isArray(value) ? value.join(', ') : value);
             }
           }
@@ -193,6 +230,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
   const appVersionLabel = process.env.APP_VERSION_LABEL?.trim() || 'Realeco';
   const appReleaseChannel = process.env.APP_RELEASE_CHANNEL?.trim().toLowerCase() || 'realeco';
   const dockerStackVersion = process.env.DOCKER_STACK_VERSION?.trim() || '';
+  // The platforms the anonymous lyric fallback may stand in for (dev/build/lyricFallbackPlatforms.mjs).
+  const lyricFallbackPlatforms = resolveLyricFallbackPlatforms(process.env);
 
   // The /__folia_cover/ route (public/folia-cover-sw.js) runs inside the PWA worker instead of as a
   // worker of its own: a scope holds one registration, so a second script at '/' replaced sw.js and
@@ -336,7 +375,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       '__APP_VERSION__': JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version),
       '__APP_VERSION_LABEL__': JSON.stringify(appVersionLabel),
       '__APP_RELEASE_CHANNEL__': JSON.stringify(appReleaseChannel),
-      '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion)
+      '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion),
+      '__LYRIC_FALLBACK_PLATFORMS__': JSON.stringify(lyricFallbackPlatforms)
     },
     resolve: {
       alias: {

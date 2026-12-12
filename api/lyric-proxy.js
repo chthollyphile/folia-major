@@ -1,5 +1,9 @@
 import { URL } from 'url';
-// 当前文件：Vercel 歌词请求代理函数的 TypeScript 源文件。
+import { LYRIC_FALLBACK_RELAY_USE, LYRIC_RELAY_TABLE, RELAY_OUTCOME_HEADER, isLyricRelayCredentialHeader, parseLyricFallbackPlatforms, relayLyricFallbackRequest, } from '../shared/lyricRelay.mjs';
+// 当前文件：Vercel 歌词请求代理函数的 TypeScript 源文件（Docker 的 backend 跑它编出的 api/lyric-proxy.js）。
+// 匿名保底的请求（`use=fallback`）按 shared/lyricRelay.mjs 的放行表走；其余请求按下面的主机名单，转发时丢掉凭据头。
+// 带哪几家保底由运行时的 FOLIA_LYRIC_FALLBACK_PLATFORMS 定，没设时是公共网页站的那几家（放行表的 defaults.web）；
+// Docker 的 backend 镜像设成自托管的那几家（deploy/docker/images/backend.Dockerfile）。
 const CORS_HEADERS = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
@@ -26,15 +30,45 @@ const IGNORED_FORWARD_HEADERS = [
     'content-length',
     'origin',
     'referer',
-    'cookie',
-    'authorization',
-    'proxy-authorization',
-    'x-vercel-protection-bypass',
 ];
 function isAllowedLyricProxyHost(hostname) {
     return hostname === 'qq.com' || hostname.endsWith('.qq.com') ||
         hostname === 'y.gtimg.cn' ||
         hostname === 'kugou.com' || hostname.endsWith('.kugou.com');
+}
+// The raw text of a request body as Express (Docker) or Vercel handed it: parsed JSON is written back as JSON.
+function requestBodyText(body) {
+    if (body === undefined || body === null)
+        return undefined;
+    if (typeof body === 'string')
+        return body;
+    if (Buffer.isBuffer(body))
+        return body.toString('utf8');
+    return JSON.stringify(body);
+}
+// Whether the request is marked as the lyric fallback's (`use=fallback`).
+const isFallbackUse = (req) => req.query?.use === LYRIC_FALLBACK_RELAY_USE;
+// A request of the lyric fallback (shared/lyricRelay.mjs).
+async function relayFallback(req, res, targetUrl) {
+    const answer = await relayLyricFallbackRequest({
+        targetUrl,
+        method: req.method ?? 'GET',
+        readHeader: (name) => {
+            const value = req.headers[name.toLowerCase()];
+            return Array.isArray(value) ? value.join(', ') : value;
+        },
+        body: requestBodyText(req.body),
+        platforms: parseLyricFallbackPlatforms(process.env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE.defaults.web),
+    });
+    if (answer.relay) {
+        console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
+        res.setHeader(RELAY_OUTCOME_HEADER, answer.relay);
+    }
+    if (answer.contentType)
+        res.setHeader('Content-Type', answer.contentType);
+    if (answer.retryAfter)
+        res.setHeader('Retry-After', answer.retryAfter);
+    return res.status(answer.status).send(Buffer.from(answer.body));
 }
 export default async function handler(req, res) {
     // Allow CORS for the proxy
@@ -48,6 +82,9 @@ export default async function handler(req, res) {
     if (!targetUrlStr) {
         return res.status(400).json({ error: 'Missing url parameter' });
     }
+    if (isFallbackUse(req)) {
+        return relayFallback(req, res, String(targetUrlStr));
+    }
     try {
         const targetUrl = new URL(targetUrlStr);
         const hostname = targetUrl.hostname;
@@ -59,7 +96,7 @@ export default async function handler(req, res) {
         // Filter headers to forward
         const headers = {};
         for (const key of Object.keys(req.headers)) {
-            if (!IGNORED_FORWARD_HEADERS.includes(key.toLowerCase())) {
+            if (!IGNORED_FORWARD_HEADERS.includes(key.toLowerCase()) && !isLyricRelayCredentialHeader(key)) {
                 headers[key] = req.headers[key];
             }
         }

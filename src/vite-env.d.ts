@@ -19,6 +19,8 @@ declare global {
   const __APP_VERSION_LABEL__: string;
   const __APP_RELEASE_CHANNEL__: string;
   const __DOCKER_STACK_VERSION__: string;
+  /** The platforms the anonymous lyric fallback may stand in for in this build (dev/build/lyricFallbackPlatforms.mjs). */
+  const __LYRIC_FALLBACK_PLATFORMS__: string[];
 
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {
@@ -90,6 +92,8 @@ declare global {
     statusText: string;
     headers: Record<string, string>;
     bodyText: string;
+    /** A request of the lyric fallback the relay answered itself: refused (not in the table) or failed (not reached). */
+    relay?: 'refused' | 'failed';
   }
 
   // 内嵌后端的诊断快照（electron/loginBackendIpc.cjs 的 get-login-diagnostics）。报告会原样贴进 issue；
@@ -918,6 +922,8 @@ declare global {
           method?: string;
           headers?: Record<string, string>;
           body?: string;
+          /** 'fallback': a request of the anonymous lyric fallback, let through by shared/lyricFallbackHosts.json only. */
+          use?: 'fallback';
         },
       ) => Promise<ElectronLyricProxyResponse>;
       /** 内嵌后端（音源模组 api.diagnostics 登记的）的诊断快照；没有内嵌后端的 provider 回 null。 */

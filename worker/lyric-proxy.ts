@@ -1,11 +1,27 @@
+import {
+  LYRIC_FALLBACK_RELAY_USE,
+  LYRIC_RELAY_TABLE,
+  RELAY_OUTCOME_HEADER,
+  isLyricRelayCredentialHeader,
+  parseLyricFallbackPlatforms,
+  relayLyricFallbackRequest,
+} from '../shared/lyricRelay.mjs';
+
 // worker/lyric-proxy.ts
 
 /**
  * Cloudflare Worker API Proxy handler.
- * Proxies requests to known lyric provider domains to bypass CORS.
+ * Proxies requests to known lyric provider domains to bypass CORS. A request of the host's anonymous lyric fallback
+ * (`use=fallback`) goes by the table of shared/lyricRelay.mjs instead; any other one by the host list below, without the
+ * page's credential headers (the site's own cookie is never the platform's). Which platforms' fallback it relays is the
+ * worker variable FOLIA_LYRIC_FALLBACK_PLATFORMS, the public web site's (the table's defaults.web) when not set.
  */
 
-export async function handleLyricProxy(request: Request): Promise<Response> {
+export interface LyricProxyEnv {
+  FOLIA_LYRIC_FALLBACK_PLATFORMS?: string;
+}
+
+export async function handleLyricProxy(request: Request, env: LyricProxyEnv = {}): Promise<Response> {
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
@@ -45,6 +61,25 @@ export async function handleLyricProxy(request: Request): Promise<Response> {
     });
   }
 
+  if (url.searchParams.get('use') === LYRIC_FALLBACK_RELAY_USE) {
+    const hasBody = !['GET', 'HEAD'].includes(request.method);
+    const answer = await relayLyricFallbackRequest({
+      targetUrl: targetUrlStr,
+      method: request.method,
+      readHeader: name => request.headers.get(name),
+      body: hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined,
+      platforms: parseLyricFallbackPlatforms(env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE.defaults.web),
+    });
+    const headers = new Headers(corsHeaders);
+    if (answer.contentType) headers.set('Content-Type', answer.contentType);
+    if (answer.retryAfter) headers.set('Retry-After', answer.retryAfter);
+    if (answer.relay) {
+      console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
+      headers.set(RELAY_OUTCOME_HEADER, answer.relay);
+    }
+    return new Response(answer.body, { status: answer.status, headers });
+  }
+
   try {
     const targetUrl = new URL(targetUrlStr);
     const hostname = targetUrl.hostname;
@@ -62,7 +97,7 @@ export async function handleLyricProxy(request: Request): Promise<Response> {
     // Filter headers to forward
     const headers = new Headers();
     request.headers.forEach((value, key) => {
-      if (!ignoredForwardHeaders.includes(key.toLowerCase())) {
+      if (!ignoredForwardHeaders.includes(key.toLowerCase()) && !isLyricRelayCredentialHeader(key)) {
         headers.set(key, value);
       }
     });

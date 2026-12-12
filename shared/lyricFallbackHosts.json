@@ -1,0 +1,98 @@
+{
+    "timeoutMs": 5000,
+    "maxRequestBytes": 65536,
+    "maxResponseBytes": 2097152,
+    "credentialHeaders": [
+        "cookie",
+        "authorization",
+        "proxy-authorization",
+        "x-vercel-protection-bypass",
+        "cf-access-jwt-assertion",
+        "cf-access-client-id",
+        "cf-access-client-secret"
+    ],
+    "platforms": ["netease", "qq", "kugou"],
+    "defaults": {
+        "desktop": ["netease", "qq", "kugou"],
+        "docker": ["netease", "qq", "kugou"],
+        "web": ["qq", "kugou"]
+    },
+    "rules": [
+        {
+            "platform": "qq",
+            "origin": "https://u.y.qq.com",
+            "paths": ["/cgi-bin/musicu.fcg"],
+            "methods": ["POST"],
+            "headers": {
+                "Referer": "https://y.qq.com/",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "qq",
+            "origin": "https://c.y.qq.com",
+            "paths": ["/lyric/fcgi-bin/fcg_query_lyric_new.fcg"],
+            "methods": ["GET"],
+            "headers": {
+                "Referer": "https://y.qq.com/",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "qq",
+            "origin": "https://c6.y.qq.com",
+            "paths": ["/soso/fcgi-bin/search_for_qq_cp"],
+            "methods": ["GET"],
+            "headers": {
+                "Referer": "https://y.qq.com/",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "kugou",
+            "origin": "http://complexsearch.kugou.com",
+            "paths": ["/v2/search/song"],
+            "methods": ["GET"],
+            "headers": {
+                "User-Agent": "Android14-1070-11070-201-0-SearchSong-wifi"
+            },
+            "pass": ["KG-Rec", "KG-RC", "KG-CLIENTTIMEMS", "mid", "x-router"]
+        },
+        {
+            "platform": "kugou",
+            "origin": "http://mobilecdn.kugou.com",
+            "paths": ["/api/v3/search/song"],
+            "methods": ["GET"],
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "kugou",
+            "origin": "https://krcs.kugou.com",
+            "paths": ["/search"],
+            "methods": ["GET"],
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "kugou",
+            "origin": "https://lyrics.kugou.com",
+            "paths": ["/download"],
+            "methods": ["GET"],
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        },
+        {
+            "platform": "kugou",
+            "origin": "https://expendablekmr.kugou.com",
+            "paths": ["/v1/audio_climax/audio"],
+            "methods": ["GET"],
+            "headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+        }
+    ]
+}
