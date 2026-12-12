@@ -6,7 +6,8 @@ import * as OpenCC from 'opencc-js/t2cn';
 
 // Japanese forms of a character (実, 沢, 桜) and traditional ones, as the simplified ones Chinese catalogs write.
 const japaneseToSimplified = OpenCC.Converter({ from: 'jp', to: 'cn' });
-const traditionalToSimplified = OpenCC.Converter({ from: 't', to: 'cn' });
+/** Traditional Chinese characters as simplified ones: the one converter matchScore.ts and this file share. */
+export const traditionalToSimplified = OpenCC.Converter({ from: 't', to: 'cn' });
 
 // Scripts whose every character is a syllable or a word (Han, Hangul, and kana wanakana leaves as it is).
 const SYLLABIC_RUN = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]+/u;
@@ -92,6 +93,8 @@ const HAN_CHARACTER = /\p{Script=Han}/u;
 // a character: one of four (斉藤壮馬, 斎藤壮馬), or an iteration mark (水樹奈々, 水樹奈奈). One of three differing is
 // too much of a name that short (周杰伦, 周华健), and names of two characters are compared whole. Each name needs that
 // many Han characters: kana spell sounds, and names in them share their characters by chance (ジョン・レノン, ジョン).
+// Two names of four characters with one other (鈴木愛理, 鈴木愛奈) are taken for one: the cost of taking the forms of
+// a character for one name, and as before this score compared characters.
 const HAN_NAME_MIN_SHARE = 0.6;
 const HAN_NAME_MIN_CHARACTERS = 3;
 
@@ -111,26 +114,34 @@ function isSameHanName(a: string, b: string): boolean {
 }
 
 /**
- * Whether two artist names are one name: written alike but for spaces, the order of their words ("Yonezu Kenshi") or
- * the forms of their characters and romanization (nameKey); one in the other as whole words, three letters or more
- * ("Kenshi Yonezu (米津玄師)"); or, in Han and kana alone, sharing most of their characters (isSameHanName). Names that
- * only share letters are other artists: "Someone Else" is not "TENMON".
+ * Whether two names are written as one: alike but for spaces, the order of their words ("Yonezu Kenshi") or the forms
+ * of their characters and romanization (nameKey); or, in Han and kana alone, sharing most of their characters
+ * (isSameHanName).
  */
-export function isSameArtistName(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
+export function isSameArtistCredit(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
     const keyA = nameKey(a.normalized);
     const keyB = nameKey(b.normalized);
     if (keyA.replace(/\s+/gu, '') === keyB.replace(/\s+/gu, '') || sortedWords(keyA) === sortedWords(keyB)) return true;
-    if ((keyA.length >= 3 && containsWhole(keyB, keyA)) || (keyB.length >= 3 && containsWhole(keyA, keyB))) return true;
     return isSameHanName(a.written, b.written);
 }
 
-// The writing systems a name's letters are in. A name with kana is written the Japanese way, Han characters and kana
-// together; one in Han alone is another system, as Chinese catalogs write Japanese names (中島みゆき, 中岛美雪;
-// 宇多田ヒカル, 宇多田光).
+/**
+ * Whether two artist names are one name: written as one (isSameArtistCredit), or one in the other as whole words,
+ * three letters or more ("Kenshi Yonezu (米津玄師)"). Names that only share letters are other artists: "Someone Else"
+ * is not "TENMON".
+ */
+export function isSameArtistName(a: ArtistNameForMatch, b: ArtistNameForMatch): boolean {
+    if (isSameArtistCredit(a, b)) return true;
+    const keyA = nameKey(a.normalized);
+    const keyB = nameKey(b.normalized);
+    return (keyA.length >= 3 && containsWhole(keyB, keyA)) || (keyB.length >= 3 && containsWhole(keyA, keyB));
+}
+
+// The writing systems a name's letters are in, kana and Han counted as one (Japanese names mix them; see
+// isHanWritingOfKanaName for the exception).
 const WRITING_SYSTEMS: ReadonlyArray<readonly [string, RegExp]> = [
     ['latin', /\p{Script=Latin}/u],
-    ['kana', /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
-    ['han', /^(?!.*[\p{Script=Hiragana}\p{Script=Katakana}]).*\p{Script=Han}/u],
+    ['cjk', /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u],
     ['hangul', /\p{Script=Hangul}/u],
     ['cyrillic', /\p{Script=Cyrillic}/u],
     ['greek', /\p{Script=Greek}/u],
@@ -145,11 +156,28 @@ const NAME_ANNOTATIONS = /\b(?:cv|vo|ch|feat|featuring|ft)\b\.?/giu;
 
 /**
  * Whether two artist texts are written alike, in a writing system they share, so that names that do not match are
- * other artists. "米津玄師" and "Kenshi Yonezu" share none, nor "宇多田ヒカル" and "宇多田光": they may be one artist,
- * written two ways.
+ * other artists. "米津玄師" and "Kenshi Yonezu" share none, and "宇多田ヒカル" and "宇多田光" are written two ways
+ * (isHanWritingOfKanaName): they may be one artist.
  */
 export function areWrittenAlike(a: string, b: string): boolean {
     const nameA = a.replace(NAME_ANNOTATIONS, '');
     const nameB = b.replace(NAME_ANNOTATIONS, '');
-    return WRITING_SYSTEMS.some(([, pattern]) => pattern.test(nameA) && pattern.test(nameB));
+    return WRITING_SYSTEMS.some(([system, pattern]) => pattern.test(nameA) && pattern.test(nameB)
+        && !(system === 'cjk' && isHanWritingOfKanaName(nameA, nameB)));
+}
+
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const hanCharacters = (text: string): Set<string> => new Set(
+    Array.from(traditionalToSimplified(japaneseToSimplified(text))).filter(char => HAN_CHARACTER.test(char)),
+);
+
+/**
+ * Whether one text has kana and the other Han alone, with a Han character in common: Chinese catalogs write Japanese
+ * names in Han characters, keeping those the name has and putting others for its kana (中島みゆき, 中岛美雪;
+ * 宇多田ヒカル, 宇多田光). With none in common they are two names (米津玄師, ゆいこんぬ), written alike.
+ */
+function isHanWritingOfKanaName(a: string, b: string): boolean {
+    if (KANA.test(a) === KANA.test(b)) return false;
+    const hanB = hanCharacters(b);
+    return [...hanCharacters(a)].some(char => hanB.has(char));
 }

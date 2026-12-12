@@ -381,6 +381,8 @@ describe('artist names in Han characters and kana', () => {
         ['桜井和寿', '樱井和寿'],
         ['斎藤千和', '斋藤千和'],
         ['水樹奈々', '水樹奈奈'],
+        // Only one name once 桜 is folded to 樱: two of four characters in common otherwise.
+        ['桜井翔', '樱井翔'],
     ])('takes %s and %s for one artist', (name, other) => {
         const target = { title: 'Song Title', artist: name, durationMs: 200_000 };
         const result = scored('Song Title', [other]);
@@ -388,9 +390,21 @@ describe('artist names in Han characters and kana', () => {
         expect(takenForMetadata(target, result)).toBe(true);
     });
 
-    it('does not take a name sharing one character of three for the artist', () => {
-        const target = { title: 'Song Title', artist: '周杰伦', durationMs: 200_000 };
-        expect(calculateMatchScoreDetails(target, scored('Song Title', ['周华健'])).artistMatched).toBe(false);
+    it.each([
+        ['周杰伦', '周华健'],
+        ['林俊杰', '林俊峰'],
+    ])('does not take %s for %s, sharing two characters of four', (name, other) => {
+        const target = { title: 'Song Title', artist: name, durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('Song Title', [other])).artistMatched).toBe(false);
+    });
+
+    // Most of their characters in common, but two Han characters only: too short a name to tell by its characters.
+    it.each([
+        ['王菲', '王菲菲'],
+        ['つるの剛士', 'つるの剛史'],
+    ])('does not take %s for %s, with fewer than three Han characters', (name, other) => {
+        const target = { title: 'Song Title', artist: name, durationMs: 200_000 };
+        expect(calculateMatchScoreDetails(target, scored('Song Title', [other])).artistMatched).toBe(false);
     });
 
     // Written partly in Latin letters, partly in Han: compared as letters, which the romanized form does not match.
@@ -407,6 +421,16 @@ describe('artist names in Han characters and kana', () => {
         const target = { title: 'Song Title', artist: name, album: 'Album Title', durationMs: 200_000 };
         expect(takenForLyrics(calculateMatchScoreDetails(target, scored('Song Title', [other], 'Album Title'), 'lyrics'))).toBe(true);
     });
+
+    // Sharing no character, a name in Han and one in kana are other artists, as two names in Han would be.
+    it.each([
+        ['Lemon', '米津玄師', 'ゆいこんぬ'],
+        ['夜に駆ける', '周深', '結城さくな'],
+        ['ただ君に晴れ', 'ヨルシカ', '周深'],
+    ])('does not take the album of %s for %s when %s sings it', (title, artist, other) => {
+        const target = { title, artist, album: title, durationMs: 255_000 };
+        expect(takenForLyrics(calculateMatchScoreDetails(target, scored(title, [other], title, 255_000), 'lyrics'))).toBe(false);
+    });
 });
 
 describe('artists written together', () => {
@@ -415,6 +439,20 @@ describe('artists written together', () => {
         expect(calculateMatchScoreDetails(target, scored('光年之外', ['周深', '王菲'])).artistSimilarity).toBe(1);
         const single = { title: '光年之外', artist: '周深', durationMs: 200_000 };
         expect(takenForMetadata(single, scored('光年之外', [artist]))).toBe(true);
+    });
+
+    it.each([
+        ['Alice, Bobby, Carol', 'Carol'],
+        ['高田憂希/山口愛/戸田めぐみ/竹尾歩美', '竹尾歩美'],
+    ])('does not take %s for %s alone', (artist, other) => {
+        const target = { title: 'Song Title', artist, durationMs: 200_000 };
+        expect(takenForMetadata(target, scored('Song Title', [other]))).toBe(false);
+    });
+
+    // Split, neither is the other's name; whole, they are one credit with its names in another order.
+    it('takes artists written together for one credit naming them in another order', () => {
+        const target = { title: '光年之外', artist: '周深, 王菲', durationMs: 200_000 };
+        expect(takenForMetadata(target, scored('光年之外', ['王菲 周深']))).toBe(true);
     });
 
     it('keeps a name with a middle dot whole', () => {
@@ -451,6 +489,10 @@ describe('a take in another language', () => {
         ['Fancy (Japanese ver.)', 'FANCY -Japanese ver.-'],
         ['FANCY -Japanese ver.-', 'Fancy (Japanese ver.)'],
         ['Song (English Version)', 'Song - English Version'],
+        ['Fancy (Japanese ver.)', 'FANCY ～Japanese ver.～'],
+        ['Fancy (Japanese ver.)', 'FANCY 〜Japanese ver.〜'],
+        ['Fancy (Japanese ver.)', 'FANCY – Japanese ver.'],
+        ['Fancy (Japanese ver.)', 'FANCY —Japanese ver.—'],
     ])('is the same take written %s or %s', (title, other) => {
         expect(calculateMatchScoreDetails({ title, artist: 'TWICE', durationMs: 200_000 }, scored(other, ['TWICE'])).titleMatched).toBe(true);
     });

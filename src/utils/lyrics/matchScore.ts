@@ -1,14 +1,18 @@
 import { SongResult } from '../../types';
 import { normalizeLyricMatchDurationMs } from './duration';
 import { createProviderSongMetadata } from '../songMetadata';
-import { areWrittenAlike, isSameArtistName, normalizedTextSimilarity, type ArtistNameForMatch } from './matchSimilarity';
+import {
+    areWrittenAlike,
+    isSameArtistCredit,
+    isSameArtistName,
+    normalizedTextSimilarity,
+    traditionalToSimplified,
+    type ArtistNameForMatch,
+} from './matchSimilarity';
 
 import * as wanakana from 'wanakana';
-import * as OpenCC from 'opencc-js/t2cn';
 
 // src/utils/lyrics/matchScore.ts
-
-const t2sConverter = OpenCC.Converter({ from: 't', to: 'cn' });
 
 const SCORE_WEIGHTS = {
     title: 45,
@@ -72,7 +76,7 @@ const LOANWORD_ROMAJI: Record<string, string> = {
  */
 export function normalizeLyricMatchText(value: string): string {
     const romajiValue = wanakana.toRomaji(value, { customRomajiMapping: LOANWORD_ROMAJI });
-    const simpValue = t2sConverter(romajiValue);
+    const simpValue = traditionalToSimplified(romajiValue);
 
     return simpValue
         .toLowerCase()
@@ -146,8 +150,9 @@ function titleVersionMarkers(title: string): Set<string> {
         if (!content.match(GENERIC_VERSION_WORDS) || TITLE_VERSION_MARKERS.some(([, pattern]) => pattern.test(content))) continue;
         markers.add(`ver:${normalizeLyricMatchText(content.replace(GENERIC_VERSION_WORDS, ''))}`);
     }
-    // A language may close the title after a dash too ("FANCY -Japanese ver.-", "Song - English Version").
-    const dashed = text.match(/\s-\s*([^-]+?)\s*-?\s*$/u) ?? text.match(/-([^-]+)-\s*$/u);
+    // A language may close the title after a dash or a wave dash too ("FANCY -Japanese ver.-", "Song - English Version",
+    // "FANCY ～Japanese ver.～", NFKC making ～ a ~).
+    const dashed = text.match(/\s[-~〜–—]\s*([^-~〜–—]+?)\s*[-~〜–—]?\s*$/u) ?? text.match(/[-~〜–—]([^-~〜–—]+)[-~〜–—]\s*$/u);
     const dashedLanguage = dashed ? bracketLanguage(dashed[1]) : null;
     if (dashedLanguage) markers.add(`lang:${dashedLanguage}`);
     return markers;
@@ -442,7 +447,8 @@ function splitArtistsForMatch(artistText: string): ArtistNameForMatch[] {
 
 /**
  * The share of the artists named on both sides (isSameArtistName), at least 0.7 when the first ones are one, or when
- * the two texts are one name as a whole (written together in a way the separators do not split).
+ * the two texts as a whole are one credit (isSameArtistCredit), its names in another order ("周深, 王菲",
+ * "王菲 周深"). Not when one is in the other: one of three artists is not the three.
  */
 function calculateArtistSimilarity(target: SongSide['artists'], search: string): number {
     const sArtists = splitArtistsForMatch(search);
@@ -450,7 +456,7 @@ function calculateArtistSimilarity(target: SongSide['artists'], search: string):
 
     const matchCount = target.names.filter(a1 => sArtists.some(a2 => isSameArtistName(a1, a2))).length;
     const tokenSim = matchCount / Math.max(target.names.length, sArtists.length);
-    const oneName = isSameArtistName(target.names[0], sArtists[0]) || isSameArtistName(target.whole, artistNameForMatch(search));
+    const oneName = isSameArtistName(target.names[0], sArtists[0]) || isSameArtistCredit(target.whole, artistNameForMatch(search));
     return oneName ? Math.max(tokenSim, 0.7) : tokenSim;
 }
 
