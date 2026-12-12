@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clearFolderIgnore, LocalFolderReadDeniedError, LocalFolderUnavailableError } from '../../../../../services/localMusicService';
 import { LOCAL_MUSIC_UPDATED_EVENT } from '../../../../../services/localMusicEvents';
@@ -10,17 +10,23 @@ import {
     type LocalLibraryIgnoreRoot,
 } from '../../../../../services/localLibraryIgnoreFiles';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
-import { Button, Group, Link, Row, Status, TextArea, TextField, Value } from '../../kit';
+import ConfirmDialog from '../../../../shared/ConfirmDialog';
+import { Button, Group, Link, Row, Status, TextArea, TextField, Value, useSettingsKitTheme } from '../../kit';
 import { IGNORE, O } from './options';
 
 // src/components/modal/settings/pages/localLibrary/IgnoreRulesGroup.tsx
 // The 忽略规则 group: under each imported folder, the .foliaignore files its last scan read, each one opened, edited
 // and saved back to disk here (saving rescans the folder), a field to start a new one in the folder or a subfolder of
 // it, and the subfolders ignored inside the app, each with a way back in. Read again whenever the library changes.
+// Reads come back in any order: only the answer to the latest request is shown. Edits not saved yet are not dropped
+// for another file, a new one or closing without asking first.
 
 const SYNTAX_DOC_URL = `https://github.com/chthollyphile/folia-major/blob/main/docs/local-library-management.md#${encodeURIComponent('使用-foliaignore-排除内容')}`;
 
-type Editor = { path: string; text: string; state: 'loading' | 'ready' | 'saving' };
+/** `original` is the text as read (or as last saved): the editor has changes of its own while `text` differs. */
+type Editor = { path: string; text: string; original: string; state: 'loading' | 'ready' | 'saving' };
+
+const hasUnsavedChanges = (editor: Editor | null): boolean => editor?.state === 'ready' && editor.text !== editor.original;
 
 /** A folder typed relative to the imported folder, as the snapshot writes it: `Root/a/b`, or the root for nothing. */
 const folderPathInRoot = (rootFolderName: string, typed: string): string => {
@@ -30,16 +36,23 @@ const folderPathInRoot = (rootFolderName: string, typed: string): string => {
 
 export const IgnoreRulesGroup: React.FC = () => {
     const { t } = useTranslation();
+    const { isDaylight } = useSettingsKitTheme();
     const [roots, setRoots] = useState<LocalLibraryIgnoreRoot[] | null>(null);
     const [editor, setEditor] = useState<Editor | null>(null);
     const [newFolders, setNewFolders] = useState<Record<string, string>>({});
     const [unignoring, setUnignoring] = useState<string | null>(null);
+    /** What to do once the user agrees to drop the editor's unsaved changes. */
+    const [discardThen, setDiscardThen] = useState<(() => void) | null>(null);
+    /** The file asked for last: a read that answers after another was asked for is dropped. */
+    const requestedPath = useRef<string | null>(null);
 
     useEffect(() => {
         let alive = true;
+        let latest = 0;
         const load = () => {
+            const request = ++latest;
             listLocalLibraryIgnoreRoots()
-                .then(next => { if (alive) setRoots(next); })
+                .then(next => { if (alive && request === latest) setRoots(next); })
                 .catch((error: unknown) => console.warn('[LocalLibrarySettings] Listing the .foliaignore files failed:', error));
         };
         load();
@@ -55,19 +68,36 @@ export const IgnoreRulesGroup: React.FC = () => {
         text: t(access === 'denied' ? 'options.localLibraryIgnoreReadDenied' : 'options.localLibraryIgnoreUnavailable'),
     });
 
+    /** Runs `action` at once, or after asking when the open editor has changes not saved yet. */
+    const afterUnsavedChanges = (action: () => void) => {
+        if (hasUnsavedChanges(editor)) setDiscardThen(() => action);
+        else action();
+    };
+
+    const closeEditor = () => {
+        requestedPath.current = null;
+        setEditor(null);
+    };
+
     const openFile = async (path: string) => {
-        setEditor({ path, text: '', state: 'loading' });
+        requestedPath.current = path;
+        setEditor({ path, text: '', original: '', state: 'loading' });
+        const stillAsked = () => requestedPath.current === path;
+        // Only the editor this read opened is replaced or closed: another file may have been opened meanwhile.
+        const closeThis = () => setEditor(current => (current?.path === path ? null : current));
         try {
             const { access, text } = await readLocalLibraryIgnoreFile(path);
+            if (!stillAsked()) return;
             if (text === null) {
-                setEditor(null);
+                closeThis();
                 if (access !== 'granted') sayAccessProblem(access);
                 return;
             }
-            setEditor(current => (current?.path === path ? { path, text, state: 'ready' } : current));
+            setEditor(current => (current?.path === path ? { path, text, original: text, state: 'ready' } : current));
         } catch (error) {
             console.warn(`[LocalLibrarySettings] Reading "${path}" failed:`, error);
-            setEditor(null);
+            if (!stillAsked()) return;
+            closeThis();
             setStatusMessage({ type: 'error', text: t('options.localLibraryIgnoreReadFailed') });
         }
     };
@@ -79,35 +109,38 @@ export const IgnoreRulesGroup: React.FC = () => {
             return;
         }
         const path = ignoreFilePathInFolder(folderPath);
-        setNewFolders(current => ({ ...current, [root.rootFolderName]: '' }));
-        // Always read from disk, never started empty: the list only has what the last scan recorded (an old snapshot
-        // recorded nothing, a file made outside since is not in it), and saving overwrites the whole file. One that is
-        // not there reads as empty.
-        void openFile(path);
+        if (editor?.path === path) return;
+        afterUnsavedChanges(() => {
+            setNewFolders(current => ({ ...current, [root.rootFolderName]: '' }));
+            // Always read from disk, never started empty: the list only has what the last scan recorded (an old
+            // snapshot recorded nothing, a file made outside since is not in it), and saving overwrites the whole
+            // file. One that is not there reads as empty.
+            void openFile(path);
+        });
     };
 
     const save = async () => {
         if (!editor || editor.state !== 'ready') return;
-        const { path, text } = editor;
-        setEditor({ path, text, state: 'saving' });
+        const { path, text, original } = editor;
+        setEditor({ path, text, original, state: 'saving' });
         try {
             const result = await saveLocalLibraryIgnoreFile(path, text);
             if (result.status !== 'saved') {
-                setEditor({ path, text, state: 'ready' });
+                setEditor({ path, text, original, state: 'ready' });
                 setStatusMessage({
                     type: 'error',
                     text: t(result.status === 'denied' ? 'options.localLibraryIgnoreWriteDenied' : 'options.localLibraryIgnoreUnavailable'),
                 });
                 return;
             }
-            setEditor(null);
+            closeEditor();
             setStatusMessage({
                 type: result.rescanned ? 'success' : 'info',
                 text: t(result.rescanned ? 'options.localLibraryIgnoreSaved' : 'options.localLibraryIgnoreSavedNoRescan', { path }),
             });
         } catch (error) {
             console.error(`[LocalLibrarySettings] Writing "${path}" failed:`, error);
-            setEditor({ path, text, state: 'ready' });
+            setEditor({ path, text, original, state: 'ready' });
             setStatusMessage({ type: 'error', text: t('options.localLibraryIgnoreWriteFailed') });
         }
     };
@@ -143,7 +176,9 @@ export const IgnoreRulesGroup: React.FC = () => {
                 />
             )}
         >
-            <Button onClick={() => setEditor(null)} disabled={editor?.state === 'saving'}>{t('options.localLibraryIgnoreClose')}</Button>
+            <Button onClick={() => afterUnsavedChanges(closeEditor)} disabled={editor?.state === 'saving'}>
+                {t('options.localLibraryIgnoreClose')}
+            </Button>
             <Button variant="primary" onClick={() => void save()} disabled={editor?.state !== 'ready'}>
                 {t(editor?.state === 'saving' ? 'options.localLibraryIgnoreSaving' : 'options.localLibraryIgnoreSave')}
             </Button>
@@ -182,7 +217,7 @@ export const IgnoreRulesGroup: React.FC = () => {
                         )}
                         {root.ignoreFilePaths.map(path => (editor?.path === path ? editorRow(path) : (
                             <Row key={path} sub label={path}>
-                                <Button onClick={() => void openFile(path)} disabled={editor?.state === 'saving'}>
+                                <Button onClick={() => afterUnsavedChanges(() => void openFile(path))} disabled={editor?.state === 'saving'}>
                                     {t('options.localLibraryIgnoreEdit')}
                                 </Button>
                             </Row>
@@ -211,6 +246,20 @@ export const IgnoreRulesGroup: React.FC = () => {
                     </Button>
                 </Row>
             ))}
+            <ConfirmDialog
+                isOpen={discardThen !== null}
+                title={t('options.localLibraryIgnoreDiscardTitle')}
+                description={t('options.localLibraryIgnoreDiscardConfirm')}
+                confirmText={t('options.localLibraryIgnoreDiscardAction')}
+                confirmVariant="danger"
+                isDaylight={isDaylight}
+                onConfirm={() => {
+                    const action = discardThen;
+                    setDiscardThen(null);
+                    action?.();
+                }}
+                onClose={() => setDiscardThen(null)}
+            />
         </Group>
     );
 };

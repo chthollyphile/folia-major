@@ -10,6 +10,7 @@ import {
     type LocalLibraryIgnoreRoot,
 } from '@/services/localLibraryIgnoreFiles';
 import { clearFolderIgnore, LocalFolderReadDeniedError } from '@/services/localMusicService';
+import { LOCAL_MUSIC_UPDATED_EVENT } from '@/services/localMusicEvents';
 import { setStatusMessage } from '@/stores/useStatusMessageStore';
 
 // test/unit/settings/ignoreRulesGroup.test.ts
@@ -35,6 +36,13 @@ vi.mock('@/services/localMusicService', () => ({
 vi.mock('@/stores/useStatusMessageStore', () => ({ setStatusMessage: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+};
 
 const musicRoot = (patch: Partial<LocalLibraryIgnoreRoot> = {}): LocalLibraryIgnoreRoot => ({
     rootFolderName: 'Music',
@@ -153,3 +161,93 @@ describe('taking an ignored folder back in', () => {
     });
 });
 
+describe('answers that come back out of order', () => {
+    it('keeps the file opened last when an earlier read fails late', async () => {
+        const first = deferred<{ access: 'granted'; text: string }>();
+        vi.mocked(readLocalLibraryIgnoreFile).mockImplementation(path => (
+            path === 'Music/.foliaignore' ? first.promise : Promise.resolve({ access: 'granted', text: 'album rules\n' })
+        ));
+        await mount();
+
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        expect(textarea()?.value).toBe('album rules\n');
+
+        await act(async () => { first.reject(new Error('gone')); });
+        await flush();
+
+        expect(textarea()?.value).toBe('album rules\n');
+    });
+
+    it('shows the listing asked for last when an earlier one answers after it', async () => {
+        await mount();
+        const older = deferred<LocalLibraryIgnoreRoot[]>();
+        const newer = deferred<LocalLibraryIgnoreRoot[]>();
+        vi.mocked(listLocalLibraryIgnoreRoots).mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+
+        act(() => { window.dispatchEvent(new Event(LOCAL_MUSIC_UPDATED_EVENT)); });
+        act(() => { window.dispatchEvent(new Event(LOCAL_MUSIC_UPDATED_EVENT)); });
+        await act(async () => { newer.resolve([musicRoot({ ignoreFilePaths: ['Music/New/.foliaignore'] })]); });
+        await act(async () => { older.resolve([musicRoot({ ignoreFilePaths: ['Music/Old/.foliaignore'] })]); });
+        await flush();
+
+        expect(host!.textContent).toContain('Music/New/.foliaignore');
+        expect(host!.textContent).not.toContain('Music/Old/.foliaignore');
+    });
+});
+
+describe('edits not saved yet', () => {
+    it('asks before opening another file over them, and opens it once confirmed', async () => {
+        await mount();
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        await type(textarea(), 'changed\n');
+
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+
+        expect(readLocalLibraryIgnoreFile).toHaveBeenCalledTimes(1);
+        expect(textarea()?.value).toBe('changed\n');
+        expect(document.body.textContent).toContain('options.localLibraryIgnoreDiscardConfirm');
+
+        await click(buttons('options.localLibraryIgnoreDiscardAction')[0]);
+
+        expect(readLocalLibraryIgnoreFile).toHaveBeenLastCalledWith('Music/Album/.foliaignore');
+        expect(textarea()?.value).toBe('rules of Music/Album/.foliaignore\n');
+    });
+
+    it('asks before starting a new file over them, and keeps them when the answer is no', async () => {
+        await mount();
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        await type(textarea(), 'changed\n');
+        await type(document.body.querySelector('input'), 'Album');
+
+        await click(buttons('options.localLibraryIgnoreNewCreate')[0]);
+        expect(document.body.textContent).toContain('options.localLibraryIgnoreDiscardConfirm');
+
+        await click(buttons('status.cancel')[0]);
+
+        expect(readLocalLibraryIgnoreFile).toHaveBeenCalledTimes(1);
+        expect(textarea()?.value).toBe('changed\n');
+    });
+
+    it('asks before closing over them', async () => {
+        await mount();
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+        await type(textarea(), 'changed\n');
+
+        await click(buttons('options.localLibraryIgnoreClose')[0]);
+        expect(textarea()?.value).toBe('changed\n');
+
+        await click(buttons('options.localLibraryIgnoreDiscardAction')[0]);
+        expect(textarea()).toBeNull();
+    });
+
+    it('opens another file straight away when nothing was changed', async () => {
+        await mount();
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+
+        await click(buttons('options.localLibraryIgnoreEdit')[0]);
+
+        expect(readLocalLibraryIgnoreFile).toHaveBeenLastCalledWith('Music/Album/.foliaignore');
+        expect(document.body.textContent).not.toContain('options.localLibraryIgnoreDiscardConfirm');
+    });
+});
