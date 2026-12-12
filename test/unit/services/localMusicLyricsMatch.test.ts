@@ -7,6 +7,7 @@ import { patchLocalSongLyricMatch } from '@/services/localLibraryFieldPlanWrites
 import { getLocalLibraryCatalogSnapshot } from '@/services/localLibraryEntityRepository';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
+import type * as CrossSource from '@/services/onlineMusic/crossSource';
 
 // test/unit/services/localMusicLyricsMatch.test.ts
 // The automatic lyric match of a local song: it writes the lyric fields only, takes nothing autoMatchBestLyric did not
@@ -23,6 +24,16 @@ vi.mock('@/services/localLibraryFieldPlanWrites', () => ({ patchLocalSongLyricMa
 vi.mock('@/services/localLibraryEntityRepository', () => ({
     getLocalLibraryCatalogSnapshot: vi.fn().mockResolvedValue({ entities: [], assignments: [] }),
 }));
+const metadataSources = vi.hoisted(() => ({ ready: null as string[] | null }));
+vi.mock('@/services/onlineMusic/crossSource', async (importOriginal) => {
+    const real = await importOriginal<typeof CrossSource>();
+    return {
+        ...real,
+        participants: ((kind: Parameters<typeof real.participants>[0], options?: Parameters<typeof real.participants>[1]) => (
+            kind === 'metadata' && metadataSources.ready ? { ready: metadataSources.ready, skipped: [] } : real.participants(kind, options)
+        )) as typeof real.participants,
+    };
+});
 vi.mock('@/stores/useLyricSettingsStore', () => ({
     useLyricSettingsStore: {
         getState: () => lyricSettings,
@@ -69,6 +80,7 @@ describe('matchLocalSongLyrics', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
         lyricSettings.localLyricsPriority = 'local';
         lyricSettings.autoUseBestLyric = true;
+        metadataSources.ready = null;
         useLocalLibrarySettingsStore.setState({ autoMatchLyrics: true });
         vi.mocked(getLocalLibraryCatalogSnapshot).mockResolvedValue({ entities: [], assignments: [] });
     });
@@ -128,6 +140,31 @@ describe('matchLocalSongLyrics', () => {
     it('leaves a song with its own lyrics alone when local lyrics come first', async () => {
         await expect(matchLocalSongLyrics({ ...song(), hasEmbeddedLyrics: true, embeddedLyricsContent: '[00:00.00]Tag' })).resolves.toBeNull();
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
+    });
+
+    // 中-2（维护者定）：「自动使用最佳歌词」关、没有已选身份：只问第一个能匹配本地歌的源，同一套打分。
+    it('asks only the first source that can match a local song when best lyric is off and no identity is selected', async () => {
+        lyricSettings.autoUseBestLyric = false;
+        metadataSources.ready = ['kugou', 'qq'];
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(null);
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
+
+        await matchLocalSongLyrics(local);
+
+        expect(autoMatchBestLyric).toHaveBeenCalledOnce();
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[0][3]).toMatchObject({ onlySource: 'kugou', metadataCandidate: undefined });
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[0][3]?.preferredSource).toBeUndefined();
+    });
+
+    it('matches nothing when best lyric is off, no identity is selected and no source can match a local song', async () => {
+        lyricSettings.autoUseBestLyric = false;
+        metadataSources.ready = [];
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
+
+        await expect(matchLocalSongLyrics(local)).resolves.toBeNull();
+
+        expect(autoMatchBestLyric).not.toHaveBeenCalled();
+        expect(patchLocalSongLyricMatch).not.toHaveBeenCalled();
     });
 
     // #1391：autoMatchBestLyric 不认的（同名不同歌手），不再退到只比标题的宽松匹配。

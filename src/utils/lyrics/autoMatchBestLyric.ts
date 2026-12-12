@@ -41,6 +41,12 @@ export interface AutoMatchBestLyricOptions {
     preferredSource?: LyricProviderSource;
     metadataCandidate?: LocalSongMetadataLyricCandidate;
     exactMatchOnly?: boolean;
+    /**
+     * Ask this one source and no other: its best-scoring song (same scoring and threshold as always) and that song's
+     * lyrics, word-by-word or not. No other source, AMLL DB included, is tried, and nothing falls back. Nothing when
+     * the source is not a lyric source on offer.
+     */
+    onlySource?: LyricProviderSource;
     providerCandidate?: AutoMatchProviderCandidate;
     /**
      * The listener's setting to keep a platform's own word timing (`prefersOwnWordByWord`) over
@@ -204,9 +210,11 @@ async function matchUnderArtist(
         && (options.preferredSource === providerCandidate?.providerId || isLyricMatchSourceOffered(options.preferredSource))
         ? options.preferredSource
         : undefined;
-    const searchOrder = options.exactMatchOnly && options.metadataCandidate
-        ? [options.metadataCandidate.source]
-        : buildLyricSourceOrder(preferredSource);
+    const searchOrder = options.onlySource
+        ? [options.onlySource]
+        : options.exactMatchOnly && options.metadataCandidate
+            ? [options.metadataCandidate.source]
+            : buildLyricSourceOrder(preferredSource);
 
     // A platform source's song for the title and artist: the active song when it is that
     // platform's own, the song picked in the metadata dialog when there is one, else the best of
@@ -372,7 +380,8 @@ async function matchUnderArtist(
         };
         const acceptsExactNonWordByWord = options.exactMatchOnly
             && isSelectedMetadataCandidate(source, song, options.metadataCandidate);
-        if (!linesOnly && (processed.lyrics.isWordByWord || acceptsExactNonWordByWord)) {
+        // Asked alone, the source's lyrics are taken as they are: there is no other source to prefer words from.
+        if (!linesOnly && (processed.lyrics.isWordByWord || acceptsExactNonWordByWord || options.onlySource === source)) {
             console.log(`[autoMatchBestLyric] Found accepted ${source} lyric match!`);
             return match;
         }

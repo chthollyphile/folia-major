@@ -44,10 +44,13 @@ export async function matchLocalSongLyrics(song: LocalSong): Promise<LyricData |
         console.log(`[LocalMusic] Searching lyrics for: "${buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album)}"`);
 
         const shouldUseBestLyric = lyricSettings.autoUseBestLyric;
-        // Without "best lyric" the source asked first is the first one that can match a local song now (crossSource.ts).
-        const preferredSource = shouldUseBestLyric
-            ? lyricSettings.preferredAlternativeLyricSource
-            : participants('metadata').ready[0] as LocalSongMetadataSource | undefined;
+        // Without "best lyric" and without a selected identity only one source is asked: the first that can match a
+        // local song now (crossSource.ts), scored as always, its lyrics taken whether word-by-word or not, no other
+        // source tried. None ready: no match.
+        const onlySource = !shouldUseBestLyric && !matchContext.metadataCandidate
+            ? participants('metadata').ready[0] as LocalSongMetadataSource | undefined
+            : undefined;
+        if (!shouldUseBestLyric && !matchContext.metadataCandidate && !onlySource) return null;
         // A selected metadata identity is authoritative: without "best lyric" only that song's own lyrics are taken.
         const bestMatch = await autoMatchBestLyric(
             matchContext.title,
@@ -55,9 +58,10 @@ export async function matchLocalSongLyrics(song: LocalSong): Promise<LyricData |
             matchContext.durationMs,
             {
                 album: matchContext.album,
-                preferredSource,
+                preferredSource: shouldUseBestLyric ? lyricSettings.preferredAlternativeLyricSource : undefined,
                 metadataCandidate: matchContext.metadataCandidate,
                 exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
+                ...(onlySource ? { onlySource } : {}),
             },
         );
 

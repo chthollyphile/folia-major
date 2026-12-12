@@ -537,6 +537,46 @@ describe('autoMatchBestLyric', () => {
         expect(searchKugouLyricsMock).not.toHaveBeenCalled();
     });
 
+    // 中-2（维护者定）：本地歌、「自动使用最佳歌词」关、没有已选身份 → 只问一个源，同一套打分，不跨源、不挑逐字、不探 AMLL。
+    describe('asking one source only', () => {
+        const qqSong = {
+            id: 201,
+            qqMid: 'qq-mid',
+            name: 'Song Title',
+            artists: [{ id: 1, name: 'Artist Name' }],
+            album: { id: 2, name: 'Album' },
+            durationMs: 200000,
+            sourceRef: { kind: 'online' as const, providerId: 'qq', mediaId: 'qq-mid' },
+        };
+
+        it('takes that source\'s line-by-line lyrics and asks no other source', async () => {
+            searchQQLyricsMock.mockResolvedValue([qqSong]);
+            const lines = createLyrics(false);
+            fetchQQLyricsMock.mockResolvedValue(lines);
+            const kugouSearch = vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'Album', onlySource: 'qq' });
+
+            expect(result).toMatchObject({ source: 'qq', id: 201, lyrics: lines });
+            expect(cloudSearchMock).not.toHaveBeenCalled();
+            expect(kugouSearch).not.toHaveBeenCalled();
+            expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('scores that source\'s songs as always: a same-title song by another artist is not taken, and nothing falls back', async () => {
+            searchQQLyricsMock.mockResolvedValue([{ ...qqSong, artists: [{ id: 9, name: 'Someone Else' }], album: { id: 3, name: 'Other' } }]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+            const kugouSearch = vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs');
+
+            await expect(autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'Album', onlySource: 'qq' })).resolves.toBeNull();
+
+            expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+            expect(cloudSearchMock).not.toHaveBeenCalled();
+            expect(kugouSearch).not.toHaveBeenCalled();
+            expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
+        });
+    });
+
     it('returns a high-confidence line-by-line fallback when no source has word-by-word lyrics', async () => {
         cloudSearchMock.mockResolvedValue({
             result: {
