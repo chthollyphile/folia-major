@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
 import { appDatabase } from '../../../src/services/appDatabase';
 import {
     applyAutoMatchedOnlineMetadata,
@@ -230,7 +231,7 @@ describe('localLibraryCatalogService', () => {
     });
 
     it('keeps manual artist relationships while an automatic match fills the missing album and file-name title', async () => {
-        await assignImportedSongs([song('protected', { album: '' })]);
+        await assignImportedSongs([song('protected', { album: '', embeddedMetadataVersion: EMBEDDED_METADATA_VERSION })]);
         const imported = await appDatabase.local_library_assignments.get('protected');
         await appDatabase.local_library_assignments.update('protected', { artistOrigin: 'manual' });
         await applyAutoMatchedOnlineMetadata('protected', {
@@ -254,7 +255,7 @@ describe('localLibraryCatalogService', () => {
                 songId: 'qq-song-mid',
                 albumId: 'qq-album',
                 title: 'Online Title',
-                matchMode: 'auto',
+                matchMode: 'strict',
             },
             metadataMatchState: { result: 'matched' },
         });

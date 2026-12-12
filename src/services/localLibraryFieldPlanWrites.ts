@@ -8,20 +8,33 @@ import type {
 import {
     LOCAL_SONG_PLANNED_FIELDS,
     buildLocalSongFieldTargets,
+    completeTargetsFromFile,
+    isLocalSongReadyForFieldPlan,
+    keepFillingTargets,
     resolveLocalSongFieldPlan,
     type LocalSongFieldPlanSettings,
     type LocalSongFieldTargets,
     type LocalSongPlannedField,
 } from '../utils/localSongFieldPlan';
 import { appDatabase } from './appDatabase';
-import { resolveEntityNames } from './localLibraryCatalogInternals';
+import {
+    emptyFieldPlanEntityLookup,
+    fieldPlanEntityNeedsReads,
+    prefetchFieldPlanEntityLookup,
+    type FieldPlanEntityLookup,
+    type FieldPlanEntityNeeds,
+} from './localLibraryFieldPlanLookup';
 import { sanitizeLocalSongForStorage } from './repositories/localSongRepository';
 
 // src/services/localLibraryFieldPlanWrites.ts
 // Writes a local song's shown fields (title, artist and album assignment, which cover) from its field plan
-// (utils/localSongFieldPlan.ts), each in one Dexie transaction against the latest record. Every automatic change of
-// those fields goes through here: the online fill, a switch turned off, a restore, a changed file. The match dialogs
-// write through applyMatchedMetadata instead (localLibraryCatalogService.ts) and record their choice as manual.
+// (utils/localSongFieldPlan.ts), in Dexie transactions against the latest records. Every automatic change of
+// those fields goes through here: the online fill, a switch turned off or on, a restore, a changed file. The match
+// dialogs write through applyMatchedMetadata instead (localLibraryCatalogService.ts) and record their choice as manual.
+//
+// Records whose tags are not read yet (mid-scan, or awaiting a re-read) are never planned: see
+// isLocalSongReadyForFieldPlan. Library-wide writes go in batches, one transaction each, with the entities a batch
+// needs read by index (localLibraryFieldPlanLookup.ts) and the main thread given back between batches.
 
 /** A song whose cover switched between its own and the online one: the per-song cover cache has to follow. */
 export interface LocalSongCoverChange {
@@ -35,7 +48,17 @@ export interface LocalSongFieldPlanWriteResult {
     coverChanges: LocalSongCoverChange[];
 }
 
+/**
+ * 'full' writes whatever the plan says, taking back online values the plan no longer allows (a switch turned off, a
+ * restore, a changed file). 'fill' only adds online values where the plan allows them and takes nothing back (a
+ * switch turned on): a field shown from an older match stays until a strict match replaces it.
+ */
+export type LocalSongFieldPlanWriteMode = 'full' | 'fill';
+
 const PLAN_TABLES = () => [appDatabase.local_music, appDatabase.local_library_entities, appDatabase.local_library_assignments];
+
+/** Songs per transaction for library-wide writes. */
+export const FIELD_PLAN_BATCH_SIZE = 200;
 
 const ALL_OFF: LocalSongFieldPlanSettings = {
     autoMatchTitle: false,
@@ -44,10 +67,21 @@ const ALL_OFF: LocalSongFieldPlanSettings = {
     autoMatchCover: false,
 };
 
+const yieldToMainThread = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+
 interface FieldWriteContext {
-    entities: LocalLibraryEntity[];
+    lookup: FieldPlanEntityLookup;
     /** The online match was just replaced: re-resolve fields already shown from it. */
     onlineChanged: boolean;
+}
+
+interface FieldWrite {
+    songId: string;
+    song?: LocalSong;
+    assignment?: LocalLibraryAssignment;
+    coverChange?: LocalSongCoverChange;
+    /** Written even when no field changed (a stored match). */
+    forceSong?: LocalSong;
 }
 
 /**
@@ -59,7 +93,7 @@ const applyFieldTargets = (
     current: LocalLibraryAssignment | undefined,
     targets: LocalSongFieldTargets,
     context: FieldWriteContext,
-): { song?: LocalSong; assignment?: LocalLibraryAssignment; coverChange?: LocalSongCoverChange } => {
+): Omit<FieldWrite, 'songId' | 'forceSong'> => {
     let nextSong: LocalSong | undefined;
     let nextAssignment: LocalLibraryAssignment | undefined;
     const base: LocalLibraryAssignment = current ?? {
@@ -85,7 +119,7 @@ const applyFieldTargets = (
     if (targets.artists && resolves(targets.artists.origin, base.artistOrigin)) {
         nextAssignment = {
             ...(nextAssignment ?? base),
-            artistEntityIds: resolveEntityNames(context.entities, 'artist', targets.artists.names, base.artistEntityIds),
+            artistEntityIds: context.lookup.resolve('artist', targets.artists.names, base.artistEntityIds),
             artistOrigin: targets.artists.origin,
         };
     }
@@ -94,7 +128,7 @@ const applyFieldTargets = (
         nextAssignment = {
             ...(nextAssignment ?? base),
             albumEntityId: albumName
-                ? resolveEntityNames(context.entities, 'album', [albumName], base.albumEntityId ? [base.albumEntityId] : [])[0]
+                ? context.lookup.resolve('album', [albumName], base.albumEntityId ? [base.albumEntityId] : [])[0]
                 : undefined,
             albumOrigin: targets.album.origin,
         };
@@ -107,69 +141,101 @@ const applyFieldTargets = (
     return { song: nextSong, assignment: nextAssignment, coverChange };
 };
 
+/** The names the targets may resolve and the entity ids the current assignments hold. */
+const collectEntityNeeds = (
+    items: ReadonlyArray<{ assignment?: LocalLibraryAssignment; targets: LocalSongFieldTargets }>,
+): FieldPlanEntityNeeds => {
+    const needs: FieldPlanEntityNeeds = { names: [], entityIds: [] };
+    items.forEach(({ assignment, targets }) => {
+        targets.artists?.names.forEach(name => needs.names.push({ kind: 'artist', name }));
+        if (targets.album?.name) needs.names.push({ kind: 'album', name: targets.album.name });
+        if (assignment) {
+            needs.entityIds.push(...assignment.artistEntityIds);
+            if (assignment.albumEntityId) needs.entityIds.push(assignment.albumEntityId);
+        }
+    });
+    return needs;
+};
+
 /** Writes the changed songs, assignments and the entities created on the way; call inside the transaction. */
 const persistFieldWrites = async (
-    writes: Array<ReturnType<typeof applyFieldTargets> & { songId: string; forceSong?: LocalSong }>,
-    entities: LocalLibraryEntity[],
-    knownEntityCount: number,
+    writes: FieldWrite[],
+    created: readonly LocalLibraryEntity[],
 ): Promise<LocalSongFieldPlanWriteResult> => {
     const songs = writes.flatMap(write => {
         const song = write.song ?? write.forceSong;
         return song ? [sanitizeLocalSongForStorage(song)] : [];
     });
     const assignments = writes.flatMap(write => (write.assignment ? [write.assignment] : []));
-    const created = entities.slice(knownEntityCount);
-    await Promise.all([
-        songs.length > 0 ? appDatabase.local_music.bulkPut(songs) : Promise.resolve(),
-        assignments.length > 0 ? appDatabase.local_library_assignments.bulkPut(assignments) : Promise.resolve(),
-        created.length > 0 ? appDatabase.local_library_entities.bulkPut(created) : Promise.resolve(),
-    ]);
+    if (songs.length > 0) await appDatabase.local_music.bulkPut(songs);
+    if (assignments.length > 0) await appDatabase.local_library_assignments.bulkPut(assignments);
+    if (created.length > 0) await appDatabase.local_library_entities.bulkPut([...created]);
     return {
         changedSongIds: writes.filter(write => write.song || write.assignment || write.forceSong).map(write => write.songId),
         coverChanges: writes.flatMap(write => (write.coverChange ? [write.coverChange] : [])),
     };
 };
 
-const readSongsAndAssignments = async (songIds: readonly string[] | 'all') => {
-    if (songIds === 'all') {
-        const [songs, assignments] = await Promise.all([
-            appDatabase.local_music.toArray(),
-            appDatabase.local_library_assignments.toArray(),
-        ]);
-        const bySongId = new Map(assignments.map(assignment => [assignment.songId, assignment]));
-        return songs.map(song => ({ song, assignment: bySongId.get(song.id) }));
-    }
-    const ids = Array.from(new Set(songIds));
-    const [songs, assignments] = await Promise.all([
-        appDatabase.local_music.bulkGet(ids),
-        appDatabase.local_library_assignments.bulkGet(ids),
-    ]);
-    return songs.flatMap((song, index) => (song ? [{ song, assignment: assignments[index] }] : []));
+const decideTargets = (
+    song: LocalSong,
+    assignment: LocalLibraryAssignment | undefined,
+    settings: LocalSongFieldPlanSettings,
+    fields: readonly LocalSongPlannedField[],
+    mode: LocalSongFieldPlanWriteMode,
+): LocalSongFieldTargets => {
+    const planned = buildLocalSongFieldTargets(song, resolveLocalSongFieldPlan(song, assignment, settings), fields);
+    const targets = mode === 'fill' ? keepFillingTargets(planned) : planned;
+    return assignment ? targets : completeTargetsFromFile(song, targets);
 };
+
+/** Plans and writes one batch of songs in one transaction. */
+const writeFieldPlanBatch = (
+    songIds: readonly string[],
+    settings: LocalSongFieldPlanSettings,
+    fields: readonly LocalSongPlannedField[],
+    mode: LocalSongFieldPlanWriteMode,
+): Promise<LocalSongFieldPlanWriteResult> => appDatabase.transaction('rw', PLAN_TABLES(), async () => {
+    const [songs, assignments] = await Promise.all([
+        appDatabase.local_music.bulkGet([...songIds]),
+        appDatabase.local_library_assignments.bulkGet([...songIds]),
+    ]);
+    const items = songs.flatMap((song, position) => {
+        if (!song || !isLocalSongReadyForFieldPlan(song)) return [];
+        const assignment = assignments[position];
+        return [{ song, assignment, targets: decideTargets(song, assignment, settings, fields, mode) }];
+    });
+    const needs = collectEntityNeeds(items);
+    const lookup = fieldPlanEntityNeedsReads(needs) ? await prefetchFieldPlanEntityLookup(needs) : emptyFieldPlanEntityLookup();
+    const context: FieldWriteContext = { lookup, onlineChanged: false };
+    const writes = items.map(({ song, assignment, targets }) => ({
+        songId: song.id,
+        ...applyFieldTargets(song, assignment, targets, context),
+    }));
+    return await persistFieldWrites(writes, lookup.created);
+});
 
 /**
  * Re-plans the given fields of the given songs under the given switches and writes what differs. Used when a switch
- * is turned off or on (only that field), when a file changed (all fields), and by the restore below.
+ * is turned off ('full', that field) or on ('fill', that field), when a file changed ('full', all fields), and by the
+ * restore below. Library-wide, it goes in batches of FIELD_PLAN_BATCH_SIZE songs, one transaction each.
  */
 export const reconcileLocalSongFieldPlans = async (
     songIds: readonly string[] | 'all',
     settings: LocalSongFieldPlanSettings,
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
+    options: { mode?: LocalSongFieldPlanWriteMode } = {},
 ): Promise<LocalSongFieldPlanWriteResult> => {
-    if (songIds !== 'all' && songIds.length === 0) return { changedSongIds: [], coverChanges: [] };
-    return await appDatabase.transaction('rw', PLAN_TABLES(), async () => {
-        const [records, entities] = await Promise.all([
-            readSongsAndAssignments(songIds),
-            appDatabase.local_library_entities.toArray(),
-        ]);
-        const knownEntityCount = entities.length;
-        const context: FieldWriteContext = { entities, onlineChanged: false };
-        const writes = records.map(({ song, assignment }) => {
-            const plan = resolveLocalSongFieldPlan(song, assignment, settings);
-            return { songId: song.id, ...applyFieldTargets(song, assignment, buildLocalSongFieldTargets(song, plan, fields), context) };
-        });
-        return await persistFieldWrites(writes, entities, knownEntityCount);
-    });
+    const ids = songIds === 'all'
+        ? await appDatabase.local_music.toCollection().primaryKeys()
+        : Array.from(new Set(songIds));
+    const result: LocalSongFieldPlanWriteResult = { changedSongIds: [], coverChanges: [] };
+    for (let offset = 0; offset < ids.length; offset += FIELD_PLAN_BATCH_SIZE) {
+        if (offset > 0) await yieldToMainThread();
+        const batch = await writeFieldPlanBatch(ids.slice(offset, offset + FIELD_PLAN_BATCH_SIZE), settings, fields, options.mode ?? 'full');
+        result.changedSongIds.push(...batch.changedSongIds);
+        result.coverChanges.push(...batch.coverChanges);
+    }
+    return result;
 };
 
 /**
@@ -183,54 +249,62 @@ export const restoreAutoMatchedFieldPlans = async (
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
 ): Promise<LocalSongFieldPlanWriteResult> => reconcileLocalSongFieldPlans(songIds, ALL_OFF, fields);
 
-export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt'>;
+export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt' | 'fileSignature'>;
 
 export type ApplyAutoMatchedOnlineMetadataResult =
     | { status: 'applied'; changed: boolean; coverChange?: LocalSongCoverChange }
     | { status: 'skipped' };
 
 /**
- * Stores an automatically accepted online match and fills what the plan lets it fill. Decided on the latest record
- * inside the transaction, not on the copy the search started from: a song marked instrumental, set to its own data or
- * matched by hand meanwhile is left alone, and a local cover found meanwhile keeps the online one out.
+ * Stores a match the strict automatic acceptance took (matchMode 'strict', for the file as it is now) and fills what
+ * the plan lets it fill; it never takes back a shown value. Decided on the latest record inside the transaction, not
+ * on the copy the search started from: a song marked instrumental, set to its own data, matched by hand or not yet
+ * re-read meanwhile is left alone, and a local cover found meanwhile keeps the online one out. Once `signal` is
+ * aborted (the run was cancelled, or the song restored) nothing is written: it is checked inside the transaction,
+ * right before the writes, so a restore that aborted it and then wrote its own transaction always wins.
  */
 export const applyAutoMatchedOnlineMetadata = async (
     songId: string,
     metadata: AutoMatchedOnlineMetadata,
     settings: LocalSongFieldPlanSettings,
     now = Date.now(),
+    options: { signal?: AbortSignal } = {},
 ): Promise<ApplyAutoMatchedOnlineMetadataResult> => appDatabase.transaction('rw', PLAN_TABLES(), async () => {
+    const skipped = { status: 'skipped' } as const;
+    if (options.signal?.aborted) return skipped;
     const [song, assignment] = await Promise.all([
         appDatabase.local_music.get(songId),
         appDatabase.local_library_assignments.get(songId),
     ]);
-    if (!song || song.markedPureMusic || song.noAutoMatch || song.onlineMetadata?.matchMode === 'manual') {
-        return { status: 'skipped' } as const;
-    }
+    if (!song || song.markedPureMusic || song.noAutoMatch || song.onlineMetadata?.matchMode === 'manual') return skipped;
+    if (!isLocalSongReadyForFieldPlan(song)) return skipped;
     const matched: LocalSong = {
         ...song,
-        onlineMetadata: { ...metadata, matchMode: 'auto', matchedAt: now },
+        onlineMetadata: { ...metadata, matchMode: 'strict', matchedAt: now, fileSignature: song.fileSignature },
         metadataMatchState: { attemptedAt: now, result: 'matched' },
     };
-    const entities = await appDatabase.local_library_entities.toArray();
-    const knownEntityCount = entities.length;
-    const plan = resolveLocalSongFieldPlan(matched, assignment, settings);
-    const write = applyFieldTargets(matched, assignment, buildLocalSongFieldTargets(matched, plan), { entities, onlineChanged: true });
-    await persistFieldWrites([{ songId, ...write, forceSong: matched }], entities, knownEntityCount);
+    const targets = decideTargets(matched, assignment, settings, LOCAL_SONG_PLANNED_FIELDS, 'fill');
+    const needs = collectEntityNeeds([{ assignment, targets }]);
+    const lookup = fieldPlanEntityNeedsReads(needs) ? await prefetchFieldPlanEntityLookup(needs) : emptyFieldPlanEntityLookup();
+    if (options.signal?.aborted) return skipped;
+    const write = applyFieldTargets(matched, assignment, targets, { lookup, onlineChanged: true });
+    await persistFieldWrites([{ songId, ...write, forceSong: matched }], lookup.created);
     return { status: 'applied', changed: Boolean(write.song || write.assignment), coverChange: write.coverChange } as const;
 });
 
 /**
  * Records the outcome of an automatic search that found nothing or failed, worked out from the state stored now (a
- * failure counts on from the last one); the song's fields are not touched.
+ * failure counts on from the last one); the song's fields are not touched. Nothing is written once `signal` is aborted.
  */
 export const recordLocalSongMetadataMatchState = async (
     songId: string,
     next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState,
+    options: { signal?: AbortSignal } = {},
 ): Promise<void> => {
     await appDatabase.transaction('rw', [appDatabase.local_music], async () => {
+        if (options.signal?.aborted) return;
         const song = await appDatabase.local_music.get(songId);
-        if (!song) return;
+        if (!song || options.signal?.aborted) return;
         await appDatabase.local_music.put(sanitizeLocalSongForStorage({ ...song, metadataMatchState: next(song.metadataMatchState) }));
     });
 };

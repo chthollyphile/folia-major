@@ -2,7 +2,8 @@
 // The scheduler behind the background metadata fill of local songs (services/localMetadataFill.ts): a de-duplicating
 // queue of song ids, at most `concurrency` songs at once, one run per song at a time, a failed run retried with
 // exponential backoff up to `maxFailures` times, a 'no-match' never retried on its own. Cancelling or disabling aborts
-// the runs in flight (their signal), drops the pending ones and the retry timers; an aborted run still holds its song
+// the runs in flight (their signal), drops the pending ones and the retry timers (dropping some songs does the same
+// for those songs only); an aborted run still holds its song
 // and its slot until it settles, so a song is never run twice at once. Knows nothing of songs or the network: the run
 // itself is `deps.process`. Model: test/formal/localMetadataFillQueue.model.test.ts.
 
@@ -48,6 +49,11 @@ export interface LocalMetadataFillQueue {
     /** Off cancels everything (as cancel) and refuses new songs until on again. */
     setEnabled: (enabled: boolean) => void;
     cancel: () => void;
+    /**
+     * Lets go of these songs only: their runs in flight are aborted (their results dropped), and they leave the
+     * pending list and the retry timers. For a restore of some songs; the others keep going.
+     */
+    drop: (songIds: readonly string[]) => void;
     getProgress: () => LocalMetadataFillProgress;
     getState: () => LocalMetadataFillQueueState;
     subscribe: (listener: () => void) => () => void;
@@ -201,6 +207,20 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         },
         cancel: () => {
             cancelAll();
+            emit();
+        },
+        drop: (songIds) => {
+            if (songIds.length === 0) return;
+            const dropped = new Set(songIds);
+            dropped.forEach(songId => {
+                running.get(songId)?.abort();
+                retryTimers.get(songId)?.();
+                retryTimers.delete(songId);
+                failures.delete(songId);
+            });
+            const kept = pending.filter(songId => !dropped.has(songId));
+            pending.length = 0;
+            pending.push(...kept);
             emit();
         },
         getProgress: () => progress,

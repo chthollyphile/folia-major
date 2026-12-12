@@ -4,7 +4,8 @@ import { findAutomaticOnlineMetadataCandidate } from '@/services/onlineMetadataS
 import { applyLocalSongMatchSelection } from '@/services/localSongMatchSelectionService';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '@/services/localLibraryFieldPlanWrites';
 import { getLocalLibraryAssignment, resolveEntityRedirect } from '@/services/localLibraryEntityRepository';
-import { cacheLocalSongOnlineCover } from '@/services/coverCache';
+import { fetchCoverBlob, storeLocalSongOnlineCover } from '@/services/coverCache';
+import { appDatabase } from '@/services/appDatabase';
 import {
     applyOnlineMetadataCandidate,
     batchAutoMatchLocalSongMetadata,
@@ -28,9 +29,13 @@ vi.mock('@/services/localLibraryEntityRepository', () => ({
     resolveEntityRedirect: vi.fn(),
 }));
 vi.mock('@/services/coverCache', () => ({
-    cacheLocalSongOnlineCover: vi.fn(),
+    fetchCoverBlob: vi.fn(),
+    storeLocalSongOnlineCover: vi.fn(),
+    getLocalSongCoverCacheKey: (songId: string) => `cover_local_${songId}`,
     removeCachedCover: vi.fn(),
 }));
+vi.mock('@/services/appDatabase', () => ({ appDatabase: { local_music: { get: vi.fn() } } }));
+vi.mock('@/services/onlineMusic/crossSource', () => ({ participants: () => ({ ready: ['qq'], skipped: [] }) }));
 
 const song = (id: string, patch: Partial<LocalSong> = {}): LocalSong => ({
     id,
@@ -104,7 +109,7 @@ describe('localSongMetadataMatchService', () => {
             songId: 'qq-mid',
             title: 'Song',
             album: { id: 'album-id', name: 'Album' },
-        }), expect.any(Object), expect.any(Number));
+        }), expect.any(Object), expect.any(Number), { signal: undefined });
     });
 
     it('caches the online cover only when the fill switched the song to it', async () => {
@@ -112,9 +117,14 @@ describe('localSongMetadataMatchService', () => {
         vi.mocked(applyAutoMatchedOnlineMetadata).mockResolvedValue({
             status: 'applied', changed: true, coverChange: { songId: 'cover', useOnlineCover: true, coverUrl: candidate.coverUrl },
         });
-        vi.mocked(cacheLocalSongOnlineCover).mockResolvedValue(false);
+        vi.mocked(fetchCoverBlob).mockResolvedValue(new Blob(['cover']));
+        vi.mocked(appDatabase.local_music.get).mockResolvedValue({
+            ...song('cover'), useOnlineCover: true, onlineMetadata: { source: 'qq', artists: [], coverUrl: candidate.coverUrl, matchMode: 'strict', matchedAt: 1 },
+        });
+        vi.mocked(storeLocalSongOnlineCover).mockResolvedValue(false);
         const result = await batchAutoMatchLocalSongMetadata([song('cover')]);
-        expect(cacheLocalSongOnlineCover).toHaveBeenCalledWith('cover', candidate.coverUrl);
+        expect(fetchCoverBlob).toHaveBeenCalledWith(candidate.coverUrl, undefined);
+        expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('cover', expect.any(Blob));
         expect(result.updates[0].status).toBe('matched-cover-failed');
     });
 

@@ -3,14 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDatabase } from '../../../src/services/appDatabase';
 import { assignImportedSongs } from '../../../src/services/localLibraryCatalogService';
 import {
-    cancelLocalMetadataFill,
     enqueueLocalMetadataFill,
     fillAllMissingLocalMetadata,
     getLocalMetadataFillProgress,
+    resetLocalMetadataFill,
+    restoreAutoMatchedMetadata,
 } from '../../../src/services/localMetadataFill';
 import { fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
 import { applyAutoMatchedOnlineMetadata } from '../../../src/services/localLibraryFieldPlanWrites';
+import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from '../../../src/services/localMusicEvents';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
+import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
 import type { LocalSong } from '../../../src/types';
 
 // test/unit/localLibrary/localMetadataFill.test.ts
@@ -22,7 +25,7 @@ vi.mock('../../../src/services/onlineMusic/crossSource', () => ({
 }));
 vi.mock('../../../src/services/localSongMetadataMatchService', () => ({ fillLocalSongMetadataOnline: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({ removeCachedCover: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
 
 const ALL_ON = { autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true };
 
@@ -36,8 +39,10 @@ const fromFileName = (id: string, patch: Partial<LocalSong> = {}): LocalSong => 
     importedMetadata: { title: 'Name Title', titleSource: 'filename', artistNames: ['Name Artist'], artistSource: 'filename' },
     duration: 1,
     fileSize: 1,
+    fileSignature: `sig-${id}`,
     mimeType: 'audio/flac',
     addedAt: 1,
+    embeddedMetadataVersion: EMBEDDED_METADATA_VERSION,
     ...patch,
 });
 
@@ -61,7 +66,7 @@ describe('local metadata fill', () => {
     });
 
     afterEach(async () => {
-        cancelLocalMetadataFill();
+        await resetLocalMetadataFill();
         vi.clearAllMocks();
         await appDatabase.delete();
     });
@@ -130,5 +135,56 @@ describe('local metadata fill', () => {
             expect((await appDatabase.local_library_assignments.get('stored'))?.albumOrigin).toBe('auto-match');
             expect(processed()).toEqual(['unmatched']);
         });
+    });
+
+    // 中-1：补成一首不再整表通知；改了的按批报 id，队列跑完再整体通知一次；字段没变的不通知。
+    it('tells the views of changed songs in a batch, once in full when it runs dry, and not of unchanged ones', async () => {
+        await assignImportedSongs([fromFileName('a'), fromFileName('b'), fromFileName('c')]);
+        vi.mocked(fillLocalSongMetadataOnline).mockImplementation(async song => ({
+            songId: song.id, status: 'matched', changed: song.id !== 'c',
+        }));
+
+        await enqueueLocalMetadataFill('all');
+        await idle();
+
+        expect(vi.mocked(notifyLocalSongsPatched).mock.calls.flatMap(([ids]) => ids).sort()).toEqual(['a', 'b']);
+        expect(notifyLocalSongsPatched).toHaveBeenCalledTimes(1);
+        expect(notifyLocalMusicUpdated).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells the views nothing when no fill changed anything', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        vi.mocked(fillLocalSongMetadataOnline).mockImplementation(async song => ({ songId: song.id, status: 'matched', changed: false }));
+
+        await enqueueLocalMetadataFill('all');
+        await idle();
+
+        expect(notifyLocalSongsPatched).not.toHaveBeenCalled();
+        expect(notifyLocalMusicUpdated).not.toHaveBeenCalled();
+    });
+
+    // 中-4(a)：还原先让队列放弃涉及的歌：在跑的 abort，排队的移出；别的歌照跑。
+    it('lets go of the songs being restored before writing, and keeps the others', async () => {
+        await assignImportedSongs([fromFileName('a'), fromFileName('b'), fromFileName('c')]);
+        const signals = new Map<string, AbortSignal>();
+        vi.mocked(fillLocalSongMetadataOnline).mockImplementation((song, options) => {
+            const signal = options!.signal!;
+            signals.set(song.id, signal);
+            // Like the real fill: an abort ends the run with an AbortError, nothing written.
+            return new Promise((_resolve, reject) => {
+                signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+            });
+        });
+        await enqueueLocalMetadataFill(['a', 'b', 'c']);
+        await vi.waitFor(() => expect([...signals.keys()].sort()).toEqual(['a', 'b']));
+
+        await restoreAutoMatchedMetadata(['a', 'c']);
+
+        expect(signals.get('a')!.aborted).toBe(true);
+        expect(signals.get('b')!.aborted).toBe(false);
+        expect(getLocalMetadataFillProgress()).toMatchObject({ pending: 0 });
+
+        await restoreAutoMatchedMetadata('all');
+        expect(signals.get('b')!.aborted).toBe(true);
     });
 });

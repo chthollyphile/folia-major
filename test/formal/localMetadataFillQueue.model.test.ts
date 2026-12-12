@@ -8,7 +8,8 @@ import { explore, type FormalAction } from './explorer';
 
 // test/formal/localMetadataFillQueue.model.test.ts
 // 本地歌元数据后台补缺的队列（src/services/localMetadataFillQueue.ts）的有界穷举模型：三首歌各自入队、正在跑的那首以
-// matched / no-match / failed 结束、重试计时器到点、取消、关掉和打开（对应“开关全关 / 有一项打开”），这些动作的所有交错。
+// matched / no-match / failed 结束、重试计时器到点、放弃一首（还原那首时）、取消、关掉和打开（对应“开关全关 / 有一项打开”），
+// 这些动作的所有交错。放弃一首只动那一首：它在跑的 abort，不在等、没有重试，别的歌照常。
 // 要保证的是：同一首同时最多一次在跑，同时在跑的不超过并发数；空着名额又有能跑的歌时一定开跑；关着或取消之后不再开跑新的，
 // 在跑的都被 abort（替身按约定 abort 之后不写库），等着的和重试计时器都清掉；no-match 不自己重试；failed 按次数退避重试，
 // 连续三次之后不再重试；被 abort 的那次结果作废、不算失败；放着不管（在跑的都失败、计时器都到点）最终停下。
@@ -112,6 +113,10 @@ const actions = (system: System): FormalAction<System>[] => {
         }),
     }));
     const reset = () => SONGS.forEach(song => { system.failures[song] = 0; });
+    SONGS.forEach(song => list.push({
+        label: `drop ${song}`,
+        run: () => step(system, () => { system.failures[song] = 0; system.queue.drop([song]); }),
+    }));
     list.push(
         { label: 'cancel', run: () => step(system, () => { reset(); system.queue.cancel(); }) },
         {
@@ -215,6 +220,16 @@ describe('formal: local metadata fill queue', () => {
                     if ((after.started?.length ?? 0) > 0) return `${label} 这一步开跑了 ${after.started!.join('、')}`;
                     if (after.running.some(run => !run.aborted)) return `${label} 之后还有没 abort 的`;
                     return after.pending.length > 0 || after.retry.length > 0 ? `${label} 之后还有在等的或重试` : null;
+                },
+                '放弃一首（还原）：它在跑的 abort、不在等、没有重试、这一步不开跑它，别的歌不受影响': (before, label, after) => {
+                    const dropped = /^drop ([abc])$/.exec(label)?.[1] as Song | undefined;
+                    if (!dropped) return null;
+                    if (after.started?.includes(dropped)) return `drop ${dropped} 这一步又开跑了它`;
+                    if (after.pending.includes(dropped) || after.retry.includes(dropped)) return `drop ${dropped} 之后它还在等或有重试`;
+                    if (after.running.some(run => run.song === dropped && !run.aborted)) return `drop ${dropped} 之后它在跑的没 abort`;
+                    const othersAborted = after.running.filter(run => run.song !== dropped && run.aborted
+                        && !before.running.some(prior => prior.song === run.song && prior.aborted));
+                    return othersAborted.length > 0 ? `drop ${dropped} 把 ${othersAborted.map(run => run.song).join('、')} 也 abort 了` : null;
                 },
                 'no-match 不自己重试': (before, label, after) => {
                     const completed = completedOutcome(label);

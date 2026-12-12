@@ -7,11 +7,13 @@ import {
     patchLocalSongLyricMatch,
     reconcileLocalSongFieldPlans,
 } from '../../../src/services/localLibraryCatalogService';
-import { restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
+import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
+import { applyAutoMatchedOnlineMetadata } from '../../../src/services/localLibraryFieldPlanWrites';
 import { fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
-import { removeCachedCover } from '../../../src/services/coverCache';
+import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
+import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
 import type { LocalSong } from '../../../src/types';
 import type * as OnlineMetadataSearch from '../../../src/services/onlineMetadataSearchService';
 
@@ -23,10 +25,17 @@ vi.mock('../../../src/services/onlineMetadataSearchService', async (importOrigin
     ...await importOriginal<typeof OnlineMetadataSearch>(),
     findAutomaticOnlineMetadataCandidate: vi.fn(),
 }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({
     cacheLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
-    removeCachedCover: vi.fn().mockResolvedValue(undefined),
+    fetchCoverBlob: vi.fn(),
+    storeLocalSongOnlineCover: vi.fn(),
+    getLocalSongCoverCacheKey: (songId: string) => `cover_local_${songId}`,
+    removeCachedCover: vi.fn(),
+}));
+const sources = vi.hoisted(() => ({ ready: ['qq'] as string[] }));
+vi.mock('../../../src/services/onlineMusic/crossSource', () => ({
+    participants: () => ({ ready: sources.ready, skipped: [] }),
 }));
 
 const ALL_ON = { autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true };
@@ -41,8 +50,10 @@ const tagged = (id: string, patch: Partial<LocalSong> = {}): LocalSong => ({
     importedMetadata: { title: 'Tag Title', titleSource: 'embedded', artistNames: ['Tag Artist'], artistSource: 'embedded', albumName: 'Tag Album' },
     duration: 200000,
     fileSize: 1,
+    fileSignature: `sig-${id}`,
     mimeType: 'audio/flac',
     addedAt: 1,
+    embeddedMetadataVersion: EMBEDDED_METADATA_VERSION,
     ...patch,
 });
 
@@ -85,10 +96,21 @@ const shown = async (songId: string) => {
     };
 };
 
-const fill = async (songId: string, match: OnlineMetadataCandidate | null = candidate()) => {
+const fill = async (songId: string, match: OnlineMetadataCandidate | null = candidate(), signal?: AbortSignal) => {
     vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(match);
     const song = (await appDatabase.local_music.get(songId))!;
-    return await fillLocalSongMetadataOnline(song);
+    return await fillLocalSongMetadataOnline(song, { signal });
+};
+
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+};
+
+const ONLINE = {
+    source: 'qq' as const, songId: 'mid', title: 'Online Title', artists: [{ name: 'Online Artist' }], album: { name: 'Online Album' },
+    coverUrl: 'https://example.test/cover.jpg',
 };
 
 describe('local song field plan writes', () => {
@@ -96,9 +118,15 @@ describe('local song field plan writes', () => {
         await appDatabase.delete();
         await appDatabase.open();
         useLocalLibrarySettingsStore.setState({ autoMatchLyrics: true, ...ALL_ON });
+        await resetLocalMetadataFill();
+        sources.ready = ['qq'];
+        vi.mocked(fetchCoverBlob).mockResolvedValue(new Blob(['cover']));
+        vi.mocked(storeLocalSongOnlineCover).mockResolvedValue(true);
+        vi.mocked(removeCachedCover).mockResolvedValue(undefined);
     });
 
     afterEach(async () => {
+        await resetLocalMetadataFill();
         vi.clearAllMocks();
         await appDatabase.delete();
     });
@@ -110,7 +138,9 @@ describe('local song field plan writes', () => {
         await expect(fill('tags')).resolves.toMatchObject({ status: 'matched' });
 
         expect(await shown('tags')).toEqual(before);
-        expect((await appDatabase.local_music.get('tags'))?.onlineMetadata).toMatchObject({ songId: 'mid', matchMode: 'auto' });
+        expect((await appDatabase.local_music.get('tags'))?.onlineMetadata).toMatchObject({
+            songId: 'mid', matchMode: 'strict', fileSignature: 'sig-tags',
+        });
     });
 
     it('fills what was only read off the file name, and what was missing', async () => {
@@ -222,5 +252,103 @@ describe('local song field plan writes', () => {
 
         expect(findAutomaticOnlineMetadataCandidate).not.toHaveBeenCalled();
         expect(await appDatabase.local_music.get('off')).toEqual(before);
+    });
+
+    // 中-3：扫描快速阶段的半成品（标签还没读）不参与计划：不补、不还原、不改。
+    it('leaves a record whose tags are not read yet as it is', async () => {
+        await assignImportedSongs([fromFileName('mid-scan')]);
+        await fill('mid-scan');
+        await appDatabase.local_music.update('mid-scan', { embeddedMetadataVersion: undefined });
+        const before = await shown('mid-scan');
+
+        await restoreAutoMatchedMetadata(['mid-scan']);
+        await reconcileLocalSongFieldPlans(['mid-scan'], { ...ALL_ON, autoMatchTitle: false });
+        await expect(applyAutoMatchedOnlineMetadata('mid-scan', { ...ONLINE, title: 'Other' }, ALL_ON)).resolves.toEqual({ status: 'skipped' });
+
+        expect(await shown('mid-scan')).toEqual(before);
+        expect((await appDatabase.local_music.get('mid-scan'))?.onlineMetadata?.title).toBe('Online Title');
+    });
+
+    // 中-5：旧的宽松匹配显示着的字段：打开开关（fill）不收回；新的严格匹配缺的字段也不清掉旧值。
+    it('takes back nothing an older loose match shows when a switch is turned on or a strict match lacks the field', async () => {
+        await assignImportedSongs([fromFileName('old')]);
+        await fill('old');
+        await appDatabase.local_music.update('old', { onlineMetadata: { ...ONLINE, matchMode: 'auto', matchedAt: 1 } });
+        const shownByOldMatch = await shown('old');
+
+        await reconcileLocalSongFieldPlans('all', ALL_ON, ['title', 'artists', 'album', 'cover'], { mode: 'fill' });
+        expect(await shown('old')).toEqual(shownByOldMatch);
+
+        await applyAutoMatchedOnlineMetadata('old', { source: 'qq', songId: 'new', title: 'Strict Title', artists: [{ name: 'Online Artist' }] }, ALL_ON);
+        expect(await shown('old')).toEqual({ ...shownByOldMatch, title: 'Strict Title' });
+    });
+
+    // 中-4：在跑的那次在写库前发现自己已被放弃（signal 已 abort），就什么都不写。
+    it('writes nothing for a run aborted while it searched', async () => {
+        await assignImportedSongs([fromFileName('aborted')]);
+        const search = deferred<OnlineMetadataCandidate | null>();
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockReturnValue(search.promise);
+        const controller = new AbortController();
+        const before = await appDatabase.local_music.get('aborted');
+
+        const running = fillLocalSongMetadataOnline(before!, { signal: controller.signal });
+        controller.abort();
+        search.resolve(candidate());
+
+        await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+        expect(await appDatabase.local_music.get('aborted')).toEqual(before);
+        await expect(applyAutoMatchedOnlineMetadata('aborted', ONLINE, ALL_ON, 1, { signal: controller.signal })).resolves.toEqual({ status: 'skipped' });
+        expect(await appDatabase.local_music.get('aborted')).toEqual(before);
+    });
+
+    // 中-4(b)：封面下载带 signal；下载完时库里已经不显示这张在线封面（被还原了）就不写缓存。
+    it('does not cache a downloaded cover the song no longer shows', async () => {
+        await assignImportedSongs([fromFileName('restored')]);
+        const download = deferred<Blob>();
+        vi.mocked(fetchCoverBlob).mockReturnValue(download.promise);
+        const controller = new AbortController();
+
+        const running = fill('restored', candidate(), controller.signal);
+        await vi.waitFor(() => expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/cover.jpg', controller.signal));
+        await restoreAutoMatchedMetadata(['restored']);
+        download.resolve(new Blob(['cover']));
+        await running.catch(() => undefined);
+
+        expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
+        expect((await appDatabase.local_music.get('restored'))?.useOnlineCover).toBeFalsy();
+    });
+
+    it('takes the cover back out of the cache when the song stopped showing it while it was written', async () => {
+        await assignImportedSongs([fromFileName('late')]);
+        vi.mocked(storeLocalSongOnlineCover).mockImplementation(async () => {
+            await appDatabase.local_music.update('late', { useOnlineCover: false });
+            return true;
+        });
+
+        await fill('late');
+
+        expect(removeCachedCover).toHaveBeenLastCalledWith('cover_local_late');
+    });
+
+    // 低-1：没有能用的元数据源不记 no-match，留给下次。
+    it('records nothing when no source can match a local song right now', async () => {
+        await assignImportedSongs([fromFileName('offline')]);
+        sources.ready = [];
+        const before = await appDatabase.local_music.get('offline');
+
+        await expect(fill('offline', null)).resolves.toMatchObject({ status: 'skipped' });
+
+        expect(findAutomaticOnlineMetadataCandidate).not.toHaveBeenCalled();
+        expect(await appDatabase.local_music.get('offline')).toEqual(before);
+    });
+
+    // 低-6：没有 assignment 的歌只重算专辑时，歌手按文件值补上，不被写空。
+    it('fills in the artist from the file when only the album of a song without an assignment is planned', async () => {
+        await assignImportedSongs([fromFileName('bare')]);
+        await appDatabase.local_library_assignments.delete('bare');
+
+        await reconcileLocalSongFieldPlans(['bare'], ALL_ON, ['album']);
+
+        expect(await shown('bare')).toMatchObject({ artists: ['Name Artist'], artistOrigin: 'import' });
     });
 });

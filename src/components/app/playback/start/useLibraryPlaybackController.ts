@@ -52,6 +52,7 @@ import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
 import { patchLocalSongLyricMatch } from '../../../../services/localLibraryCatalogService';
 import { useLocalLibrarySettingsStore } from '../../../../stores/useLocalLibrarySettingsStore';
+import { LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
 import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '../../../../utils/lyrics/localSongMatchContext';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
@@ -325,6 +326,21 @@ export function useLibraryPlaybackController({
     }, []);
 
     const loadFoliaPlaylists = useCallback(() => useFoliaPlaylistsStore.getState().refresh(), []);
+
+    // 后台补元数据（services/localMetadataFill.ts）按批报来改了的歌：只把这几条的最新记录换进 localSongs，不整表重读。
+    useEffect(() => {
+        const handleSongsPatched = (event: Event) => {
+            const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
+            if (songIds.length === 0) return;
+            void Promise.all(songIds.map(songId => getLocalSong(songId)))
+                .then(records => patchLocalSongsInState(records.filter((record): record is LocalSong => Boolean(record))))
+                .catch((error: unknown) => {
+                    console.warn('[LocalMusic] Failed to read patched local songs:', error);
+                });
+        };
+        window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
+        return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
+    }, [patchLocalSongsInState]);
 
     const onRefreshLocalSongs = useCallback(async () => {
         const [songs, catalog] = await Promise.all([
@@ -1484,7 +1500,7 @@ export function useLibraryPlaybackController({
 
         try {
             if (isLocalPlaybackSong(currentSong)) {
-                // 读库里的最新记录：下面整条写回，不能带着 localSongs 里过期的字段（例如刚打的纯音乐标记）。
+                // 读库里的最新记录来定匹配用的标题、歌手和已选身份。写回只改歌词字段（patchLocalSongLyricMatch 在事务里改库里那一条）。
                 const localData = await resolveLatestLocalSongRecord(currentSong);
                 if (!localData) return false;
                 const catalog = await getLocalLibraryCatalogSnapshot();
