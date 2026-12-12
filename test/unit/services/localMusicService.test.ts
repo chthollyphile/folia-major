@@ -469,6 +469,27 @@ describe('localMusicService', () => {
         expect(savedSnapshot.tree.children[0].files).toEqual([
             expect.objectContaining({ relativePath: 'Music/Album/keep.mp3' }),
         ]);
+        // Every .foliaignore read on the way, root-prefixed like the tree, for the settings page to list.
+        expect(savedSnapshot.ignoreFilePaths).toEqual(['Music/.foliaignore', 'Music/Album/.foliaignore']);
+    });
+
+    it('records no .foliaignore path for a folder without one, nor for one inside an ignored folder', async () => {
+        const selectedHandle = new FakeDirectoryHandle('Music', [
+            new FakeFileHandle('.foliaignore', { content: 'Skipped/\n', type: 'text/plain' }),
+            new FakeDirectoryHandle('Skipped', [
+                new FakeFileHandle('.foliaignore', { content: '*.flac\n', type: 'text/plain' }),
+                new FakeFileHandle('Track.mp3'),
+            ]),
+            new FakeDirectoryHandle('Plain', [new FakeFileHandle('Track.mp3')]),
+        ]);
+        vi.mocked((window as any).showDirectoryPicker).mockResolvedValue(
+            selectedHandle as unknown as FileSystemDirectoryHandle,
+        );
+
+        await importFolder();
+
+        const savedSnapshot = vi.mocked(saveLocalLibrarySnapshot).mock.calls[0][0];
+        expect(savedSnapshot.ignoreFilePaths).toEqual(['Music/.foliaignore']);
     });
 
     it('routes a child-folder resync through the imported root handle', async () => {
@@ -649,8 +670,10 @@ describe('localMusicService', () => {
             vi.mocked(getLocalLibrarySnapshot).mockImplementation(async () => storedSnapshot);
             vi.mocked(saveLocalLibrarySnapshot).mockImplementation(async value => { storedSnapshot = value; });
 
+            storedSnapshot = { ...storedSnapshot, ignoreFilePaths: ['Music/.foliaignore'] };
             await setLocalFolderIgnored('Music/Elsewhere', true);
             expect(storedSnapshot.lyricFormatOrder).toEqual([...TTML_FIRST]);
+            expect(storedSnapshot.ignoreFilePaths).toEqual(['Music/.foliaignore']);
 
             // Back to the default: the track scanned under ttml-first has to switch back to its .lrc.
             useLyricSettingsStore.setState({ localLyricFormatOrder: [...DEFAULT_LOCAL_LYRIC_FORMAT_ORDER] });
@@ -934,6 +957,25 @@ describe('localMusicService', () => {
             const saved = vi.mocked(saveLocalLibrarySnapshot).mock.calls.at(-1)?.[0] as LocalLibrarySnapshot;
             expect(flattenPaths(saved)).toEqual(flattenPaths(snapshot));
             expect(useStatusMessageStore.getState().message).toBeNull();
+        });
+
+        it('keeps the .foliaignore recorded under a subfolder that cannot be listed this time', async () => {
+            await importOnce(new FakeDirectoryHandle('Music', [
+                new FakeDirectoryHandle('Disc 1', [new FakeFileHandle('Track 01.mp3')], 'library-root:disc-1'),
+                new FakeDirectoryHandle('Disc 2', [
+                    new FakeFileHandle('.foliaignore', { content: '*.flac\n', type: 'text/plain' }),
+                    new FakeFileHandle('Track 02.mp3'),
+                ], 'library-root:disc-2'),
+            ], 'library-root'));
+            setRootHandle(new FakeDirectoryHandle('Music', [
+                new FakeDirectoryHandle('Disc 1', [new FakeFileHandle('Track 01.mp3')], 'library-root:disc-1'),
+                unreadable(new FakeDirectoryHandle('Disc 2', [], 'library-root:disc-2')),
+            ], 'library-root'));
+
+            await resyncFolder('Music');
+
+            const saved = vi.mocked(saveLocalLibrarySnapshot).mock.calls.at(-1)?.[0] as LocalLibrarySnapshot;
+            expect(saved.ignoreFilePaths).toEqual(['Music/Disc 2/.foliaignore']);
         });
 
         it('keeps the songs under an unreadable subfolder even when there is no earlier snapshot of it', async () => {

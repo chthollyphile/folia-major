@@ -68,6 +68,8 @@ interface SnapshotTraversalNotes {
     unreadablePaths: Set<string>;
     /** 读到的 .foliaignore 规则条数：有规则时「一个文件都没读到」可能是用户自己忽略的。 */
     ignoreRuleCount: number;
+    /** 扫到的每个 .foliaignore 的路径（以根目录名开头，和快照里的路径同一种写法），规则条数为零的也算：设置页按它列出和编辑。 */
+    ignoreFilePaths: string[];
 }
 
 /**
@@ -128,6 +130,17 @@ const graftUnreadableSnapshotBranches = (
         return { ...current, children, hash: hashSnapshotNode(current.relativePath, current.files, children) };
     };
     return graft(tree);
+};
+
+// 同理，读不到的那几支里上一次记下的 .foliaignore 也留着：盘暂时读不到，不等于规则文件没了。
+const keepIgnoreFilesOfUnreadableBranches = (
+    found: readonly string[],
+    previous: readonly string[] | undefined,
+    unreadablePaths: ReadonlySet<string>,
+): string[] => {
+    if (!previous || unreadablePaths.size === 0) return [...found];
+    const kept = previous.filter(path => isUnderAnyPath(path, unreadablePaths) && !found.includes(path));
+    return [...found, ...kept].sort((a, b) => a.localeCompare(b));
 };
 
 interface SnapshotTraversalFile {
@@ -545,7 +558,7 @@ async function buildSnapshotTree(
     inheritedIgnoreMatchers: readonly FoliaIgnoreMatcher[],
     filesByPath = new Map<string, SnapshotTraversalFile>(),
     ignoredFolderPaths: ReadonlySet<string> = new Set(),
-    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 },
+    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] },
 ): Promise<SnapshotTraversalResult> {
     const files: LocalLibrarySnapshotFile[] = [];
     const children: LocalLibrarySnapshotNode[] = [];
@@ -593,6 +606,7 @@ async function buildSnapshotTree(
         ? [...inheritedIgnoreMatchers, localIgnoreMatcher]
         : inheritedIgnoreMatchers;
     notes.ignoreRuleCount += localIgnoreMatcher.ruleCount;
+    if (ignoreHandle) notes.ignoreFilePaths.push(`${currentPath}/.foliaignore`);
 
     for (const entry of childEntries) {
         if (entry.name === '.foliaignore') {
@@ -712,13 +726,14 @@ async function collectImportDiffPlan(
     lyricFormatOrder: LocalLyricFileFormat[]
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
-    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 };
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
     const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths), notes);
     const { unreadablePaths } = notes;
     const snapshot: LocalLibrarySnapshot = {
         rootFolderName,
         scannedAt: Date.now(),
         ignoredFolderPaths,
+        ignoreFilePaths: keepIgnoreFilesOfUnreadableBranches(notes.ignoreFilePaths, previousSnapshot?.ignoreFilePaths, unreadablePaths),
         lyricFormatOrder,
         tree: graftUnreadableSnapshotBranches(traversalResult.tree, previousSnapshot?.tree, unreadablePaths)
     };
