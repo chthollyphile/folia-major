@@ -3,8 +3,9 @@ import type { LocalSongMetadataSource } from '../types/localLibrary';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
 import { participants } from './onlineMusic/crossSource';
-import { calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
+import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
 import {
     getMatchResultAlbumId,
     getMatchResultAlbumName,
@@ -34,6 +35,7 @@ export interface OnlineMetadataCandidate {
     durationMs: number;
     score: number;
     titleMatched: boolean;
+    artistMatched: boolean;
     durationMatched: boolean | null;
     raw: SongResult;
 }
@@ -78,6 +80,7 @@ export const normalizeOnlineMetadataCandidate = (
         durationMs: getProviderSongMetadata(result, source).durationMs,
         score: details.score,
         titleMatched: details.titleMatched,
+        artistMatched: details.artistMatched,
         durationMatched: details.durationMatched,
         raw: result,
     };
@@ -143,22 +146,50 @@ export async function searchOnlineMetadata(
         .slice(0, limit);
 }
 
-// Asks the sources that can match a local song (crossSource.ts) in their order - NetEase, QQ, KuGou while all
-// three are there - and takes the first whose best candidate matches the title. A source that is not there is
-// passed over, logged once. A source that fails hands on to the next, except the last, whose failure is the
-// answer; none there at all is no match.
+/**
+ * Whether an automatic metadata match may take this candidate. Stricter than the lyric match: the title has to match;
+ * when the file names an artist, the artist has to match too (a similar album does not stand in for it); the lengths
+ * may differ by three seconds at most when both are known; a file with neither artist nor album needs the length to
+ * match as well; and the score has to reach the automatic minimum.
+ */
+export const acceptsAutomaticMetadataCandidate = (
+    target: OnlineMetadataSearchTarget,
+    candidate: Pick<OnlineMetadataCandidate, 'score' | 'titleMatched' | 'artistMatched' | 'durationMatched'>,
+): boolean => {
+    const hasArtist = Boolean(target.artist.trim());
+    const hasAlbum = Boolean(target.album?.trim());
+    if (!candidate.titleMatched) return false;
+    if (hasArtist && !candidate.artistMatched) return false;
+    if (candidate.durationMatched === false) return false;
+    if (!hasArtist && !hasAlbum && candidate.durationMatched !== true) return false;
+    return candidate.score >= AUTO_MATCH_MIN_SCORE;
+};
+
+/** Whether any of the switches that let an online match fill a local song's metadata is on. */
+export const isLocalMetadataAutoMatchEnabled = (): boolean => {
+    const settings = getLocalSongAutoMatchSettings();
+    return settings.autoMatchTitle || settings.autoMatchArtists || settings.autoMatchAlbum || settings.autoMatchCover;
+};
+
+// Asks the sources that can match a local song (crossSource.ts) in their order and takes the best candidate of the
+// first source that has one acceptsAutomaticMetadataCandidate takes. A source that is not there is passed over, logged
+// once. A source that fails hands on to the next, except the last, whose failure is the answer; none there at all is
+// no match. With every metadata switch off nothing is asked at all: that is the one place an automatic metadata search
+// starts, so the switches cannot be forgotten by a caller.
 export async function findAutomaticOnlineMetadataCandidate(
     song: LocalSong,
     signal?: AbortSignal,
+    target: OnlineMetadataSearchTarget = buildLocalSongMetadataSearchTarget(song),
 ): Promise<OnlineMetadataCandidate | null> {
-    const target = buildLocalSongMetadataSearchTarget(song);
-    const query = buildLocalSongMetadataSearchQuery(song);
+    if (!isLocalMetadataAutoMatchEnabled()) return null;
+    const query = buildLyricSearchQuery(target.title, target.artist, target.album);
     const sources = participants('metadata', { report: true }).ready as OnlineMetadataSource[];
     for (const [index, source] of sources.entries()) {
         const last = index === sources.length - 1;
         try {
             const candidates = await searchOnlineMetadata(source, query, target, { limit: 10, signal });
-            if (candidates[0]?.titleMatched) return candidates[0];
+            const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+            if (accepted) return accepted;
         } catch (error) {
             if (last || (error as Error).name === 'AbortError') throw error;
             console.warn(`[LocalMusic] ${source} metadata search failed, falling back to ${sources[index + 1]}:`, error);

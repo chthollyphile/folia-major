@@ -1,0 +1,187 @@
+import type { LocalSong } from '../types';
+import type { LocalLibraryAssignment, LocalSongMetadataMatchState } from '../types/localLibrary';
+import {
+    getLocalSongFieldsToFill,
+    LOCAL_SONG_FIELD_SETTING,
+    LOCAL_SONG_PLANNED_FIELDS,
+    type LocalSongPlannedField,
+} from '../utils/localSongFieldPlan';
+import {
+    getLocalSongAutoMatchSettings,
+    useLocalLibrarySettingsStore,
+    type LocalLibrarySettingsState,
+} from '../stores/useLocalLibrarySettingsStore';
+import { appDatabase } from './appDatabase';
+import { participants } from './onlineMusic/crossSource';
+import { removeCachedCover } from './coverCache';
+import { reconcileLocalSongFieldPlans, restoreAutoMatchedFieldPlans } from './localLibraryFieldPlanWrites';
+import { isLocalMetadataAutoMatchEnabled } from './onlineMetadataSearchService';
+import { fillLocalSongMetadataOnline } from './localSongMetadataMatchService';
+import {
+    createLocalMetadataFillQueue,
+    LOCAL_METADATA_FILL_MAX_FAILURES,
+    LOCAL_METADATA_FILL_RETRY_BASE_MS,
+    type LocalMetadataFillProgress,
+} from './localMetadataFillQueue';
+import { notifyLocalMusicUpdated } from './localMusicEvents';
+
+// src/services/localMetadataFill.ts
+// The background metadata fill of local songs: one app-wide queue (localMetadataFillQueue.ts) that searches online for
+// the songs missing a field whose switch is on and fills only those gaps. Songs are queued when their file is new or
+// changed (after a scan has read its tags), when a switch is turned on, and by "match all missing"; never just because
+// the app was upgraded. A switch turned off puts that field back to the file's value wherever a match had set it.
+
+const queue = createLocalMetadataFillQueue({
+    process: async (songId, signal) => {
+        const [song, assignment] = await Promise.all([
+            appDatabase.local_music.get(songId),
+            appDatabase.local_library_assignments.get(songId),
+        ]);
+        // Asked again on the latest record: what was missing when it was queued may have been filled meanwhile.
+        if (!song || getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).length === 0) return 'skipped';
+        const update = await fillLocalSongMetadataOnline(song, { signal });
+        if (update.status === 'matched' || update.status === 'matched-cover-failed') notifyLocalMusicUpdated();
+        return update.status === 'matched-cover-failed' ? 'matched' : update.status;
+    },
+    schedule: (callback, delayMs) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+    },
+    now: () => Date.now(),
+});
+queue.setEnabled(isLocalMetadataAutoMatchEnabled());
+
+/** Whether an automatic run may search this song again, given how its last one ended. */
+const mayRetryAutomatically = (state: LocalSongMetadataMatchState | undefined, now: number): boolean => {
+    if (!state || state.result === 'matched') return true;
+    if (state.result === 'no-match') return false;
+    const failures = state.failures ?? 1;
+    if (failures >= LOCAL_METADATA_FILL_MAX_FAILURES) return false;
+    return now - state.attemptedAt >= LOCAL_METADATA_FILL_RETRY_BASE_MS * 2 ** (failures - 1);
+};
+
+const readSongsWithAssignments = async (songIds: readonly string[] | 'all') => {
+    if (songIds === 'all') {
+        const [songs, assignments] = await Promise.all([
+            appDatabase.local_music.toArray(),
+            appDatabase.local_library_assignments.toArray(),
+        ]);
+        const bySongId = new Map(assignments.map(assignment => [assignment.songId, assignment]));
+        return songs.map(song => ({ song, assignment: bySongId.get(song.id) }));
+    }
+    const ids = Array.from(new Set(songIds));
+    const [songs, assignments] = await Promise.all([
+        appDatabase.local_music.bulkGet(ids),
+        appDatabase.local_library_assignments.bulkGet(ids),
+    ]);
+    return songs.flatMap((song, index) => (song ? [{ song, assignment: assignments[index] }] : []));
+};
+
+export interface EnqueueLocalMetadataFillOptions {
+    /** Search again even after a 'no-match' or used-up failures: the file changed, or the user asked. */
+    force?: boolean;
+    /** Only songs missing one of these fields; all switched-on fields when left out. */
+    fields?: readonly LocalSongPlannedField[];
+}
+
+const selectSongsToFill = (
+    records: Array<{ song: LocalSong; assignment?: LocalLibraryAssignment }>,
+    options: EnqueueLocalMetadataFillOptions,
+    now: number,
+): string[] => {
+    const settings = getLocalSongAutoMatchSettings();
+    const fields = new Set(options.fields ?? LOCAL_SONG_PLANNED_FIELDS);
+    return records.flatMap(({ song, assignment }) => {
+        const missing = getLocalSongFieldsToFill(song, assignment, settings).filter(field => fields.has(field));
+        if (missing.length === 0) return [];
+        if (!options.force && !mayRetryAutomatically(song.metadataMatchState, now)) return [];
+        return [song.id];
+    });
+};
+
+/**
+ * Queues the songs that miss a switched-on field. Returns how many were queued. Nothing is queued while every metadata
+ * switch is off, or while no source can match a local song (crossSource.ts): that is no error.
+ */
+export const enqueueLocalMetadataFill = async (
+    songIds: readonly string[] | 'all',
+    options: EnqueueLocalMetadataFillOptions = {},
+): Promise<number> => {
+    if (!isLocalMetadataAutoMatchEnabled()) return 0;
+    if (participants('metadata').ready.length === 0) return 0;
+    const ids = selectSongsToFill(await readSongsWithAssignments(songIds), options, Date.now());
+    queue.enqueue(ids);
+    return ids.length;
+};
+
+/** "Match all missing": every song of the library that misses a switched-on field, earlier misses included. */
+export const fillAllMissingLocalMetadata = (): Promise<number> => enqueueLocalMetadataFill('all', { force: true });
+
+/**
+ * New or changed files, once a scan has read their tags: their fields are planned again (a tag now present wins over an
+ * earlier online value) and their gaps searched for.
+ */
+export const handleLocalSongFilesChanged = async (songIds: readonly string[]): Promise<void> => {
+    if (songIds.length === 0) return;
+    const result = await reconcileLocalSongFieldPlans(songIds, getLocalSongAutoMatchSettings());
+    await dropCoverCaches(result.coverChanges.map(change => change.songId));
+    if (result.changedSongIds.length > 0) notifyLocalMusicUpdated();
+    await enqueueLocalMetadataFill(songIds, { force: true });
+};
+
+/**
+ * Puts the file's own metadata back over what automatic matching set: 'auto-match' artists, albums and titles, and a
+ * cover switched to the online one automatically. Manual edits stay, noAutoMatch is not set and the stored online
+ * match is kept (unlike useImportedSnapshotForLocalSong, which also turns automatic matching off for the song).
+ * `fields` limits it to some of title, artists, album and cover. Returns the songs that changed.
+ * Lives here rather than in localLibraryCatalogService.ts because it clears the per-song cover cache, and the cover
+ * cache module depends on db.ts, which depends on the catalog service.
+ */
+export const restoreAutoMatchedMetadata = async (
+    songIds: readonly string[] | 'all',
+    fields?: readonly LocalSongPlannedField[],
+): Promise<string[]> => {
+    const result = await restoreAutoMatchedFieldPlans(songIds, fields);
+    // The per-song cover cache holds the online picture; the player would keep showing it over the local one.
+    await dropCoverCaches(result.coverChanges.map(change => change.songId));
+    if (result.changedSongIds.length > 0) notifyLocalMusicUpdated();
+    return result.changedSongIds;
+};
+
+export const cancelLocalMetadataFill = (): void => queue.cancel();
+
+export const getLocalMetadataFillProgress = (): LocalMetadataFillProgress => queue.getProgress();
+
+export const subscribeLocalMetadataFillProgress = (listener: () => void): (() => void) => queue.subscribe(listener);
+
+const dropCoverCaches = async (songIds: readonly string[]) => {
+    await Promise.all(songIds.map(songId => removeCachedCover(`cover_local_${songId}`)));
+};
+
+const METADATA_SETTING_KEYS = LOCAL_SONG_PLANNED_FIELDS.map(field => [field, LOCAL_SONG_FIELD_SETTING[field]] as const);
+
+/**
+ * A metadata switch changed: re-plan that field over the library (off puts the file's value back where a match had set
+ * it; on lets stored matches fill it), then, for a switch turned on, queue the songs still missing it.
+ */
+const handleSwitchChange = async (next: LocalLibrarySettingsState, previous: LocalLibrarySettingsState) => {
+    const changed = METADATA_SETTING_KEYS.filter(([, key]) => next[key] !== previous[key]).map(([field]) => field);
+    if (changed.length === 0) return;
+    const result = await reconcileLocalSongFieldPlans('all', getLocalSongAutoMatchSettings(), changed);
+    await dropCoverCaches(result.coverChanges.map(change => change.songId));
+    if (result.changedSongIds.length > 0) notifyLocalMusicUpdated();
+    const turnedOn = changed.filter(field => next[LOCAL_SONG_FIELD_SETTING[field]]);
+    if (turnedOn.length > 0) await enqueueLocalMetadataFill('all', { fields: turnedOn });
+};
+
+let switchChange: Promise<void> = Promise.resolve();
+useLocalLibrarySettingsStore.subscribe((next, previous) => {
+    // At once, not after the re-plan below: with every metadata switch off nothing more may be asked or written.
+    queue.setEnabled(isLocalMetadataAutoMatchEnabled());
+    // One after another: two quick toggles must not re-plan the library from two overlapping reads.
+    switchChange = switchChange
+        .then(() => handleSwitchChange(next, previous))
+        .catch((error: unknown) => {
+            console.warn('[LocalMetadataFill] Applying a changed auto-match switch failed:', error);
+        });
+});

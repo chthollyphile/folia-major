@@ -31,6 +31,7 @@ const candidate: OnlineMetadataCandidate = {
     durationMs: 180000,
     score: 1,
     titleMatched: true,
+    artistMatched: true,
     durationMatched: true,
     raw: {
         id: 9,
@@ -65,9 +66,7 @@ describe('applyLocalSongMatchSelection', () => {
 
         expect(mocks.applyMatchedMetadata.mock.calls[0][0]).toBe(gridMetadataCall[0]);
         expect(mocks.applyMatchedMetadata.mock.calls[0][1]).toEqual(gridMetadataCall[1]);
-        expect(mocks.applyMatchedMetadata.mock.calls[0][2]).toMatchObject({
-            assignmentOrigin: 'manual-match',
-        });
+        expect(mocks.applyMatchedMetadata.mock.calls[0][2]).not.toHaveProperty('lyricsOnly');
         expect(mocks.cacheLocalSongOnlineCover.mock.calls[0]).toEqual(gridCoverCall);
     });
 

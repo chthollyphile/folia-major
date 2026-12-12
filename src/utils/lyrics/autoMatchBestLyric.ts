@@ -5,7 +5,7 @@ import { fetchAmllDbLyrics, getAmllDbMusicIds } from './providers/amllDbProvider
 import { applyChorusRangesByTime } from './chorusEffects';
 import type { ChorusRange } from './chorusEffects';
 import { normalizeLyricMatchDurationMs } from './duration';
-import { calculateMatchScoreDetails } from './matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from './matchScore';
 import { buildLyricSearchQuery } from './searchQuery';
 import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
@@ -23,7 +23,6 @@ import { asksBeforeOwnWordTiming, keepsOwnWordTiming } from './ownWordTiming';
 const PROVIDER_SEARCH_TIMEOUT_MS = 3500;
 const PROVIDER_LYRIC_TIMEOUT_MS = 5000;
 const AUTO_MATCH_SEARCH_LIMIT = 10;
-const AUTO_MATCH_MIN_SCORE = 75;
 const SHOULD_LOG_MATCH_DETAILS = import.meta.env.DEV;
 
 const hasChorusMarkers = (lyrics: LyricData | null): boolean => (

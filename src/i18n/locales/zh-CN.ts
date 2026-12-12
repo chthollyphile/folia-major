@@ -930,7 +930,7 @@ export default {
     "copyFailed": "复制失败，请重试",
     "added_to_next_play": "已添加至下一首播放",
     "added_to_play_queue": "已添加到播放队列",
-    "matchingLyricsAndCover": "正在匹配歌词和封面...",
+    "matchingLyrics": "正在匹配歌词...",
     "localSongNotInLibrary": "上次播放的本地歌曲已不在曲库中",
     "localFileReauthorize": "本地歌曲文件需要重新授权访问，请从本地音乐列表重新选择播放",
     "localFilePlaybackError": "无法播放本地文件（文件可能已移动或权限丢失）",

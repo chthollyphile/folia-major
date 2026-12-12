@@ -4,9 +4,12 @@ import type { UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import {
+    acceptsAutomaticMetadataCandidate,
     findAutomaticOnlineMetadataCandidate,
     searchOnlineMetadata,
 } from '@/services/onlineMetadataSearchService';
+import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
+import { matchLocalSongLyrics } from '@/services/localLyricsMatch';
 
 // test/unit/localLibrary/onlineMetadataSearchService.test.ts
 // Verifies metadata-only provider selection and exact manual query forwarding.
@@ -43,6 +46,9 @@ describe('onlineMetadataSearchService', () => {
 
     beforeEach(() => {
         vi.resetAllMocks();
+        useLocalLibrarySettingsStore.setState({
+            autoMatchLyrics: true, autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true,
+        });
         searchQq = vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue(results([]));
         searchKugou = vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue(results([]));
     });
@@ -88,6 +94,51 @@ describe('onlineMetadataSearchService', () => {
         });
         expect(searchQq).toHaveBeenCalledWith('custom user text', 10, 0);
         expect(searchKugou).not.toHaveBeenCalled();
+    });
+
+    // #1391：本地标题和歌手都有，在线只有同名不同歌手的结果 → 不采纳。
+    it('takes no same-title song by another artist', async () => {
+        searchQq.mockResolvedValue(results([{ ...qqSong, artists: [{ id: 1, name: 'Someone Else' }], album: { id: 2, name: 'Other Album' } }]));
+        await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
+    });
+
+    // #1395：歌手不同但专辑名相近的同名歌，专辑相似不能顶替歌手。
+    it('takes no same-title song by another artist even from a similar album', async () => {
+        searchQq.mockResolvedValue(results([{ ...qqSong, artists: [{ id: 1, name: 'Someone Else' }], album: { id: 2, name: 'Target Album' } }]));
+        await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
+    });
+
+    it('takes no candidate whose length differs by more than three seconds', async () => {
+        searchQq.mockResolvedValue(results([{ ...qqSong, durationMs: 204500 }]));
+        await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
+    });
+
+    it('asks for the length to match too when the file names neither artist nor album', () => {
+        const target = { title: 'Target Song', artist: '', album: '', durationMs: 200000 };
+        const passing = { score: 90, titleMatched: true, artistMatched: true, durationMatched: true };
+        expect(acceptsAutomaticMetadataCandidate(target, passing)).toBe(true);
+        expect(acceptsAutomaticMetadataCandidate(target, { ...passing, durationMatched: null })).toBe(false);
+        expect(acceptsAutomaticMetadataCandidate({ ...target, album: 'Album' }, { ...passing, durationMatched: null })).toBe(true);
+        expect(acceptsAutomaticMetadataCandidate({ ...target, artist: 'Artist' }, { ...passing, artistMatched: false })).toBe(false);
+        expect(acceptsAutomaticMetadataCandidate(target, { ...passing, score: 74 })).toBe(false);
+    });
+
+    // 五项全关：本地歌不发任何请求——元数据源和歌词源都是零次。
+    it('asks no source at all with every auto-match switch off', async () => {
+        useLocalLibrarySettingsStore.setState({
+            autoMatchLyrics: false, autoMatchTitle: false, autoMatchArtists: false, autoMatchAlbum: false, autoMatchCover: false,
+        });
+        const qqLyrics = vi.spyOn(getOnlineMusicProvider('qq')!.lyrics!, 'getLyrics');
+        const kugouLyrics = vi.spyOn(getOnlineMusicProvider('kugou')!.lyrics!, 'getLyrics');
+        searchQq.mockResolvedValue(results([qqSong]));
+
+        await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
+        await expect(matchLocalSongLyrics({ ...song, importedMetadata: { ...song.importedMetadata } })).resolves.toBeNull();
+
+        expect(searchQq).not.toHaveBeenCalled();
+        expect(searchKugou).not.toHaveBeenCalled();
+        expect(qqLyrics).not.toHaveBeenCalled();
+        expect(kugouLyrics).not.toHaveBeenCalled();
     });
 
     it('stops waiting for a provider request when cancelled', async () => {

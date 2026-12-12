@@ -1,13 +1,16 @@
 // @builtin-sources
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalSong } from '@/types';
-import { matchLyrics } from '@/services/localMusicService';
+import { matchLocalSongLyrics } from '@/services/localLyricsMatch';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
-import { applyMatchedMetadata } from '@/services/localLibraryCatalogService';
+import { patchLocalSongLyricMatch } from '@/services/localLibraryFieldPlanWrites';
 import { getLocalLibraryCatalogSnapshot } from '@/services/localLibraryEntityRepository';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
 
 // test/unit/services/localMusicLyricsMatch.test.ts
+// The automatic lyric match of a local song: it writes the lyric fields only, takes nothing autoMatchBestLyric did not
+// take (no title-only fallback), and asks no source with the lyric switch off.
 
 const lyricSettings = vi.hoisted(() => ({
     autoUseBestLyric: true,
@@ -16,16 +19,19 @@ const lyricSettings = vi.hoisted(() => ({
 }));
 
 vi.mock('@/utils/lyrics/autoMatchBestLyric', () => ({ autoMatchBestLyric: vi.fn() }));
-vi.mock('@/services/localLibraryCatalogService', () => ({ applyMatchedMetadata: vi.fn() }));
+vi.mock('@/services/localLibraryFieldPlanWrites', () => ({ patchLocalSongLyricMatch: vi.fn() }));
 vi.mock('@/services/localLibraryEntityRepository', () => ({
     getLocalLibraryCatalogSnapshot: vi.fn().mockResolvedValue({ entities: [], assignments: [] }),
 }));
-// Lyric sourcing moved to its own store; this suite drives it through the same fixture.
 vi.mock('@/stores/useLyricSettingsStore', () => ({
     useLyricSettingsStore: {
         getState: () => lyricSettings,
     },
 }));
+
+const LYRIC_FIELDS = new Set([
+    'matchedLyrics', 'matchedIsPureMusic', 'matchedLyricsSongId', 'matchedLyricsSource', 'matchedLyricsProviderPlatform',
+]);
 
 const song = (): LocalSong => ({
     id: 'local-song',
@@ -44,11 +50,26 @@ const song = (): LocalSong => ({
     addedAt: 1,
 });
 
-describe('localMusicService lyric matching', () => {
+const match = () => ({
+    lyrics: { lines: [], isWordByWord: true },
+    source: 'qq' as const,
+    id: 'mid-987',
+    song: {
+        id: 'mid-987',
+        name: 'Correct title',
+        artists: [{ id: 1, name: 'Correct artist' }],
+        album: { id: 2, name: 'Correct album' },
+        durationMs: 200000,
+    },
+});
+
+describe('matchLocalSongLyrics', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        vi.spyOn(console, 'log').mockImplementation(() => {});
         lyricSettings.localLyricsPriority = 'local';
-        vi.mocked(applyMatchedMetadata).mockResolvedValue(undefined);
+        lyricSettings.autoUseBestLyric = true;
+        useLocalLibrarySettingsStore.setState({ autoMatchLyrics: true });
         vi.mocked(getLocalLibraryCatalogSnapshot).mockResolvedValue({ entities: [], assignments: [] });
     });
 
@@ -56,29 +77,26 @@ describe('localMusicService lyric matching', () => {
         lyricSettings.localLyricsPriority = 'online';
         const marked = { ...song(), markedPureMusic: true, matchedIsPureMusic: true, hasManualLyricSelection: false };
 
-        await expect(matchLyrics(marked)).resolves.toBeNull();
+        await expect(matchLocalSongLyrics(marked)).resolves.toBeNull();
 
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
-        expect(applyMatchedMetadata).not.toHaveBeenCalled();
+        expect(patchLocalSongLyricMatch).not.toHaveBeenCalled();
     });
 
-    it('passes the selected metadata identity into playback matching without replacing it', async () => {
-        const lyrics = { lines: [], isWordByWord: true };
-        vi.mocked(autoMatchBestLyric).mockResolvedValue({
-            lyrics,
-            source: 'qq',
-            id: 'mid-987',
-            song: {
-                id: 'mid-987',
-                name: 'Correct title',
-                artists: [{ id: 1, name: 'Correct artist' }],
-                album: { id: 2, name: 'Correct album' },
-                durationMs: 200000,
-            },
-        });
-        const localSong = song();
+    it('asks no lyric source while the lyric auto-match switch is off', async () => {
+        useLocalLibrarySettingsStore.setState({ autoMatchLyrics: false });
 
-        await expect(matchLyrics(localSong)).resolves.toBe(lyrics);
+        await expect(matchLocalSongLyrics(song())).resolves.toBeNull();
+
+        expect(autoMatchBestLyric).not.toHaveBeenCalled();
+        expect(getLocalLibraryCatalogSnapshot).not.toHaveBeenCalled();
+    });
+
+    it('looks up by the selected identity and writes the lyric fields only', async () => {
+        const found = match();
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(found);
+
+        await expect(matchLocalSongLyrics(song())).resolves.toBe(found.lyrics);
 
         expect(autoMatchBestLyric).toHaveBeenCalledWith('Correct title', 'Correct artist', 200000, {
             album: 'Correct album',
@@ -86,70 +104,60 @@ describe('localMusicService lyric matching', () => {
             metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
         });
-        expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', {}, expect.objectContaining({
-            lyricsOnly: true,
-            // 写回时在事务里按最新记录检查：匹配途中被标记为纯音乐就放弃。
-            skipIfMarkedPureMusic: true,
-            songPatch: expect.objectContaining({
-                onlineMetadata: expect.objectContaining({ source: 'qq', songId: 'mid-987' }),
-                matchedLyricsSongId: 'mid-987',
-            }),
-        }));
+        expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
+        const [songId, patch, options] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];
+        expect(songId).toBe('local-song');
+        expect(Object.keys(patch).every(key => LYRIC_FIELDS.has(key))).toBe(true);
+        expect(patch).toMatchObject({ matchedLyrics: found.lyrics, matchedLyricsSongId: 'mid-987', matchedLyricsSource: 'qq' });
+        // 写回时在事务里按最新记录检查：匹配途中被标记为纯音乐就放弃。
+        expect(options).toEqual({ skipIfMarkedPureMusic: true });
     });
 
-    it('fetches and uses an online match when online lyrics are preferred over local lyrics', async () => {
+    it('fetches an online match when online lyrics are preferred over local lyrics', async () => {
         lyricSettings.localLyricsPriority = 'online';
-        const lyrics = { lines: [], isWordByWord: true };
-        vi.mocked(autoMatchBestLyric).mockResolvedValue({
-            lyrics,
-            source: 'qq',
-            id: 'mid-987',
-            song: {
-                id: 'mid-987',
-                name: 'Correct title',
-                artists: [{ id: 1, name: 'Correct artist' }],
-                album: { id: 2, name: 'Correct album' },
-                durationMs: 200000,
-            },
-        });
-        const localSong = {
-            ...song(),
-            hasLocalLyrics: true,
-            localLyricsContent: '[00:00.00]Local lyrics',
-        };
+        const found = match();
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(found);
 
-        await expect(matchLyrics(localSong)).resolves.toBe(lyrics);
+        await expect(matchLocalSongLyrics({ ...song(), hasLocalLyrics: true, localLyricsContent: '[00:00.00]Local' })).resolves.toBe(found.lyrics);
 
         expect(autoMatchBestLyric).toHaveBeenCalledWith('Correct title', 'Correct artist', 200000, expect.objectContaining({
             preferredSource: 'amll',
         }));
-        expect(localSong.matchedLyrics).toBe(lyrics);
     });
 
-    // Folium 2.0 方案 §7.1（审查第 1 条）：按能匹配本地歌的来源匹配，写进本地歌的是那个来源和它认歌的 id，不是写死的网易云
-    // （网易云现在是外部音源模组，这里没有注册）。
-    it('writes the source it matched with, and that source\'s own song id', async () => {
-        vi.spyOn(console, 'log').mockImplementation(() => {});
-        vi.spyOn(console, 'info').mockImplementation(() => {});
-        try {
-            lyricSettings.autoUseBestLyric = false;
-            // QQ is a source mod (registered here by @builtin-sources): the match searches and fetches through its provider.
-            const qq = getOnlineMusicProvider('qq')!;
-            vi.spyOn(qq.search!, 'searchSongs').mockResolvedValue({ items: [{
-                id: 'mid-4242', qqMid: 'mid-4242', name: 'Plain title', artists: [{ id: 1, name: 'Singer' }],
+    it('leaves a song with its own lyrics alone when local lyrics come first', async () => {
+        await expect(matchLocalSongLyrics({ ...song(), hasEmbeddedLyrics: true, embeddedLyricsContent: '[00:00.00]Tag' })).resolves.toBeNull();
+        expect(autoMatchBestLyric).not.toHaveBeenCalled();
+    });
+
+    // #1391：autoMatchBestLyric 不认的（同名不同歌手），不再退到只比标题的宽松匹配。
+    it('takes nothing when the scored match finds nothing, without searching a source by title', async () => {
+        lyricSettings.autoUseBestLyric = false;
+        const searchQq = vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue({
+            items: [{
+                id: 'other', qqMid: 'other', name: 'Plain title', artists: [{ id: 1, name: 'Someone else' }],
                 album: { id: 2, name: 'Album' }, durationMs: 200000,
-                sourceRef: { kind: 'online', providerId: 'qq', mediaId: 'mid-4242', providerData: { songId: 4242 } },
-            }], hasMore: false, nextOffset: 1 });
-            const lyrics = { lines: [{ startTime: 0, endTime: 1, fullText: 'line', words: [] }], isWordByWord: false };
-            vi.spyOn(qq.lyrics!, 'getLyrics').mockResolvedValue({ lyrics: lyrics as never, isPureMusic: false });
-            const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as unknown as LocalSong;
+                sourceRef: { kind: 'online', providerId: 'qq', mediaId: 'other' },
+            }],
+            hasMore: false,
+            nextOffset: 1,
+        });
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(null);
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
 
-            await matchLyrics(local);
+        await expect(matchLocalSongLyrics(local)).resolves.toBeNull();
 
-            expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', expect.objectContaining({ source: 'qq', songId: 'mid-4242' }), expect.anything());
-            expect(local.matchedLyricsSource).toBe('qq');
-        } finally {
-            lyricSettings.autoUseBestLyric = true;
-        }
+        expect(autoMatchBestLyric).toHaveBeenCalledOnce();
+        expect(searchQq).not.toHaveBeenCalled();
+        expect(patchLocalSongLyricMatch).not.toHaveBeenCalled();
+    });
+
+    it('records an instrumental verdict as a lyric field', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({ isPureMusic: true, source: 'qq', id: 'mid-987' });
+
+        await expect(matchLocalSongLyrics(song())).resolves.toBeNull();
+
+        const [, patch] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];
+        expect(patch).toEqual({ matchedIsPureMusic: true, matchedLyrics: undefined, matchedLyricsSongId: 'mid-987', matchedLyricsSource: 'qq' });
     });
 });

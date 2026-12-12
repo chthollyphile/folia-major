@@ -1,12 +1,12 @@
 import type { AmllDbPlatform, LocalSong, LyricData, LyricProviderSource } from '../types';
-import type { LocalLibraryAssignmentOrigin } from '../types/localLibrary';
 import type { OnlineMetadataCandidate } from './onlineMetadataSearchService';
 import { cacheLocalSongOnlineCover, removeCachedCover } from './coverCache';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
 import { applyMatchedMetadata, restoreImportedMetadata } from './localLibraryCatalogService';
 
 // src/services/localSongMatchSelectionService.ts
-// Applies GridView metadata matches and Player lyric matches through one selection contract.
+// Applies what the user picked in the metadata and lyric match dialogs through one selection contract.
+// Automatic matching does not come through here: it fills gaps through localLibraryFieldPlanWrites.ts.
 
 export type LocalSongMetadataSelection = 'online' | 'imported' | 'keep';
 export type LocalSongCoverSelection = 'online' | 'embedded' | 'keep';
@@ -31,8 +31,6 @@ export interface ApplyLocalSongMatchSelectionInput {
   /** true = 标记为纯音乐（不再自动匹配歌词），false = 取消标记；不传则不动。优先于 lyrics 的选择。 */
   setPureMusicMark?: boolean;
   lyricsFailed?: boolean;
-  matchMode?: 'automatic' | 'manual';
-  protectOrigins?: LocalLibraryAssignmentOrigin[];
 }
 
 export interface ApplyLocalSongMatchSelectionResult {
@@ -132,11 +130,7 @@ export const applyLocalSongMatchSelection = async (
   const songPatch = buildSongPatch(input);
 
   if (input.metadata === 'online' && input.candidate) {
-    await applyMatchedMetadata(input.songId, candidateMetadata, {
-      songPatch,
-      assignmentOrigin: input.matchMode === 'automatic' ? 'auto-match' : 'manual-match',
-      protectOrigins: input.protectOrigins,
-    });
+    await applyMatchedMetadata(input.songId, candidateMetadata, { songPatch });
   } else if (input.metadata === 'imported') {
     await restoreImportedMetadata(input.songId, songPatch);
   } else {

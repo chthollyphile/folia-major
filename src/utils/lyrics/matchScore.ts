@@ -15,6 +15,8 @@ const SCORE_WEIGHTS = {
     album: 30
 } as const;
 const AUTO_MATCH_COMPONENT_MISS_SCORE_CAP = 74;
+/** The lowest score an automatic match takes, lyric (autoMatchBestLyric.ts) or metadata (onlineMetadataSearchService.ts). */
+export const AUTO_MATCH_MIN_SCORE = 75;
 
 export type MatchScoreDetails = {
     score: number;

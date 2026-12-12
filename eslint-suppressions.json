@@ -9536,16 +9536,13 @@
   },
   "src/services/localLibraryCatalogService.ts": {
     "@stylistic/indent": {
-      "count": 199
+      "count": 195
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "no-extra-boolean-cast": {
-      "count": 2
     }
   },
   "src/services/localLibraryEntityMutations.ts": {
@@ -9584,9 +9581,6 @@
     }
   },
   "src/services/localMusicService.ts": {
-    "@stylistic/indent": {
-      "count": 1
-    },
     "@typescript-eslint/await-thenable": {
       "count": 1
     },
@@ -9612,10 +9606,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
+      "count": 3
     },
     "dedicatus/log-module-prefix": {
       "count": 2
@@ -9626,7 +9617,7 @@
   },
   "src/services/localSongMatchSelectionService.ts": {
     "@stylistic/indent": {
-      "count": 123
+      "count": 117
     }
   },
   "src/services/lucideIconResolver.ts": {

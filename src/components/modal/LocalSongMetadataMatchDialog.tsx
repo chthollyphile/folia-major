@@ -105,7 +105,6 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         setApplying(true);
         try {
             const applied = await applyOnlineMetadataCandidate(song, selected, {
-                mode: 'manual',
                 useOnlineMetadata,
                 useOnlineCover,
             });
