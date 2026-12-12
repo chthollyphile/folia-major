@@ -2,18 +2,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/playback/navidromeLyricFallback.test.ts
 // A Navidrome song's last try for lyrics (plan §7.1): it asks the first source ready to match, in the metadata
-// order, instead of one named in the code; with none ready it searches nothing and fails nothing.
+// order, instead of one named in the code; with none ready it searches nothing and fails nothing. Where the host's
+// anonymous fallback stands in for that source (crossSource.ts routes it there), the fallback's access is asked.
 
-const state = vi.hoisted(() => ({ ready: [] as string[] }));
+const state = vi.hoisted(() => ({ ready: [] as string[], routes: {} as Record<string, 'source' | 'fallback'> }));
 const omni = vi.hoisted(() => ({
     searchProviderSongs: vi.fn(),
     getLyrics: vi.fn(),
 }));
 
 vi.mock('@/services/onlineMusic/crossSource', () => ({
-    participants: () => ({ ready: state.ready, skipped: [] }),
+    participants: () => ({ ready: state.ready, skipped: [], routes: state.routes, standIns: {} }),
 }));
 vi.mock('@/services/onlineMusic/omni', () => ({ omni }));
+const fallback = vi.hoisted(() => ({ search: vi.fn(), fetch: vi.fn(), songKey: (song: { id: unknown }) => String(song.id) }));
+const getLyricSourceAccess = vi.hoisted(() => vi.fn(() => fallback));
+vi.mock('@/utils/lyrics/lyricMatchSources', () => ({ getLyricSourceAccess }));
 
 import { findNavidromeLyricFallback } from '@/components/app/playback/start/navidromeLyricFallback';
 
@@ -21,6 +25,10 @@ afterEach(() => {
     vi.restoreAllMocks();
     omni.searchProviderSongs.mockReset();
     omni.getLyrics.mockReset();
+    fallback.search.mockReset();
+    fallback.fetch.mockReset();
+    getLyricSourceAccess.mockClear();
+    state.routes = {};
 });
 
 describe('findNavidromeLyricFallback', () => {
@@ -47,6 +55,21 @@ describe('findNavidromeLyricFallback', () => {
         state.ready = ['kugou'];
         omni.searchProviderSongs.mockResolvedValue({ items: [] });
         await expect(findNavidromeLyricFallback('T A')).resolves.toBeNull();
+        expect(omni.getLyrics).not.toHaveBeenCalled();
+    });
+
+    it('asks the fallback through its access, not omni, where the fallback stands in for the first source', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        state.ready = ['netease', 'qq'];
+        state.routes = { netease: 'fallback', qq: 'source' };
+        const target = { title: 'T', artist: 'A', durationMs: 1000 };
+        fallback.search.mockResolvedValue([hit]);
+        fallback.fetch.mockResolvedValue(lyrics);
+        await expect(findNavidromeLyricFallback('T A', target)).resolves.toMatchObject({ source: 'netease', song: hit, lyrics: { isPureMusic: false } });
+        expect(getLyricSourceAccess).toHaveBeenCalledWith('netease', 'metadata');
+        expect(fallback.search).toHaveBeenCalledWith('T A', 1, target);
+        expect(fallback.fetch).toHaveBeenCalledWith(hit, { chorusRanges: [] });
+        expect(omni.searchProviderSongs).not.toHaveBeenCalled();
         expect(omni.getLyrics).not.toHaveBeenCalled();
     });
 });
