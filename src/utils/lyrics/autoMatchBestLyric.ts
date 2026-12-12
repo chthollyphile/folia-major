@@ -18,7 +18,7 @@ import {
 } from './lyricMatchSources';
 import { participants } from '../../services/onlineMusic/crossSource';
 import { getLyricSource } from './lyricSources';
-import type { PlatformLyricSource } from './lyricSources';
+import type { LyricSourceFallbackPriority, PlatformLyricSource } from './lyricSources';
 import type { LocalSongMetadataLyricCandidate } from './localSongMatchContext';
 import { asksBeforeOwnWordTiming, keepsOwnWordTiming } from './ownWordTiming';
 
@@ -72,6 +72,11 @@ export interface AutoMatchBestLyricOptions {
      * name, say); asked for only when the given ones find no word-level lyric.
      */
     searchAlias?: () => Promise<ProviderLyricSearchAlias | null>;
+    /**
+     * How urgent this match is for a source the anonymous fallback stands in for (its gate orders calls by it):
+     * 'foreground' when left out (playback, the match windows); 'prefetch' for the next song's, ahead of time.
+     */
+    fallbackPriority?: LyricSourceFallbackPriority;
     /** @deprecated Use providerCandidate so the baseline follows the song's provider. */
     neteaseCandidate?: {
         id: number | string;
@@ -319,7 +324,7 @@ async function matchUnderArtist(
     const findBestCandidate = async (source: LyricProviderSource): Promise<SongResult | null> => {
         if (providerCandidate?.providerId === source) return providerCandidate.song;
         if (!isLyricMatchSourceOffered(source)) return null;
-        const access = getLyricSourceAccess(source);
+        const access = getLyricSourceAccess(source, 'lyrics', options.fallbackPriority);
         const picked = options.metadataCandidate?.source === source ? options.metadataCandidate : undefined;
         if (picked && access.knownById) {
             const songId = access.knownById(picked.songId);
@@ -352,7 +357,7 @@ async function matchUnderArtist(
 
     // The source's lyrics for `song`: those already in hand when it is the active song, else fetched.
     const getProcessed = async (source: LyricProviderSource, song: SongResult): Promise<ProviderLyricsResult | null> => {
-        const access = getLyricSourceAccess(source);
+        const access = getLyricSourceAccess(source, 'lyrics', options.fallbackPriority);
         if (providerCandidate?.providerId === source && access.songKey(providerCandidate.song) === access.songKey(song)) {
             return providerCandidate.lyricsResult;
         }
@@ -431,7 +436,7 @@ async function matchUnderArtist(
                 : platform === 'ncm'
                     ? (sharedChorusRanges.length > 0
                         ? sharedChorusRanges
-                        : await getAmllDbPlatformChorusRanges(platform, (song as SongResult).id))
+                        : await getAmllDbPlatformChorusRanges(platform, (song as SongResult).id, options.fallbackPriority))
                     : []
             : [];
         const decoratedLyrics = chorusRanges.length > 0

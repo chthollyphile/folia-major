@@ -222,6 +222,24 @@ export type CommandPalettePlaybackContext = {
     /** Whether the current song is a local song, the only kind the instrumental mark applies to. */
     canToggleCurrentSongPureMusicMark: boolean;
     /**
+     * Whether the current song is a local song, whose metadata can be edited in its match window (local-song-edit's
+     * getEditableLocalSongId, as the player panel's pencils ask).
+     */
+    canEditCurrentLocalSong: boolean;
+    /**
+     * Whether the current local song has anything to restore to the file's metadata: the answer the file tab's
+     * restore button reads (local-song-edit's store). A getter read at the press: the answer is read after the song
+     * changed, and this context is not rebuilt when it comes.
+     */
+    canRestoreCurrentLocalSong: () => boolean;
+    /** Opens the match window of the current local song. */
+    openCurrentLocalSongEditor: () => boolean;
+    /**
+     * Puts the file's metadata back over what automatic matching set for the current local song; says so in a status
+     * message, also when there was nothing to take back.
+     */
+    restoreCurrentLocalSongToFileMetadata: () => Promise<boolean>;
+    /**
      * Whether the current song plays through the HiFi engine (mpv) rather than the Web engine.
      * A getter: the route changes with each song, and the context is not rebuilt for it.
      */

@@ -68,6 +68,21 @@ export const FORMAL_MODELS = [
         model: 'test/formal/sourcesSettled.model.test.ts',
         invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',
     },
+    {
+        module: 'src/services/lyricFallback/gate.ts',
+        model: 'test/formal/lyricFallbackGate.model.test.ts',
+        invariants: '同一平台同时在跑的不超过并发数，在跑的就是没了结的请求；开始的间隔和窗口内次数不超限；熔断开着时不开始、没有排着的，半开时只在空着时放一个试探，只有回答能关上它、试探的其他失败不动它；先开始最急的（前台、预取、后台）；算数的限流失败打开熔断；留着的回答直接给、不发请求；每个调用只回答一次，前台和预取调用到时限就有回答；放着不管都有回答、最终静止（熔断关着或半开等下一次）；模组连续两次算数的失败才暂停，暂停只在到期时结束、到期就回模组',
+    },
+    {
+        module: 'src/components/app/playback/start/refreshShownLocalSong.ts',
+        model: 'test/formal/shownLocalSongRefresh.model.test.ts',
+        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
+    },
+    {
+        module: 'src/components/app/local-song-edit/localSongEdit.ts',
+        model: 'test/formal/shownLocalSongRefresh.model.test.ts',
+        invariants: '可还原的答案总记在正在放的歌名下；有答案时它来自回来时仍是最后一次的读，旧读晚回来不覆盖；读都回来后答案就是最后一次读的',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

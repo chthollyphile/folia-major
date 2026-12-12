@@ -106,9 +106,11 @@ describe('the answer', () => {
         expect(modRecord('kugou')).toBeUndefined();
         const answer = await invoke(IPC.answerSourcesOnboarding, {
             bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled',
-        }) as { ok: boolean; states: Record<string, string> };
+        }) as { ok: boolean; states: Record<string, string>; sourcesOnboarding?: boolean };
         expect(answer.ok).toBe(true);
         expect(answer.states).toMatchObject({ bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
+        // The states the answer wrote come with the page answered (the window's anonymous lyric fallback waits for both).
+        expect(answer.sourcesOnboarding).toBe(false);
         expect(persisted.get('mods.sourceStates')).toEqual({ bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
         expect(persisted.get(ONBOARDING_KEY)).toBe('done');
         // The disabled one never ran; the enabled one and the one used only for matching start, main entries too.

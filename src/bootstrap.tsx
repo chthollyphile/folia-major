@@ -19,6 +19,7 @@ import { FOLIUM_SHARED_LIMITS } from './mods/folium/shared';
 import { registerWebSources } from './services/onlineMusic/web';
 import { startExternalWebSources } from './services/onlineMusic/web/externalWebSources';
 import { noteFoliumFirstScreenMounted, startFoliumForMainWindow } from './mods/runtime/mainWindowStart';
+import { installLyricFallbackPolicy } from './services/lyricFallback/policy';
 import { installNativeDragGuard } from './utils/nativeDragGuard';
 import { prewarmSavedVisualizer, prewarmVisualizersWhenIdle } from './components/visualizer/prewarmVisualizers';
 import { bootNavidromeServerPreset } from './services/navidromeServerPreset';
@@ -112,6 +113,8 @@ if (!isModsBridgeAvailable()) registerWebSources();
 const externalWebSourcesUp = isModsBridgeAvailable()
     ? Promise.resolve()
     : startExternalWebSources(FOLIUM_SHARED_LIMITS.source.start.firstScreenMs);
+// The anonymous lyric fallback's policy (services/lyricFallback/policy.ts): main window only, the one with source states.
+if (isMainApp) installLyricFallbackPolicy();
 // One search command per registered online source (no default platform), put in again when the sources change.
 if (isMainApp) installProviderSearchCommands();
 // One command per state each source can be switched to (Settings → Sources), following the main process's states.

@@ -10,6 +10,8 @@ import { isLocalPlaybackSong } from '../../utils/appPlaybackGuards';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import SourceTab from './SourceTab';
 import { EmptyState } from './shell/EmptyState';
+import { RestoreFileMetadataButton } from '../app/local-song-edit/RestoreFileMetadataButton';
+import { getEditableLocalSongId } from '../app/local-song-edit/localSongEdit';
 
 // src/components/panelTab/LocalTab.tsx
 // The song's tab for a local file: reads the song's record from the library and hands SourceTab
@@ -55,6 +57,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
     } | null>(null);
     const localSongId = currentSong.localRef?.songId;
     const isLocalSong = isLocalPlaybackSong(currentSong);
+    const editableLocalSongId = getEditableLocalSongId(currentSong);
     const isLocalDataLoading = Boolean(localSongId && loadedLocalData?.songId !== localSongId);
     // While the playing song's record is being read, the record read last stays on screen, out of
     // reach: the panel is as tall as its tab, so an empty moment would fold it and open it again.
@@ -156,6 +159,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
                         value: `${formatBytes(localData.fileSize)}${localData.bitrate ? ` / ${Math.round(localData.bitrate / 1000)} kbps` : ''}`,
                     },
                 ]}
+                fileActions={editableLocalSongId ? <RestoreFileMetadataButton songId={editableLocalSongId} /> : undefined}
                 isDaylight={isDaylight}
             />
         </div>

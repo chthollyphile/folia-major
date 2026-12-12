@@ -1382,6 +1382,8 @@ export default {
       "theme-source-cover": { "title": "Theme source: cover colors", "description": "Generate song themes from the cover artwork palette" },
       "playback-auto-match-best-lyric": { "title": "Match best lyrics", "description": "Run automatic best lyric matching for the current song" },
       "playback-toggle-pure-music": { "title": "Mark or unmark as instrumental", "description": "Mark the current local song as instrumental so its lyrics are no longer matched automatically; run again to unmark" },
+      "playback-edit-local-song-info": { "title": "Edit current song info", "description": "Open the metadata match window of the current local song to change its title, artists, album or cover" },
+      "playback-restore-file-metadata": { "title": "Restore current song to file metadata", "description": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay" },
       "visualizer-picker": { "title": "Pick a visualizer", "description": "Browse lyric animation modes and click one to switch" },
       "background-picker": { "title": "Pick a background", "description": "Browse background layouts and click one to switch" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Switch to the static low-resource visualizer" },
@@ -1690,7 +1692,10 @@ export default {
     "controls": "Controls",
     "visualizer": "Lyrics Animation",
     "playlist": "Playlist",
-    "account": "Quality"
+    "account": "Quality",
+    "localSongEditTitle": "Edit song info (title)",
+    "localSongEditArtists": "Edit song info (artists)",
+    "localSongEditAlbum": "Edit song info (album)"
   },
   "lyricExport": {
     "exported": "Lyrics exported",
@@ -5515,6 +5520,11 @@ export default {
     "path": "Path",
     "lyrics": "Lyrics",
     "matchOnline": "Match Online",
+    "restoreToFileMetadata": "Restore file metadata",
+    "restoreToFileMetadataHint": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay",
+    "restoreToFileMetadataNothing": "Automatic matching changed nothing of this song",
+    "restoreToFileMetadataDone": "Restored to the file metadata",
+    "restoreToFileMetadataFailed": "Could not restore the file metadata",
     "original": "Original",
     "translation": "Translation",
     "statusLocal": "Local",

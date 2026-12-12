@@ -1,0 +1,287 @@
+import table from './lyricFallbackHosts.mjs';
+
+// shared/lyricRelay.mjs
+// The rules of the app's lyric relay (/api/lyric-proxy on the web, IPC lyric-proxy-fetch on the desktop) that every side
+// shares: api-ts/lyric-proxy.ts (Vercel, and the Docker backend through api/), worker/lyric-proxy.ts (Cloudflare), the dev
+// server's relay (vite.config.ts) and the desktop's (electron/lyricFallbackRelay.cjs) all call this file, so they let the
+// same requests through and send the same headers on.
+//
+// The relay has two uses:
+// - the host's anonymous lyric fallback (src/services/lyricFallback/transport.ts), marked `use=fallback` on the web
+//   address and `use: 'fallback'` in the desktop request. What is guaranteed for it:
+//   - only an endpoint shared/lyricFallbackHosts.mjs lists goes out: its exact origin and exact path (a path holding a
+//     `%` escape is refused outright: a platform's gateway may decode an encoded slash or dot the URL parser keeps),
+//     one of its methods, for a platform this deployment carries, sent as the parsed address (`href`), never the text
+//     the page gave;
+//   - for a generic RPC entry (QQ's musicu) only a JSON body whose every call is one the rule lists, and no query string;
+//     what goes on is the body as the relay read it, written out again (never the page's text), as JSON, its client
+//     description cut down to the anonymous lite client's keys; so a play address (QQ's vkey module, or a URL no rule
+//     lists) is not asked for through it, nor anything with a sign-in;
+//   - the page's headers are dropped except Content-Type and the rule's `pass` list (never a credential); the rule's
+//     fixed headers go over them; no cookie reaches the platform, so whatever is asked is asked anonymously;
+//   - no redirect is followed (it could lead past the table), the request and the answer have a size cap, the request a
+//     time limit; the answer goes back as plain text (nosniff), without the platform's other headers (Set-Cookie).
+//   What it does not guarantee: what a listed endpoint answers is the platform's (a search may list any song).
+// - everything else (the web sources' relays, covers), unmarked: each relay keeps its own host list for it, and drops
+//   only the credential headers below on the way (the same-origin cookie a page sends to its own relay is the site's,
+//   never the platform's).
+// A refusal or failure of the relay itself in fallback use carries the header RELAY_OUTCOME_HEADER, so that the caller
+// does not take it for the platform's answer (a 403 of the relay is not a 403 of the platform).
+
+/** The table as it is in shared/lyricFallbackHosts.mjs. */
+export const LYRIC_RELAY_TABLE = table;
+
+/** The value of `use` (web query, desktop init) that marks a request of the lyric fallback. */
+export const LYRIC_FALLBACK_RELAY_USE = 'fallback';
+
+/** The header on an answer of the relay itself in fallback use: 'refused' (not let through) or 'failed' (not reached). */
+export const RELAY_OUTCOME_HEADER = 'X-Folia-Relay';
+
+/** The platforms the fallback knows, each with rules in the table or to have them. */
+export const LYRIC_FALLBACK_PLATFORMS = Object.freeze([...table.platforms]);
+
+/**
+ * The platforms a deployment carries from the text of FOLIA_LYRIC_FALLBACK_PLATFORMS: comma separated short ids; not set
+ * (undefined, null) is `defaults`; set to empty is none. Ids the table does not know are left out here; the build checks
+ * them (dev/build/lyricFallbackPlatforms.mjs).
+ * @param {string | null | undefined} value
+ * @param {readonly string[]} defaults
+ * @returns {string[]}
+ */
+export const parseLyricFallbackPlatforms = (value, defaults) => {
+    if (value === undefined || value === null) return [...defaults];
+    return String(value).split(',').map(id => id.trim()).filter(id => LYRIC_FALLBACK_PLATFORMS.includes(id));
+};
+
+/**
+ * The table's defaults for where a build or a server runs, by its environment: the desktop (ELECTRON, ELECTRON_DEV),
+ * the Docker images (APP_RELEASE_CHANNEL=docker: the gateway's build and the backend), else the public web site.
+ * @param {Record<string, string | undefined>} env
+ * @returns {readonly string[]}
+ */
+export const lyricFallbackDefaultsFor = (env) => {
+    if (env.ELECTRON === 'true' || env.ELECTRON_DEV === 'true') return table.defaults.desktop;
+    if (env.APP_RELEASE_CHANNEL?.trim().toLowerCase() === 'docker') return table.defaults.docker;
+    return table.defaults.web;
+};
+
+/**
+ * The platforms a relay lets through for the fallback, by its environment: FOLIA_LYRIC_FALLBACK_PLATFORMS where set,
+ * else the defaults for where it runs (lyricFallbackDefaultsFor).
+ * @param {Record<string, string | undefined>} env
+ */
+export const lyricFallbackRelayPlatforms = (env) => (
+    parseLyricFallbackPlatforms(env.FOLIA_LYRIC_FALLBACK_PLATFORMS, lyricFallbackDefaultsFor(env))
+);
+
+const parsedTarget = (targetUrl) => {
+    try {
+        return new URL(targetUrl);
+    } catch {
+        return null;
+    }
+};
+
+const ruleFor = (url, method, platforms) => {
+    if (!url || url.username || url.password) return null;
+    // An escape in the path is never one of the table's: refused before a gateway can decode it into another path.
+    if (url.pathname.includes('%')) return null;
+    const verb = String(method || 'GET').toUpperCase();
+    return table.rules.find(rule => (
+        platforms.includes(rule.platform)
+        && rule.origin === url.origin
+        && rule.methods.includes(verb)
+        && rule.paths.includes(url.pathname)
+        && (rule.query !== false || url.search === '')
+    )) ?? null;
+};
+
+/**
+ * The rule that lets `method` to `targetUrl` through in fallback use, for one of `platforms`; null when none does. The
+ * body is not looked at here (lyricFallbackBody).
+ * @param {string} targetUrl
+ * @param {string} method
+ * @param {readonly string[]} platforms
+ */
+export const findLyricFallbackRule = (targetUrl, method, platforms) => ruleFor(parsedTarget(targetUrl), method, platforms);
+
+const isPlainObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The body that goes on with `rule`, or why none may. A rule without `bodyCalls` sends `bodyText` as it came. A rule with
+ * them (a generic RPC entry) takes only a JSON object whose keys are `comm` (the client's description) and calls, each
+ * `{ module, method, param? }` the rule lists; what goes on is that object as read, written out again, never the text
+ * the page sent (a key given twice, or spelled with escapes, is read one way here and could be read another there).
+ * `comm` keeps only the keys of `bodyComm` (the anonymous lite client's description), and an id of it only when it is
+ * 0 (no account): a sign-in (authst, uin, a key, a cookie) never goes on.
+ * @param {{ bodyCalls?: ReadonlyArray<{ module: string, method: string }>,
+ *   bodyComm?: { keys: readonly string[], zero: readonly string[] } }} rule
+ * @param {string | undefined} bodyText
+ * @returns {{ ok: true, body: string | undefined } | { ok: false, reason: string }}
+ */
+export const lyricFallbackBody = (rule, bodyText) => {
+    if (!rule.bodyCalls) return { ok: true, body: bodyText };
+    let body;
+    try {
+        body = JSON.parse(bodyText ?? '');
+    } catch {
+        return { ok: false, reason: 'body is not JSON' };
+    }
+    if (!isPlainObject(body)) return { ok: false, reason: 'body is not a JSON object' };
+    const calls = Object.entries(body).filter(([key]) => key !== 'comm');
+    if (calls.length === 0) return { ok: false, reason: 'body holds no call' };
+    if ('comm' in body && !isPlainObject(body.comm)) return { ok: false, reason: 'comm is not an object' };
+    const listed = calls.every(([, call]) => (
+        isPlainObject(call)
+        && Object.keys(call).every(key => key === 'module' || key === 'method' || key === 'param')
+        && rule.bodyCalls.some(allowed => allowed.module === call.module && allowed.method === call.method)
+    ));
+    if (!listed) return { ok: false, reason: 'body holds a call not in the table' };
+    const { keys = [], zero = [] } = rule.bodyComm ?? {};
+    const comm = isPlainObject(body.comm)
+        ? Object.fromEntries(Object.entries(body.comm).filter(([key, value]) => (
+            keys.includes(key) && (!zero.includes(key) || value === 0 || value === '0')
+        )))
+        : undefined;
+    return { ok: true, body: JSON.stringify({ ...(comm ? { comm } : {}), ...Object.fromEntries(calls) }) };
+};
+
+/** Whether a header the page sends its relay is a credential, never passed on (either use). */
+export const isLyricRelayCredentialHeader = (name) => {
+    const lower = String(name).toLowerCase();
+    return table.credentialHeaders.includes(lower) || lower.startsWith('x-vercel-');
+};
+
+/**
+ * The headers a fallback request goes on with: the page's Content-Type (for a method with a body) and the headers the
+ * rule lets pass, then the rule's fixed ones over them. `readHeader` reads one of the page's, by any case.
+ * @param {{ headers?: Record<string, string>, pass?: string[] }} rule
+ * @param {(name: string) => string | null | undefined} readHeader
+ * @param {string} method
+ */
+export const lyricFallbackUpstreamHeaders = (rule, readHeader, method) => {
+    /** @type {Record<string, string>} */
+    const headers = {};
+    const verb = String(method || 'GET').toUpperCase();
+    const passed = [...(verb === 'GET' || verb === 'HEAD' ? [] : ['Content-Type']), ...(rule.pass ?? [])];
+    passed.forEach((name) => {
+        const value = readHeader(name);
+        if (typeof value === 'string' && value) headers[name] = value;
+    });
+    Object.entries(rule.headers ?? {}).forEach(([name, value]) => {
+        Object.keys(headers).forEach((known) => { if (known.toLowerCase() === name.toLowerCase()) delete headers[known]; });
+        headers[name] = value;
+    });
+    return headers;
+};
+
+const byteLength = (body) => (typeof body === 'string' ? new TextEncoder().encode(body).byteLength : body.byteLength);
+
+// Reads the answer, `cap` bytes at most: null when it is longer.
+const readCapped = async (response, cap) => {
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > cap) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+    }
+    if (!response.body) return new Uint8Array(0);
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > cap) {
+            await reader.cancel().catch(() => undefined);
+            return null;
+        }
+        chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let at = 0;
+    chunks.forEach((chunk) => { bytes.set(chunk, at); at += chunk.byteLength; });
+    return bytes;
+};
+
+/**
+ * @typedef {object} LyricFallbackRelayAnswer
+ * @property {number} status The platform's status, or the relay's own (with `relay` set).
+ * @property {'refused' | 'failed' | null} relay Set when the relay answers itself: refused (not in the table, a body
+ *   it does not take, too large a request) or failed (not reached, no answer in time, too large an answer).
+ * @property {string} reason What the relay's own answer is about; empty for the platform's.
+ * @property {string | null} retryAfter
+ * @property {Uint8Array<ArrayBuffer>} body
+ */
+
+/**
+ * The relay's own answer in fallback use: `relay` refused or failed, with `reason`.
+ * @param {'refused' | 'failed'} relay
+ * @param {number} status
+ * @param {string} reason
+ * @returns {LyricFallbackRelayAnswer}
+ */
+export const lyricFallbackRelayOwnAnswer = (relay, status, reason) => ({
+    status, relay, reason, retryAfter: null, body: new TextEncoder().encode(reason),
+});
+
+/**
+ * The headers every relay answers a fallback request with: the body as plain text whatever the platform said it was
+ * (the transport reads text; a browser must not sniff it into a page), Retry-After where the platform gave one, the
+ * relay's own outcome where it answered itself. None of the platform's other headers (its Set-Cookie) go back.
+ * @param {LyricFallbackRelayAnswer} answer
+ * @returns {Record<string, string>}
+ */
+export const lyricFallbackResponseHeaders = (answer) => ({
+    'Content-Type': 'text/plain; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    ...(answer.retryAfter ? { 'Retry-After': answer.retryAfter } : {}),
+    ...(answer.relay ? { [RELAY_OUTCOME_HEADER]: answer.relay } : {}),
+});
+
+/**
+ * One request of the lyric fallback, as every relay makes it (the top of this file).
+ * @param {{ targetUrl: string, method?: string, readHeader: (name: string) => string | null | undefined,
+ *   body?: string | Uint8Array | null, platforms: readonly string[], fetchImpl?: typeof fetch }} request
+ * @returns {Promise<LyricFallbackRelayAnswer>}
+ */
+export const relayLyricFallbackRequest = async ({ targetUrl, method = 'GET', readHeader, body, platforms, fetchImpl = fetch }) => {
+    const url = parsedTarget(targetUrl);
+    const rule = ruleFor(url, method, platforms);
+    if (!url || !rule) return lyricFallbackRelayOwnAnswer('refused', 403, 'not in the lyric fallback table');
+    const verb = method.toUpperCase();
+    const sendsBody = verb !== 'GET' && verb !== 'HEAD' && body !== undefined && body !== null;
+    if (sendsBody && byteLength(body) > table.maxRequestBytes) return lyricFallbackRelayOwnAnswer('refused', 413, 'request body too large');
+    const given = !sendsBody ? undefined : typeof body === 'string' ? body : new TextDecoder().decode(body);
+    const checked = lyricFallbackBody(rule, given);
+    if (!checked.ok) return lyricFallbackRelayOwnAnswer('refused', 403, checked.reason);
+    // The body as checked: re-written for an RPC entry, the page's bytes for any other rule.
+    const sent = rule.bodyCalls ? checked.body : body;
+    let response;
+    try {
+        response = await fetchImpl(url.href, {
+            method: verb,
+            headers: lyricFallbackUpstreamHeaders(rule, readHeader, verb),
+            ...(sendsBody ? { body: sent } : {}),
+            redirect: 'manual',
+            signal: AbortSignal.timeout(table.timeoutMs),
+        });
+    } catch (error) {
+        const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+        return lyricFallbackRelayOwnAnswer('failed', timedOut ? 504 : 502, timedOut ? 'no answer in time' : 'not reached');
+    }
+    let bytes;
+    try {
+        bytes = await readCapped(response, table.maxResponseBytes);
+    } catch {
+        return lyricFallbackRelayOwnAnswer('failed', 502, 'answer cut off');
+    }
+    if (bytes === null) return lyricFallbackRelayOwnAnswer('failed', 502, 'answer too large');
+    return {
+        status: response.status,
+        relay: null,
+        reason: '',
+        retryAfter: response.headers.get('retry-after'),
+        body: bytes,
+    };
+};
