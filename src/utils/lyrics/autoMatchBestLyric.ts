@@ -7,6 +7,7 @@ import type { ChorusRange } from './chorusEffects';
 import { normalizeLyricMatchDurationMs } from './duration';
 import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, isCoverSingersRecording, isSameSongTitleVersion } from './matchScore';
 import { buildLyricSearchQuery } from './searchQuery';
+import { metadataIdentityOf } from './metadataIdentity';
 import { buildLyricSourceOrder } from './sourcePriority';
 import { resolveProviderLyricsChorus } from './chorusResolver';
 import { hasRenderableLyrics } from './validity';
@@ -110,13 +111,15 @@ export type AutoMatchBestLyricPureMusic = {
 
 export type AutoMatchBestLyricResult = AutoMatchBestLyricMatch | AutoMatchBestLyricPureMusic | null;
 
-// Whether `song` is the song picked for `source` in the metadata dialog.
+// Whether `song` is the song picked for `source` in the metadata dialog: by the id the metadata match stores
+// (metadataIdentity.ts), or, as before, by the source's key of its id.
 const isSelectedMetadataCandidate = (
     source: LyricProviderSource,
     song: SongResult,
     candidate?: AutoMatchBestLyricOptions['metadataCandidate'],
 ): boolean => {
     if (!candidate || candidate.source !== source) return false;
+    if (String(metadataIdentityOf(source, song)) === String(candidate.songId)) return true;
     const { songKey } = getLyricSourceAccess(source);
     return songKey(song) === songKey({ id: candidate.songId });
 };

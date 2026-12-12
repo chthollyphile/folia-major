@@ -9,6 +9,7 @@ import { normalizeOnlineMetadataCandidate } from '@/services/onlineMetadataSearc
 import { fallbackAccessOf } from '@/services/lyricFallback/register';
 import { toFallbackSong, toHostFallbackSong } from '@/services/lyricFallback/toProviderResult';
 import { getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
+import { metadataIdentityOf } from '@/utils/lyrics/metadataIdentity';
 import { fetchQQLyrics, searchQQSongs } from '../../../sources/qq/core/qqLyricProvider';
 import { createQqCore } from '../helpers/qqSource';
 import searchAnswer from './fixtures/qq/search.json';
@@ -20,10 +21,9 @@ import lyricAnswer from './fixtures/qq/lyric.json';
 // its requests to a stubbed fetch) and through the fallback; the host turns each into its song as it does for that way.
 // The ids a match is stored and found by must come out the same: the song's id (the numeric songid), `qqMid`, the
 // source reference, the data the lyric request reads, the key a lyric source knows a song by (whatever the source's
-// route makes it), the metadata match's stored id (the songmid). Neither has a way to fetch by id alone (knownById): the
-// source mod gives no lyrics@1.songIdOf. What is pinned is that the two ways agree, not which id each key is: that the
-// song key and the stored metadata id are different ids is a known fault of both (the exact match never recognises the
-// stored songmid), to be fixed in the host for both at once.
+// route makes it), the metadata match's stored id (the songmid), by which the lyric match recognises the stored song again
+// (metadataIdentity.ts; the match itself in qqExactMatch.test.ts). Neither has a way to fetch by id alone (knownById): the
+// source mod gives no lyrics@1.songIdOf.
 // And a song of either way asks QQ for its lyrics by the same songid.
 
 let sourceDef: FoliumSourceDef;
@@ -86,7 +86,7 @@ describe('QQ fallback and the QQ source give one song', () => {
         expect(pairs[0].fallback).toMatchObject({ id: '97773', qqMid: '0039MnYb0qxYhV' });
     });
 
-    it('known by the same key and stored by the same metadata id', async () => {
+    it('known by the same key, and stored by a metadata id it is recognised by again', async () => {
         const fallbackAccess = fallbackAccessOf(fallbackQq(searchAnswer).qq);
         // The QQ source's own route (the built-in QQ source is registered here, so no fallback stands in).
         const sourceAccess = getLyricSourceAccess('qq');
@@ -96,6 +96,9 @@ describe('QQ fallback and the QQ source give one song', () => {
             const fromSource = normalizeOnlineMetadataCandidate('qq', source, TARGET);
             const fromFallback = normalizeOnlineMetadataCandidate('qq', fallback, TARGET);
             expect(fromFallback.songId).toBe(fromSource.songId);
+            // What is stored is what the lyric match looks for, in a song of either way.
+            expect(metadataIdentityOf('qq', fallback)).toBe(fromFallback.songId);
+            expect(metadataIdentityOf('qq', source)).toBe(fromSource.songId);
         }
     });
 
