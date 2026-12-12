@@ -18,6 +18,8 @@ vi.mock('../../manual/kugouLyricProvider', () => ({ searchKugouLyrics: vi.fn(), 
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/utils/lyrics/providers/amllDbProvider')>(),
     fetchAmllDbLyrics: vi.fn(),
+    // AMLL DB's own search finds nothing here (no request leaves the test).
+    searchAmllDbSongs: vi.fn(async () => []),
 }));
 describe('a lyric source that is not a platform and is not AMLL DB', () => {
     // Registered as any source is (lyricSources.ts is a registry), last in the order.

@@ -6,11 +6,12 @@ import { registerFoliumSource, sourcesRegistry } from '@/mods/folium/registries/
 import { markFoliumSourceMod } from '@/mods/runtime/guard';
 import type { ModRuntimeInfo } from '@/mods/types';
 import { searchKugouLyrics, fetchKugouLyrics } from '../../manual/kugouLyricProvider';
-import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
+import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
 import type { LyricData, SongResult, UnifiedSong } from '@/types';
 import type { PlatformLyricSource } from '@/utils/lyrics/lyricSources';
+import type { AmllApiSongItem } from '@/utils/lyrics/providers/amllApi';
 
 // test/unit/lyrics/autoMatchBestLyric.test.ts
 // Unit tests for the best lyric auto-matcher. Apple Music and Spotify are source mods: they are registered (the marker
@@ -88,7 +89,8 @@ vi.mock('../../manual/kugouLyricProvider', () => ({
 
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/utils/lyrics/providers/amllDbProvider')>(),
-    fetchAmllDbLyrics: vi.fn()
+    fetchAmllDbLyrics: vi.fn(),
+    searchAmllDbSongs: vi.fn(),
 }));
 
 const createLyrics = (isWordByWord: boolean) => ({
@@ -110,10 +112,12 @@ describe('autoMatchBestLyric', () => {
     const searchKugouLyricsMock = vi.mocked(searchKugouLyrics);
     const fetchKugouLyricsMock = vi.mocked(fetchKugouLyrics);
     const fetchAmllDbLyricsMock = vi.mocked(fetchAmllDbLyrics);
+    const searchAmllDbSongsMock = vi.mocked(searchAmllDbSongs);
 
     beforeEach(() => {
         vi.resetAllMocks();
         fetchAmllDbLyricsMock.mockResolvedValue(null);
+        searchAmllDbSongsMock.mockResolvedValue([]);
         vi.spyOn(qqProvider().search!, 'searchSongs').mockImplementation(async (query, limit, offset) => {
             const items = (await searchQQLyricsMock(query, limit, offset) ?? []) as UnifiedSong[];
             return { items, hasMore: false, nextOffset: offset + items.length };
@@ -928,6 +932,360 @@ describe('autoMatchBestLyric', () => {
         expect(result.id).toBe(301);
         expect(result.kgHash).toBe('hash123');
         expect(fetchAmllDbLyricsMock).not.toHaveBeenCalledWith(expect.anything(), expect.arrayContaining(['301']));
+    });
+
+    // With no platform candidate, or none AMLL DB has lyrics under, AMLL DB's own search is asked: once per song,
+    // taking only an entry whose title (with its version) and one artist name match, and whose lyrics fit the song's length.
+    describe('AMLL DB\'s own search', () => {
+        const amllEntry = (overrides: Partial<AmllApiSongItem> = {}): AmllApiSongItem => ({
+            id: 1, filename: 'entry.ttml', createdAt: 0,
+            musicNames: ['Song Title'], artistNames: ['Artist Name'], albumNames: ['Album'],
+            ncmMusicIds: ['555'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
+            ...overrides,
+        });
+        // No platform has a candidate: every platform search answers nothing.
+        const platformsFindNothing = () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            searchQQLyricsMock.mockResolvedValue([]);
+            vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [], hasMore: false, nextOffset: 0 });
+        };
+        // Its last line ends at `endSeconds`: within the 200 s songs below unless a case says otherwise.
+        const lyricsEndingAt = (endSeconds: number, isWordByWord = true) => ({
+            lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 1, words: [] }, { fullText: 'Last line', startTime: endSeconds - 5, endTime: endSeconds, words: [] }],
+            isWordByWord,
+        });
+        const lyricsUnder = (platform: 'ncm' | 'qq', id: string, { isWordByWord = true, endSeconds = 190 } = {}) => {
+            fetchAmllDbLyricsMock.mockImplementation(async (askedPlatform, ids) => (
+                askedPlatform === platform && ([] as unknown[]).concat(ids).map(String).includes(id) ? lyricsEndingAt(endSeconds, isWordByWord) : null
+            ));
+        };
+
+        it('takes a hit whose title and artist match when no platform has a candidate', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'Album' });
+
+            expect(result).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true } });
+            expect(searchAmllDbSongsMock).toHaveBeenCalledWith({ musicName: 'Song Title', artistName: 'Artist Name' }, expect.any(Number));
+        });
+
+        it('takes a hit kept under a QQ id only, naming QQ as the platform', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ ncmMusicIds: [], qqMusicIds: ['qq-mid-9'] })]);
+            lyricsUnder('qq', 'qq-mid-9');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000);
+
+            expect(result).toMatchObject({ source: 'amll', id: 'qq-mid-9', qqMid: 'qq-mid-9', matchedLyricsProviderPlatform: 'qq' });
+        });
+
+        it('does not take a song of the same title by another artist', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ artistNames: ['Someone Else'] })]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'Album' })).toBeNull();
+            expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('takes a hit on another release of the song: the album only ranks the hits', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([
+                amllEntry({ albumNames: ['Some Single'], ncmMusicIds: ['556'] }),
+                amllEntry({ albumNames: ['THE BOOK'], ncmMusicIds: ['557'] }),
+            ]);
+            fetchAmllDbLyricsMock.mockResolvedValue(lyricsEndingAt(190));
+
+            // The local album is neither: the hits pass all the same.
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: '÷ (Deluxe)' })).toMatchObject({ source: 'amll', id: 556 });
+            // Where one hit's album is the song's, that hit is taken over the first.
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { album: 'THE BOOK' })).toMatchObject({ source: 'amll', id: 557 });
+        });
+
+        it('takes a hit whose third artist name is the song\'s artist', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ musicNames: ['夜に駆ける'], artistNames: ['Ayase', '幾田りら', 'YOASOBI'] })]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric('夜に駆ける', 'YOASOBI', 200000, { album: 'THE BOOK' })).toMatchObject({ source: 'amll', id: 555 });
+        });
+
+        it.each([
+            ['a TV size of the song', 'アイドル', 'アイドル (TV Size)'],
+            ['the song for its TV size', 'アイドル (TV Size)', 'アイドル'],
+            ['an acoustic take', 'Song Title', 'Song Title (Acoustic)'],
+            ['a piano version', 'Song Title', 'Song Title (Piano Ver.)'],
+            ['a backing track', 'Song Title', 'Song Title (Off Vocal)'],
+            ['a live take', 'Song Title', 'Song Title - Live'],
+            ['a remix', 'Song Title', 'Song Title (Remix)'],
+            ['a short version', 'Song Title', 'Song Title (Short Ver.)'],
+            ['another language\'s version', 'Song Title (English Ver.)', 'Song Title (Japanese Ver.)'],
+        ])('does not take %s', async (_case, title, entryTitle) => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ musicNames: [entryTitle] })]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric(title, 'Artist Name', 200000)).toBeNull();
+            expect(fetchAmllDbLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('takes a hit naming the same version as the song', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry({ musicNames: ['Song Title (Live)'] })]);
+            lyricsUnder('ncm', '555');
+
+            expect(await autoMatchBestLyric('Song Title (Live)', 'Artist Name', 200000)).toMatchObject({ source: 'amll', id: 555 });
+        });
+
+        it.each([
+            ['ending well before the song does (another, shorter cut)', 89],
+            ['running well past the song\'s end', 215],
+        ])('does not take lyrics %s', async (_case, endSeconds) => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555', { endSeconds });
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000)).toBeNull();
+        });
+
+        it('takes lyrics of any length when the song\'s duration is not known', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555', { endSeconds: 89 });
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 0)).toMatchObject({ source: 'amll', id: 555 });
+        });
+
+        it('carries the platform song the run found, for its details, on a hit that wins over its lines', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: 'Album' }, qqMid: 'mid123' };
+            searchQQLyricsMock.mockResolvedValue([qqSong]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(false));
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'qq' });
+
+            expect(result).toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'qq', song: { id: 201 } } });
+        });
+
+        it('carries no platform song when no platform found one, nor on a match under a platform id', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555');
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000)).not.toHaveProperty('platformSong');
+
+            lyricsUnder('ncm', '101');
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, {
+                preferredSource: 'amll',
+                neteaseCandidate: { id: 101, lyrics: null, chorusRanges: [] },
+            })).not.toHaveProperty('platformSong');
+        });
+
+        describe('looking for a platform song for the details, when the caller writes them', () => {
+            const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: 'Album' }, qqMid: 'mid123' };
+            const kugouSong = {
+                id: 301, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: 'Album' },
+                kgHash: 'hash123', sourceRef: { kind: 'online' as const, providerId: 'kugou', mediaId: 'hash123' },
+            };
+
+            it('searches the platform after AMLL DB in the order for one, without fetching its lyrics', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([qqSong]);
+                fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll', findPlatformSong: true });
+
+                expect(result).toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'qq', song: { id: 201 } } });
+                expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
+                expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+            });
+
+            it('does not search for one when the caller does not write details', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([qqSong]);
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' });
+
+                expect(result).not.toHaveProperty('platformSong');
+                expect(searchQQLyricsMock).not.toHaveBeenCalled();
+            });
+
+            it('passes over the platforms already asked, searching each once, up to the first that has one', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([]);
+                const kugou = getOnlineMusicProvider('kugou')!;
+                const kugouSearch = vi.spyOn(kugou.search!, 'searchSongs').mockResolvedValue({ items: [kugouSong], hasMore: false, nextOffset: 1 });
+                const kugouLyrics = vi.spyOn(kugou.lyrics!, 'getLyrics');
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                // The default order: QQ, then NetEase, AMLL DB, KuGou.
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true });
+
+                expect(result).toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'kugou', song: { id: 301 } } });
+                expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
+                expect(cloudSearchMock).toHaveBeenCalledTimes(1);
+                expect(kugouSearch).toHaveBeenCalledTimes(1);
+                expect(kugouLyrics).not.toHaveBeenCalled();
+            });
+
+            it('passes over a platform whose search fails', async () => {
+                cloudSearchMock.mockRejectedValue(new Error('refused'));
+                searchQQLyricsMock.mockResolvedValue([]);
+                vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [kugouSong], hasMore: false, nextOffset: 1 });
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true }))
+                    .toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'kugou' } });
+                // Failed once in the run, it is not searched again: AMLL DB's own search was asked in its place.
+                expect(cloudSearchMock).toHaveBeenCalledTimes(1);
+                expect(searchAmllDbSongsMock).toHaveBeenCalled();
+            });
+
+            it('gives up on one within a search\'s timeout', async () => {
+                vi.useFakeTimers();
+                try {
+                    cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                    searchQQLyricsMock.mockResolvedValue([]);
+                    vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockReturnValue(new Promise(() => {}));
+                    searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                    lyricsUnder('ncm', '555');
+
+                    const pending = autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true });
+                    await vi.advanceTimersByTimeAsync(3500);
+
+                    const result = await pending;
+                    expect(result).toMatchObject({ source: 'amll', id: 555 });
+                    expect(result).not.toHaveProperty('platformSong');
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+        });
+
+        it('keeps a hit\'s lines as the fallback a later source\'s words still beat', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555', { isWordByWord: false });
+            const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: '' }, qqMid: 'mid123' };
+            searchQQLyricsMock.mockResolvedValue([qqSong]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' })).toMatchObject({ source: 'qq', id: 201 });
+        });
+
+        it('takes a hit\'s lines over a later source\'s lines, AMLL DB being asked first', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555', { isWordByWord: false });
+            const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: '' }, qqMid: 'mid123' };
+            searchQQLyricsMock.mockResolvedValue([qqSong]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(false));
+            vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [], hasMore: false, nextOffset: 0 });
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' }))
+                .toMatchObject({ source: 'amll', id: 555, lyrics: { isWordByWord: false } });
+        });
+
+        it('goes on to the next source when the search does not answer in time', async () => {
+            vi.useFakeTimers();
+            try {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchAmllDbSongsMock.mockReturnValue(new Promise(() => {}));
+                const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: '' }, qqMid: 'mid123' };
+                searchQQLyricsMock.mockResolvedValue([qqSong]);
+                fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+                const pending = autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' });
+                await vi.advanceTimersByTimeAsync(3500);
+
+                await expect(pending).resolves.toMatchObject({ source: 'qq', id: 201 });
+                expect(searchAmllDbSongsMock).toHaveBeenCalledTimes(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not search with no artist to check a hit against', async () => {
+            platformsFindNothing();
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+
+            expect(await autoMatchBestLyric('Song Title', '', 200000)).toBeNull();
+            expect(searchAmllDbSongsMock).not.toHaveBeenCalled();
+        });
+
+        it('does not search when AMLL DB has word-level lyrics under the NetEase candidate', async () => {
+            lyricsUnder('ncm', '101');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, {
+                preferredSource: 'amll',
+                neteaseCandidate: { id: 101, lyrics: createLyrics(false), chorusRanges: [] },
+            });
+
+            expect(result).toMatchObject({ source: 'amll', id: 101, matchedLyricsProviderPlatform: 'ncm' });
+            expect(searchAmllDbSongsMock).not.toHaveBeenCalled();
+        });
+
+        it('does not search when AMLL DB has line-level lyrics under the NetEase candidate', async () => {
+            platformsFindNothing();
+            lyricsUnder('ncm', '101', { isWordByWord: false });
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, {
+                preferredSource: 'amll',
+                neteaseCandidate: { id: 101, lyrics: null, chorusRanges: [] },
+            });
+
+            expect(result).toMatchObject({ source: 'amll', id: 101, lyrics: { isWordByWord: false } });
+            expect(searchAmllDbSongsMock).not.toHaveBeenCalled();
+        });
+
+        it('searches when AMLL DB has nothing under the NetEase candidate', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [{ id: 101, name: 'Song Title', dt: 200000, ar: [{ name: 'Artist Name' }] }] } });
+            searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+            lyricsUnder('ncm', '555');
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' });
+
+            expect(result).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm' });
+            expect(fetchAmllDbLyricsMock).toHaveBeenCalledWith('ncm', ['101']);
+            expect(cloudSearchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('goes on to the next source when the search fails (rate limited), sending no second query', async () => {
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            searchAmllDbSongsMock.mockResolvedValue(null);
+            searchQQLyricsMock.mockResolvedValue([{
+                id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: '' }, qqMid: 'mid123',
+            }]);
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+
+            const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' });
+
+            expect(result).toMatchObject({ source: 'qq', id: 201 });
+            expect(searchAmllDbSongsMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('searches once per song, not again under another artist name', async () => {
+            platformsFindNothing();
+            const alternateArtist = vi.fn(async () => 'Other Name');
+
+            expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { alternateArtist })).toBeNull();
+
+            expect(alternateArtist).toHaveBeenCalledOnce();
+            // One round: the queries buildAmllDbSearchQueries gives for the first name, none for the other.
+            expect(searchAmllDbSongsMock.mock.calls.map(call => call[0])).toEqual([
+                { musicName: 'Song Title', artistName: 'Artist Name' },
+                { musicName: 'Song Title' },
+            ]);
+        });
     });
 
     it('returns null if no sources match the duration filter', async () => {

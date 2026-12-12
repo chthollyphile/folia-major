@@ -1,7 +1,12 @@
 // @builtin-sources
 import { describe, expect, it } from 'vitest';
 import type { LocalSong } from '@/types';
-import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '@/utils/lyrics/localSongMatchContext';
+import {
+    buildLocalSongLyricMatchContext,
+    hasAutomaticAmllLyricsWithoutDetails,
+    shouldRefreshLocalSongLyricsFromMetadata,
+    shouldRunLocalSongAutomaticMatch,
+} from '@/utils/lyrics/localSongMatchContext';
 
 // test/unit/lyrics/localSongMatchContext.test.ts
 
@@ -125,5 +130,19 @@ describe('localSongMatchContext', () => {
             markedPureMusic: true,
             hasManualLyricSelection: false,
         }))).toBe(false);
+    });
+
+    it('tells automatic AMLL DB lyrics that came with no online details', () => {
+        const lyrics = { lines: [], isWordByWord: true };
+        const amllOnly = song({ matchedLyrics: lyrics, matchedLyricsSource: 'amll', matchedLyricsSongId: 555, matchedLyricsProviderPlatform: 'ncm' });
+        expect(hasAutomaticAmllLyricsWithoutDetails(amllOnly)).toBe(true);
+
+        expect(hasAutomaticAmllLyricsWithoutDetails(song())).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails(song({ matchedLyrics: lyrics, matchedLyricsSource: 'qq', matchedLyricsSongId: 'mid' }))).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails({ ...amllOnly, hasManualLyricSelection: true })).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails({
+            ...amllOnly,
+            onlineMetadata: { source: 'qq', songId: 'mid', artists: [], matchMode: 'auto', matchedAt: 1 },
+        })).toBe(false);
     });
 });
