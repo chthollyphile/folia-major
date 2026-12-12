@@ -7,6 +7,7 @@ import {
     lyricFallbackPlatformDirs,
     lyricFallbackPlatformsModuleCode,
 } from '../../../../dev/build/lyricFallbackPlatforms.mjs';
+import kugouLyricCandidates from '../../lyricFallback/fixtures/kugou/lyric-candidates.json';
 
 // test/unit/dedicatus/contracts/lyricFallbackPlatforms.test.ts
 // The anonymous lyric fallback's platforms (packages/lyric-fallback/src/<id>/) against the build's lists and the relay's
@@ -19,8 +20,20 @@ import {
 // - every rule of the relay's table for a platform with a directory is used by that platform's requests, as it makes
 //   them (each of its calls asked once of a fake that answers nothing useful): the table lets through nothing the
 //   fallback does not ask. A platform with rules but no directory yet is not checked (its rules came ahead of it).
+//   A call that takes two steps reaches its second only past a first answer that leads there: such a first step is
+//   answered with the platform's recorded answer (LEADING_ANSWERS).
 
 const platformDirs = lyricFallbackPlatformDirs();
+
+/** The answers that lead a two-step call on, by address: KuGou's lyric search, whose candidate is then downloaded. */
+const LEADING_ANSWERS: Record<string, unknown> = {
+    'https://krcs.kugou.com/search': kugouLyricCandidates,
+};
+
+const addressOf = (request: FallbackRequest): string => {
+    const url = new URL(request.url);
+    return `${url.origin}${url.pathname}`;
+};
 
 const createOf = async (id: string): Promise<FallbackPlatformFactory | undefined> => (
     await import(/* @vite-ignore */ path.join(LYRIC_FALLBACK_PACKAGE_SRC, id, 'index.ts')) as { createFallback?: FallbackPlatformFactory }
@@ -32,7 +45,8 @@ const addressesAsked = async (id: string): Promise<string[]> => {
     const platform = (await createOf(id))!({
         request: async (request) => {
             sent.push(request);
-            return { status: 200, text: '{}' };
+            const leading = LEADING_ANSWERS[addressOf(request)];
+            return { status: 200, text: leading === undefined ? '{}' : JSON.stringify(leading) };
         },
     });
     const song: FallbackSong = {
@@ -45,10 +59,7 @@ const addressesAsked = async (id: string): Promise<string[]> => {
         platform.detail('1'),
         platform.chorus('1'),
     ]);
-    return sent.map(request => {
-        const url = new URL(request.url);
-        return `${url.origin}${url.pathname}`;
-    });
+    return sent.map(addressOf);
 };
 
 describe('the lyric fallback\'s platforms', () => {
