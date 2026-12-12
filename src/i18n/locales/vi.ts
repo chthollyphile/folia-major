@@ -933,7 +933,7 @@ export default {
     "copyFailed": "Sao chép thất bại, thử lại",
     "added_to_next_play": "Đã thêm để phát tiếp theo",
     "added_to_play_queue": "Đã thêm vào hàng đợi phát",
-    "matchingLyricsAndCover": "Đang khớp lời và bìa...",
+    "matchingLyrics": "Đang khớp lời bài hát...",
     "localSongNotInLibrary": "Bài hát nội bộ phát trước đó không còn trong thư viện",
     "localFileReauthorize": "Tệp nhạc nội bộ cần cấp quyền lại. Hãy chọn lại từ danh sách nhạc nội bộ.",
     "localFilePlaybackError": "Không thể phát tệp nội bộ (tệp có thể đã bị di chuyển hoặc mất quyền)",

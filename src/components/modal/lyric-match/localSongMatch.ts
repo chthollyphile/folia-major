@@ -16,10 +16,11 @@ import { hasRenderableLyrics } from '../../../utils/lyrics/validity';
 // that has no song metadata of its own (AMLL DB) gives lyrics only: the song's metadata and cover
 // stay as they are.
 
-// The three switches of the window, as they stand when the person saves.
+// The three switches of the window, as they stand when the person saves. Cover and metadata are undefined while the
+// person has not touched them: that part of the song is then left as it is (only the lyrics change).
 export type LocalSongMatchChoice = {
-    useOnlineCover: boolean;
-    useOnlineMetadata: boolean;
+    useOnlineCover?: boolean;
+    useOnlineMetadata?: boolean;
     /** `undefined`: the song's lyrics are picked by the configured priority. */
     lyricsSource: 'local' | 'embedded' | 'online' | undefined;
 };

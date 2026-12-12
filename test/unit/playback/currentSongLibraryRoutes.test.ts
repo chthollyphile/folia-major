@@ -88,7 +88,9 @@ vi.mock('@/services/localMusicService', () => ({
         env.detail(`wait cover asset ${song.id}`);
         return song;
     },
-    matchLyrics: async (song: { id: string }) => { env.note(`wait match ${song.id}`); await env.matchGate.get(song.id); },
+}));
+vi.mock('@/services/localLyricsMatch', () => ({
+    matchLocalSongLyrics: async (song: { id: string }) => { env.note(`wait match ${song.id}`); await env.matchGate.get(song.id); },
 }));
 vi.mock('@/utils/lyrics/localSongMatchContext', async importOriginal => ({
     ...await importOriginal<typeof import('@/utils/lyrics/localSongMatchContext')>(),
@@ -180,6 +182,7 @@ const localSong = (id: string, title: string): LocalSong => ({
 } as LocalSong);
 const localOne = localSong('l1', 'L1');
 const localTwo = localSong('l2', 'L2');
+const lyricless = (song: LocalSong): LocalSong => ({ ...song, hasLocalLyrics: false });
 const navidromeSong = {
     id: 'n1', name: 'N1', artists: [], album: { id: 0, name: '' }, durationMs: 1000,
     isNavidrome: true, navidromeData: { id: 'n1', title: 'N1' },
@@ -281,8 +284,10 @@ describe('playing a local file and the current song', () => {
         const { refs, watch, library } = mount();
         const match = deferred();
         env.matchGate.set('l1', match.promise);
+        // Playing matches lyrics only, so the file must lack its own for a match to run.
+        env.songs = [lyricless(localOne), localTwo];
 
-        await library.onPlayLocalSong(localOne);
+        await library.onPlayLocalSong(lyricless(localOne));
         await settle();
         expect(watch.log.at(-1)).toBe('wait match l1 | song=L1 key=local:l1');
         await library.onPlayLocalSong(localTwo);
@@ -395,7 +400,8 @@ describe('refreshing the local library and the current song', () => {
         const { refs, library, setIsLyricsLoading } = mount();
         // The file's match is still running, so its play has not cleared the loading flag yet.
         env.matchGate.set('l1', new Promise(() => {}));
-        await library.onPlayLocalSong(localOne);
+        env.songs = [lyricless(localOne), localTwo];
+        await library.onPlayLocalSong(lyricless(localOne));
         await settle();
         expect(setIsLyricsLoading.mock.calls).toEqual([[true]]);
         expect(refs.shouldAutoPlay.current).toBe(true);

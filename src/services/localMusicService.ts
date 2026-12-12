@@ -1,44 +1,34 @@
-import { LocalSong, LyricData, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode, type SongResult } from '../types';
+import { LocalSong, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode } from '../types';
 import { saveLocalSong, saveLocalSongs, deleteLocalSong as dbDeleteLocalSong, deleteLocalSongs as dbDeleteLocalSongs, saveDirHandles, getDirHandles, deleteDirHandle, getLocalSongs, getLocalLibrarySnapshot, saveLocalLibrarySnapshot, deleteLocalLibrarySnapshot } from './db';
 import { removeDeletedLocalSongsFromFoliaPlaylists } from './foliaPlaylist/foliaPlaylistService';
 import i18n from '../i18n/config';
 import { setStatusMessage } from '../stores/useStatusMessageStore';
 import { parseEmbeddedMetadataAsync, type EmbeddedMetadataResult } from '../utils/localMetadataWorkerClient';
-import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
-import { normalizeLyricMatchText } from '../utils/lyrics/matchScore';
 import { createSafeObjectUrl } from '../utils/blobGuards';
 import { repairFlacMetadata } from '../utils/flacMetadataRepair';
 import { resolveExplicitFileTimedLyricFormat, type ExplicitFileTimedLyricFormat } from '../utils/lyrics/formatDetection';
-import { applyMatchedMetadata } from './localLibraryCatalogService';
-import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
-import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata } from '../utils/lyrics/localSongMatchContext';
-import { buildImportedMetadataSnapshot } from '../utils/localSongMetadata';
-import { getLocalLibraryCatalogSnapshot } from './localLibraryEntityRepository';
-import { resolveLocalSongMetadata } from './playbackAdapters';
+import { buildImportedMetadataSnapshot, EMBEDDED_METADATA_VERSION } from '../utils/localSongMetadata';
 import { removeCachedCover } from './coverCache';
-import { participants } from './onlineMusic/crossSource';
-import type { LocalSongMetadataSource } from '../types/localLibrary';
-import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
-import { getProviderSongMetadata } from './onlineMusic/songMetadata';
-import { normalizeLyricMatchMetadataCandidate, normalizeOnlineMetadataCandidate } from './onlineMetadataSearchService';
 import {
     prepareLocalCoverBlob,
     stageLocalCoverAsset,
     type PreparedLocalCoverBlob,
 } from './localCoverAssetService';
 import { hasLocalCoverBinary } from './localCoverBinaryStore';
-import { hasLocalSongCover } from '../utils/localSongCover';
 import { createFoliaIgnoreMatcher, isIgnoredByFoliaMatchers, type FoliaIgnoreMatcher } from '../utils/foliaIgnore';
 import { getLocalLibraryAvailability } from './localLibraryAvailability';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
 import { getLocalLyricFilePriority, isSameLocalLyricFormatOrder, normalizeLocalLyricFormatOrder, type LocalLyricFileFormat } from '../utils/lyrics/localLyricFormatOrder';
 import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation, setLocalFolderIgnored } from './localLibraryFolderIgnore';
+import { LOCAL_MUSIC_UPDATED_EVENT, notifyLocalMusicUpdated } from './localMusicEvents';
+import { handleLocalSongFilesChanged } from './localMetadataFill';
 
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
 
-export const EMBEDDED_METADATA_VERSION = 7;
+// The version lives with the snapshot builder (utils/localSongMetadata.ts): the field plan reads it too.
+export { EMBEDDED_METADATA_VERSION };
 
 interface ImportPreparationMetrics {
     getFileMs: number;
@@ -56,6 +46,9 @@ interface FileEntryForImport {
     relativePath: string;
     // A sidecar lyric file of this track was added or modified on disk since the last scan.
     sidecarLyricFilesChanged?: boolean;
+    // The audio file is new or its signature changed: its tags may differ, so its metadata is planned and filled again.
+    // Not set for a song re-read only because the metadata parser's version changed.
+    audioFileChanged?: boolean;
 }
 
 interface LocalLyricFileCandidate {
@@ -168,7 +161,7 @@ const KNOWN_AUDIO_EXTENSIONS = /\.(mp3|flac|m4a|wav|ogg|opus|aac|alac|ape|wv|tta
 const LYRIC_EXTENSIONS = /\.(lrc|vtt|ttml|qrc|yrc|krc|fia)$/i;
 const TRANSLATION_LYRIC_EXTENSIONS = /\.t\.(lrc|vtt)$/i;
 const IMPORT_CONCURRENCY = 6;
-export const LOCAL_MUSIC_UPDATED_EVENT = 'folia-local-music-updated';
+export { LOCAL_MUSIC_UPDATED_EVENT };
 export const LOCAL_MUSIC_SCAN_PROGRESS_EVENT = 'folia-local-music-scan-progress';
 const HYDRATION_BATCH_SIZE = 25;
 const HYDRATION_REFRESH_EVERY = 100;
@@ -188,10 +181,6 @@ function formatImportDuration(ms: number): string {
     }
 
     return `${(ms / 1000).toFixed(2)}s`;
-}
-
-function notifyLocalMusicUpdated() {
-    window.dispatchEvent(new CustomEvent(LOCAL_MUSIC_UPDATED_EVENT));
 }
 
 // 歌曲已经删了，歌单里的残留 id 下次读歌单时也会被修掉：清理失败只记一行，不打断后面的收尾。
@@ -894,6 +883,11 @@ async function collectImportDiffPlan(
                 folderName,
                 relativePath: snapshotFile.relativePath,
                 sidecarLyricFilesChanged: lyricFileChangedBasePaths.has(getAudioBasePath(snapshotFile.relativePath)),
+                // A record without a version never had its tags read (the scan that saw the file stopped after the
+                // quick pass): the hand-over that scan owed it is made by this one.
+                audioFileChanged: !existingSong
+                    || existingSong.fileSignature !== snapshotFile.signature
+                    || existingSong.embeddedMetadataVersion === undefined,
             });
             continue;
         }
@@ -1082,6 +1076,8 @@ async function buildImportedSong(
         noAutoMatch: existingSong?.noAutoMatch,
         lyricsSource: existingSong?.lyricsSource,
         useOnlineCover: existingSong?.useOnlineCover,
+        // The quick pass reads no tags: until hydration the record must not pass for one whose tags are known.
+        embeddedMetadataVersion: includeEmbeddedMetadata ? EMBEDDED_METADATA_VERSION : undefined,
     };
 
     fileHandleMap.set(songId, fileHandle);
@@ -1166,7 +1162,7 @@ async function hydrateSongMetadata(song: LocalSong): Promise<LocalSong> {
 
 const removedRootGenerations = new Map<string, number>();
 
-async function hydrateImportedSongsInBackground(rootFolderName: string, songs: LocalSong[]) {
+async function hydrateImportedSongsInBackground(rootFolderName: string, songs: LocalSong[], changedFileSongIds: ReadonlySet<string> = new Set()) {
     const rootGeneration = removedRootGenerations.get(rootFolderName);
     const hydrationStartedAt = performance.now();
     const pendingBatch: LocalSong[] = [];
@@ -1191,12 +1187,23 @@ async function hydrateImportedSongsInBackground(rootFolderName: string, songs: L
 
         const batch = pendingBatch.splice(0, pendingBatch.length);
         const currentFlush = (async () => {
+            const savedSongIds: string[] = [];
             await runLocalFolderMutation(async () => {
                 if (removedRootGenerations.get(rootFolderName) !== rootGeneration) return;
                 const ignoredPaths = (await getLocalLibrarySnapshot(rootFolderName))?.ignoredFolderPaths || [];
                 const visibleBatch = batch.filter(song => !isLocalFolderIgnored(song.folderName || song.filePath, ignoredPaths));
                 if (visibleBatch.length > 0) await saveLocalSongs(visibleBatch);
+                savedSongIds.push(...visibleBatch.map(song => song.id));
             });
+            // Only now are these files' tags known: new and changed ones get their fields planned and their gaps
+            // filled. Handed over batch by batch, as they are saved: a song saved with its tags read is never seen
+            // as changed again, so a hand-over left for the end of the scan would be lost if the app closed first.
+            const handOver = savedSongIds.filter(songId => changedFileSongIds.has(songId));
+            if (handOver.length > 0) {
+                void handleLocalSongFilesChanged(handOver).catch((error: unknown) => {
+                    console.warn(`[LocalMusic][Import] Metadata fill for changed files of "${rootFolderName}" failed:`, error);
+                });
+            }
             savedCount += batch.length;
             if (forceNotify || savedCount % HYDRATION_REFRESH_EVERY === 0 || savedCount === songs.length) {
                 notifyLocalMusicUpdated();
@@ -1461,7 +1468,10 @@ async function importFolderContents(
 
         console.log(`[LocalMusic][Import] Finished importing "${rootFolderName}" with ${importedSongs.length}/${diffPlan.totalAudioFiles} available songs in ${formatImportDuration(performance.now() - importStartedAt)}.`);
         notifyLocalMusicUpdated();
-        void hydrateImportedSongsInBackground(rootFolderName, songsToPersist).catch(error => {
+        const changedFileSongIds = new Set(processedSongs.flatMap((result, index) => (
+            result.song && diffPlan.changedEntries[index].audioFileChanged ? [result.song.id] : []
+        )));
+        void hydrateImportedSongsInBackground(rootFolderName, songsToPersist, changedFileSongIds).catch((error: unknown) => {
             console.error(`[LocalMusic][Import] Background metadata hydration failed for "${rootFolderName}":`, error);
         });
 
@@ -1472,236 +1482,6 @@ async function importFolderContents(
             return [];
         }
         throw error;
-    }
-}
-
-// Helper function to normalize title for comparison
-function normalizeTitle(title: string): string {
-    return normalizeLyricMatchText(title).replace(/\s+/g, '');
-}
-
-// Helper function to check if two titles match
-function isTitleMatch(localTitle: string, searchTitle: string): boolean {
-    const normalizedLocal = normalizeTitle(localTitle);
-    const normalizedSearch = normalizeTitle(searchTitle);
-
-    // Check for exact match first
-    if (normalizedLocal === normalizedSearch) {
-        return true;
-    }
-
-    // Check if either title contains the other (for fuzzy matching)
-    // This helps when local file is "Title-Artist" but search result is just "Title"
-    if (normalizedLocal.includes(normalizedSearch) || normalizedSearch.includes(normalizedLocal)) {
-        // Additional check: the shorter one should be at least 50% of the longer one
-        // to avoid matching "a" with "abc"
-        const minLength = Math.min(normalizedLocal.length, normalizedSearch.length);
-        const maxLength = Math.max(normalizedLocal.length, normalizedSearch.length);
-        if (minLength / maxLength >= 0.5) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-// Match lyrics for a local song using search API, respecting the configured local/online priority.
-export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
-    // 用户标记的纯音乐不再自动匹配；与在线判定的纯音乐一样，连带的封面自动匹配也跳过。
-    // 下面每次写回都带 skipIfMarkedPureMusic：匹配途中才标上的，写回时在事务里按库里的最新记录放弃。
-    if (song.markedPureMusic || (song.matchedIsPureMusic && !shouldRefreshLocalSongLyricsFromMetadata(song))) {
-        return null;
-    }
-    try {
-        const catalog = await getLocalLibraryCatalogSnapshot();
-        const resolvedMetadata = resolveLocalSongMetadata(song.id, catalog);
-        const matchContext = buildLocalSongLyricMatchContext(song, {
-            artistNames: resolvedMetadata.artists.map(artist => artist.name),
-            albumName: resolvedMetadata.album?.name,
-        });
-        const searchQuery = buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album);
-        const hasLocalOrEmbeddedLyrics = Boolean(
-            (song.hasLocalLyrics && song.localLyricsContent)
-            || (song.hasEmbeddedLyrics && song.embeddedLyricsContent)
-        );
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-        const onlineFirst = settingsLyricSettings.localLyricsPriority === 'online';
-
-        console.log(`[LocalMusic] Searching lyrics for: "${searchQuery}"`);
-
-        // A selected GridView metadata identity is authoritative and must not be replaced by lyric fallback metadata.
-        if (!hasLocalOrEmbeddedLyrics || onlineFirst) {
-            const shouldUseBestLyric = settingsLyricSettings.autoUseBestLyric;
-            if (shouldUseBestLyric || matchContext.metadataCandidate) {
-                const bestMatch = await autoMatchBestLyric(
-                    matchContext.title,
-                    matchContext.artist,
-                    matchContext.durationMs,
-                    {
-                        album: matchContext.album,
-                        preferredSource: shouldUseBestLyric ? settingsLyricSettings.preferredAlternativeLyricSource : undefined,
-                        metadataCandidate: matchContext.metadataCandidate,
-                        exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
-                        // Its details are written below unless a selected identity keeps them: an AMLL DB match then
-                        // brings a platform song for them.
-                        ...(matchContext.metadataCandidate ? {} : { findPlatformSong: true }),
-                    },
-                );
-
-                if (bestMatch && 'isPureMusic' in bestMatch) {
-                    song.matchedIsPureMusic = true;
-                    song.matchedLyrics = undefined;
-                    song.matchedLyricsSongId = bestMatch.id ?? matchContext.metadataCandidate?.songId;
-                    song.matchedLyricsSource = bestMatch.source ?? matchContext.metadataCandidate?.source;
-                    await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-                    return null;
-                }
-
-                if (bestMatch && 'lyrics' in bestMatch) {
-                    song.matchedLyricsSongId = bestMatch.id;
-                    song.matchedLyricsSource = bestMatch.source;
-                    song.matchedLyricsProviderPlatform = bestMatch.matchedLyricsProviderPlatform;
-                    song.matchedLyrics = bestMatch.lyrics;
-                    song.matchedIsPureMusic = false;
-
-                    // The song whose online details are written. A song AMLL DB's own search gave (amllDbPlatform) is a
-                    // lyric entry, not the song's details (its artists are one artist's names in several languages): the
-                    // platform song the same match found stands in, and with none only the lyrics are written.
-                    const detailsFrom = bestMatch.song.amllDbPlatform
-                        ? bestMatch.platformSong
-                        : { source: bestMatch.source, song: bestMatch.song };
-                    if (matchContext.metadataCandidate || !detailsFrom) {
-                        await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-                        return bestMatch.lyrics;
-                    }
-
-                    const matchedMetadata = normalizeLyricMatchMetadataCandidate(
-                        detailsFrom.source,
-                        detailsFrom.song,
-                        {
-                            title: matchContext.title,
-                            artist: matchContext.artist,
-                            album: matchContext.album,
-                            durationMs: matchContext.durationMs,
-                        },
-                    );
-                    const coverUrl = matchedMetadata.coverUrl;
-                    await applyMatchedMetadata(song.id, {
-                        source: matchedMetadata.source,
-                        songId: matchedMetadata.songId,
-                        title: matchedMetadata.title,
-                        artists: matchedMetadata.artists,
-                        album: matchedMetadata.album,
-                        coverUrl,
-                    }, {
-                        songPatch: {
-                            ...song,
-                            useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)),
-                        },
-                        protectOrigins: ['manual', 'manual-match', 'split'],
-                        skipIfMarkedPureMusic: true,
-                    });
-                    return bestMatch.lyrics;
-                }
-            }
-        } else if (matchContext.metadataCandidate) {
-            return null;
-        }
-
-        // Search the first source that can match a local song now (crossSource.ts): NetEase while it is there.
-        // With none there, nothing is matched; that is no failure.
-        const source = participants('metadata', { report: true }).ready[0] as LocalSongMetadataSource | undefined;
-        if (!source) {
-            console.info('[LocalMusic] No online source can match local songs now; lyric match skipped.');
-            return null;
-        }
-        const access = getLyricSourceAccess(source, 'metadata');
-        const searchItems = await access.search(searchQuery, 50, {
-            title: matchContext.title,
-            artist: matchContext.artist,
-            album: matchContext.album,
-            durationMs: matchContext.durationMs,
-        });
-
-        if (!searchItems.length) {
-            console.warn(`[LocalMusic] No search results for: "${searchQuery}"`);
-            return null;
-        }
-
-        // Try to find a song with matching title
-        const localTitle = matchContext.title;
-        const matchedSong = searchItems.find(candidate => isTitleMatch(localTitle, candidate.name));
-
-        // If no exact title match found, return null to trigger manual selection
-        if (!matchedSong) {
-            console.log(`[LocalMusic] No exact title match found for: "${localTitle}". Manual selection required.`);
-            return null;
-        }
-
-        const matchedMetadata = getProviderSongMetadata(matchedSong, source);
-        // The id the source knows the song by (a mid or a hash where it keeps one, else the song id), as the metadata dialog stores it.
-        const matchedSongId = normalizeOnlineMetadataCandidate(source, matchedSong, {
-            title: matchContext.title,
-            artist: matchContext.artist,
-            album: matchContext.album,
-            durationMs: matchContext.durationMs,
-        }).songId;
-        console.log(`[LocalMusic] Found exact title match: ${matchedSong.name} by ${matchedMetadata.artists.map(artist => artist.name).join(', ')}`);
-
-        // Preserve local and embedded lyrics when the configured priority keeps them first.
-        if (!onlineFirst && ((song.hasLocalLyrics && song.localLyricsContent) || (song.hasEmbeddedLyrics && song.embeddedLyricsContent))) {
-            console.log(`[LocalMusic] Local/embedded lyrics exist, skipping online lyrics fetch. Only fetching cover/metadata.`);
-
-            // Only update metadata and cover, preserve local lyrics
-            const coverUrl = matchedMetadata.coverUrl;
-            await applyMatchedMetadata(song.id, {
-                source,
-                songId: matchedSongId,
-                title: matchedSong.name,
-                artists: matchedMetadata.artists,
-                album: matchedMetadata.album,
-                coverUrl: coverUrl?.replace('http:', 'https:'),
-            }, {
-                songPatch: { ...song, useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)) },
-                protectOrigins: ['manual', 'manual-match', 'split'],
-                skipIfMarkedPureMusic: true,
-            });
-
-            // Return null to indicate no NEW lyrics were fetched (local lyrics are used)
-            return null;
-        }
-
-        // Fetch lyrics (only when NO local lyrics)
-        const processed = await access.fetch(matchedSong, { chorusRanges: [] });
-        if (!processed) return null;
-
-        song.matchedLyricsSongId = matchedSong.id;
-        song.matchedLyricsSource = source;
-        song.matchedLyrics = processed.lyrics || undefined;
-        song.matchedIsPureMusic = processed.isPureMusic;
-
-        if (matchContext.metadataCandidate) {
-            await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-            return processed.lyrics;
-        }
-
-        const coverUrl = matchedMetadata.coverUrl;
-        await applyMatchedMetadata(song.id, {
-            source,
-            songId: matchedSongId,
-            title: matchedSong.name,
-            artists: matchedMetadata.artists,
-            album: matchedMetadata.album,
-            coverUrl: coverUrl?.replace('http:', 'https:'),
-        }, {
-            songPatch: { ...song, useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)) },
-            protectOrigins: ['manual', 'manual-match', 'split'],
-            skipIfMarkedPureMusic: true,
-        });
-        return processed.lyrics;
-    } catch (error) {
-        console.error('[LocalMusic] Failed to match lyrics:', error);
-        return null;
     }
 }
 

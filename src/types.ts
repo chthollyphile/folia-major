@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { LineRenderHints } from './utils/lyrics/renderHints';
 import type { LyricProviderSource } from './utils/lyrics/lyricSources';
 import type { MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
+import type { LocalSongMetadataMatchState } from './types/localLibrary';
 
 export interface LyricRuby {
   text: string;
@@ -1540,6 +1541,7 @@ export interface LocalSong {
   titleOrigin: import('./types/localLibrary').LocalSongTitleOrigin;
   importedMetadata: import('./types/localLibrary').LocalSongImportedMetadata;
   onlineMetadata?: import('./types/localLibrary').LocalSongOnlineMetadata;
+  metadataMatchState?: LocalSongMetadataMatchState;
   trackNumber?: number;
   discNumber?: number;
   embeddedMetadataVersion?: number;

@@ -109,11 +109,11 @@ export const orderFoliaPlaylists = (playlists: FoliaPlaylist[], order: readonly 
     });
 };
 
+// The names kept are the file's own: shown, the entry reads the library's record (its assignment) anyway, and the
+// stored online match is no fallback for them (which of its values are shown is the field plan's call).
 const buildLocalEntrySongFromMetadata = (localSong: LocalSong): SongResult => {
-    const useImported = localSong.titleOrigin === 'import';
-    const artistNames = (useImported ? undefined : localSong.onlineMetadata?.artists.map(artist => artist.name))
-        ?? localSong.importedMetadata.artistNames;
-    const albumName = (useImported ? undefined : localSong.onlineMetadata?.album?.name) ?? localSong.importedMetadata.albumName ?? '';
+    const artistNames = localSong.importedMetadata.artistNames;
+    const albumName = localSong.importedMetadata.albumName ?? '';
     const song: UnifiedSong = {
         id: localSong.id,
         name: localSong.title || localSong.fileName || '',

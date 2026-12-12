@@ -54,6 +54,16 @@ export const FORMAL_MODELS = [
         invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
     },
     {
+        module: 'src/services/localMetadataFillQueue.ts',
+        model: 'test/formal/localMetadataFillQueue.model.test.ts',
+        invariants: '同一首同时最多一次在跑，同时在跑的不超过并发数，名额空着又有能跑的歌时一定开跑；取消或关掉之后不开跑新的、在跑的都 abort、等着的和重试计时器清空；放弃一首只 abort、移出那一首；no-match 不自己重试；failed 退避重试、连续三次后不再重试，已重新入队的不另排重试；abort 的那次结果作废；放着不管最终停下',
+    },
+    {
+        module: 'src/services/localMetadataFill.ts',
+        model: 'test/formal/localMetadataFillWrites.model.test.ts',
+        invariants: '还原、取消、全关之后，之前开始的那次不再写库、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal）；每次写库和下载都带着那次运行的 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着',
+    },
+    {
         module: 'src/services/onlineMusic/sourceReadiness.ts',
         model: 'test/formal/sourcesSettled.model.test.ts',
         invariants: 'sourcesSettledNow 为真当且仅当最新的主等待和全部附加等待都已了结，被替掉的旧主等待晚到不算数；此刻调用 builtinSourcesSettled 微任务跑完即 resolve 当且仅当 sourcesSettledNow 为真；订阅者听到的最后一个值是现值、每次都是变化；等待都了结后已稳定',

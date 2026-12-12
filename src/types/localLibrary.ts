@@ -30,7 +30,35 @@ export interface LocalSongImportedMetadata {
   title: string;
   titleSource: 'embedded' | 'filename';
   artistNames: string[];
+  /**
+   * Where artistNames came from: the file's tags, its name, or nowhere. Records scanned before the field
+   * existed have none until their next scan, and are read as 'embedded' meanwhile (see localSongFieldPlan.ts).
+   */
+  artistSource?: 'embedded' | 'filename' | 'none';
   albumName?: string;
+}
+
+/**
+ * Which parts of a local song may come from an online match (stores/useLocalLibrarySettingsStore.ts). An online
+ * value only fills what the file does not have (utils/localSongFieldPlan.ts); with all five off, a local song makes
+ * no network request.
+ */
+export interface LocalSongAutoMatchSettings {
+  autoMatchLyrics: boolean;
+  autoMatchTitle: boolean;
+  autoMatchArtists: boolean;
+  autoMatchAlbum: boolean;
+  autoMatchCover: boolean;
+}
+
+/**
+ * The last automatic metadata search for a song (services/localMetadataFill.ts). A 'no-match' is not retried
+ * on its own; a 'failed' one is, with backoff, up to three times (`failures` counts them).
+ */
+export interface LocalSongMetadataMatchState {
+  attemptedAt: number;
+  result: 'matched' | 'no-match' | 'failed';
+  failures?: number;
 }
 
 export interface LocalSongOnlineMetadata {
@@ -41,8 +69,18 @@ export interface LocalSongOnlineMetadata {
   artists: Array<{ id?: number | string; name: string }>;
   album?: { id?: number | string; name: string };
   coverUrl?: string;
-  matchMode: 'auto' | 'manual' | 'legacy';
+  /**
+   * 'strict': taken by the automatic metadata fill's strict acceptance (services/localMetadataFill.ts); only such a
+   * match may fill a song's missing fields. 'auto': taken by the loose automatic match of earlier versions; kept
+   * for reference, never fills. 'legacy': carried over by the v8 migration. 'manual': picked in a match dialog.
+   */
+  matchMode: 'strict' | 'auto' | 'manual' | 'legacy';
   matchedAt: number;
+  /**
+   * The audio file (LocalSong.fileSignature) a 'strict' match was accepted for. Once the file at that path changes
+   * the match no longer fills anything.
+   */
+  fileSignature?: string;
 }
 
 export interface LocalSongReference {

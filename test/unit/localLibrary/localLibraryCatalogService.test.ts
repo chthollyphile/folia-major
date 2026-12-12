@@ -1,9 +1,12 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
 import { appDatabase } from '../../../src/services/appDatabase';
 import {
+    applyAutoMatchedOnlineMetadata,
     applyMatchedMetadata,
     applyManualMetadata,
+    patchLocalSongLyricMatch,
     assignImportedSongs,
     deleteSongAssignment,
     deleteSongAssignments,
@@ -41,6 +44,8 @@ const song = (id: string, patch: SongPatch = {}): LocalSong => {
         ...rest,
     };
 };
+
+const ALL_ON = { autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true };
 
 describe('localLibraryCatalogService', () => {
     beforeEach(async () => {
@@ -124,7 +129,7 @@ describe('localLibraryCatalogService', () => {
         });
         const assignment = await appDatabase.local_library_assignments.get('duet');
         const stored = await appDatabase.local_music.get('duet');
-        expect(assignment?.artistOrigin).toBe('auto-match');
+        expect(assignment?.artistOrigin).toBe('manual-match');
         expect(assignment?.artistEntityIds).toHaveLength(2);
         expect(stored?.onlineMetadata?.artists).toEqual([
             { id: 1, name: 'Artist One' },
@@ -134,24 +139,24 @@ describe('localLibraryCatalogService', () => {
 
     it('drops an automatic match write-back once the song has been marked as instrumental', async () => {
         await assignImportedSongs([song('marked')]);
-        // 自动匹配开始时拿到的旧快照；匹配途中用户标记了纯音乐。
-        const stale = { ...(await appDatabase.local_music.get('marked'))!, markedPureMusic: undefined };
+        // 自动匹配开始之后、写回之前，用户标记了纯音乐。
         await applyMatchedMetadata('marked', {}, {
             lyricsOnly: true,
             songPatch: { markedPureMusic: true, matchedIsPureMusic: true, lyricsSource: 'online', hasManualLyricSelection: true },
         });
         const assignmentBefore = await appDatabase.local_library_assignments.get('marked');
 
-        await applyMatchedMetadata('marked', {
+        await patchLocalSongLyricMatch('marked', {
+            matchedLyrics: { lines: [], isWordByWord: false },
+            matchedIsPureMusic: false,
+        }, { skipIfMarkedPureMusic: true });
+        await expect(applyAutoMatchedOnlineMetadata('marked', {
             source: 'netease',
             songId: 5,
             title: 'Auto Title',
             artists: [{ id: 5, name: 'Auto Artist' }],
             album: { id: 6, name: 'Auto Album' },
-        }, {
-            songPatch: { ...stale, matchedLyrics: { lines: [], isWordByWord: false }, matchedIsPureMusic: false },
-            skipIfMarkedPureMusic: true,
-        });
+        }, ALL_ON)).resolves.toEqual({ status: 'skipped' });
 
         const stored = await appDatabase.local_music.get('marked');
         expect(stored).toMatchObject({ markedPureMusic: true, matchedIsPureMusic: true, lyricsSource: 'online', hasManualLyricSelection: true });
@@ -199,8 +204,8 @@ describe('localLibraryCatalogService', () => {
         expect(await appDatabase.local_library_assignments.get('matched')).toMatchObject({
             artistEntityIds: before?.artistEntityIds,
             albumEntityId: before?.albumEntityId,
-            artistOrigin: 'auto-match',
-            albumOrigin: 'auto-match',
+            artistOrigin: 'manual-match',
+            albumOrigin: 'manual-match',
         });
     });
 
@@ -210,7 +215,7 @@ describe('localLibraryCatalogService', () => {
         await appDatabase.api_cache.clear();
         await ensureLocalLibraryInitialized();
         expect(await appDatabase.local_library_assignments.get('marker')).toMatchObject({
-            artistOrigin: 'auto-match',
+            artistOrigin: 'manual-match',
         });
     });
 
@@ -221,21 +226,22 @@ describe('localLibraryCatalogService', () => {
         expect(await appDatabase.local_library_assignments.get('album-only')).toMatchObject({
             artistEntityIds: imported?.artistEntityIds,
             artistOrigin: 'import',
-            albumOrigin: 'auto-match',
+            albumOrigin: 'manual-match',
         });
     });
 
-    it('protects manual artist relationships while filling an unprotected album', async () => {
-        await assignImportedSongs([song('protected', { album: undefined })]);
+    it('keeps manual artist relationships while an automatic match fills the missing album and file-name title', async () => {
+        await assignImportedSongs([song('protected', { album: '', embeddedMetadataVersion: EMBEDDED_METADATA_VERSION })]);
         const imported = await appDatabase.local_library_assignments.get('protected');
         await appDatabase.local_library_assignments.update('protected', { artistOrigin: 'manual' });
-        await applyMatchedMetadata('protected', {
+        await applyAutoMatchedOnlineMetadata('protected', {
             source: 'qq',
             songId: 'qq-song-mid',
+            albumId: 'qq-album',
             title: 'Online Title',
             artists: [{ id: 9, name: 'Online Artist' }],
             album: { id: 'qq-album', name: 'Online Album' },
-        }, { protectOrigins: ['manual', 'split'] });
+        }, ALL_ON);
         expect(await appDatabase.local_library_assignments.get('protected')).toMatchObject({
             artistEntityIds: imported?.artistEntityIds,
             artistOrigin: 'manual',
@@ -249,7 +255,9 @@ describe('localLibraryCatalogService', () => {
                 songId: 'qq-song-mid',
                 albumId: 'qq-album',
                 title: 'Online Title',
+                matchMode: 'strict',
             },
+            metadataMatchState: { result: 'matched' },
         });
     });
 

@@ -50,10 +50,11 @@ import { applyQueueAddBehavior } from '../../../../utils/queueAddBehavior';
 import { loadOnlineLyricsState, resolveOnlineLyrics, saveOnlineLyricsState, getOnlineLyricsStateCacheKey } from '../../../../utils/onlineLyricsState';
 import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality';
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
-import { applyMatchedMetadata } from '../../../../services/localLibraryCatalogService';
+import { patchLocalSongLyricMatch } from '../../../../services/localLibraryCatalogService';
+import { useLocalLibrarySettingsStore } from '../../../../stores/useLocalLibrarySettingsStore';
+import { LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
 import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '../../../../utils/lyrics/localSongMatchContext';
-import { needsLocalSongCoverMatch, noteLocalSongCoverMatchRun } from './localSongCoverMatch';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
 import { setStatusMessage as setStatusMsg } from '../../../../stores/useStatusMessageStore';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
@@ -326,6 +327,21 @@ export function useLibraryPlaybackController({
 
     const loadFoliaPlaylists = useCallback(() => useFoliaPlaylistsStore.getState().refresh(), []);
 
+    // 后台补元数据（services/localMetadataFill.ts）按批报来改了的歌：只把这几条的最新记录换进 localSongs，不整表重读。
+    useEffect(() => {
+        const handleSongsPatched = (event: Event) => {
+            const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
+            if (songIds.length === 0) return;
+            void Promise.all(songIds.map(songId => getLocalSong(songId)))
+                .then(records => patchLocalSongsInState(records.filter((record): record is LocalSong => Boolean(record))))
+                .catch((error: unknown) => {
+                    console.warn('[LocalMusic] Failed to read patched local songs:', error);
+                });
+        };
+        window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
+        return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
+    }, [patchLocalSongsInState]);
+
     const onRefreshLocalSongs = useCallback(async () => {
         const [songs, catalog] = await Promise.all([
             getLocalSongs(),
@@ -495,14 +511,15 @@ export function useLibraryPlaybackController({
             && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
                 || shouldRefreshLocalSongLyricsFromMetadata(localSong))
         );
-        const needsCoverMatch = needsLocalSongCoverMatch(localSong);
+        const lyricsAutoMatch = useLocalLibrarySettingsStore.getState().autoMatchLyrics;
 
-        // 标记为纯音乐的歌 matchLyrics 整个不做（封面也是），这里就别提示「正在匹配歌词和封面」。
-        if (!localSong.markedPureMusic && (needsLyricsMatch || needsCoverMatch) && shouldRunLocalSongAutomaticMatch(localSong)) {
-            setStatusMsg({ type: 'info', text: t('status.matchingLyricsAndCover') || '' });
+        // Playing only matches lyrics: title, artist, album and cover are filled by the background metadata fill
+        // (services/localMetadataFill.ts). 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，这里就别提示「正在匹配歌词」。
+        if (!localSong.markedPureMusic && lyricsAutoMatch && needsLyricsMatch && shouldRunLocalSongAutomaticMatch(localSong)) {
+            setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
             try {
-                const { matchLyrics } = await import('../../../../services/localMusicService');
-                await matchLyrics(localSong);
+                const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
+                await matchLocalSongLyrics(localSong);
             } catch (error) {
                 console.warn('Auto-match failed:', error);
             }
@@ -513,7 +530,6 @@ export function useLibraryPlaybackController({
                 updatedLocalSong = found;
                 patchLocalSongsInState([found]);
             }
-            noteLocalSongCoverMatchRun(updatedLocalSong);
         }
 
         return { updatedLocalSong, matchedSongResult };
@@ -625,17 +641,14 @@ export function useLibraryPlaybackController({
             && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
                 || shouldRefreshLocalSongLyricsFromMetadata(localSong))
         );
-        const needsCoverMatch = needsLocalSongCoverMatch(localSong);
-        if (!localSong.markedPureMusic && (needsLyricsMatch || needsCoverMatch) && shouldRunLocalSongAutomaticMatch(localSong)) {
+        const lyricsAutoMatch = useLocalLibrarySettingsStore.getState().autoMatchLyrics;
+        if (!localSong.markedPureMusic && lyricsAutoMatch && needsLyricsMatch && shouldRunLocalSongAutomaticMatch(localSong)) {
             try {
-                const { matchLyrics } = await import('../../../../services/localMusicService');
-                await matchLyrics(localSong);
+                const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
+                await matchLocalSongLyrics(localSong);
             } catch (error) {
                 console.warn('[LocalPrewarm] Failed to prewarm local song metadata:', error);
             }
-            // The record as matchLyrics left it on this object; its online details, written to the library, are
-            // checked again on the next play (needsLocalSongCoverMatch).
-            noteLocalSongCoverMatchRun(localSong);
             return true;
         }
         return coverExtracted;
@@ -1489,7 +1502,7 @@ export function useLibraryPlaybackController({
 
         try {
             if (isLocalPlaybackSong(currentSong)) {
-                // 读库里的最新记录：下面整条写回，不能带着 localSongs 里过期的字段（例如刚打的纯音乐标记）。
+                // 读库里的最新记录来定匹配用的标题、歌手和已选身份。写回只改歌词字段（patchLocalSongLyricMatch 在事务里改库里那一条）。
                 const localData = await resolveLatestLocalSongRecord(currentSong);
                 if (!localData) return false;
                 const catalog = await getLocalLibraryCatalogSnapshot();
@@ -1513,8 +1526,8 @@ export function useLibraryPlaybackController({
                     return false;
                 }
 
-                const updatedLocalSong: LocalSong = {
-                    ...localData,
+                // Only the lyric fields, onto the latest record: the copy held here may be older than a metadata fill.
+                await patchLocalSongLyricMatch(localData.id, {
                     matchedLyrics: bestMatch.lyrics,
                     matchedLyricsSongId: bestMatch.id,
                     matchedLyricsSource: bestMatch.source,
@@ -1523,10 +1536,6 @@ export function useLibraryPlaybackController({
                     // 用户主动要了最佳歌词，纯音乐标记随之取消。
                     markedPureMusic: undefined,
                     lyricsSource: 'online',
-                };
-                await applyMatchedMetadata(localData.id, {}, {
-                    lyricsOnly: true,
-                    songPatch: updatedLocalSong,
                 });
                 // 快照的 isPureMusic 跟记录走（标记被清掉了），localSongs 也刷新，匹配窗口才不会还显示已标记。
                 const updatedSong = { ...currentSong, isPureMusic: false };

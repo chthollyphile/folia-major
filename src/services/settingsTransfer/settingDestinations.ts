@@ -282,6 +282,11 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_cache_size': bundle('storage', 'number'),
     'folia_media_cache_limit_gb': bundle('storage', 'number'),
     'local_library_auto_scan': bundle('storage', 'boolean'),
+    'local_library_auto_match_lyrics': bundle('storage', 'boolean'),
+    'local_library_auto_match_title': bundle('storage', 'boolean'),
+    'local_library_auto_match_artists': bundle('storage', 'boolean'),
+    'local_library_auto_match_album': bundle('storage', 'boolean'),
+    'local_library_auto_match_cover': bundle('storage', 'boolean'),
 
     // 桌面。The tray, window and wallpaper switches are the main process's own values: it sends
     // them on launch and setDesktopPreferenceSnapshot writes them over localStorage, so a value

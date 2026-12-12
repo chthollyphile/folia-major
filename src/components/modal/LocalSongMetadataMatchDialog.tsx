@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileAudio, Loader2, Piano, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
@@ -6,6 +6,7 @@ import type { LocalLibraryAssignment } from '../../types/localLibrary';
 import { getLocalCoverAssetUrl } from '../../services/localCoverAssetUrl';
 import { applyOnlineMetadataCandidate, useImportedSnapshotForLocalSong } from '../../services/localSongMetadataMatchService';
 import { setLocalSongPureMusicMark } from '../../services/localSongMatchSelectionService';
+import { loadLocalSongShownMetadata, type LocalSongShownMetadata } from '../../services/localSongShownMetadata';
 import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import {
     buildLocalSongMetadataSearchQuery,
@@ -21,7 +22,10 @@ import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipan
 import { omni } from '../../services/onlineMusic/omni';
 
 // src/components/modal/LocalSongMetadataMatchDialog.tsx
-// Lets the user search one provider and independently choose its metadata bundle and cover.
+// Lets the user search one provider and independently choose its metadata bundle and cover. The two switches start as
+// the song is shown (where its fields come from, not its title alone). Applying with a switch the user did not touch
+// takes the candidate's part only where the switch shows on; a switch off is a restore to the file's values only
+// when the user turned it off.
 
 // The names the source tabs have always shown; a source without one shows its platform's name.
 const SOURCE_LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -52,27 +56,44 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const [applying, setApplying] = useState(false);
     const [restoringLocalInfo, setRestoringLocalInfo] = useState(false);
     const [markingPureMusic, setMarkingPureMusic] = useState(false);
-    const [useOnlineMetadata, setUseOnlineMetadata] = useState(song.titleOrigin !== 'import');
-    const [useOnlineCover, setUseOnlineCover] = useState(song.useOnlineCover ?? !song.localCoverAssetId);
+    // undefined until the user touches the switch.
+    const [metadataSwitch, setMetadataSwitch] = useState<boolean | undefined>(undefined);
+    const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
+    // What the song shows and where it comes from (its assignment); until read, its title's origin stands in.
+    const [shown, setShown] = useState<LocalSongShownMetadata | null>(null);
+    useEffect(() => {
+        let current = true;
+        loadLocalSongShownMetadata(song).then(
+            next => { if (current) setShown(next); },
+            (error: unknown) => console.warn('[LocalMusic] Failed to read what the song shows:', error),
+        );
+        return () => { current = false; };
+    }, [song]);
+    const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
+    const useOnlineCover = coverSwitch ?? Boolean(song.useOnlineCover);
     const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, 512);
     const requestIdRef = useRef(0);
     const { ask: askConfirm, dialog: confirmDialog } = useConfirmDialog(isDaylight);
-    const target = useMemo(() => buildLocalSongMetadataSearchTarget(song), [song]);
+    const target = useMemo(() => buildLocalSongMetadataSearchTarget(song, shown ?? undefined), [song, shown]);
     const currentTitle = song.title;
-    const currentArtist = (song.titleOrigin !== 'import'
-        ? song.onlineMetadata?.artists.map(artist => artist.name).join(', ')
-        : song.importedMetadata.artistNames.join(', ')) || t('localMusic.unknownArtist');
-    const currentAlbum = (song.titleOrigin !== 'import'
-        ? song.onlineMetadata?.album?.name
-        : song.importedMetadata.albumName) || t('localMusic.unknownAlbum');
+    const currentArtist = (shown?.artists ?? song.importedMetadata.artistNames).join(', ') || t('localMusic.unknownArtist');
+    const currentAlbum = (shown ? shown.album : song.importedMetadata.albumName) || t('localMusic.unknownAlbum');
+    // Turned off by the user, the metadata goes back to the file's: that is what the preview shows then.
+    const keptTitle = metadataSwitch === false ? song.importedMetadata.title : currentTitle;
+    const keptArtist = metadataSwitch === false
+        ? song.importedMetadata.artistNames.join(', ') || t('localMusic.unknownArtist')
+        : currentArtist;
+    const keptAlbum = metadataSwitch === false ? song.importedMetadata.albumName || t('localMusic.unknownAlbum') : currentAlbum;
     const currentCoverUrl = song.useOnlineCover && song.onlineMetadata?.coverUrl
         ? song.onlineMetadata.coverUrl
         : localCoverUrl;
     const selectedArtist = selected?.artists.map(artist => artist.name).join(', ') || '';
-    const previewTitle = useOnlineMetadata && selected?.title ? selected.title : currentTitle;
-    const previewArtist = useOnlineMetadata && selectedArtist ? selectedArtist : currentArtist;
-    const previewAlbum = useOnlineMetadata && selected?.album?.name ? selected.album.name : currentAlbum;
-    const previewCoverUrl = useOnlineCover && selected?.coverUrl ? selected.coverUrl : currentCoverUrl;
+    const previewTitle = useOnlineMetadata && selected?.title ? selected.title : keptTitle;
+    const previewArtist = useOnlineMetadata && selectedArtist ? selectedArtist : keptArtist;
+    const previewAlbum = useOnlineMetadata && selected?.album?.name ? selected.album.name : keptAlbum;
+    const previewCoverUrl = useOnlineCover && selected?.coverUrl
+        ? selected.coverUrl
+        : coverSwitch === false ? localCoverUrl : currentCoverUrl;
 
     const search = async () => {
         const safeQuery = query.trim();
@@ -104,10 +125,10 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
             })) return;
         setApplying(true);
         try {
+            // Untouched and showing off: that part stays as it is (undefined), it is not restored to the file's.
             const applied = await applyOnlineMetadataCandidate(song, selected, {
-                mode: 'manual',
-                useOnlineMetadata,
-                useOnlineCover,
+                useOnlineMetadata: metadataSwitch ?? (useOnlineMetadata || undefined),
+                useOnlineCover: coverSwitch ?? (useOnlineCover || undefined),
             });
             await onChanged();
             if (applied.coverAttempted && !applied.coverCached) {
@@ -197,7 +218,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                     </form>
                     <div className="min-h-48 flex-1 space-y-2 overflow-y-auto custom-scrollbar">
                         {results.map(candidate => (
-                            <button key={`${candidate.source}:${candidate.songId}`} type="button" onClick={() => { setSelected(candidate); if (!candidate.coverUrl) setUseOnlineCover(false); }} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selected === candidate ? 'border-blue-500 bg-blue-500/10' : 'border-current/10 hover:bg-current/5'}`}>
+                            <button key={`${candidate.source}:${candidate.songId}`} type="button" onClick={() => setSelected(candidate)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selected === candidate ? 'border-blue-500 bg-blue-500/10' : 'border-current/10 hover:bg-current/5'}`}>
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-bold">{candidate.title}</span>
                                     <span className="block truncate text-xs opacity-55">{candidate.artists.map(artist => artist.name).join(', ')} · {candidate.album?.name || t('localMusic.unknownAlbum')}</span>
@@ -239,14 +260,14 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" role="switch" aria-checked={useOnlineMetadata} onClick={() => setUseOnlineMetadata(value => !value)} className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left ${useOnlineMetadata ? 'border-blue-500 bg-blue-500/10' : 'border-current/10'}`}>
+                            <button type="button" role="switch" aria-checked={useOnlineMetadata} onClick={() => setMetadataSwitch(!useOnlineMetadata)} className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left ${useOnlineMetadata ? 'border-blue-500 bg-blue-500/10' : 'border-current/10'}`}>
                                 <span>
                                     <span className="block text-sm font-bold">{t('localMusic.useOnlineMetadataResult')}</span>
                                     <span className="block text-xs opacity-50">{t('localMusic.metadataBundleHint')}</span>
                                 </span>
                                 {useOnlineMetadata && <Check size={18} className="text-blue-500" />}
                             </button>
-                            <button type="button" role="switch" aria-checked={useOnlineCover} disabled={!selected.coverUrl} onClick={() => setUseOnlineCover(value => !value)} className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-35 ${useOnlineCover ? 'border-blue-500 bg-blue-500/10' : 'border-current/10'}`}>
+                            <button type="button" role="switch" aria-checked={useOnlineCover} disabled={!selected.coverUrl} onClick={() => setCoverSwitch(!useOnlineCover)} className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left disabled:opacity-35 ${useOnlineCover ? 'border-blue-500 bg-blue-500/10' : 'border-current/10'}`}>
                                 <span>
                                     <span className="block text-sm font-bold">{t('localMusic.useOnlineCoverResult')}</span>
                                     {!selected.coverUrl && <span className="block text-xs opacity-50">{t('localMusic.candidateHasNoCover')}</span>}

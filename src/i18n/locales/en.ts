@@ -933,7 +933,7 @@ export default {
     "copyFailed": "Copy failed, please try again",
     "added_to_next_play": "Added to play next",
     "added_to_play_queue": "Added to play queue",
-    "matchingLyricsAndCover": "Matching lyrics and cover...",
+    "matchingLyrics": "Matching lyrics...",
     "localSongNotInLibrary": "The previously played local song is no longer in the library",
     "localFileReauthorize": "The local song file needs to be re-authorized. Please select it again from the local music list.",
     "localFilePlaybackError": "Cannot play local file (file may have been moved or permissions lost)",

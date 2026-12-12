@@ -64,15 +64,6 @@ export const shouldRunLocalSongAutomaticMatch = (song: LocalSong): boolean => (
     !song.noAutoMatch || Boolean(buildLocalSongLyricMatchContext(song).metadataCandidate)
 );
 
-// Lyrics an automatic match took from AMLL DB's own search with no platform song to give the song online details
-// (a lyric entry has none of its own): no cover came with them.
-export const hasAutomaticAmllLyricsWithoutDetails = (song: LocalSong): boolean => (
-    song.matchedLyricsSource === 'amll'
-    && Boolean(song.matchedLyrics)
-    && !song.hasManualLyricSelection
-    && !song.onlineMetadata
-);
-
 // Legacy automatic lyric records have no provider-scoped lyric ID and are refreshed once against the selected metadata.
 // A song the user marked as instrumental is never refreshed.
 export const shouldRefreshLocalSongLyricsFromMetadata = (song: LocalSong): boolean => (

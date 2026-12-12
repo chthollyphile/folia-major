@@ -152,13 +152,10 @@ export function buildUnifiedLocalSong({
         localSong.lyricsSource === 'online'
         || (!localSong.lyricsSource && (Boolean(localSong.markedPureMusic) || (!localSong.hasLocalLyrics && !localSong.hasEmbeddedLyrics)));
     const displayTitle = localSong.title;
-    const displayArtists = (localSong.titleOrigin === 'import'
-        ? localSong.importedMetadata.artistNames
-        : localSong.onlineMetadata?.artists.map(artist => artist.name) || localSong.importedMetadata.artistNames)
-        .map(name => ({ id: 0, name }));
-    const displayAlbum = localSong.titleOrigin === 'import'
-        ? localSong.importedMetadata.albumName
-        : localSong.onlineMetadata?.album?.name || localSong.importedMetadata.albumName;
+    // The file's own artists and album: what applyLocalLibraryEntityDisplay shows from the song's assignment (where
+    // the field plan put the online values it allows) replaces them. Never the stored online match as a whole.
+    const displayArtists = localSong.importedMetadata.artistNames.map(name => ({ id: 0, name }));
+    const displayAlbum = localSong.importedMetadata.albumName;
 
     const unifiedSong: UnifiedSong = {
         id: getLocalSongId(localSong),

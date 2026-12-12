@@ -933,7 +933,7 @@ export default {
     "copyFailed": "Gagal menyalin, coba lagi",
     "added_to_next_play": "Ditambahkan untuk diputar berikutnya",
     "added_to_play_queue": "Ditambahkan ke antrean putar",
-    "matchingLyricsAndCover": "Mencocokkan lirik dan sampul...",
+    "matchingLyrics": "Mencocokkan lirik...",
     "localSongNotInLibrary": "Lagu lokal yang diputar sebelumnya tidak lagi ada di perpustakaan",
     "localFileReauthorize": "File lagu lokal perlu diotorisasi ulang. Silakan pilih lagi dari daftar musik lokal.",
     "localFilePlaybackError": "Tidak dapat memutar file lokal (file mungkin telah dipindahkan atau izin hilang)",
