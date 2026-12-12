@@ -148,7 +148,7 @@ const insertByRank = (list: LyricSource[], source: LyricSource) => {
 };
 
 /*
- * The fallback layer: the host's anonymous stand-in for a platform (its own id: netease, qq, kugou), asked only while
+ * The fallback layer: the host's anonymous stand-in for a platform, under the platform's own id, asked only while
  * the platform's source mod cannot be (crossSource.ts says when). Kept apart from the main layer: an entry of the
  * same id there always hides the fallback's from the merged view, and the fallback's comes back where it stood once
  * that entry goes.
