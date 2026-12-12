@@ -22,6 +22,12 @@ export const installFoliumSourceStatesSync = (): Promise<boolean> => {
     subscribeSourceStates((payload) => setSourceStates(payload.states, { sourcesOnboarding: payload.sourcesOnboarding }));
     installed = getSourceStates()
         .then((payload) => {
+            // A read that failed is no table: the window keeps what it has (every source enabled), and the start prompt's
+            // sources page stays owed (the anonymous lyric fallback off) until the main process pushes a table.
+            if (payload.failed) {
+                console.warn('[Folium] the source states could not be read; every source counts as enabled, the fallback waits for the table');
+                return false;
+            }
             setSourceStates(payload.states, { sourcesOnboarding: payload.sourcesOnboarding });
             return payload.hasSourceMods;
         })
