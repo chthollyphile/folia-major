@@ -1,0 +1,640 @@
+/* src/components/visualizer/bit/bitTerminal.css
+   比特的全屏半透明终端：扫描线、CRT 扫光、斜向玻璃反光、左深右浅的衬底（左边放歌词，右边让出给滑冰小人）。
+   字号按容器的短边（cqmin）算，播放页和选择器里的小图比例一样；歌词字号再乘 --bit-lyrics-scale。
+   磷光色、屏底遮罩（--bit-screen-rgb、--bit-mask）、辉光（--bit-bloom）由 VisualizerBit.tsx 按 tuning 写在 .bit-stage 上。
+   四种屏内版式按 .bit-body[data-layout] 分：terminal 用 .bit-rows，hud / karaoke / dual 各有一段。 */
+
+.bit-stage {
+    container-type: size;
+    --bit-accent: #66ff9e;
+    --bit-core: #ecfff3;
+    --bit-dim: rgba(102, 255, 158, 0.34);
+    --bit-soft: rgba(102, 255, 158, 0.14);
+    --bit-glow: rgba(90, 255, 150, 0.72);
+    --bit-glow-wide: rgba(24, 210, 128, 0.34);
+    --bit-screen-rgb: 2, 13, 11;
+    --bit-mask: 0.25;
+    --bit-bloom: 1.15;
+    --bit-lyrics-scale: 1;
+    background: #020a09;
+}
+
+.bit-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+.bit-screen {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: rgba(var(--bit-screen-rgb), var(--bit-mask));
+    box-shadow:
+        inset 0 0 36px rgba(0, 0, 0, 0.3),
+        inset 0 0 28px var(--bit-soft);
+    color: var(--bit-accent);
+}
+
+.bit-screen-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background:
+        radial-gradient(ellipse at 48% 45%, transparent 60%, rgba(0, 8, 7, 0.28) 100%),
+        linear-gradient(118deg, rgba(255, 255, 255, 0.06) 0%, transparent 26%, transparent 72%, rgba(102, 255, 158, 0.06) 100%);
+}
+
+.bit-screen-scanlines {
+    position: absolute;
+    inset: 0;
+    z-index: 31;
+    background: repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0, 0, 0, 0.22) 3px, rgba(0, 0, 0, 0.22) 4px);
+}
+
+.bit-screen-sweep {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 15cqh;
+    z-index: 32;
+    background: linear-gradient(to bottom, transparent, var(--bit-soft), transparent);
+    opacity: 0.4;
+    animation: bit-crt-sweep 6.5s linear infinite;
+}
+
+.bit-screen-glass {
+    position: absolute;
+    inset: -20%;
+    z-index: 29;
+    background: linear-gradient(108deg,
+        transparent 0%, transparent 34%,
+        rgba(160, 255, 200, 0.045) 40%, rgba(220, 255, 235, 0.085) 43%, rgba(120, 255, 180, 0.03) 47%,
+        transparent 52%, transparent 70%,
+        rgba(140, 255, 195, 0.04) 74%,
+        transparent 79%, transparent 100%);
+    animation: bit-glass-drift 11s linear infinite;
+}
+
+.bit-stage.is-still .bit-screen-sweep,
+.bit-stage.is-still .bit-screen-glass,
+.bit-stage.is-still .bit-cursor,
+.bit-stage.is-still .bit-os-dot {
+    animation-play-state: paused;
+}
+
+@keyframes bit-glass-drift {
+    0% { transform: translateX(48%); }
+    100% { transform: translateX(-48%); }
+}
+
+@keyframes bit-crt-sweep {
+    0% { transform: translateY(-16cqh); }
+    100% { transform: translateY(112cqh); }
+}
+
+.bit-inner {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    padding: 4cqmin 5cqmin 3.6cqmin;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.26) 38%, transparent 62%);
+}
+
+.bit-os-header,
+.bit-os-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqmin;
+    font-family: var(--bit-mono);
+    font-size: max(9px, 1.9cqmin);
+    letter-spacing: 0.08em;
+    opacity: 0.84;
+    white-space: nowrap;
+}
+
+.bit-os-header {
+    padding-bottom: 1.8cqmin;
+    margin-bottom: 2cqmin;
+    border-bottom: 1px dashed var(--bit-dim);
+}
+
+.bit-os-footer {
+    margin-top: 2cqmin;
+    padding-top: 1.5cqmin;
+    border-top: 1px solid var(--bit-soft);
+    opacity: 0.78;
+}
+
+.bit-os-left,
+.bit-os-right {
+    display: flex;
+    align-items: center;
+    gap: 1.6cqmin;
+}
+
+.bit-os-dot {
+    width: 1.2cqmin;
+    height: 1.2cqmin;
+    background: var(--bit-accent);
+    box-shadow: 0 0 8px var(--bit-accent);
+    animation: bit-pulse 1.2s infinite;
+}
+
+@keyframes bit-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.28; }
+}
+
+.bit-marquee {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+
+.bit-marquee-track {
+    display: inline-block;
+    white-space: nowrap;
+    animation: bit-marquee 18s linear infinite;
+}
+
+.bit-stage.is-still .bit-marquee-track {
+    animation-play-state: paused;
+}
+
+@keyframes bit-marquee {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+}
+
+.bit-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 64%;
+}
+
+/* 换句动画：只播在新建的歌词区上（bitTerminal.ts 的 .bit-switch） */
+.bit-switch.is-scroll {
+    animation: bit-switch-scroll 0.34s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+
+@keyframes bit-switch-scroll {
+    from { transform: translateY(3.4cqmin); opacity: 0.45; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.bit-switch.is-flicker {
+    animation: bit-switch-flicker 0.32s linear;
+}
+
+@keyframes bit-switch-flicker {
+    0% { opacity: 0; filter: brightness(2.4); }
+    18% { opacity: 0.95; }
+    32% { opacity: 0.15; }
+    50% { opacity: 1; filter: brightness(1.7); }
+    64% { opacity: 0.6; }
+    100% { opacity: 1; filter: brightness(1); }
+}
+
+.bit-switch.is-glitch {
+    animation: bit-glitch 0.22s steps(2, end);
+}
+
+@keyframes bit-glitch {
+    0% { transform: translate(0, 0); filter: brightness(1.3); }
+    30% { transform: translate(6px, -1px) skewX(3deg); filter: brightness(1.55); }
+    65% { transform: translate(-5px, 1px) skewX(-2deg); }
+    100% { transform: translate(0, 0); filter: brightness(1); }
+}
+
+.bit-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 2.2cqmin;
+}
+
+.bit-row {
+    display: flex;
+    align-items: baseline;
+    gap: 2cqmin;
+    line-height: 1.38;
+    font-family: var(--bit-lyric-font);
+    font-weight: var(--bit-lyric-weight-dim);
+    font-size: calc(3.3cqmin * var(--bit-lyrics-scale));
+}
+
+.bit-prefix {
+    flex-shrink: 0;
+    width: 15cqmin;
+    font-family: var(--bit-mono);
+    font-weight: 400;
+    font-size: max(9px, 2cqmin);
+    letter-spacing: 0.04em;
+    opacity: 0.5;
+}
+
+.bit-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.bit-row.is-past { opacity: 0.28; }
+.bit-row.is-past-near { opacity: 0.44; font-size: calc(3.6cqmin * var(--bit-lyrics-scale)); }
+.bit-row.is-upcoming { opacity: 0.34; }
+.bit-row.is-upcoming.is-far { opacity: 0.18; }
+
+.bit-row.is-active {
+    font-size: calc(5.8cqmin * var(--bit-lyrics-scale));
+    font-weight: var(--bit-lyric-weight);
+    padding: 1.2cqmin 0 1.5cqmin 2cqmin;
+    border-left: 3px solid var(--bit-accent);
+    background: linear-gradient(90deg, var(--bit-soft) 0%, transparent 82%);
+}
+
+.bit-row.is-active .bit-prefix {
+    opacity: 0.92;
+}
+
+.bit-active-main {
+    color: var(--bit-core);
+    text-shadow:
+        -1px 0 0 rgba(0, 255, 255, 0.52),
+        1px 0 0 rgba(255, 45, 145, 0.42),
+        0 0 calc(8px * var(--bit-bloom)) var(--bit-glow),
+        0 0 calc(20px * var(--bit-bloom)) var(--bit-glow-wide);
+}
+
+.bit-scramble {
+    position: relative;
+    color: transparent;
+    /* 透明字的 text-shadow 照样会画，关掉，不然真字的光晕会透出来 */
+    text-shadow: none;
+}
+
+/* 乱码盖在透明的真字上：占位宽度就是真字的宽度，解码时整句不抖 */
+.bit-scramble::after {
+    content: attr(data-s);
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: var(--bit-core);
+    opacity: 0.65;
+    text-shadow: 0 0 calc(8px * var(--bit-bloom)) var(--bit-glow);
+}
+
+.bit-sub {
+    margin-top: 0.8cqmin;
+    font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
+    font-size: calc(2.5cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
+    letter-spacing: 0.04em;
+    opacity: 0.64;
+}
+
+.bit-cursor {
+    display: inline-block;
+    width: 0.55em;
+    height: 0.95em;
+    margin-left: 0.2em;
+    vertical-align: -0.1em;
+    background: var(--bit-accent);
+    box-shadow: 0 0 12px var(--bit-accent);
+    animation: bit-blink 0.72s steps(1) infinite;
+}
+
+@keyframes bit-blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+}
+
+/* 打字机：还没打到的字不占位置，光标跟着字走 */
+.bit-unsent {
+    display: none;
+}
+
+/* 扫描类动效：反白块扫描、电子束灼烧，一字一格 */
+.bit-k {
+    display: inline-block;
+    white-space: pre;
+    transition: color 0.1s ease, background-color 0.1s ease, text-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.bit-fx-inverse .bit-k.is-unsung { color: var(--bit-accent); opacity: 0.28; text-shadow: none; }
+.bit-fx-inverse .bit-k.is-sung { color: var(--bit-core); text-shadow: 0 0 calc(12px * var(--bit-bloom)) var(--bit-glow); }
+.bit-fx-inverse .bit-k.is-head {
+    background: var(--bit-accent);
+    color: #021008;
+    text-shadow: none;
+    box-shadow: 0 0 calc(16px * var(--bit-bloom)) var(--bit-glow);
+    padding: 0 2px;
+    margin: 0 -1px;
+}
+
+.bit-fx-beam .bit-k.is-unsung { color: transparent; -webkit-text-stroke: 1px var(--bit-dim); opacity: 0.6; text-shadow: none; }
+.bit-fx-beam .bit-k.is-sung { color: var(--bit-accent); text-shadow: 0 0 calc(10px * var(--bit-bloom)) var(--bit-glow-wide); }
+.bit-fx-beam .bit-k.is-trail {
+    color: var(--bit-core);
+    text-shadow: 0 0 calc(14px * var(--bit-bloom)) var(--bit-glow), 0 0 calc(28px * var(--bit-bloom)) var(--bit-glow);
+}
+.bit-fx-beam .bit-k.is-head {
+    color: #ffffff;
+    transform: translateY(-2px);
+    text-shadow:
+        -2px 0 0 rgba(0, 255, 255, 0.8),
+        2px 0 0 rgba(255, 40, 140, 0.7),
+        0 0 calc(18px * var(--bit-bloom)) #ffffff,
+        0 0 calc(34px * var(--bit-bloom)) var(--bit-accent);
+}
+
+/* 版式 2：像素分舱 HUD —— 左边当前行一大格，右边频谱和滚动日志 */
+.bit-body[data-layout='hud'] {
+    max-width: 100%;
+}
+
+.bit-hud {
+    display: grid;
+    grid-template-columns: 1.85fr 1fr;
+    gap: 2.2cqmin;
+    height: 100%;
+    align-items: stretch;
+    font-family: var(--bit-lyric-font);
+    font-weight: var(--bit-lyric-weight-dim);
+}
+
+.bit-hud-main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 2cqmin 2.4cqmin;
+    border: 1px solid var(--bit-dim);
+    background: linear-gradient(180deg, rgba(0, 20, 14, 0.36), rgba(0, 8, 6, 0.16));
+}
+
+.bit-hud-tag {
+    position: absolute;
+    top: -1.1cqmin;
+    left: 1.6cqmin;
+    padding: 0.1cqmin 0.9cqmin;
+    font-family: var(--bit-mono);
+    font-size: max(8px, 1.2cqmin);
+    letter-spacing: 0.12em;
+    color: var(--bit-accent);
+    background: rgb(var(--bit-screen-rgb));
+    border: 1px solid var(--bit-dim);
+}
+
+.bit-hud-prev {
+    min-height: 1.4em;
+    margin-bottom: 2cqmin;
+    font-size: calc(2.1cqmin * var(--bit-lyrics-scale));
+    opacity: 0.34;
+}
+
+.bit-hud-current {
+    font-size: calc(5.1cqmin * var(--bit-lyrics-scale));
+    font-weight: var(--bit-lyric-weight);
+    line-height: 1.28;
+    letter-spacing: 0.03em;
+    overflow-wrap: anywhere;
+}
+
+.bit-hud-next-tag {
+    font-family: var(--bit-mono);
+    font-size: max(9px, 1.9cqmin);
+}
+
+.bit-hud-trans {
+    margin-top: 1.6cqmin;
+    padding-left: 1.1cqmin;
+    border-left: 2px solid var(--bit-dim);
+    font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
+    font-size: calc(2cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
+    letter-spacing: 0.04em;
+    opacity: 0.74;
+}
+
+.bit-hud-next {
+    margin-top: 2.7cqmin;
+    font-size: calc(2.1cqmin * var(--bit-lyrics-scale));
+    opacity: 0.38;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bit-hud-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6cqmin;
+    min-height: 0;
+}
+
+.bit-hud-box {
+    display: flex;
+    flex-direction: column;
+    padding: 1.1cqmin 1.3cqmin;
+    border: 1px solid var(--bit-dim);
+    background: rgba(0, 16, 12, 0.36);
+}
+
+.bit-hud-box.is-log {
+    flex: 1;
+    min-height: 0;
+}
+
+.bit-hud-box-title {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.9cqmin;
+    font-family: var(--bit-mono);
+    font-size: max(8px, 1.2cqmin);
+    letter-spacing: 0.1em;
+    opacity: 0.7;
+}
+
+.bit-hud-viz {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.45cqmin;
+    height: 13cqmin;
+    padding: 0.7cqmin 0.2cqmin 0.2cqmin;
+}
+
+.bit-hud-bar {
+    position: relative;
+    flex: 1;
+    min-height: 4px;
+    height: 20%;
+    background: var(--bit-accent);
+    box-shadow: 0 0 calc(8px * var(--bit-bloom)) var(--bit-glow-wide);
+    transition: height 0.09s linear;
+}
+
+.bit-hud-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to top, transparent 0px, transparent 4px, rgba(0, 12, 8, 0.72) 5px, rgba(0, 12, 8, 0.72) 7px);
+}
+
+.bit-hud-minilog {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.8cqmin;
+    overflow: hidden;
+    font-family: var(--bit-mono);
+    font-size: max(9px, 1.45cqmin);
+    /* 行比框多，居中后上下都溢出；两头淡出，看着是一条在滚的日志 */
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
+.bit-hud-minilog-line {
+    flex-shrink: 0;
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.36;
+}
+
+.bit-hud-minilog-line.is-active {
+    padding: 0.2cqmin 0.55cqmin;
+    color: var(--bit-core);
+    background: var(--bit-soft);
+    opacity: 1;
+}
+
+/* 版式 3：CRT 逐字扫描 —— 当前行放大，只用扫描类动效 */
+.bit-body[data-layout='karaoke'] {
+    max-width: 72%;
+}
+
+.bit-karaoke {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2.7cqmin;
+    padding: 1.3cqmin 1.6cqmin;
+    font-family: var(--bit-lyric-font);
+    font-weight: var(--bit-lyric-weight-dim);
+}
+
+.bit-k-line {
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.bit-k-line.is-dim {
+    font-size: calc(2.7cqmin * var(--bit-lyrics-scale));
+    opacity: 0.28;
+}
+
+.bit-k-line.is-far {
+    font-size: calc(2.2cqmin * var(--bit-lyrics-scale));
+    opacity: 0.15;
+}
+
+.bit-k-line.is-active {
+    padding: 1.1cqmin 0;
+    font-size: calc(5.1cqmin * var(--bit-lyrics-scale));
+    font-weight: var(--bit-lyric-weight);
+    letter-spacing: 0.04em;
+}
+
+.bit-k-sub {
+    margin-top: -1.6cqmin;
+    font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
+    font-size: calc(2cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
+    opacity: 0.65;
+}
+
+/* 版式 4：双轨黑客注释 —— 上一句、当前、下一句三块，原文下面一条带标签的译文 */
+.bit-dual {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2.7cqmin;
+    padding: 0.7cqmin 1.3cqmin;
+    font-family: var(--bit-lyric-font);
+    font-weight: var(--bit-lyric-weight-dim);
+}
+
+.bit-dual-block.is-dim {
+    opacity: 0.26;
+    transform: scale(0.96);
+    transform-origin: left center;
+}
+
+.bit-dual-primary {
+    font-size: calc(4.7cqmin * var(--bit-lyrics-scale));
+    line-height: 1.25;
+    letter-spacing: 0.03em;
+    overflow-wrap: anywhere;
+}
+
+.bit-dual-block.is-active .bit-dual-primary {
+    font-weight: var(--bit-lyric-weight);
+}
+
+.bit-dual-block.is-dim .bit-dual-primary {
+    font-size: calc(2.7cqmin * var(--bit-lyrics-scale));
+}
+
+.bit-dual-secondary {
+    display: flex;
+    align-items: center;
+    gap: 1.1cqmin;
+    margin-top: 0.9cqmin;
+    font-family: var(--bit-translation-font);
+    font-weight: var(--bit-translation-weight);
+    font-size: calc(2.1cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
+    color: var(--bit-accent);
+    opacity: 0.84;
+}
+
+.bit-dual-block.is-dim .bit-dual-secondary {
+    font-size: calc(1.6cqmin * var(--bit-lyrics-scale) * var(--bit-subtitle-scale, 1));
+}
+
+.bit-dual-badge {
+    display: inline-block;
+    padding: 0.1cqmin 0.7cqmin;
+    font-family: var(--bit-mono);
+    font-size: max(8px, 1.3cqmin);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #021208;
+    background: var(--bit-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bit-screen-sweep,
+    .bit-screen-glass,
+    .bit-marquee-track,
+    .bit-switch.is-scroll,
+    .bit-switch.is-flicker,
+    .bit-switch.is-glitch {
+        animation: none;
+    }
+}
