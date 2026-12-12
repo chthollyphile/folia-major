@@ -23,6 +23,8 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
       // 音源模组共用的纯函数（packages/folium-source-kit），宿主和 sources/ 都从包的入口取。
       '@folia/folium-source-kit': path.resolve(__dirname, './packages/folium-source-kit/src/index.ts'),
+      // 宿主的匿名歌词保底（packages/lyric-fallback），只有 src/services/lyricFallback/ 取（D133）。
+      '@folia/lyric-fallback': path.resolve(__dirname, './packages/lyric-fallback/src/index.ts'),
     }
   },
   test: {
