@@ -293,6 +293,42 @@ describe('the NetEase fallback', () => {
         }
     });
 
+    it('waits for the chorus only as long as the call has left under the gate\'s limit, where the lyric was slow', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        try {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            // The lyric answers after 4 s: 0.5 s of the 4.5 s the call keeps for itself are left for the chorus.
+            const slowLyric = () => new Promise<{ status: number; text: string }>((resolve) => {
+                setTimeout(() => resolve({ status: 200, text: JSON.stringify(lyricAnswer) }), 4_000);
+            });
+            const netease = createFallback({
+                request: sent => (addressOf(sent.url) === CHORUS ? new Promise(() => {}) : slowLyric()),
+            });
+            let lyrics: Awaited<ReturnType<typeof netease.lyrics>> | undefined;
+            void netease.lyrics({ id: ID, title: '晴天', artists: [] }).then((value) => { lyrics = value; });
+            await vi.advanceTimersByTimeAsync(4_499);
+            expect(lyrics).toBeUndefined();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(lyrics?.wordByWord).toMatchObject({ format: 'yrc' });
+            expect(lyrics?.chorusRanges).toBeUndefined();
+
+            // A lyric later than that does not wait at all.
+            const slower = createFallback({
+                request: sent => (addressOf(sent.url) === CHORUS ? new Promise(() => {}) : new Promise((resolve) => {
+                    setTimeout(() => resolve({ status: 200, text: JSON.stringify(lyricAnswer) }), 4_800);
+                })),
+            });
+            let late: Awaited<ReturnType<typeof slower.lyrics>> | undefined;
+            void slower.lyrics({ id: ID, title: '晴天', artists: [] }).then((value) => { late = value; });
+            await vi.advanceTimersByTimeAsync(4_800);
+            // Its wait is 0 ms (a timer of 0 ms fires after 1 ms), not the 1.5 s grace.
+            await vi.advanceTimersByTimeAsync(1);
+            expect(late?.wordByWord).toMatchObject({ format: 'yrc' });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('reads a song\'s details by its id, none where NetEase has none, asking nothing for an id it cannot take', async () => {
         const { netease, requests } = fakeNetease({ [DETAIL]: detailAnswer });
         await expect(netease.detail(` ${ID} `)).resolves.toEqual({

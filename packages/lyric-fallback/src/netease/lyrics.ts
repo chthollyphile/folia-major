@@ -74,8 +74,11 @@ export const neteaseLyricsOf = (env: FallbackEnv, answer: Fields): FallbackLyric
 };
 
 // How long a lyric in hand waits for its chorus. The chorus is asked beside the lyric, so this is only the time it may
-// take past the lyric's answer; a chorus later than that is left out (the gate's time limit for the whole call is 5 s).
+// take past the lyric's answer; a chorus later than that is left out.
 const CHORUS_GRACE_MS = 1_500;
+// The gate gives the whole call 5 s; a lyric that was slow to come waits for its chorus only until this much of the call
+// has passed (a margin under the gate's limit), so waiting for the chorus never costs the lyric itself.
+const CALL_BUDGET_MS = 4_500;
 
 type ChorusOutcome = { ranges: FallbackChorusRange[] } | { error: unknown } | { late: true };
 
@@ -88,21 +91,23 @@ const withinGrace = (chorus: Promise<ChorusOutcome>, ms: number): Promise<Chorus
 
 /**
  * The lyrics of the song of `id` (NetEase's id); null where NetEase has none. The chorus is asked beside the lyric;
- * once the lyric is in hand it waits for the chorus CHORUS_GRACE_MS at most, and goes without it where the chorus is
- * later, or failed. Pure music goes without it whatever came of it.
+ * once the lyric is in hand it waits for the chorus CHORUS_GRACE_MS at most, and no longer than CALL_BUDGET_MS from the
+ * call's start, and goes without it where the chorus is later, or failed. Pure music goes without it whatever came of it.
  */
 export const fetchNeteaseLyrics = async (env: FallbackEnv, id: string): Promise<FallbackLyrics | null> => {
+    const startedAt = Date.now();
     const lyricAnswer = env.request(lyricRequest(id));
     // Settled into an outcome at once: a chorus the lyric does not wait for never rejects unheard.
     const chorus: Promise<ChorusOutcome> = fetchNeteaseChorus(env, id).then(ranges => ({ ranges }), (error: unknown) => ({ error }));
     const lyrics = neteaseLyricsOf(env, readAnswer(await lyricAnswer, 'lyric'));
     if (!lyrics || lyrics.isPureMusic) return lyrics;
-    const outcome = await withinGrace(chorus, CHORUS_GRACE_MS);
+    const graceMs = Math.min(CHORUS_GRACE_MS, Math.max(0, CALL_BUDGET_MS - (Date.now() - startedAt)));
+    const outcome = await withinGrace(chorus, graceMs);
     // A failure of the chorus, its risk control too, is only logged: the lyric is in hand, and failing the call for it
     // would throw the lyric away. NetEase's risk control on the lyric itself still fails the call, which is what the
     // fallback's breaker reads.
     if ('error' in outcome) console.warn('[LyricFallback] netease: the lyric goes without its chorus, the chorus was not had', outcome.error);
-    if ('late' in outcome) console.warn(`[LyricFallback] netease: the lyric goes without its chorus, the chorus took over ${CHORUS_GRACE_MS} ms`);
+    if ('late' in outcome) console.warn(`[LyricFallback] netease: the lyric goes without its chorus, the chorus took over ${graceMs} ms more`);
     const chorusRanges = 'ranges' in outcome ? outcome.ranges : [];
     return { ...lyrics, ...(chorusRanges.length > 0 ? { chorusRanges } : {}) };
 };
