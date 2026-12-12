@@ -37,7 +37,17 @@ describe('migrateCommunityModsSetting', () => {
         }
     });
 
-    it('starts it off for a fresh profile, one never switched, and one switched off', () => {
+    it('turns it on for a fresh profile', () => {
+        const store = mapStore();
+        expect(migrateCommunityModsSetting(store, { freshProfile: true })).toBe(true);
+        expect(store.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe(true);
+        // A fresh profile's record is never overwritten afterwards: switched off by hand, it stays off.
+        store.set(COMMUNITY_MODS_SETTING_KEY, false);
+        expect(migrateCommunityModsSetting(store, { freshProfile: true })).toBeNull();
+        expect(store.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe(false);
+    });
+
+    it('starts it off for an upgraded profile whose master switch was never switched, or switched off', () => {
         for (const entries of [{}, { [MOD_SYSTEM_SETTING_KEY]: false }, { [MOD_SYSTEM_SETTING_KEY]: 'false' }, { [MOD_SYSTEM_SETTING_KEY]: 0 }, { [MOD_SYSTEM_SETTING_KEY]: 'maybe' }]) {
             const store = mapStore(entries);
             expect(migrateCommunityModsSetting(store)).toBe(false);

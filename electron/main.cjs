@@ -15,7 +15,7 @@ const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, c
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
-const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
+const { COMMUNITY_MODS_DEFAULT, COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
 const { MOD_PROTOCOL_PRIVILEGED_SCHEME, legacyMediaPrivilegedSchemes } = require('./modSystem/modProtocol.cjs');
 const { BUILTIN_LEGACY_MEDIA_SCHEMES } = require('./modSystem/builtinSources.cjs');
 const { createWindowPlaybackHandoffStore } = require('./windowPlaybackHandoff.cjs');
@@ -283,10 +283,11 @@ const store = new Store({ projectName: 'Folia' });
 // sources it uses (Folium 2.0 plan §5.3, modSystem.cjs). An upgraded profile always has something in it.
 const isFreshProfile = store.size === 0;
 // Folium 2.0: the community mods switch, given once to a profile that has none (communityMods.cjs), before
-// anything reads it or the mod system's master switch (on by default from Folium 2.0).
-const communityModsMigrated = migrateCommunityModsSetting(store);
+// anything reads it or the mod system's master switch (on by default from Folium 2.0): on for a fresh profile.
+const communityModsMigrated = migrateCommunityModsSetting(store, { freshProfile: isFreshProfile });
 if (communityModsMigrated !== null) {
-  console.info(`[Mods] community mods switch recorded for this profile: ${communityModsMigrated ? 'on (the mod system was on)' : 'off'}`);
+  const why = isFreshProfile ? ' (a fresh profile)' : communityModsMigrated ? ' (the mod system was on)' : '';
+  console.info(`[Mods] community mods switch recorded for this profile: ${communityModsMigrated ? 'on' : 'off'}${why}`);
 }
 // Before ready: the GPU process reads its switches when it starts.
 const gpuPreferenceApplied = applyGpuPreference({ app, store });
@@ -2798,7 +2799,7 @@ function getPublicSettings() {
     // On by default from Folium 2.0; a profile that switched it off keeps it off.
     [MOD_SYSTEM_ENABLED_SETTING_KEY]: readStoredBoolean(MOD_SYSTEM_ENABLED_SETTING_KEY, true),
     // Shown only: it is written through folia-mods:set-community (a native confirmation), never save-settings.
-    [COMMUNITY_MODS_SETTING_KEY]: readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, false),
+    [COMMUNITY_MODS_SETTING_KEY]: readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, COMMUNITY_MODS_DEFAULT),
     [BACKGROUND_THROTTLING_SETTING_KEY]: readStoredBoolean(BACKGROUND_THROTTLING_SETTING_KEY, false),
     [UPDATE_CHANNEL_SETTING_KEY]: getCurrentReleaseChannel().id,
     'enable_player_page_native_blur': NATIVE_BLUR_SUPPORTED && store.get('enable_player_page_native_blur') === true,
@@ -6390,7 +6391,7 @@ app.whenReady().then(async () => {
       getLocaleKey: getMainLocaleKey,
       isFeatureEnabled: () => readStoredBoolean(MOD_SYSTEM_ENABLED_SETTING_KEY, true),
       // Community mods (communityMods.cjs): read here, written by the mod system after its own confirmation.
-      isCommunityEnabled: () => readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, false),
+      isCommunityEnabled: () => readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, COMMUNITY_MODS_DEFAULT),
       writeCommunityEnabled: (enabled) => store.set(COMMUNITY_MODS_SETTING_KEY, Boolean(enabled)),
       // The windows that run the app with the preload: each shows the community mods switch by itself.
       getFirstPartyWindows: () => [mainWindow, remoteControlWindow],
