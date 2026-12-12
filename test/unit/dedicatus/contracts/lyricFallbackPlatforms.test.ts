@@ -7,7 +7,6 @@ import {
     lyricFallbackPlatformDirs,
     lyricFallbackPlatformsModuleCode,
 } from '../../../../dev/build/lyricFallbackPlatforms.mjs';
-import kugouLyricCandidates from '../../lyricFallback/fixtures/kugou/lyric-candidates.json';
 
 // test/unit/dedicatus/contracts/lyricFallbackPlatforms.test.ts
 // The anonymous lyric fallback's platforms (packages/lyric-fallback/src/<id>/) against the build's lists and the relay's
@@ -21,13 +20,24 @@ import kugouLyricCandidates from '../../lyricFallback/fixtures/kugou/lyric-candi
 //   them (each of its calls asked once of a fake that answers nothing useful): the table lets through nothing the
 //   fallback does not ask. A platform with rules but no directory yet is not checked (its rules came ahead of it).
 //   A call that takes two steps reaches its second only past a first answer that leads there: such a first step is
-//   answered with the platform's recorded answer (LEADING_ANSWERS).
+//   answered with the platform's recorded answer, named in its fixtures' `leading.json` (below).
 
 const platformDirs = lyricFallbackPlatformDirs();
 
-/** The answers that lead a two-step call on, by address: KuGou's lyric search, whose candidate is then downloaded. */
-const LEADING_ANSWERS: Record<string, unknown> = {
-    'https://krcs.kugou.com/search': kugouLyricCandidates,
+// The platforms' recorded answers (test/unit/lyricFallback/fixtures/<id>/). A platform with a call of two steps lists in
+// its `leading.json` the addresses of those first steps, each with the fixture of its own that answers it:
+// { "<origin and path>": "<fixture file>" }.
+const FIXTURES_DIR = '../../lyricFallback/fixtures';
+const FIXTURES = import.meta.glob<unknown>('../../lyricFallback/fixtures/*/*.json', { eager: true, import: 'default' });
+
+/** The answers that lead `id`'s two-step calls on, by address; none where its fixtures list none. */
+const leadingAnswersOf = (id: string): Record<string, unknown> => {
+    const leading = (FIXTURES[`${FIXTURES_DIR}/${id}/leading.json`] ?? {}) as Record<string, string>;
+    return Object.fromEntries(Object.entries(leading).map(([address, file]) => {
+        const answer = FIXTURES[`${FIXTURES_DIR}/${id}/${file}`];
+        if (answer === undefined) throw new Error(`${id}/leading.json names ${file}, which is not among its fixtures`);
+        return [address, answer];
+    }));
 };
 
 const addressOf = (request: FallbackRequest): string => {
@@ -42,10 +52,11 @@ const createOf = async (id: string): Promise<FallbackPlatformFactory | undefined
 /** The addresses (origin and path) a platform's calls are sent to, each call asked once, whatever comes of it. */
 const addressesAsked = async (id: string): Promise<string[]> => {
     const sent: FallbackRequest[] = [];
+    const leadingAnswers = leadingAnswersOf(id);
     const platform = (await createOf(id))!({
         request: async (request) => {
             sent.push(request);
-            const leading = LEADING_ANSWERS[addressOf(request)];
+            const leading = leadingAnswers[addressOf(request)];
             return { status: 200, text: leading === undefined ? '{}' : JSON.stringify(leading) };
         },
     });

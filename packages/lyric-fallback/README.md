@@ -42,3 +42,5 @@ const platforms = fallbackPlatforms.map(({ create }) => create({ request, isPure
    地址都有请求用到）。
 3. 宿主的语言文件加 `lyricProvider.<id>`（保底条目的名字）。
 4. 解析用录下来的响应做夹具（`test/unit/lyricFallback/fixtures/<id>/`），id 写法和模组对照的契约测试照 QQ 的写。
+   有两步的调用（先找、再取）时，在夹具目录放 `leading.json`（`{ "<origin+path>": "<夹具文件>" }`），
+   放行表的契约测试用它答第一步，第二步的地址才会被问到。
