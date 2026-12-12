@@ -10,7 +10,7 @@ import { Button, CopyValue, FoldedGroup, Group, Row, Select, Toggle, Value, useS
 import { useSettingsPage } from './settingsPageContext';
 import AllSettingsTransferRows from './storage/AllSettingsTransferRows';
 import ConfigTransferRows from './storage/ConfigTransferRows';
-import FolderWatchGroup from './storage/FolderWatchGroup';
+import FolderWatchGroup from './localLibrary/FolderWatchGroup';
 import SongNotesTransferRows from './storage/SongNotesTransferRows';
 import { ALL_SETTINGS, BACKUP, CACHE_ROWS, CACHES, MEDIA, O } from './storage/options';
 

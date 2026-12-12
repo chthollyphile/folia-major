@@ -5,7 +5,7 @@ import { refreshLocalLibraryAutoScanRoots } from '../../../../../services/localL
 import { useLocalLibrarySettingsStore } from '../../../../../stores/useLocalLibrarySettingsStore';
 import type { LocalLibraryAutoScanRootState } from '../../../../../types/localLibraryWatch';
 import { Button, Group, Reveal, Row, Status, Toggle } from '../../kit';
-import { O, WATCH } from './options';
+import { O, WATCH } from '../storage/options';
 
 // src/components/modal/settings/pages/storage/FolderWatchGroup.tsx
 // The folder watch group of the 存储与备份 page: the switch, and under it one row for each
