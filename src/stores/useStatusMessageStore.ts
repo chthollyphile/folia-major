@@ -79,7 +79,7 @@ export const useStatusMessageStore = create<StatusMessageState>((set) => ({
             return { ...withEntries([]), held: false };
         }
         const key = toastKeyOf(message);
-        const last = entriesNow[entriesNow.length - 1];
+        const last = entriesNow.at(-1);
         // A loader turning into its result (or a countdown updating that result) replaces its own
         // toast rather than stacking a second card.
         const morph = last && last.message.activityId !== undefined && last.message.activityId === message.activityId;

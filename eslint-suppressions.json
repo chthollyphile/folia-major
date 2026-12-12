@@ -2657,7 +2657,7 @@
   },
   "src/components/app/playback/bridges/usePlaybackUiEffects.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 3
+      "count": 2
     }
   },
   "src/components/app/playback/bridges/usePlaybackVisualizerBridge.ts": {
