@@ -7,7 +7,7 @@ import { parseEmbeddedMetadataAsync, type EmbeddedMetadataResult } from '../util
 import { createSafeObjectUrl } from '../utils/blobGuards';
 import { repairFlacMetadata } from '../utils/flacMetadataRepair';
 import { resolveExplicitFileTimedLyricFormat, type ExplicitFileTimedLyricFormat } from '../utils/lyrics/formatDetection';
-import { buildImportedMetadataSnapshot } from '../utils/localSongMetadata';
+import { buildImportedMetadataSnapshot, EMBEDDED_METADATA_VERSION } from '../utils/localSongMetadata';
 import { removeCachedCover } from './coverCache';
 import {
     prepareLocalCoverBlob,
@@ -27,8 +27,8 @@ import { handleLocalSongFilesChanged } from './localMetadataFill';
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
 
-// 8: the imported snapshot records where the artist came from (importedMetadata.artistSource).
-export const EMBEDDED_METADATA_VERSION = 8;
+// The version lives with the snapshot builder (utils/localSongMetadata.ts): the field plan reads it too.
+export { EMBEDDED_METADATA_VERSION };
 
 interface ImportPreparationMetrics {
     getFileMs: number;
@@ -1072,6 +1072,8 @@ async function buildImportedSong(
         noAutoMatch: existingSong?.noAutoMatch,
         lyricsSource: existingSong?.lyricsSource,
         useOnlineCover: existingSong?.useOnlineCover,
+        // The quick pass reads no tags: until hydration the record must not pass for one whose tags are known.
+        embeddedMetadataVersion: includeEmbeddedMetadata ? EMBEDDED_METADATA_VERSION : undefined,
     };
 
     fileHandleMap.set(songId, fileHandle);

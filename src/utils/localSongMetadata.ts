@@ -5,6 +5,19 @@ import { cleanLocalLibraryName, splitLocalLibraryArtistNames } from './localLibr
 // src/utils/localSongMetadata.ts
 // Resolves canonical local-song metadata while keeping imported and online snapshots internal.
 
+/**
+ * The version of what a scan reads off a file (tags, cover, snapshot shape). A record of another version is either
+ * mid-scan (the quick pass has only the file name) or awaiting a re-read: its importedMetadata is not to be trusted
+ * as "the file's tags" yet. Raising it makes the next scan read every file again.
+ * 8: the imported snapshot records where the artist came from (importedMetadata.artistSource).
+ */
+export const EMBEDDED_METADATA_VERSION = 8;
+
+/** Whether the record holds what the current scan reads off its file (see EMBEDDED_METADATA_VERSION). */
+export const hasCurrentEmbeddedMetadata = (song: Pick<LocalSong, 'embeddedMetadataVersion'>): boolean => (
+  song.embeddedMetadataVersion === EMBEDDED_METADATA_VERSION
+);
+
 export const stripLocalAudioExtension = (fileName: string): string => (
   fileName.replace(/\.(mp3|flac|m4a|wav|ogg|opus|aac)$/iu, '').trim()
 );

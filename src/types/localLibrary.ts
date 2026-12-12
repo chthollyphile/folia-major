@@ -69,8 +69,18 @@ export interface LocalSongOnlineMetadata {
   artists: Array<{ id?: number | string; name: string }>;
   album?: { id?: number | string; name: string };
   coverUrl?: string;
-  matchMode: 'auto' | 'manual' | 'legacy';
+  /**
+   * 'strict': taken by the automatic metadata fill's strict acceptance (services/localMetadataFill.ts); only such a
+   * match may fill a song's missing fields. 'auto': taken by the loose automatic match of earlier versions; kept
+   * for reference, never fills. 'legacy': carried over by the v8 migration. 'manual': picked in a match dialog.
+   */
+  matchMode: 'strict' | 'auto' | 'manual' | 'legacy';
   matchedAt: number;
+  /**
+   * The audio file (LocalSong.fileSignature) a 'strict' match was accepted for. Once the file at that path changes
+   * the match no longer fills anything.
+   */
+  fileSignature?: string;
 }
 
 export interface LocalSongReference {

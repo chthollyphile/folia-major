@@ -5,6 +5,7 @@ import type {
     LocalSongAutoMatchSettings,
 } from '../types/localLibrary';
 import { cleanLocalLibraryName, getImportedAlbumName, getImportedArtistNames, getMatchedArtistNames } from './localLibraryNames';
+import { hasCurrentEmbeddedMetadata } from './localSongMetadata';
 
 // src/utils/localSongFieldPlan.ts
 // Which layer each shown field of a local song comes from: manual > the file's tags > an online match (only where
@@ -42,13 +43,23 @@ export const isManualAssignmentOrigin = (origin: LocalLibraryAssignmentOrigin | 
 );
 
 /**
- * Whether the stored online match may fill this song's gaps. Not when the user asked for the file's own data
- * (noAutoMatch), and not from a candidate the user picked by hand: its metadata was either taken (and then the
- * fields are manual) or declined.
+ * Whether the stored online match may fill this song's gaps: only a match the strict automatic acceptance took
+ * ('strict'), and only for the file it was taken for. Not an older loose ('auto') or migrated ('legacy') match, not a
+ * candidate the user picked by hand (its metadata was either taken, and then the fields are manual, or declined), and
+ * not when the user asked for the file's own data (noAutoMatch).
  */
 export const canFillFromOnlineMetadata = (song: LocalSong): boolean => (
-    !song.noAutoMatch && Boolean(song.onlineMetadata) && song.onlineMetadata?.matchMode !== 'manual'
+    !song.noAutoMatch
+    && song.onlineMetadata?.matchMode === 'strict'
+    && song.onlineMetadata.fileSignature === song.fileSignature
 );
+
+/**
+ * Whether the field plan may be applied to this record at all. A record mid-scan (the quick pass, before its tags are
+ * read) or awaiting a re-read has an importedMetadata that only knows the file name: planning it would take tags
+ * for missing. Such records are left as they are; the scan plans the changed files once their tags are in.
+ */
+export const isLocalSongReadyForFieldPlan = (song: LocalSong): boolean => hasCurrentEmbeddedMetadata(song);
 
 /** A cover still being moved into the asset store counts as there: it must not be swapped for an online one meanwhile. */
 export const hasLocalCoverForPlan = (song: LocalSong): boolean => (
@@ -86,6 +97,8 @@ const resolveAlbum = (song: LocalSong, assignment: LocalSongFieldPlanAssignment 
 const resolveCover = (song: LocalSong, online: boolean): LocalSongFieldSource => {
     // Picked in the match dialog (online cover or the embedded one): the user's choice stands.
     if (song.onlineMetadata?.matchMode === 'manual') return 'manual';
+    // An online cover shown since before the v8 migration may have been picked by hand: it is kept like one.
+    if (song.onlineMetadata?.matchMode === 'legacy' && song.useOnlineCover) return 'manual';
     if (hasLocalCoverForPlan(song)) return 'import';
     if (online && song.onlineMetadata?.coverUrl) return 'online';
     return 'empty';
@@ -113,8 +126,9 @@ export const isFillableFieldSource = (source: LocalSongFieldSource): boolean => 
 
 /**
  * The fields an automatic metadata search would fill for this song: switched on, and missing or only from the file
- * name once what the song already has (including a stored online match) is counted. Empty for a song that must
- * not be matched automatically.
+ * name once what the song already has (including a stored strict match) is counted. A field shown from an older
+ * loose match counts as missing: a strict search may replace it, and until one finds something it stays shown.
+ * Empty for a song that must not be matched automatically, and for a record whose tags are not read yet.
  */
 export const getLocalSongFieldsToFill = (
     song: LocalSong,
@@ -122,6 +136,7 @@ export const getLocalSongFieldsToFill = (
     settings: LocalSongFieldPlanSettings,
 ): LocalSongPlannedField[] => {
     if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') return [];
+    if (!isLocalSongReadyForFieldPlan(song)) return [];
     const plan = resolveLocalSongFieldPlan(song, assignment, settings);
     return LOCAL_SONG_PLANNED_FIELDS.filter(field => (
         settings[LOCAL_SONG_FIELD_SETTING[field]] && isFillableFieldSource(plan[field])
@@ -167,3 +182,24 @@ export const buildLocalSongFieldTargets = (
     }
     return targets;
 };
+
+/**
+ * Only the targets that fill from the online match: an online value for a field, or the online cover. Used where a
+ * write may only add (a strict match stored, a switch turned on), never take back what is shown.
+ */
+export const keepFillingTargets = (targets: LocalSongFieldTargets): LocalSongFieldTargets => ({
+    ...(targets.title?.origin === 'auto-match' ? { title: targets.title } : {}),
+    ...(targets.artists?.origin === 'auto-match' ? { artists: targets.artists } : {}),
+    ...(targets.album?.origin === 'auto-match' ? { album: targets.album } : {}),
+    ...(targets.useOnlineCover === true ? { useOnlineCover: true } : {}),
+});
+
+/**
+ * For a song that has no assignment yet: the artist and album the targets leave out, from the file, so writing the
+ * new assignment does not leave them empty.
+ */
+export const completeTargetsFromFile = (song: LocalSong, targets: LocalSongFieldTargets): LocalSongFieldTargets => ({
+    ...targets,
+    artists: targets.artists ?? { names: getImportedArtistNames(song), origin: 'import' },
+    album: targets.album ?? { name: getImportedAlbumName(song), origin: 'import' },
+});

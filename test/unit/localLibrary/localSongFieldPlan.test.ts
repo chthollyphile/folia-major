@@ -6,7 +6,7 @@ import {
     getLocalSongFieldsToFill,
     resolveLocalSongFieldPlan,
 } from '@/utils/localSongFieldPlan';
-import { buildImportedMetadataSnapshot } from '@/utils/localSongMetadata';
+import { buildImportedMetadataSnapshot, EMBEDDED_METADATA_VERSION } from '@/utils/localSongMetadata';
 
 // test/unit/localLibrary/localSongFieldPlan.test.ts
 // Which layer each shown field of a local song comes from: manual > the file's tags > online (switch on) > file name > nothing.
@@ -21,8 +21,9 @@ const online = {
     artists: [{ name: 'Online Artist' }],
     album: { name: 'Online Album' },
     coverUrl: 'https://example.test/cover.jpg',
-    matchMode: 'auto' as const,
+    matchMode: 'strict' as const,
     matchedAt: 1,
+    fileSignature: 'sig-1',
 };
 
 const song = (patch: Partial<LocalSong> = {}): LocalSong => ({
@@ -35,8 +36,10 @@ const song = (patch: Partial<LocalSong> = {}): LocalSong => ({
     onlineMetadata: online,
     duration: 1,
     fileSize: 1,
+    fileSignature: 'sig-1',
     mimeType: 'audio/flac',
     addedAt: 1,
+    embeddedMetadataVersion: EMBEDDED_METADATA_VERSION,
     ...patch,
 });
 
@@ -101,7 +104,40 @@ describe('resolveLocalSongFieldPlan', () => {
     });
 });
 
+describe('which online matches may fill', () => {
+    // 维护者定：只有新流程严格采纳的结果能补缺；旧的宽松匹配（auto）和 v8 迁移来的（legacy）都不算。
+    it('fills only from a strict match, not from an older loose or migrated one', () => {
+        const nothingOnline = { title: 'filename', artists: 'filename', album: 'empty', cover: 'empty' };
+        expect(resolveLocalSongFieldPlan(fromFileName({ onlineMetadata: { ...online, matchMode: 'auto' } }), assignment(), ALL_ON)).toEqual(nothingOnline);
+        expect(resolveLocalSongFieldPlan(fromFileName({ onlineMetadata: { ...online, matchMode: 'legacy' } }), assignment(), ALL_ON)).toEqual(nothingOnline);
+        expect(getLocalSongFieldsToFill(fromFileName({ onlineMetadata: { ...online, matchMode: 'auto' } }), assignment(), ALL_ON))
+            .toEqual(['title', 'artists', 'album', 'cover']);
+    });
+
+    // 同一路径换了一首歌（文件签名变了）：给旧文件找的匹配不再算。
+    it('fills nothing from a strict match taken for an earlier file at the same path', () => {
+        const replaced = fromFileName({ fileSignature: 'sig-2' });
+        expect(resolveLocalSongFieldPlan(replaced, assignment(), ALL_ON)).toEqual({
+            title: 'filename', artists: 'filename', album: 'empty', cover: 'empty',
+        });
+        expect(getLocalSongFieldsToFill(replaced, assignment(), ALL_ON)).toEqual(['title', 'artists', 'album', 'cover']);
+    });
+
+    it('keeps an online cover shown since before the v8 migration like a picked one', () => {
+        const migrated = fromFileName({ onlineMetadata: { ...online, matchMode: 'legacy' }, useOnlineCover: true });
+        expect(resolveLocalSongFieldPlan(migrated, assignment(), ALL_OFF).cover).toBe('manual');
+        expect(resolveLocalSongFieldPlan({ ...migrated, useOnlineCover: false }, assignment(), ALL_ON).cover).toBe('empty');
+    });
+});
+
 describe('getLocalSongFieldsToFill', () => {
+    // 扫描快速阶段的半成品（还没读标签）不能当成“标签里没有”。
+    it('lists nothing for a record whose tags are not read yet', () => {
+        const quickPass = fromFileName({ onlineMetadata: undefined, embeddedMetadataVersion: undefined });
+        expect(getLocalSongFieldsToFill(quickPass, assignment(), ALL_ON)).toEqual([]);
+        expect(getLocalSongFieldsToFill({ ...quickPass, embeddedMetadataVersion: EMBEDDED_METADATA_VERSION - 1 }, assignment(), ALL_ON)).toEqual([]);
+    });
+
     it('lists switched-on fields that are missing or from the file name once stored matches are counted', () => {
         const unmatched = fromFileName({ onlineMetadata: undefined });
         expect(getLocalSongFieldsToFill(unmatched, assignment(), ALL_ON)).toEqual(['title', 'artists', 'album', 'cover']);
