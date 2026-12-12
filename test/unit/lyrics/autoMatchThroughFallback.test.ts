@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
-import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
+import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import {
     registerLyricSourceFallback,
     setLyricSourceFallbackPolicy,
@@ -13,7 +13,8 @@ import type { SongResult } from '@/types';
 // The automatic lyric pick end to end with no source mod at all and two fake fallbacks standing in (crossSource.ts
 // routes both there): it searches and fetches through them, lends the chorus ranges of one that shares them to the
 // fetch of the one asked after it, and fetches a song picked in the metadata dialog by its id (knownById) with no
-// search; an AMLL DB lyric kept under the NetEase id takes NetEase's chorus for it over ranges another platform lent.
+// search; an AMLL DB lyric kept under a NetEase id takes the ranges NetEase lent only for that very song, else NetEase's
+// chorus for that id over ranges another platform lent, and keeps the lyric without a chorus where none is had.
 // Nothing is reached: the fallbacks are fakes and AMLL DB answers what a test gives it.
 
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
@@ -148,6 +149,32 @@ describe('autoMatchBestLyric through the fallbacks', () => {
             expect(match).toMatchObject({ source: 'amll', id: 101 });
             expect(match && 'lyrics' in match && match.lyrics.isWordByWord).toBe(true);
             expect(chorusLines(match)).toEqual([['Verse', false], ['Chorus', false]]);
+        });
+
+        it('asks NetEase\'s chorus for the id AMLL DB\'s own search found, not taking the ranges lent for another NetEase song', async () => {
+            // The lyric AMLL DB's search lands on, under NetEase id 202, ends near the song's end (its search checks that).
+            const searchedLyrics = () => ({
+                lines: [...amllLyrics().lines, { fullText: 'Outro', startTime: 160, endTime: 175, words: [] }],
+                isWordByWord: true,
+            });
+            vi.mocked(fetchAmllDbLyrics).mockImplementation(async (_platform, ids) => (
+                ids.map(String).includes('202') ? searchedLyrics() as never : null
+            ));
+            vi.mocked(searchAmllDbSongs).mockResolvedValue([{
+                id: 1, filename: '', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
+                ncmMusicIds: ['202'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
+            }] as never);
+            // NetEase's song 101 lent CHORUS; its ranges for 202 mark the verse.
+            vi.mocked(netease.getChorusRanges).mockResolvedValue([{ startTime: 0, endTime: 10 }]);
+            const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'netease' });
+            expect(match).toMatchObject({ source: 'amll', id: 202 });
+            expect(netease.getChorusRanges).toHaveBeenCalledWith(202);
+            expect(chorusLines(match)).toEqual([['Verse', true], ['Chorus', false], ['Outro', false]]);
+
+            // With none for 202, the lent ranges only stand in.
+            vi.mocked(netease.getChorusRanges).mockResolvedValue([]);
+            const lent = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'netease' });
+            expect(chorusLines(lent)).toEqual([['Verse', false], ['Chorus', true], ['Outro', false]]);
         });
     });
 });
