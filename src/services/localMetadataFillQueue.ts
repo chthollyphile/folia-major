@@ -69,7 +69,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const concurrency = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY);
     const maxFailures = Math.max(1, deps.maxFailures ?? LOCAL_METADATA_FILL_MAX_FAILURES);
     const retryBaseMs = deps.retryBaseMs ?? LOCAL_METADATA_FILL_RETRY_BASE_MS;
-    const pending: string[] = [];
+    /** Waiting to run, in queueing order (a Set keeps insertion order): membership and removal are O(1) at library scale. */
+    const pending = new Set<string>();
     const running = new Map<string, AbortController>();
     const retryTimers = new Map<string, () => void>();
     /** Failed runs in a row per song, since it was last queued from outside. */
@@ -83,12 +84,12 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         active: false, pending: 0, running: 0, waitingRetry: 0, completed: 0, total: 0, lastFinishedAt: null,
     };
 
-    const isActive = () => pending.length > 0 || running.size > 0 || retryTimers.size > 0;
+    const isActive = () => pending.size > 0 || running.size > 0 || retryTimers.size > 0;
 
     const emit = () => {
         progress = {
             active: isActive(),
-            pending: pending.length,
+            pending: pending.size,
             running: running.size,
             waitingRetry: retryTimers.size,
             completed,
@@ -118,12 +119,12 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 const count = (failures.get(songId) ?? 0) + 1;
                 failures.set(songId, count);
                 // Queued again meanwhile: that run is the retry.
-                if (count < maxFailures && enabled && !pending.includes(songId)) {
+                if (count < maxFailures && enabled && !pending.has(songId)) {
                     const cancelTimer = deps.schedule(() => {
                         retryTimers.delete(songId);
                         if (!enabled) return;
-                        if (!pending.includes(songId)) {
-                            pending.push(songId);
+                        if (!pending.has(songId)) {
+                            pending.add(songId);
                             total += 1;
                         }
                         pump();
@@ -162,20 +163,18 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
 
     function pump() {
         if (!enabled) return;
-        for (let index = 0; index < pending.length && running.size < concurrency;) {
-            const songId = pending[index];
-            if (running.has(songId)) {
-                index += 1;
-                continue;
-            }
-            pending.splice(index, 1);
+        // Deleting the visited entry while iterating a Set is safe; a song still running stays for after it settles.
+        for (const songId of pending) {
+            if (running.size >= concurrency) break;
+            if (running.has(songId)) continue;
+            pending.delete(songId);
             start(songId);
         }
     }
 
     const cancelAll = () => {
         running.forEach(controller => controller.abort());
-        pending.length = 0;
+        pending.clear();
         retryTimers.forEach(cancelTimer => cancelTimer());
         retryTimers.clear();
         failures.clear();
@@ -192,8 +191,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                     cancelTimer();
                     retryTimers.delete(songId);
                 }
-                if (pending.includes(songId)) continue;
-                pending.push(songId);
+                if (pending.has(songId)) continue;
+                pending.add(songId);
                 total += 1;
             }
             pump();
@@ -218,9 +217,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 retryTimers.delete(songId);
                 failures.delete(songId);
             });
-            const kept = pending.filter(songId => !dropped.has(songId));
-            pending.length = 0;
-            pending.push(...kept);
+            dropped.forEach(songId => pending.delete(songId));
             emit();
         },
         getProgress: () => progress,
