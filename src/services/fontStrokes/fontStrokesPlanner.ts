@@ -132,7 +132,16 @@ export class FontStrokesPlanner<C, R> {
             do {
                 this.again = false;
                 while (this.consumers.size) {
-                    if (!(await this.step())) break;
+                    let progressed: boolean;
+                    try {
+                        progressed = await this.step();
+                    } catch (error) {
+                        // 光栅化、等字体、做字形抛出来的：按临时失败退避，不让这一轮的 promise 带着异常没人接
+                        console.warn('[FontStrokes] planner step failed', error);
+                        this.failed();
+                        progressed = false;
+                    }
+                    if (!progressed) break;
                 }
             } while (this.shouldRunAgain());
         } finally {
@@ -239,6 +248,8 @@ export class FontStrokesPlanner<C, R> {
             console.info('[FontStrokes] font strokes unavailable on this machine, not retrying this session');
             return;
         }
+        // 使用方都走了：stop() 已经清掉退避，不再为没人要的字排重试
+        if (!this.consumers.size) return;
         const table = this.deps.backoffMs ?? PLANNER_BACKOFF_MS;
         const delay = table[Math.min(this.attempts, table.length - 1)];
         this.attempts += 1;
