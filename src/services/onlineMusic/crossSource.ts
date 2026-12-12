@@ -225,8 +225,7 @@ export const declaredParticipants = (feature: CrossSourceFeature): CrossSourceDe
         // the one of its id or taking its place where there is none. All of them in one order, the lyric registry's
         // (a built-in platform keeps its place whether its mod or its fallback answers), the sources that are no lyric
         // source after them in the order they registered. One order and not "the registry's entries first": a fallback
-        // is such an entry, and would otherwise jump ahead of the mods (a KuGou fallback before a QQ mod, where the
-        // order is NetEase, QQ, KuGou).
+        // is such an entry, and would otherwise jump ahead of a mod whose platform comes before its own in the order.
         const listed: CrossSourceDeclaration[] = LYRIC_SOURCES
             .filter(source => source.metadataMatch && getRegisteredLyricSource(source.id))
             .map(source => ({ sourceId: source.id, access: 'anonymous', checksAvailability: false }));
