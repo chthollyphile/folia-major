@@ -327,12 +327,12 @@ const coverPictureChange = (before: LocalSong, after: LocalSong): LocalSongCover
 
 /**
  * Records the outcome of an automatic search that found nothing or failed, worked out from the state stored now (a
- * failure counts on from the last one); the song's fields are not touched. Nothing is written once `signal` is aborted,
+ * failure counts on from the last one; undefined forgets the state); the song's fields are not touched. Nothing is written once `signal` is aborted,
  * nor for a record whose tags are not read (yet): what was searched for was not what its tags say.
  */
 export const recordLocalSongMetadataMatchState = async (
     songId: string,
-    next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState,
+    next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState | undefined,
     options: { signal?: AbortSignal } = {},
 ): Promise<void> => {
     await appDatabase.transaction('rw', [appDatabase.local_music], async () => {

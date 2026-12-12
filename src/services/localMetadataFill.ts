@@ -14,7 +14,11 @@ import {
 import { appDatabase } from './appDatabase';
 import { participants } from './onlineMusic/crossSource';
 import { removeCachedCover } from './coverCache';
-import { reconcileLocalSongFieldPlans, restoreAutoMatchedFieldPlans } from './localLibraryFieldPlanWrites';
+import {
+    reconcileLocalSongFieldPlans,
+    recordLocalSongMetadataMatchState,
+    restoreAutoMatchedFieldPlans,
+} from './localLibraryFieldPlanWrites';
 import { isLocalMetadataAutoMatchEnabled } from './onlineMetadataSearchService';
 import { fillLocalSongMetadataOnline } from './localSongMetadataMatchService';
 import { autoMatchedCoverLane, BACKGROUND_COVER_OWNER } from './localMetadataCoverDownloads';
@@ -71,6 +75,24 @@ const notePatchedSong = (songId: string) => {
     else patchNotifyTimer ??= setTimeout(flushPatchedSongs, PATCH_NOTIFY_DELAY_MS);
 };
 
+/**
+ * The queue's breaker took these failures back: each also counted on the song's stored state (which decides whether a
+ * later fill may try it again), so they come off there too. A song once per failure taken back.
+ */
+const forgiveStoredFailures = (songIds: readonly string[]) => {
+    const counts = new Map<string, number>();
+    songIds.forEach(songId => counts.set(songId, (counts.get(songId) ?? 0) + 1));
+    counts.forEach((count, songId) => {
+        void recordLocalSongMetadataMatchState(songId, (previous) => {
+            if (previous?.result !== 'failed') return previous;
+            const failures = (previous.failures ?? 1) - count;
+            return failures > 0 ? { ...previous, failures } : undefined;
+        }).catch((error: unknown) => {
+            console.warn('[LocalMetadataFill] Taking back a failed match failed:', error);
+        });
+    });
+};
+
 /** Covers waiting in the lane past which a run waits before letting go of its slot: twice what the lane downloads at once. */
 const COVER_BACKLOG = 4;
 
@@ -104,6 +126,7 @@ const queue = createLocalMetadataFillQueue({
         return () => clearTimeout(timer);
     },
     now: () => Date.now(),
+    onFailuresForgiven: forgiveStoredFailures,
 });
 queue.setEnabled(isLocalMetadataAutoMatchEnabled());
 

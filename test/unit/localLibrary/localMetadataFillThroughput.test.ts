@@ -14,6 +14,7 @@ import {
 import { batchAutoMatchLocalSongMetadata, type LocalSongMetadataMatchUpdate } from '../../../src/services/localSongMetadataMatchService';
 import { applyLocalSongMatchSelection } from '../../../src/services/localSongMatchSelectionService';
 import { autoMatchedCoverLane } from '../../../src/services/localMetadataCoverDownloads';
+import { LOCAL_METADATA_FILL_BREAKER_THRESHOLD } from '../../../src/services/localMetadataFillQueue';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { cacheLocalSongOnlineCover, fetchCoverBlob, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
 import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from '../../../src/services/localMusicEvents';
@@ -27,7 +28,7 @@ import type * as OnlineMetadataSearch from '../../../src/services/onlineMetadata
 // how many songs it searches at once, and that a matched cover is downloaded apart from the searches (the next song
 // takes the slot before the cover is in) while a restore, a cancel, every switch off, the cover switch off, a changed
 // file or a cover picked by hand still keeps it out of the cache; that the searches wait when too many covers do; that
-// the folder batch's covers are its own.
+// the folder batch's covers are its own; and the breaker's pause after a run of failed searches.
 
 vi.mock('../../../src/services/onlineMetadataSearchService', async (importOriginal) => ({
     ...await importOriginal<typeof OnlineMetadataSearch>(),
@@ -399,5 +400,26 @@ describe('local metadata fill throughput', () => {
         await batch;
 
         expect(downloads[1].signal?.aborted).toBe(false);
+    });
+
+    // 中-4：连续失败到阈值，整队暂停；这些失败从歌的匹配状态上撤回，不算进「三次后放弃」。
+    it('pauses after a run of failed searches and takes the failures back off the songs', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const count = LOCAL_METADATA_FILL_BREAKER_THRESHOLD + 2;
+        await assignImportedSongs(songIds(count).map(fromFileName));
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockRejectedValue(new Error('source down'));
+
+        await enqueueLocalMetadataFill('all');
+
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress().pausedUntil).not.toBeNull());
+        await vi.waitFor(async () => {
+            const states = (await appDatabase.local_music.toArray()).map(song => song.metadataMatchState);
+            expect(states.filter(state => state?.result === 'failed')).toHaveLength(0);
+        });
+        // Four searched at once: the two still out when the breaker tripped failed during the pause, also taken back.
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress().running).toBe(0));
+        expect(findAutomaticOnlineMetadataCandidate).toHaveBeenCalledTimes(count);
+        expect(getLocalMetadataFillProgress()).toMatchObject({ running: 0, pending: count, waitingRetry: 0 });
+        warn.mockRestore();
     });
 });
