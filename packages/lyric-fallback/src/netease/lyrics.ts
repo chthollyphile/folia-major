@@ -77,7 +77,9 @@ export const neteaseLyricsOf = (env: FallbackEnv, answer: Fields): FallbackLyric
 // take past the lyric's answer; a chorus later than that is left out.
 const CHORUS_GRACE_MS = 1_500;
 // The gate gives the whole call 5 s; a lyric that was slow to come waits for its chorus only until this much of the call
-// has passed (a margin under the gate's limit), so waiting for the chorus never costs the lyric itself.
+// has passed (a margin under the gate's limit). Counted from when the gate starts the work, not from when the call was
+// made: a foreground call that waited in the gate's queue can still run past its limit while waiting for the chorus, and
+// then this round goes without the lyric (the gate keeps the answer, so the next ask has it).
 const CALL_BUDGET_MS = 4_500;
 
 type ChorusOutcome = { ranges: FallbackChorusRange[] } | { error: unknown } | { late: true };
