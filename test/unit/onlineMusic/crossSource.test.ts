@@ -56,8 +56,9 @@ const state = (overrides: Partial<CrossSourceState> = {}): CrossSourceState => (
 
 describe('crossSource · the five states (plan §7.1)', () => {
     it('uses an enabled source that works anonymously, signed in or not', () => {
-        expect(resolveParticipants([declaration()], () => state())).toEqual({ ready: ['alpha'], skipped: [] });
-        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual({ ready: ['alpha'], skipped: [] });
+        const asked = { ready: ['alpha'], skipped: [], routes: { alpha: 'source' }, standIns: {} };
+        expect(resolveParticipants([declaration()], () => state())).toEqual(asked);
+        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual(asked);
     });
 
     it('uses an enabled source that needs an account while one is signed in', () => {
@@ -66,7 +67,7 @@ describe('crossSource · the five states (plan §7.1)', () => {
 
     it('skips an enabled source that needs an account while nobody is signed in: needs-account', () => {
         expect(resolveParticipants([declaration({ access: 'account' })], () => state()))
-            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }] });
+            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }], routes: {}, standIns: {} });
     });
 
     it('skips an enabled source whose getAvailability says it is not set up or cannot run here, for that reason', () => {
@@ -92,7 +93,12 @@ describe('crossSource · the five states (plan §7.1)', () => {
             declaration({ sourceId: 'c' }),
             declaration({ sourceId: 'b' }),
         ], ({ sourceId }) => state({ enabled: sourceId !== 'host' }));
-        expect(result).toEqual({ ready: ['c', 'host', 'b'], skipped: [{ sourceId: 'a', reason: 'needs-account' }] });
+        expect(result).toEqual({
+            ready: ['c', 'host', 'b'],
+            skipped: [{ sourceId: 'a', reason: 'needs-account' }],
+            routes: { c: 'source', host: 'source', b: 'source' },
+            standIns: {},
+        });
     });
 });
 
@@ -240,7 +246,7 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
 
     it('with no platform at all: every feature has no source, and none of them throws', async () => {
         for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
-        expect(participants('search')).toEqual({ ready: [], skipped: [] });
+        expect(participants('search')).toEqual({ ready: [], skipped: [], routes: {}, standIns: {} });
         expect(participants('metadata').ready).toEqual([]);
         // AMLL DB is the host's own and stays.
         expect(participants('lyrics').ready).toEqual(['amll']);

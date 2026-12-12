@@ -39,8 +39,9 @@ const matchingOnly: CrossSourceState = { enabled: false, matchingOnly: true, ava
 
 describe('the two new rows of the table (pure)', () => {
     it('uses a matching-only source for the lyric and the metadata match when it needs no account', () => {
-        expect(resolveParticipants([declaration()], () => matchingOnly, 'lyrics')).toEqual({ ready: ['alpha'], skipped: [] });
-        expect(resolveParticipants([declaration()], () => matchingOnly, 'metadata')).toEqual({ ready: ['alpha'], skipped: [] });
+        const asked = { ready: ['alpha'], skipped: [], routes: { alpha: 'source' }, standIns: {} };
+        expect(resolveParticipants([declaration()], () => matchingOnly, 'lyrics')).toEqual(asked);
+        expect(resolveParticipants([declaration()], () => matchingOnly, 'metadata')).toEqual(asked);
     });
 
     it('skips it as matching-only for the federated search, and wherever the feature needs an account', () => {
