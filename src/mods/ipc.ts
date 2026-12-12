@@ -282,7 +282,7 @@ export const getSourceStates = async (): Promise<SourceStatesAnswer> => {
     if (!mods?.getSourceStates) return EMPTY_SOURCE_STATES;
     try {
         const response = await mods.getSourceStates();
-        if (!response?.ok) return { ...EMPTY_SOURCE_STATES, failed: true };
+        if (!response.ok) return { ...EMPTY_SOURCE_STATES, failed: true };
         return {
             states: response.states ?? {},
             sources: Array.isArray(response.sources) ? response.sources : [],

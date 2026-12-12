@@ -55,8 +55,6 @@ const fakeAccess = () => ({
     sharesChorusRanges: true,
 }) satisfies LyricSourceFallbackAccess;
 
-const target = { title: 't', artist: 'a', durationMs: 0 };
-
 afterEach(() => {
     vi.restoreAllMocks();
 });
