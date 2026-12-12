@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFallbackPlatforms, FallbackError, type FallbackPlatform, type FallbackRequest } from '@folia/lyric-fallback';
+import { FallbackError, type FallbackRequest } from '@folia/lyric-fallback';
+import { createFallback } from '../../../packages/lyric-fallback/src/qq';
 import { findLyricFallbackRule, lyricFallbackBody } from '../../../shared/lyricRelay.mjs';
 import { lyricFallbackFailureOf } from '@/services/lyricFallback/gate';
 import { toFallbackSong, toHostFallbackSong, toProviderResult } from '@/services/lyricFallback/toProviderResult';
@@ -46,8 +47,7 @@ const fakeQq = (answers: Answers) => {
         if (!(method in answers)) throw new Error(`no answer for ${method}`);
         return { status: 200, text: JSON.stringify(answers[method]) };
     });
-    const [qq] = createFallbackPlatforms({ request }).filter(platform => platform.id === 'qq');
-    return { qq: qq as FallbackPlatform, requests, request };
+    return { qq: createFallback({ request }), requests, request };
 };
 
 const bodyOf = (request: FallbackRequest) => JSON.parse(request.body ?? '{}') as {

@@ -58,7 +58,8 @@ const detail = async (env: FallbackEnv, id: string): Promise<FallbackSong | null
 };
 
 /** QQ's fallback, its requests sent through `env`. */
-export const createQqFallback = (env: FallbackEnv): FallbackPlatform => ({
+/** The platform's fallback, by the name every `src/<id>/index.ts` gives it (the build's platform list imports it). */
+export const createFallback = (env: FallbackEnv): FallbackPlatform => ({
     id: 'qq',
     search: (query, limit) => search(env, query, limit),
     lyrics: song => fetchQqLyrics(env, song),

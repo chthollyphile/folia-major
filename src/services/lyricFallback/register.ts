@@ -1,4 +1,5 @@
-import { createFallbackPlatforms, type FallbackEnv, type FallbackPlatform } from '@folia/lyric-fallback';
+import fallbackPlatforms from 'virtual:folia-lyric-fallback-platforms';
+import type { FallbackEnv, FallbackPlatform } from '@folia/lyric-fallback';
 import {
     registerLyricSourceFallback,
     type LyricSourceEntry,
@@ -10,10 +11,12 @@ import { createLyricFallbackTransport } from './transport';
 
 // src/services/lyricFallback/register.ts
 // Puts the fallback package's platforms (packages/lyric-fallback) into the fallback layer of the lyric source registry
-// (lyricSources.ts), each under its platform's own id: the platforms this build carries, nothing else. Their requests go
-// out through the app's relay (transport.ts). What is registered here is the bare access: whoever asks a fallback gets it
-// through the policy's gate (lyricSources.ts getLyricSourceFallbackAccess, policy.ts `reach`), which checks the switch, the
-// build and the first-run question and keeps the rate limit and the breaker, so nothing here asks anything on its own.
+// (lyricSources.ts), each under its platform's own id: the platforms this build carries, nothing else. Only those are in
+// the bundle at all (virtual:folia-lyric-fallback-platforms, dev/build/lyricFallbackPlatforms.mjs); the list is read
+// again here, which leaves a test (with every platform in its bundle) to choose. Their requests go out through the app's
+// relay (transport.ts). What is registered here is the bare access: whoever asks a fallback gets it through the policy's
+// gate (lyricSources.ts getLyricSourceFallbackAccess, policy.ts `reach`), which checks the switch, the build and the
+// first-run question and keeps the rate limit and the breaker, so nothing here asks anything on its own.
 //
 // Main window only (bootstrap.tsx), beside the policy: the other windows run no automatic match.
 
@@ -63,7 +66,7 @@ export const registerLyricFallbackPlatforms = (options: LyricFallbackRegistratio
     if (registered) return registered;
     const carried = options.platforms ?? lyricFallbackBuildPlatforms();
     const request = options.request ?? createLyricFallbackTransport();
-    const platforms = createFallbackPlatforms({ request }).filter(platform => carried.includes(platform.id));
+    const platforms = fallbackPlatforms.filter(platform => carried.includes(platform.id)).map(platform => platform.create({ request }));
     const undo = platforms.map(platform => registerLyricSourceFallback(entryOf(platform), fallbackAccessOf(platform)));
     const unregister = () => {
         if (registered !== unregister) return;

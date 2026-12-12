@@ -1,6 +1,7 @@
 // @builtin-sources
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createFallbackPlatforms, type FallbackPlatform, type FallbackRequest } from '@folia/lyric-fallback';
+import type { FallbackRequest } from '@folia/lyric-fallback';
+import { createFallback } from '../../../packages/lyric-fallback/src/qq';
 import type { SongResult } from '@/types';
 import type { FoliumSourceDef } from '@/mods/folium/sources/contract';
 import { toHostSong } from '@/mods/folium/registries/sourceDtos';
@@ -35,13 +36,13 @@ const answering = (answer: unknown) => vi.fn<typeof fetch>(async () => new Respo
 
 const fallbackQq = (answer: unknown) => {
     const requests: FallbackRequest[] = [];
-    const [qq] = createFallbackPlatforms({
+    const qq = createFallback({
         request: async (request) => {
             requests.push(request);
             return { status: 200, text: JSON.stringify(answer) };
         },
-    }).filter(platform => platform.id === 'qq');
-    return { qq: qq as FallbackPlatform, requests };
+    });
+    return { qq, requests };
 };
 
 /** Both ways' host songs for the recorded search answer, in its order. */

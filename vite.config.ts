@@ -8,7 +8,7 @@ import { webSourcePlugin } from './dev/sources/webSourcePlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
-import { lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
+import { lyricFallbackPlatformsPlugin, lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
 import {
   LYRIC_FALLBACK_PLATFORMS,
   LYRIC_FALLBACK_RELAY_USE,
@@ -318,6 +318,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       webSourcePlugin(),
       icuFoliaDataPlugin(),
       nebbiaStrokesPlugin(),
+      // Only the fallback platforms this build carries are bundled (virtual:folia-lyric-fallback-platforms).
+      lyricFallbackPlatformsPlugin({ platforms: lyricFallbackPlatforms }),
       // The desktop build leaves the fallback's list in dist/, for the installer's to be checked against.
       ...(process.env.ELECTRON === 'true' ? [lyricFallbackStampPlugin(lyricFallbackPlatforms)] : []),
       react(),
