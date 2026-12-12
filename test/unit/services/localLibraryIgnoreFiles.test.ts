@@ -25,12 +25,20 @@ vi.mock('@/services/localMusicService', () => ({
 
 class FakeFile {
     constructor(public name: string, public content: string) {}
+    /** Set to make the next write fail, the way a full disk or a file locked by another program does. */
+    failWrite: Error | null = null;
+    /** Writables abandoned with abort(), which drops their swap file instead of leaving it locked. */
+    aborted = 0;
     async getFile() { return new File([this.content], this.name); }
     async createWritable() {
         let next = '';
         return {
-            write: async (data: string) => { next += data; },
+            write: async (data: string) => {
+                if (this.failWrite) throw this.failWrite;
+                next += data;
+            },
             close: async () => { this.content = next; },
+            abort: async () => { this.aborted += 1; },
         };
     }
 }
@@ -173,6 +181,17 @@ describe('saving', () => {
     it('writes nothing to a folder that is no longer imported', async () => {
         vi.mocked(getDirHandles).mockResolvedValue({});
         expect(await saveLocalLibraryIgnoreFile('Music/.foliaignore', 'x\n')).toEqual({ status: 'unavailable' });
+        expect(resyncFolder).not.toHaveBeenCalled();
+    });
+
+    it('abandons the write when it fails, leaving the file as it was and not rescanning', async () => {
+        const file = album.entries[0] as FakeFile;
+        file.failWrite = Object.assign(new Error('disk full'), { name: 'QuotaExceededError' });
+
+        await expect(saveLocalLibraryIgnoreFile('Music/Album/.foliaignore', '*.wav\n')).rejects.toThrow('disk full');
+
+        expect(file.aborted).toBe(1);
+        expect(file.content).toBe('*.flac\n');
         expect(resyncFolder).not.toHaveBeenCalled();
     });
 

@@ -37,7 +37,7 @@ type PermissionAwareHandle = FileSystemDirectoryHandle & {
 };
 
 type WritableFileHandle = FileSystemFileHandle & {
-    createWritable: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void> }>;
+    createWritable: () => Promise<{ write: (data: string) => Promise<void>; close: () => Promise<void>; abort: () => Promise<void> }>;
 };
 
 export const ignoreFilePathInFolder = (folderPath: string): string => `${folderPath}/${FOLIA_IGNORE_FILE_NAME}`;
@@ -139,8 +139,15 @@ export const saveLocalLibraryIgnoreFile = async (path: string, text: string): Pr
     const directory = await resolveDirectory(root, folders);
     const handle = await directory.getFileHandle(FOLIA_IGNORE_FILE_NAME, { create: true }) as WritableFileHandle;
     const writable = await handle.createWritable();
-    await writable.write(text);
-    await writable.close();
+    try {
+        await writable.write(text);
+        await writable.close();
+    } catch (error) {
+        // Abandoned, the file keeps what it had: close() is what replaces it, and abort() drops the swap file that
+        // would otherwise stay locked until the stream is collected.
+        await writable.abort().catch(() => undefined);
+        throw error;
+    }
     console.log(`[LocalLibraryIgnore] Wrote "${path}", rescanning "${rootFolderName}"`);
     try {
         // A lost handle would have failed above already; no picker opens from here.
