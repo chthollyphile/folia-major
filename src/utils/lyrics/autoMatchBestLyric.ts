@@ -137,7 +137,7 @@ function selectBestCandidate(
     target: { title: string; artist: string; durationMs: number; album?: string }
 ): CandidatePick {
     const isReliableCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
-        details.titleMatched && (details.artistMatched || details.albumMatched === true);
+        details.titleMatched && details.identityMatched;
     const isAcceptedCandidate = (details: ReturnType<typeof calculateMatchScoreDetails>) =>
         isReliableCandidate(details) && details.score >= AUTO_MATCH_MIN_SCORE;
 
@@ -712,6 +712,8 @@ export async function autoMatchBestLyric(
     );
     if (!alternate || alternate === artist) return best;
     console.log(`[autoMatchBestLyric] Searching again with the artist as "${alternate}"`);
+    // Only the artist changes here: the title is scored as it is, and a katakana title ("レモン") does not match its
+    // Latin spelling ("Lemon"). A title under another name is the alias search's, above.
     const alternateMatch = await matchUnderArtist(title, alternate, durationMs, options, run);
     return alternateMatch && !isLastResort(alternateMatch) ? alternateMatch : best ?? alternateMatch;
 }

@@ -211,7 +211,7 @@ describe('a cover matched for lyrics', () => {
     ])('does not read %s as a cover', (title, artist, other) => {
         const details = calculateMatchScoreDetails({ title, artist, album: 'Some Album', durationMs: 240_000 }, other, 'lyrics');
         expect(details.coverTimingMatched).toBe(false);
-        expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
+        expect(details.titleMatched && details.identityMatched).toBe(false);
     });
 
     // The title without the mark must be the candidate's, naming the same cut: a near title is another song, and a
@@ -250,14 +250,14 @@ describe('a cover matched for lyrics', () => {
     ])('does not take %s for %s on the lengths alone', (title, other) => {
         const details = calculateMatchScoreDetails({ title, artist: 'Cover Singer', durationMs: 240_000 }, candidate(other, ['Someone Else'], 'Other Album'), 'lyrics');
         expect(details.coverTimingMatched).toBe(false);
-        expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
+        expect(details.titleMatched && details.identityMatched).toBe(false);
     });
 
     it.each(covers)('does not take the original\'s recording for %s when the lengths differ or are not known', (_title, cover, original) => {
         for (const durationMs of [original.durationMs! + 5_000, 0]) {
             const details = calculateMatchScoreDetails(cover, { ...original, durationMs }, 'lyrics');
             expect(details.coverTimingMatched).toBe(false);
-            expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
+            expect(details.titleMatched && details.identityMatched).toBe(false);
         }
     });
 
@@ -276,5 +276,70 @@ describe('a cover matched for lyrics', () => {
             expect(details.titleSimilarity).toBeLessThan(1);
             expect(details.coverTimingMatched).toBe(false);
         }
+    });
+});
+
+describe('whose song a cover mark names', () => {
+    // The original's channel-style name is read by either of its halves.
+    it('takes the original a mark names when its recording gives the name as a channel', () => {
+        const target = { title: 'Henceforth (Cover：結城さくな)', artist: 'Cover Singer', durationMs: 240_000 };
+        const details = calculateMatchScoreDetails(target, candidate('Henceforth', ['Sakuna Ch. 結城さくな']), 'lyrics');
+        expect(details.coverTimingMatched).toBe(true);
+        expect(calculateMatchScoreDetails(target, candidate('Henceforth', ['Mori Calliope Ch. hololive-EN']), 'lyrics').coverTimingMatched).toBe(false);
+    });
+
+    // "X翻唱" and "X cover" are as often the singer's own cover as one of X's song: when X is all the song's artists,
+    // there is no one else to sing it, and the mark names no original.
+    it('reads a mark naming the song\'s only artist as naming the singer', () => {
+        const zhouShen = { title: 'Lemon (周深 cover)', artist: '周深', durationMs: 240_000 };
+        const own = calculateMatchScoreDetails(zhouShen, candidate('Lemon', ['周深']));
+        expect(own.titleSimilarity).toBe(1);
+        expect(own.score).toBeGreaterThanOrEqual(AUTO_MATCH_MIN_SCORE);
+        const original = calculateMatchScoreDetails({ ...zhouShen, title: 'Lemon (周深翻唱)' }, candidate('Lemon', ['米津玄師'], 'Lemon'), 'lyrics');
+        expect(original.coverTimingMatched).toBe(true);
+        expect(original.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+});
+
+describe('a cover in another language', () => {
+    // The language named in a bracket of its own: the original's words are not this cover's.
+    it.each([
+        'Lemon (Cover) (中文)',
+        'Lemon (Cover) [English]',
+        'Lemon【中文】(翻唱)',
+        'Lemon (Cover) (中文版)',
+    ])('does not take the original\'s recording for %s on the lengths alone', (title) => {
+        const details = calculateMatchScoreDetails({ title, artist: 'Cover Singer', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+        expect(details.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+
+    it('takes the original\'s recording for a cover in no other language', () => {
+        const details = calculateMatchScoreDetails({ title: 'Lemon (Cover)', artist: 'Cover Singer', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(true);
+    });
+});
+
+describe('a candidate whose title brackets a language or an arrangement', () => {
+    // Another language's words, or an arrangement with other timing or none: not the cover's lyrics.
+    it.each(['Lemon (Japanese)', 'Lemon (English Ver.)', 'Lemon (Orchestra)', 'Lemon (Music Box)'])('is not taken for a cover on the lengths alone: %s', (other) => {
+        const details = calculateMatchScoreDetails({ title: 'Lemon (Cover)', artist: 'Cover Singer', durationMs: 240_000 }, candidate(other, ['米津玄師']), 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+    });
+
+    // The same recording, moved about between the ears: its words and timing are the original's.
+    it('is taken for a cover on the lengths alone when it is the recording itself (8D Audio)', () => {
+        const details = calculateMatchScoreDetails({ title: 'Lemon (Cover)', artist: 'Cover Singer', durationMs: 240_000 }, candidate('Lemon (8D Audio)', ['米津玄師']), 'lyrics');
+        expect(details.coverTimingMatched).toBe(true);
+    });
+
+    it('is not taken on identity for the song in another language', () => {
+        const target = { title: 'Lemon', artist: 'TWICE', durationMs: 240_000 };
+        for (const purpose of ['metadata', 'lyrics'] as const) {
+            const details = calculateMatchScoreDetails(target, candidate('Lemon (Japanese)', ['TWICE']), purpose);
+            expect(details.titleMatched).toBe(false);
+            expect(details.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+        }
+        expect(calculateMatchScoreDetails({ ...target, title: 'Lemon (Japanese)' }, candidate('Lemon (日本語)', ['TWICE'])).titleMatched).toBe(true);
     });
 });
