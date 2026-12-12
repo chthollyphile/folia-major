@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { LYRIC_FALLBACK_PLATFORMS, lyricFallbackDefaultsFor } from '../../shared/lyricRelay.mjs';
 
 // dev/build/lyricFallbackPlatforms.mjs
@@ -24,4 +26,40 @@ export const resolveLyricFallbackPlatforms = (env) => {
         return LYRIC_FALLBACK_PLATFORMS.filter(id => wanted.includes(id));
     }
     return [...lyricFallbackDefaultsFor(env)];
+};
+
+/**
+ * 桌面版构建在 dist/ 里留的戳：窗口构建时注入的那份列表。打包时 build/bundledSources.mjs 拿它和写进安装包 package.json 的那份
+ * 比对（lyricFallbackStampMismatch），对不上就停：页面的 __LYRIC_FALLBACK_PLATFORMS__ 和主进程中转放行的不会悄悄不一致。
+ */
+export const LYRIC_FALLBACK_STAMP = 'lyric-fallback-platforms.json';
+
+/**
+ * vite 插件：`vite build` 时把 `platforms` 写成 dist/ 里的戳。
+ * @param {readonly string[]} platforms
+ */
+export const lyricFallbackStampPlugin = (platforms) => ({
+    name: 'folia-lyric-fallback-stamp',
+    apply: 'build',
+    generateBundle() {
+        this.emitFile({ type: 'asset', fileName: LYRIC_FALLBACK_STAMP, source: `${JSON.stringify(platforms)}\n` });
+    },
+});
+
+/**
+ * dist/ 的戳和打包要写的列表对不上时的说明，对得上时是 null。
+ * @param {readonly string[]} platforms
+ * @param {string} distDir
+ * @returns {string | null}
+ */
+export const lyricFallbackStampMismatch = (platforms, distDir) => {
+    const file = path.join(distDir, LYRIC_FALLBACK_STAMP);
+    let stamped;
+    try {
+        stamped = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+        return `dist/${LYRIC_FALLBACK_STAMP} 读不到：先用同一个 FOLIA_LYRIC_FALLBACK_PLATFORMS 跑 ELECTRON=true vite build`;
+    }
+    if (Array.isArray(stamped) && JSON.stringify(stamped) === JSON.stringify(platforms)) return null;
+    return `页面构建时带的保底平台是 ${JSON.stringify(stamped)}，打包要写的是 ${JSON.stringify(platforms)}：两步要用同一个 FOLIA_LYRIC_FALLBACK_PLATFORMS`;
 };

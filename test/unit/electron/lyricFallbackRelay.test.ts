@@ -1,8 +1,12 @@
 // @vitest-environment node
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LYRIC_RELAY_TABLE } from '../../../shared/lyricRelay.mjs';
 import { bundledSourcesConfig } from '../../../build/bundledSources.mjs';
+import { LYRIC_FALLBACK_STAMP, lyricFallbackStampMismatch, lyricFallbackStampPlugin } from '../../../dev/build/lyricFallbackPlatforms.mjs';
 
 // test/unit/electron/lyricFallbackRelay.test.ts
 // The desktop's lyric relay in its fallback use (electron/lyricFallbackRelay.cjs): it lets through the platforms the
@@ -60,6 +64,22 @@ describe('the desktop lyric fallback relay', () => {
             .toEqual(LYRIC_RELAY_TABLE.defaults.desktop);
         expect(bundledSourcesConfig({ bundled: undefined, lyricFallback: 'kugou' }).extraMetadata.foliaLyricFallbackPlatforms).toEqual(['kugou']);
         expect(() => bundledSourcesConfig({ bundled: undefined, lyricFallback: 'kuwo' })).toThrow(/kuwo/);
+    });
+
+    it('stops a package whose window was built with another list (the stamp vite build leaves in dist/)', () => {
+        const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'folia-lyric-stamp-'));
+        try {
+            expect(lyricFallbackStampMismatch(['qq'], dist)).toMatch(/读不到/);
+            const emitted: Array<{ fileName: string; source: string }> = [];
+            const plugin = lyricFallbackStampPlugin(['qq', 'kugou']);
+            plugin.generateBundle.call({ emitFile: (file: { fileName: string; source: string }) => { emitted.push(file); } } as never);
+            expect(emitted.map(file => file.fileName)).toEqual([LYRIC_FALLBACK_STAMP]);
+            fs.writeFileSync(path.join(dist, LYRIC_FALLBACK_STAMP), emitted[0].source);
+            expect(lyricFallbackStampMismatch(['qq', 'kugou'], dist)).toBeNull();
+            expect(lyricFallbackStampMismatch(['netease', 'qq', 'kugou'], dist)).toMatch(/同一个 FOLIA_LYRIC_FALLBACK_PLATFORMS/);
+        } finally {
+            fs.rmSync(dist, { recursive: true, force: true });
+        }
     });
 
     it('refuses a platform the build does not carry, without fetching', async () => {
