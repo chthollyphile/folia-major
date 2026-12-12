@@ -3138,6 +3138,7 @@ export default {
     "localLibraryIgnoreClose": "Close",
     "localLibraryIgnoreSave": "Save and rescan",
     "localLibraryIgnoreSaving": "Saving…",
+    "localLibraryIgnoreChecking": "Working out which songs would leave…",
     "localLibraryIgnorePlaceholder": "One rule per line, such as Cache/ or *.tmp.mp3",
     "localLibraryIgnoreSaved": "Saved {{path}} and rescanned",
     "localLibraryIgnoreSavedNoRescan": "Saved {{path}}, but the rescan did not finish",

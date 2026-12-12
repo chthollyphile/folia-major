@@ -3138,6 +3138,7 @@ export default {
     "localLibraryIgnoreClose": "收起",
     "localLibraryIgnoreSave": "保存并重新扫描",
     "localLibraryIgnoreSaving": "正在保存…",
+    "localLibraryIgnoreChecking": "正在计算会移出的歌…",
     "localLibraryIgnorePlaceholder": "每行一条规则，例如 Cache/ 或 *.tmp.mp3",
     "localLibraryIgnoreSaved": "已保存 {{path}} 并重新扫描",
     "localLibraryIgnoreSavedNoRescan": "已保存 {{path}}，但重新扫描没有完成",

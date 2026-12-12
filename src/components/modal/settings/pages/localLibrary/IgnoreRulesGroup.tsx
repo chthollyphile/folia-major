@@ -26,9 +26,13 @@ import { IGNORE, O } from './options';
 const SYNTAX_DOC_URL = `https://github.com/chthollyphile/folia-major/blob/main/docs/local-library-management.md#${encodeURIComponent('使用-foliaignore-排除内容')}`;
 
 /** `original` is the text as read (or as last saved): the editor has changes of its own while `text` differs. */
-type Editor = { path: string; text: string; original: string; state: 'loading' | 'ready' | 'saving' };
+/** `checking`: working out, before a save, which songs it would take out; `saving`: writing and rescanning. */
+type Editor = { path: string; text: string; original: string; state: 'loading' | 'ready' | 'checking' | 'saving' };
 
 const hasUnsavedChanges = (editor: Editor | null): boolean => editor?.state === 'ready' && editor.text !== editor.original;
+
+/** A save under way (checked first, then written): nothing else may be opened, started or closed meanwhile. */
+const isSaving = (editor: Editor | null): boolean => editor?.state === 'checking' || editor?.state === 'saving';
 
 /** A save held back until the user agrees to the songs it takes out. */
 type PendingRemoval = { path: string; text: string; original: string; count: number; inPlaylists: number };
@@ -155,7 +159,7 @@ export const IgnoreRulesGroup: React.FC = () => {
         if (!editor || editor.state !== 'ready') return;
         const { path, text, original } = editor;
         const backToEditing = () => setEditor({ path, text, original, state: 'ready' });
-        setEditor({ path, text, original, state: 'saving' });
+        setEditor({ path, text, original, state: 'checking' });
         let preview: Awaited<ReturnType<typeof previewLocalLibraryIgnoreFile>>;
         try {
             preview = await previewLocalLibraryIgnoreFile(path, text);
@@ -212,11 +216,13 @@ export const IgnoreRulesGroup: React.FC = () => {
                 />
             )}
         >
-            <Button onClick={() => afterUnsavedChanges(closeEditor)} disabled={editor?.state === 'saving'}>
+            <Button onClick={() => afterUnsavedChanges(closeEditor)} disabled={isSaving(editor)}>
                 {t('options.localLibraryIgnoreClose')}
             </Button>
             <Button variant="primary" onClick={() => void save()} disabled={editor?.state !== 'ready'}>
-                {t(editor?.state === 'saving' ? 'options.localLibraryIgnoreSaving' : 'options.localLibraryIgnoreSave')}
+                {t(editor?.state === 'checking'
+                    ? 'options.localLibraryIgnoreChecking'
+                    : editor?.state === 'saving' ? 'options.localLibraryIgnoreSaving' : 'options.localLibraryIgnoreSave')}
             </Button>
         </Row>
     );
@@ -253,7 +259,7 @@ export const IgnoreRulesGroup: React.FC = () => {
                         )}
                         {root.ignoreFilePaths.map(path => (editor?.path === path ? editorRow(path) : (
                             <Row key={path} sub label={path}>
-                                <Button onClick={() => afterUnsavedChanges(() => void openFile(path))} disabled={editor?.state === 'saving'}>
+                                <Button onClick={() => afterUnsavedChanges(() => void openFile(path))} disabled={isSaving(editor)}>
                                     {t('options.localLibraryIgnoreEdit')}
                                 </Button>
                             </Row>
@@ -265,7 +271,7 @@ export const IgnoreRulesGroup: React.FC = () => {
                                 placeholder={t('options.localLibraryIgnoreNewPlaceholder')}
                                 onChange={value => setNewFolders(current => ({ ...current, [root.rootFolderName]: value }))}
                             />
-                            <Button onClick={() => startNewFile(root)} disabled={editor?.state === 'saving'}>
+                            <Button onClick={() => startNewFile(root)} disabled={isSaving(editor)}>
                                 {t('options.localLibraryIgnoreNewCreate')}
                             </Button>
                         </Row>

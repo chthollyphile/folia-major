@@ -3138,6 +3138,7 @@ export default {
     "localLibraryIgnoreClose": "Tutup",
     "localLibraryIgnoreSave": "Simpan dan pindai ulang",
     "localLibraryIgnoreSaving": "Menyimpan…",
+    "localLibraryIgnoreChecking": "Menghitung lagu yang akan keluar…",
     "localLibraryIgnorePlaceholder": "Satu aturan per baris, misalnya Cache/ atau *.tmp.mp3",
     "localLibraryIgnoreSaved": "{{path}} disimpan dan dipindai ulang",
     "localLibraryIgnoreSavedNoRescan": "{{path}} disimpan, tetapi pemindaian ulang tidak selesai",

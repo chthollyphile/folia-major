@@ -3138,6 +3138,7 @@ export default {
     "localLibraryIgnoreClose": "Đóng",
     "localLibraryIgnoreSave": "Lưu và quét lại",
     "localLibraryIgnoreSaving": "Đang lưu…",
+    "localLibraryIgnoreChecking": "Đang tính các bài sẽ bị đưa ra…",
     "localLibraryIgnorePlaceholder": "Mỗi dòng một quy tắc, ví dụ Cache/ hoặc *.tmp.mp3",
     "localLibraryIgnoreSaved": "Đã lưu {{path}} và quét lại",
     "localLibraryIgnoreSavedNoRescan": "Đã lưu {{path}}, nhưng việc quét lại chưa xong",

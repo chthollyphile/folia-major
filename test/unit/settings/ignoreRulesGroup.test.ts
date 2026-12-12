@@ -280,6 +280,22 @@ describe('a save that takes songs out', () => {
         expect(saveLocalLibraryIgnoreFile).not.toHaveBeenCalled();
     });
 
+    it('says it is working out what would leave while it checks, and lets nothing else start meanwhile', async () => {
+        const check = deferred<{ status: 'ready'; removedSongIds: string[]; inPlaylistCount: number }>();
+        vi.mocked(previewLocalLibraryIgnoreFile).mockReturnValue(check.promise);
+        await openAndChange('*.flac\n');
+
+        expect(buttons('options.localLibraryIgnoreChecking')).toHaveLength(1);
+        expect(buttons('options.localLibraryIgnoreSaving')).toHaveLength(0);
+        expect(textarea()?.disabled).toBe(true);
+        expect(buttons('options.localLibraryIgnoreEdit').every(button => button.disabled)).toBe(true);
+        expect(buttons('options.localLibraryIgnoreClose')[0].disabled).toBe(true);
+
+        await act(async () => { check.resolve({ status: 'ready', removedSongIds: [], inPlaylistCount: 0 }); });
+        await flush();
+        expect(saveLocalLibraryIgnoreFile).toHaveBeenCalled();
+    });
+
     it('says none of them are in playlists when none are', async () => {
         vi.mocked(previewLocalLibraryIgnoreFile).mockResolvedValue({ status: 'ready', removedSongIds: ['a'], inPlaylistCount: 0 });
         await openAndChange('*.flac\n');
