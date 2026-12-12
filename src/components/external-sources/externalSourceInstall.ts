@@ -20,6 +20,7 @@ import { openSettings } from '../../stores/useSettingsModalStore';
 // The mods modules load on demand, as the mods window does, so a start that never installs one does not load them.
 // One install per source at a time, whoever asks (the notice, the start prompt, "Settings → Sources"): a second ask
 // while one runs gets the same outcome, and useExternalSourceInstalls says which run and how the last one failed.
+// With the mod system's master switch off it fails at once ('mod-system-disabled'), asking nothing.
 
 export type ExternalSourceInstallOutcome =
     /** Installed. `switchedOn` is false when it was not switched on (the listener said no, or it failed: `error`). */
@@ -109,6 +110,12 @@ const noteInstall = (sourceId: string, outcome: ExternalSourceInstallOutcome | n
 export const installExternalSourceMod = (target: ExternalSourceTarget, onDownload?: () => void): Promise<ExternalSourceInstallOutcome> => {
     const running = inFlight.get(target.sourceId);
     if (running) return running;
+    // With the master switch off the main process installs nothing (it answers 'mod-system-disabled' only after the
+    // community mods confirmation and the whole download): say so before asking anything.
+    if (!useDesktopSettingsStore.getState().modSystemEnabled) {
+        console.info(`[ExternalSources] the mod system is off: ${target.awesome} is not installed`);
+        return Promise.resolve({ kind: 'failed', error: 'mod-system-disabled' });
+    }
     noteInstall(target.sourceId, null);
     const started = runInstall(target, onDownload).then((outcome) => {
         inFlight.delete(target.sourceId);

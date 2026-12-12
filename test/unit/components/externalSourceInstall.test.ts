@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // test/unit/components/externalSourceInstall.test.ts
 // Installing the community-maintained third-party mod of a source Folia no longer ships (externalSourceInstall.ts):
 // community mods first (the listener's "no" stops everything), then the mod market's Awesome-Folia release install,
-// then switching it on, whose confirmation is the takeover's. What each outcome says, and that a switch that fails for
-// another reason than the listener's "no" opens the mods window on the mod. A copy already on that runs the source
+// then switching it on, whose confirmation is the takeover's; with the mod system's master switch off, nothing is
+// asked. What each outcome says, and that a switch that fails for another reason than the listener's "no" opens the
+// mods window on the mod. A copy already on that runs the source
 // under its own id gets the takeover confirmation instead, and counts as installed only once it holds the source.
 // One install per source at a time, whoever asks: a second ask joins the first, and the shared state says which run
 // and how the last one failed.
 
-const desktop = vi.hoisted(() => ({ handleToggleCommunityMods: vi.fn<(on: boolean) => Promise<boolean>>(async () => true) }));
+const desktop = vi.hoisted(() => ({ modSystemEnabled: true, handleToggleCommunityMods: vi.fn<(on: boolean) => Promise<boolean>>(async () => true) }));
 vi.mock('@/stores/useDesktopSettingsStore', () => ({ useDesktopSettingsStore: { getState: () => desktop } }));
 
 const openSettings = vi.hoisted(() => vi.fn());
@@ -42,6 +43,7 @@ const installExternalSourceMod = (awesome: string, onDownload?: () => void) => i
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
+    desktop.modSystemEnabled = true;
     desktop.handleToggleCommunityMods.mockReset().mockResolvedValue(true);
     market.install.mockReset().mockResolvedValue({ ok: true });
     market.requestQuery.mockReset();
@@ -73,6 +75,16 @@ describe('installing an external source\'s mod', () => {
         expect(await installExternalSourceMod('some-source', () => heard.push('download'))).toEqual({ kind: 'declined' });
         expect(market.install).not.toHaveBeenCalled();
         expect(heard).toEqual([]);
+    });
+
+    it('with the master switch off fails at once: no community mods confirmation, no download', async () => {
+        desktop.modSystemEnabled = false;
+        const heard: string[] = [];
+        expect(await installExternalSourceMod('some-source', () => heard.push('download'))).toEqual({ kind: 'failed', error: 'mod-system-disabled' });
+        expect(desktop.handleToggleCommunityMods).not.toHaveBeenCalled();
+        expect(market.install).not.toHaveBeenCalled();
+        expect(heard).toEqual([]);
+        expect(useExternalSourceInstalls.getState().running.has('gone')).toBe(false);
     });
 
     it('says why the install failed, and switches nothing on', async () => {

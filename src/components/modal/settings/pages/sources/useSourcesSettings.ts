@@ -13,8 +13,9 @@ import { useModsStore } from '../../../../../mods/useModsStore';
 import { omni } from '../../../../../services/onlineMusic/omni';
 import { subscribeSourceDeclarations } from '../../../../../services/onlineMusic/sourceDeclarations';
 import { canSourceMatchOnly, knowsWhetherSourceMatchesOnly } from '../../../../../services/onlineMusic/sourceStates';
+import { useDesktopSettingsStore } from '../../../../../stores/useDesktopSettingsStore';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
-import { unheldExternalSources } from '../../../../external-sources/externalSourceHolders';
+import { listedUnheldExternalSources } from '../../../../external-sources/externalSourceHolders';
 import { buildSourceNotices, buildSourceRows, SILENT_SOURCE_ERRORS, sourceErrorReason, type SourceNoticeAction } from './sourcesModel';
 
 // src/components/modal/settings/pages/sources/useSourcesSettings.ts
@@ -43,6 +44,8 @@ export const useSourcesSettings = () => {
     // By source id; a source not asked yet, or not measured, has no entry.
     const [usage, setUsage] = useState<Readonly<Record<string, ModSourceUsageResult>>>({});
     const mods = useModsStore(state => state.mods);
+    // The unheld external sources are not listed with the master switch off (externalSourceHolders.ts).
+    const modSystemEnabled = useDesktopSettingsStore(state => state.modSystemEnabled);
     // Names, marks and what may be used only for matching follow the registry (a source mod starting or stopping).
     const registryVersion = useSyncExternalStore(subscribeRegistry, readRegistryVersion);
     // A source mod declares its capabilities after it registers: whether it may be used only for matching follows.
@@ -72,7 +75,9 @@ export const useSourcesSettings = () => {
         ? buildSourceRows(payload.sources, mods, { canMatchOnly: canSourceMatchOnly, knowsMatchOnly: knowsWhetherSourceMatchesOnly, sort: ids => omni.sortSourceIds(ids) })
         : []), [payload.sources, mods, registryVersion, declarationsVersion]);
     const notices = useMemo(() => buildSourceNotices(mods), [mods]);
-    const unheld = useMemo(() => (modsRead ? unheldExternalSources(externalSources, payload.sources, mods) : []), [modsRead, externalSources, payload.sources, mods]);
+    const unheld = useMemo(() => (
+        listedUnheldExternalSources({ modSystemEnabled, modsRead }, externalSources, payload.sources, mods)
+    ), [modSystemEnabled, modsRead, externalSources, payload.sources, mods]);
 
     // The disk use of each source a mod provides (what its "clear data" removes), read once per source after the rows
     // are drawn (the main process walks its folders) and again after a clear. Asked only where clearing works: the

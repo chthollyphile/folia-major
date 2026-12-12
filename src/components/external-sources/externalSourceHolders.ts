@@ -32,3 +32,17 @@ export const unheldExternalSources = (
         ? [{ sourceId, awesome: external.awesome }]
         : []
 ));
+
+/**
+ * The unheld external sources "Settings → Sources" lists: none before the mod list was read (a replacement installed
+ * but holding no row is not known yet), nor while the mod system's master switch is off (the user's mods are not
+ * discovered then, so who holds a source is not known, and nothing could be installed).
+ */
+export const listedUnheldExternalSources = (
+    known: { modSystemEnabled: boolean; modsRead: boolean },
+    externalSources: Readonly<Record<string, ModExternalSource>>,
+    rows: readonly Pick<ModSourceStateRow, 'sourceId'>[],
+    mods: readonly ModRuntimeInfo[],
+): ExternalSourceTarget[] => (
+    known.modSystemEnabled && known.modsRead ? unheldExternalSources(externalSources, rows, mods) : []
+);
