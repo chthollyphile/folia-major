@@ -53,6 +53,18 @@ describe('switching a source off', () => {
         expect(sourceSwitchedOff('alpha')).toBe(false);
     });
 
+    it('keeps a table the main process sent meanwhile, even when the call then fails', async () => {
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        setSourceStates({ alpha: 'enabled' });
+        ipc.answer = async (sourceId) => {
+            // The main process wrote it switched off and pushed its table, then failed reloading.
+            setSourceStates({ [sourceId]: 'disabled' });
+            return { ok: false, error: 'reload-failed' };
+        };
+        await switchSourceState('alpha', 'disabled');
+        expect(sourceSwitchedOff('alpha')).toBe(true);
+    });
+
     it('writes nothing ahead for any other switch', async () => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
         setSourceStates({ alpha: 'disabled' });

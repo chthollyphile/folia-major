@@ -95,15 +95,17 @@ export const switchSourceState = async (
 
 /*
  * Writes `sourceId` as switched off into this window's table ahead of the main process's answer. The function it returns
- * puts back what was there, unless the table has changed it since (the main process's own table arrived).
+ * puts back what was there, unless another table has been set since (the main process's own arrived): that one stands.
  */
 const markSwitchedOff = (sourceId: string): (() => void) | null => {
     const before = getSourceStates();
     if (before[sourceId] === 'disabled') return null;
     setSourceStates({ ...before, [sourceId]: 'disabled' });
+    const written = getSourceStates();
     return () => {
+        // Any table set since (the main process's own, which may already say switched off) replaces this object.
         const now = getSourceStates();
-        if (now[sourceId] !== 'disabled') return;
+        if (now !== written) return;
         const restored = Object.fromEntries(Object.entries(now).filter(([id]) => id !== sourceId));
         if (Object.hasOwn(before, sourceId)) restored[sourceId] = before[sourceId];
         setSourceStates(restored);
