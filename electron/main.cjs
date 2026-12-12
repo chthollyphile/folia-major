@@ -15,7 +15,8 @@ const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, c
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
-const { COMMUNITY_MODS_DEFAULT, COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
+const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
+const { MOD_SYSTEM_STORE_NAME, isFreshProfile: judgeFreshProfile } = require('./modSystem/freshProfile.cjs');
 const { MOD_PROTOCOL_PRIVILEGED_SCHEME, legacyMediaPrivilegedSchemes } = require('./modSystem/modProtocol.cjs');
 const { BUILTIN_LEGACY_MEDIA_SCHEMES } = require('./modSystem/builtinSources.cjs');
 const { createWindowPlaybackHandoffStore } = require('./windowPlaybackHandoff.cjs');
@@ -279,9 +280,13 @@ if (process.platform === 'darwin' && process.arch === 'x64') {
 }
 
 const store = new Store({ projectName: 'Folia' });
-// Read before anything writes the store: an empty one is a fresh profile, which the start prompt asks which
-// sources it uses (Folium 2.0 plan §5.3, modSystem.cjs). An upgraded profile always has something in it.
-const isFreshProfile = store.size === 0;
+// Read before anything writes either store: a fresh profile (freshProfile.cjs: this config store and the mod-system
+// store both empty) is asked which sources it uses on the start prompt (Folium 2.0 plan §5.3, modSystem.cjs) and
+// starts with community mods on. One that only lost its config store still has its mod records, and is not fresh.
+const isFreshProfile = judgeFreshProfile({
+  readConfigStore: () => store,
+  readModSystemStore: () => new Store({ name: MOD_SYSTEM_STORE_NAME }),
+});
 // Folium 2.0: the community mods switch, given once to a profile that has none (communityMods.cjs), before
 // anything reads it or the mod system's master switch (on by default from Folium 2.0): on for a fresh profile.
 const communityModsMigrated = migrateCommunityModsSetting(store, { freshProfile: isFreshProfile });
@@ -2799,7 +2804,7 @@ function getPublicSettings() {
     // On by default from Folium 2.0; a profile that switched it off keeps it off.
     [MOD_SYSTEM_ENABLED_SETTING_KEY]: readStoredBoolean(MOD_SYSTEM_ENABLED_SETTING_KEY, true),
     // Shown only: it is written through folia-mods:set-community (a native confirmation), never save-settings.
-    [COMMUNITY_MODS_SETTING_KEY]: readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, COMMUNITY_MODS_DEFAULT),
+    [COMMUNITY_MODS_SETTING_KEY]: readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, false),
     [BACKGROUND_THROTTLING_SETTING_KEY]: readStoredBoolean(BACKGROUND_THROTTLING_SETTING_KEY, false),
     [UPDATE_CHANNEL_SETTING_KEY]: getCurrentReleaseChannel().id,
     'enable_player_page_native_blur': NATIVE_BLUR_SUPPORTED && store.get('enable_player_page_native_blur') === true,
@@ -6390,8 +6395,9 @@ app.whenReady().then(async () => {
       getMainWindow: () => mainWindow,
       getLocaleKey: getMainLocaleKey,
       isFeatureEnabled: () => readStoredBoolean(MOD_SYSTEM_ENABLED_SETTING_KEY, true),
-      // Community mods (communityMods.cjs): read here, written by the mod system after its own confirmation.
-      isCommunityEnabled: () => readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, COMMUNITY_MODS_DEFAULT),
+      // Community mods (communityMods.cjs): read here, written by the mod system after its own confirmation. No record
+      // reads as off (fail closed): a fresh profile is on only through the record the migration above wrote.
+      isCommunityEnabled: () => readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, false),
       writeCommunityEnabled: (enabled) => store.set(COMMUNITY_MODS_SETTING_KEY, Boolean(enabled)),
       // The windows that run the app with the preload: each shows the community mods switch by itself.
       getFirstPartyWindows: () => [mainWindow, remoteControlWindow],

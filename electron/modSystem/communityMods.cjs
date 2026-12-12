@@ -47,13 +47,12 @@ const storedBoolean = (value) => {
     return undefined;
 };
 
-/** What a profile that never recorded the switch reads it as (main.cjs): on, as a fresh profile starts. */
-const COMMUNITY_MODS_DEFAULT = true;
-
 /*
  * Once per profile, before anything reads either switch: a profile that has no community record yet gets one, so
- * the switch always reads as what was written here and the default above never decides it for an existing profile.
- *   - A fresh profile (`freshProfile`: main.cjs found its config store empty) starts with it on.
+ * the switch always reads as what was written here. Where no record can be read, main.cjs reads it as off (fail
+ * closed): only this record turns it on.
+ *   - A fresh profile (`freshProfile`, freshProfile.cjs: its config store and mod-system store were both empty)
+ *     starts with it on.
  *   - A profile from before Folium 2.0, where the master switch was off by default and on meant "run the mods I
  *     installed": one whose master switch was explicitly on keeps its mods running (community on); any other (never
  *     touched, explicitly off) starts with it off, as it did when this record was first written.
@@ -70,7 +69,6 @@ const migrateCommunityModsSetting = (store, { freshProfile = false } = {}) => {
 module.exports = {
     MOD_SYSTEM_SETTING_KEY,
     COMMUNITY_MODS_SETTING_KEY,
-    COMMUNITY_MODS_DEFAULT,
     COMMUNITY_GATED_TIERS,
     isOfficialSourceMod,
     isAllowedWithoutCommunity,

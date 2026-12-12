@@ -53,6 +53,7 @@ const {
     FOLIUM_VERSION, resolveLoadPlan, satisfiesHostRange, classifyHostRange, parseDependency, permissionGuarding, isSourceManifest,
 } = require('./manifest.cjs');
 const { computeModDigest, shortDigest } = require('./modDigest.cjs');
+const { MOD_SYSTEM_STORE_NAME } = require('./freshProfile.cjs');
 const { verifyModSignature } = require('./modSignature.cjs');
 const { createModMarket, feedbackUrlOf, resolveMarketOrigin, resolveReleaseProxies } = require('./market.cjs');
 const { clearDirectoryContents, isBrokenDirectory, measureDirectoryBytes, resolveModStorageDirs } = require('./modFiles.cjs');
@@ -168,8 +169,9 @@ const createModSystem = ({
     // The windows that run the app with the preload (main.cjs: the main window and the remote-control window), for
     // the few notices every one of them shows. Without it only the main window is told.
     getFirstPartyWindows = null,
-    // Whether the main config store was empty when main.cjs made it (nothing had written it yet): a fresh profile,
-    // which owes the start prompt's sources page (plan §5.3). An upgraded profile never does.
+    // Whether this start is a fresh profile's (freshProfile.cjs: the config store and this mod-system store were both
+    // empty before anything wrote them; main.cjs judges it once, for the community mods switch too): it owes the start
+    // prompt's sources page (plan §5.3). An upgraded profile never does, nor one that only lost its config store.
     freshProfile = false,
     // Folium 2.0, all optional: the main config store (api.legacy.store), the sign-in diagnostics registry
     // (loginBackendIpc.cjs), the crash report, the host's media cache prune and the folder a built-in source's
@@ -189,7 +191,7 @@ const createModSystem = ({
 }) => {
     let store = null;
     try {
-        store = new Store({ name: 'mod-system' });
+        store = new Store({ name: MOD_SYSTEM_STORE_NAME });
     } catch {
         // electron-store may fail in odd environments; degrade to a no-op store
         // so the loader itself can still run in-memory.
