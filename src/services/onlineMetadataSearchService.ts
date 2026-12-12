@@ -135,7 +135,7 @@ export async function searchOnlineMetadata(
     if (!safeQuery) return [];
     throwIfAborted(options.signal);
     const limit = options.limit ?? 10;
-    const results = await waitForProvider(getLyricSourceAccess(source).search(safeQuery, limit, target), options.signal);
+    const results = await waitForProvider(getLyricSourceAccess(source, 'metadata').search(safeQuery, limit, target), options.signal);
     throwIfAborted(options.signal);
     return results
         .map(result => normalizeOnlineMetadataCandidate(source, result, target))

@@ -43,6 +43,8 @@ const CROSS_SOURCE_SKIP_REASON_KEYS: Readonly<Record<CrossSourceSkipReason, stri
     'runtime-unavailable': 'options.crossSourceSkipRuntimeUnavailable',
     'needs-account': 'options.crossSourceSkipNeedsAccount',
     'matching-only': 'options.crossSourceSkipMatchingOnly',
+    'fallback-off': 'options.crossSourceSkipFallbackOff',
+    'fallback-paused': 'options.crossSourceSkipFallbackPaused',
 };
 
 export const OPTIONS: SettingsOptionDef[] = Object.values(O);

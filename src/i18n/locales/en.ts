@@ -3194,6 +3194,8 @@ export default {
     "crossSourceSkipRuntimeUnavailable": "is not available here",
     "crossSourceSkipNeedsAccount": "needs you to sign in",
     "crossSourceSkipMatchingOnly": "is used only for matching",
+    "crossSourceSkipFallbackOff": "cannot be used now and its anonymous fallback is off",
+    "crossSourceSkipFallbackPaused": "cannot be used now and its anonymous fallback is paused for a while",
     "keepProviderWordTiming": "Keep platform word-timed lyrics",
     "keepProviderWordTimingDesc": "When an Apple Music song comes with word-timed lyrics, they are replaced only if the source chosen in Lyric match priority has word-timed lyrics too; no other source is searched. Turn off to pick among all sources by priority, like any other song.",
     "localLyricsPriority": "Local song lyrics priority",

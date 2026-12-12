@@ -38,12 +38,12 @@ import { foliumSourceMember, markFoliumSourceMod } from '@/mods/runtime/guard';
 import { clearFoliumIssues, getFoliumIssues } from '@/mods/runtime/status';
 import { getProviderSessionKey } from '@/services/onlineMusic/providerStorage';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
-import { participants } from '@/services/onlineMusic/crossSource';
+import { participantRoute, participants } from '@/services/onlineMusic/crossSource';
 import { canSourceMatchOnly } from '@/services/onlineMusic/sourceStates';
 import { omni } from '@/services/onlineMusic/omni';
 import { getCoverIdentity, getSizedCoverUrl } from '@/utils/coverUrl';
 import { resolveSearchSources } from '@/components/app/search/searchSources';
-import { getLyricSource, getLyricSourceOwnAccess } from '@/utils/lyrics/lyricSources';
+import { getLyricSource, getLyricSourceOwnAccess, getRegisteredLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy } from '@/utils/lyrics/lyricSources';
 import { getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
 import { usePersonalFmModeStore } from '@/stores/usePersonalFmModeStore';
 import { PERSONAL_FM_MODES } from '@/services/onlineMusic/fmModes';
@@ -633,6 +633,42 @@ describe('ids the host has already', () => {
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
         amll.unregister();
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
+    });
+    it('a source declaring crossSource on a platform id the host has a fallback of registers its own entry; the fallback is back once it goes', () => {
+        const removeFallback = registerLyricSourceFallback(
+            { id: 'netease', labelKey: 'lyricProvider.netease', platform: true, metadataMatch: true, localMetadataIdentity: true },
+            {
+                search: async () => [], fetch: async () => null, songKey: song => String(song.id),
+                getChorusRanges: async () => [], getSongDetail: async () => null,
+            },
+        );
+        const removePolicy = setLyricSourceFallbackPolicy({ availability: () => 'on' });
+        try {
+            const mine = mod({ sources: [{ ...sourceInfo('a'), id: 'netease' }] });
+            const handle = register({ id: 'a', capabilities: {
+                'search@1': { searchSongs: async () => ({ items: [], hasMore: false }) },
+                'lyrics@1': { getLyrics: async () => null, crossSource: {} },
+            } }, mine);
+            // No "the host has a lyric source already" issue: a fallback is not the host's entry.
+            expect(getFoliumIssues(MOD)).toEqual([]);
+            expect(getRegisteredLyricSource('netease')).toMatchObject({ id: 'netease', platform: true });
+            expect(getLyricSource('netease')?.labelKey).not.toBe('lyricProvider.netease');
+            // The mod answers while it is there; its fallback stands by.
+            expect(participantRoute('lyrics', 'netease')).toBe('source');
+            expect(participants('lyrics').standIns).not.toHaveProperty('netease');
+            // The mod stops (its client is torn down: the adapter takes its entry and provider out): the fallback, at its place.
+            const before = participants('lyrics').ready.indexOf('netease');
+            handle.unregister();
+            expect(getRegisteredLyricSource('netease')).toBeUndefined();
+            expect(getLyricSource('netease')?.labelKey).toBe('lyricProvider.netease');
+            const after = participants('lyrics');
+            expect(after.ready.indexOf('netease')).toBe(before);
+            expect(after.routes.netease).toBe('fallback');
+            expect(after.standIns.netease).toBe('not-enabled');
+        } finally {
+            removePolicy();
+            removeFallback();
+        }
     });
 });
 
