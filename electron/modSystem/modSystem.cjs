@@ -1263,7 +1263,9 @@ ${partition}`;
         });
         const states = { ...stored };
         sources.forEach((source) => { states[source.sourceId] = source.state; });
-        return { states, sources };
+        // With the states, whether the start prompt's sources page is still owed: the window learns that it was answered
+        // in the same message as the states the answer wrote (the host's anonymous lyric fallback waits for both).
+        return { states, sources, sourcesOnboarding: sourcesOnboardingOwed() };
     };
 
     const notifySourceStatesChanged = () => sendToRenderer(IPC.fSourceStatesChanged, listSourceStates());

@@ -894,6 +894,7 @@ export default function App() {
         localSongs,
         localPlaylists,
         isLyricMatchOpen,
+        canOpenLyricMatch,
         openLyricMatch,
         closeLyricMatch,
         loadLocalSongs,
@@ -1763,6 +1764,8 @@ export default function App() {
         setPersonalFmSelection,
         runAutoMatchBestLyric: handleAutoMatchBestLyricForCurrentSong,
         toggleCurrentSongPureMusicMark: handleToggleCurrentSongPureMusicMark,
+        canOpenLyricMatch,
+        openLyricMatch,
         toggleSongLike: handleLike,
         isSongLiked: resolveSongLiked(displaySong, { isFoliaSongLiked, starredNavidromeSongIds }),
 

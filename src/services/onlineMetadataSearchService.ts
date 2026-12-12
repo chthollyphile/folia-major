@@ -2,6 +2,7 @@ import type { LocalSong, LyricProviderSource, SongResult } from '../types';
 import type { LocalSongMetadataSource } from '../types/localLibrary';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
+import type { LyricSourceFallbackPriority } from '../utils/lyrics/lyricSources';
 import { participants } from './onlineMusic/crossSource';
 import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
@@ -140,13 +141,14 @@ export async function searchOnlineMetadata(
     source: OnlineMetadataSource,
     query: string,
     target: OnlineMetadataSearchTarget,
-    options: { limit?: number; signal?: AbortSignal } = {},
+    options: { limit?: number; signal?: AbortSignal; priority?: LyricSourceFallbackPriority } = {},
 ): Promise<OnlineMetadataCandidate[]> {
     const safeQuery = query.trim();
     if (!safeQuery) return [];
     throwIfAborted(options.signal);
     const limit = options.limit ?? 10;
-    const results = await waitForProvider(getLyricSourceAccess(source, 'metadata').search(safeQuery, limit, target), options.signal);
+    const access = getLyricSourceAccess(source, 'metadata', options.priority);
+    const results = await waitForProvider(access.search(safeQuery, limit, target), options.signal);
     throwIfAborted(options.signal);
     return results
         .map(result => normalizeOnlineMetadataCandidate(source, result, target))
@@ -194,7 +196,8 @@ export async function findAutomaticOnlineMetadataCandidate(
     for (const [index, source] of sources.entries()) {
         const last = index === sources.length - 1;
         try {
-            const candidates = await searchOnlineMetadata(source, query, target, { limit: 10, signal });
+            // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
+            const candidates = await searchOnlineMetadata(source, query, target, { limit: 10, signal, priority: 'background' });
             const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
             if (accepted) return accepted;
         } catch (error) {

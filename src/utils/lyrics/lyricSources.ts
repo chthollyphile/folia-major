@@ -210,8 +210,14 @@ export interface FallbackExtras {
     getSongDetail(songId: number | string): Promise<SongResult | null>;
 }
 
-/** How a fallback is reached: the whole of a lyric source's access, and the extras. */
-export type LyricSourceFallbackAccess = LyricSourceAccess & FallbackExtras;
+/**
+ * How a fallback is reached: a lyric source's access and the extras, but searched by the words and a limit only. A
+ * fallback's answers are kept and shared (its gate, lyricFallback/gate.ts) by what it was asked, so its search cannot
+ * depend on the song being matched (`target`): the host sorts the candidates for that song itself.
+ */
+export type LyricSourceFallbackAccess = Omit<LyricSourceAccess, 'search'> & FallbackExtras & {
+    search(query: string, limit: number): Promise<SongResult[]>;
+};
 
 /**
  * Registers the fallback of the platform `entry.id`, or replaces the one of that id. Its entry is in the merged view
@@ -232,8 +238,24 @@ export const registerLyricSourceFallback = (entry: LyricSourceEntry, access: Lyr
 /** The fallback entry of `id`, shown or hidden behind a main-layer entry; undefined where none is registered. */
 export const getLyricSourceFallback = (id: string): LyricSource | undefined => fallbacksById.get(id)?.source;
 
-/** How the fallback of `id` is reached; undefined where none is registered. */
-export const getLyricSourceFallbackAccess = (id: string): LyricSourceFallbackAccess | undefined => fallbacksById.get(id)?.access;
+/**
+ * How urgent a call of a fallback is, for the policy's gate (`reach`) to order its calls by: 'foreground' (playback and
+ * the match windows, the default), 'prefetch' (the next song's lyrics, ahead of time), 'background' (a batch fill).
+ */
+export type LyricSourceFallbackPriority = 'foreground' | 'prefetch' | 'background';
+
+/**
+ * How the fallback of `id` is reached, for a call of `priority`: through the policy in force where it has a gate
+ * (`reach`), so that every call of a fallback goes through it; undefined where none is registered.
+ */
+export const getLyricSourceFallbackAccess = (
+    id: string,
+    priority: LyricSourceFallbackPriority = 'foreground',
+): LyricSourceFallbackAccess | undefined => {
+    const access = fallbacksById.get(id)?.access;
+    if (!access) return undefined;
+    return fallbackPolicy.reach ? fallbackPolicy.reach(id, access, priority) : access;
+};
 
 /** The registered fallbacks' entries, in rank order. */
 export const listLyricSourceFallbacks = (): LyricSource[] => {
@@ -242,8 +264,11 @@ export const listLyricSourceFallbacks = (): LyricSource[] => {
     return list;
 };
 
-/** Whether a fallback may be asked now: 'on'; 'off' (its switch, the build); 'paused' for a while (its own breaker, the first-run question not answered yet). */
+/** Whether a fallback may be asked now: 'on'; 'off' (its switch, the build, the first-run question not answered yet); 'paused' for a while (its own breaker). */
 export type LyricSourceFallbackAvailability = 'on' | 'off' | 'paused';
+
+/** How one call of a source that a fallback stands by for ended: it answered (whatever it answered), or it threw. */
+export type LyricSourceCallOutcome = { ok: true } | { ok: false; error: unknown };
 
 /**
  * Whether each fallback may be asked now, and whether a source mod is paused by its breaker, so that its fallback stands
@@ -253,6 +278,10 @@ export type LyricSourceFallbackAvailability = 'on' | 'off' | 'paused';
 export interface LyricSourceFallbackPolicy {
     availability(id: string): LyricSourceFallbackAvailability;
     sourcePaused?(id: string): boolean;
+    /** The access a call of the fallback of `id` goes through (the feature's gate); the registered one where left out. */
+    reach?(id: string, access: LyricSourceFallbackAccess, priority: LyricSourceFallbackPriority): LyricSourceFallbackAccess;
+    /** Told how each call of the source of `id` ended while a fallback stands by for it (lyricMatchSources.ts), for its breaker. */
+    noteSourceOutcome?(id: string, outcome: LyricSourceCallOutcome): void;
 }
 
 const CLOSED_POLICY: LyricSourceFallbackPolicy = { availability: () => 'off' };

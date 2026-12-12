@@ -7,10 +7,14 @@ import { buildAmllDbSearchQueries, toAmllDbSongResults } from './amllDbCandidate
 import { applyChorusRangesByTime } from './chorusEffects';
 import { hasRenderableLyrics } from './validity';
 import {
+    getLyricSourceFallback,
     getLyricSourceFallbackAccess,
+    getLyricSourceFallbackPolicy,
     getLyricSourceOwnAccess,
     type LyricMatchSearchTarget,
     type LyricSourceAccess,
+    type LyricSourceCallOutcome,
+    type LyricSourceFallbackPriority,
     type LyricSourceLyrics,
 } from './lyricSources';
 
@@ -40,16 +44,55 @@ export const isLyricMatchSourceOffered = (source: LyricProviderSource): boolean 
 // platform's to give.
 const AMLL_DB_PLATFORM_SOURCES: Record<AmllDbPlatform, LyricProviderSource> = { ncm: 'netease', qq: 'qq' };
 
+/*
+ * A call of a source that a fallback stands by for is told to the fallback's policy as it ends (noteSourceOutcome), for
+ * the source's breaker: a source that keeps failing is paused and its fallback stands in for a while (crossSource.ts).
+ * Only the calls made here are watched: every lyric and metadata call of a source goes through getLyricSourceAccess.
+ */
+const watched = <T>(source: LyricProviderSource, call: () => Promise<T>): Promise<T> => {
+    const note = (outcome: LyricSourceCallOutcome) => {
+        try {
+            getLyricSourceFallbackPolicy().noteSourceOutcome?.(source, outcome);
+        } catch (error) {
+            console.warn('[lyricMatchSources] the fallback policy failed to take a source outcome', error);
+        }
+    };
+    return call().then(
+        (value) => {
+            note({ ok: true });
+            return value;
+        },
+        (error: unknown) => {
+            note({ ok: false, error });
+            throw error;
+        },
+    );
+};
+
+const watchedSourceAccess = (source: LyricProviderSource, access: LyricSourceAccess): LyricSourceAccess => ({
+    ...access,
+    search: (query, limit, target) => watched(source, () => access.search(query, limit, target)),
+    fetch: (song, lent) => watched(source, () => access.fetch(song, lent)),
+});
+
 /**
  * The chorus ranges of the song `songId` as the platform AMLL DB kept it under has them: from its source, or from the
  * fallback where the lyric match is routed there (crossSource.ts); none while the platform takes no part.
  */
-export const getAmllDbPlatformChorusRanges = async (platform: AmllDbPlatform, songId: number | string) => {
+export const getAmllDbPlatformChorusRanges = async (
+    platform: AmllDbPlatform,
+    songId: number | string,
+    priority: LyricSourceFallbackPriority = 'foreground',
+) => {
     const source = AMLL_DB_PLATFORM_SOURCES[platform];
     const route = participantRoute('lyrics', source);
-    if (route === 'fallback') return await getLyricSourceFallbackAccess(source)?.getChorusRanges(songId) ?? [];
+    if (route === 'fallback') return await getLyricSourceFallbackAccess(source, priority)?.getChorusRanges(songId) ?? [];
     if (route === null) return [];
-    return await getOnlineMusicProvider(source)?.lyrics?.getChorusRanges?.(songId) ?? [];
+    const lyrics = getOnlineMusicProvider(source)?.lyrics;
+    if (!lyrics?.getChorusRanges) return [];
+    return getLyricSourceFallback(source)
+        ? await watched(source, async () => await lyrics.getChorusRanges?.(songId) ?? [])
+        : await lyrics.getChorusRanges(songId);
 };
 
 const sortByMatchScore = (songs: SongResult[], target: LyricMatchSearchTarget) => (
@@ -119,16 +162,20 @@ const AMLL_DB_ACCESS: Partial<LyricSourceAccess> = {
 /**
  * How `source` is searched and fetched for `feature` (the lyric match, or the metadata match): as its platform, with
  * what its own folder registered over that (registerLyricSourceAccess), or as its fallback where crossSource.ts routes
- * the feature there; AMLL DB as the host reaches it.
+ * the feature there, through the fallback's gate for a call of `priority`; AMLL DB as the host reaches it. A source a
+ * fallback stands by for has its calls watched for its breaker (above).
  */
 export const getLyricSourceAccess = (
     source: LyricProviderSource,
     feature: 'lyrics' | 'metadata' = 'lyrics',
+    priority: LyricSourceFallbackPriority = 'foreground',
 ): LyricSourceAccess => {
     if (source === 'amll') return { ...platformAccess(source), ...AMLL_DB_ACCESS };
-    const fallback = participantRoute(feature, source) === 'fallback' ? getLyricSourceFallbackAccess(source) : undefined;
+    const route = participantRoute(feature, source);
+    const fallback = route === 'fallback' ? getLyricSourceFallbackAccess(source, priority) : undefined;
     if (fallback) return fallback;
-    return { ...platformAccess(source), ...getLyricSourceOwnAccess(source) };
+    const access = { ...platformAccess(source), ...getLyricSourceOwnAccess(source) };
+    return route === 'source' && getLyricSourceFallback(source) ? watchedSourceAccess(source, access) : access;
 };
 
 export async function searchLyricsByMatchSource(

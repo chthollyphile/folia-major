@@ -214,6 +214,8 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'local_lyric_format_order': bundle('lyrics', 'json'),
     'local_lyrics_priority': bundle('lyrics', 'string'),
     'preferred_alternative_lyric_source': bundle('lyrics', 'string'),
+    // 匿名歌词与信息保底的总开关（services/lyricFallback/fallbackSwitch.ts）：功能类，不进配置码。
+    'lyric_fallback_enabled': bundle('lyrics', 'boolean'),
     // 上传的字体文件不跟着走，只有系统字体族名可以移植。
     'lyrics_filter_enabled': bundle('lyrics', 'boolean'),
     'lyrics_filter_pattern': bundle('lyrics', 'string'),

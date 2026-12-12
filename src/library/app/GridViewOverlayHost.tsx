@@ -13,6 +13,7 @@ import type { FoliaPlaylist } from '../../types/foliaPlaylist';
 import { getFoliaEntryLocalSongId, getFoliaPlaylistLocalSongIds } from '../../utils/foliaPlaylistEntries';
 import { getNavidromeConfig, navidromeApi } from '../../services/navidromeService';
 import { getLocalCoverAssetUrl } from '../../services/localCoverAssetUrl';
+import { notifyLocalSongsPatched } from '../../services/localMusicEvents';
 import {
     collectionKey,
     GridViewCollectionDescriptor,
@@ -909,6 +910,8 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
                     onChanged={async () => {
                         await localLibraryCatalog.reload();
                         await surfaceProps.onRefreshLocalSongs();
+                        // The player, if it plays this song, picks its cover again (the reload above does not).
+                        notifyLocalSongsPatched([matchingSong.id]);
                     }}
                 />
             )}

@@ -2,8 +2,8 @@
    The app's toast (StatusToast.tsx): a coloured icon tile beside a bold title and a quiet second line,
    laid out in the top-right corner and stacked without overlap. Dark is the default; is-daylight
    swaps the card's colours. The second line opens by the height of its grid row without widening the
-   card. At most five are shown; a sixth pushes the oldest off. An auto-closing toast carries a drain
-   bar flush with its bottom edge, driven by the same clock as the dismiss timer. Under the app's
+   card. At most five are shown; a sixth pushes the oldest off. An auto-closing toast drains a ring
+   drawn round its icon tile, driven by the same clock as the dismiss timer. Under the app's
    reduce-motion setting (.is-calm) it opens at once and the skip button says the seconds left
    instead of filling. */
 
@@ -25,8 +25,8 @@
     --toast-skip: rgba(255, 255, 255, 0.14);
     --toast-skip-hover: rgba(255, 255, 255, 0.2);
     --toast-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-    --toast-timer-rail: rgba(255, 255, 255, 0.1);
-    --toast-timer-fill: rgba(255, 255, 255, 0.55);
+    --toast-ring-ink: rgba(255, 255, 255, 0.55);
+    --toast-tile-size: 40px;
     --toast-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
     display: flex;
     flex-direction: column;
@@ -65,41 +65,13 @@
     --toast-skip: rgba(24, 24, 27, 0.08);
     --toast-skip-hover: rgba(24, 24, 27, 0.13);
     --toast-shadow: 0 12px 32px rgba(15, 15, 30, 0.14);
-    --toast-timer-rail: rgba(0, 0, 0, 0.07);
-    --toast-timer-fill: rgba(39, 39, 42, 0.42);
+    --toast-ring-ink: rgba(39, 39, 42, 0.42);
 }
 
 .status-toast.is-leaving { pointer-events: none; }
 
 /* Newest first down the right edge; the whole stack is a plain column with no folding. */
 .status-toast-stack { align-items: flex-end; }
-
-/* Auto-close clock: a rail flush with the card's bottom edge, filled by a bar that drains leftwards
-   over the toast's display time. The bar's play state is driven by the same hook as the timer, so a
-   held toast freezes it too. The negative margins cancel the card's bottom padding and side borders
-   so the rail sits on the edge rather than floating above it. */
-.status-toast-timer {
-    position: relative;
-    height: 2px;
-    margin: 9px -13px -11px;
-    overflow: hidden;
-    /* background: var(--toast-timer-rail); */
-    border-radius: 0 0 13px 13px;
-}
-.status-toast-timer-track {
-    display: block;
-    width: calc(100% - 20px);
-    margin-left: 10px;
-    height: 100%;
-    background: var(--toast-timer-fill);
-    transform-origin: left center;
-    animation: status-toast-timer-drain linear forwards;
-    animation-play-state: paused;
-}
-@keyframes status-toast-timer-drain {
-    from { transform: scaleX(1); }
-    to { transform: scaleX(0); }
-}
 
 .status-toast-line {
     display: flex;
@@ -110,11 +82,12 @@
 
 /* The tile keeps one fixed slot whatever leads: loader, platform mark or type icon. */
 .status-toast-icon-tile {
+    position: relative;
     flex: none;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--toast-tile-size);
+    height: var(--toast-tile-size);
     border-radius: 11px;
     color: #fff;
     transition: background-color 0.2s;
@@ -128,10 +101,45 @@
 .status-toast.is-daylight .status-toast-icon-tile.is-provider { background: rgba(0, 0, 0, 0.05); }
 .status-toast-glyph { flex: none; }
 
+/* Auto-close clock: a stroke along the tile's own rounded edge that recedes anticlockwise to the top
+   centre over the toast's display time. Its play state is driven by the same hook as the timer, so a
+   held toast freezes it too. The path's length is normalised to 100, so the dash pattern is the
+   same whatever the tile's size. The light ring reads on every solid tile; the translucent platform
+   tile takes the card's own ink instead. */
+.status-toast-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+.status-toast-ring-progress {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.85);
+    stroke-width: 2;
+    stroke-dasharray: 100 100;
+    stroke-dashoffset: 0;
+    animation: status-toast-ring-drain linear forwards;
+    animation-play-state: paused;
+}
+.status-toast-icon-tile.is-provider .status-toast-ring-progress { stroke: var(--toast-ring-ink); }
+@keyframes status-toast-ring-drain {
+    to { stroke-dashoffset: 100; }
+}
+
 .status-toast-copy {
     flex: 1 1 auto;
     min-width: 0;
-    padding-top: 1px;
+}
+
+/* The title, with its subtitle and second line when there are any, centred on the tile's height;
+   a longer block grows downwards from the tile's top edge, and the buttons follow below it. */
+.status-toast-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--toast-tile-size);
 }
 
 .status-toast-title-row {

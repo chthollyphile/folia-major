@@ -24,6 +24,12 @@ export const lyricProxyWebUrl = (targetUrl: string): string => (
 );
 
 /**
+ * The relay's address on the web for one request of the host's anonymous lyric fallback: marked, so that the relay lets
+ * it through by the fallback's table only (shared/lyricRelay.mjs). On the desktop the same mark is `use: 'fallback'`.
+ */
+export const lyricFallbackRelayWebUrl = (targetUrl: string): string => `${lyricProxyWebUrl(targetUrl)}&use=fallback`;
+
+/**
  * Sends one request through the desktop bridge. Returns null, without sending anything, when
  * the bridge is not there (the web, or a desktop preload without it), so the caller can take
  * its other route.
