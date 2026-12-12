@@ -34,6 +34,11 @@ export const FORMAL_MODELS = [
         invariants: '只有最新的、没被作废的播放答 yes；onceShown 在更新的播放都放弃后回到 yes；key 是最近那次还站着的询问的歌，没有就是亮着的歌；撤回询问和 replaceShownSong 不动更新的询问（同一首歌再播一次也算）；恢复被任何新询问或作废顶掉',
     },
     {
+        module: 'src/hooks/useElectronVideoExportController.ts',
+        model: 'test/formal/videoExportRetry.model.test.ts',
+        invariants: '已有有效数据后不重试、停止或取消后不再开录、曲目更换不影响新曲、录到歌曲结尾后队列换歌不作废这次录制、文件与音视频资源最终释放',
+    },
+    {
         module: 'src/services/analysis/scheduler.ts',
         model: 'test/formal/analysisScheduler.model.test.ts',
         invariants: '同一时刻最多一个单元在跑；每个单元只回答一次；暂停的留着、不要的答 null；按期限余量、紧急度、先后的顺序交出；让帧档位只在 0、1、2、4、8 之间走，等过才交；出错或丢弃后不会一直占着',
