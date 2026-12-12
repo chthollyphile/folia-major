@@ -1,3 +1,4 @@
+import { createQqFallback } from './qq';
 import type { FallbackEnv, FallbackPlatform } from './types';
 
 // packages/lyric-fallback/src/index.ts
@@ -24,4 +25,6 @@ export type {
 export { FallbackError, type FallbackErrorKind } from './types';
 
 /** Every platform this package has a fallback for, each sending its requests through `env`. */
-export const createFallbackPlatforms = (_env: FallbackEnv): FallbackPlatform[] => [];
+export const createFallbackPlatforms = (env: FallbackEnv): FallbackPlatform[] => [
+    createQqFallback(env),
+];
