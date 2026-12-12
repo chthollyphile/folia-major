@@ -2644,6 +2644,7 @@ export default {
     "listenCount_other": "听过 {{count}} 次"
   },
   "lyricProvider": {
+    "netease": "网易云音乐",
     "amll": "AMLLDB",
     "qq": "QQ 音乐",
     "kugou": "酷狗音乐",
