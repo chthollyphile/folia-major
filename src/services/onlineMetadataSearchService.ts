@@ -6,6 +6,7 @@ import { participants } from './onlineMusic/crossSource';
 import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
+import { isAnyLocalSongFieldSwitchOn } from '../utils/localSongFieldPlan';
 import type { LocalSongShownMetadata } from './localSongShownMetadata';
 import {
     getMatchResultAlbumId,
@@ -174,8 +175,7 @@ export const acceptsAutomaticMetadataCandidate = (
 
 /** Whether any of the switches that let an online match fill a local song's metadata is on. */
 export const isLocalMetadataAutoMatchEnabled = (): boolean => {
-    const settings = getLocalSongAutoMatchSettings();
-    return settings.autoMatchTitle || settings.autoMatchArtists || settings.autoMatchAlbum || settings.autoMatchCover;
+    return isAnyLocalSongFieldSwitchOn(getLocalSongAutoMatchSettings());
 };
 
 // Asks the sources that can match a local song (crossSource.ts) in their order and takes the best candidate of the

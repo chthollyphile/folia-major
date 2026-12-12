@@ -153,6 +153,14 @@ export const enqueueLocalMetadataFill = async (
     return ids.length;
 };
 
+/**
+ * Whether "match all missing" can do anything now: a metadata switch is on and some source can match a local song.
+ * The settings page's button and the palette command both ask this, so neither offers what the other refuses.
+ */
+export const canFillMissingLocalMetadata = (): boolean => (
+    isLocalMetadataAutoMatchEnabled() && participants('metadata').ready.length > 0
+);
+
 /** "Match all missing": every song of the library that misses a switched-on field, earlier misses included. */
 export const fillAllMissingLocalMetadata = (): Promise<number> => enqueueLocalMetadataFill('all', { force: true });
 

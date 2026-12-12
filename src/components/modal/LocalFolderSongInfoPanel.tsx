@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
 import { notifyLocalSongsPatched } from '../../services/localMusicEvents';
+import { openSettings } from '../../stores/useSettingsModalStore';
 import { FolderAutoMatchEditor } from '../local-library-entity/FolderAutoMatchEditor';
 import { LocalSongMetadataMatchDialog } from './LocalSongMetadataMatchDialog';
 
@@ -49,6 +50,10 @@ export const LocalFolderSongInfoPanel = ({ folderName, songs, assignments, isDay
                         isDaylight={isDaylight}
                         onManualMatch={setManualMatchSong}
                         onChanged={changed(songs.map(song => song.id))}
+                        onOpenLocalLibrarySettings={() => {
+                            onClose();
+                            openSettings('options', 'localLibrary', null, 'localLibraryOnlineFill');
+                        }}
                     />
                 </main>
             </div>
