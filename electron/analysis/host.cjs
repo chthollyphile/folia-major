@@ -292,12 +292,17 @@ const createAnalysisHost = ({ app, ipcMain, getModelsDir, isTrustedSender, idleM
         }
     });
 
+    // After a failed download, later asks within this window answer null without going to the network: the
+    // renderer retries on a backoff, and a blocked or wrong-hash mirror would otherwise cost ~24 MB each time.
+    const STROKES_FETCH_COOLDOWN_MS = 10 * 60 * 1000;
+    let strokesFetchFailedAt = -Infinity;
     /**
      * 雾笺's stroke models for the renderer's GPU (beatThisGpu.ts runStrokesGpu): full6 and own2, each as
      * its whole packed file (the renderer's strokesWgsl/packed.ts reads the trailer itself), or null when
      * either is missing and cannot be downloaded. Read once per renderer-side load, ~24 MB together.
      */
-    ipcMain.handle('nebbia-strokes-gpu-weights', async () => {
+    // Downloads from the network, so first-party only (the perf-check window and anything else get null).
+    ipcMain.handle('nebbia-strokes-gpu-weights', createSenderGuardedHandler({ channel: 'nebbia-strokes-gpu-weights', isTrusted, onUntrusted: () => null, handler: async () => {
         const dirs = modelsDirs();
         // userData/models is where a download lands, and is looked at after the installer's/dev models/.
         const downloadDir = path.join(app.getPath('userData'), 'models');
@@ -305,21 +310,26 @@ const createAnalysisHost = ({ app, ipcMain, getModelsDir, isTrustedSender, idleM
         // Local file first, else a pinned download (strokesModelFetch.cjs; licence decision pending there).
         // Electron's net.fetch, not Node's fetch: it follows the system proxy, which Node's does not.
         const fetchViaElectron = (url, init) => require('electron').net.fetch(url, init);
-        const find = async (name) => resolveModelFile(lookupDirs, name)
-            ?? await ensureStrokesModel(name, downloadDir, { fetchImpl: fetchViaElectron }).catch((error) => {
-                console.warn(`[strokes-gpu] ${error?.message || error}`);
+        const find = async (name) => {
+            const local = resolveModelFile(lookupDirs, name);
+            if (local) return local;
+            if (Date.now() - strokesFetchFailedAt < STROKES_FETCH_COOLDOWN_MS) return null;
+            return ensureStrokesModel(name, downloadDir, { fetchImpl: fetchViaElectron }).catch((error) => {
+                strokesFetchFailedAt = Date.now();
+                console.warn('[strokes-gpu] model download failed', error);
                 return null;
             });
+        };
         const [full6, own2] = await Promise.all([find('strokes_full6'), find('strokes_own2')]);
         if (!full6 || !own2) return null;
         try {
             const [a, b] = await Promise.all([fs.promises.readFile(full6), fs.promises.readFile(own2)]);
             return { full6: new Uint8Array(a.buffer, a.byteOffset, a.byteLength), own2: new Uint8Array(b.buffer, b.byteOffset, b.byteLength) };
         } catch (error) {
-            console.warn(`[strokes-gpu] could not read the stroke models: ${error?.message || error}`);
+            console.warn('[strokes-gpu] could not read the stroke models', error);
             return null;
         }
-    });
+    } }));
 
     /**
      * Which weights are on disk, without loading anything.
