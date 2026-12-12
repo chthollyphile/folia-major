@@ -6,8 +6,9 @@ const path = require('node:path');
 // main.cjs): the same rules as every web relay (shared/lyricRelay.mjs), for the platforms this build carries. A packaged
 // build reads them from its own package.json, `foliaLyricFallbackPlatforms`, written at build time from the build
 // parameter FOLIA_LYRIC_FALLBACK_PLATFORMS (build/bundledSources.mjs), the list the window was built with too; a missing
-// or broken field is the table's desktop defaults. Run from the source tree (npm run dev:electron) it is the parameter
-// as the environment gives it now, else those defaults. It never throws: a failure is the relay's own answer.
+// or broken field lets none through (warned once): an installer that does not say is not taken to carry any. Run from
+// the source tree (npm run dev:electron) it is the parameter as the environment gives it now, else the table's desktop
+// defaults. It never throws: a failure is the relay's own answer.
 
 /** The platforms a packaged build declares, or null where it declares none (an unreadable or broken field). */
 const readDeclaredPlatforms = (appPath, readFile = file => fs.readFileSync(file, 'utf8')) => {
@@ -15,7 +16,7 @@ const readDeclaredPlatforms = (appPath, readFile = file => fs.readFileSync(file,
         const declared = JSON.parse(readFile(path.join(appPath, 'package.json'))).foliaLyricFallbackPlatforms;
         if (Array.isArray(declared) && declared.every(id => typeof id === 'string')) return declared;
     } catch {
-        // No package.json to read: the defaults.
+        // No package.json to read: none declared.
     }
     return null;
 };
@@ -29,7 +30,9 @@ const desktopLyricFallbackPlatforms = async ({ packaged, appPath, env, readFile 
     const { LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE, parseLyricFallbackPlatforms } = await import('../shared/lyricRelay.mjs');
     if (packaged) {
         const declared = readDeclaredPlatforms(appPath, readFile);
-        return declared ? declared.filter(id => LYRIC_FALLBACK_PLATFORMS.includes(id)) : [...LYRIC_RELAY_TABLE.defaults.desktop];
+        if (declared) return declared.filter(id => LYRIC_FALLBACK_PLATFORMS.includes(id));
+        console.warn('[LyricFallback] the installer declares no foliaLyricFallbackPlatforms: the relay lets no fallback request through');
+        return [];
     }
     return parseLyricFallbackPlatforms(env.FOLIA_LYRIC_FALLBACK_PLATFORMS, LYRIC_RELAY_TABLE.defaults.desktop);
 };

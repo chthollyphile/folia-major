@@ -32,10 +32,22 @@ describe('the desktop lyric fallback relay', () => {
             .resolves.toEqual([]);
     });
 
-    it('reads a missing or broken declaration as the desktop defaults', async () => {
+    it('lets none through for a missing or broken declaration, and says so', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         for (const readFile of [packageJson({}), packageJson({ foliaLyricFallbackPlatforms: 'qq' }), () => { throw new Error('no file'); }]) {
-            await expect(desktopLyricFallbackPlatforms({ packaged: true, appPath: '/app', env: {}, readFile })).resolves.toEqual(LYRIC_RELAY_TABLE.defaults.desktop);
+            await expect(desktopLyricFallbackPlatforms({ packaged: true, appPath: '/app', env: {}, readFile })).resolves.toEqual([]);
         }
+        expect(warn).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks the declaration once per relay, so a broken one is warned of once', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const fetchImpl = vi.fn<typeof fetch>(async () => new Response('ok'));
+        const relay = createDesktopLyricFallbackRelay({ packaged: true, appPath: '/app', env: {}, readFile: packageJson({}), fetchImpl });
+        await relay(KRC_SEARCH, { method: 'GET', use: 'fallback' });
+        await relay(KRC_SEARCH, { method: 'GET', use: 'fallback' });
+        expect(fetchImpl).not.toHaveBeenCalled();
+        expect(warn.mock.calls.filter(call => String(call[0]).includes('declares no'))).toHaveLength(1);
     });
 
     it('takes the build parameter from the environment when run from the source tree', async () => {
