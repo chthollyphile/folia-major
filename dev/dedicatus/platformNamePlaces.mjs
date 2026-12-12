@@ -36,6 +36,7 @@ export const PLATFORM_NAME_PLACES = {
     'electron/stageApi.cjs': { n: { netease: 12 }, kind: 'main', why: 'the stage API: its lyric source type, its search through the local service, and the provider a bare numeric song id belongs to' },
     'electron/tempDirEnvironment.cjs': { n: { netease: 1 }, kind: 'doc' },
     'packages/folium-source-kit/src/krcDecrypt.ts': { n: { kugou: 2 }, kind: 'doc', why: 'the KRC lyric format, named for the platform that made it; the host decodes local .krc files with it too (Folium 2.0 kit, 2026-11-14, S4)' },
+    'packages/folium-source-kit/src/qrcDecrypt.ts': { n: { qq: 2 }, kind: 'doc', why: 'the QRC lyric format, named for the platform that made it; the QQ source and the host\'s anonymous lyric fallback decrypt with it' },
     'src/App.tsx': { n: { netease: 2, kugou: 1 }, kind: 'question', why: 'comments about the account and covers; the hook that handed out one platform\'s account (useNeteaseLibrary) is gone (Folium 2.0 S1)' },
     'src/components/Carousel3D.tsx': { n: { netease: 2 }, kind: 'doc' },
     'src/components/app/home/explore/recentPlays.ts': { n: { ytm: 1 }, kind: 'doc' },
