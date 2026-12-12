@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { clearFolderIgnore } from '../../../../../services/localMusicService';
+import { clearFolderIgnore, LocalFolderReadDeniedError, LocalFolderUnavailableError } from '../../../../../services/localMusicService';
 import { LOCAL_MUSIC_UPDATED_EVENT } from '../../../../../services/localMusicEvents';
 import {
     ignoreFilePathInFolder,
@@ -119,7 +119,11 @@ export const IgnoreRulesGroup: React.FC = () => {
             setStatusMessage({ type: 'success', text: t('options.localLibraryUnignoreDone', { folder: folderPath }) });
         } catch (error) {
             console.error(`[LocalLibrarySettings] Taking "${folderPath}" back in failed:`, error);
-            setStatusMessage({ type: 'error', text: t('options.localLibraryUnignoreFailed') });
+            if (error instanceof LocalFolderReadDeniedError) sayAccessProblem('denied');
+            // A lost handle (the flag stays on) or a folder unreadable during the rescan (the flag is off already, its
+            // songs come in on the next scan that can read it): either way the folder could not be reached.
+            else if (error instanceof LocalFolderUnavailableError) sayAccessProblem('unavailable');
+            else setStatusMessage({ type: 'error', text: t('options.localLibraryUnignoreFailed') });
         } finally {
             setUnignoring(null);
         }

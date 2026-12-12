@@ -6330,6 +6330,7 @@ export default {
     "close": "Got it"
   },
   "localLibrarySettings": {
+    "folderReadDenied": "No permission to read \"{{folder}}\"",
     "folderMatch": {
       "filled": "Filled in",
       "nothingToFill": "Nothing to fill: the file has it all",

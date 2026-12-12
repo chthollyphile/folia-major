@@ -6328,6 +6328,7 @@ export default {
     "close": "Mengerti"
   },
   "localLibrarySettings": {
+    "folderReadDenied": "Tidak ada izin membaca \"{{folder}}\"",
     "folderMatch": {
       "filled": "Terisi",
       "nothingToFill": "Tidak perlu diisi: file sudah lengkap",

@@ -10,6 +10,7 @@ import {
     getAudioFromFile,
     getAudioFromLocalSong,
     importFolder,
+    LocalFolderReadDeniedError,
     LocalFolderUnavailableError,
     probeLocalRootAccess,
     reauthorizeLocalRoot,
@@ -812,6 +813,22 @@ describe('localMusicService', () => {
         expect(saveLocalSongs).toHaveBeenCalledWith([
             expect.objectContaining({ filePath: 'Music/Disc 1/Hidden.mp3' }),
         ]);
+    });
+
+    it('keeps a folder ignored and says so when reading the imported folder is refused', async () => {
+        let snapshot: LocalLibrarySnapshot | null = null;
+        vi.mocked(getLocalLibrarySnapshot).mockImplementation(async () => snapshot);
+        vi.mocked(saveLocalLibrarySnapshot).mockImplementation(async value => { snapshot = value; });
+        const root = new FakeDirectoryHandle('Music', [new FakeDirectoryHandle('Disc 1', [new FakeFileHandle('Hidden.mp3')])]);
+        vi.mocked(getDirHandles).mockResolvedValue({ Music: root as unknown as FileSystemDirectoryHandle });
+        await deleteFolderSongs('Music/Disc 1');
+        vi.mocked(saveLocalSongs).mockClear();
+        root.queryPermission = async () => 'prompt';
+        root.requestPermission = async () => 'denied';
+
+        await expect(clearFolderIgnore('Music/Disc 1')).rejects.toBeInstanceOf(LocalFolderReadDeniedError);
+        expect(snapshot!.ignoredFolderPaths).toEqual(['Music/Disc 1']);
+        expect(saveLocalSongs).not.toHaveBeenCalled();
     });
 
     it('matches ignored paths literally without excluding similarly named siblings', async () => {

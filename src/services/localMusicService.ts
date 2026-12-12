@@ -90,6 +90,14 @@ export class LocalFolderUnavailableError extends Error {
     }
 }
 
+/** Reading the imported folder was asked for and refused: nothing was done, the folder is as it was. */
+export class LocalFolderReadDeniedError extends Error {
+    constructor(public readonly rootFolderName: string) {
+        super(i18n.t('localLibrarySettings.folderReadDenied', { folder: rootFolderName }));
+        this.name = 'LocalFolderReadDeniedError';
+    }
+}
+
 /**
  * The root's saved handle is gone or no longer answers (see DEAD_HANDLE_TIMEOUT_MS): the folder may be fine,
  * but it can only be reached again by picking it (reauthorizeLocalRoot). A kind of unreadable folder, so the
@@ -2040,11 +2048,12 @@ export async function resyncAllFolders(): Promise<LocalSong[] | null> {
     return importedSongs;
 }
 
-// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply.
+// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply. Reading the folder refused
+// throws LocalFolderReadDeniedError with the flag left on: taken back in without its songs it would only look done.
 export async function clearFolderIgnore(folderName: string): Promise<void> {
     const rootFolderName = normalizeLocalFolderPath(folderName).split('/')[0];
     const dirHandle = await getImportDirectoryHandle(rootFolderName);
-    if (!dirHandle) return;
+    if (!dirHandle) throw new LocalFolderReadDeniedError(rootFolderName);
     return runLocalFolderMutation(async () => {
         await setLocalFolderIgnored(folderName, false);
         try {

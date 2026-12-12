@@ -6328,6 +6328,7 @@ export default {
     "close": "知道了"
   },
   "localLibrarySettings": {
+    "folderReadDenied": "没有得到读取「{{folder}}」的权限",
     "folderMatch": {
       "filled": "已补上",
       "nothingToFill": "无需补：文件里都有",

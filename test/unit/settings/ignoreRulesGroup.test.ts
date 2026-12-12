@@ -9,6 +9,8 @@ import {
     saveLocalLibraryIgnoreFile,
     type LocalLibraryIgnoreRoot,
 } from '@/services/localLibraryIgnoreFiles';
+import { clearFolderIgnore, LocalFolderReadDeniedError } from '@/services/localMusicService';
+import { setStatusMessage } from '@/stores/useStatusMessageStore';
 
 // test/unit/settings/ignoreRulesGroup.test.ts
 // The 忽略规则 group on the 本地曲库 page: a new .foliaignore never starts over a file already on disk, a refused
@@ -78,12 +80,14 @@ const type = async (element: HTMLInputElement | HTMLTextAreaElement | null, valu
 };
 
 const textarea = () => document.body.querySelector('textarea');
+const statusTexts = () => vi.mocked(setStatusMessage).mock.calls.map(([message]) => (message as { text: string }).text);
 
 beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(listLocalLibraryIgnoreRoots).mockResolvedValue([musicRoot()]);
     vi.mocked(readLocalLibraryIgnoreFile).mockImplementation(async path => ({ access: 'granted', text: `rules of ${path}\n` }));
     vi.mocked(saveLocalLibraryIgnoreFile).mockResolvedValue({ status: 'saved', rescanned: true });
+    vi.mocked(clearFolderIgnore).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -124,6 +128,28 @@ describe('starting a new .foliaignore', () => {
 
         expect(page.textContent).toContain('options.localLibraryIgnoreNoFiles');
         expect(page.textContent).not.toContain('options.localLibraryIgnoreNotRecorded');
+    });
+});
+
+describe('taking an ignored folder back in', () => {
+    it('reports a refused read as refused, not as done', async () => {
+        vi.mocked(listLocalLibraryIgnoreRoots).mockResolvedValue([musicRoot({ ignoredFolderPaths: ['Music/Hidden'] })]);
+        vi.mocked(clearFolderIgnore).mockRejectedValue(new LocalFolderReadDeniedError('Music'));
+        await mount();
+
+        await click(buttons('options.localLibraryUnignore')[0]);
+
+        expect(statusTexts()).toEqual(['options.localLibraryIgnoreReadDenied']);
+    });
+
+    it('reports a folder taken back in once it is', async () => {
+        vi.mocked(listLocalLibraryIgnoreRoots).mockResolvedValue([musicRoot({ ignoredFolderPaths: ['Music/Hidden'] })]);
+        await mount();
+
+        await click(buttons('options.localLibraryUnignore')[0]);
+
+        expect(clearFolderIgnore).toHaveBeenCalledWith('Music/Hidden');
+        expect(statusTexts()).toEqual(['options.localLibraryUnignoreDone']);
     });
 });
 

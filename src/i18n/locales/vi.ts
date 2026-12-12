@@ -6330,6 +6330,7 @@ export default {
     "close": "Đã hiểu"
   },
   "localLibrarySettings": {
+    "folderReadDenied": "Không có quyền đọc \"{{folder}}\"",
     "folderMatch": {
       "filled": "Đã bổ sung",
       "nothingToFill": "Không cần bổ sung: tệp đã đủ",
