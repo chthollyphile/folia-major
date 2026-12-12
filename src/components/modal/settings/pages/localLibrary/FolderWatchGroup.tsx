@@ -5,10 +5,10 @@ import { refreshLocalLibraryAutoScanRoots } from '../../../../../services/localL
 import { useLocalLibrarySettingsStore } from '../../../../../stores/useLocalLibrarySettingsStore';
 import type { LocalLibraryAutoScanRootState } from '../../../../../types/localLibraryWatch';
 import { Button, Group, Reveal, Row, Status, Toggle } from '../../kit';
-import { O, WATCH } from '../storage/options';
+import { O, WATCH } from './options';
 
-// src/components/modal/settings/pages/storage/FolderWatchGroup.tsx
-// The folder watch group of the 存储与备份 page: the switch, and under it one row for each
+// src/components/modal/settings/pages/localLibrary/FolderWatchGroup.tsx
+// The folder watch group of the 本地曲库 page: the switch, and under it one row for each
 // imported folder with whether it is being watched, so a folder that is silently not watched says
 // so, then a row with what the watcher last did and a button that looks at the folders again.
 // The group is not drawn where the browser cannot watch a folder.

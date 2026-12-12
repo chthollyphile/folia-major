@@ -10,6 +10,7 @@ import * as graphics from './GraphicsPage';
 import * as home from './HomePage';
 import * as integration from './IntegrationPage';
 import * as interaction from './InteractionPage';
+import * as localLibrary from './LocalLibraryPage';
 import * as lyrics from './LyricsPage';
 import * as mods from './ModsPage';
 import * as playback from './PlaybackPage';
@@ -32,6 +33,7 @@ const PAGE_MODULES: Record<SettingsSectionId, PageModule> = {
     home,
     playback,
     lyrics,
+    localLibrary,
     sources,
     general,
     interaction,
