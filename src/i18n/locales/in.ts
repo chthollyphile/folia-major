@@ -1384,6 +1384,7 @@ export default {
       "playback-toggle-pure-music": { "title": "Tandai atau hapus tanda instrumental", "description": "Tandai lagu lokal saat ini sebagai instrumental agar liriknya tidak lagi dicocokkan otomatis; jalankan lagi untuk menghapus tanda" },
       "playback-edit-local-song-info": { "title": "Edit info lagu saat ini", "description": "Buka jendela pencocokan metadata lagu lokal saat ini untuk mengubah judul, artis, album, atau sampulnya" },
       "playback-restore-file-metadata": { "title": "Pulihkan lagu saat ini ke metadata file", "description": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap" },
+      "playback-match-lyrics": { "title": "Cocokkan lirik lagu saat ini", "description": "Buka jendela pencocokan lirik lagu saat ini untuk mencari di tiap sumber lirik dan menyimpan yang dipilih" },
       "visualizer-picker": { "title": "Pilih visualizer", "description": "Telusuri mode animasi lirik lalu klik untuk beralih" },
       "background-picker": { "title": "Pilih latar", "description": "Telusuri tata letak latar lalu klik untuk beralih" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Alihkan ke visualizer statis yang hemat sumber daya" },

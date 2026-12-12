@@ -235,6 +235,13 @@ export type CommandPalettePlaybackContext = {
     /** Opens the match window of the current local song. */
     openCurrentLocalSongEditor: () => boolean;
     /**
+     * Whether the current song has a lyric match window: any song but a stage one, a local song only while its library
+     * record is there. The player panel's "match lyrics" buttons open it on the same answer (openLyricMatch).
+     */
+    canOpenLyricMatch: boolean;
+    /** Opens the lyric match window of the current song (and puts the panel away); false when it has none. */
+    openLyricMatch: () => boolean;
+    /**
      * Puts the file's metadata back over what automatic matching set for the current local song; says so in a status
      * message, also when there was nothing to take back.
      */

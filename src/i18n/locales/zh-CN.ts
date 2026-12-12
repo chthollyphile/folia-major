@@ -1384,6 +1384,7 @@ export default {
       "playback-toggle-pure-music": { "title": "标记或取消纯音乐", "description": "把当前本地歌曲标记为纯音乐，不再为它自动匹配歌词；再执行一次取消标记" },
       "playback-edit-local-song-info": { "title": "编辑当前歌曲信息", "description": "打开当前本地歌曲的元数据匹配窗口，修改标题、歌手、专辑或封面" },
       "playback-restore-file-metadata": { "title": "还原当前歌曲的元数据到文件", "description": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动" },
+      "playback-match-lyrics": { "title": "为当前歌曲匹配歌词", "description": "打开当前歌曲的歌词匹配窗口，在各个歌词源里搜索并保存选中的一份" },
       "visualizer-picker": { "title": "选择可视化", "description": "浏览歌词动画模式，点击即可切换" },
       "background-picker": { "title": "选择背景", "description": "浏览背景布局，点击即可切换" },
       "visualizer-still": { "title": "可视化：静止", "description": "切换到低占用的静态可视化" },

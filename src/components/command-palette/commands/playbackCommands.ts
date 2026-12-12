@@ -1,5 +1,5 @@
 import { PlayerState } from '../../../types';
-import { Heart, ListX, Pause, Pencil, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Heart, ListX, Pause, Pencil, Piano, Play, Repeat, Search, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { executeModeCommand } from './executeModeCommand';
 import { queueCommand } from './queueCommand';
 import { volumeCommand } from './volumeCommand';
@@ -229,6 +229,18 @@ export const playbackCommands: CommandPaletteCommand[] = [
         icon: Piano,
         execute: (_input, context) => context.playback.toggleCurrentSongPureMusicMark(),
     },
+    defineCommand({
+        id: 'playback-match-lyrics',
+        // 与播放面板来源页的「匹配歌词」按钮打开同一个窗口、问同一个问题（openLyricMatch 自己也按它拦）。
+        // 不给 executeShortcut：它只是打开一个要接着操作的窗口，搜到再回车就够了。
+        isAvailable: context => (context ? context.playback.canOpenLyricMatch : true),
+        group: 'playback',
+        title: 'Match lyrics for current song',
+        description: 'Open the lyric match window of the current song to search each lyric source and save the one you pick',
+        keywords: ['match lyrics', 'search lyrics', 'lyric match window', '匹配歌词', '搜索歌词', '换歌词', '歌词匹配窗口'],
+        icon: Search,
+        execute: (_input, context) => context.playback.openLyricMatch(),
+    }),
     defineCommand({
         id: 'playback-edit-local-song-info',
         // 与播放面板封面页的铅笔同一个窗口、同一个判断（getEditableLocalSongId）。

@@ -1384,6 +1384,7 @@ export default {
       "playback-toggle-pure-music": { "title": "Mark or unmark as instrumental", "description": "Mark the current local song as instrumental so its lyrics are no longer matched automatically; run again to unmark" },
       "playback-edit-local-song-info": { "title": "Edit current song info", "description": "Open the metadata match window of the current local song to change its title, artists, album or cover" },
       "playback-restore-file-metadata": { "title": "Restore current song to file metadata", "description": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay" },
+      "playback-match-lyrics": { "title": "Match lyrics for current song", "description": "Open the lyric match window of the current song to search each lyric source and save the one you pick" },
       "visualizer-picker": { "title": "Pick a visualizer", "description": "Browse lyric animation modes and click one to switch" },
       "background-picker": { "title": "Pick a background", "description": "Browse background layouts and click one to switch" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Switch to the static low-resource visualizer" },
