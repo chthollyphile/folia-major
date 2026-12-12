@@ -48,6 +48,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/externalSourcesNotice.model.test.ts',
         invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
     },
+    {
+        module: 'src/services/localMetadataFillQueue.ts',
+        model: 'test/formal/localMetadataFillQueue.model.test.ts',
+        invariants: '同一首同时最多一次在跑，同时在跑的不超过并发数，名额空着又有能跑的歌时一定开跑；取消或关掉之后不开跑新的、在跑的都 abort、等着的和重试计时器清空；no-match 不自己重试；failed 退避重试、连续三次后不再重试，已重新入队的不另排重试；abort 的那次结果作废；放着不管最终停下',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */
