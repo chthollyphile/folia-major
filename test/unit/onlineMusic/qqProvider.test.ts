@@ -390,6 +390,68 @@ describe('qqProvider', () => {
         await expect(qqProvider.lyrics!.getSearchAlias!(song)).resolves.toBeNull();
     });
 
+    // GetSingerDetail as musicu answered it on 2026-12-13 (photos, wiki and other ex_info fields dropped). The singers'
+    // own records only: a cover's `desc` ("原唱: 爱缪") names another singer and is never read.
+    describe('lyrics@1.getArtistAliases', () => {
+        const singer = (mid: string, name: string, foreignName: string) => ({
+            basic_info: { singer_mid: mid, name, type: 1, singer_id: 1 },
+            ex_info: { area: 2, desc: '1995年出生，在兵库县西宫市出身以及居住的女歌手。', foreign_name: foreignName, birthday: '1995-03-06' },
+        });
+        const SINGER_DETAIL = {
+            singer_list: [
+                singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'),
+                singer('000wG7Zt1SVDBX', '天门 (てんもん)', 'てんもん'),
+                singer('001bsZns078Teb', '中岛美雪 (中島みゆき)', '中島みゆき'),
+                singer('003QfYq14D5G4J', '浅葱喵asagiinyo', ''),
+            ],
+        };
+        const songBy = (mid: string, name: string, extra: Record<string, unknown> = {}) => normalizeQqSong({
+            ...SEARCH_ITEM, mid: `song-${mid}`, singer: [{ id: 1, mid, name }], ...extra,
+        });
+
+        it('reads the foreign name and the bracketed name of each singer, in one request', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: SINGER_DETAIL } });
+            const songs = [
+                songBy('001YpeWE18tFes', '爱缪'),
+                songBy('000wG7Zt1SVDBX', '天门'),
+                songBy('001bsZns078Teb', '中岛美雪'),
+                songBy('003QfYq14D5G4J', '浅葱喵asagiinyo', { desc: '原唱: 爱缪' }),
+            ];
+            await expect(qqProvider.lyrics!.getArtistAliases!(songs)).resolves.toEqual({
+                '001YpeWE18tFes': ['あいみょん'],
+                '000wG7Zt1SVDBX': ['てんもん'],
+                '001bsZns078Teb': ['中島みゆき'],
+            });
+            expect(musicuMock).toHaveBeenCalledTimes(1);
+            expect(musicuMock.mock.calls[0][0]).toEqual({
+                singers: {
+                    module: 'music.musichallSinger.SingerInfoInter',
+                    method: 'GetSingerDetail',
+                    param: expect.objectContaining({
+                        singer_mids: ['001YpeWE18tFes', '000wG7Zt1SVDBX', '001bsZns078Teb', '003QfYq14D5G4J'],
+                        ex_singer: 1,
+                    }),
+                },
+            });
+        });
+
+        it('splits a foreign name that lists several, and leaves out the singer\'s own name', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('002JptyK0sIn6P', '宇多田光', '宇多田ヒカル、Utada Hikaru／宇多田光')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('002JptyK0sIn6P', '宇多田光')]))
+                .resolves.toEqual({ '002JptyK0sIn6P': ['宇多田ヒカル', 'Utada Hikaru'] });
+        });
+
+        it('asks nothing for singers with no mid', async () => {
+            await expect(qqProvider.lyrics!.getArtistAliases!([normalizeQqSong({ ...SEARCH_ITEM, singer: [{ id: 4558, name: 'Beyond' }] })])).resolves.toEqual({});
+            expect(musicuMock).not.toHaveBeenCalled();
+        });
+
+        it('answers nothing for a refused request', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 500001, data: null } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({});
+        });
+    });
+
     it('keeps a normalized song stable when it is normalized again from cache', () => {
         const song = normalizeQqSongDto(SEARCH_ITEM);
 

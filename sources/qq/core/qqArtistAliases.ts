@@ -1,0 +1,66 @@
+import type { FoliumSourceSong } from '@folia/folium';
+import { requestQqMusicu, type QqMusicuRequest } from './qqTransport';
+
+// sources/qq/core/qqArtistAliases.ts
+// lyrics@1.getArtistAliases：歌手在 QQ 资料里登记的别名（原文名），给宿主的匹配用（あいみょん 在 QQ 叫「爱缪」）。
+// 只读歌手自己的资料：musicu `GetSingerDetail` 的 `ex_info.foreign_name`，和 `basic_info.name` 末尾括号里的名字
+// （「爱缪 (あいみょん)」）。歌的 `desc`（翻唱写「原唱: 爱缪」）、歌词头、专辑名都说的是别人，一律不读。
+// 2026-12-13 实测：匿名、经 requestQqMusicu 的网页 comm 可答；一次 40 个 mid 照答；没有外文名的歌手 foreign_name 为空串。
+
+type Mid = string;
+
+// 一个子请求最多带几个歌手 mid（实测 40 个照答）；再多分成几个子请求，仍是一次 musicu。
+const QQ_SINGER_MIDS_PER_REQUEST = 40;
+// foreign_name 列几个名字时的分隔（不按逗号分：「Earth, Wind & Fire」这类名字本身带逗号）。
+const FOREIGN_NAME_SEPARATOR = /[、；;／/]/u;
+const TRAILING_BRACKET = /^(.*?)\s*[（(]([^（()）]+)[)）]\s*$/u;
+
+const singerRequest = (mids: Mid[]): QqMusicuRequest => ({
+    module: 'music.musichallSinger.SingerInfoInter',
+    method: 'GetSingerDetail',
+    param: { singer_mids: mids, ex_singer: 1, wiki_singer: 0, group_singer: 0, pic: 0, photos: 0 },
+});
+
+const sameName = (a: string, b: string) => a.normalize('NFKC').toLowerCase() === b.normalize('NFKC').toLowerCase();
+
+/** 一位歌手资料里的别名：foreign_name 拆开，加上名字末尾括号里的；和名字本身相同的去掉。 */
+export const readQqSingerAliases = (singer: unknown): { mid: Mid; aliases: string[] } | null => {
+    const basic = (singer as { basic_info?: { singer_mid?: unknown; name?: unknown } } | null)?.basic_info;
+    const mid = typeof basic?.singer_mid === 'string' ? basic.singer_mid : '';
+    if (!mid) return null;
+    const written = typeof basic?.name === 'string' ? basic.name.trim() : '';
+    const bracket = written.match(TRAILING_BRACKET);
+    const name = bracket ? bracket[1].trim() : written;
+    const foreign = (singer as { ex_info?: { foreign_name?: unknown } }).ex_info?.foreign_name;
+    const listed = [
+        ...(typeof foreign === 'string' ? foreign.split(FOREIGN_NAME_SEPARATOR) : []),
+        ...(bracket ? [bracket[2]] : []),
+    ].map(alias => alias.trim()).filter(alias => alias && !sameName(alias, name));
+    const aliases: string[] = [];
+    for (const alias of listed) if (!aliases.some(kept => sameName(kept, alias))) aliases.push(alias);
+    return { mid, aliases };
+};
+
+/**
+ * 这些歌的歌手在 QQ 资料里的别名，按歌手 mid（歌的 artists[].id）。没有 mid 的歌手不问；没有别名的不列。
+ * 一次 musicu；整次被拒、子请求被拒时没有答案的歌手不列（宿主当作没有别名，过一会儿再问）。
+ */
+export const getQqArtistAliases = async (songs: FoliumSourceSong[]): Promise<Record<string, string[]>> => {
+    const mids = [...new Set(songs.flatMap(song => (Array.isArray(song.artists) ? song.artists : [])).map(artist => artist.id).filter((id): id is string => typeof id === 'string' && id !== ''))];
+    if (mids.length === 0) return {};
+    const groups: Mid[][] = [];
+    for (let start = 0; start < mids.length; start += QQ_SINGER_MIDS_PER_REQUEST) groups.push(mids.slice(start, start + QQ_SINGER_MIDS_PER_REQUEST));
+    const answers = await requestQqMusicu(Object.fromEntries(groups.map((group, index) => [index === 0 ? 'singers' : `singers${index}`, singerRequest(group)])));
+    const asked = new Set(mids);
+    const aliases: Record<string, string[]> = {};
+    for (const answer of Object.values(answers)) {
+        if (answer.code !== 0) continue;
+        const singers = (answer.data as { singer_list?: unknown } | null | undefined)?.singer_list;
+        if (!Array.isArray(singers)) continue;
+        for (const singer of singers) {
+            const read = readQqSingerAliases(singer);
+            if (read && asked.has(read.mid) && read.aliases.length > 0) aliases[read.mid] = read.aliases;
+        }
+    }
+    return aliases;
+};
