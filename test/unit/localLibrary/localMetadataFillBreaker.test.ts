@@ -636,6 +636,35 @@ describe('local metadata fill: asked again by hand', () => {
         expect(queue.getProgress()).toMatchObject({ active: false, completed: 2, total: 2 });
     });
 
+    it('counts a retry the restart counted, once dropped, as new when it is queued again', async () => {
+        const { queue, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        await finish('matched');
+        await finish('failed');
+        queue.enqueue(['n0'], { restart: true });
+        queue.drop(['b']);
+        const before = queue.getProgress().total;
+
+        queue.enqueue(['b']);
+
+        expect(queue.getProgress().total).toBe(before + 1);
+    });
+
+    it('counts a retry the restart counted as new after a cancel', async () => {
+        const { queue, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        await finish('matched');
+        await finish('failed');
+        queue.enqueue(['n0'], { restart: true });
+        queue.cancel();
+        await finish('matched');
+
+        queue.enqueue(['b']);
+        await finish('matched');
+
+        expect(queue.getProgress()).toMatchObject({ active: false, completed: 1, total: 1 });
+    });
+
     // 第五轮低-2（L11）：restart 只重算计数和速度，不清退避。
     it('keeps the backoff over a restart', async () => {
         const { queue, runs, finish } = harness(1, { breakerThreshold: 1, maxFailures: 10 });
