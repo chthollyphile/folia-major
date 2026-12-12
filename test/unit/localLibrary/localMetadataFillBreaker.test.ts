@@ -594,6 +594,20 @@ describe('local metadata fill: asked again by hand', () => {
         expect(queue.getRatePerMinute()).toBeNull();
     });
 
+    it('lets the run of failures go with the count it restarts: no take-back from the new count', async () => {
+        const { queue, finish } = harness();
+        queue.enqueue(songs(LOCAL_METADATA_FILL_BREAKER_THRESHOLD - 1));
+        for (let index = 0; index < LOCAL_METADATA_FILL_BREAKER_THRESHOLD - 1; index += 1) await finish('failed');
+        expect(queue.getProgress()).toMatchObject({ running: 0, waitingRetry: LOCAL_METADATA_FILL_BREAKER_THRESHOLD - 1 });
+
+        queue.enqueue(['n0'], { restart: true });
+        await finish('failed');
+
+        expect(queue.getState().paused).toBe(false);
+        expect(queue.getState().streak).toEqual(['n0']);
+        expect(queue.getProgress()).toMatchObject({ completed: 1, total: LOCAL_METADATA_FILL_BREAKER_THRESHOLD });
+    });
+
     it('goes on counting when something is running', async () => {
         const { queue, finish, advance } = harness(2);
         queue.enqueue(songs(4));
