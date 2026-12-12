@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { buildFontStrokesDemand, lineIndexAt } from '../../../../src/services/fontStrokes/fontStrokesDemand';
 import { FONT_STROKES_FORMAT, fontLabelOfKey, fontStackOfKey, fontStrokesKeyOf, fontWeightOfKey, normalizeFontStrokesWeight, STROKES_MODEL_REV } from '../../../../src/services/fontStrokes/fontStrokesKey';
@@ -73,8 +73,8 @@ describe('fontStrokesKey', () => {
         expect(fontLabelOfKey(fontStrokesKeyOf({ fontStyle: 'sans', fontFamily: 'FoliaUploadedLyricsFont_9' }, 400))).toBe('uploaded 9 400');
     });
     it('模型版本号和下载脚本钉的 HuggingFace 提交一致', () => {
-        const cjs = readFileSync('electron/analysis/strokesModelFetch.cjs', 'utf8');
-        const rev = /HF_REVISION = '([0-9a-f]{40})'/.exec(cjs)?.[1];
-        expect(rev?.startsWith(STROKES_MODEL_REV)).toBe(true);
+        const { HF_REVISION } = createRequire(import.meta.url)('../../../../electron/analysis/strokesModelFetch.cjs') as { HF_REVISION: string };
+        expect(HF_REVISION).toMatch(/^[0-9a-f]{40}$/);
+        expect(HF_REVISION.startsWith(STROKES_MODEL_REV)).toBe(true);
     });
 });

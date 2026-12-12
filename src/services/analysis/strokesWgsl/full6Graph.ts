@@ -111,7 +111,7 @@ export class Full6Graph {
             gst: z * 16, refT: B * SEGS * D,
             X: B * D, Qd: B * D, ATT: B * D, H: B * 4 * D, FEAT: B * 160, LOCF: B * 256, SEGT: B * D, HH: B * 2 * D, COARSE: B * 32,
             QT: B * 16 * D, POS: B * 32, SF: B * 16 * 160, PM1: B * 16 * D, PM: B * 16 * D, QKV: B * 16 * 3 * D,
-            ATT2: B * 16 * D, QQ: B * 16 * D, H2: B * 16 * 3 * D, T2b: B * 16 * D,
+            ATT2: B * 16 * D, QCA: B * 16 * D, H2: B * 16 * 3 * D, T2b: B * 16 * D,
         })) this.scratch[name] = f(count);
         this.buildFixedEncoder();
         this.step0 = this.buildStep(true);
@@ -269,8 +269,8 @@ export class Full6Graph {
             steps.push(L.linear(`${p}.qkv`, `R${j}.qkv`, { x: s.QT, y: s.QKV, st: b.state, a2: s.PM }, { ...r16, ln: `${p}.n0`, ld2: D }, { input: 'lnAdd', dyn: true }));
             steps.push(attention(`${p}.sa`, 8, s.QKV, false, { nq: 16, ldq: 3 * D, ldkv: 3 * D, koff: D, voff: 2 * D, kvgs: 16, nk: 16, ldo: D }, s.QKV, s.ATT2, false, 16));
             steps.push(L.linear(`${p}.sa.out`, `${p}.sa.out_proj`, { x: s.ATT2, y: s.QT, st: b.state }, { ...r16, flags: LIN_ACCUM }, tok));
-            steps.push(L.linear(`${p}.ca.q`, `${p}.ca.q`, { x: s.QT, y: s.QQ, st: b.state }, { ...r16, ln: `${p}.n1` }, tok));
-            steps.push(attention(`${p}.ca`, 8, b.kvx[LAYERS + j], half, { nq: 16, ldq: D, ldkv: 2 * D, voff: D, kvgs: MEM_ROWS, nk: MEM_ROWS, ldo: D, mgs: MEM_ROWS, flags: ATT_SLOT | ATT_MASK }, s.QQ, s.ATT2, true, 16));
+            steps.push(L.linear(`${p}.ca.q`, `${p}.ca.q`, { x: s.QT, y: s.QCA, st: b.state }, { ...r16, ln: `${p}.n1` }, tok));
+            steps.push(attention(`${p}.ca`, 8, b.kvx[LAYERS + j], half, { nq: 16, ldq: D, ldkv: 2 * D, voff: D, kvgs: MEM_ROWS, nk: MEM_ROWS, ldo: D, mgs: MEM_ROWS, flags: ATT_SLOT | ATT_MASK }, s.QCA, s.ATT2, true, 16));
             steps.push(L.linear(`${p}.ca.out`, `${p}.ca.out_proj`, { x: s.ATT2, y: s.QT, st: b.state }, { ...r16, flags: LIN_ACCUM }, tok));
             steps.push(L.linear(`${p}.ff.0`, `${p}.ff.0`, { x: s.QT, y: s.H2, st: b.state }, { ...r16, ln: `${p}.n2`, flags: LIN_SILU }, tok));
             steps.push(L.linear(`${p}.ff.2`, `${p}.ff.2`, { x: s.H2, y: s.QT, st: b.state }, { ...r16, flags: LIN_ACCUM }, tok));

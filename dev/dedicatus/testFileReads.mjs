@@ -34,6 +34,7 @@ export const TEST_FILE_READS = [
     { file: 'test/unit/electron/koffiBundle.test.ts', kind: 'data', reads: 'package-lock.json，核对 macOS 打包按架构选中锁定版本的 koffi 包' },
     { file: 'test/unit/electron/linuxDesktopIntegration.test.ts', kind: 'data', reads: 'package.json 的打包配置和 packaging/ 下的 .desktop、PKGBUILD、.SRCINFO、update.sh，核对 StartupWMClass、校验和与 strip/debug 选项' },
     { file: 'test/unit/electron/macWallpaperController.test.ts', kind: 'data', reads: '测试里壁纸控制器写进临时目录的 Dock 恢复标记文件，核对记下了原来的两个值' },
+    { file: 'test/unit/electron/strokesModelFetch.test.ts', kind: 'data', reads: '测试里笔顺模型下载写进临时目录的权重文件，核对字节和下载的内容一致、校验失败时不留文件' },
     { file: 'test/unit/electron/videoExportFileWriter.test.ts', kind: 'data', reads: '测试里导出写入器写进临时目录的目标文件，核对字节和何时替换旧文件' },
     { file: 'test/unit/electron/videoExportMp4.test.ts', kind: 'data', reads: '测试自己写进临时目录、经 finalizeVideoExportFile 改过的 MP4，取回字节核对' },
     { file: 'test/unit/electron/windowRebuildHandoff.test.ts', kind: 'execute', reads: 'electron/main.cjs 的 rebuildMainWindowWithPlaybackHandoff、pauseExternalPlayersNobodyFollows 函数体和 recreateMainWindowWithTransparencyMode 的开头，取出来用替身执行，看重建前先向页面要播放交接、下一个窗口没东西可恢复时暂停窗口外的播放器' },
