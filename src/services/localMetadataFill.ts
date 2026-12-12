@@ -262,6 +262,9 @@ export const getLocalMetadataFillProgress = (): LocalMetadataFillProgress => que
 
 export const subscribeLocalMetadataFillProgress = (listener: () => void): (() => void) => queue.subscribe(listener);
 
+/** Songs the background fill got through per minute lately; null while it is idle or it is too early to say. */
+export const getLocalMetadataFillRatePerMinute = (): number | null => queue.getRatePerMinute();
+
 export const getLocalMetadataCoverProgress = (): LocalMetadataCoverDownloadProgress => coverProgress;
 
 export const subscribeLocalMetadataCoverProgress = (listener: () => void): (() => void) => {

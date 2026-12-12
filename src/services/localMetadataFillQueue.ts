@@ -1,3 +1,5 @@
+import { createFillRateMeter } from './localMetadataFillRate';
+
 // src/services/localMetadataFillQueue.ts
 // The scheduler behind the background metadata fill of local songs (services/localMetadataFill.ts): a de-duplicating
 // queue of song ids, at most `concurrency` songs at once, one run per song at a time, a failed run retried with
@@ -55,6 +57,8 @@ export interface LocalMetadataFillQueue {
      */
     drop: (songIds: readonly string[]) => void;
     getProgress: () => LocalMetadataFillProgress;
+    /** Songs finished per minute lately (localMetadataFillRate.ts), read at `deps.now()`; null while idle or too early to say. */
+    getRatePerMinute: () => number | null;
     getState: () => LocalMetadataFillQueueState;
     subscribe: (listener: () => void) => () => void;
 }
@@ -84,6 +88,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     let completed = 0;
     let total = 0;
     let lastFinishedAt: number | null = null;
+    const rate = createFillRateMeter();
     let progress: LocalMetadataFillProgress = {
         active: false, pending: 0, running: 0, waitingRetry: 0, completed: 0, total: 0, lastFinishedAt: null,
     };
@@ -113,12 +118,14 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         if (isActive()) return;
         completed = 0;
         total = 0;
+        rate.start(deps.now());
     };
 
     const settle = (songId: string, controller: AbortController, outcome: LocalMetadataFillOutcome) => {
         if (running.get(songId) === controller) running.delete(songId);
         if (!controller.signal.aborted) {
             completed += 1;
+            rate.record(deps.now());
             if (outcome === 'failed') {
                 const count = (failures.get(songId) ?? 0) + 1;
                 failures.set(songId, count);
@@ -225,6 +232,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             emit();
         },
         getProgress: () => progress,
+        getRatePerMinute: () => (isActive() ? rate.perMinute(deps.now()) : null),
         getState: () => ({
             enabled,
             pendingSongIds: [...pending],

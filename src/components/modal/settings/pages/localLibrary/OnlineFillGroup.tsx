@@ -15,11 +15,15 @@ import { isAnyLocalSongFieldSwitchOn } from '../../../../../utils/localSongField
 import { Button, Group, Progress, Reveal, Row, Status, Toggle, useSettingsKitTheme, type SettingsOptionDef } from '../../kit';
 import { FILL, O } from './options';
 import { useLocalLibraryRestoreRequestStore } from './useLocalLibraryRestoreRequestStore';
-import { useLocalMetadataFillProgress } from './useLocalMetadataFillProgress';
+import { useLocalMetadataCoverProgress, useLocalMetadataFillProgress, useLocalMetadataFillRate } from './useLocalMetadataFillProgress';
 
 // src/components/modal/settings/pages/localLibrary/OnlineFillGroup.tsx
 // The 在线补全 group: the five switches for what an online match may fill in on a local song, the background fill's
-// progress, "match all missing" and "restore all to the file's metadata" (asked first: it cannot be undone).
+// progress (songs processed, speed, the cover downloads after it), "match all missing" and "restore all to the file's
+// metadata" (asked first: it cannot be undone).
+
+/** Whole songs from ten a minute up; one decimal below, where rounding would hide the pace. */
+const formatRate = (rate: number) => (rate >= 10 ? String(Math.round(rate)) : rate.toFixed(1));
 
 const SWITCHES: ReadonlyArray<{ key: LocalSongAutoMatchSettingKey; option: SettingsOptionDef; hintKey: string }> = [
     { key: 'autoMatchLyrics', option: O.autoMatchLyrics, hintKey: 'options.localLibraryAutoMatchLyricsDesc' },
@@ -41,6 +45,8 @@ export const OnlineFillGroup: React.FC = () => {
     })));
     const setSwitch = useLocalLibrarySettingsStore(state => state.setAutoMatchSetting);
     const progress = useLocalMetadataFillProgress();
+    const covers = useLocalMetadataCoverProgress();
+    const rate = useLocalMetadataFillRate(progress.active, progress.completed);
     // Re-renders when a source comes or goes; whether the button works is asked of the same predicate the command uses.
     const metadataSources = useCrossSourceParticipants('metadata');
     const canFill = canFillMissingLocalMetadata();
@@ -96,9 +102,19 @@ export const OnlineFillGroup: React.FC = () => {
     const queued = progress.pending + progress.waitingRetry;
     const progressText = progress.active
         ? t('options.localLibraryFillRunning', { running: progress.running, queued })
-        : progress.lastFinishedAt
-            ? t('options.localLibraryFillDone', { time: new Date(progress.lastFinishedAt).toLocaleString() })
-            : t('options.localLibraryFillNever');
+        : covers.active
+            ? t('options.localLibraryFillCoversOnly')
+            : progress.lastFinishedAt
+                ? t('options.localLibraryFillDone', { time: new Date(progress.lastFinishedAt).toLocaleString() })
+                : t('options.localLibraryFillNever');
+    const progressDetails = [
+        progress.active ? t('options.localLibraryFillProcessed', { completed: progress.completed, total: progress.total }) : null,
+        progress.active
+            ? rate === null ? t('options.localLibraryFillRateCalculating') : t('options.localLibraryFillRate', { rate: formatRate(rate) })
+            : null,
+        covers.active ? t('options.localLibraryFillCovers', { running: covers.running, waiting: covers.waiting }) : null,
+        covers.failed > 0 ? t('options.localLibraryFillCoversFailed', { count: covers.failed }) : null,
+    ].filter(Boolean).join(' · ');
 
     return (
         <Group def={FILL} foot={t('options.localLibraryOnlineFillFoot')}>
@@ -110,12 +126,17 @@ export const OnlineFillGroup: React.FC = () => {
             <Reveal when={allOff}>
                 <Row notice={t('options.localLibraryAllOff')} />
             </Reveal>
-            <Row label={<Status tone={progress.active ? 'ok' : undefined}>{progressText}</Status>}>
-                {progress.active && (
+            <Row
+                label={<Status tone={progress.active || covers.active ? 'ok' : undefined}>{progressText}</Status>}
+                hint={progressDetails || undefined}
+            >
+                {(progress.active || covers.active) && (
                     <>
-                        <Progress value={progress.total > 0 ? progress.completed / progress.total : 0}>
-                            {`${progress.completed} / ${progress.total}`}
-                        </Progress>
+                        {progress.active && (
+                            <Progress value={progress.total > 0 ? progress.completed / progress.total : 0}>
+                                {`${progress.completed} / ${progress.total}`}
+                            </Progress>
+                        )}
                         <Button onClick={cancelLocalMetadataFill}>{t('options.localLibraryFillCancel')}</Button>
                     </>
                 )}
