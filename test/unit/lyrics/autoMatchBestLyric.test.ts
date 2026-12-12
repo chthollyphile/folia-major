@@ -1084,6 +1084,93 @@ describe('autoMatchBestLyric', () => {
             })).not.toHaveProperty('platformSong');
         });
 
+        describe('looking for a platform song for the details, when the caller writes them', () => {
+            const qqSong = { id: 201, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: 'Album' }, qqMid: 'mid123' };
+            const kugouSong = {
+                id: 301, name: 'Song Title', durationMs: 200000, artists: [{ id: 1, name: 'Artist Name' }], album: { id: 0, name: 'Album' },
+                kgHash: 'hash123', sourceRef: { kind: 'online' as const, providerId: 'kugou', mediaId: 'hash123' },
+            };
+
+            it('searches the platform after AMLL DB in the order for one, without fetching its lyrics', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([qqSong]);
+                fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll', findPlatformSong: true });
+
+                expect(result).toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'qq', song: { id: 201 } } });
+                expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
+                expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+            });
+
+            it('does not search for one when the caller does not write details', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([qqSong]);
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { preferredSource: 'amll' });
+
+                expect(result).not.toHaveProperty('platformSong');
+                expect(searchQQLyricsMock).not.toHaveBeenCalled();
+            });
+
+            it('passes over the platforms already asked, searching each once, up to the first that has one', async () => {
+                cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                searchQQLyricsMock.mockResolvedValue([]);
+                const kugou = getOnlineMusicProvider('kugou')!;
+                const kugouSearch = vi.spyOn(kugou.search!, 'searchSongs').mockResolvedValue({ items: [kugouSong], hasMore: false, nextOffset: 1 });
+                const kugouLyrics = vi.spyOn(kugou.lyrics!, 'getLyrics');
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                // The default order: QQ, then NetEase, AMLL DB, KuGou.
+                const result = await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true });
+
+                expect(result).toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'kugou', song: { id: 301 } } });
+                expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
+                expect(cloudSearchMock).toHaveBeenCalledTimes(1);
+                expect(kugouSearch).toHaveBeenCalledTimes(1);
+                expect(kugouLyrics).not.toHaveBeenCalled();
+            });
+
+            it('passes over a platform whose search fails', async () => {
+                cloudSearchMock.mockRejectedValue(new Error('refused'));
+                searchQQLyricsMock.mockResolvedValue([]);
+                vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [kugouSong], hasMore: false, nextOffset: 1 });
+                searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                lyricsUnder('ncm', '555');
+
+                expect(await autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true }))
+                    .toMatchObject({ source: 'amll', id: 555, platformSong: { source: 'kugou' } });
+                // Failed once in the run, it is not searched again: AMLL DB's own search was asked in its place.
+                expect(cloudSearchMock).toHaveBeenCalledTimes(1);
+                expect(searchAmllDbSongsMock).toHaveBeenCalled();
+            });
+
+            it('gives up on one within a search\'s timeout', async () => {
+                vi.useFakeTimers();
+                try {
+                    cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+                    searchQQLyricsMock.mockResolvedValue([]);
+                    vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockReturnValue(new Promise(() => {}));
+                    searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);
+                    lyricsUnder('ncm', '555');
+
+                    const pending = autoMatchBestLyric('Song Title', 'Artist Name', 200000, { findPlatformSong: true });
+                    await vi.advanceTimersByTimeAsync(3500);
+
+                    const result = await pending;
+                    expect(result).toMatchObject({ source: 'amll', id: 555 });
+                    expect(result).not.toHaveProperty('platformSong');
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+        });
+
         it('keeps a hit\'s lines as the fallback a later source\'s words still beat', async () => {
             cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
             searchAmllDbSongsMock.mockResolvedValue([amllEntry()]);

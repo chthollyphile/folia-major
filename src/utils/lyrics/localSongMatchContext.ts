@@ -1,6 +1,5 @@
 import type { LocalSong } from '../../types';
 import { getPlatformLyricSource, type PlatformLyricSource } from './lyricSources';
-import { hasLocalSongCover } from '../localSongCover';
 
 // src/utils/lyrics/localSongMatchContext.ts
 
@@ -65,14 +64,13 @@ export const shouldRunLocalSongAutomaticMatch = (song: LocalSong): boolean => (
     !song.noAutoMatch || Boolean(buildLocalSongLyricMatchContext(song).metadataCandidate)
 );
 
-// Whether an automatic match is still run for the song's cover: it has none of its own and none online. A song
-// whose lyrics an automatic match took from AMLL DB's own search with no platform song to give it details (so no
-// online details at all) is not: matching again would search AMLL DB again on every play and still find no cover.
-// It waits for a match by hand, or for its lyrics to be matched again.
-export const needsLocalSongCoverMatch = (song: LocalSong): boolean => (
-    !hasLocalSongCover(song)
-    && !song.onlineMetadata?.coverUrl
-    && !(song.matchedLyricsSource === 'amll' && song.matchedLyrics && !song.hasManualLyricSelection && !song.onlineMetadata)
+// Lyrics an automatic match took from AMLL DB's own search with no platform song to give the song online details
+// (a lyric entry has none of its own): no cover came with them.
+export const hasAutomaticAmllLyricsWithoutDetails = (song: LocalSong): boolean => (
+    song.matchedLyricsSource === 'amll'
+    && Boolean(song.matchedLyrics)
+    && !song.hasManualLyricSelection
+    && !song.onlineMetadata
 );
 
 // Legacy automatic lyric records have no provider-scoped lyric ID and are refreshed once against the selected metadata.

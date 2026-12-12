@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LocalSong } from '@/types';
 import {
     buildLocalSongLyricMatchContext,
-    needsLocalSongCoverMatch,
+    hasAutomaticAmllLyricsWithoutDetails,
     shouldRefreshLocalSongLyricsFromMetadata,
     shouldRunLocalSongAutomaticMatch,
 } from '@/utils/lyrics/localSongMatchContext';
@@ -132,25 +132,17 @@ describe('localSongMatchContext', () => {
         }))).toBe(false);
     });
 
-    // Playback and prewarming match a song again while it has no cover: one whose lyrics came from AMLL DB's own
-    // search with no platform song for its details would search AMLL DB again on every play.
-    it('does not match again for a cover a song whose automatic AMLL DB lyrics came with no online details', () => {
+    it('tells automatic AMLL DB lyrics that came with no online details', () => {
         const lyrics = { lines: [], isWordByWord: true };
         const amllOnly = song({ matchedLyrics: lyrics, matchedLyricsSource: 'amll', matchedLyricsSongId: 555, matchedLyricsProviderPlatform: 'ncm' });
-        expect(needsLocalSongCoverMatch(amllOnly)).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails(amllOnly)).toBe(true);
 
-        // Without a cover, any other song is matched again for one.
-        expect(needsLocalSongCoverMatch(song())).toBe(true);
-        expect(needsLocalSongCoverMatch(song({ matchedLyrics: lyrics, matchedLyricsSource: 'qq', matchedLyricsSongId: 'mid' }))).toBe(true);
-        expect(needsLocalSongCoverMatch({ ...amllOnly, hasManualLyricSelection: true })).toBe(true);
-        expect(needsLocalSongCoverMatch({
+        expect(hasAutomaticAmllLyricsWithoutDetails(song())).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails(song({ matchedLyrics: lyrics, matchedLyricsSource: 'qq', matchedLyricsSongId: 'mid' }))).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails({ ...amllOnly, hasManualLyricSelection: true })).toBe(false);
+        expect(hasAutomaticAmllLyricsWithoutDetails({
             ...amllOnly,
             onlineMetadata: { source: 'qq', songId: 'mid', artists: [], matchMode: 'auto', matchedAt: 1 },
-        })).toBe(true);
-        // A cover of its own or online ends the need, as before.
-        expect(needsLocalSongCoverMatch(song({ localCoverAssetId: 'asset' }))).toBe(false);
-        expect(needsLocalSongCoverMatch(song({
-            onlineMetadata: { source: 'qq', songId: 'mid', artists: [], coverUrl: 'https://cover.test/a.jpg', matchMode: 'auto', matchedAt: 1 },
-        }))).toBe(false);
+        })).toBe(false);
     });
 });

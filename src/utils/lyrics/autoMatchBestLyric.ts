@@ -54,6 +54,12 @@ export interface AutoMatchBestLyricOptions {
      * any other source's.
      */
     keepOwnWordTiming?: boolean;
+    /**
+     * The caller writes the song's details (a local song's cover and album). An AMLL DB match its own search found
+     * gives none, so its `platformSong` is then looked for among the platforms not asked yet as well: searched
+     * only, in the source order, their lyrics not fetched. Left out, only the platforms already asked count.
+     */
+    findPlatformSong?: boolean;
     /** Another name the artist may be listed under; asked for only when the given one finds nothing. */
     alternateArtist?: () => Promise<string | null>;
     /**
@@ -274,9 +280,15 @@ async function matchUnderArtist(
     const getBestCandidate = async (source: LyricProviderSource): Promise<SongResult | null> => {
         const found = bestCandidates.get(source);
         if (found !== undefined) return found;
-        const candidate = await findBestCandidate(source);
-        bestCandidates.set(source, candidate);
-        return candidate;
+        try {
+            const candidate = await findBestCandidate(source);
+            bestCandidates.set(source, candidate);
+            return candidate;
+        } catch (error) {
+            // A search that failed is not made again in this run: the source has no candidate.
+            bestCandidates.set(source, null);
+            throw error;
+        }
     };
 
     const findBestCandidate = async (source: LyricProviderSource): Promise<SongResult | null> => {
@@ -493,7 +505,11 @@ async function matchUnderArtist(
             }
         }
 
-        const neteaseCandidate = await getBestCandidate('netease');
+        // Its search failing leaves no candidate to probe, AMLL DB's own search being asked instead.
+        const neteaseCandidate = await getBestCandidate('netease').catch((error: unknown) => {
+            console.warn('[autoMatchBestLyric] The search for the AMLLDB probe\'s candidate failed:', error);
+            return null;
+        });
         if (neteaseCandidate) {
             const result = await probe('ncm', neteaseCandidate);
             if (result?.lyrics.isWordByWord) return result;
@@ -512,15 +528,36 @@ async function matchUnderArtist(
         return result?.lyrics.isWordByWord ? result : null;
     };
 
-    // A match AMLL DB's own search found carries the platform song the run found for the same song (platformSong).
-    const withPlatformSong = <T extends AutoMatchBestLyricResult>(result: T): T => {
+    // The first platform song found for the title and artist, in the source order. With `search`, a platform not
+    // asked yet is searched for one (getBestCandidate: a source not on offer sends nothing), up to the first found,
+    // the whole lookup within one search's timeout; else only the platforms already asked count.
+    const findPlatformSong = async (search: boolean): Promise<AutoMatchBestLyricMatch['platformSong']> => {
+        const lookup = async () => {
+            for (const source of searchOrder) {
+                const platform = getPlatformLyricSource(source);
+                if (!platform) continue;
+                let song: SongResult | null | undefined;
+                try {
+                    song = search ? await getBestCandidate(source) : bestCandidates.get(source);
+                } catch (error) {
+                    // One platform failing is passed over, as in the pick itself (trySource).
+                    console.warn(`[autoMatchBestLyric] ${source} search for a platform song failed:`, error);
+                    continue;
+                }
+                if (song) return { source: platform.id, song };
+            }
+            return undefined;
+        };
+        return search
+            ? await withTimeout(lookup(), PROVIDER_SEARCH_TIMEOUT_MS, 'Platform song lookup', undefined)
+            : await lookup();
+    };
+
+    // A match AMLL DB's own search found carries a platform song for the same song (platformSong).
+    const withPlatformSong = async <T extends AutoMatchBestLyricResult>(result: T): Promise<T> => {
         if (!result || result.isPureMusic || result.source !== 'amll' || !result.song.amllDbPlatform) return result;
-        for (const source of searchOrder) {
-            const song = bestCandidates.get(source);
-            const platform = getPlatformLyricSource(source);
-            if (song && platform) return { ...result, platformSong: { source: platform.id, song } };
-        }
-        return result;
+        const platformSong = await findPlatformSong(false) ?? (options.findPlatformSong ? await findPlatformSong(true) : undefined);
+        return platformSong ? { ...result, platformSong } : result;
     };
 
     // AMLL DB is the one source that is not a platform: it has no songs of its own to search,
@@ -557,7 +594,7 @@ async function matchUnderArtist(
             // Its lines, or a pure-music verdict, do not outweigh the words the song has.
             if (preferred && !preferred.isPureMusic && preferred.lyrics.isWordByWord) {
                 console.log(`[autoMatchBestLyric] Preferred source ${first} has word-level lyrics; taking them over ${providerCandidate.providerId}'s own timing`);
-                return withPlatformSong(preferred);
+                return await withPlatformSong(preferred);
             }
         }
         console.log(`[autoMatchBestLyric] ${providerCandidate.providerId} keeps its own word timing`);
@@ -573,12 +610,12 @@ async function matchUnderArtist(
 
     for (const source of searchOrder) {
         const settled = await trySource(source);
-        if (settled) return withPlatformSong(settled);
+        if (settled) return await withPlatformSong(settled);
     }
 
     if (lineByLineFallback) {
         console.log(`[autoMatchBestLyric] No word-by-word lyric match found; using ${lineByLineFallback.source} line-by-line fallback.`);
-        return withPlatformSong(lineByLineFallback);
+        return await withPlatformSong(lineByLineFallback);
     }
 
     console.log(`[autoMatchBestLyric] No reliable lyric match found across any source.`);

@@ -1542,6 +1542,9 @@ export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
                         preferredSource: shouldUseBestLyric ? settingsLyricSettings.preferredAlternativeLyricSource : undefined,
                         metadataCandidate: matchContext.metadataCandidate,
                         exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
+                        // Its details are written below unless a selected identity keeps them: an AMLL DB match then
+                        // brings a platform song for them.
+                        ...(matchContext.metadataCandidate ? {} : { findPlatformSong: true }),
                     },
                 );
 

@@ -259,9 +259,12 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
         }]);
         vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 170, words: [] }], isWordByWord: true });
 
-        await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq' })).resolves.toMatchObject({
-            source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true },
-        });
+        // A caller that writes the song's details (a local song) has no platform song to look for: none is there.
+        const fetchesBefore = vi.mocked(fetchAmllDbLyrics).mock.calls.length;
+        const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq', findPlatformSong: true });
+        expect(match).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true } });
+        expect(match).not.toHaveProperty('platformSong');
+        expect(vi.mocked(fetchAmllDbLyrics).mock.calls.length - fetchesBefore).toBe(1);
         expect(vi.mocked(fetchAmllDbLyrics)).toHaveBeenCalledWith('ncm', ['555']);
     });
 });

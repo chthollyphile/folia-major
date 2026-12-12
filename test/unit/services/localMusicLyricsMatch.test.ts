@@ -174,6 +174,8 @@ describe('localMusicService lyric matching', () => {
 
         await expect(matchLyrics(local)).resolves.toBe(lyrics);
 
+        // With no selected identity the details are written, so the match is asked to look for a platform song.
+        expect(autoMatchBestLyric).toHaveBeenCalledWith('Plain title', expect.any(String), 200000, expect.objectContaining({ findPlatformSong: true }));
         expect(applyMatchedMetadata).toHaveBeenCalledWith('local-song', expect.objectContaining({
             source: 'qq', songId: 'mid-4242', coverUrl: 'https://cover.test/qq.jpg', artists: [expect.objectContaining({ name: 'Singer' })],
         }), expect.objectContaining({

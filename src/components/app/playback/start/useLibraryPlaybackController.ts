@@ -52,12 +52,8 @@ import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
 import { applyMatchedMetadata } from '../../../../services/localLibraryCatalogService';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
-import {
-    buildLocalSongLyricMatchContext,
-    needsLocalSongCoverMatch,
-    shouldRefreshLocalSongLyricsFromMetadata,
-    shouldRunLocalSongAutomaticMatch,
-} from '../../../../utils/lyrics/localSongMatchContext';
+import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '../../../../utils/lyrics/localSongMatchContext';
+import { needsLocalSongCoverMatch, noteLocalSongCoverMatchRun } from './localSongCoverMatch';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
 import { setStatusMessage as setStatusMsg } from '../../../../stores/useStatusMessageStore';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
@@ -517,6 +513,7 @@ export function useLibraryPlaybackController({
                 updatedLocalSong = found;
                 patchLocalSongsInState([found]);
             }
+            noteLocalSongCoverMatchRun(updatedLocalSong);
         }
 
         return { updatedLocalSong, matchedSongResult };
@@ -636,6 +633,9 @@ export function useLibraryPlaybackController({
             } catch (error) {
                 console.warn('[LocalPrewarm] Failed to prewarm local song metadata:', error);
             }
+            // The record as matchLyrics left it on this object; its online details, written to the library, are
+            // checked again on the next play (needsLocalSongCoverMatch).
+            noteLocalSongCoverMatchRun(localSong);
             return true;
         }
         return coverExtracted;
