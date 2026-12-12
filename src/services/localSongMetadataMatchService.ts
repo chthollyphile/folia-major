@@ -1,7 +1,7 @@
 import type { LocalSong } from '../types';
 import type { LocalLibraryAssignment, LocalSongMetadataMatchState } from '../types/localLibrary';
 import { cleanLocalLibraryName } from '../utils/localLibraryNames';
-import { isManualAssignmentOrigin } from '../utils/localSongFieldPlan';
+import { isLocalSongExcludedFromAutoMatch, isManualAssignmentOrigin } from '../utils/localSongFieldPlan';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
 import { applyLocalSongMatchSelection, resolveMatchSwitchSelection, type LocalSongMatchSwitches } from './localSongMatchSelectionService';
 import {
@@ -176,9 +176,7 @@ export const fillLocalSongMetadataOnline = async (
 ): Promise<LocalSongMetadataMatchUpdate> => {
     const now = options.now ?? Date.now;
     const { signal } = options;
-    if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') {
-        return { songId: song.id, status: 'skipped' };
-    }
+    if (isLocalSongExcludedFromAutoMatch(song)) return { songId: song.id, status: 'skipped' };
     if (!isLocalMetadataAutoMatchEnabled()) return { songId: song.id, status: 'skipped' };
     // No source to ask is no answer: left for the next run rather than recorded as a miss.
     if (participants('metadata').ready.length === 0) return { songId: song.id, status: 'skipped' };

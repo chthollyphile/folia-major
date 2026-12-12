@@ -9,6 +9,7 @@ import {
     LOCAL_SONG_PLANNED_FIELDS,
     buildLocalSongFieldTargets,
     completeTargetsFromFile,
+    isLocalSongExcludedFromAutoMatch,
     isLocalSongReadyForFieldPlan,
     keepFillingTargets,
     resolveLocalSongFieldPlan,
@@ -279,7 +280,7 @@ export const applyAutoMatchedOnlineMetadata = async (
         appDatabase.local_music.get(songId),
         appDatabase.local_library_assignments.get(songId),
     ]);
-    if (!song || song.markedPureMusic || song.noAutoMatch || song.onlineMetadata?.matchMode === 'manual') return skipped;
+    if (!song || isLocalSongExcludedFromAutoMatch(song)) return skipped;
     if (!isLocalSongReadyForFieldPlan(song)) return skipped;
     const matched = withShownCoverKept(song, {
         ...song,

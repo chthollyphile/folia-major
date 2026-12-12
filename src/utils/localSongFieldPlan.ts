@@ -26,6 +26,16 @@ export type LocalSongFieldPlanSettings = Pick<
     'autoMatchTitle' | 'autoMatchArtists' | 'autoMatchAlbum' | 'autoMatchCover'
 >;
 
+/** Any of the title, artists, album or cover switches on: with all four off nothing of a song's tags is filled online. */
+export const isAnyLocalSongFieldSwitchOn = (settings: LocalSongFieldPlanSettings): boolean => (
+    settings.autoMatchTitle || settings.autoMatchArtists || settings.autoMatchAlbum || settings.autoMatchCover
+);
+
+/** A song never matched automatically: set not to be, marked instrumental, or matched by hand. */
+export const isLocalSongExcludedFromAutoMatch = (song: LocalSong): boolean => (
+    song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual'
+);
+
 export type LocalSongFieldPlanAssignment = Pick<LocalLibraryAssignment, 'artistOrigin' | 'albumOrigin'>;
 
 /** Which switch lets an online value into each field. */
@@ -136,7 +146,7 @@ export const getLocalSongFieldsToFill = (
     assignment: LocalSongFieldPlanAssignment | undefined,
     settings: LocalSongFieldPlanSettings,
 ): LocalSongPlannedField[] => {
-    if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') return [];
+    if (isLocalSongExcludedFromAutoMatch(song)) return [];
     if (!isLocalSongReadyForFieldPlan(song)) return [];
     const plan = resolveLocalSongFieldPlan(song, assignment, settings);
     return LOCAL_SONG_PLANNED_FIELDS.filter(field => (

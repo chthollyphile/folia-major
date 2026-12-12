@@ -11,6 +11,7 @@ import {
 } from '../../../../../services/localMetadataFill';
 import { useLocalLibrarySettingsStore, type LocalSongAutoMatchSettingKey } from '../../../../../stores/useLocalLibrarySettingsStore';
 import { setStatusMessage } from '../../../../../stores/useStatusMessageStore';
+import { isAnyLocalSongFieldSwitchOn } from '../../../../../utils/localSongFieldPlan';
 import { Button, Group, Progress, Reveal, Row, Status, Toggle, useSettingsKitTheme, type SettingsOptionDef } from '../../kit';
 import { FILL, O } from './options';
 import { useLocalLibraryRestoreRequestStore } from './useLocalLibraryRestoreRequestStore';
@@ -49,7 +50,7 @@ export const OnlineFillGroup: React.FC = () => {
     const [busy, setBusy] = useState<'filling' | 'restoring' | null>(null);
 
     const allOff = SWITCHES.every(({ key }) => !switches[key]);
-    const metadataOff = !switches.autoMatchTitle && !switches.autoMatchArtists && !switches.autoMatchAlbum && !switches.autoMatchCover;
+    const metadataOff = !isAnyLocalSongFieldSwitchOn(switches);
     const fillUnavailableHint = metadataOff
         ? t('options.localLibraryFillMissingSwitchesOff')
         : metadataSources.ready.length === 0 ? t('options.localLibraryFillMissingNoSource') : null;

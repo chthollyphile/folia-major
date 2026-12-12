@@ -7,7 +7,7 @@ import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipan
 import { batchAutoMatchLocalSongMetadata, useImportedSnapshotForLocalSong, type LocalSongMetadataMatchUpdate } from '../../services/localSongMetadataMatchService';
 import type { OnlineMetadataCandidate } from '../../services/onlineMetadataSearchService';
 import { getLocalSongAutoMatchSettings, useLocalLibrarySettingsStore } from '../../stores/useLocalLibrarySettingsStore';
-import { getLocalSongFieldsToFill } from '../../utils/localSongFieldPlan';
+import { getLocalSongFieldsToFill, isAnyLocalSongFieldSwitchOn } from '../../utils/localSongFieldPlan';
 import { FolderSongPicker } from './FolderSongPicker';
 import { folderAutoMatchOutcome, partitionFolderAutoMatchSongs, type FolderAutoMatchOutcome } from './folderAutoMatchStatus';
 
@@ -51,7 +51,7 @@ export const FolderAutoMatchEditor = ({ songs, assignments, isDaylight, onManual
         .filter(song => !song.noAutoMatch
             && getLocalSongFieldsToFill(song, assignmentBySongId.get(song.id), getLocalSongAutoMatchSettings()).length > 0)
         .map(song => song.id)));
-    const metadataSwitchOn = useLocalLibrarySettingsStore(state => state.autoMatchTitle || state.autoMatchArtists || state.autoMatchAlbum || state.autoMatchCover);
+    const metadataSwitchOn = useLocalLibrarySettingsStore(isAnyLocalSongFieldSwitchOn);
     const hasMetadataSource = useCrossSourceParticipants('metadata').ready.length > 0;
     const blockedReason = !metadataSwitchOn
         ? t('localLibrarySettings.folderMatch.switchesOff')

@@ -1,7 +1,12 @@
 import type { LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
 import type { LocalSongMetadataMatchUpdate } from '../../services/localSongMetadataMatchService';
-import { getLocalSongFieldsToFill, isLocalSongReadyForFieldPlan, type LocalSongFieldPlanSettings } from '../../utils/localSongFieldPlan';
+import {
+    getLocalSongFieldsToFill,
+    isLocalSongExcludedFromAutoMatch,
+    isLocalSongReadyForFieldPlan,
+    type LocalSongFieldPlanSettings,
+} from '../../utils/localSongFieldPlan';
 
 // src/components/local-library-entity/folderAutoMatchStatus.ts
 // What the folder batch match says about each song, told apart by what really happened: a gap filled, a match that
@@ -35,7 +40,7 @@ const settledOutcome = (
     settings: LocalSongFieldPlanSettings,
 ): SettledFolderAutoMatchOutcome | null => {
     // The same songs fillLocalSongMetadataOnline turns away before searching.
-    if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') return 'passed-over';
+    if (isLocalSongExcludedFromAutoMatch(song)) return 'passed-over';
     // The field plan waits for the tags: a search now could fill nothing and would record a miss.
     if (!isLocalSongReadyForFieldPlan(song)) return 'not-ready';
     // The strict fill only fills gaps: with every switched-on field in the file a search could change nothing.
