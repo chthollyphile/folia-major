@@ -33,6 +33,9 @@ describe('isRelevantLocalLibraryChange', () => {
 
     it('drops dotfiles, editor leftovers and unrelated file types', () => {
         expect(isRelevantLocalLibraryChange(record('appeared', '.DS_Store'))).toBe(false);
+        // Rules edited outside take effect on the next scan, not at once: a save in settings asks first when songs
+        // would leave, and a rescan triggered by the edit would skip that question.
+        expect(isRelevantLocalLibraryChange(record('modified', 'Album', '.foliaignore'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('appeared', 'Album', '~$notes.doc'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('modified', 'Album', 'track.mp3.part'))).toBe(false);
         expect(isRelevantLocalLibraryChange(record('appeared', 'readme.txt'))).toBe(false);

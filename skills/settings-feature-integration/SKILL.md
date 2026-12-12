@@ -85,7 +85,7 @@ subview 只是调用方；新增字段要同时改这两处，光改 subview 不
 - 每一页都是用共用控件（`src/components/modal/settings/kit`）画的。新设置在页文件里声明成一个选项，用 kit 的 `Row` 加控件画出来；页只从 `../kit` 引入。
 - 资料库界面（suite）的选择和只在 bravais 生效时才有意义的设置在「主页与歌单」页（`HomePage.tsx`）：后者是「Bravais 墙面」一组 `pages/BravaisWallGroup.tsx`，组 id（锚点）`bravaisSettings`，带 `available`，只在 bravais 生效时画出、被搜到。
 - 性能取舍和渲染问题的绕行开关放「动画与性能」页（`GraphicsPage.tsx`）。
-- 更新通道在「通用」页；听歌打卡在「连接与集成」页；本地文件夹监视和备份与导入在「存储与备份」页（各组的行在 `pages/storage/`、`pages/integration/`）。
+- 更新通道在「通用」页；听歌打卡在「连接与集成」页；备份与导入在「存储与备份」页；本地歌的设置（在线补全开关、本地歌词优先级、文件夹监视、`.foliaignore` 规则）在「本地曲库」页（各组的行在 `pages/storage/`、`pages/integration/`、`pages/localLibrary/`）。
 - 模组页（`ModsPage.tsx`）的视图和命令面板的 `mods` surface 共用 `src/mods/market/` 里的组件，改样式只改那一处。
 - 一组设置的 id 写在页文件声明的那个组（`SettingsGroupDef`）上。命令和链接要落到的 id 登记在 `src/utils/settingsAnchorModel.ts`，它说这个 id 在哪个分类的页上；一个 id 只在一页上声明。只有桌面端画的组或行标 `electronOnly`，只在部分机器上画的带 `available`（见 `kit/options.ts`），设置搜索据此不列出。
 - visualizer 专属参数：优先放在模式相邻设置面板，再由 registry 的 `renderSettingsPanel` 挂回

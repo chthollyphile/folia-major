@@ -12,6 +12,8 @@ import { canOfferRuntimeDownload, isRuntimeInstalling } from '../../modal/settin
 import { useDesktopSettingsStore } from '../../../stores/useDesktopSettingsStore';
 import { useLocalLibrarySettingsStore } from '../../../stores/useLocalLibrarySettingsStore';
 import { isLocalLibraryAutoScanSupported } from '../../../services/localLibraryAutoScan';
+import { canFillMissingLocalMetadata, fillAllMissingLocalMetadata } from '../../../services/localMetadataFill';
+import { useLocalLibraryRestoreRequestStore } from '../../modal/settings/pages/localLibrary/useLocalLibraryRestoreRequestStore';
 import { isPlaybackReportOffered, isPlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../services/onlineMusic/playbackReportGate';
 import { useLyricSettingsStore } from '../../../stores/useLyricSettingsStore';
 import { useGridViewSettingsStore } from '../../../stores/useGridViewSettingsStore';
@@ -236,6 +238,13 @@ export const buildSettingsCommandContext = (
         ),
         canAutoScanLocalLibrary: isLocalLibraryAutoScanSupported,
         toggleLocalLibraryAutoScan: () => useLocalLibrarySettingsStore.getState().toggleAutoScan(),
+        toggleLocalLibraryAutoMatch: key => useLocalLibrarySettingsStore.getState().toggleAutoMatchSetting(key),
+        canFillMissingLocalMetadata,
+        fillMissingLocalMetadata: fillAllMissingLocalMetadata,
+        requestRestoreLocalMetadata: () => {
+            useLocalLibraryRestoreRequestStore.getState().request();
+            modal.openSettings('options', 'localLibrary', null, 'localLibraryOnlineFill');
+        },
         canReportPlayback: () => isPlaybackReportReady(),
         offersPlaybackReport: () => isPlaybackReportOffered(),
         // The setting of the source that takes reports (stored per source, Folium 2.0 S1).

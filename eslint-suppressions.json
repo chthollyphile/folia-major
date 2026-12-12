@@ -2677,13 +2677,13 @@
       "count": 3
     },
     "dedicatus/log-module-prefix": {
-      "count": 17
+      "count": 16
     },
     "prefer-const": {
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 25
+      "count": 24
     }
   },
   "src/components/app/playback/start/usePlaybackQueueController.ts": {
@@ -3605,9 +3605,6 @@
   },
   "src/components/panelTab/LocalTab.tsx": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/restrict-plus-operands": {

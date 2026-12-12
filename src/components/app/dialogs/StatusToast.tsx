@@ -24,25 +24,29 @@ const OPEN_AFTER_MS = 120;
 const CLOSE_AFTER_MS = 300;
 const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
 const EASE_IN = [0.4, 0, 1, 1] as const;
+// The icon tile's own outline in its 40-unit box, run clockwise from the top centre: the stroke's
+// centre line sits 1 unit inside the tile's 11px corners, so the ring stays concentric with them.
+const RING_PATH = 'M20 1H29A10 10 0 0 1 39 11V29A10 10 0 0 1 29 39H11A10 10 0 0 1 1 29V11A10 10 0 0 1 11 1Z';
 
 /**
  * Counts one toast's display time on its own clock. Resting pauses it and resumes with the time
  * that was left; it holds no global flag, so other toasts keep running while this one is read.
- * The bottom drain bar is the same clock: its CSS animation is paused/resumed alongside the timer,
- * so the bar always shows the time actually left rather than running on while the toast is held.
+ * The ring drawn round the icon tile is the same clock: its CSS animation is paused/resumed
+ * alongside the timer, so the ring always shows the time actually left rather than running on while
+ * the toast is held.
  * The pause/resume pair is kept in a ref so the effect owns one clock for the toast's whole life.
  */
 const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined) => {
     const control = useRef<{ pause: () => void; resume: () => void } | null>(null);
-    const barRef = useRef<HTMLSpanElement | null>(null);
+    const ringRef = useRef<SVGPathElement | null>(null);
     useEffect(() => {
         if (persistent || !ms) return;
         let left = ms;
         let startedAt = 0;
         let timer: number | null = null;
-        const bar = barRef.current;
+        const ring = ringRef.current;
         const hold = (paused: boolean) => {
-            if (bar) bar.style.animationPlayState = paused ? 'paused' : 'running';
+            if (ring) ring.style.animationPlayState = paused ? 'paused' : 'running';
         };
         const pause = () => {
             if (timer === null) return;
@@ -64,7 +68,7 @@ const useToastTime = (key: string, ms: number | undefined, persistent: boolean |
             control.current = null;
         };
     }, [key, ms, persistent]);
-    return { control, barRef };
+    return { control, ringRef };
 };
 
 export const StatusToast: React.FC<{
@@ -74,10 +78,11 @@ export const StatusToast: React.FC<{
     const isPresent = useIsPresent();
     const { t } = useTranslation();
     const { ref: toastLayoutRef, invalidate: invalidateLayout } = usePlayerOverlayObstacle('status-toast', 'notification');
-    const { control: clock, barRef } = useToastTime(toast.toastKey, toast.durationMs ?? 3000, toast.persistent);
+    const displayMs = toast.durationMs ?? 3000;
+    const { control: clock, ringRef } = useToastTime(toast.toastKey, displayMs, toast.persistent);
     const { subtitle, quote, countdown, isDaylight } = toast;
 
-    // Once dismissed the card is only playing its exit animation: freeze its bar where it was.
+    // Once dismissed the card is only playing its exit animation: freeze its ring where it was.
     useEffect(() => {
         if (!isPresent) clock.current?.pause();
     }, [isPresent, clock]);
@@ -145,28 +150,43 @@ export const StatusToast: React.FC<{
                                 : toast.type === 'success'
                                     ? <Check size={19} strokeWidth={3} className="status-toast-glyph" />
                                     : <Sparkles size={18} className="status-toast-glyph" />}
+                    {/* Keyed on the duration: the clock restarts when it changes, so the ring starts over with it. */}
+                    {!toast.persistent && (
+                        <svg className="status-toast-ring" viewBox="0 0 40 40" aria-hidden>
+                            <path
+                                key={displayMs}
+                                ref={ringRef}
+                                className="status-toast-ring-progress"
+                                d={RING_PATH}
+                                pathLength={100}
+                                style={{ animationDuration: `${displayMs}ms` }}
+                            />
+                        </svg>
+                    )}
                 </span>
                 <div className="status-toast-copy">
-                    <div className="status-toast-title-row">
-                        <span className="status-toast-title">{toast.text}</span>
-                        <button
-                            type="button"
-                            onClick={() => dismissToast(toast.toastKey)}
-                            aria-label={t('ui.close')}
-                            title={t('ui.close')}
-                            className="status-toast-close"
-                        >
-                            <X size={13} strokeWidth={2.5} />
-                        </button>
-                    </div>
-                    {subtitle && <div className="status-toast-subtitle">{subtitle}</div>}
-                    {hasSub && (
-                        <div className="status-toast-sub">
-                            {toast.note && <span className="status-toast-note">{toast.note}</span>}
-                            {quote && <span ref={chipRef} className="status-toast-chip">{quote.code ?? quote.text}</span>}
-                            {countdown && <span className="status-toast-count-inline">{countdown.text}</span>}
+                    <div className="status-toast-head">
+                        <div className="status-toast-title-row">
+                            <span className="status-toast-title">{toast.text}</span>
+                            <button
+                                type="button"
+                                onClick={() => dismissToast(toast.toastKey)}
+                                aria-label={t('ui.close')}
+                                title={t('ui.close')}
+                                className="status-toast-close"
+                            >
+                                <X size={13} strokeWidth={2.5} />
+                            </button>
                         </div>
-                    )}
+                        {subtitle && <div className="status-toast-subtitle">{subtitle}</div>}
+                        {hasSub && (
+                            <div className="status-toast-sub">
+                                {toast.note && <span className="status-toast-note">{toast.note}</span>}
+                                {quote && <span ref={chipRef} className="status-toast-chip">{quote.code ?? quote.text}</span>}
+                                {countdown && <span className="status-toast-count-inline">{countdown.text}</span>}
+                            </div>
+                        )}
+                    </div>
                     {(cancel || action) && (
                         <span className="status-toast-buttons">
                             {cancel && (
@@ -202,15 +222,6 @@ export const StatusToast: React.FC<{
                             {countdown && <span className="status-toast-countdown">{countdown.text}</span>}
                         </div>
                     </div>
-                </div>
-            )}
-            {!toast.persistent && (
-                <div className="status-toast-timer" aria-hidden>
-                    <span
-                        ref={barRef}
-                        className="status-toast-timer-track"
-                        style={{ animationDuration: `${toast.durationMs ?? 3000}ms` }}
-                    />
                 </div>
             )}
         </motion.div>

@@ -26,7 +26,25 @@ export type LocalSongFieldPlanSettings = Pick<
     'autoMatchTitle' | 'autoMatchArtists' | 'autoMatchAlbum' | 'autoMatchCover'
 >;
 
+/** Any of the title, artists, album or cover switches on: with all four off nothing of a song's tags is filled online. */
+export const isAnyLocalSongFieldSwitchOn = (settings: LocalSongFieldPlanSettings): boolean => (
+    settings.autoMatchTitle || settings.autoMatchArtists || settings.autoMatchAlbum || settings.autoMatchCover
+);
+
+/** A song never matched automatically: set not to be, marked instrumental, or matched by hand. */
+export const isLocalSongExcludedFromAutoMatch = (song: LocalSong): boolean => (
+    song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual'
+);
+
 export type LocalSongFieldPlanAssignment = Pick<LocalLibraryAssignment, 'artistOrigin' | 'albumOrigin'>;
+
+/** Every auto-match switch off: the plan a restore to the file's metadata writes. */
+export const LOCAL_SONG_FIELD_PLAN_ALL_OFF: LocalSongFieldPlanSettings = {
+    autoMatchTitle: false,
+    autoMatchArtists: false,
+    autoMatchAlbum: false,
+    autoMatchCover: false,
+};
 
 /** Which switch lets an online value into each field. */
 export const LOCAL_SONG_FIELD_SETTING: Record<LocalSongPlannedField, keyof LocalSongFieldPlanSettings> = {
@@ -136,7 +154,7 @@ export const getLocalSongFieldsToFill = (
     assignment: LocalSongFieldPlanAssignment | undefined,
     settings: LocalSongFieldPlanSettings,
 ): LocalSongPlannedField[] => {
-    if (song.noAutoMatch || song.markedPureMusic || song.onlineMetadata?.matchMode === 'manual') return [];
+    if (isLocalSongExcludedFromAutoMatch(song)) return [];
     if (!isLocalSongReadyForFieldPlan(song)) return [];
     const plan = resolveLocalSongFieldPlan(song, assignment, settings);
     return LOCAL_SONG_PLANNED_FIELDS.filter(field => (
@@ -204,3 +222,52 @@ export const completeTargetsFromFile = (song: LocalSong, targets: LocalSongField
     artists: targets.artists ?? { names: getImportedArtistNames(song), origin: 'import' },
     album: targets.album ?? { name: getImportedAlbumName(song), origin: 'import' },
 });
+
+/**
+ * The fields writing these targets changes, compared the way the write compares (applyFieldTargets in
+ * services/localLibraryFieldPlanWrites.ts, which asks this): the title by value and origin, the cover by which one is
+ * shown, artists and album by origin, every target when the song has no assignment yet (one is written), and an
+ * 'auto-match' field again when the online match was just replaced (`onlineChanged`).
+ */
+export const getChangedFieldTargets = (
+    song: LocalSong,
+    assignment: LocalSongFieldPlanAssignment | undefined,
+    targets: LocalSongFieldTargets,
+    onlineChanged = false,
+): LocalSongPlannedField[] => {
+    const resolves = (origin: 'import' | 'auto-match', currentOrigin: LocalLibraryAssignmentOrigin | undefined) => (
+        !assignment || currentOrigin !== origin || (origin === 'auto-match' && onlineChanged)
+    );
+    const fields: LocalSongPlannedField[] = [];
+    if (targets.title && (song.title !== targets.title.value || song.titleOrigin !== targets.title.origin)) fields.push('title');
+    if (targets.artists && resolves(targets.artists.origin, assignment?.artistOrigin)) fields.push('artists');
+    if (targets.album && resolves(targets.album.origin, assignment?.albumOrigin)) fields.push('album');
+    if (targets.useOnlineCover !== undefined && Boolean(song.useOnlineCover) !== targets.useOnlineCover) fields.push('cover');
+    return fields;
+};
+
+/** What a restore to the file's metadata sets: the plan with every switch off, completed from the file without an assignment. */
+export const getFileMetadataRestoreTargets = (
+    song: LocalSong,
+    assignment: LocalSongFieldPlanAssignment | undefined,
+    fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
+): LocalSongFieldTargets => {
+    const targets = buildLocalSongFieldTargets(song, resolveLocalSongFieldPlan(song, assignment, LOCAL_SONG_FIELD_PLAN_ALL_OFF), fields);
+    return assignment ? targets : completeTargetsFromFile(song, targets);
+};
+
+/**
+ * The fields a restore to the file's metadata would change (restoreAutoMatchedFieldPlans in
+ * services/localLibraryFieldPlanWrites.ts): its own targets compared as its write compares them, so this is non-empty
+ * exactly when the restore writes the song. Never a manual field; nothing of a record whose tags are not read yet,
+ * which the restore leaves alone. Besides what automatic matching set, that takes in a song without an assignment
+ * (the restore writes one from the file) and a title that no longer is its tag's.
+ */
+export const getAutoMatchedFieldsToRestore = (
+    song: LocalSong,
+    assignment: LocalSongFieldPlanAssignment | undefined,
+): LocalSongPlannedField[] => (
+    isLocalSongReadyForFieldPlan(song)
+        ? getChangedFieldTargets(song, assignment, getFileMetadataRestoreTargets(song, assignment))
+        : []
+);

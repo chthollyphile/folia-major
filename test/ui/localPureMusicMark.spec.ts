@@ -126,14 +126,14 @@ const openLocalTab = async (page: Page) => {
     if (await panel(page).count() === 0) await page.getByTestId('panel-toggle').click();
     await expect(panel(page)).toBeVisible();
     await panel(page).locator('[data-ponder-panel-tab-button="local"]').click();
-    await expect(panel(page).getByRole('button', { name: 'Match Online' })).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Match lyrics' })).toBeVisible();
 };
 
 const lyricMatchModal = (page: Page) => page.locator('[data-folia-keyboard-window]')
     .filter({ has: page.getByRole('heading', { name: 'Match Data', exact: true }) });
 
 const metadataDialog = (page: Page) => page.getByRole('dialog')
-    .filter({ has: page.getByRole('heading', { name: 'Manual Online Match', exact: true }) });
+    .filter({ has: page.getByRole('heading', { name: 'Match metadata', exact: true }) });
 
 /** 网格「全部歌曲」里聚焦卡上的铅笔（歌名悬停时出现），打开 LocalSongMetadataMatchDialog。 */
 const openMetadataDialog = async (page: Page) => {
@@ -198,7 +198,7 @@ test('the player lyric match window marks the playing song as instrumental in pl
     await expect(panel(page).getByRole('button', { name: 'Instrumental', exact: true })).toHaveCount(0);
     const playing = await playbackSnapshot(page);
 
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     const markButton = lyricMatchModal(page).getByRole('button', { name: 'Mark as instrumental', exact: true });
     await expect(markButton).toHaveAttribute('aria-pressed', 'false');
@@ -219,7 +219,7 @@ test('the player lyric match window marks the playing song as instrumental in pl
     await expect(panel(page).getByRole('button', { name: 'Instrumental', exact: true })).toBeVisible();
 
     // 再打开窗口：按钮变成取消，歌词来源标签读作「纯音乐」。
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     const unmarkButton = lyricMatchModal(page).getByRole('button', { name: 'Unmark instrumental', exact: true });
     await expect(unmarkButton).toHaveAttribute('aria-pressed', 'true');
@@ -368,7 +368,7 @@ test('saving a provider result that is pure music in the player window marks the
     await playFromGrid(page);
 
     await openLocalTab(page);
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     // 网页版没有网易云之后，窗口默认停在 AMLLDB；切到酷狗再挑候选。
     await lyricMatchModal(page).getByRole('button', { name: 'Kugou Music', exact: true }).click();

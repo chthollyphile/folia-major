@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDatabase } from '../../../src/services/appDatabase';
 import { assignImportedSongs } from '../../../src/services/localLibraryCatalogService';
 import {
+    canFillMissingLocalMetadata,
     enqueueLocalMetadataFill,
     fillAllMissingLocalMetadata,
     getLocalMetadataFillProgress,
@@ -69,6 +70,17 @@ describe('local metadata fill', () => {
         await resetLocalMetadataFill();
         vi.clearAllMocks();
         await appDatabase.delete();
+    });
+
+    it('offers "match all missing" only with a metadata switch on and a source to ask', () => {
+        expect(canFillMissingLocalMetadata()).toBe(true);
+        // The lyric switch alone does not count: the queue fills metadata only.
+        useLocalLibrarySettingsStore.setState({ autoMatchTitle: false, autoMatchArtists: false, autoMatchAlbum: false, autoMatchCover: false });
+        expect(canFillMissingLocalMetadata()).toBe(false);
+        useLocalLibrarySettingsStore.setState({ autoMatchCover: true });
+        expect(canFillMissingLocalMetadata()).toBe(true);
+        sources.ready = [];
+        expect(canFillMissingLocalMetadata()).toBe(false);
     });
 
     it('queues only songs missing a switched-on field, and not those that must not be matched', async () => {

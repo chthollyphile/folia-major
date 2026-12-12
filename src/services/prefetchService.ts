@@ -548,6 +548,7 @@ const prefetchSong = async (
                         const ownLyricSource = getPlatformLyricSource(sourceRef.providerId);
                         const bestMatch = await autoMatchBestLyric(song.name, artistName, metadata.durationMs, {
                             album: metadata.album?.name,
+                            fallbackPriority: 'prefetch',
                             preferredSource: settingsLyricSettings.preferredAlternativeLyricSource,
                             keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                             alternateArtist: () => omni.getAlternateArtistName(song),

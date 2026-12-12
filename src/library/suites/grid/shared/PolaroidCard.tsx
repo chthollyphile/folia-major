@@ -199,8 +199,8 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
                     onEditLocalMetadata();
                 }}
                 className="absolute -right-1 top-0 rounded-md bg-[var(--bg-color)]/85 p-1 opacity-0 shadow-sm backdrop-blur-sm transition-opacity hover:bg-current/10 group-hover/song-title:opacity-65 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-current/30"
-                title={t('localMusic.manualMetadataMatch')}
-                aria-label={t('localMusic.manualMetadataMatch')}
+                title={t('localMusic.matchMetadataAction')}
+                aria-label={t('localMusic.matchMetadataAction')}
             >
                 <Pencil size={13} />
             </button>

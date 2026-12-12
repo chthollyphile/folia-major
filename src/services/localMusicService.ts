@@ -68,6 +68,20 @@ interface SnapshotTraversalNotes {
     unreadablePaths: Set<string>;
     /** 读到的 .foliaignore 规则条数：有规则时「一个文件都没读到」可能是用户自己忽略的。 */
     ignoreRuleCount: number;
+    /** 扫到的每个 .foliaignore 的路径（以根目录名开头，和快照里的路径同一种写法），规则条数为零的也算：设置页按它列出和编辑。 */
+    ignoreFilePaths: string[];
+}
+
+/**
+ * 只算不写的遍历（设置页保存 .foliaignore 前的预算）用的几个开关；扫描本身不传，走的仍是同一段代码。
+ */
+interface SnapshotTraversalOptions {
+    /** 按路径（以根目录名开头）顶替磁盘上那个 .foliaignore 的内容；磁盘上没有这个文件时就当它在。 */
+    ignoreTextOverrides?: ReadonlyMap<string, string>;
+    /** 收下被 .foliaignore 规则挡掉的条目（以根目录名开头）；挡掉的目录不再往里走，所以只记目录本身。 */
+    ruleExcluded?: { files: string[]; directories: string[] };
+    /** 只列目录、不打开文件：判断规则挡掉什么只要名字。 */
+    listOnly?: boolean;
 }
 
 /**
@@ -85,6 +99,14 @@ export class LocalFolderUnavailableError extends Error {
         // message 用界面语言写：有的调用方（Bravais 的状态行、设置里的文件夹监视）会把它原样显示出来。
         super(i18n.t(reason === 'empty' ? 'localMusic.folderScanEmpty' : 'localMusic.folderUnreadable', { folder: rootFolderName }), options);
         this.name = 'LocalFolderUnavailableError';
+    }
+}
+
+/** Reading the imported folder was asked for and refused: nothing was done, the folder is as it was. */
+export class LocalFolderReadDeniedError extends Error {
+    constructor(public readonly rootFolderName: string) {
+        super(i18n.t('localLibrarySettings.folderReadDenied', { folder: rootFolderName }));
+        this.name = 'LocalFolderReadDeniedError';
     }
 }
 
@@ -128,6 +150,17 @@ const graftUnreadableSnapshotBranches = (
         return { ...current, children, hash: hashSnapshotNode(current.relativePath, current.files, children) };
     };
     return graft(tree);
+};
+
+// 同理，读不到的那几支里上一次记下的 .foliaignore 也留着：盘暂时读不到，不等于规则文件没了。
+const keepIgnoreFilesOfUnreadableBranches = (
+    found: readonly string[],
+    previous: readonly string[] | undefined,
+    unreadablePaths: ReadonlySet<string>,
+): string[] => {
+    if (!previous || unreadablePaths.size === 0) return [...found];
+    const kept = previous.filter(path => isUnderAnyPath(path, unreadablePaths) && !found.includes(path));
+    return [...found, ...kept].sort((a, b) => a.localeCompare(b));
 };
 
 interface SnapshotTraversalFile {
@@ -545,7 +578,8 @@ async function buildSnapshotTree(
     inheritedIgnoreMatchers: readonly FoliaIgnoreMatcher[],
     filesByPath = new Map<string, SnapshotTraversalFile>(),
     ignoredFolderPaths: ReadonlySet<string> = new Set(),
-    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 },
+    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] },
+    options: SnapshotTraversalOptions = {},
 ): Promise<SnapshotTraversalResult> {
     const files: LocalLibrarySnapshotFile[] = [];
     const children: LocalLibrarySnapshotNode[] = [];
@@ -584,15 +618,19 @@ async function buildSnapshotTree(
 
     childEntries.sort((a, b) => a.name.localeCompare(b.name));
     const ignoreHandle = childEntries.find(entry => entry.kind === 'file' && entry.name === '.foliaignore');
-    const localIgnoreMatcher = await loadFoliaIgnoreMatcher(
-        ignoreHandle as FileSystemFileHandle | undefined,
-        directoryRelativePath,
-        handle.name,
-    );
+    const ignoreTextOverride = options.ignoreTextOverrides?.get(`${currentPath}/.foliaignore`);
+    const localIgnoreMatcher = ignoreTextOverride !== undefined
+        ? createFoliaIgnoreMatcher(ignoreTextOverride, directoryRelativePath)
+        : await loadFoliaIgnoreMatcher(
+            ignoreHandle as FileSystemFileHandle | undefined,
+            directoryRelativePath,
+            handle.name,
+        );
     const ignoreMatchers = localIgnoreMatcher.ruleCount > 0
         ? [...inheritedIgnoreMatchers, localIgnoreMatcher]
         : inheritedIgnoreMatchers;
     notes.ignoreRuleCount += localIgnoreMatcher.ruleCount;
+    if (ignoreHandle) notes.ignoreFilePaths.push(`${currentPath}/.foliaignore`);
 
     for (const entry of childEntries) {
         if (entry.name === '.foliaignore') {
@@ -608,6 +646,7 @@ async function buildSnapshotTree(
             ? entryPath.slice(rootFolderName.length + 1)
             : entryPath;
         if (isIgnoredByFoliaMatchers(ignoreMatchers, importRelativePath, entry.kind === 'directory')) {
+            options.ruleExcluded?.[entry.kind === 'directory' ? 'directories' : 'files'].push(entryPath);
             continue;
         }
 
@@ -623,6 +662,7 @@ async function buildSnapshotTree(
                     filesByPath,
                     ignoredFolderPaths,
                     notes,
+                    options,
                 );
                 children.push(childResult.tree);
                 relevantFileCount += childResult.relevantFileCount;
@@ -637,7 +677,7 @@ async function buildSnapshotTree(
         }
 
         const kind = getSnapshotFileKind(entry.name);
-        if (kind === 'other') {
+        if (kind === 'other' || options.listOnly) {
             continue;
         }
 
@@ -704,6 +744,32 @@ function flattenSnapshotFiles(node: LocalLibrarySnapshotNode, target = new Map<s
     return target;
 }
 
+/**
+ * 设置页保存 .foliaignore 前的预算：假如 `ignoreFilePath` 这一层的内容换成 `text`，重扫这个根目录时会因为规则
+ * 被移出曲库的歌。走和扫描同一段遍历（buildSnapshotTree），只是这一层的规则换成新的、只列不读文件：其他各层
+ * 的 .foliaignore、应用内忽略的文件夹、读不到的分支都和真扫描一样处理。只算不写。新规则放回来的歌不算。
+ * 根目录列不出内容时抛 LocalFolderUnavailableError，和扫描一样。
+ */
+export async function previewFoliaIgnoreExclusions(
+    dirHandle: FileSystemDirectoryHandle,
+    rootFolderName: string,
+    ignoreFilePath: string,
+    text: string,
+): Promise<LocalSong[]> {
+    const snapshot = await getLocalLibrarySnapshot(rootFolderName);
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
+    const ruleExcluded = { files: [] as string[], directories: [] as string[] };
+    await buildSnapshotTree(
+        dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(snapshot?.ignoredFolderPaths || []), notes,
+        { ignoreTextOverrides: new Map([[ignoreFilePath, text]]), ruleExcluded, listOnly: true },
+    );
+    const excludedFiles = new Set(ruleExcluded.files);
+    const isExcluded = (filePath: string) => (
+        excludedFiles.has(filePath) || ruleExcluded.directories.some(directory => filePath.startsWith(`${directory}/`))
+    );
+    return (await getLocalSongs()).filter(song => song.filePath.startsWith(`${rootFolderName}/`) && isExcluded(song.filePath));
+}
+
 async function collectImportDiffPlan(
     rootFolderName: string,
     dirHandle: FileSystemDirectoryHandle,
@@ -712,13 +778,14 @@ async function collectImportDiffPlan(
     lyricFormatOrder: LocalLyricFileFormat[]
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
-    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 };
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
     const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths), notes);
     const { unreadablePaths } = notes;
     const snapshot: LocalLibrarySnapshot = {
         rootFolderName,
         scannedAt: Date.now(),
         ignoredFolderPaths,
+        ignoreFilePaths: keepIgnoreFilesOfUnreadableBranches(notes.ignoreFilePaths, previousSnapshot?.ignoreFilePaths, unreadablePaths),
         lyricFormatOrder,
         tree: graftUnreadableSnapshotBranches(traversalResult.tree, previousSnapshot?.tree, unreadablePaths)
     };
@@ -2025,11 +2092,12 @@ export async function resyncAllFolders(): Promise<LocalSong[] | null> {
     return importedSongs;
 }
 
-// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply.
+// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply. Reading the folder refused
+// throws LocalFolderReadDeniedError with the flag left on: taken back in without its songs it would only look done.
 export async function clearFolderIgnore(folderName: string): Promise<void> {
     const rootFolderName = normalizeLocalFolderPath(folderName).split('/')[0];
     const dirHandle = await getImportDirectoryHandle(rootFolderName);
-    if (!dirHandle) return;
+    if (!dirHandle) throw new LocalFolderReadDeniedError(rootFolderName);
     return runLocalFolderMutation(async () => {
         await setLocalFolderIgnored(folderName, false);
         try {
