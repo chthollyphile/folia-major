@@ -214,10 +214,13 @@ export const declaredParticipants = (feature: CrossSourceFeature): CrossSourceDe
         });
     }
     if (feature === 'metadata') {
-        // The main entries the lyric registry marks `metadataMatch`, in its order (their search needs no account), then
-        // the sources that declare `songs@1.metadataMatch`: in the lyric registry's order where they are lyric sources
-        // too (a built-in platform that became a mod keeps its place), the others after them in the order they registered.
-        // A fallback that matches metadata stands by beside the one of its id, or takes its place where there is none.
+        // Who takes part: the main entries the lyric registry marks `metadataMatch` (their search needs no account), the
+        // sources that declare `songs@1.metadataMatch`, and the fallbacks that match metadata, each standing by beside
+        // the one of its id or taking its place where there is none. All of them in one order, the lyric registry's
+        // (a built-in platform keeps its place whether its mod or its fallback answers), the sources that are no lyric
+        // source after them in the order they registered. One order and not "the registry's entries first": a fallback
+        // is such an entry, and would otherwise jump ahead of the mods (a KuGou fallback before a QQ mod, where the
+        // order is NetEase, QQ, KuGou).
         const listed: CrossSourceDeclaration[] = LYRIC_SOURCES
             .filter(source => source.metadataMatch && getRegisteredLyricSource(source.id))
             .map(source => ({ sourceId: source.id, access: 'anonymous', checksAvailability: false }));
@@ -237,7 +240,7 @@ export const declaredParticipants = (feature: CrossSourceFeature): CrossSourceDe
             if (at >= 0) all[at] = { ...all[at], fallback: 'standby' };
             else all.push(fallbackOnly(fallback.id));
         }
-        // Stable: the listed ones keep their order among themselves, as do the declared ones.
+        // Stable: those of equal rank (the sources that are no lyric source) keep the order they registered in.
         return all.sort((a, b) => lyricRank(a.sourceId) - lyricRank(b.sourceId));
     }
     // The federated search lists a platform the listener can play from without signing in first: one with no

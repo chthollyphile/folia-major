@@ -22,7 +22,9 @@ import {
 } from '@/services/onlineMusic/providerRegistry';
 import { canSourceMatchOnly, knowsWhetherSourceMatchesOnly, setSourceStates } from '@/services/onlineMusic/sourceStates';
 import { setBuiltinSourcesSettled } from '@/services/onlineMusic/sourceReadiness';
+import { declareSource } from '@/services/onlineMusic/sourceDeclarations';
 import {
+    registerLyricSource,
     registerLyricSourceFallback,
     setLyricSourceFallbackPolicy,
     type LyricSourceEntry,
@@ -200,6 +202,17 @@ describe('crossSource · the fallback table, live', () => {
         expect(isParticipantReady('lyrics', 'netease')).toBe(true);
         expect(participantRoute('lyrics', 'netease')).toBe('fallback');
         expect(participantRoute('metadata', 'qq')).toBe('source');
+    });
+
+    it('lists the metadata match in one order, the lyric registry\'s, whoever answers for each platform', () => {
+        // A main-layer entry that matches metadata (after the built-in places), the QQ and KuGou mods (they declare
+        // songs@1.metadataMatch), a NetEase fallback, and a source that declares the match but is no lyric source.
+        undo.push(registerLyricSource({ id: 'zeta', labelKey: 'zeta', platform: true, metadataMatch: true }));
+        undo.push(registerLyricSourceFallback(fallbackEntry('netease'), fakeAccess()));
+        undo.push(declareSource('omega', { songs: { access: 'anonymous', metadataMatch: true }, checksAvailability: false }));
+        expect(declaredParticipants('metadata').map(entry => [entry.sourceId, entry.fallback ?? null])).toEqual([
+            ['netease', 'only'], ['qq', null], ['kugou', null], ['zeta', null], ['omega', null],
+        ]);
     });
 
     it('a platform whose source is there but does not declare the feature: its fallback, as not-declared', () => {
