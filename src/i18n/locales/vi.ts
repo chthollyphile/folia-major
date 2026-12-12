@@ -1592,7 +1592,14 @@ export default {
         "waiting": "Đang chờ phát",
         "separating": "Đang tách",
         "ready": "Đang dùng các track đã tách",
-        "failed": "Không tách được bài này; đang phát nguyên bản",
+        "failed": {
+          "notCached": "Không đọc được âm thanh bài này: chưa lưu đệm và không có URL để đọc. Đang phát bản gốc; tua để thử lại",
+          "unreadable": "Không đọc được URL hoặc tệp âm thanh của bài này. Đang phát bản gốc; tua để thử lại",
+          "preview": "Chỉ có đoạn nghe thử, không phải cả bài: không tách. Đang phát bản gốc",
+          "decode": "Không giải mã được âm thanh bài này. Đang phát bản gốc",
+          "gpu": "GPU gặp lỗi khi tách bài này. Đang phát bản gốc; tua để thử lại",
+          "player": "Mô-đun phát của bàn trộn gặp lỗi. Đang phát bản gốc"
+        },
         "notFollowing": "Nguồn đang phát không khớp với nguồn đã tách; đang phát nguyên bản",
         "tooLong": "Dài hơn 20 phút; không tách"
       },

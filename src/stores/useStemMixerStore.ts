@@ -48,8 +48,19 @@ export type StemMixerStatus =
     | { phase: 'notFollowing' }
     /** 超过调音台的时长上限（services/stemMixer/stemMixerTask.ts 的 STEM_MIXER_MAX_SECONDS）：不分。 */
     | { phase: 'tooLong' }
-    /** 这首读不到或分不了，重试也没成：放的是原曲（跳转时再试）。 */
-    | { phase: 'failed' };
+    /** 这首读不到或分不了，重试也没成：放的是原曲（跳转时再试）。`reason` 是最后一次失败的原因。 */
+    | { phase: 'failed'; reason: StemMixerFailure };
+
+/**
+ * 分轨调音台分不了这首的原因（音效窗口按它说明）：
+ * - notCached：读不到音频，在线歌没缓存、也没有能读的播放地址；
+ * - unreadable：有地址或文件，但读不下来（请求失败、回的不是音频、文件没了）；
+ * - preview：只有试听片段，不是整首，不分；
+ * - decode：读到了，解码不了；
+ * - gpu：某段在 GPU 上没分出来；
+ * - player：播放端（worklet）没加载上，或最后一次没收下分好的块。
+ */
+export type StemMixerFailure = 'notCached' | 'unreadable' | 'preview' | 'decode' | 'gpu' | 'player';
 
 export const clampStemMixerGain = (value: number): number => (
     Number.isFinite(value) ? Math.min(STEM_MIXER_GAIN_MAX, Math.max(STEM_MIXER_GAIN_MIN, Math.round(value * 100) / 100)) : STEM_MIXER_GAIN_DEFAULT

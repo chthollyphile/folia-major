@@ -1592,7 +1592,14 @@ export default {
         "waiting": "Waiting for playback",
         "separating": "Separating",
         "ready": "Stems in effect",
-        "failed": "This song cannot be separated; playing it as recorded",
+        "failed": {
+          "notCached": "Can't read this song's audio: not cached, and no URL to read. Playing it as recorded; seek to try again",
+          "unreadable": "This song's audio URL or file could not be read. Playing it as recorded; seek to try again",
+          "preview": "Only a preview clip, not the whole song: not separated. Playing it as recorded",
+          "decode": "This song's audio could not be decoded. Playing it as recorded",
+          "gpu": "The GPU failed while separating this song. Playing it as recorded; seek to try again",
+          "player": "The mixer's playback module failed. Playing it as recorded"
+        },
         "notFollowing": "The playing source does not match the separated one; playing it as recorded",
         "tooLong": "Longer than 20 minutes; not separated"
       },

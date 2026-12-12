@@ -1592,7 +1592,14 @@ export default {
         "waiting": "Menunggu pemutaran",
         "separating": "Memisahkan",
         "ready": "Stem sedang aktif",
-        "failed": "Lagu ini tidak bisa dipisah; diputar apa adanya",
+        "failed": {
+          "notCached": "Audio lagu ini tidak bisa dibaca: belum di-cache dan tidak ada URL yang bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "unreadable": "URL atau file audio lagu ini tidak bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "preview": "Hanya cuplikan pratinjau, bukan lagu utuh: tidak dipisah. Diputar apa adanya",
+          "decode": "Audio lagu ini gagal didekode. Diputar apa adanya",
+          "gpu": "GPU gagal saat memisahkan lagu ini. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "player": "Modul pemutar mixer bermasalah. Diputar apa adanya"
+        },
         "notFollowing": "Sumber yang diputar tidak cocok dengan yang dipisah; diputar apa adanya",
         "tooLong": "Lebih dari 20 menit; tidak dipisah"
       },
