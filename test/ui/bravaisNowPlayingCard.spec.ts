@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/bravaisNowPlayingCard.spec.ts
 // 左下角的正在播放卡片（NowPlayingToast）：首页默认不显示（「在首页显示」开关管网格），但资料库界面是 bravais 时，
@@ -13,13 +13,13 @@ const seedSong = (page: Page) => page.evaluate(async () => {
 });
 
 const boot = async (page: Page, suite: 'grid' | 'bravais') => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     await page.addInitScript((id) => {
         localStorage.setItem('library_suite', id);
         localStorage.setItem('stage_track_pill_mode', 'always');
         localStorage.removeItem('stage_track_pill_on_home');
     }, suite);
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
 

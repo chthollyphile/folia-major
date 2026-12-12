@@ -24,7 +24,7 @@ const openPlayerWithSong = async (page: Page) => {
         localStorage.setItem('static_mode', 'true');
         localStorage.setItem(guideKey, version);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY] as const);
-    await page.route('**/__mock_netease__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await page.route('**/__mock_kugou__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.goto('/');
     await waitForAppMounted(page);
     await expect.poll(async () => page.evaluate(async (songs) => {

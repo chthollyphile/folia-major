@@ -28,7 +28,7 @@ afterEach(() => {
 
 /* Two built-in copies kept for matching, one that is not, and a third-party source in the user's folder. */
 const writeSources = () => {
-    writeMod('builtin', sourceManifest('netease', [{ id: 'netease', keepForMatching: true }]), { main: true });
+    writeMod('builtin', sourceManifest('bodian', [{ id: 'bodian', keepForMatching: true }]), { main: true });
     writeMod('builtin', sourceManifest('qq', [{ id: 'qq', keepForMatching: true }]), { main: true });
     writeMod('builtin', sourceManifest('kugou', ['kugou']), { main: true });
 };
@@ -46,11 +46,11 @@ describe('which profile owes the sources page', () => {
     it('runs no source until the page is answered, but lists them with their manifest names', async () => {
         writeSources();
         const system = fresh();
-        expect(modRecord('netease')).toBeUndefined();
+        expect(modRecord('bodian')).toBeUndefined();
         expect(modRecord('kugou')).toBeUndefined();
         const answer = await invoke(IPC.sourceStates) as { sources: Array<{ sourceId: string; modId: string | null; loaded: boolean; name: unknown }> };
         const modRows = answer.sources.filter(row => row.modId !== null);
-        expect(modRows.map(row => row.sourceId).sort()).toEqual(['kugou', 'netease', 'qq']);
+        expect(modRows.map(row => row.sourceId).sort()).toEqual(['bodian', 'kugou', 'qq']);
         expect(answer.sources.every(row => !row.loaded)).toBe(true);
         expect(answer.sources.find(row => row.sourceId === 'kugou')?.name).toBe('kugou');
         // A reload asked for meanwhile (the panel, the master switch) does not start them either.
@@ -89,7 +89,7 @@ describe('the answer', () => {
             [{ nowhere: 'enabled' }, 'source-not-built-in:nowhere'],
             [{ kugou: 'off' }, 'unknown-source-state:off'],
             // Only a built-in copy whose manifest keeps it for matching may be 'matching'.
-            [{ netease: 'matching', kugou: 'matching' }, 'source-cannot-match-only:kugou'],
+            [{ bodian: 'matching', kugou: 'matching' }, 'source-cannot-match-only:kugou'],
             // A short id the host still registers itself (no built-in mod here) has no manifest to keep it.
             [{ ytm: 'matching' }, 'source-cannot-match-only:ytm'],
         ];
@@ -105,16 +105,16 @@ describe('the answer', () => {
         fresh();
         expect(modRecord('kugou')).toBeUndefined();
         const answer = await invoke(IPC.answerSourcesOnboarding, {
-            netease: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled',
+            bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled',
         }) as { ok: boolean; states: Record<string, string> };
         expect(answer.ok).toBe(true);
-        expect(answer.states).toMatchObject({ netease: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
-        expect(persisted.get('mods.sourceStates')).toEqual({ netease: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
+        expect(answer.states).toMatchObject({ bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
+        expect(persisted.get('mods.sourceStates')).toEqual({ bodian: 'matching', qq: 'enabled', kugou: 'disabled', ytm: 'disabled' });
         expect(persisted.get(ONBOARDING_KEY)).toBe('done');
         // The disabled one never ran; the enabled one and the one used only for matching start, main entries too.
         expect(modRecord('kugou')).toBeUndefined();
         expect(modRecord('qq')).toMatchObject({ activations: 1, deactivations: 0 });
-        expect(modRecord('netease')).toMatchObject({ activations: 1, deactivations: 0 });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1, deactivations: 0 });
 
         expect(await invoke(IPC.sourceStates)).toMatchObject({ sourcesOnboarding: false });
         expect(await invoke(IPC.answerSourcesOnboarding, { kugou: 'enabled' })).toEqual({ ok: false, error: 'sources-onboarding-not-owed' });
@@ -125,11 +125,11 @@ describe('the answer', () => {
         writeSources();
         fresh();
         expect(modRecord('kugou')).toBeUndefined();
-        const answer = await invoke(IPC.setSourceState, 'netease', 'matching') as { ok: boolean };
+        const answer = await invoke(IPC.setSourceState, 'bodian', 'matching') as { ok: boolean };
         expect(answer.ok).toBe(true);
         expect(persisted.get(ONBOARDING_KEY)).toBe('done');
         // The one switched runs by its state; the ones nobody switched have no record and run enabled.
-        expect(modRecord('netease')).toMatchObject({ activations: 1 });
+        expect(modRecord('bodian')).toMatchObject({ activations: 1 });
         expect(modRecord('kugou')).toMatchObject({ activations: 1 });
         expect(await invoke(IPC.sourceStates)).toMatchObject({ sourcesOnboarding: false });
     });

@@ -11,8 +11,11 @@ import {
 
 // test/unit/mod-system/communityMods.test.ts
 // Folium 2.0, the community mods switch (electron/modSystem/communityMods.cjs):
-//   - the once-per-profile migration: a profile whose master switch was explicitly on keeps its mods (community on),
-//     any other starts with it off, and a profile that has the record is left alone;
+//   - the once-per-profile migration: a fresh profile starts with it on, an upgraded one whose master switch was
+//     explicitly on keeps its mods (community on), any other starts with it off, and a profile that has the record is
+//     left alone;
+//   - which profile is fresh (freshProfile.cjs): its config store and its mod-system store both empty, so one that
+//     only lost its config store keeps community mods off;
 //   - which mods it lets through while off: an official (verified) source mod from the user's folders, and anything
 //     not from them (built-in copies, the source tree's mods/ of a development build);
 //   - the loader: a community mod while it is off is listed with 'community-off' and does not run, cannot be enabled,
@@ -22,6 +25,7 @@ const require = createRequire(import.meta.url);
 const {
     COMMUNITY_MODS_SETTING_KEY, MOD_SYSTEM_SETTING_KEY, isAllowedWithoutCommunity, isOfficialSourceMod, migrateCommunityModsSetting,
 } = require('../../../electron/modSystem/communityMods.cjs');
+const { isFreshProfile } = require('../../../electron/modSystem/freshProfile.cjs');
 
 const mapStore = (entries: Record<string, unknown> = {}) => {
     const map = new Map<string, unknown>(Object.entries(entries));
@@ -37,7 +41,17 @@ describe('migrateCommunityModsSetting', () => {
         }
     });
 
-    it('starts it off for a fresh profile, one never switched, and one switched off', () => {
+    it('turns it on for a fresh profile', () => {
+        const store = mapStore();
+        expect(migrateCommunityModsSetting(store, { freshProfile: true })).toBe(true);
+        expect(store.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe(true);
+        // A fresh profile's record is never overwritten afterwards: switched off by hand, it stays off.
+        store.set(COMMUNITY_MODS_SETTING_KEY, false);
+        expect(migrateCommunityModsSetting(store, { freshProfile: true })).toBeNull();
+        expect(store.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe(false);
+    });
+
+    it('starts it off for an upgraded profile whose master switch was never switched, or switched off', () => {
         for (const entries of [{}, { [MOD_SYSTEM_SETTING_KEY]: false }, { [MOD_SYSTEM_SETTING_KEY]: 'false' }, { [MOD_SYSTEM_SETTING_KEY]: 0 }, { [MOD_SYSTEM_SETTING_KEY]: 'maybe' }]) {
             const store = mapStore(entries);
             expect(migrateCommunityModsSetting(store)).toBe(false);
@@ -57,6 +71,32 @@ describe('migrateCommunityModsSetting', () => {
         const turnedOn = mapStore({ [MOD_SYSTEM_SETTING_KEY]: false, [COMMUNITY_MODS_SETTING_KEY]: 'true' });
         expect(migrateCommunityModsSetting(turnedOn)).toBeNull();
         expect(turnedOn.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe('true');
+    });
+});
+
+describe('which profile is fresh (freshProfile.cjs)', () => {
+    const sized = (size: number) => () => ({ size });
+
+    it('only one whose config store and mod-system store are both empty', () => {
+        expect(isFreshProfile({ readConfigStore: sized(0), readModSystemStore: sized(0) })).toBe(true);
+        expect(isFreshProfile({ readConfigStore: sized(3), readModSystemStore: sized(0) })).toBe(false);
+        expect(isFreshProfile({ readConfigStore: sized(0), readModSystemStore: sized(2) })).toBe(false);
+    });
+
+    it('not one whose mod-system store cannot be read (fail closed)', () => {
+        const unreadable = () => { throw new SyntaxError('Unexpected token in JSON'); };
+        expect(isFreshProfile({ readConfigStore: sized(0), readModSystemStore: unreadable })).toBe(false);
+        expect(isFreshProfile({ readConfigStore: sized(0), readModSystemStore: () => ({}) })).toBe(false);
+    });
+
+    it('a profile that lost its config store but kept its mod records keeps community mods off', () => {
+        // config.json gone (empty), mod-system.json still holding an enable record and a trust digest.
+        const config = mapStore();
+        const modSystem = { size: 2 };
+        const freshProfile = isFreshProfile({ readConfigStore: () => ({ size: config.map.size }), readModSystemStore: () => modSystem });
+        expect(freshProfile).toBe(false);
+        expect(migrateCommunityModsSetting(config, { freshProfile })).toBe(false);
+        expect(config.map.get(COMMUNITY_MODS_SETTING_KEY)).toBe(false);
     });
 });
 

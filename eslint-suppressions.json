@@ -140,7 +140,7 @@
   },
   "deploy/docker/scripts/patch-music-api-client-ip.mjs": {
     "@stylistic/indent": {
-      "count": 12
+      "count": 7
     }
   },
   "dev/beat-this-wgsl/coexist-worker.ts": {
@@ -1020,7 +1020,7 @@
   },
   "electron/updateCheckMirrors.cjs": {
     "@stylistic/indent": {
-      "count": 69
+      "count": 62
     }
   },
   "electron/videoExportFileWriter.cjs": {
@@ -1365,119 +1365,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 20
-    }
-  },
-  "sources/netease/core/netease.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 22
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 24
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 132
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 6
-    },
-    "@typescript-eslint/only-throw-error": {
-      "count": 3
-    },
-    "dedicatus/log-module-prefix": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseExplore.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 16
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 38
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseFailure.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
-  "sources/netease/core/neteaseLoginFailure.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
-  "sources/netease/core/neteaseProvider.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 27
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 15
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 54
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseRaw.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "sources/netease/main/neteaseLoginDiagnostics.cjs": {
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "sources/qq/core/qqAccount.ts": {
@@ -3065,9 +2952,6 @@
     }
   },
   "src/components/command-palette/commands/settingsCommands.ts": {
-    "@stylistic/indent": {
-      "count": 45
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
@@ -7217,11 +7101,8 @@
     }
   },
   "src/hooks/useElectronWindowChrome.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -11501,27 +11382,6 @@
       "count": 30
     }
   },
-  "test/manual/lyric-audit/lyric_duration_diff_plot.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "test/manual/lyric-audit/lyric_source_offset_audit.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/manual/netease_xeapi_probe.cjs": {
-    "@stylistic/indent": {
-      "count": 213
-    }
-  },
   "test/manual/qq_musicu_song_detail_probe.mjs": {
     "no-useless-assignment": {
       "count": 2
@@ -11562,7 +11422,7 @@
   },
   "test/ui/helpers/appFixtures.ts": {
     "@stylistic/indent": {
-      "count": 546
+      "count": 517
     }
   },
   "test/ui/interactionSettingsSection.spec.ts": {
@@ -11684,11 +11544,6 @@
       "count": 1
     }
   },
-  "test/unit/electron/backendLifecycle.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "test/unit/electron/bodianApiBridge.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -11780,24 +11635,6 @@
       "count": 304
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/unit/electron/neteaseApiStartup.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 4
-    }
-  },
-  "test/unit/electron/neteaseBackend.test.ts": {
-    "@stylistic/quotes": {
-      "count": 1
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/electron/neteaseLoginIdentity.test.ts": {
-    "@typescript-eslint/no-require-imports": {
       "count": 1
     }
   },
@@ -11893,11 +11730,6 @@
   "test/unit/electron/windowPlaybackHandoff.test.ts": {
     "prefer-const": {
       "count": 2
-    }
-  },
-  "test/unit/electron/windowRebuildHandoff.test.ts": {
-    "@stylistic/quotes": {
-      "count": 1
     }
   },
   "test/unit/electron/windowsWallpaperController.test.ts": {
@@ -12106,9 +11938,6 @@
   "test/unit/lyrics/lyricMatchSources.test.ts": {
     "@typescript-eslint/consistent-type-imports": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/unit/lyrics/lyricSourceStoredValues.test.ts": {
@@ -12208,26 +12037,6 @@
   "test/unit/onlineMusic/likedChecks.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "test/unit/onlineMusic/neteaseAccountKept.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseExplore.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseProvider.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseRaw.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
     }
   },
   "test/unit/onlineMusic/omni.test.ts": {

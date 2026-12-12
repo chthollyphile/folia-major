@@ -31,7 +31,7 @@ Lyrics Reimagined // 辞曲新境
 
 ## About
 
-Folia is an online music player built around full-screen, immersive lyrics. It supports NetEase Cloud Music, Kugou, QQ Music, Navidrome, and local music libraries; the desktop app also supports Bodian Music, YouTube Music, and Spotify. Smart lyric matching, AI-generated color themes, and a range of full-screen lyric animations make listening feel different.
+Folia is an online music player built around full-screen, immersive lyrics. It supports Kugou, QQ Music, Navidrome, and local music libraries; the desktop app also supports Bodian Music, YouTube Music, and Spotify, and source mods add more platforms (NetEase Cloud Music comes from a third-party source mod in the mod market). Smart lyric matching, AI-generated color themes, and a range of full-screen lyric animations make listening feel different.
 
 Folia ships as an Electron desktop app for Windows, macOS, and Linux, and as a Node.js web app you can deploy to many platforms.
 
@@ -220,7 +220,7 @@ For environment variables, token setup, and deployment steps, see the [Sync Serv
 
 ## Local music and matching
 
-Folia reads audio metadata plus lyrics and covers from the same folder, and can fill in song details from NetEase Cloud Music, QQ Music, or Kugou. Automatic matching tries NetEase, then QQ, then Kugou. When a match is wrong, you can pick another candidate, restore the local data from the first import, or merge and split artist and album entries.
+Folia reads audio metadata plus lyrics and covers from the same folder, and can fill in song details from the online sources you have on (QQ Music, Kugou, and others). Automatic matching tries them in the sources' order. When a match is wrong, you can pick another candidate, restore the local data from the first import, or merge and split artist and album entries.
 
 For importing, rescanning, matching, entry editing, playlists, caching, and troubleshooting, see [Local Library Management](docs/local-library-management.md) (Chinese).
 
@@ -251,7 +251,7 @@ Please respect digital rights and support licensed music through official platfo
 Special thanks to these projects and resources:
 
 - [chenmozhijin/LDDC](https://github.com/chenmozhijin/LDDC)
-- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
+- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) (formerly Folia's NetEase Cloud Music backend)
 - [chenglou/pretext](https://github.com/chenglou/pretext)
 - [MakcRe/KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi)
 - [paper-design/shaders](https://github.com/paper-design/shaders)

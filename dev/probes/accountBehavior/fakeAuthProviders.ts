@@ -80,7 +80,7 @@ const takeFailure = (table: Map<string, number>, providerId: string): boolean =>
 
 const shouldFailRefresh = (providerId: string): boolean => takeFailure(refreshFailures, providerId);
 
-// ---- 网易本地后端（假的）：真实的是网易云模组的 auth@1.localService（sources/netease/core/neteaseLocalService.ts），
+// ---- 网易本地后端（假的）：真实的是接管网易云的音源模组声明的 auth@1.localService（外部模组，不在仓库里），
 // 登录窗口经 provider.auth.localService 看它的状态、按重启。探针按 setNeteaseBackend / setBackendRestart 编排。----
 type FakeBackendStatus = 'starting' | 'running' | 'error';
 let fakeBackend: { supported: boolean; status: FakeBackendStatus; error: string | null } = { supported: false, status: 'running', error: null };

@@ -20,7 +20,7 @@ Folia 的在线平台（网易云、QQ 音乐、酷狗……）在 Folium 2 里�
   保守答复、记一行日志；音源方法失败是平常结果，只记一行、不弹提示，失败的含义由 `describeFailure` 说。
 - **导出窗口里不启动**：`folium.sources` 只在主窗口里能用。
 
-信任上的几件事不在豁免之列：第三方音源模组照样受模组系统总开关管；没有官方签名的要先打开「社区模组」才能安装和加载；启用要确认（确认窗口多写一段：它提供哪些音源、会保管你在这些平台的登录、
+信任上的几件事不在豁免之列：第三方音源模组照样受模组系统总开关管；没有官方签名的要「社区模组」开着才能安装和加载；启用要确认（确认窗口多写一段：它提供哪些音源、会保管你在这些平台的登录、
 不受网络和存储限额约束、随应用一起启动，以及下面清单里声明的证书例外与歌词中继域名）、「这次不带模组启动」时不加载。
 第三方音源模组不要求签名；带了签名照旧验过贴标签。
 
@@ -219,7 +219,7 @@ worker、子进程、本机 HTTP 服务用 Node 自带的。凭据（cookie、to
 
 第三方音源模组不收进 folium-compound 仓库，也不经它签名：放在你自己的仓库里发布 zip，再到 folium-compound 开
 [「Awesome-Folia 登记」issue](https://github.com/chthollyphile/folium-compound/issues/new?template=awesome-entry.yml)，以外部链接登记。
-它会出现在应用里模组市场的「Awesome-Folia · 外部作品」一段，用户点「前往仓库」下载，拖进「设置 → 模组」安装（要先打开「社区模组」），
+它会出现在应用里模组市场的「Awesome-Folia · 外部作品」一段，用户点「前往仓库」下载，拖进「设置 → 模组」安装（要「社区模组」开着），
 有问题也去你的仓库反馈。清单里写上 `repository` 和 `bugs`，模组详情里就有这两个链接。
 
 **应用内安装（推荐）**：仓库在 GitHub 上的话，登记时把「应用内安装」选成「提供」，然后每次发版建一个**正式 Release**
@@ -243,6 +243,8 @@ Folium 1 的实验接口 `omni.providers`（[FoliumOmniProviderDef](api.md#foliu
 
 - [`dev/folium/sample-source-full`](../../dev/folium/sample-source-full/README.md)：实现每个标准能力族的契约测试音源，外加一个外部播放器音源和一个自定义能力。
 - [`dev/folium/sample-video-source`](../../dev/folium/sample-video-source/README.md)：`playback.surface@1`。
-- 仓库里的十个内置音源在 [`sources/`](../../sources/README.md)，每家的 `README.md` 写它靠哪个上游、版本钉在哪。它们怎么构建、依赖怎么打包、
+- 仓库里的内置音源在 [`sources/`](../../sources/README.md)，每家的 `README.md` 写它靠哪个上游、版本钉在哪。它们怎么构建、依赖怎么打包、
   安装包带哪几家见 [`dev/sources/README.md`](../../dev/sources/README.md)。往 Folia 仓库里加一个平台的步骤见
   [`src/services/onlineMusic/README.md`](../../src/services/onlineMusic/README.md) 的「接入一个新平台」。
+- 网页版和 Docker 不跑模组：要在那里用一个没编进构建的平台，平台维护者另提供一个外部网页音源模块，由部署者配置加载，见
+  [外部网页音源模块](web-sources.md)。

@@ -55,13 +55,16 @@ npm run sources:build -- --extra test/fixtures/folium-sources/fixture-source
 - `files` 的排除规则（`dev/sources/packaging.mjs`）：各音源声明的上游库连同只有它们用到的依赖都不进 app.asar（根 `dependencies`
   仍保留，`sources:build` 和 Vercel / Cloudflare 的入口要用）；宿主自己 require 的包与带上的音源的原生件留着；不带的音源的原生件不进。
 - Apple Music 的伴侣程序（win / mac 的 `extraResources`、`beforePack` 的编译、`afterPack` 的核对）只在带 Apple Music 时有。
-- 受信表 `electron/modSystem/builtinSources.cjs` 九行都留着：外部模组接管一个不带的音源时，它声明的旧登录要拿那一行核对
-  （`sourceOwnership.cjs` 的 `claimRefusal`）。这和方案 §6.2「受信表带哪几行」的字面不同。
+- 受信表 `electron/modSystem/builtinSources.cjs` 的每一行都留着：外部模组接管一个不带的音源时，它声明的旧登录要拿那一行核对
+  （`sourceOwnership.cjs` 的 `claimRefusal`）。这和方案 §6.2「受信表带哪几行」的字面不同。标 `retired` 和标 `external` 的行
+  任何安装都不带；区别在谁能接管：`retired` 行只让官方签名（`verified`）的副本拿走短 id 和旧数据，`external` 行（上游库已清空
+  归档、由第三方音源模组替代）和其他不带的音源一样，任何音源模组经用户确认都能接管，签不签名都行，`external.awesome` 是替代品在
+  Awesome-Folia 里的条目 id。
 - 方案 §11「安装包里搜不到任何平台的代码和名字」现在做不到「名字」：不带的音源的代码与上游库都不进包，但宿主里还留着它的
   id 与名字——受信表、注册表顺序 `BUILT_IN_SOURCE_ORDER`、`nativeFiles.cjs` 的原生件名、旧键迁移表、语言包的版本说明、渲染端的
   平台 id 字符串。要做到得把这些也按选择生成，待维护者定。
 - 开发版用子集（`FOLIA_BUNDLED_SOURCES=… npm run dev:electron:dist*`）时仓库的 package.json 没有 `foliaBundledSources`，主进程按
-  九家都带处理，没构建的那几家会被判成安装损坏；要试子集，用 `--stamp` 写一份临时的 package.json 副本。
+  受信表里既不是 `retired` 也不是 `external` 的都带处理，没构建的那几家会被判成安装损坏；要试子集，用 `--stamp` 写一份临时的 package.json 副本。
 
 网页版（`npm run build`）经虚拟模块 `virtual:folia-web-sources` 只 import 选中的 `src/services/onlineMusic/web/<id>.ts`，没带的那一家
 连 core 都不进包。
@@ -151,7 +154,7 @@ v1、固定格式的签名消息、Ed25519），签完先用宿主的验签在�
 | --- | --- | --- | --- |
 | bodian、fnmusic | 入口（上游库打进 `index.cjs`） | 能跑；fnmusic 存下的 `folia-fnmusic://` 旧地址回 404（旧协议只交给内置副本） | 能跑 |
 | ytm | 入口 + `vendor.<指纹>.mjs` | 能跑 | 能跑 |
-| netease、kugou、qq | 入口 + `deps.<指纹>.asar`（netease 约 49 MB，zip 约 21 MB；kugou、qq 各十几 MB） | 能跑：归档随包装进 `userData/mods/<id>/`，入口照旧用 `createRequire` 从归档里取上游库 | 能跑 |
+| kugou、qq | 入口 + `deps.<指纹>.asar`（各十几 MB） | 能跑：归档随包装进 `userData/mods/<id>/`，入口照旧用 `createRequire` 从归档里取上游库 | 能跑 |
 | spotify | 入口（`ws` 打进去）+ 本系统的 librespot | 能跑：librespot 用包里那份，旧缓存目录 `spotify` 经 claims 认领；darwin-x64、musl 上没有 librespot，整首播放不能用 | 能跑：拿应用带的那份 |
 | appleMusic | 入口 + Windows 上的伴侣程序 | Windows 能跑（伴侣程序用包里那份）；macOS 包里不带伴侣程序，每个请求都答 `runtime-unavailable`；Linux 本来就没有 | 能跑：拿应用带的那份（只有 macOS、Windows） |
 
@@ -174,7 +177,7 @@ sources/<id>/
   mod.json        清单（folium 2、sources、client: "client.mjs"、main: "index.cjs"、locales、assets）
   package.json    依赖与它们的做法、worker 入口
   README.md       原 UPSTREAMS.md 里这一家的内容；原样带进产物
-  core/index.ts   createSource(env)（只有网易云、酷狗、QQ 有）
+  core/index.ts   createSource(env)（只有酷狗、QQ 有）
   client/index.ts activate(folium)            → client.mjs（ESM，一个文件）
   main/index.ts   activate(api)               → index.cjs（CommonJS，只导出 default）
   main/<x>.ts     package.json 的 folia.workers → <name>.cjs
@@ -212,7 +215,7 @@ package.json 里声明了的包、main 与 worker 里的 Node 内置模块，和
 | `vendor` | ESM-only 的包，只给 main 与 worker | 用到的这类包一起打成 `vendor.<指纹>.mjs`，入口 `require('./vendor.<指纹>.mjs')`（Node 的 require(esm)：vendor 里不能有顶层 await；文件名带指纹，因为 require(esm) 载入的模块在 Node 的 ESM 缓存里，清 `require.cache` 清不掉，原地覆盖的文件重载后还是旧的） |
 | `native` | 原生件（`.node`、伴侣程序） | 不打包、不进归档；源码 import 它是构建错误，经 `api.native.load(name)` / `api.native.path(name)` 引用（清单 `native` 与受信表那一行的 `native`）；内置副本拿应用带的，接管副本拿 `sources:pack` 放进包里 `native/` 的（见「打成 zip」） |
 
-上游要按包内路径动手脚（换 `require.cache` 的某一项、先放替身再加载，网易云的 worker 就是这样）时，字面写的 import 拿不到
+上游要按包内路径动手脚（换 `require.cache` 的某一项、先放替身再加载）时，字面写的 import 拿不到
 文件在归档里的路径：main 与 worker 可以 `import { depsRequire } from '@folia/source-deps'`，它是绑在本模组归档上的
 `createRequire`，`depsRequire.resolve('<包>/<文件>')` 是那个文件在归档里的路径，`depsRequire('<包>/<文件>')` 按需加载。
 client 里、没有 asar 依赖的音源里 import 它是构建错误；类型在 `dev/sources/sourceDeps.d.ts`。
@@ -231,18 +234,18 @@ client 里、没有 asar 依赖的音源里 import 它是构建错误；类型�
 - `test/unit/mod-system/builtinBuildWatch.test.ts`：产物在主进程的加载器里以 `builtin` 层级加载、rpc 走通；改 `build.json` 只重载那一个。
 - 构建夹具：`test/fixtures/folium-sources/fixture-source/`（client、core、main、worker、语言表、四种依赖各一个本地包）。
 
-## 三个真实上游库的依赖归档样例
+## 真实上游库的依赖归档样例
 
-方案 §10「剩余阶段的顺序」第 2 步：`test/fixtures/folium-sources/deps-archive/` 下的网易云、酷狗、QQ 三个样例，各把上游库
-声明成 `asar`，main 入口（网易云在 worker 里）从归档加载它、照宿主现在的做法起后端、发一个不需要登录的请求。只是样例：
-不注册音源。三家后来迁成音源模组时照这个做法把上游库声明成 `asar`（`sources/netease/`、`sources/kugou/`、`sources/qq/`）；
+方案 §10「剩余阶段的顺序」第 2 步：`test/fixtures/folium-sources/deps-archive/` 下的酷狗、QQ 两个样例，各把上游库
+声明成 `asar`，main 入口从归档加载它、照宿主现在的做法起后端、发一个不需要登录的请求。只是样例：
+不注册音源。两家的音源模组照这个做法把上游库声明成 `asar`（`sources/kugou/`、`sources/qq/`）；
 样例留着，给冒烟脚本和 CI 用。
 
 ```bash
 node test/manual/folium2DepsArchiveSmoke.mjs
 ```
 
-脚本构建三个样例，复制一份 Electron 摆出安装版的布局（冒烟的主进程在 `resources/app.asar`，样例在
+脚本构建这些样例（`test/manual/folium2DepsArchiveSmoke.mjs` 的 `SAMPLE_IDS`），复制一份 Electron 摆出安装版的布局（冒烟的主进程在 `resources/app.asar`，样例在
 `resources/builtin-mods/`），启动它，打印每家「加载 / 后端起来 / 请求」的结果和耗时，再把模组目录的大小和覆盖包的上限对一下。
 请求失败分成网络和别的原因；默认只有加载或后端失败才算失败，`--strict-request` 时非网络的请求失败也算。CI 上由
 `.github/workflows/folium2-deps-archive-smoke.yml` 在三个系统上跑。

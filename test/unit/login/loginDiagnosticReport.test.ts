@@ -1,7 +1,6 @@
 // @builtin-sources
 import { describe, expect, it, vi } from 'vitest';
 import { buildLoginIssueUrl, diagnosticLine, formatLoginDiagnosticReport, formatLoginSelfCheck } from '@/services/onlineMusic/login/loginDiagnosticReport';
-import { formatNeteaseLoginDiagnostics, type NeteaseBackendSnapshot } from '../../../sources/netease/core/neteaseLoginDiagnostics';
 import { formatQqLoginDiagnostics } from '../../../sources/qq/core/qqLoginDiagnostics';
 import { loginCaseOf, loginFailureFacts } from '@/services/onlineMusic/login/loginFailureCase';
 import { omni } from '@/services/onlineMusic/omni';
@@ -12,52 +11,8 @@ import type { LoginDiagnosticLine, LoginSelfCheckResult } from '@/types/onlineMu
 
 const AT = Date.UTC(2026, 8, 26, 12, 0, 0);
 
-type Netease = NeteaseBackendSnapshot;
-// A source mod's line as the host writes it (sourceAdapter/auth.ts): `label: value`.
-const textOf = (line: { label: string; value: unknown }): string => `${line.label}: ${String(line.value)}`;
-type Login = NonNullable<Netease['login']>;
-
-// What a network interface carries, as the main process lists it: an IPv4 address, a global IPv6 one, a link-local one.
-const interfacesOf = (items: Array<{ name: string; ipv4: boolean; globalIpv6: boolean }>): Login['network'] => ({
-    interfaces: items.map(({ name, ipv4, globalIpv6 }) => ({
-        name,
-        addresses: [
-            ...(ipv4 ? [{ address: '192.0.2.10', family: 4 as const }] : []),
-            ...(globalIpv6 ? [{ address: '2001:db8::10', family: 6 as const }] : []),
-            { address: 'fe80::1', family: 6 as const },
-        ],
-    })),
-});
-const printedAddresses = (ipv4: boolean, globalIpv6: boolean): string => [ipv4 ? '192.0.2.10' : '', globalIpv6 ? '2001:db8::10' : '', 'fe80::1'].filter(Boolean).join(', ');
-
-const login: Login = {
-    capturedAt: AT,
-    startup: { anonymousTokenAtLoad: 'present' },
-    network: { interfaces: [{ name: 'Wi-Fi', addresses: [{ address: '192.0.2.10', family: 4 }, { address: '2001:db8::10', family: 6 }, { address: '2001:db8::11', family: 6 }] }] },
-    requests: [{
-        at: AT,
-        uri: '/api/login/qrcode/client/login',
-        crypto: '',
-        ipHeader: 'none',
-        deviceIdTail: 'ABCDEF',
-        hasMusicU: false,
-        hasMusicA: true,
-        durationMs: 140,
-        outcome: { settled: 'rejected', status: 400, code: 8821, message: '需要行为验证码验证' },
-        connections: [],
-    }],
-};
-
-const snapshot: Netease = {
-    providerId: 'netease',
-    capturedAt: AT,
-    app: { version: '1.2.3', electron: '38.0.0', node: '22.20.0', chrome: '140.0.7339.0', platform: 'win32', arch: 'x64', osRelease: '10.0.22631' } as ElectronAppEnvironment,
-    backend: { status: 'running', port: 52001, error: null, updatedAt: AT },
-    startup: [],
-    login,
-    identity: null,
-    connections: [],
-};
+// The app as the main process describes it.
+const app = { version: '1.2.3', electron: '38.0.0', node: '22.20.0', chrome: '140.0.7339.0', platform: 'win32', arch: 'x64', osRelease: '10.0.22631' } as ElectronAppEnvironment;
 
 const reportOf = (providerLines: readonly unknown[]): string => formatLoginDiagnosticReport({
     generatedAt: AT, appVersion: '1.2.3', userAgent: 'test-agent', providerId: 'netease', methodId: null, failure: 'check-error', timeline: [],
@@ -96,24 +51,6 @@ const connectionSaying: ElectronNetworkConnection = {
 };
 
 describe('QR login diagnostic report', () => {
-    it('lays out the main-process record so the swallowed NetEase code is visible', () => {
-        const lines = formatNeteaseLoginDiagnostics(snapshot, { hasLoginCookie: false, hasAnonymousCookie: true }).map(textOf);
-
-        expect(lines).toContain('runtime: electron (local API)');
-        expect(lines).toContain('app: 1.2.3 electron 38.0.0 (node 22.20.0, chrome 140.0.7339.0) win32 x64');
-        expect(lines).toContain('local api: running 127.0.0.1:52001 (since 12:00:00.000)');
-        expect(lines).toContain('session: login cookie=no, anonymous cookie=yes');
-        expect(lines).toContain('network interfaces: Wi-Fi: 192.0.2.10, 2001:db8::10, 2001:db8::11');
-        expect(lines).toContain(
-            '  login requests: 12:00:00.000 /api/login/qrcode/client/login rejected status=400 code=8821 msg="需要行为验证码验证" 140ms ip-header=none device=…ABCDEF MUSIC_U=no MUSIC_A=yes',
-        );
-    });
-
-    it('says plainly when there is no main process to ask', () => {
-        expect(textOf(formatNeteaseLoginDiagnostics(null, { hasLoginCookie: false, hasAnonymousCookie: false })[0]))
-            .toBe('runtime: web (remote API, no main-process record)');
-    });
-
     describe('what a platform adds to the report', () => {
         it('keeps every value as it was handed in, between the words the platform\'s code wrote', () => {
             const line = diagnosticLine`check status=${200} cookie=${'yes'} error="${SAID.path}" said="${SAID.answer}" at ${SAID.address}`;
@@ -126,25 +63,14 @@ describe('QR login diagnostic report', () => {
             // assertion until it has a row. Compact stage/code diagnostics have their own adapter tests.
         it('keeps what the main process handed over, for every platform that adds lines of its own', () => {
             const builders: Record<string, () => LoginDiagnosticLine[]> = {
-                netease: () => formatNeteaseLoginDiagnostics({
-                    ...snapshot,
-                    backend: { status: 'error', port: null, error: SAID.path, updatedAt: AT },
-                    startup: [startupSaying],
-                    connections: [connectionSaying],
-                    login: {
-                        ...login,
-                        network: { interfaces: [{ name: "Zhang San's iPhone", addresses: [{ address: '203.0.113.9', family: 4 }] }] },
-                        requests: [{ ...login.requests?.[0], outcome: { settled: 'rejected', status: 502, code: null, message: SAID.answer }, connections: [connectionSaying] }],
-                    },
-                }, { hasLoginCookie: true, hasAnonymousCookie: true }).map(line => diagnosticLine`${line.label}: ${line.value}`),
-                // NetEase's and QQ's source mods hand `{ label, value }`; the host writes each as diagnosticLine`${label}: ${value}`
+                // QQ's source mod hands `{ label, value }`; the host writes each as diagnosticLine`${label}: ${value}`
                 // (sourceAdapter/auth.ts), which is what is checked here.
                 qq: () => formatQqLoginDiagnostics({
                     hasSession: true,
                     channels: ['qq', 'wx'],
                     lastAccountCheck: `failed: ${SAID.address}`,
                 }, {
-                    app: snapshot.app,
+                    app,
                     backend: { status: 'error', port: 41057, error: SAID.answer, updatedAt: AT },
                     version: '3.3.0',
                     startup: [startupSaying],
@@ -158,8 +84,8 @@ describe('QR login diagnostic report', () => {
                 }).map(line => diagnosticLine`${line.label}: ${line.value}`),
             };
             const declaring = listOnlineMusicProviders().filter(provider => provider.auth?.getLoginDiagnostics).map(provider => provider.id);
-            // Every platform is a source mod now (Folium 2.0 S5), registered here through the adapter. NetEase's
-            // and QQ's are built above from their source mods' own writers.
+            // Every platform is a source mod now (Folium 2.0 S5), registered here through the adapter. QQ's is built
+            // above from its source mod's own writer.
             expect(Object.keys(builders).sort()).toEqual(declaring.sort());
             for (const [providerId, build] of Object.entries(builders)) {
                 const report = reportOf(build());
@@ -169,23 +95,7 @@ describe('QR login diagnostic report', () => {
                 expect(report, providerId).toContain('attempts: 203.0.113.7 v4 failed ECONNREFUSED, 203.0.113.8 v4 connected');
                 expect(report, providerId).toContain('Zhang San');
             }
-            expect(reportOf(builders.netease())).toContain("network interfaces: Zhang San's iPhone: 203.0.113.9");
             expect(reportOf(builders.qq())).toContain(' at QrLoginService.poll (qq-music-api/dist/src/services/auth/qrLogin.node.js:185:23)');
-        });
-
-        it('keeps a long list of network interfaces whole, a start-up error of several lines on its line, and a kernel release readable', () => {
-            const names = ['Wi-Fi', '以太网', 'vEthernet (WSL (Hyper-V firewall))', 'vEthernet (Default Switch)', 'VMware Network Adapter VMnet1', 'VMware Network Adapter VMnet8', 'Tailscale', '蓝牙网络连接', 'Loopback Pseudo-Interface 1', '李华的 iPhone'];
-            const lines = formatNeteaseLoginDiagnostics({
-                ...snapshot,
-                app: { ...snapshot.app, platform: 'linux', arch: 'arm64', osRelease: '6.8.0-45-generic' },
-                backend: { status: 'error', port: null, error: "Cannot find module '@neteasecloudmusicapienhanced/api'\nRequire stack:\n- /opt/Folia/resources/app.asar/electron/neteaseApi.cjs", updatedAt: AT },
-                login: { ...login, network: interfacesOf(names.map((name, index) => ({ name, ipv4: true, globalIpv6: index % 2 === 0 }))) },
-            }, { hasLoginCookie: false, hasAnonymousCookie: false }).map(textOf);
-            expect(lines).toContain('app: 1.2.3 electron 38.0.0 (node 22.20.0, chrome 140.0.7339.0) linux arm64');
-            expect(lines).toContain('local api: error error="Cannot find module \'@neteasecloudmusicapienhanced/api\'\\nRequire stack:\\n- /opt/Folia/resources/app.asar/electron/neteaseApi.cjs" (since 12:00:00.000)');
-            // Ten interfaces, each with every address it carries.
-            expect(lines).toContain(`network interfaces: ${names.map((name, index) => `${name}: ${printedAddresses(true, index % 2 === 0)}`).join('; ')}`);
-            expect(lines.every(line => !line.includes('\n'))).toBe(true);
         });
 
         it('prints a built line as it was written: it cannot be changed, a copy of it is only an object', () => {
@@ -202,11 +112,11 @@ describe('QR login diagnostic report', () => {
             expect(reportOf([Object.create(null), Symbol('x'), [SAID.answer]]).split('\n').slice(-4, -1)).toEqual(['  [object Object]', '  Symbol(x)', `  ${SAID.answer}`]);
             for (const notAList of [SAID.path, null, undefined, 42]) expect(reportOf(notAList as never).split('\n').slice(-2, -1)).toEqual(['  (none)']);
             // A platform that fails while it collects them, with something that is no error.
-            const netease = listOnlineMusicProviders().find(provider => provider.id === 'netease')!;
-            const collect = vi.spyOn(netease.auth!, 'getLoginDiagnostics');
+            const qq = listOnlineMusicProviders().find(provider => provider.id === 'qq')!;
+            const collect = vi.spyOn(qq.auth!, 'getLoginDiagnostics');
             for (const thrown of [Object.create(null), SAID.path, { toString: () => SAID.answer }]) {
                 collect.mockRejectedValue(thrown);
-                expect(reportOf(await omni.getLoginDiagnostics('netease'))).toContain('  provider diagnostics unavailable: ');
+                expect(reportOf(await omni.getLoginDiagnostics('qq'))).toContain('  provider diagnostics unavailable: ');
             }
             collect.mockRestore();
             await expect(omni.getLoginDiagnostics('a-platform-that-is-gone')).resolves.toHaveLength(1);
@@ -218,9 +128,9 @@ describe('QR login diagnostic report', () => {
         });
 
         it('keeps the sentence of an error a platform throws while it collects its lines', async () => {
-            const netease = listOnlineMusicProviders().find(provider => provider.id === 'netease')!;
-            const collect = vi.spyOn(netease.auth!, 'getLoginDiagnostics').mockRejectedValue(new Error(SAID.path));
-            const report = reportOf(await omni.getLoginDiagnostics('netease'));
+            const qq = listOnlineMusicProviders().find(provider => provider.id === 'qq')!;
+            const collect = vi.spyOn(qq.auth!, 'getLoginDiagnostics').mockRejectedValue(new Error(SAID.path));
+            const report = reportOf(await omni.getLoginDiagnostics('qq'));
             collect.mockRestore();
             expect(report).toContain(`  provider diagnostics unavailable: ${SAID.path}`);
         });

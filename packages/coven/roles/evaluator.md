@@ -11,7 +11,7 @@
 ## 确定性检查结果（coven verify 跑的）
 
 {{verify}}
-
+{{notes}}
 ## 怎么审
 
 1. 看全部改动：`git -C {{worktree}} diff {{base}} {{head}}`，再加 `--stat -M` 看挪动，`git -C {{worktree}} log --oneline {{base}}..{{head}}` 看提交怎么分的。

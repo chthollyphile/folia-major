@@ -112,10 +112,10 @@ describe('the commands that switch one source', () => {
         const { omni } = await import('@/services/onlineMusic/omni');
         // The two built-in sources the test helper registers, one that may be used only for matching and one that may not.
         const registered = omni.getProviderSummaries().map(provider => provider.providerId);
-        expect(registered).toEqual(expect.arrayContaining(['netease', 'bodian']));
+        expect(registered).toEqual(expect.arrayContaining(['kugou', 'bodian']));
         ipc.getSourceStates.mockResolvedValue({
             states: {},
-            sources: [row('bodian'), row('netease', { keepForMatching: true })],
+            sources: [row('bodian'), row('kugou', { keepForMatching: true })],
             hasSourceMods: true,
             sourcesOnboarding: false,
         });
@@ -124,18 +124,18 @@ describe('the commands that switch one source', () => {
         installSourceSwitchCommands();
         await flush();
 
-        // In the registry's order: netease before bodian.
-        expect(await switchIds()).toEqual(['source-matching-netease', 'source-disable-netease', 'source-disable-bodian']);
+        // In the registry's order: kugou before bodian.
+        expect(await switchIds()).toEqual(['source-matching-kugou', 'source-disable-kugou', 'source-disable-bodian']);
 
         // The main process pushes new states (the Sources page switched one): the commands follow.
-        ipc.pushed?.({ states: { bodian: 'disabled' }, sources: [row('bodian', { state: 'disabled' }), row('netease', { keepForMatching: true })] });
-        expect(await switchIds()).toEqual(['source-matching-netease', 'source-disable-netease', 'source-enable-bodian']);
+        ipc.pushed?.({ states: { bodian: 'disabled' }, sources: [row('bodian', { state: 'disabled' }), row('kugou', { keepForMatching: true })] });
+        expect(await switchIds()).toEqual(['source-matching-kugou', 'source-disable-kugou', 'source-enable-bodian']);
 
         // Running one switches the source and takes the states the main process answers with.
         switches.switchSourceState.mockResolvedValue({
             ok: true,
             states: { bodian: 'enabled' },
-            sources: [row('bodian'), row('netease', { keepForMatching: true })],
+            sources: [row('bodian'), row('kugou', { keepForMatching: true })],
         });
         const { COMMAND_PALETTE_COMMANDS } = await import('@/components/command-palette/commandRegistry');
         const enable = COMMAND_PALETTE_COMMANDS.find(command => command.id === 'source-enable-bodian')!;
@@ -143,14 +143,14 @@ describe('the commands that switch one source', () => {
         await enable.execute('', {} as never);
         await flush();
         expect(switches.switchSourceState).toHaveBeenCalledWith('bodian', 'enabled');
-        expect(await switchIds()).toEqual(['source-matching-netease', 'source-disable-netease', 'source-disable-bodian']);
+        expect(await switchIds()).toEqual(['source-matching-kugou', 'source-disable-kugou', 'source-disable-bodian']);
 
         // A refusal leaves the commands as they were and says why.
         switches.switchSourceState.mockResolvedValue({ ok: false, error: 'source-cannot-match-only' });
         const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
         await COMMAND_PALETTE_COMMANDS.find(command => command.id === 'source-disable-bodian')!.execute('', {} as never);
         await flush();
-        expect(await switchIds()).toEqual(['source-matching-netease', 'source-disable-netease', 'source-disable-bodian']);
+        expect(await switchIds()).toEqual(['source-matching-kugou', 'source-disable-kugou', 'source-disable-bodian']);
         expect(useStatusMessageStore.getState().message?.type).toBe('error');
     });
 

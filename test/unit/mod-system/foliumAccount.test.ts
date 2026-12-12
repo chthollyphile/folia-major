@@ -38,7 +38,7 @@ import { clientApiOptions } from './clientApiOptions';
 
 installFoliumHostAccount();
 
-const PROVIDER = 'netease';
+const PROVIDER = 'qq';
 const user = (id: number, nickname = 'listener'): ProviderUser => ({
     id,
     nickname,

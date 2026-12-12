@@ -11,11 +11,12 @@ const Store = require('electron-store').default || require('electron-store');
 const crypto = require('crypto');
 const { createStageApi } = require('./stageApi.cjs');
 const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
-const { isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
+const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
+const { MOD_SYSTEM_STORE_NAME, isFreshProfile: judgeFreshProfile } = require('./modSystem/freshProfile.cjs');
 const { MOD_PROTOCOL_PRIVILEGED_SCHEME, legacyMediaPrivilegedSchemes } = require('./modSystem/modProtocol.cjs');
 const { BUILTIN_LEGACY_MEDIA_SCHEMES } = require('./modSystem/builtinSources.cjs');
 const { createWindowPlaybackHandoffStore } = require('./windowPlaybackHandoff.cjs');
@@ -50,7 +51,7 @@ const {
   getRemoteControlCardPosition,
 } = require('./remoteControlWindowGeometry.cjs');
 const wallpaperWatchdogModule = require('./wallpaper/wallpaperWatchdog.cjs');
-const { requestWallpaperEntryConfirmation } = require('./wallpaper/wallpaperEntryRequest.cjs');
+const { requestWallpaperEntryConfirmation, toggleWallpaperModeFromTray } = require('./wallpaper/wallpaperEntryRequest.cjs');
 const windowsWallpaperModule = require('./wallpaper/windowsWallpaperController.cjs');
 const { createWindowsWallpaperTargetResolver } = require('./wallpaper/windowsWallpaperTarget.cjs');
 const { createWindowsWallpaperMouseInjector } = require('./wallpaper/windowsWallpaperMouse.cjs');
@@ -279,14 +280,19 @@ if (process.platform === 'darwin' && process.arch === 'x64') {
 }
 
 const store = new Store({ projectName: 'Folia' });
-// Read before anything writes the store: an empty one is a fresh profile, which the start prompt asks which
-// sources it uses (Folium 2.0 plan §5.3, modSystem.cjs). An upgraded profile always has something in it.
-const isFreshProfile = store.size === 0;
+// Read before anything writes either store: a fresh profile (freshProfile.cjs: this config store and the mod-system
+// store both empty) is asked which sources it uses on the start prompt (Folium 2.0 plan §5.3, modSystem.cjs) and
+// starts with community mods on. One that only lost its config store still has its mod records, and is not fresh.
+const isFreshProfile = judgeFreshProfile({
+  readConfigStore: () => store,
+  readModSystemStore: () => new Store({ name: MOD_SYSTEM_STORE_NAME }),
+});
 // Folium 2.0: the community mods switch, given once to a profile that has none (communityMods.cjs), before
-// anything reads it or the mod system's master switch (on by default from Folium 2.0).
-const communityModsMigrated = migrateCommunityModsSetting(store);
+// anything reads it or the mod system's master switch (on by default from Folium 2.0): on for a fresh profile.
+const communityModsMigrated = migrateCommunityModsSetting(store, { freshProfile: isFreshProfile });
 if (communityModsMigrated !== null) {
-  console.info(`[Mods] community mods switch recorded for this profile: ${communityModsMigrated ? 'on (the mod system was on)' : 'off'}`);
+  const why = isFreshProfile ? ' (a fresh profile)' : communityModsMigrated ? ' (the mod system was on)' : '';
+  console.info(`[Mods] community mods switch recorded for this profile: ${communityModsMigrated ? 'on' : 'off'}${why}`);
 }
 // Before ready: the GPU process reads its switches when it starts.
 const gpuPreferenceApplied = applyGpuPreference({ app, store });
@@ -2626,16 +2632,6 @@ let windowStateSaveTimer = null;
 let wallpaperModeRelaunchTimer = null;
 let wallpaperModeRelaunchGeneration = 0;
 const x11WallpaperWindows = new WeakSet();
-// Must match CLICK_THROUGH_UNLOCK_HOTSPOT in src/utils/clickThroughUnlockHotspot.ts (the renderer
-// runs the same hit test on mousemove). The width covers the unlock button both at right-[180px]
-// and at right-[224px] (titlebar showing the fullscreen button), plus the keep-on-top and media
-// buttons that come up to its left while click-through is on.
-const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT = {
-  width: 206,
-  height: 40,
-  rightInset: 176,
-  topInset: 4,
-};
 const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOVER_INTERVAL_MS = 150;
 const DEFAULT_WINDOW_BOUNDS = {
   width: 1200,
@@ -3467,33 +3463,23 @@ function refreshTrayMenu() {
       checked: isWallpaperModeEnabled(),
       click: () => {
         const nextEnabled = !isWallpaperModeEnabled();
-        // Entering is a user-initiated switch, so the first entry asks for confirmation through the
-        // renderer and then enters through save-settings. Once the renderer has recorded that first
-        // entry, there is no dialog left to show: enter directly instead of bringing the window
-        // forward for nothing. Leaving never needs a confirmation.
-        if (
-          nextEnabled &&
-          !readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false) &&
-          requestWallpaperEntryConfirmation({ mainWindow, focusMainWindow, isClickThroughActive: () => mainWindowClickThroughEnabled })
-        ) {
-          // The click already flipped the checkbox; nothing is entered until the user confirms.
-          refreshTrayMenu();
-          return;
-        }
         // NOTE: no Electron window calls here. Calling setAlwaysOnTop/setIgnoreMouseEvents
         // on the window right before the entry poisons the upcoming simple-full-screen
         // presentation (measured on-device: the content is presented 33pt low, leaving an
         // empty menu-bar strip above the wallpaper). The wallpaper entry asserts click-
         // through and the always-on-top state itself (state-only flip + level sink).
-        store.set(WALLPAPER_MODE_SETTING_KEY, nextEnabled);
-        if (nextEnabled) {
-          // Either the renderer already accepted the warning, or it could not answer (destroyed,
-          // loading, crashed, click-through) and the click wins over the dialog. Entering counts
-          // as the first use either way, so the next tray click must not ask again.
-          store.set(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, true);
-        }
+        const outcome = toggleWallpaperModeFromTray({
+          nextEnabled,
+          isEntryConfirmed: () => readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false),
+          requestConfirmation: () => requestWallpaperEntryConfirmation({ mainWindow, focusMainWindow, isClickThroughActive: () => mainWindowClickThroughEnabled }),
+          writeWallpaperMode: enabled => store.set(WALLPAPER_MODE_SETTING_KEY, enabled),
+          recordEntryConfirmed: () => store.set(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, true),
+        });
+        // When it asked, the click already flipped the checkbox; nothing is entered until the user confirms.
         refreshTrayMenu();
-        scheduleWallpaperModeRelaunch(nextEnabled);
+        if (outcome === 'switched') {
+          scheduleWallpaperModeRelaunch(nextEnabled);
+        }
       },
     }] : []),
     ...(wallpaperDisplayItem ? [wallpaperDisplayItem] : []),
@@ -6409,7 +6395,8 @@ app.whenReady().then(async () => {
       getMainWindow: () => mainWindow,
       getLocaleKey: getMainLocaleKey,
       isFeatureEnabled: () => readStoredBoolean(MOD_SYSTEM_ENABLED_SETTING_KEY, true),
-      // Community mods (communityMods.cjs): read here, written by the mod system after its own confirmation.
+      // Community mods (communityMods.cjs): read here, written by the mod system after its own confirmation. No record
+      // reads as off (fail closed): a fresh profile is on only through the record the migration above wrote.
       isCommunityEnabled: () => readStoredBoolean(COMMUNITY_MODS_SETTING_KEY, false),
       writeCommunityEnabled: (enabled) => store.set(COMMUNITY_MODS_SETTING_KEY, Boolean(enabled)),
       // The windows that run the app with the preload: each shows the community mods switch by itself.

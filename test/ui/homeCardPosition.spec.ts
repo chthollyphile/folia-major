@@ -1,16 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, kugouAlbumEntry, kugouUserPlaylistAnswer, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/homeCardPosition.spec.ts
 // Exercises the actual home tabs, asynchronous library reloads and the player unmount boundary.
 
 test.use({ serviceWorkers: 'block', screenshot: 'only-on-failure' });
 
-const albums = [1, 2, 3].map(id => ({ id, name: `Album ${id}`, artists: [], size: 5 }));
+const albums = [1, 2, 3].map(id => kugouAlbumEntry({ id, name: `Album ${id}`, size: 5 }));
+// KuGou lists the collected albums in the same answer as the playlists (/user/playlist).
+// The playlists row is Daily Mix, then KuGou's own cloud drive card, then Late Night Drive (index 2).
+const PLAYLISTS_AND_ALBUMS = '**/__mock_kugou__/user/playlist?*';
 const focusedTitle = (page: Page) => page.locator('[data-grid3d-slider] + div h3');
 
 const bootHome = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'logged-in', preserveNativeMediaQueries: true });
+    await installBaseState(page, { kugouMode: 'logged-in', preserveNativeMediaQueries: true });
     await page.addInitScript(() => {
         // The shared home fixture provides a minimal Electron bridge; opening settings needs these too.
         Object.assign(window.electron!, {
@@ -18,11 +21,8 @@ const bootHome = async (page: Page) => {
             getCacheDirectory: async () => ({ path: '', isDefault: true }),
         });
     });
-    await mockNeteaseApi(page, 'logged-in');
-    await page.route('**/__mock_netease__/user/cloud?*', route => route.fulfill({ json: { count: 0, songs: [] } }));
-    await page.route('**/__mock_netease__/album/sublist?*', route => route.fulfill({
-        json: { data: albums, hasMore: false },
-    }));
+    await mockKugouApi(page);
+    await page.route(PLAYLISTS_AND_ALBUMS, route => route.fulfill({ json: kugouUserPlaylistAnswer(albums) }));
     await openApp(page);
     await expect(focusedTitle(page)).toHaveText('Daily Mix');
 };
@@ -57,13 +57,13 @@ const setView = async (page: Page, view: 'home' | 'player') => {
 
 test('remembers separate cards across tabs and a player round trip with delayed albums', async ({ page }) => {
     await bootHome(page);
-    await focusCard(page, 1, 'Late Night Drive');
+    await focusCard(page, 2, 'Late Night Drive');
     await page.getByRole('button', { name: 'Albums', exact: true }).click();
     await expect(focusedTitle(page)).toHaveText('Album 1');
     await focusCard(page, 2, 'Album 3');
 
     await page.getByRole('button', { name: 'Playlists', exact: true }).click();
-    await expectCenteredCard(page, 1, 'Late Night Drive');
+    await expectCenteredCard(page, 2, 'Late Night Drive');
     await page.getByRole('button', { name: 'Albums', exact: true }).click();
     await expectCenteredCard(page, 2, 'Album 3');
 
@@ -71,16 +71,16 @@ test('remembers separate cards across tabs and a player round trip with delayed 
     await expect(page.locator('[data-grid3d-slider]')).toHaveCount(0);
     let releaseAlbums!: () => void;
     const albumGate = new Promise<void>(resolve => { releaseAlbums = resolve; });
-    await page.route('**/__mock_netease__/album/sublist?*', async route => {
+    await page.route(PLAYLISTS_AND_ALBUMS, async route => {
         await albumGate;
-        await route.fulfill({ json: { data: albums, hasMore: false } });
+        await route.fulfill({ json: kugouUserPlaylistAnswer(albums) });
     });
     await setView(page, 'home');
     await expect(focusedTitle(page)).toHaveCount(0);
     releaseAlbums();
     await expectCenteredCard(page, 2, 'Album 3');
     await page.getByRole('button', { name: 'Playlists', exact: true }).click();
-    await expectCenteredCard(page, 1, 'Late Night Drive');
+    await expectCenteredCard(page, 2, 'Late Night Drive');
 });
 
 test('restores the card identity after reorder and bounds the fallback after deletion', async ({ page }) => {
@@ -88,13 +88,13 @@ test('restores the card identity after reorder and bounds the fallback after del
     await page.getByRole('button', { name: 'Albums', exact: true }).click();
     await expect(focusedTitle(page)).toHaveText('Album 1');
     await focusCard(page, 2, 'Album 3');
-    await page.route('**/__mock_netease__/album/sublist?*', route => route.fulfill({
-        json: { data: [albums[2], albums[0], albums[1]], hasMore: false },
+    await page.route(PLAYLISTS_AND_ALBUMS, route => route.fulfill({
+        json: kugouUserPlaylistAnswer([albums[2], albums[0], albums[1]]),
     }));
     await page.evaluate(() => window.dispatchEvent(new Event('folia-refresh-favorite-albums')));
     await expectCenteredCard(page, 0, 'Album 3');
-    await page.route('**/__mock_netease__/album/sublist?*', route => route.fulfill({
-        json: { data: [albums[0]], hasMore: false },
+    await page.route(PLAYLISTS_AND_ALBUMS, route => route.fulfill({
+        json: kugouUserPlaylistAnswer([albums[0]]),
     }));
     await page.evaluate(() => window.dispatchEvent(new Event('folia-refresh-favorite-albums')));
     await expectCenteredCard(page, 0, 'Album 1');
@@ -102,7 +102,7 @@ test('restores the card identity after reorder and bounds the fallback after del
 
 test('the interface setting persists and disabling restores the original reset behavior', async ({ page }, testInfo) => {
     await bootHome(page);
-    await focusCard(page, 1, 'Late Night Drive');
+    await focusCard(page, 2, 'Late Night Drive');
     await page.evaluate(async () => {
         const path = '/src/stores/useSettingsModalStore.ts';
         const { useSettingsModalStore } = await import(path);
@@ -124,7 +124,7 @@ test('the interface setting persists and disabling restores the original reset b
     await expect(focusedTitle(page)).toHaveText('Album 1');
     await page.getByRole('button', { name: 'Playlists', exact: true }).click();
     await expectCenteredCard(page, 0, 'Daily Mix');
-    await focusCard(page, 1, 'Late Night Drive');
+    await focusCard(page, 2, 'Late Night Drive');
     await setView(page, 'player');
     await expect(page.locator('[data-grid3d-slider]')).toHaveCount(0);
     await setView(page, 'home');

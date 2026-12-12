@@ -25,8 +25,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 - **`folium: 2`**：清单多了 `sources`、`locales`、`assets`、`secrets`、`contexts`、`native`（方案 §5.1）。声明了 `sources` 的是
   **音源类模组**：它在 client 里 `folium.sources.register`，main 入口拿到音源专用的 `api`（`api.net`、`api.media`、`api.cache`、
   `api.legacy` 等，方案 §5.5）。音源类模组按类别豁免网络与存储的权限和限额、自成一组先于普通模组启动、只有自己变了才重载（方案 §5.2）。
-  `mods/folium.d.ts` 的 Sources、Source main API 两节和清单的音源字段曾标「预览」（`foliumShared.json` 的 `sourcesPreview`），
-  `edge` 合进 main 之前去掉了：现在和别的稳定接口一样只加不改，D513 照此检查。
+  `mods/folium.d.ts` 的 Sources、Source main API 两节和清单的音源字段和别的稳定接口一样只加不改（D513）。
 - 普通模组（不声明 `sources` 的，不论 1 还是 2）的权限、限额、签名标签、启用确认和 Folium 1 一样。
 
 ## 模组从哪里来（层级）
@@ -35,7 +34,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 | 层级 | 在哪 | 怎么对待 |
 | --- | --- | --- |
-| `builtin` | 安装包的 `resources/builtin-mods/`（开发时是 `npm run sources:build` 出的 `dist-mods/`），内置音源都是（九家在线平台和默认停用的洛雪），源码在 `sources/<id>/` | 不受总开关影响，不弹启用确认，不算内容摘要也不验签（来源由安装包保证），默认启用（清单写了 `offByDefault` 的默认停用）；可以在「设置 → 音源」单个停用或只用于匹配 |
+| `builtin` | 安装包的 `resources/builtin-mods/`（开发时是 `npm run sources:build` 出的 `dist-mods/`），内置音源都是，源码在 `sources/<id>/` | 不受总开关影响，不弹启用确认，不算内容摘要也不验签（来源由安装包保证），默认启用（清单写了 `offByDefault` 的默认停用）；可以在「设置 → 音源」单个停用或只用于匹配 |
 | `override` | 用户模组目录里同 id 的副本 | 官方签名校验通过、版本更高、用户确认过一次，才替代内置副本；否则继续跑内置的，「设置 → 音源」写明原因 |
 | `user` | `userData/mods`（「从 zip 安装」装到这里） | 第三方模组：要总开关开着、用户确认过启用，内容变了要重新确认。安装包没带某家内置音源时，声明了 `sources[].claims` 的音源模组经确认可以接管那个短 id 和旧数据（方案 §5.1 合规预案）；接管副本的 `api.native` 用它自己目录里 `native/<名字>/<系统>/` 的原生件，不用应用带的 |
 | `repo` | 源码目录的 `mods/`（只在开发版） | 示范模组；确认之后改文件不撤销确认 |
@@ -54,8 +53,10 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
   非官方模组不加载，在列表里标明「需要打开社区模组」（只拦安装不拦加载的话，往目录里放个文件夹就绕过去了）。判断「官方签名」只用现有的
   签名校验与受信公钥表（`electron/modSystem/communityMods.cjs`：验签结果是官方认证、清单是音源模组），主进程是唯一依据。
   开发版源码目录的 `mods/`（`repo` 层）不受这个开关限制。
-- **「社区模组」开关**放在模组设置页总开关下面，命令面板里也有一条；默认关，打开时确认一次（社区模组是第三方代码、能做什么），之后和
-  Folium 1 的模组系统一样：任何 zip 都能装，启用时照旧逐个确认。升级前总开关明确开着的 profile，升级后社区模组开关视为开，装过的模组照常跑。
+- **「社区模组」开关**放在模组设置页总开关下面，命令面板里也有一条；手动打开时确认一次（社区模组是第三方代码、能做什么），之后和
+  Folium 1 的模组系统一样：任何 zip 都能装，启用时照旧逐个确认。每个 profile 第一次启动时写下一个明确的值（`migrateCommunityModsSetting`）：
+  全新安装是开（开箱引导里勾的第三方音源模组不必先确认这个开关），升级前总开关明确开着的 profile 是开（装过的模组照常跑），其余升级上来的是关；
+  之后只按用户自己的选择改。
   开关改了之后主进程告诉每个跑着应用的窗口（主窗口和遥控窗口，`folia-mods:community-changed`），它们各自显示的开关不用等重启。
 - 安装包的限制（`electron/modSystem/zipInstall.cjs`）：拒绝路径穿越与绝对路径；压缩包与解压后各不超过 96 MB，单文件不超过 64 MB，
   条目不超过 2000。装完差量重载，只重启变了的模组。
@@ -74,7 +75,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 ## 接入点
 
-应用和 `src/mods` 只在下面这些地方相连，各自写了用的是什么、为什么。加一个接入点时写进来；去掉模组系统时，要改的就是这些地方。
+应用和 `src/mods` 只在下面这些地方相连，各自写了用的是什么、为什么。加一个接入点时先写进来，再把文件登记到 `dev/dedicatus/modIntegrationPoints.mjs`（D307 按那张表检查，文件清单以它为准）；去掉模组系统时，要改的就是这些地方。
 
 `src/mods/folium/` 反过来引用应用自己的模块（例如把模组的歌词动画放进 `@/components/visualizer/registry`，把模组的命令放进命令面板），那是适配层的本分，不列在这里。`runtime/` 里只在主窗口装的宿主层也一样：`hostEvents.ts` 读播放、视图等 store 发通知，`hostAccount.ts` 经 omni 读账号 store，是 `folium.account` 与 `account.changed` 的来源（Folium 1.7）；`runtime/omni/` 经 omni 读在线音源，是 `folium.omni` 的来源（Folium 1.7）；`runtime/queue/` 读写播放 store，是 `folium.playback.replaceQueue`、队列版本与撤销的来源（Folium 1.7）；`runtime/equalizer/` 读写音频设置 store，是 `folium.equalizer` 与 `equalizer.changed` 的来源，并按模组列表的启用状态暂停/恢复模组曲线（Folium 1.7），它读的模组列表（`runtime/clientLoader.ts` 的 `getFoliumModList` / `onFoliumModListChanged`）在模组系统内部，也不算接入点；`runtime/visualizer/` 读写歌词动画设置 store，是 `folium.visualizer` 与 `visualizer.*` 事件（`modeChanged`、`renderQualityChanged`、`tuningChanged`、`beatEffectsChanged`）的来源（Folium 1.8）；它读各样式 tuning.ts 声明的 `modKeys` 和各模式 entry 的 `beatEffects`。这里也不放一个把各个注册表一起导出的总入口文件：每个注册表模块一加载就建好自己的注册表，总入口会让每个引用它的地方都带上全部注册表，还可能把它们挪进更早加载的代码块。
 
@@ -103,9 +104,10 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 | `src/stores/usePlaybackStore.ts` | `replacePlayQueue` | 替换与撤销一次写队列和私人 FM，订阅者只看到一次变化（Folium 1.7 `replaceQueue`） |
 | `src/components/command-palette/commands/modsCommands.ts` | `useModMarketStore`（`market/useModMarketStore.ts`，按需加载） | 命令面板里的「模组」「打开模组市场」「检查模组更新」：都打开模组窗口，最后一条带上 `@updates` 并强制重读目录。去掉模组系统时删这两条命令 |
 | `src/components/qishui-retired/qishuiRetiredNotice.ts`、`src/components/qishui-retired/QishuiRetiredPrompt.tsx` | `useModMarketStore`（`market/useModMarketStore.ts`）、`useModsStore`、`switchModOn`（`market/modSwitch.ts`），都按需加载；弹窗静态引用 `translateModError`（`manager/modErrors.ts`） | 内置汽水音源移除后的一次性说明（2026-12）：「保留旧版汽水」从模组市场装官方签名的存档版 `qishui` 再打开它（和模组窗口装完即开同一条路），装不上时用模组的错误文案说原因；另两个按钮打开模组窗口，搜索框里分别带上 `smtc-bridge` 和 `@awesome`，和命令面板的「打开模组市场」走同一条路。去掉模组系统时这三个按钮一起删 |
+| `src/components/external-sources/externalSourceInstall.ts`、`externalSourcesNotice.ts`、`ExternalSourcesPrompt.tsx`、`useRecommendedModName.ts` | `useModMarketStore`（`market/useModMarketStore.ts`）、`useModsStore`、`switchModOn`（`market/modSwitch.ts`）、`clearSourceData`（`runtime/sourceSwitches.ts`），都按需加载；`getSourceStates`、`listMods`、`assignSourceClaim`（`ipc.ts`）；安装失败的说法静态引用 `translateModError`（`manager/modErrors.ts`） | Folia 不再自带、由第三方模组接上的音源（受信表的 external 行，`externalSources`）：用过它、又没有模组持有它的机器在启动时提示一次，三条路——「移除」走「清除数据」（主进程列出要删的并确认），「下载推荐模组」在社区模组关着时先经原生确认打开它，再从模组市场装 Awesome-Folia 的 Release，然后打开它（确认里写明接管），和模组窗口装完即开同一条路，「去模组市场找更多」打开模组窗口的音源类；推荐模组的名字读模组市场目录。开箱引导里勾选的和「设置 → 音源」里没人持有的那一行也走同一个安装。去掉模组系统时这个目录、开箱引导里的 external 行和音源页的那一行一起删 |
 | `src/components/command-palette/commands/playbackCommands.ts` | `useFoliumQueueUndoStore`、`undoFoliumQueueReplace`（`runtime/queue/queueReplaceUndo.ts`） | 命令面板里的「撤销模组替换的队列」：提示条会被别的提示顶掉，这里是持久的入口。去掉模组系统时删这条命令 |
 | `src/services/hostExtensionHooks.ts` | 不引用 `src/mods`；`runtime/hostEvents.ts` 和 `folium/experimental.ts` 往里装钩子 | 应用在歌词进来、一首歌开始放的地方调它；没装钩子时原样通过，应用不需要知道有模组。`folium.omni` 的读取绕过钩子（见下一行的 `extensionHooks`） |
-| `src/services/onlineMusic/omni.ts` 的 `getRawRequestInfo`、`describeRawEndpoint`、`requestProviderRaw`，它剥凭据用的 `rawResponse.ts`；`src/types/onlineMusic.ts` 的 `OnlineRawRequestProvider`；平台的 `raw`（网易云：`sources/netease/core/neteaseRaw.ts` 和 `core/netease.ts` 的 `requestNeteaseRoute`） | 不引用 `src/mods`；`folium/platformRaw.ts` 调 omni 的这三个方法 | 实验接口 `platform.raw`（Folium 1.7）：以登录的账号调平台后端原始接口的后备通道，只有它用。会话由平台的 provider 补上，哪些接口能调由平台自己的分类表定；去掉模组系统时这几处一起删 |
+| `src/services/onlineMusic/omni.ts` 的 `getRawRequestInfo`、`describeRawEndpoint`、`requestProviderRaw`，它剥凭据用的 `rawResponse.ts`；`src/types/onlineMusic.ts` 的 `OnlineRawRequestProvider`；平台的 `raw`（音源声明的 `raw@1`；仓库里随包的音源都没有声明） | 不引用 `src/mods`；`folium/platformRaw.ts` 调 omni 的这三个方法 | 实验接口 `platform.raw`（Folium 1.7）：以登录的账号调平台后端原始接口的后备通道，只有它用。会话由平台的 provider 补上，哪些接口能调由平台自己的分类表定；去掉模组系统时这几处一起删 |
 | `src/services/onlineMusic/omni.ts` 的 `getLyrics` 的 `extensionHooks` 选项，`searchSongs` / `searchProviderSongs` 的 `session`（`src/types/onlineMusic.ts` 的 `ProviderSearchContext`） | 不引用 `src/mods`；`runtime/omni/hostOmni.ts` 读歌词时传 `extensionHooks: false`，搜索时传 `folium:<模组 id>` | 只给 `folium.omni`（Folium 1.7）用：模组读到平台原样的歌词，不跑模组的 `omni.lyricsResolved` 钩子（模组在自己的钩子里再读会调到自己）；模组的搜索翻页另存一份，不重置也不挤掉界面的搜索。去掉模组系统时这两个参数可以留着不用 |
 | `src/services/onlineMusic/web/foliumWebSource.ts`（`web/<id>.ts` 都经它） | `registerFoliumSource`、`createFoliumPageStore`（`folium/registries/sources.ts`），`foliumModTextNamespace`（`folium/registries/sourceText.ts`），`createFoliumI18n`、`createFoliumSourceError`（`folium/sources/`），`FOLIUM_LYRICS_HELPERS`（`folium/sharedHelpers.ts`），`markFoliumSourceMod`（`runtime/guard.ts`） | 网页版没有模组运行时（Folium 2.0 方案 §8）：搬进 `sources/<id>/` 的平台由 `web/<id>.ts` 用它的 core 的 `createSource` 建出，经这里交给和桌面版音源模组同一个适配层注册，模组的文字也从这里装进 i18n。去掉模组系统时，网页版的这几家要换回宿主自己的 provider |
 | `electron/main.cjs` | `createModSystem`（`electron/modSystem/modSystem.cjs`）、`MOD_PROTOCOL_PRIVILEGED_SCHEME` | 主进程那一半：开关、启动、IPC、`folia-mod://` 协议、退出时收拾 |
@@ -114,7 +116,7 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 
 ### 内置功能用到的地方
 
-这七处是应用自己的功能要读模组登记或留下的东西，不是给模组留的位置。
+这些是应用自己的功能要读模组登记或留下的东西，不是给模组留的位置。
 
 | 在哪 | 用的是什么 | 为什么 |
 | --- | --- | --- |
@@ -125,3 +127,4 @@ Folium 模组系统在窗口里的一半。主进程那一半在 `electron/modSy
 | `src/components/modal/settings/pages/storage/visualConfigTransfer.ts` | `snapshotFoliumParams`、`importFoliumParams`（`params/paramStore.ts`） | 视觉配置的导入导出带上模组设置的值 |
 | `src/components/scenes/settings/SceneRow.tsx`、`SceneSettingsPanel.tsx`、`SceneWindow.tsx` | `FoliumParamFields`（`params/FoliumParamFields.tsx`）、`resolveFoliumLabel`、`mergeFoliumParamValues`（`params/params.ts`） | 场景清单的 `settings` 用 Folium 的设置表格式，场景设置借模组设置的表单来画、读值和取多语言名字。去掉模组系统时这三处要换成自己的表单 |
 | `src/stores/useAudioSettingsStore.ts` 的 `audioEqualizerModCurve`、`audioEqualizerModCurveSuspended`、`audioEqualizerChangeOrigin` 与相关动作，面板的 `src/components/panelTab/equalizer/ModCurveNotice.tsx`，命令 `playback-sound-mod-curve-release` | 都不引用 `src/mods`，只读 store | 只给 `folium.equalizer`（Folium 1.7）用：模组施加的均衡器曲线是用户音效之上独立的一层，面板写明来源并能换回或存进自定义栏位。去掉模组系统时曲线永远是 null，提示与命令永远不出现，可以留着，也可以连同这三个字段和 `handleApplyAudioSoundPreset` 的 `keepEnabled` 一起删掉 |
+| `src/services/settingsTransfer/settingsBundle.ts` | `listMods`、`isModsBridgeAvailable`（`ipc.ts`） | 整份设置的导出把已装的模组列进文件，只是清单：对方看到这份配置原本装了哪些模组，装不装由他自己决定；Web 版没有模组系统，这一段不写 |

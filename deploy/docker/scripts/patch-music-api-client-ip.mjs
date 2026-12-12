@@ -3,19 +3,6 @@ import fs from 'node:fs';
 // 当前文件：限制 Docker 音乐 API 将浏览器或容器私网地址伪装成音乐平台请求来源。
 const provider = process.argv[2];
 const patches = {
-  netease: {
-    file: 'node_modules/@neteasecloudmusicapienhanced/api/server.js',
-    before: `          if (options.randomCNIP) {
-            ip = global.cnIp
-          } else {
-            ip = req.ip
-`,
-    after: `          if (options.randomCNIP) {
-            ip = global.cnIp
-          } else if (process.env.FOLIA_FORWARD_CLIENT_IP === 'true') {
-            ip = req.ip
-`,
-  },
   kugou: {
     file: 'node_modules/kugoumusicapi/server.js',
     before: '          let ip = req.ip;\n',

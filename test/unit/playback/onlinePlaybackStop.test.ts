@@ -85,9 +85,6 @@ const { notifyPlaybackFailed } = await import('@/services/hostExtensionHooks');
 const { askForSong, askedSongKeyRef, dropPlaysInFlight, startOfAskedSong } = await import('@/components/app/playback/currentSong');
 const { mediaFailureOf, onlineFailureOf } = await import('@/services/onlineMusic/failure/onlineFailureCase');
 const { useLoginWindowStore } = await import('@/components/login/loginWindowStore');
-const { neteaseAnswerError } = await import('../../../sources/netease/core/neteaseFailure');
-// The NetEase source's errors are made through its env (createSource): the core is made for that.
-await (await import('../helpers/neteaseSource')).createNeteaseCore();
 const { hifiTransport } = await import('@/services/hifi/hifiPlayback');
 const notified = vi.mocked(notifyPlaybackFailed);
 const getSongReplacement = vi.mocked(omni.getSongReplacement);
@@ -198,15 +195,16 @@ describe('online playback stop conditions', () => {
         expect(getSongReplacement).not.toHaveBeenCalled();
     });
 
-    // It used to come back as an empty address, and the song was skipped as taken down.
-    it('stops with the sign-in message when NetEase answers 301 for the address', async () => {
-        const error = neteaseAnswerError({ code: 301, msg: '需要登录' }, 'the song URL');
-        loader.mockResolvedValue({ kind: 'unavailable', failure: onlineFailureOf({ operation: 'audio', providerId: 'netease' }, { error }) });
+    // A source that says the address needs a sign-in (NetEase's 301 used to come back as an empty address, and the song
+    // was skipped as taken down): the queue stops and offers the sign-in, it does not count down to the next song.
+    it('stops with the sign-in message when the source says the address needs a sign-in', async () => {
+        const error = new OnlineProviderError('auth-required', '需要登录', 'bodian');
+        loader.mockResolvedValue({ kind: 'unavailable', failure: onlineFailureOf({ operation: 'audio', providerId: 'bodian' }, { error }) });
         const queue = controller();
         await queue.playSong(songs[0], songs);
         expect(queue.pause).toHaveBeenCalledOnce();
         expect(window.setTimeout).not.toHaveBeenCalled();
-        expect(message()).toMatchObject({ text: 'failure.signInNeeded', actionLabel: 'failure.signIn', providerId: 'netease' });
+        expect(message()).toMatchObject({ text: 'failure.signInNeeded', actionLabel: 'failure.signIn', providerId: 'bodian' });
     });
 
     it.each(['account-refused', 'not-configured'] as const)('offers the platform setup checklist for %s where the platform has one', async (caseId) => {

@@ -5,7 +5,7 @@ const { NoUltraFormat, YTM_AUDIO_LEVELS, createYtmAudio } = require('./audio.cjs
 const { createYtmTokenMinter } = require('./poToken.cjs');
 const tiles = require('./tiles.cjs');
 const catalog = require('./catalog.cjs');
-const { YtmError, describeError, toErrorResult, ytmError } = require('./errors.cjs');
+const { SIGN_IN_REASONS, YtmError, describeError, toErrorResult, ytmError } = require('./errors.cjs');
 const { createBrowserSignIn } = require('./browserSignIn.cjs');
 const { createYtmWebSessionRepository, createYtmWebSignIn, desktopChromeName, guardAccountHeaders } = require('./webSignIn.cjs');
 const webPages = require('./webPages.cjs');
@@ -869,9 +869,9 @@ function createYtmApiBridge({
     async accountOf(signIn) {
       const web = await createWebSession(pageLanguage(), signIn);
       const { data } = await web.actions.execute('/account/accounts_list', { client: 'YTMUSIC', parse: false });
-      if (webPages.signedInMarkOf(data) !== '1') throw ytmError('unavailable', 'YouTube Music did not take the sign-in', undefined, 'not-taken');
+      if (webPages.signedInMarkOf(data) !== '1') throw ytmError('unavailable', 'YouTube Music did not take the sign-in', undefined, SIGN_IN_REASONS.NOT_TAKEN);
       const user = webPages.accountFromList(data);
-      if (!user) throw ytmError('invalid-response', 'YouTube Music account is missing', undefined, 'account-missing');
+      if (!user) throw ytmError('invalid-response', 'YouTube Music account is missing', undefined, SIGN_IN_REASONS.ACCOUNT_MISSING);
       return user;
     },
     keep(signIn) {

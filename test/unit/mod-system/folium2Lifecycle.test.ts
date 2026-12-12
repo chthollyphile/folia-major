@@ -32,31 +32,27 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const ROOT = path.resolve(__dirname, '../../..');
 
 const { modNativeRelativePath } = createRequire(import.meta.url)('../../../electron/modSystem/nativeFiles.cjs');
 
 describe('before the window', () => {
     it('starts the built-in tier only: a source mod of the user\'s folders waits for the start and its question', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const directory = writeMod('user', sourceManifest('radio', ['station']), { main: true });
         confirmMod(directory, 'radio');
         const system = launch({ load: false });
         system.startSources();
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
         expect(modRecord('radio')).toBeUndefined();
         expect(stateOf(system, 'radio')).toBeUndefined();
         system.start();
         expect(modRecord('radio')?.activations).toBe(1);
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
     });
 
-    it('reads foliaBundledSources from the app\'s package.json with the asar-aware fs', () => {
+    it('reads foliaBundledSources from the app\'s package.json', () => {
         writeAppPackage({ foliaBundledSources: ['kugou'] });
         expect(readBundledSources(harness().appPath)).toEqual({ ids: ['kugou'], declared: true });
-        const text = fs.readFileSync(path.join(ROOT, 'electron/modSystem/builtinSources.cjs'), 'utf8');
-        expect(text).toContain("const fs = require('fs');");
-        expect(text).not.toContain('rawFs');
     });
 });
 
@@ -187,6 +183,42 @@ module.exports = async function activate(api) {
         dialogAnswer.response = 1;
         expect(await system.clearSourceData('qq')).toMatchObject({ ok: true });
         expect(fs.existsSync(path.join(harness().userData, 'mods-data', 'aaa-qq'))).toBe(false);
+    });
+
+    it('of an external row no mod carries is what the copy Folia shipped left behind, under the id it ran as', async () => {
+        const leftBehind = path.join(harness().userData, 'mods-data', 'netease');
+        fs.mkdirSync(leftBehind, { recursive: true });
+        fs.writeFileSync(path.join(leftBehind, 'kept.json'), '{}');
+        const system = launch();
+        expect(system.describeSourceData('netease')).toMatchObject({
+            ok: true, modId: 'netease', storeKeys: [], pageStorePrefixes: ['online_provider:netease:', 'online_provider_netease_'],
+        });
+        dialogAnswer.response = 0;
+        expect(await system.clearSourceData('netease')).toEqual({ ok: false, error: 'clear-declined' });
+        expect(fs.existsSync(leftBehind)).toBe(true);
+        dialogAnswer.response = 1;
+        expect(await system.clearSourceData('netease')).toMatchObject({ ok: true, pageStorePrefixes: ['online_provider:netease:', 'online_provider_netease_'] });
+        expect(dialogs.at(-1)!.detail).toContain('online_provider:netease:*');
+        expect(fs.existsSync(leftBehind)).toBe(false);
+    });
+
+    it('of an external row is not the folders of an installed mod that has the id the copy ran as', async () => {
+        writeMod('user', { id: 'netease' });
+        const system = launch();
+        expect(system.describeSourceData('netease')).toEqual({ ok: false, error: 'source-not-found' });
+    });
+
+    it('of an external row is refused while the master switch is off: the user\'s mods are not discovered then', async () => {
+        // A mod in the user's folder under the id the copy ran as: with the switch off it is not in the list, and its
+        // folders would be taken for the old copy's.
+        writeMod('user', { id: 'netease' });
+        const kept = path.join(harness().userData, 'mods-data', 'netease');
+        fs.mkdirSync(kept, { recursive: true });
+        const system = launch({ switchOn: false });
+        expect(system.describeSourceData('netease')).toEqual({ ok: false, error: 'mod-system-disabled' });
+        dialogAnswer.response = 1;
+        expect(await system.clearSourceData('netease')).toEqual({ ok: false, error: 'mod-system-disabled' });
+        expect(fs.existsSync(kept)).toBe(true);
     });
 
     it('is still the data of a built-in source that is switched off', async () => {
@@ -322,7 +354,7 @@ describe('the source states channel', () => {
     it('says whether a source mod runs', async () => {
         launch();
         expect(await invoke(IPC.sourceStates)).toMatchObject({ ok: true, hasSourceMods: false });
-        writeMod('builtin', sourceManifest('netease', ['netease']));
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']));
         launch();
         expect(await invoke(IPC.sourceStates)).toMatchObject({ ok: true, hasSourceMods: true });
     });
@@ -330,19 +362,19 @@ describe('the source states channel', () => {
 
 describe('round 2 of the review', () => {
     it('holds the quit only for a source that registered onBeforeQuit', () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const system = launch();
         expect(system.prepareQuit()).toBeNull();
     });
 
     it('does not start a built-in copy before the window when an override of it was confirmed', () => {
         writeMod('builtin', sourceManifest('qq', ['qq']), { main: true });
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         persisted.set('mods.overriddenBuiltins', { qq: 'qq' });
         const system = launch({ load: false });
         system.startSources();
         expect(modRecord('qq')).toBeUndefined();
-        expect(modRecord('netease')?.activations).toBe(1);
+        expect(modRecord('lxmusic')?.activations).toBe(1);
         // The full start decides (here no override copy is there, so the built-in one runs then).
         system.start();
         expect(modRecord('qq')?.activations).toBe(1);
@@ -356,14 +388,14 @@ describe('round 2 of the review', () => {
     });
 
     it('tells the window which sources are about to stop, on every reload path', async () => {
-        writeMod('builtin', sourceManifest('netease', ['netease']), { main: true });
+        writeMod('builtin', sourceManifest('lxmusic', ['lxmusic']), { main: true });
         const directory = writeMod('user', sourceManifest('radio', ['station']), { main: true });
         confirmMod(directory, 'radio');
         const system = launch();
         sentToWindow.length = 0;
-        await system.setSourceState('netease', 'disabled');
+        await system.setSourceState('lxmusic', 'disabled');
         await system.setModEnabled('radio', false);
         const notices = sentToWindow.filter(([channel]) => channel === IPC.fSourcesStopping).map(([, payload]) => payload);
-        expect(notices).toEqual([{ sourceIds: ['netease'] }, { sourceIds: ['folium.radio.station'] }]);
+        expect(notices).toEqual([{ sourceIds: ['lxmusic'] }, { sourceIds: ['folium.radio.station'] }]);
     });
 });

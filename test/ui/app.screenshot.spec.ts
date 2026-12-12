@@ -4,7 +4,7 @@ import {
     installBaseState,
     localImportFixture,
     mockNavidromeApi,
-    mockNeteaseApi,
+    mockKugouApi,
     openApp,
 } from './helpers/appFixtures';
 
@@ -17,14 +17,14 @@ const HIDE_DEV_OVERLAYS = fileURLToPath(new URL('./helpers/hideDevOverlays.css',
 
 
 test.describe('frontend screenshot coverage', () => {
-  test('captures the Netease playlist home view', async ({ page }) => {
-    await installBaseState(page, { neteaseMode: 'logged-in' });
-    await mockNeteaseApi(page, 'logged-in');
+  test('captures the KuGou playlist home view', async ({ page }) => {
+    await installBaseState(page, { kugouMode: 'logged-in' });
+    await mockKugouApi(page);
 
     await openApp(page);
 
     await expect(page.getByRole('heading', { name: 'Daily Mix' }).first()).toBeVisible();
-    await expect(page).toHaveScreenshot('netease-home.png', {
+    await expect(page).toHaveScreenshot('kugou-home.png', {
       animations: 'disabled',
       stylePath: HIDE_DEV_OVERLAYS,
       scale: 'css',
@@ -34,10 +34,10 @@ test.describe('frontend screenshot coverage', () => {
 
   test('captures the Navidrome library view with mocked Subsonic responses', async ({ page }) => {
     await installBaseState(page, {
-      neteaseMode: 'logged-in',
+      kugouMode: 'logged-in',
       navidromeEnabled: true,
     });
-    await mockNeteaseApi(page, 'logged-in');
+    await mockKugouApi(page);
     await mockNavidromeApi(page);
 
     await openApp(page);
@@ -54,10 +54,10 @@ test.describe('frontend screenshot coverage', () => {
 
   test('captures the local library after importing a mocked folder', async ({ page }) => {
     await installBaseState(page, {
-      neteaseMode: 'guest',
+      kugouMode: 'guest',
       localImportFixture,
     });
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
 
     await openApp(page);
 
@@ -75,8 +75,8 @@ test.describe('frontend screenshot coverage', () => {
 
   test('refreshes the active provider and closes the QR dialog after login', async ({ page }) => {
     test.setTimeout(30_000);
-    await installBaseState(page, { neteaseMode: 'guest' });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest' });
+    await mockKugouApi(page);
 
     await openApp(page);
     // The home button opens the sign-in window with nothing chosen; the row of the platform starts its sign-in.

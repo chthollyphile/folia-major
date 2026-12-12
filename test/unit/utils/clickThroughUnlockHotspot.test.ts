@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
     CLICK_THROUGH_MEDIA_CONTROLS_RIGHT_OFFSET,
@@ -24,7 +22,7 @@ import {
 // becomes clickable once the cursor is inside the hotspot. Adding the titlebar fullscreen button
 // shifted the button 44px left, out of the hotspot, so it could no longer be unlocked.
 
-const { isCursorInsideUnlockHotspot, resolveUnlockHotspot } = createRequire(import.meta.url)('../../../electron/mainWindowClickThrough.cjs');
+const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, resolveUnlockHotspot } = createRequire(import.meta.url)('../../../electron/mainWindowClickThrough.cjs');
 
 const VIEWPORT_WIDTH = 1920;
 const BUTTON_CENTER_Y = 16;
@@ -158,15 +156,6 @@ describe('click-through unlock hotspot', () => {
     });
 
     it('matches the rectangle the main process polls the cursor against', () => {
-        const source = readFileSync(path.resolve(__dirname, '../../../electron/main.cjs'), 'utf8');
-        const block = source.match(/const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT = \{([^}]*)\};/)?.[1] ?? '';
-        const readField = (name: string) => Number(block.match(new RegExp(`${name}:\\s*(\\d+)`))?.[1]);
-
-        expect({
-            width: readField('width'),
-            height: readField('height'),
-            rightInset: readField('rightInset'),
-            topInset: readField('topInset'),
-        }).toEqual(CLICK_THROUGH_UNLOCK_HOTSPOT);
+        expect(MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT).toEqual(CLICK_THROUGH_UNLOCK_HOTSPOT);
     });
 });

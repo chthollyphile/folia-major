@@ -2,16 +2,19 @@
 import { describe, expect, it } from 'vitest';
 import type { SongResult } from '../../../src/types';
 import { resolveGridViewContextTracks } from '../../../src/library/suites/grid/collection/gridViewContextActions';
+import { hostQqSong } from '../helpers/qqSource';
 
 // test/unit/gridView/gridViewContextActions.test.ts
 
-const buildTrack = (id: number, name: string, unavailable = false): SongResult => ({
+// QQ songs; an unavailable one carries the taken-down bit (action.switch bit 27), which QQ's source mod reads.
+const buildTrack = (id: number, name: string, unavailable = false): SongResult => hostQqSong({
     id,
-    name,
-    artists: [],
-    album: { id, name: 'Album' },
-    durationMs: 180000,
-    privilege: unavailable ? { st: -200 } : { st: 0 },
+    mid: `00${id}TrackMidFixture`,
+    title: name,
+    singer: [],
+    album: { id, mid: '0016l2F430zMux', name: 'Album' },
+    interval: 180,
+    action: { switch: unavailable ? 141671807 : 7421823 },
 });
 
 describe('resolveGridViewContextTracks', () => {

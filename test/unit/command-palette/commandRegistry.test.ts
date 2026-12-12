@@ -169,6 +169,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             canAutoScanLocalLibrary: vi.fn(() => false),
             toggleLocalLibraryAutoScan: vi.fn(),
             canReportPlayback: vi.fn(() => false),
+            offersPlaybackReport: vi.fn(() => true),
             togglePlaybackReport: vi.fn(),
             toggleAutoAiLyricSegmentation: vi.fn(),
             toggleKeepProviderWordTiming: vi.fn(),
@@ -666,16 +667,16 @@ describe('command palette registry', () => {
         // still registers at load; the registry keeps it in its place from before it moved (providerRegistry.ts).
         expect(searchIds()).toEqual([
             'search-current', 'search-local', 'search-navidrome',
-            'search-netease', 'search-kugou', 'search-qq', 'search-bodian', 'search-ytm',
+            'search-kugou', 'search-qq', 'search-bodian', 'search-ytm',
             'search-spotify', 'search-appleMusic', 'search-fnmusic', 'search-lxmusic',
         ]);
-        const netease = COMMAND_PALETTE_COMMANDS.find(command => command.id === 'search-netease')!;
-        expect(netease.textSource).toBe('runtime');
-        // The source's own name, read when shown (with the zh-CN tests this is the same 搜索网易云 as before).
+        const kugou = COMMAND_PALETTE_COMMANDS.find(command => command.id === 'search-kugou')!;
+        expect(kugou.textSource).toBe('runtime');
+        // The source's own name, read when shown (with the zh-CN tests this is the same 搜索酷狗音乐 as before).
         const { omni } = await import('@/services/onlineMusic/omni');
-        expect(netease.title).toContain(omni.getProviderLabel('netease'));
+        expect(kugou.title).toContain(omni.getProviderLabel('kugou'));
         // Not offered in the app: search-current searches the source in force.
-        expect(netease.isAvailable?.(createContext())).toBe(false);
+        expect(kugou.isAvailable?.(createContext())).toBe(false);
 
         const qq = getOnlineMusicProvider('qq')!;
         unregisterOnlineMusicProvider('qq');

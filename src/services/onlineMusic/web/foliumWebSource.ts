@@ -121,8 +121,16 @@ export const registerFoliumWebSource = ({ package: source, create, proxiedCoverH
     markFoliumSourceMod(modId, true);
     const mod = runtimeInfoOf(manifest);
     const defs = create(env);
-    const handles: FoliumSourceHandle[] = (Array.isArray(defs) ? defs : [defs])
-        .map((def) => registerFoliumSource({ mod, stopped: () => false }, def));
+    const handles: FoliumSourceHandle[] = [];
+    try {
+        (Array.isArray(defs) ? defs : [defs]).forEach((def) => {
+            handles.push(registerFoliumSource({ mod, stopped: () => false }, def));
+        });
+    } catch (error) {
+        // All or nothing: an external module (externalWebSources.ts) may hand a definition the adapter refuses.
+        handles.forEach((handle) => { handle.unregister(); });
+        throw error;
+    }
     const undoCovers = proxiedCoverHosts?.length ? registerCoverUrlRule({
         provider: modId,
         sized: () => null,

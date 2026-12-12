@@ -179,6 +179,5 @@ export function extractFacts({ title, body, labels, extraText = '' }, { template
         proseLength: proseLength(text),
         providerRequest: detectProviderRequest(title, text, kind, config.providerRequest, `${stripHtmlComments(body ?? '')}\n${extraText}`),
         structure: countStructure(body, templateLines),
-        mentionsAppleMusic: new RegExp(config.providerRequest.appleMusicPattern, 'i').test(`${title ?? ''}\n${body ?? ''}`),
     };
 }

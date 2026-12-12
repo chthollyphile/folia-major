@@ -16,7 +16,7 @@ vi.mock('@/services/onlineMusic/omni', () => ({
 }));
 
 const { notePreviewPlaying } = await import('@/components/app/playback/source/previewNotice');
-const { askForSong, makeSongCurrent, showSong, withdrawAsk } = await import('@/components/app/playback/currentSong');
+const { askForSong, makeSongCurrent, showSong, startOfAskedSong, withdrawAsk } = await import('@/components/app/playback/currentSong');
 const { setAudioSrc } = await import('@/stores/usePlaybackStore');
 const { setStatusMessage, useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
 
@@ -83,7 +83,7 @@ describe('notePreviewPlaying', () => {
         told();
 
         askForSong(songOf('6'));
-        withdrawAsk(songOf('6'));
+        withdrawAsk(songOf('6'), startOfAskedSong());
         notePreviewPlaying(clipOf('5'), t);
         expect(told()).toBeNull();
     });

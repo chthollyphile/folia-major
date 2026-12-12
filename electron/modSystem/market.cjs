@@ -9,9 +9,10 @@
 //
 // An Awesome-Folia source mod may offer its author's latest GitHub Release asset (catalog `download`, synced by
 // folium-compound into awesome-releases.json). Those files are not signed by Folium: they are read from
-// github.com (the address must be a release download of the repository the entry links to), checked against
-// the catalog's size and SHA-256, and installed as an unsigned mod of that id and version, which, like any
-// unsigned mod, needs the community mods switch and the user's confirmation before it runs.
+// github.com (the address must be a release download of the repository the entry links to), or, when GitHub cannot
+// be reached, through the public GitHub proxies (releaseRoutes below), checked against the catalog's size and SHA-256,
+// and installed as an unsigned mod of that id and version, which, like any unsigned mod, needs the community mods
+// switch and the user's confirmation before it runs.
 
 'use strict';
 
@@ -21,6 +22,7 @@ const path = require('path');
 
 const shared = require('./foliumShared.json');
 const { INSTALL_LIMITS } = require('./zipInstall.cjs');
+const { GITHUB_PROXY_PREFIXES, githubProxyUrls } = require('../githubProxies.cjs');
 
 const CATALOG_FORMAT = 'folium-market-catalog';
 const AWESOME_KINDS = new Set(['source', 'plugin', 'app', 'tool', 'other']);
@@ -35,6 +37,13 @@ const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 3 * 60 * 1000;
+// A release route with another one after it gives up sooner: no answer in FETCH_TIMEOUT_MS, or no bytes for this long.
+const RELEASE_STALL_TIMEOUT_MS = 30 * 1000;
+// ...or not done within this long at all. A total rather than a lowest speed: the catalog pins the size, so it is
+// one number to reason about, and it also ends a route that trickles a few bytes now and then (which a speed
+// measured over a window would have to be tuned for). A route that has not brought a mod package in a minute is
+// slower than the next one is likely to be, and the last route still has the whole DOWNLOAD_TIMEOUT_MS.
+const RELEASE_ROUTE_TIMEOUT_MS = 60 * 1000;
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024;
 const README_MAX_BYTES = 256 * 1024;
 const TEXT_LIMITS = { name: 120, author: 120, description: 2000, short: 200 };
@@ -53,6 +62,26 @@ const resolveMarketOrigin = ({ isPackaged, env = process.env }) => {
     } catch {
         return fallback;
     }
+};
+
+/*
+ * The public GitHub proxies an Awesome-Folia release is read through when GitHub itself cannot be: the shared list
+ * (githubProxies.cjs). A development build may name its own, comma separated
+ * (`FOLIA_MOD_MARKET_RELEASE_PROXIES=http://localhost:4173/proxy/`), to try the fallback against a local copy of the
+ * site; a packaged app never reads that. Each must end in `/`: the GitHub URL is put right after it.
+ */
+const resolveReleaseProxies = ({ isPackaged, env = process.env }) => {
+    const asked = !isPackaged && typeof env.FOLIA_MOD_MARKET_RELEASE_PROXIES === 'string' ? env.FOLIA_MOD_MARKET_RELEASE_PROXIES.trim() : '';
+    if (!asked) return GITHUB_PROXY_PREFIXES;
+    const prefixes = asked.split(',').map((prefix) => prefix.trim()).filter((prefix) => {
+        try {
+            const url = new URL(prefix);
+            return (url.protocol === 'https:' || url.protocol === 'http:') && prefix.endsWith('/');
+        } catch {
+            return false;
+        }
+    });
+    return prefixes.length > 0 ? Object.freeze(prefixes) : GITHUB_PROXY_PREFIXES;
 };
 
 const text = (value, limit) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, limit) : null);
@@ -277,11 +306,25 @@ const normalizeCatalog = (raw, origin) => {
 const sha256Of = (buffer) => crypto.createHash('sha256').update(buffer).digest('hex');
 
 /*
+ * Where an Awesome-Folia release asset is read from, in order: GitHub itself (it redirects to its file host), then the
+ * same address through each public GitHub proxy of `proxies`. `via` names the route for the log.
+ *
+ * A proxy is someone else's server, and that is safe here only because the catalog pins the file: whichever route the
+ * bytes came by, they are held to the catalog's size and SHA-256 and dropped when they differ, and the next route is
+ * tried. A proxy can make the download fail; it can never get another package installed.
+ */
+const releaseRoutes = (githubUrl, proxies) => [
+    { url: githubUrl, via: 'github' },
+    ...githubProxyUrls(githubUrl, proxies).map((url, index) => ({ url, via: new URL(proxies[index]).host })),
+];
+
+/*
  * `fetchImpl(url, init)` is Electron's net.fetch (the app's network stack: system proxy, certificates);
  * `installModFromZip(path, { expect })` the zip installer's; `cacheDir` where the catalog, README files and
- * downloads are kept (userData/mod-market); `onProgress` hears one install's progress.
+ * downloads are kept (userData/mod-market); `onProgress` hears one install's progress; `releaseProxies` the GitHub
+ * proxies an Awesome-Folia release falls back to (resolveReleaseProxies).
  */
-const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onProgress = () => {} }) => {
+const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onProgress = () => {}, releaseProxies = GITHUB_PROXY_PREFIXES }) => {
     let memory = null; // { raw, catalog, etag, fetchedAt }
     let catalogLoad = null;
     let installQueue = Promise.resolve();
@@ -335,16 +378,57 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
         return Buffer.concat(chunks);
     };
 
-    // The market's own files are never redirected; a GitHub release download is (to GitHub's file host), and its
-    // bytes are checked against the catalog's SHA-256 wherever they came from.
-    const request = async (url, { headers = {}, timeoutMs = FETCH_TIMEOUT_MS, redirect = 'error' } = {}) => {
+    // The catalog and README files: the market's own, never redirected.
+    const request = async (url, { headers = {} } = {}) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
         try {
-            return { response: await fetchImpl(url, { headers, signal: controller.signal, cache: 'no-store', redirect }), timer };
+            return { response: await fetchImpl(url, { headers, signal: controller.signal, cache: 'no-store', redirect: 'error' }), timer };
         } catch (error) {
             clearTimeout(timer);
             throw new Error(controller.signal.aborted ? 'market-timeout' : `market-offline:${error?.message ?? error}`, { cause: error });
+        }
+    };
+
+    /*
+     * One download of a package. The market's own packages are never redirected; a GitHub release download is (to
+     * GitHub's file host), and so may a proxy's: the bytes are checked against the catalog wherever they came from.
+     * `quick` (a release route with another after it): no answer within FETCH_TIMEOUT_MS,
+     * no bytes for RELEASE_STALL_TIMEOUT_MS, or not done within RELEASE_ROUTE_TIMEOUT_MS gives up, so a GitHub that
+     * does not answer, or answers slowly, costs seconds to a minute, not the whole DOWNLOAD_TIMEOUT_MS, before the
+     * next route.
+     */
+    const downloadPackage = async (url, { redirect, quick, onBytes }) => {
+        const controller = new AbortController();
+        const overall = setTimeout(() => controller.abort(), quick ? RELEASE_ROUTE_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS);
+        let watchdog = null;
+        const watch = (ms) => {
+            if (!quick) return;
+            clearTimeout(watchdog);
+            watchdog = setTimeout(() => controller.abort(), ms);
+        };
+        watch(FETCH_TIMEOUT_MS);
+        try {
+            let response;
+            try {
+                response = await fetchImpl(url, { headers: {}, signal: controller.signal, cache: 'no-store', redirect });
+            } catch (error) {
+                throw new Error(controller.signal.aborted ? 'market-timeout' : `market-offline:${error?.message ?? error}`, { cause: error });
+            }
+            if (!response.ok) throw new Error(`market-http:${response.status}`);
+            watch(RELEASE_STALL_TIMEOUT_MS);
+            try {
+                return await readBody(response, INSTALL_LIMITS.maxArchiveBytes, (received, total) => {
+                    watch(RELEASE_STALL_TIMEOUT_MS);
+                    onBytes(received, total);
+                });
+            } catch (error) {
+                if (controller.signal.aborted) throw new Error('market-timeout', { cause: error });
+                throw error;
+            }
+        } finally {
+            clearTimeout(overall);
+            clearTimeout(watchdog);
         }
     };
 
@@ -429,9 +513,23 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
      */
     const installNow = async (modId) => {
         const progress = (phase, extra = {}) => onProgress({ id: modId, phase, ...extra });
-        const current = await getCatalog();
-        const listed = current.ok ? current.catalog.mods.find((mod) => mod.id === modId) : null;
-        const awesome = !listed && current.ok ? current.catalog.awesome.find((item) => item.id === modId && item.download) : null;
+        let current = await getCatalog();
+        if (!current.ok) {
+            // No catalog at all (offline, nothing kept): say why, not that the mod is unknown.
+            progress('error', { error: current.error });
+            return { ok: false, error: current.error };
+        }
+        const findIn = (catalog) => catalog.mods.some((mod) => mod.id === modId)
+            || catalog.awesome.some((item) => item.id === modId && item.download);
+        // An id the kept catalog does not list may have been added since it was read (an install asked for by id,
+        // not picked from the list on screen, such as the notice for a source Folia no longer ships): read the
+        // site once more before saying it is not there.
+        if (!findIn(current.catalog)) {
+            const fresh = await getCatalog({ force: true });
+            if (fresh.ok && !fresh.stale) current = fresh;
+        }
+        const listed = current.catalog.mods.find((mod) => mod.id === modId) ?? null;
+        const awesome = !listed ? current.catalog.awesome.find((item) => item.id === modId && item.download) ?? null : null;
         const entry = listed ?? (awesome ? { id: awesome.id, version: awesome.download.version, download: awesome.download } : null);
         if (!entry) {
             progress('error', { error: 'market-mod-not-found' });
@@ -439,21 +537,34 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
         }
         const packages = path.join(cacheDir, 'packages');
         const zipPath = path.join(packages, `${entry.id}-${entry.version}.zip`);
+        // The market's own package from the market only; a release from GitHub, then the proxies (releaseRoutes).
+        const routes = awesome ? releaseRoutes(entry.download.url, releaseProxies) : [{ url: entry.download.url, via: 'market' }];
         try {
             fs.mkdirSync(packages, { recursive: true });
-            progress('download', { received: 0, total: entry.download.size });
-            const { response, timer } = await request(entry.download.url, { timeoutMs: DOWNLOAD_TIMEOUT_MS, redirect: awesome ? 'follow' : 'error' });
-            let buffer;
-            try {
-                if (!response.ok) throw new Error(`market-http:${response.status}`);
-                buffer = await readBody(response, INSTALL_LIMITS.maxArchiveBytes, (received, total) => {
-                    progress('download', { received, total: total ?? entry.download.size });
-                });
-            } finally {
-                clearTimeout(timer);
+            let buffer = null;
+            let via = null;
+            let firstError = null;
+            for (const [index, route] of routes.entries()) {
+                try {
+                    progress('download', { received: 0, total: entry.download.size });
+                    const bytes = await downloadPackage(route.url, {
+                        redirect: awesome ? 'follow' : 'error',
+                        // The last route (and the market's only one) has the whole DOWNLOAD_TIMEOUT_MS.
+                        quick: index < routes.length - 1,
+                        onBytes: (received, total) => progress('download', { received, total: total ?? entry.download.size }),
+                    });
+                    progress('verify');
+                    if ((awesome && bytes.length !== entry.download.size) || sha256Of(bytes) !== entry.download.sha256) throw new Error('market-checksum-mismatch');
+                    buffer = bytes;
+                    via = route.via;
+                    break;
+                } catch (error) {
+                    firstError ??= error;
+                    if (routes.length > 1) console.warn(`[ModMarket] ${entry.id}: the release did not come through via ${route.via}`, error);
+                }
             }
-            progress('verify');
-            if ((awesome && buffer.length !== entry.download.size) || sha256Of(buffer) !== entry.download.sha256) throw new Error('market-checksum-mismatch');
+            // Every route failed: the first one's error (GitHub's), as before there were proxies.
+            if (!buffer) throw firstError;
             writeAtomic(zipPath, buffer);
             progress('install');
             const result = await installModFromZip(zipPath, {
@@ -462,11 +573,11 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
                     : { id: entry.id, version: entry.version, digest: entry.digest, channel: entry.channel },
             });
             progress(result.ok ? 'done' : 'error', result.ok ? {} : { error: result.error });
-            console.info(`[ModMarket] ${entry.id}@${entry.version}${awesome ? ' (GitHub release)' : ''}: ${result.ok ? 'installed' : `not installed (${result.error})`}`);
+            console.info(`[ModMarket] ${entry.id}@${entry.version}${awesome ? ` (GitHub release via ${via})` : ''}: ${result.ok ? 'installed' : `not installed (${result.error})`}`);
             return result;
         } catch (error) {
             const message = error?.message ?? String(error);
-            // A release is read from GitHub, not from the market: say so when it does not get through.
+            // A release is read from GitHub (or its proxies), not from the market: say so when it does not get through.
             const reason = awesome && /^market-(http|offline|timeout)/.test(message) ? `market-release-unreachable:${message}` : message;
             console.warn(`[ModMarket] ${modId}: install failed`, error);
             progress('error', { error: reason });
@@ -497,4 +608,5 @@ module.exports = {
     issuesUrlOf,
     normalizeCatalog,
     resolveMarketOrigin,
+    resolveReleaseProxies,
 };

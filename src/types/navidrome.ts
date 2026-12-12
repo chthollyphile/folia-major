@@ -26,7 +26,6 @@ export interface SubsonicResponse<T> {
     } & T;
 }
 
-// Artist
 export interface SubsonicArtist {
     id: string;
     name: string;
@@ -35,7 +34,6 @@ export interface SubsonicArtist {
     artistImageUrl?: string;
 }
 
-// Album
 export interface SubsonicAlbum {
     id: string;
     name: string;
@@ -87,14 +85,12 @@ export interface SubsonicSong {
     replayGain?: ReplayGainInfo;
 }
 
-// Album List Response
 export interface AlbumList2Response {
     albumList2: {
         album: SubsonicAlbum[];
     };
 }
 
-// Album Response
 export interface AlbumResponse {
     album: SubsonicAlbum;
 }
@@ -256,12 +252,10 @@ export interface NavidromeServerProfile {
     license: NavidromeLicense | null;
 }
 
-// Ping Response
 export interface PingResponse {
     // Empty, just checks status
 }
 
-// Lyrics Response
 export interface LyricsResponse {
     lyrics?: {
         artist?: string;
@@ -270,7 +264,6 @@ export interface LyricsResponse {
     };
 }
 
-// Search3 Response
 export interface Search3Response {
     searchResult3: {
         artist?: SubsonicArtist[];
@@ -325,7 +318,6 @@ export interface LyricsBySongIdResponse {
     };
 }
 
-// Extended SongResult for Navidrome songs
 export interface NavidromeSong extends SongResult {
     isNavidrome: true;
     navidromeData: {
@@ -385,7 +377,6 @@ export interface NavidromeMatchData {
 /** The cache key a Navidrome song's match is stored under. */
 export const getNavidromeMatchCacheKey = (song: NavidromeSong): string => `navidrome_match_${song.navidromeData.id}`;
 
-// Type guard for NavidromeSong
 export function isNavidromeSong(song: SongResult): song is NavidromeSong {
     return 'isNavidrome' in song && (song as NavidromeSong).isNavidrome === true;
 }
