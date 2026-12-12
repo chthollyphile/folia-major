@@ -1,0 +1,48 @@
+import { type Grid, terrain } from './grid';
+
+// Stops use world coordinates, so a resize doesn't change the walk cycle.
+type Stop = [number, 'type' | 'listen' | 'tea' | 'guitar' | 'look' | 'warm', number];
+const scripts: Stop[][] = [
+    [],
+    [[0.2, 'guitar', 14], [0.52, 'look', 6], [0.84, 'guitar', 12]],
+    [[0.3, 'type', 12], [0.53, 'listen', 8], [0.75, 'tea', 7], [0.91, 'guitar', 12], [0.13, 'look', 6]],
+    [[0.32, 'warm', 14], [0.7, 'look', 6], [0.12, 'look', 5]],
+];
+
+function actorAt(stops: Stop[], world: number, t: number) {
+    const walk = (i: number) => (stops[(i + 1) % stops.length][0] - stops[i][0]) * world / 0.09;
+    const duration = stops.reduce((sum, s, i) => sum + s[2] + Math.abs(walk(i)), 0);
+    let time = ((t % duration) + duration) % duration;
+    for (let i = 0; i < stops.length; i++) {
+        const [x, act, stay] = stops[i];
+        if (time < stay) return { x: x * world, act, dir: 0, time };
+        time -= stay;
+        const dir = Math.sign(walk(i));
+        if (time < Math.abs(walk(i))) return { x: x * world + dir * 0.09 * time, act: 'walk', dir, time };
+        time -= Math.abs(walk(i));
+    }
+    return { x: stops[0][0] * world, act: stops[0][1], dir: 0, time: 0 };
+}
+
+export const hillGround = (g: Grid, x: number) =>
+    Math.floor(g.floor + g.rows * (0.04 - 0.1 * terrain(x / (g.cols * 0.45) + 0.3, 5)));
+
+export function stage(g: Grid, scene: number, t: number) {
+    const stops = scripts[scene];
+    if (!stops.length) {
+        return { scene, t, world: g.cols, cam: 0, x: g.cols * (0.5 + Math.sin(t * 0.21) * 0.12),
+            y: g.horizon + Math.sin(t * 0.33) * g.rows * 0.018, act: 'fly', dir: 0, time: t };
+    }
+    const world = scene === 3 ? 2.6 : 3;
+    const actor = actorAt(stops, world, t);
+    let avg = 0;
+    for (let i = 0; i < 8; i++) avg += actorAt(stops, world, t - 0.2 * i).x / 8;
+    const cam = Math.floor(Math.max(0, Math.min(world - 1, avg - 0.5)) * g.cols);
+    const x = actor.x * g.cols;
+    let y = scene === 1 ? hillGround(g, x) : g.floor;
+    if (actor.act === 'type') y -= 4;
+    if (scene === 2 && actor.act === 'guitar') y -= 3;
+    return { ...actor, t, scene, world: g.cols * world, cam, x: x - cam, y: y + 0.85 };
+}
+
+export type Stage = ReturnType<typeof stage>;

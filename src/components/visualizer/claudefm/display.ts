@@ -1,0 +1,106 @@
+import { paintActor } from './actor';
+import type * as Pixi from 'pixi.js';
+import type { Grid } from './grid';
+import type { Stage } from './stage';
+
+// A single Pixi quad samples the grid and a monospace atlas. Blocks bypass font rasterization.
+const vertex = `
+in vec2 aPosition;
+out vec2 vUV;
+void main() {
+    vUV = aPosition;
+    gl_Position = vec4(aPosition * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
+}`;
+const fragment = `
+in vec2 vUV;
+out vec4 finalColor;
+uniform sampler2D uCells;
+uniform sampler2D uAtlas;
+uniform vec4 uStyle;
+uniform float uWeight;
+
+float block(float code, float y) {
+    if (code < 253.) return 0.;
+    return code > 254. ? 1. : (code > 253. ? step(0.5, y) : 1. - step(0.5, y));
+}
+void main() {
+    vec2 p = vUV * uStyle.xy;
+    vec2 local = fract(p);
+    vec2 cell = texture(uCells, (floor(p) + 0.5) / uStyle.xy).rg;
+    float code = floor(cell.r * 255. + 0.5);
+    float a = cell.g * (code > 252. ? block(code, local.y)
+        : texture(uAtlas, vec2((code + local.x) / 128., local.y)).a);
+    // Extend or trim just the right edge of each continuous bitmap stroke.
+    if (uWeight > 0. && local.x < uWeight && p.x >= 1.) {
+        vec2 prev = texture(uCells, (floor(p) + vec2(-0.5, 0.5)) / uStyle.xy).rg;
+        a = max(a, prev.g * block(floor(prev.r * 255. + 0.5), local.y));
+    } else if (code > 252. && uWeight < 0. && local.x > 1. + uWeight) {
+        float next = texture(uCells, (floor(p) + vec2(1.5, 0.5)) / uStyle.xy).r;
+        a *= block(floor(next * 255. + 0.5), local.y);
+    }
+    float paper = mix(0.11, 0.94, uStyle.z);
+    float text = mix(0.87, 0.10, uStyle.z);
+    finalColor = mix(vec4(vec3(paper), 1.) * (1. - uStyle.w), vec4(vec3(text), 1.), a);
+}`;
+
+function sheet(width: number, height: number) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D unavailable');
+    return ctx;
+}
+
+export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, weight: number) {
+    const atlas = sheet(128 * 12, 24);
+    atlas.font = String(weight) + ' 20px Consolas, monospace';
+    atlas.textBaseline = 'middle';
+    atlas.textAlign = 'center';
+    for (let c = 33; c < 127; c++) atlas.fillText(String.fromCharCode(c), c * 12 + 6, 12, 12);
+    const glyphs = new pixi.CanvasSource({ resource: atlas.canvas });
+    const cells = new pixi.BufferImageSource({
+        resource: grid.data, width: grid.cols, height: grid.rows, format: 'rgba8unorm', scaleMode: 'nearest',
+    });
+    const style = new Float32Array([grid.cols, grid.rows, 0, 0]);
+    const uniforms = new pixi.UniformGroup({
+        uStyle: { value: style, type: 'vec4<f32>' },
+        uWeight: { value: (weight - 500) / 1000, type: 'f32' },
+    });
+    const geometry = new pixi.Geometry({
+        attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
+        indexBuffer: [0, 1, 2, 0, 2, 3],
+    });
+    const shader = new pixi.Shader({
+        glProgram: pixi.GlProgram.from({ vertex, fragment, name: 'claude-fm' }),
+        resources: { uCells: cells, uAtlas: glyphs, uniforms },
+    });
+    const mesh = new pixi.Mesh({ geometry, shader });
+    const ctx = sheet(48, 32);
+    const texture = new pixi.Texture({ source: new pixi.CanvasSource({ resource: ctx.canvas, scaleMode: 'nearest' }) });
+    const sprite = new pixi.Sprite(texture);
+    app.stage.addChild(mesh, sprite);
+    return {
+        draw(s: Stage, beat: number, daylight: boolean, transparent: boolean) {
+            style[2] = Number(daylight);
+            style[3] = Number(transparent);
+            uniforms.update();
+            cells.update();
+            const anchor = paintActor(ctx, s, beat);
+            texture.source.update();
+            const { width, height } = app.screen;
+            sprite.scale.set(Math.min(width, height) / 115);
+            sprite.anchor.set(0.5, anchor / 32);
+            sprite.position.set(Math.round(s.x * width / grid.cols), Math.round(s.y * height / grid.rows));
+        },
+        destroy() {
+            sprite.destroy();
+            texture.destroy(true);
+            mesh.destroy();
+            geometry.destroy(true);
+            shader.destroy();
+            cells.destroy();
+            glyphs.destroy();
+        },
+    };
+}

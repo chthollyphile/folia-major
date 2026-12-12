@@ -317,6 +317,7 @@ exports[`command palette registry contract > keeps the registered command order 
   "visualizer-pendolo",
   "visualizer-cappella",
   "visualizer-diorama",
+  "visualizer-claudefm",
   "visualizer-still",
   "visualizer-machi-camera-bar",
   "visualizer-nebbia-behind-cycle",
