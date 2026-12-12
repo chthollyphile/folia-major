@@ -67,6 +67,18 @@ interface TrackRun {
 
 const runs = new Map<string, TrackRun>();
 
+/**
+ * Keys whose last run had bytes that would not decode, until one decodes: for 分轨调音台 to say so, as a
+ * task that joined the run never sees the decode itself (a task still waiting when the run stops for
+ * another reason - a segment the GPU did not separate - answers null just the same). Capped like the
+ * stem mixer's other per-key notes: a few dozen keys at most.
+ */
+const undecodable = new Set<string>();
+const MAX_UNDECODABLE = 24;
+
+/** Whether the last run on `key` read its bytes and could not decode them. */
+export const stemRunUndecodable = (key: string): boolean => undecodable.has(key);
+
 /** Whether a run on `key` is going now: a task asked for now joins it and reads through its bytes, not its own. */
 export const stemRunGoing = (key: string): boolean => runs.has(key);
 /** The track each claimant wants separated now. */
@@ -160,6 +172,12 @@ const readersNow = (run: TrackRun, track: StemTrack, count: number): StemReader[
 const drive = async (run: TrackRun, readBytes: () => Promise<ArrayBuffer | null>) => {
     const bytes = await readBytes().catch(() => null);
     const buffer = bytes ? await decodeTrackAtRate(run.key, STEM_RATE, bytes, decodeAtRate, 'stems', 'own') : null;
+    undecodable.delete(run.key);
+    if (bytes && !buffer) {
+        undecodable.add(run.key);
+        const oldest = undecodable.size > MAX_UNDECODABLE ? undecodable.values().next().value : undefined;
+        if (oldest !== undefined) undecodable.delete(oldest);
+    }
     if (!buffer) {
         runs.delete(run.key);
         for (const entry of run.entries) if (entry.state === 'waiting') entry.settle(null);

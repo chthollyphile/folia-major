@@ -1963,7 +1963,7 @@
       "count": 25
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -2544,7 +2544,7 @@
   },
   "src/components/app/playback/bridges/usePlaybackUiEffects.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 3
+      "count": 2
     }
   },
   "src/components/app/playback/bridges/usePlaybackVisualizerBridge.ts": {
@@ -7088,7 +7088,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 13
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3

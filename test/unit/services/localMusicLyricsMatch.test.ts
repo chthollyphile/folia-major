@@ -137,6 +137,34 @@ describe('matchLocalSongLyrics', () => {
         }));
     });
 
+    // #1437：AMLL DB 自己的搜索给的是歌词条目（artists 是同一歌手的多语言别名），不是歌曲详情。歌词流程本来就只写歌词字段，
+    // 来源记为 amll、平台照填。
+    it('writes only the lyric fields of a match AMLL DB\'s own search gave', async () => {
+        const lyrics = { lines: [], isWordByWord: true };
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({
+            lyrics,
+            source: 'amll',
+            id: 555,
+            matchedLyricsProviderPlatform: 'ncm',
+            song: {
+                id: 555,
+                name: 'Plain title',
+                artists: [{ id: 0, name: 'Singer' }, { id: 1, name: 'Singer in another script' }],
+                album: { id: 0, name: 'Album' },
+                durationMs: 0,
+                amllDbPlatform: 'ncm',
+            },
+        });
+        const local = { ...song(), title: 'Plain title', titleOrigin: 'import', onlineMetadata: undefined } as LocalSong;
+
+        await expect(matchLocalSongLyrics(local)).resolves.toBe(lyrics);
+
+        const [songId, patch] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];
+        expect(songId).toBe('local-song');
+        expect(Object.keys(patch).every(key => LYRIC_FIELDS.has(key))).toBe(true);
+        expect(patch).toMatchObject({ matchedLyrics: lyrics, matchedLyricsSource: 'amll', matchedLyricsSongId: 555, matchedLyricsProviderPlatform: 'ncm' });
+    });
+
     it('leaves a song with its own lyrics alone when local lyrics come first', async () => {
         await expect(matchLocalSongLyrics({ ...song(), hasEmbeddedLyrics: true, embeddedLyricsContent: '[00:00.00]Tag' })).resolves.toBeNull();
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
