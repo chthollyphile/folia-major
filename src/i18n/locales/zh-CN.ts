@@ -1382,6 +1382,8 @@ export default {
       "theme-source-cover": { "title": "主题来源：封面取色", "description": "直接从封面配色生成歌曲主题" },
       "playback-auto-match-best-lyric": { "title": "匹配最佳歌词", "description": "为当前歌曲运行自动最佳歌词匹配" },
       "playback-toggle-pure-music": { "title": "标记或取消纯音乐", "description": "把当前本地歌曲标记为纯音乐，不再为它自动匹配歌词；再执行一次取消标记" },
+      "playback-edit-local-song-info": { "title": "编辑当前歌曲信息", "description": "打开当前本地歌曲的元数据匹配窗口，修改标题、歌手、专辑或封面" },
+      "playback-restore-file-metadata": { "title": "还原当前歌曲的元数据到文件", "description": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动" },
       "visualizer-picker": { "title": "选择可视化", "description": "浏览歌词动画模式，点击即可切换" },
       "background-picker": { "title": "选择背景", "description": "浏览背景布局，点击即可切换" },
       "visualizer-still": { "title": "可视化：静止", "description": "切换到低占用的静态可视化" },
@@ -1690,7 +1692,10 @@ export default {
     "controls": "控制",
     "visualizer": "歌词动画",
     "playlist": "播放列表",
-    "account": "音质"
+    "account": "音质",
+    "localSongEditTitle": "编辑歌曲信息（标题）",
+    "localSongEditArtists": "编辑歌曲信息（歌手）",
+    "localSongEditAlbum": "编辑歌曲信息（专辑）"
   },
   "lyricExport": {
     "exported": "歌词已导出",
@@ -5515,6 +5520,11 @@ export default {
     "path": "路径",
     "lyrics": "歌词",
     "matchOnline": "在线匹配",
+    "restoreToFileMetadata": "还原为文件元数据",
+    "restoreToFileMetadataHint": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动",
+    "restoreToFileMetadataNothing": "这首歌没有被自动匹配改过的信息",
+    "restoreToFileMetadataDone": "已还原为文件元数据",
+    "restoreToFileMetadataFailed": "还原文件元数据失败",
     "original": "原文",
     "translation": "译文",
     "statusLocal": "本地",

@@ -6,9 +6,11 @@ import type {
     LocalSongOnlineMetadata,
 } from '../types/localLibrary';
 import {
+    LOCAL_SONG_FIELD_PLAN_ALL_OFF,
     LOCAL_SONG_PLANNED_FIELDS,
     buildLocalSongFieldTargets,
     completeTargetsFromFile,
+    getChangedFieldTargets,
     isLocalSongExcludedFromAutoMatch,
     isLocalSongReadyForFieldPlan,
     keepFillingTargets,
@@ -64,13 +66,6 @@ const PLAN_TABLES = () => [appDatabase.local_music, appDatabase.local_library_en
 /** Songs per transaction for library-wide writes. */
 export const FIELD_PLAN_BATCH_SIZE = 200;
 
-const ALL_OFF: LocalSongFieldPlanSettings = {
-    autoMatchTitle: false,
-    autoMatchArtists: false,
-    autoMatchAlbum: false,
-    autoMatchCover: false,
-};
-
 const yieldToMainThread = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 interface FieldWriteContext {
@@ -108,26 +103,22 @@ const applyFieldTargets = (
         updatedAt: Date.now(),
     };
 
-    if (targets.title && (song.title !== targets.title.value || song.titleOrigin !== targets.title.origin)) {
+    // Which fields change is decided once, in getChangedFieldTargets: the restore's "anything to take back?" asks it too.
+    const changed = new Set(getChangedFieldTargets(song, current, targets, context.onlineChanged));
+    if (targets.title && changed.has('title')) {
         nextSong = { ...song, title: targets.title.value, titleOrigin: targets.title.origin };
     }
-    if (targets.useOnlineCover !== undefined && Boolean(song.useOnlineCover) !== targets.useOnlineCover) {
+    if (targets.useOnlineCover !== undefined && changed.has('cover')) {
         nextSong = { ...(nextSong ?? song), useOnlineCover: targets.useOnlineCover };
     }
-
-    const resolves = (origin: 'import' | 'auto-match', currentOrigin: LocalLibraryAssignment['artistOrigin']) => (
-        !current
-        || currentOrigin !== origin
-        || (origin === 'auto-match' && context.onlineChanged)
-    );
-    if (targets.artists && resolves(targets.artists.origin, base.artistOrigin)) {
+    if (targets.artists && changed.has('artists')) {
         nextAssignment = {
             ...(nextAssignment ?? base),
             artistEntityIds: context.lookup.resolve('artist', targets.artists.names, base.artistEntityIds),
             artistOrigin: targets.artists.origin,
         };
     }
-    if (targets.album && resolves(targets.album.origin, base.albumOrigin)) {
+    if (targets.album && changed.has('album')) {
         const albumName = targets.album.name;
         nextAssignment = {
             ...(nextAssignment ?? base),
@@ -251,7 +242,7 @@ export const reconcileLocalSongFieldPlans = async (
 export const restoreAutoMatchedFieldPlans = async (
     songIds: readonly string[] | 'all',
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
-): Promise<LocalSongFieldPlanWriteResult> => reconcileLocalSongFieldPlans(songIds, ALL_OFF, fields);
+): Promise<LocalSongFieldPlanWriteResult> => reconcileLocalSongFieldPlans(songIds, LOCAL_SONG_FIELD_PLAN_ALL_OFF, fields);
 
 export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt' | 'fileSignature'>;
 

@@ -1382,6 +1382,8 @@ export default {
       "theme-source-cover": { "title": "Nguồn chủ đề: Màu ảnh bìa", "description": "Tạo chủ đề bài hát từ bảng màu ảnh bìa" },
       "playback-auto-match-best-lyric": { "title": "Khớp lời bài hát tốt nhất", "description": "Tự động khớp lời bài hát tối ưu cho bài hiện tại" },
       "playback-toggle-pure-music": { "title": "Đánh dấu/bỏ nhạc không lời", "description": "Đánh dấu bài hát nội bộ là không lời để dừng tự khớp lời; chạy lại để bỏ đánh dấu" },
+      "playback-edit-local-song-info": { "title": "Sửa thông tin bài hát hiện tại", "description": "Mở cửa sổ khớp siêu dữ liệu của bài hát nội bộ hiện tại để đổi tiêu đề, nghệ sĩ, album hoặc ảnh bìa" },
+      "playback-restore-file-metadata": { "title": "Khôi phục bài hát hiện tại về siêu dữ liệu tệp", "description": "Đưa tiêu đề, nghệ sĩ, album và ảnh bìa về giá trị trong tệp nếu đã bị tự khớp thay đổi; chỉnh sửa thủ công được giữ nguyên" },
       "visualizer-picker": { "title": "Chọn hiệu ứng thị giác", "description": "Duyệt chế độ hoạt họa lời và nhấp để chuyển" },
       "background-picker": { "title": "Chọn nền", "description": "Duyệt bố cục nền và nhấp để chuyển" },
       "visualizer-still": { "title": "Hiệu ứng thị giác: Still", "description": "Chuyển sang hiệu ứng tĩnh tiết kiệm tài nguyên" },
@@ -1690,7 +1692,10 @@ export default {
     "controls": "Điều khiển",
     "visualizer": "Hoạt ảnh lời bài hát",
     "playlist": "Danh sách phát",
-    "account": "Tài khoản"
+    "account": "Tài khoản",
+    "localSongEditTitle": "Sửa thông tin bài hát (tên bài)",
+    "localSongEditArtists": "Sửa thông tin bài hát (nghệ sĩ)",
+    "localSongEditAlbum": "Sửa thông tin bài hát (album)"
   },
   "lyricExport": {
     "exported": "Đã xuất lời bài hát",
@@ -5515,6 +5520,11 @@ export default {
     "path": "Đường dẫn",
     "lyrics": "Lời bài hát",
     "matchOnline": "Khớp trực tuyến",
+    "restoreToFileMetadata": "Khôi phục siêu dữ liệu tệp",
+    "restoreToFileMetadataHint": "Đưa tiêu đề, nghệ sĩ, album và ảnh bìa về giá trị trong tệp nếu đã bị tự khớp thay đổi; chỉnh sửa thủ công được giữ nguyên",
+    "restoreToFileMetadataNothing": "Tự khớp chưa thay đổi gì của bài hát này",
+    "restoreToFileMetadataDone": "Đã khôi phục về siêu dữ liệu tệp",
+    "restoreToFileMetadataFailed": "Không thể khôi phục siêu dữ liệu tệp",
     "original": "Gốc",
     "translation": "Bản dịch",
     "statusLocal": "Nội bộ",

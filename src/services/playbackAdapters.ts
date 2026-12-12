@@ -191,6 +191,28 @@ export function buildUnifiedLocalSong({
 export const QUEUE_COVER_SIZE = 1024;
 export const LIST_ROW_COVER_SIZE = 512;
 
+/**
+ * One local song as the player and the queue show it: its record, the catalog's artists and album, and the cover it
+ * uses (the online one where it uses that, its own otherwise). Pass the catalog's index when building many songs:
+ * indexing the catalog is the costly part.
+ */
+export function buildLocalPlaybackSong(
+    song: LocalSong,
+    catalog?: LocalLibraryDisplayCatalog,
+    catalogIndex?: LocalLibraryIndex,
+    coverSize: number = QUEUE_COVER_SIZE,
+): UnifiedSong {
+    const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, coverSize);
+    return applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
+        localSong: song,
+        matchedSong: null,
+        coverUrl: song.useOnlineCover
+            ? song.onlineMetadata?.coverUrl || localCoverUrl
+            : localCoverUrl,
+        preferOnlineMetadata: false,
+    }), catalog, catalogIndex);
+}
+
 export function buildLocalQueue(
     queue: LocalSong[],
     currentSong?: UnifiedSong,
@@ -200,17 +222,7 @@ export function buildLocalQueue(
     const catalogIndex = catalog
         ? buildLocalLibraryIndex(catalog.entities, catalog.assignments)
         : undefined;
-    const convertedQueue = queue.map(song => {
-        const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, coverSize);
-        return applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
-            localSong: song,
-            matchedSong: null,
-            coverUrl: song.useOnlineCover
-                ? song.onlineMetadata?.coverUrl || localCoverUrl
-                : localCoverUrl,
-            preferOnlineMetadata: false,
-        }), catalog, catalogIndex);
-    });
+    const convertedQueue = queue.map(song => buildLocalPlaybackSong(song, catalog, catalogIndex, coverSize));
 
     if (!currentSong) {
         return convertedQueue;
