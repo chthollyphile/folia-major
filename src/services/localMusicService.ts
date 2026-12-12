@@ -883,7 +883,11 @@ async function collectImportDiffPlan(
                 folderName,
                 relativePath: snapshotFile.relativePath,
                 sidecarLyricFilesChanged: lyricFileChangedBasePaths.has(getAudioBasePath(snapshotFile.relativePath)),
-                audioFileChanged: !existingSong || existingSong.fileSignature !== snapshotFile.signature,
+                // A record without a version never had its tags read (the scan that saw the file stopped after the
+                // quick pass): the hand-over that scan owed it is made by this one.
+                audioFileChanged: !existingSong
+                    || existingSong.fileSignature !== snapshotFile.signature
+                    || existingSong.embeddedMetadataVersion === undefined,
             });
             continue;
         }
@@ -1183,12 +1187,23 @@ async function hydrateImportedSongsInBackground(rootFolderName: string, songs: L
 
         const batch = pendingBatch.splice(0, pendingBatch.length);
         const currentFlush = (async () => {
+            const savedSongIds: string[] = [];
             await runLocalFolderMutation(async () => {
                 if (removedRootGenerations.get(rootFolderName) !== rootGeneration) return;
                 const ignoredPaths = (await getLocalLibrarySnapshot(rootFolderName))?.ignoredFolderPaths || [];
                 const visibleBatch = batch.filter(song => !isLocalFolderIgnored(song.folderName || song.filePath, ignoredPaths));
                 if (visibleBatch.length > 0) await saveLocalSongs(visibleBatch);
+                savedSongIds.push(...visibleBatch.map(song => song.id));
             });
+            // Only now are these files' tags known: new and changed ones get their fields planned and their gaps
+            // filled. Handed over batch by batch, as they are saved: a song saved with its tags read is never seen
+            // as changed again, so a hand-over left for the end of the scan would be lost if the app closed first.
+            const handOver = savedSongIds.filter(songId => changedFileSongIds.has(songId));
+            if (handOver.length > 0) {
+                void handleLocalSongFilesChanged(handOver).catch((error: unknown) => {
+                    console.warn(`[LocalMusic][Import] Metadata fill for changed files of "${rootFolderName}" failed:`, error);
+                });
+            }
             savedCount += batch.length;
             if (forceNotify || savedCount % HYDRATION_REFRESH_EVERY === 0 || savedCount === songs.length) {
                 notifyLocalMusicUpdated();
@@ -1238,12 +1253,6 @@ async function hydrateImportedSongsInBackground(rootFolderName: string, songs: L
             await flushInFlight;
         }
         console.log(`[LocalMusic][Import] Background metadata hydration for "${rootFolderName}" finished in ${formatImportDuration(performance.now() - hydrationStartedAt)}.`);
-        // Only now are the files' tags known: new and changed files get their fields planned and their gaps filled.
-        if (changedFileSongIds.size > 0 && removedRootGenerations.get(rootFolderName) === rootGeneration) {
-            void handleLocalSongFilesChanged([...changedFileSongIds]).catch((error: unknown) => {
-                console.warn(`[LocalMusic][Import] Metadata fill for changed files of "${rootFolderName}" failed:`, error);
-            });
-        }
     } finally {
         notifyLocalMusicScanProgress({
             active: false,
