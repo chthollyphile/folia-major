@@ -1,7 +1,5 @@
 // @builtin-sources
-import { readdir, readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listOnlineMusicProviders } from '@/services/onlineMusic/providerRegistry';
 import { OnlineProviderError } from '@/types/onlineMusic';
 import type { OnlineFailureDetail, ProviderErrorCode } from '@/types/onlineMusic';
 import {
@@ -11,7 +9,8 @@ import { OnlineRequestTimeout } from '@/services/onlineMusic/failure/onlineReque
 
 // test/unit/onlineMusic/onlineFailureCase.test.ts
 // The shared half of "why did this song or this playlist fail": the rules that sort the facts, their
-// order, what is kept out of a fact, a media element's failure, and that the folder knows no platform.
+// order, what is kept out of a fact, and a media element's failure. That the folder knows no platform is checked by
+// Dedicatus: D115 (it imports no other service and no platform) and D123 (it names none).
 // What each platform's own errors sort to is in onlineFailurePlatforms.test.ts.
 
 const audio = (detail?: OnlineFailureDetail, error?: unknown) => onlineFailureOf({ operation: 'audio', providerId: 'netease' }, { detail, error });
@@ -128,26 +127,5 @@ describe('the line for maintainers', () => {
         expect(error).toBe(thrown);
         logOnlineFailure(audio({ code: '-462' }));
         expect(warn.mock.calls[1]).toHaveLength(2);
-    });
-});
-
-describe('the shared folder knows no platform', () => {
-    // One platform's rule stays with the platform: what a platform's own code means is said in its folder.
-    it('names no built-in platform and imports nothing from a platform', async () => {
-        const ids = listOnlineMusicProviders().map(provider => provider.id);
-        expect(ids.length).toBeGreaterThanOrEqual(6);
-        const folder = 'src/services/onlineMusic/failure';
-        const files = await readdir(folder);
-        expect(files.length).toBeGreaterThanOrEqual(2);
-        const imports: string[] = [];
-        for (const name of files) {
-            const source = await readFile(`${folder}/${name}`, 'utf8');
-            const named = ids.filter(id => new RegExp(`(?<![A-Za-z])${id}(?![a-z])`, 'i').test(source));
-            expect(named, name).toEqual([]);
-            expect(source, name).not.toMatch(/网易|酷狗|波点|QQ|Spotify|YouTube/i);
-            imports.push(...[...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(match => match[1]));
-        }
-        expect(imports.length).toBeGreaterThan(0);
-        expect(imports.filter(path => /services|onlineMusic\/[a-z]+\//i.test(path))).toEqual([]);
     });
 });

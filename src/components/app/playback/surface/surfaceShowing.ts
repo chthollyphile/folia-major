@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 // player page is the view, SurfacePlaybackHost.tsx). The stage reads it to leave its own background out over the
 // picture, and only then: behind the home wall the stage keeps its background while the box is hidden. The stage's
 // chunk is loaded with the mod API, so this file reaches nothing of omni or the external route
-// (foliumServicesBoundary.test.ts, D114).
+// (Dedicatus D114, dev/dedicatus/closures.mjs).
 
 let pictureIn = false;
 let boxShown = false;

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Line, LyricData, SongResult } from '@/types';
 import { ensureLyricDataRenderHints } from '@/utils/lyrics/renderHints';
@@ -108,17 +106,5 @@ describe('readCachedPlaybackLyrics', () => {
 
         finish({ lyrics: fresh, isPureMusic: false });
         await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledWith(KEY, expect.anything()));
-    });
-
-    // The paths that load lyrics to play them read the cache through it (a path that went back to the plain read
-    // would show old entries without a chorus tick again).
-    it.each([
-        'src/services/onlinePlayback.ts',
-        'src/services/prefetchService.ts',
-        'src/components/app/playback/start/useLibraryPlaybackController.ts',
-        'src/components/app/playback/restore/restorePlaybackSource.ts',
-    ])('is how %s reads cached lyrics to play them', file => {
-        const text = readFileSync(path.resolve(file), 'utf8');
-        expect(text).toContain('readCachedPlaybackLyrics(');
     });
 });

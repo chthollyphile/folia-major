@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockKugouApi, openApp } from './helpers/appFixtures';
 import { waitForAppMounted } from '../helpers/appState';
 
 // test/ui/libraryNavigation.spec.ts
@@ -69,11 +69,11 @@ const setQuery = (page: Page, query: string) => page.evaluate(async value => {
  * 这里在它的初始化脚本之后再撤掉这一面）。
  */
 const openLocalHome = async (page: Page, options: { collectionMorph?: boolean } = {}) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
     if (options.collectionMorph) {
         await page.addInitScript(() => localStorage.removeItem('reduce_motion_collectionMorph'));
     }
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();
     await page.getByRole('button', { name: 'Import Folder' }).last().click();

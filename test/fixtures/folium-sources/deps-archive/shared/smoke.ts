@@ -2,8 +2,8 @@ import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 // test/fixtures/folium-sources/deps-archive/shared/smoke.ts
-// 依赖归档样例（Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步）三家共用的冒烟记录：一步一步量耗时，分清失败是网络
-// 还是加载，数出 require.cache 里有多少模块来自 deps 归档。三个样例的 main / worker 经相对路径打进各自的 bundle。
+// 依赖归档样例（Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步）几家共用的冒烟记录：一步一步量耗时，分清失败是网络
+// 还是加载，数出 require.cache 里有多少模块来自 deps 归档。各个样例的 main / worker 经相对路径打进各自的 bundle。
 
 /** 冒烟的三步：从归档加载上游库、后端起来、发一个不需要登录的真实请求。 */
 export type SmokeStepName = 'load' | 'ready' | 'request';

@@ -16,8 +16,8 @@ const rootDependencies = readJson(path.join(ROOT, 'package.json')).dependencies 
 const samples = fs.readdirSync(SAMPLES).filter((name) => fs.existsSync(path.join(SAMPLES, name, 'mod.json')));
 
 describe('deps archive samples', () => {
-    it('are the three upstream libraries the plan names', () => {
-        expect(samples.sort()).toEqual(['kugou', 'netease', 'qq']);
+    it('are the upstream libraries of the platforms Folia ships with a deps archive', () => {
+        expect(samples.sort()).toEqual(['kugou', 'qq']);
     });
 
     it.each(samples)('%s pins its upstream as the root package.json does, and takes it from a deps archive', (name) => {

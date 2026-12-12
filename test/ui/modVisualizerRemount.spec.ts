@@ -19,7 +19,7 @@ test('does not remount a mod visualizer when the player UI changes on a lyric-le
         localStorage.setItem(guideKey, version);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY] as const);
     // Every lyric request comes back empty: the song has no lyrics.
-    await page.route('**/__mock_netease__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await page.route('**/__mock_kugou__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
 
     await page.goto('/');
     await waitForAppMounted(page);

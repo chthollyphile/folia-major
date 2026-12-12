@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'node:url';
 
 // test/unit/mod-system/sampleMods.test.ts
 // Every mod shipped in the repository's mods/ directory is Folium 1: its
@@ -16,6 +18,9 @@ const require = createRequire(import.meta.url);
 const { validateManifest } = require('../../../electron/modSystem/manifest.cjs');
 const { verifyModSignature } = require('../../../electron/modSystem/modSignature.cjs');
 
+// 样例的 client 是浏览器模块，有的在加载时就摸 canvas；jsdom 没有画布实现，这里给一个空的，免得它往 stderr 报未实现。
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+
 const MODS_DIR = path.resolve(__dirname, '../../../mods');
 const BETA_SAMPLES = new Set(['sample-beta-hello']);
 const modDirectories = fs.readdirSync(MODS_DIR, { withFileTypes: true })
@@ -27,7 +32,7 @@ describe('repository sample mods', () => {
         expect(modDirectories.length).toBeGreaterThan(0);
     });
 
-    it.each(modDirectories.map((directory) => [path.basename(directory), directory]))('%s is a valid Folium 1 mod', (_name, directory) => {
+    it.each(modDirectories.map((directory) => [path.basename(directory), directory]))('%s is a valid Folium 1 mod', async (_name, directory) => {
         const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'mod.json'), 'utf8'));
         const result = validateManifest(manifest);
         expect(result.ok ? [] : result.errors).toEqual([]);
@@ -36,7 +41,9 @@ describe('repository sample mods', () => {
         if (result.value.client) {
             const clientPath = path.join(directory, result.value.client);
             expect(fs.existsSync(clientPath)).toBe(true);
-            expect(fs.readFileSync(clientPath, 'utf8')).toMatch(/export default function activate\(folium\)/);
+            // 加载器要的就是这个：默认导出一个 activate 函数。
+            const client = await import(/* @vite-ignore */ pathToFileURL(clientPath).href);
+            expect(typeof client.default).toBe('function');
         }
     });
 

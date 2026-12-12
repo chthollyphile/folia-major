@@ -32,6 +32,11 @@ export default {
     "clearDone": "Data {{name}} sudah dihapus; saat berjalan lagi ia tidak dalam keadaan masuk.",
     "clearPartial": "Data {{name}} hanya terhapus sebagian; sisanya tercatat di log runtime.",
     "clearFailed": "Data {{name}} tidak dihapus: {{reason}}",
+    "externalMissing": "{{name}} · belum terpasang",
+    "externalInstall": "Pasang mod yang disarankan",
+    "externalInstalling": "Memasang…",
+    "externalFindMods": "Cari mod sumber di pasar mod",
+    "externalInstalledOff": "Mod yang disarankan untuk {{name}} sudah terpasang tetapi belum aktif; aktifkan di halaman Mod.",
     "switchFailed": "{{name}} tidak dialihkan: {{reason}}",
     "noticeActionFailed": "\"{{name}}\" tidak diubah: {{reason}}",
     "actionAssignClaim": "Biarkan ia mengambil alih…",
@@ -41,6 +46,7 @@ export default {
     "notice_claim-signature-invalid": "Berkas \"{{mod}}\" berubah setelah ditandatangani, jadi ia tidak dapat mengambil alih sumber lain dan hanya berjalan dengan namanya sendiri.",
     "notice_claim-unknown-source": "{{source}} yang diklaim \"{{mod}}\" tidak ada di tabel tepercaya sumber bawaan; tidak dapat diambil alih.",
     "notice_claim-outside-row": "Data lama yang diklaim \"{{mod}}\" melebihi milik {{source}}; tidak dapat diambil alih.",
+    "notice_claim-not-official": "{{source}} yang diklaim \"{{mod}}\" tidak lagi bawaan: hanya versi arsip yang ditandatangani resmi yang boleh mengambil alih dan memakai login lama, jadi \"{{mod}}\" berjalan dengan namanya sendiri.",
     "notice_override-unconfirmed": "Folder mod berisi v{{version}} dari \"{{mod}}\" (ditandatangani resmi, lebih baru dari bawaan); setelah dikonfirmasi ia menggantikan salinan bawaan.",
     "notice_override-not-verified": "v{{version}} dari \"{{mod}}\" di folder mod tidak lolos pemeriksaan tanda tangan resmi; salinan bawaan tetap dipakai.",
     "notice_override-not-newer": "v{{version}} dari \"{{mod}}\" di folder mod tidak lebih baru dari salinan bawaan; salinan bawaan tetap dipakai.",
@@ -66,8 +72,10 @@ export default {
       "no-electron-bridge": "Hanya aplikasi desktop yang dapat melakukannya",
       "mod-content-unverifiable": "Berkas mod tidak dapat dibaca",
       "claim-signature-invalid": "Tanda tangan tidak cocok dengan berkas",
+      "claim-not-official": "hanya versi arsip yang ditandatangani resmi yang boleh mengambil alih",
       "mod-does-not-claim": "Mod ini tidak mengklaimnya",
       "source-is-carried": "Instalasi membawa sumber ini; mod lain tidak dapat mengambil alihnya",
+      "mod-system-disabled": "Sistem mod nonaktif, jadi ini tidak bisa dihapus sekarang",
       "unknown": "Alasan tidak diketahui"
     }
   },
@@ -1163,6 +1171,7 @@ export default {
       "desktop-toggle-lyric-api": { "title": "API Lirik", "description": "Alihkan endpoint lirik lokal tanpa autentikasi" },
       "settings-obs-copy-css": { "title": "Salin CSS OBS", "description": "Salin Custom CSS OBS Browser Source yang membawa aset unggahan" },
       "settings-storage": { "title": "Pengaturan penyimpanan", "description": "Buka pengaturan cache dan penyimpanan" },
+      "settings-all-settings": { "title": "Semua pengaturan", "description": "Simpan semua pengaturan yang dapat dipindahkan sebagai satu berkas, atau impor satu" },
       "settings-r2-sync": { "title": "Pengaturan server sinkronisasi", "description": "Buka pengaturan server sinkronisasi" },
       "sync-now": { "title": "Sinkronkan sekarang", "description": "Sinkronkan tema AI" },
       "export-lyric-cache": { "title": "Ekspor lirik tersimpan", "description": "Simpan semua lirik di perangkat ini sebagai .fia dan LRC enhanced dalam satu zip" },
@@ -1590,7 +1599,14 @@ export default {
         "waiting": "Menunggu pemutaran",
         "separating": "Memisahkan",
         "ready": "Stem sedang aktif",
-        "failed": "Lagu ini tidak bisa dipisah; diputar apa adanya",
+        "failed": {
+          "notCached": "Audio lagu ini tidak bisa dibaca: belum di-cache dan tidak ada URL yang bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "unreadable": "URL atau file audio lagu ini tidak bisa dibaca. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "preview": "Hanya cuplikan pratinjau, bukan lagu utuh: tidak dipisah. Diputar apa adanya",
+          "decode": "Audio lagu ini gagal didekode. Diputar apa adanya",
+          "gpu": "GPU gagal saat memisahkan lagu ini. Diputar apa adanya; geser posisi untuk mencoba lagi",
+          "player": "Modul pemutar mixer bermasalah. Diputar apa adanya"
+        },
         "notFollowing": "Sumber yang diputar tidak cocok dengan yang dipisah; diputar apa adanya",
         "tooLong": "Lebih dari 20 menit; tidak dipisah"
       },
@@ -1821,6 +1837,8 @@ export default {
       "feedbackHint": "Laporkan masalah mod ke pembuatnya, bukan ke repositori Folia.",
       "noFeedback": "Mod ini tidak mencantumkan tempat melapor.",
       "markExternal": "Tautan luar",
+      "releaseNote": "Dari GitHub Release milik pembuat ({{tag}}, {{size}}). Berkas ini tidak ditinjau atau ditandatangani Folium; kamu akan ditanya lagi sebelum dijalankan, dan masalah dilaporkan ke pembuatnya.",
+      "releaseManual": "Unduh manual dari GitHub, lalu seret zip-nya ke daftar mod",
       "markForced": "Dimuat paksa",
       "markExpired": "Rentang kedaluwarsa",
       "betaNote": "Mod beta hanya lolos tinjauan keamanan; fiturnya mungkin belum lengkap atau tidak berfungsi.",
@@ -2026,10 +2044,13 @@ export default {
       "no-expired-range": "Tidak ada mod dengan rentang versi kedaluwarsa untuk diizinkan",
       "range-override-failed": "Tidak bisa diizinkan: {{value}}",
       "uninstall-not-user-mod": "Hanya mod di folder mod pengguna yang bisa dicopot di sini",
-      "uninstall-trash-failed": "Folder mod tidak bisa dipindah ke tempat sampah. Mod sudah dihentikan; Anda bisa menghapusnya dari folder mod",
+      "uninstall-trash-failed": "Folder mod tidak bisa dihapus dari folder mods. Mod masih terpasang; Anda bisa mencoba menghapus foldernya sendiri",
       "uninstall-failed": "Gagal mencopot: {{value}}",
       "market-mod-not-found": "Mod ini tidak ada di pasar mod",
       "market-checksum-mismatch": "Paket yang diunduh tidak cocok dengan checksum-nya dan dibuang",
+      "market-release-unreachable": "Rilis pembuat tidak bisa diunduh lewat GitHub maupun proxy publik ({{value}})",
+      "market-release-reserved": "Ini id sumber bawaan; tidak bisa dipasang dari rilis luar",
+      "market-release-replaces-signed": "Salinan terpasang ditandatangani Folium dan tidak diganti oleh rilis luar; copot dulu untuk memakai versi pembuat",
       "market-digest-mismatch": "Isi paket berbeda dari yang tercatat di pasar; ditolak",
       "market-id-mismatch": "Paket berisi mod yang berbeda dari yang tercatat di pasar; ditolak",
       "market-version-mismatch": "Versi paket berbeda dari yang tercatat di pasar; ditolak",
@@ -3315,6 +3336,8 @@ export default {
     "latticeWallForm_radio": "Dinding radio",
     "latticeRadioHideUpcoming": "Sembunyikan lagu berikutnya",
     "latticeRadioHideUpcomingDesc": "Di dinding radio, lagu yang belum diputar tetap tertutup sampai gilirannya. FM Pribadi selalu begini.",
+    "latticeAutoFocusOnSongChange": "Fokus otomatis saat lagu berganti",
+    "latticeAutoFocusOnSongChangeDesc": "Saat lagu berganti, bawa poster yang diputar kembali ke tengah dinding poster. Jika mati, dinding tetap di tempat Anda menjelajah; dinding radio tidak terpengaruh.",
     "latticePosterTint": "Warna fokus poster",
     "latticePosterTintDesc": "Warnai poster nonaktif agar poster yang diputar, difokuskan, atau disorot lebih menonjol.",
     "latticePosterTintCustomColor": "Paksa warna khusus",
@@ -4389,6 +4412,48 @@ export default {
     "monetGroupLayoutPosition": "Tata Letak & Posisi",
     "monetGroupFiltersPostProcessing": "Filter & Pasca-pemrosesan",
     "monetGroupColorTintWash": "Pewarnaan & Cuci Warna",
+    "allSettingsGroupMods": "Mod",
+    "allSettingsGroupGraphics": "Performa",
+    "allSettingsGroupDesktop": "Desktop",
+    "allSettingsGroupStorage": "Penyimpanan",
+    "allSettingsGroupIntegration": "Integrasi",
+    "allSettingsGroupGeneral": "Umum",
+    "allSettingsGroupInteraction": "Pintasan",
+    "allSettingsGroupPlayback": "Pemutaran",
+    "allSettingsGroupLyrics": "Lirik",
+    "allSettingsGroupHome": "Beranda & Playlist",
+    "allSettingsGroupPlayer": "Pemutar",
+    "allSettingsGroupAppearance": "Tampilan",
+    "allSettingsImportReloadHint": "Halaman dimuat ulang sekali setelah ditulis, supaya semua pengaturan berlaku.",
+    "allSettingsImportMods": "Berkas mencantumkan {{n}} mod. Mengimpor pengaturan tidak memasang apa pun.",
+    "allSettingsImportSkipped": "{{n}} entri dilewati: versi ini tidak mengenalinya",
+    "allSettingsImportShowKeys": "Tampilkan pengaturan di grup ini",
+    "allSettingsImportGroupCount": "{{n}} pengaturan",
+    "allSettingsImportPickNone": "Pilih kosong",
+    "allSettingsImportPickAll": "Pilih semua",
+    "allSettingsImportSummary": "{{groups}} grup - {{n}} pengaturan akan berubah",
+    "allSettingsImportNothing": "Setelan di berkas ini sama dengan yang tersimpan di sini.",
+    "allSettingsImportApply": "Terapkan {{n}} pengaturan",
+    "allSettingsImportConfirmDesc": "Hanya grup yang kamu pilih yang ditulis. Kredensial, model, dan endpoint tidak pernah ada di berkas ini, tetapi alamat seperti host pemutar dan tautan lapisan video ada di dalamnya.",
+    "allSettingsImportConfirmTitle": "Ambil pengaturan ini?",
+    "allSettingsImportNothingPicked": "Tidak ada yang dipilih, tidak ada yang berubah",
+    "allSettingsImportApplied": "{{n}} pengaturan ditulis, memuat ulang...",
+    "allSettingsImportFailed": "Impor gagal",
+    "allSettingsImportUnreadable": "Itu bukan berkas pengaturan Folia",
+    "allSettingsDesktopStays": "Sakelar tray, wallpaper, jendela, dan mod tetap di mesin tempat ia diatur: proses utama memegangnya dan menuliskannya kembali saat mulai.",
+    "allSettingsExportFailed": "Berkas pengaturan tidak dapat disimpan",
+    "allSettingsExported": "Berkas pengaturan tersimpan",
+    "allSettingsFileTooLarge": "Berkas ini lebih dari 4 MB, terlalu besar untuk berkas pengaturan",
+    "allSettingsChooseFile": "Pilih Berkas",
+    "allSettingsPreview": "Pratinjau Perubahan",
+    "allSettingsImportPlaceholder": "Tempel JSON berkas pengaturan di sini...",
+    "allSettingsCopyJson": "Salin JSON",
+    "allSettingsDownload": "Unduh Berkas",
+    "allSettingsImportTitle": "Impor Semua Pengaturan",
+    "allSettingsImportReset": "kembalikan ke bawaan",
+    "allSettingsGroupVisualConfig": "Tampilan & tema (kode konfigurasi)",
+    "allSettingsExportTitle": "Ekspor Semua Pengaturan",
+    "allSettingsTitle": "Semua Pengaturan",
     "importExportTitle": "Cadangkan & Impor",
     "importPlaceholder": "Tempel kode konfigurasi, JSON, atau URL OBS di sini...",
     "importBtn": "Impor Konfigurasi",
@@ -4709,6 +4774,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Playlist Pribadi QQ Music",
         "description": "Setelah masuk, playlist pribadi buatan Anda kini dapat memuat lagu dengan paging sungguhan. Backend yang di-host sendiri harus memakai qq-music-api 3.1.2 atau lebih baru; backend lama beralih otomatis, dan playlist yang tidak dapat dibaca kini menjelaskan bahwa playlist itu tidak publik, alih-alih tampil kosong tanpa keterangan."
+      }
+    },
+    "v0_8_2": {
+      "intro": "Selamat datang di 0.8.2, Severance Update SP2—perbaikan cepat kedua untuk 0.8.0. Sejak 0.8.1, folder lokal yang diimpor versi lama tidak bisa dibaca setelah aplikasi dibuka ulang, sehingga lagunya tidak bisa diputar dan impor ulang tidak tersimpan; kini Folia menampilkan folder-folder itu saat dibuka, dan memilih ulang setiap folder aslinya akan memulihkannya, dengan playlist, lirik yang dicocokkan, dan catatan tetap tersimpan. Berikut ini tetap isi Severance Update: Setiap sumber musik kini adalah mod yang bisa dinyalakan dan dimatikan, dan ada pasar mod, playlist Folia yang mencampur lagu dari sumber mana pun, Momen untuk menulis catatan pada lagu, serta mixer stem.",
+      "sourceMods": {
+        "title": "Sumber musik kini berupa mod",
+        "description": "Kesepuluh sumber bawaan kini menjadi mod sumber: nyalakan atau matikan satu per satu, lihat penyimpanannya, dan hapus datanya di Pengaturan → Sumber. Saat pertama dibuka, Folia menanyakan platform yang kamu pakai. Sumber baru LX Music bisa mengimpor skrip sumber kustom."
+      },
+      "modMarket": {
+        "title": "Pasar mod",
+        "description": "Jelajahi, pasang, perbarui, dan copot mod di jendela Mod. Sistem mod aktif secara default; mod komunitas pihak ketiga perlu dinyalakan dulu sakelarnya di halaman Mod."
+      },
+      "foliaPlaylists": {
+        "title": "Playlist Folia",
+        "description": "Satu playlist bisa berisi lagu dari sumber yang berbeda. Simpan playlist atau album platform sebagai playlist Folia, perbarui dari aslinya nanti, dan ekspor atau impor. Playlist lokal lamamu sudah dipindahkan ke sini, dan tab beranda kini punya dua tingkat."
+      },
+      "moments": {
+        "title": "Momen",
+        "description": "Buku catatan punya halaman keempat, Momen: beri tag pada lagu, tulis komentar, dan tinggalkan tanda di linimasa yang muncul di bilah progres. Komentar bisa diekspor dan diimpor."
+      },
+      "stemMixer": {
+        "title": "Mixer stem",
+        "description": "Efek audio punya mixer stem baru: GPU memisahkan lagu secara langsung menjadi drum, bas, lainnya, dan vokal, masing-masing dengan levelnya sendiri, plus preset karaoke dan hanya vokal sekali ketuk."
+      },
+      "moreDetails": {
+        "title": "Peningkatan lainnya",
+        "description": "Bilah progres menandai awal reff. Jendela utama bisa diperbesar secara keseluruhan. Dengan ffmpeg lengkap terpasang, kamu bisa mengekspor video berlatar transparan. Hasil pencarian memuat lebih banyak saat digulir sampai bawah."
+      }
+    },
+    "v0_8_1": {
+      "intro": "Selamat datang di 0.8.1, Severance Update SP1—perbaikan cepat untuk 0.8.0. Penginstal kini memperbaiki instalasi di folder tertentu yang langsung keluar saat dibuka; saat perangkat lunak keamanan seperti Kaspersky memblokir aplikasi, dialog menjelaskan penyebab dan solusinya; FM Pribadi QQ Music berpindah ke halaman berikutnya saat berlanjut, dan lagu yang sudah ditarik ditandai serta dicarikan versi lain yang bisa diputar. Berikut ini tetap isi Severance Update: Setiap sumber musik kini adalah mod yang bisa dinyalakan dan dimatikan, dan ada pasar mod, playlist Folia yang mencampur lagu dari sumber mana pun, Momen untuk menulis catatan pada lagu, serta mixer stem.",
+      "sourceMods": {
+        "title": "Sumber musik kini berupa mod",
+        "description": "Kesepuluh sumber bawaan kini menjadi mod sumber: nyalakan atau matikan satu per satu, lihat penyimpanannya, dan hapus datanya di Pengaturan → Sumber. Saat pertama dibuka, Folia menanyakan platform yang kamu pakai. Sumber baru LX Music bisa mengimpor skrip sumber kustom."
+      },
+      "modMarket": {
+        "title": "Pasar mod",
+        "description": "Jelajahi, pasang, perbarui, dan copot mod di jendela Mod. Sistem mod aktif secara default; mod komunitas pihak ketiga perlu dinyalakan dulu sakelarnya di halaman Mod."
+      },
+      "foliaPlaylists": {
+        "title": "Playlist Folia",
+        "description": "Satu playlist bisa berisi lagu dari sumber yang berbeda. Simpan playlist atau album platform sebagai playlist Folia, perbarui dari aslinya nanti, dan ekspor atau impor. Playlist lokal lamamu sudah dipindahkan ke sini, dan tab beranda kini punya dua tingkat."
+      },
+      "moments": {
+        "title": "Momen",
+        "description": "Buku catatan punya halaman keempat, Momen: beri tag pada lagu, tulis komentar, dan tinggalkan tanda di linimasa yang muncul di bilah progres. Komentar bisa diekspor dan diimpor."
+      },
+      "stemMixer": {
+        "title": "Mixer stem",
+        "description": "Efek audio punya mixer stem baru: GPU memisahkan lagu secara langsung menjadi drum, bas, lainnya, dan vokal, masing-masing dengan levelnya sendiri, plus preset karaoke dan hanya vokal sekali ketuk."
+      },
+      "moreDetails": {
+        "title": "Peningkatan lainnya",
+        "description": "Bilah progres menandai awal reff. Jendela utama bisa diperbesar secara keseluruhan. Dengan ffmpeg lengkap terpasang, kamu bisa mengekspor video berlatar transparan. Hasil pencarian memuat lebih banyak saat digulir sampai bawah."
       }
     },
     "v0_8_0": {
@@ -6057,7 +6176,74 @@ export default {
     "matchingNote_other": "{{names}} tetap berjalan di latar belakang meski tidak dicentang, hanya untuk mencari lirik dan info lagu lokal.",
     "settingsHint": "Anda bisa mengubahnya nanti di Opsi → Sumber.",
     "navidromeNote": "Navidrome adalah server musik yang Anda jalankan sendiri. Tidak ada di daftar ini; hubungkan di Pengaturan.",
-    "navidromeButton": "Hubungkan di Pengaturan"
+    "navidromeButton": "Hubungkan di Pengaturan",
+    "externalTag": "Mod pihak ketiga",
+    "moreSources": "Jelajahi mod sumber lainnya"
+  },
+  "localFolderAccess": {
+    "title": "Pilih ulang folder lokal",
+    "description": "Perubahan keamanan dalam pembaruan ini membatalkan akses folder yang disimpan versi lama, jadi lagu di folder berikut untuk sementara tidak bisa diputar. Pilih ulang setiap folder, folder yang sama seperti sebelumnya, untuk memulihkannya; playlist, lirik yang dicocokkan, dan catatan tetap tersimpan.",
+    "songCount_one": "{{count}} lagu",
+    "songCount_other": "{{count}} lagu",
+    "pick": "Pilih ulang",
+    "result": {
+      "restored": "Dipulihkan",
+      "scanning": "Memproses…",
+      "mismatch": "Lagu-lagu ini tidak ada di folder itu. Pilih folder aslinya",
+      "failed": "Gagal dipulihkan. Coba lagi",
+      "retry": "Klik \"Pilih ulang\" sekali lagi"
+    },
+    "laterHint": "Halaman ini hanya muncul sekali. Nanti, klik \"Impor Ulang\" pada folder lokal untuk memilihnya lagi.",
+    "later": "Nanti saja",
+    "done": "Selesai",
+    "mismatch": "Lagu dari \"{{folder}}\" tidak ada di folder yang dipilih. Pilih folder aslinya.",
+    "clickAgain": "Klik sekali lagi untuk memilih folder \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "Folia tidak lagi menyertakan {{name}}",
+    "description": "Mulai versi ini Folia tidak lagi menyertakan {{name}}. Selanjutnya:",
+    "onboardingDescription": "{{name}} yang dicentang di panduan awal tidak terpasang. Selanjutnya:",
+    "removeTitle": "Hapus {{name}}",
+    "removeBody": "Berhenti memakai {{name}} dan hapus login serta data yang ditinggalkannya di komputer ini. Lagu-lagunya di playlist, antrean, dan buku catatan tetap disimpan.",
+    "removeAction": "Bersihkan dan hapus",
+    "removing": "Menghapus…",
+    "removeFailed": "Tidak terhapus: {{reason}}",
+    "removedToast": "Login dan data {{name}} di komputer ini sudah dihapus",
+    "removedPartlyToast": "Data {{name}} hanya terhapus sebagian; sisanya dicatat di log runtime.",
+    "installTitle": "Unduh mod yang disarankan",
+    "thirdPartyTag": "Mod pihak ketiga",
+    "installAction": "Unduh dan aktifkan",
+    "installing": "Memasang…",
+    "installFailed": "Tidak terpasang: {{reason}}",
+    "notListed": "Katalog pasar mod belum mencantumkan mod ini. Coba lagi nanti, atau buka pasar mod untuk melihat mod sumber lain.",
+    "marketTitle": "Cari lagi di pasar mod",
+    "marketBody": "Lihat mod sumber lain.",
+    "marketAction": "Buka pasar mod",
+    "close": "Mengerti",
+    "laterHint": "Nanti juga bisa dipasang di Pengaturan → Sumber.",
+    "askAgainHint": "Jika ditutup sekarang, kamu akan diingatkan lagi saat aplikasi dibuka berikutnya.",
+    "closeWhileInstallingHint": "Jendela ini boleh ditutup: pemasangan berlanjut di latar belakang, dan hasilnya akan diberitahukan.",
+    "downloading": "Mengunduh mod yang disarankan untuk {{name}}…",
+    "installedToast": "Mod yang disarankan untuk {{name}} sudah terpasang dan aktif",
+    "installFailedToast": "Mod yang disarankan untuk {{name}} tidak terpasang: {{reason}}"
+  },
+  "qishuiRetired": {
+    "title": "Qishui Music bawaan telah dihapus",
+    "description": "Pustaka pihak ketiga yang dipakai sumber Qishui Music telah dihapus oleh pembuatnya, dan kami tidak bisa memelihara sumber ini lagi, jadi versi ini menghapus sumber Qishui Music bawaan. Lagu Qishui di playlist, antrean, dan buku catatan Anda tetap disimpan. Selanjutnya:",
+    "keepTitle": "Pertahankan Qishui lama (tidak dipelihara lagi)",
+    "keepBody": "Pasang versi arsip Qishui yang ditandatangani resmi dari pasar mod; login Qishui yang tersimpan di komputer ini tetap dipakai. Versi arsip sudah memperbaiki masalah terbaru saat semua lagu tidak bisa diputar. Ini pembaruan terakhirnya: jika layanan Qishui berubah lagi dan rusak, tidak akan diperbaiki.",
+    "keepAction": "Pasang dan aktifkan",
+    "keepInstalling": "Memasang dari pasar mod…",
+    "keepFailed": "Versi arsip tidak terpasang: {{reason}}. Login Qishui di komputer ini disimpan dulu; Anda akan ditanya lagi saat Folia dimulai berikutnya.",
+    "smtcTitle": "Pasang mod SMTC Bridge",
+    "smtcBody": "Mod komunitas, khusus Windows. Tetap putar di aplikasi resmi Qishui Music; Folia membaca lagu yang sedang diputar dari sesi media sistem dan menampilkan liriknya di Mode Stage.",
+    "smtcAction": "Lihat di pasar mod",
+    "awesomeTitle": "Cari mod sumber di Awesome-Folia",
+    "awesomeBody": "Bagian Awesome-Folia di pasar mod berisi mod sumber yang dipelihara penulis pihak ketiga. Silakan jelajahi sendiri.",
+    "awesomeAction": "Buka Awesome-Folia",
+    "signedOutHint": "Jika Anda tidak mempertahankan versi lama, login Qishui di komputer ini akan dihapus.",
+    "close": "Mengerti"
   },
   "librarySuiteOnboarding": {
     "title": "Pustaka mau tampil seperti apa?",
@@ -7520,7 +7706,7 @@ export default {
         "notQueue": "Menambahkan ke buku catatan tidak mengubah antrean putar; yang sedang diputar tetap berjalan. Tanda kecil yang samar selalu ada di tepi kiri atas; arahkan penunjuk ke sana dan tanda itu terbuka menjadi label kertas yang menunjukkan jumlah lagu di dalamnya. Bentuk tandanya bisa diganti di Pengaturan.",
         "otherWays": "Untuk lagu yang sedang diputar, tekan : untuk mode eksekusi lalu S. Di halaman koleksi, “Tambahkan semua ke buku catatan” mengambil lagu halaman itu sekaligus, hanya yang tersaring bila filter aktif: di Grid ada di panel info, di Bravais di bawah “⋯ Lainnya” pada strip info.",
         "open": "Klik pegangannya, atau tekan {{mod}} + J, untuk membuka buku catatan; di mode eksekusi tombolnya J. Tekan lagi untuk menutupnya.",
-        "handleDrag": "Tekan dan tahan pegangan (atau tahan sambil geser naik / turun) untuk memindahkannya; lepaskan di ketinggian yang pas dan tersimpan sebagai pengaturan \u0022posisi pegangan\u0022, tetap di sana lain kali.",
+        "handleDrag": "Tekan dan tahan pegangan (atau tahan sambil geser naik / turun) untuk memindahkannya; lepaskan di ketinggian yang pas dan tersimpan sebagai pengaturan “Tinggi tab samping”, tetap di sana lain kali.",
         "groups": "Lagu dikelompokkan per sumber: satu kelompok per platform daring, satu untuk berkas lokal, satu untuk Navidrome. Asal tiap lagu (daftar putar atau pencarian mana) tertulis setelah artisnya.",
         "groupActions": "Di kanan kepala kelompok: “Antrekan grup ini” dan “Tambahkan grup ini ke daftar putar…”. Satu daftar putar hanya menerima lagu dari satu sumber; karena dikelompokkan per sumber, satu kelompok pas untuk satu daftar putar.",
         "rowActions": "Arahkan penunjuk ke sebuah baris untuk: putar di antrean, tambahkan ke antrean, tambahkan ke daftar putar, dan keluarkan dari buku catatan. Lagu tetap ada setelah dimasukkan ke antrean atau daftar putar; keluarkan sendiri bila sudah tidak perlu.",

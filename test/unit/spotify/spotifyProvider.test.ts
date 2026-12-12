@@ -400,7 +400,7 @@ describe('Spotify through the facade', () => {
         expect(omni.getProviderSummaries().find(provider => provider.providerId === 'spotify')).toMatchObject({ displayName: 'Spotify', requiresAccount: true });
         expect(omni.confirmsLoginInBrowser('spotify')).toBe(true);
         // (YouTube Music is confirmed in the browser too: ytmOmni.test.ts.)
-        for (const other of ['netease', 'kugou', 'qq', 'bodian']) expect(omni.confirmsLoginInBrowser(other)).toBe(false);
+        for (const other of ['kugou', 'qq', 'bodian']) expect(omni.confirmsLoginInBrowser(other)).toBe(false);
         request.mockImplementation(async (operation: string) => (operation === 'login_start' ? { key: 'key-1', expiresInMs: 600000 } : true));
         expect(await omni.startLogin('spotify')).toEqual({ key: 'key-1', imageUrl: '' });
         // The attempt, then the desktop side's 60 s of reading the account again and one 30 s read.

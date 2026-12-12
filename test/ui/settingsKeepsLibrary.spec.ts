@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/settingsKeepsLibrary.spec.ts
 // 设置弹窗盖在资料库首页上时资料库原地留着（2026-10-09，用户要求）：
@@ -20,7 +20,7 @@ const visualizerMounted = (page: Page) => page.getByTestId('player-visual-surfac
 
 const boot = async (page: Page, suite: 'bravais' | 'grid') => {
     // 保留真实的 matchMedia：设置弹窗的宽版布局按 (min-width: 768px) 分支。
-    await installBaseState(page, { neteaseMode: 'logged-in', preserveNativeMediaQueries: true });
+    await installBaseState(page, { kugouMode: 'logged-in', preserveNativeMediaQueries: true });
     await page.addInitScript((suiteId) => {
         localStorage.setItem('library_suite', suiteId);
         if (suiteId === 'bravais') {
@@ -34,15 +34,15 @@ const boot = async (page: Page, suite: 'bravais' | 'grid') => {
             getCacheDirectory: async () => ({ path: '', isDefault: true }),
         });
     }, suite);
-    await mockNeteaseApi(page, 'logged-in');
+    await mockKugouApi(page);
     await openApp(page);
 };
 
-/** 记下首页数据请求（mock 的网易接口）：设置开关前后数一遍，不应该多。 */
+/** 记下首页数据请求（mock 的酷狗接口）：设置开关前后数一遍，不应该多。 */
 const countHomeRequests = (page: Page) => {
     const urls: string[] = [];
     page.on('request', (request) => {
-        if (request.url().includes('__mock_netease__')) urls.push(request.url());
+        if (request.url().includes('__mock_kugou__')) urls.push(request.url());
     });
     return urls;
 };

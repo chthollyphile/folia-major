@@ -157,6 +157,8 @@ export function evaluatorVars(state, config, adapter, contract, verify, worktree
         worktree, base: verify.mergeBase, head: verify.head,
         contract: contractBlock(contract),
         verify: verify.checks.map(check => `- ${check.ok ? '✓' : '✗'} ${check.id}（${check.kind}）：${check.summary}`).join('\n'),
+        // Aeolian 在这里放实现者的说明和维护者实测的项；Coven 的任务没有
+        notes: '',
         deterministicKinds: deterministicKinds(adapter).join('、'),
         runRequirement: mustRun ? (project.runApp ?? DEFAULT_RUN_APP) : '契约里没有这一项，R2 及以下可以不跑应用。',
         schema: EVALUATOR_SCHEMA,

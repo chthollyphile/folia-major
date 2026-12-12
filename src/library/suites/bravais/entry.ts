@@ -12,7 +12,7 @@ import type { LibraryNavigationContext } from '../../core/suite/suite.contract';
 // B8 起歌手页也由 bravais 渲染（10 个动作）；B8 当时账户仍回退 grid，B10 起账户也由 bravais 渲染（见下一行）。
 // B9 起首页五个页签都铺墙，声明 grid 的全部 15 个首页动作（见 HOME_ACTIONS）；后来探索页卡片上的两个只有 bravais 声明（共 17 个）。
 // B10 起账户也由 bravais 渲染（登录与确认在缝里，见 ACCOUNT_ACTIONS），不再回退 grid 的登录弹窗。
-// 本文件只能静态 import react（test/unit/library/suiteEntries.test.ts）：组件与 stage 一律 React.lazy，
+// 本文件只能静态 import react（Dedicatus D309）：组件与 stage 一律 React.lazy，
 // 没选 bravais 的人不加载它的任何 chunk。
 
 /**

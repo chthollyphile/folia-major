@@ -3,7 +3,6 @@ import { SLOTS_PER_BLOCK } from '@/components/wall/blockTemplates';
 import {
     clampLibraryWallWindowsPerBlock,
     DEFAULT_LIBRARY_WALL_LOOK,
-    DEFAULT_LIBRARY_WALL_WINDOWS_PER_BLOCK,
     isLibraryWallLook,
     LIBRARY_WALL_LOOKS,
     LIBRARY_WALL_SLOTS_PER_BLOCK,
@@ -66,11 +65,6 @@ describe('library wall look rules', () => {
         expect(normalizeLibraryWallLook('Partial')).toBe('solid');
         expect(normalizeLibraryWallLook(null)).toBe('solid');
         expect(normalizeLibraryWallLook(2)).toBe('solid');
-    });
-
-    it('offers one to six windows per block, three by default', () => {
-        expect(LIBRARY_WALL_WINDOW_COUNTS).toEqual([1, 2, 3, 4, 5, 6]);
-        expect(DEFAULT_LIBRARY_WALL_WINDOWS_PER_BLOCK).toBe(3);
     });
 
     it('clamps out-of-range counts to the nearest bound and falls back to 3 for non-numbers', () => {

@@ -27,7 +27,7 @@ import { ACTIONS, isRelativePath } from './contract.mjs';
  *   itemKeyPattern?: RegExp,
  *   baseRisk: (item: CovenItem) => string,
  *   ledger?: { files: string[], growth: (ctx: { readBase: (file: string) => string|null, readHead: (file: string) => string|null, renameMap: Map<string, string>, newFiles: Set<string> }) => string[] },
- *   checks: Record<string, { deterministic: boolean, order?: number, runsApp?: boolean, validate?: (verify: any) => string|null, run?: (ctx: CheckContext) => CheckResult }>,
+ *   checks: Record<string, { deterministic: boolean, order?: number, runsApp?: boolean, manual?: boolean, validate?: (verify: any) => string|null, run?: (ctx: CheckContext) => CheckResult }>,
  *   requiredKinds?: Record<string, string[]>,
  *   worktree?: { flags?: string[], setup?: (ctx: { root: string, worktree: string, flags: Record<string, boolean> }) => void, inspect?: (worktree: string) => string[] },
  *   prompts: { planner: (ctx: any) => Record<string, string>, generator: (ctx: any) => Record<string, string>, evaluator: (ctx: any) => Record<string, string> },
@@ -120,6 +120,8 @@ export function validateAdapter(adapter, { config = {} } = {}) {
         if (typeof check?.deterministic !== 'boolean') problems.push(`checks.${kind}.deterministic 要写 true 或 false`);
         if (check?.deterministic && !isFunction(check.run)) problems.push(`checks.${kind} 是确定性的，要有 run`);
         if (check?.validate !== undefined && !isFunction(check.validate)) problems.push(`checks.${kind}.validate 要是函数`);
+        if (check?.manual !== undefined && typeof check.manual !== 'boolean') problems.push(`checks.${kind}.manual 要写 true 或 false`);
+        if (check?.manual && (check.deterministic || check.runsApp)) problems.push(`checks.${kind} 是维护者实测的（manual），不能同时是确定性的或要代理真跑应用的`);
     }
     for (const [action, kinds] of Object.entries(adapter.requiredKinds ?? {})) {
         if (!ACTIONS.includes(action)) problems.push(`requiredKinds 的 ${action} 不是认识的动作（${ACTIONS.join('、')}）`);
@@ -143,6 +145,9 @@ export function validateAdapter(adapter, { config = {} } = {}) {
         worktree: { ...adapter.worktree, flags },
     };
 }
+
+/** 维护者实测的验收种类（manual）：代理做不到（要管理员权限、真实账号、别的系统、实体设备……），Aeolian 开 PR 后交给维护者，不自动合并。 */
+export const manualKinds = adapter => Object.keys(adapter.checks).filter(kind => checkOf(adapter.checks, kind)?.manual === true);
 
 /** 确定性的验收种类（verify 自己跑出结果的）。 */
 export const deterministicKinds = adapter => Object.keys(adapter.checks).filter(kind => checkOf(adapter.checks, kind)?.deterministic);

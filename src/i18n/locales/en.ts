@@ -32,6 +32,11 @@ export default {
     "clearDone": "The data of {{name}} was cleared; the next time it runs it is signed out.",
     "clearPartial": "The data of {{name}} was only partly cleared; what was left is in the runtime log.",
     "clearFailed": "The data of {{name}} was not cleared: {{reason}}",
+    "externalMissing": "{{name}} · not installed",
+    "externalInstall": "Install the recommended mod",
+    "externalInstalling": "Installing…",
+    "externalFindMods": "Find source mods in the mod market",
+    "externalInstalledOff": "The recommended mod for {{name}} is installed but not switched on; you can switch it on in the Mods page.",
     "switchFailed": "{{name}} was not switched: {{reason}}",
     "noticeActionFailed": "\"{{name}}\" was not changed: {{reason}}",
     "actionAssignClaim": "Let it take over…",
@@ -41,6 +46,7 @@ export default {
     "notice_claim-signature-invalid": "The files of \"{{mod}}\" changed after it was signed, so it cannot take over another source and runs under its own name only.",
     "notice_claim-unknown-source": "{{source}}, which \"{{mod}}\" claims, is not in the trusted table of built-in sources; it cannot be taken over.",
     "notice_claim-outside-row": "The old data \"{{mod}}\" claims goes beyond what {{source}} had; it cannot take it over.",
+    "notice_claim-not-official": "{{source}}, which \"{{mod}}\" claims, is no longer built in: only its officially signed archived version may take it over and use the old sign-in, so \"{{mod}}\" runs under its own name.",
     "notice_override-unconfirmed": "The mods folder holds v{{version}} of \"{{mod}}\" (officially signed, newer than the built-in one); once confirmed it replaces the built-in copy.",
     "notice_override-not-verified": "v{{version}} of \"{{mod}}\" in the mods folder did not pass the official signature check; the built-in copy stays.",
     "notice_override-not-newer": "v{{version}} of \"{{mod}}\" in the mods folder is not newer than the built-in copy; the built-in copy stays.",
@@ -66,8 +72,10 @@ export default {
       "no-electron-bridge": "Only the desktop app can do this",
       "mod-content-unverifiable": "The mod's files could not be read",
       "claim-signature-invalid": "The signature does not match the files",
+      "claim-not-official": "only its officially signed archived version may take it over",
       "mod-does-not-claim": "This mod does not claim it",
       "source-is-carried": "The installation carries this source; no other mod can take it over",
+      "mod-system-disabled": "The mod system is off, so this cannot be cleared now",
       "unknown": "Unknown reason"
     }
   },
@@ -1163,6 +1171,7 @@ export default {
       "desktop-toggle-lyric-api": { "title": "Lyrics API", "description": "Toggle the local unauthenticated lyrics endpoint" },
       "settings-obs-copy-css": { "title": "Copy OBS CSS", "description": "Copy the OBS Browser Source Custom CSS carrying uploaded assets" },
       "settings-storage": { "title": "Storage settings", "description": "Open cache and storage settings" },
+      "settings-all-settings": { "title": "All settings", "description": "Save every portable setting as one file, or take one" },
       "settings-r2-sync": { "title": "Sync server settings", "description": "Open sync server settings" },
       "sync-now": { "title": "Sync now", "description": "Sync AI themes" },
       "export-lyric-cache": { "title": "Export cached lyrics", "description": "Save every lyric on this device as .fia and enhanced LRC in one zip" },
@@ -1590,7 +1599,14 @@ export default {
         "waiting": "Waiting for playback",
         "separating": "Separating",
         "ready": "Stems in effect",
-        "failed": "This song cannot be separated; playing it as recorded",
+        "failed": {
+          "notCached": "Can't read this song's audio: not cached, and no URL to read. Playing it as recorded; seek to try again",
+          "unreadable": "This song's audio URL or file could not be read. Playing it as recorded; seek to try again",
+          "preview": "Only a preview clip, not the whole song: not separated. Playing it as recorded",
+          "decode": "This song's audio could not be decoded. Playing it as recorded",
+          "gpu": "The GPU failed while separating this song. Playing it as recorded; seek to try again",
+          "player": "The mixer's playback module failed. Playing it as recorded"
+        },
         "notFollowing": "The playing source does not match the separated one; playing it as recorded",
         "tooLong": "Longer than 20 minutes; not separated"
       },
@@ -1821,6 +1837,8 @@ export default {
       "feedbackHint": "Report problems with a mod to its author, not to Folia's repository.",
       "noFeedback": "This mod lists nowhere to report problems.",
       "markExternal": "External",
+      "releaseNote": "From the author’s GitHub Release ({{tag}}, {{size}}). The file is not reviewed or signed by Folium; you will be asked again before it runs, and problems go to the author.",
+      "releaseManual": "Download it from GitHub by hand, then drop the zip on the mods list",
       "markForced": "Forced",
       "markExpired": "Range expired",
       "betaNote": "Beta mods have only passed a security review; they may be incomplete or not work at all.",
@@ -2026,10 +2044,13 @@ export default {
       "no-expired-range": "No mod with an expired version range to let through",
       "range-override-failed": "Could not let it through: {{value}}",
       "uninstall-not-user-mod": "Only mods in the user mods folder can be uninstalled here",
-      "uninstall-trash-failed": "Could not move the mod's folder to the trash. The mod is stopped; you can delete it from the mods folder",
+      "uninstall-trash-failed": "Could not remove the mod's folder from the mods folder. The mod is still installed; you can try deleting its folder yourself",
       "uninstall-failed": "Uninstall failed: {{value}}",
       "market-mod-not-found": "This mod is not in the mod market",
       "market-checksum-mismatch": "The downloaded package does not match its checksum and was discarded",
+      "market-release-unreachable": "Could not download the author’s release from GitHub or the public proxies ({{value}})",
+      "market-release-reserved": "This is a built-in source’s id; it cannot be installed from an outside release",
+      "market-release-replaces-signed": "The installed copy is signed by Folium and is not replaced by an outside release; uninstall it first to use the author’s build",
       "market-digest-mismatch": "The package's contents differ from what the market lists; refused",
       "market-id-mismatch": "The package holds a different mod than the market lists; refused",
       "market-version-mismatch": "The package holds another version than the market lists; refused",
@@ -3315,6 +3336,8 @@ export default {
     "latticeWallForm_radio": "Radio wall",
     "latticeRadioHideUpcoming": "Keep upcoming songs hidden",
     "latticeRadioHideUpcomingDesc": "On the radio wall, songs not played yet stay face down until their turn. Personal FM always works this way.",
+    "latticeAutoFocusOnSongChange": "Auto-focus on track change",
+    "latticeAutoFocusOnSongChangeDesc": "When the track changes, bring the playing poster back to the center of the poster wall. When off, the wall stays where you are browsing; the radio wall is not affected.",
     "latticePosterTint": "Poster focus tint",
     "latticePosterTintDesc": "Colour inactive posters so the playing, focused, or hovered poster stands out.",
     "latticePosterTintCustomColor": "Force a custom colour",
@@ -4389,6 +4412,48 @@ export default {
     "monetGroupLayoutPosition": "Layout & Position",
     "monetGroupFiltersPostProcessing": "Filters & Post-processing",
     "monetGroupColorTintWash": "Color Tint & Wash",
+    "allSettingsGroupMods": "Mods",
+    "allSettingsGroupGraphics": "Performance",
+    "allSettingsGroupDesktop": "Desktop",
+    "allSettingsGroupStorage": "Storage",
+    "allSettingsGroupIntegration": "Integrations",
+    "allSettingsGroupGeneral": "General",
+    "allSettingsGroupInteraction": "Shortcuts",
+    "allSettingsGroupPlayback": "Playback",
+    "allSettingsGroupLyrics": "Lyrics",
+    "allSettingsGroupHome": "Home & Playlists",
+    "allSettingsGroupPlayer": "Player",
+    "allSettingsGroupAppearance": "Appearance",
+    "allSettingsImportReloadHint": "The page reloads once after they are written, so every setting takes effect.",
+    "allSettingsImportMods": "The file lists {{n}} mods. Importing settings installs nothing.",
+    "allSettingsImportSkipped": "{{n}} entries were left out: this build does not know them",
+    "allSettingsImportShowKeys": "Show the settings in this group",
+    "allSettingsImportGroupCount": "{{n}} settings",
+    "allSettingsImportPickNone": "Pick none",
+    "allSettingsImportPickAll": "Pick all",
+    "allSettingsImportSummary": "{{groups}} groups - {{n}} settings would change",
+    "allSettingsImportNothing": "The settings in this file match what is stored here.",
+    "allSettingsImportApply": "Apply {{n}} settings",
+    "allSettingsImportConfirmDesc": "Only the groups you pick are written. Credentials, models and endpoints are never in this file, but addresses such as the player host and the video layer link are.",
+    "allSettingsImportConfirmTitle": "Take these settings?",
+    "allSettingsImportNothingPicked": "Nothing picked, nothing changed",
+    "allSettingsImportApplied": "{{n}} settings written, reloading...",
+    "allSettingsImportFailed": "Import failed",
+    "allSettingsImportUnreadable": "That is not a Folia settings file",
+    "allSettingsDesktopStays": "Tray, wallpaper, window and mod switches stay on the machine they were set on: the main process holds them and writes them back on launch.",
+    "allSettingsExportFailed": "Could not save the settings file",
+    "allSettingsExported": "Settings file saved",
+    "allSettingsFileTooLarge": "That file is larger than 4 MB, too large to be a settings file",
+    "allSettingsChooseFile": "Choose File",
+    "allSettingsPreview": "Preview Changes",
+    "allSettingsImportPlaceholder": "Paste the JSON of a settings file here...",
+    "allSettingsCopyJson": "Copy JSON",
+    "allSettingsDownload": "Download File",
+    "allSettingsImportTitle": "Import All Settings",
+    "allSettingsImportReset": "reset to default",
+    "allSettingsGroupVisualConfig": "Look & feel (config code)",
+    "allSettingsExportTitle": "Export All Settings",
+    "allSettingsTitle": "All Settings",
     "importExportTitle": "Backup & Import",
     "importPlaceholder": "Paste a config code, JSON, or an OBS URL here...",
     "importBtn": "Import Config",
@@ -4709,6 +4774,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Private QQ Music Playlists",
         "description": "When signed in, your own private playlists now load their songs, with real paging. Self-hosted backends must run qq-music-api 3.1.2 or later; older backends fall back automatically, and a playlist that cannot be read now says it is not public instead of silently showing as empty."
+      }
+    },
+    "v0_8_2": {
+      "intro": "Welcome to 0.8.2, Severance Update SP2—the second hotfix for 0.8.0. Since 0.8.1, local folders imported by earlier versions could not be read after a restart, so their songs would not play and importing them again did not stick; now Folia lists those folders at startup, and picking each original folder again restores it, keeping your playlists, matched lyrics and notes. What the Severance Update brought is still below: Every music source is now a mod you can switch on and off, and there is a mod market, Folia playlists that mix songs from any source, Moments for writing notes on songs, and a stem mixer.",
+      "sourceMods": {
+        "title": "Music sources are mods now",
+        "description": "All ten built-in sources are now source mods: turn each on or off, see its storage and clear its data in Settings → Sources. On first launch Folia asks which platforms you use. The new LX Music source lets you import a custom source script."
+      },
+      "modMarket": {
+        "title": "Mod market",
+        "description": "Browse, install, update and uninstall mods in the Mods window. The mod system is on by default; third-party community mods need their switch turned on in the Mods page first."
+      },
+      "foliaPlaylists": {
+        "title": "Folia playlists",
+        "description": "One playlist can hold songs from different sources. Save a platform playlist or album as a Folia playlist, update it from the original later, and export or import it. Your old local playlists have moved in, and home tabs now come in two levels."
+      },
+      "moments": {
+        "title": "Moments",
+        "description": "The scratchpad has a fourth page, Moments: tag songs, write comments and leave marks on the timeline, which show up on the progress bar. Comments can be exported and imported."
+      },
+      "stemMixer": {
+        "title": "Stem mixer",
+        "description": "Audio effects has a new stem mixer: your GPU splits the song live into drums, bass, other and vocals, each with its own level, with one-tap karaoke and vocals-only presets."
+      },
+      "moreDetails": {
+        "title": "More improvements",
+        "description": "The progress bar marks where the chorus starts. The main window can be zoomed as a whole. With a full ffmpeg installed you can export video with a transparent background. Search results load more as you scroll to the end."
+      }
+    },
+    "v0_8_1": {
+      "intro": "Welcome to 0.8.1, Severance Update SP1—a hotfix for 0.8.0. The installer now repairs installs in certain folders that quit right at startup; when security software such as Kaspersky blocks the start, the dialog says why and what to do; QQ Music's Personal FM moves on to the next page as it continues, and songs that were taken down are marked and offered in another version that plays. What the Severance Update brought is still below: Every music source is now a mod you can switch on and off, and there is a mod market, Folia playlists that mix songs from any source, Moments for writing notes on songs, and a stem mixer.",
+      "sourceMods": {
+        "title": "Music sources are mods now",
+        "description": "All ten built-in sources are now source mods: turn each on or off, see its storage and clear its data in Settings → Sources. On first launch Folia asks which platforms you use. The new LX Music source lets you import a custom source script."
+      },
+      "modMarket": {
+        "title": "Mod market",
+        "description": "Browse, install, update and uninstall mods in the Mods window. The mod system is on by default; third-party community mods need their switch turned on in the Mods page first."
+      },
+      "foliaPlaylists": {
+        "title": "Folia playlists",
+        "description": "One playlist can hold songs from different sources. Save a platform playlist or album as a Folia playlist, update it from the original later, and export or import it. Your old local playlists have moved in, and home tabs now come in two levels."
+      },
+      "moments": {
+        "title": "Moments",
+        "description": "The scratchpad has a fourth page, Moments: tag songs, write comments and leave marks on the timeline, which show up on the progress bar. Comments can be exported and imported."
+      },
+      "stemMixer": {
+        "title": "Stem mixer",
+        "description": "Audio effects has a new stem mixer: your GPU splits the song live into drums, bass, other and vocals, each with its own level, with one-tap karaoke and vocals-only presets."
+      },
+      "moreDetails": {
+        "title": "More improvements",
+        "description": "The progress bar marks where the chorus starts. The main window can be zoomed as a whole. With a full ffmpeg installed you can export video with a transparent background. Search results load more as you scroll to the end."
       }
     },
     "v0_8_0": {
@@ -6059,7 +6178,74 @@ export default {
     "matchingNote_other": "{{names}} stay running in the background even when unticked, only to find lyrics and details for local songs.",
     "settingsHint": "You can change this later under Options → Sources.",
     "navidromeNote": "Navidrome is a music server you run yourself. It is not in this list; connect it in Settings.",
-    "navidromeButton": "Connect in Settings"
+    "navidromeButton": "Connect in Settings",
+    "externalTag": "Third-party mod",
+    "moreSources": "Browse more source mods"
+  },
+  "localFolderAccess": {
+    "title": "Pick your local folders again",
+    "description": "A security change in this update voided the folder access older versions saved, so the songs in the folders below can't play for now. Pick each one again, choosing the same folder as before, to restore it; playlists, matched lyrics and notes are all kept.",
+    "songCount_one": "{{count}} song",
+    "songCount_other": "{{count}} songs",
+    "pick": "Pick again",
+    "result": {
+      "restored": "Restored",
+      "scanning": "Working…",
+      "mismatch": "These songs aren't in that folder. Pick the original folder",
+      "failed": "Couldn't restore it. Try again",
+      "retry": "Click \"Pick again\" once more"
+    },
+    "laterHint": "This page is shown only once. Later, click \"Re-import\" on a local folder to pick it again.",
+    "later": "Not now",
+    "done": "Done",
+    "mismatch": "The songs of \"{{folder}}\" aren't in the folder you picked. Pick the original folder.",
+    "clickAgain": "Click once more to pick the folder of \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "Folia no longer includes {{name}}",
+    "description": "From this version Folia no longer comes with {{name}}. What next:",
+    "onboardingDescription": "{{name}}, ticked on the start page, was not installed. What next:",
+    "removeTitle": "Remove {{name}}",
+    "removeBody": "Stop using {{name}} and clear the sign-in and data it left on this computer. Its songs in your playlists, queue and scratchpad are kept.",
+    "removeAction": "Clear and remove",
+    "removing": "Clearing…",
+    "removeFailed": "Not cleared: {{reason}}",
+    "removedToast": "Cleared the sign-in and data {{name}} left on this computer",
+    "removedPartlyToast": "Only part of the data of {{name}} was cleared; what was left is in the runtime log.",
+    "installTitle": "Download the recommended mod",
+    "thirdPartyTag": "Third-party mod",
+    "installAction": "Download and switch on",
+    "installing": "Installing…",
+    "installFailed": "Not installed: {{reason}}",
+    "notListed": "The mod market’s catalog does not list this mod yet. Try again later, or open the mod market to look at other source mods.",
+    "marketTitle": "Find more in the mod market",
+    "marketBody": "Look at other source mods.",
+    "marketAction": "Open the mod market",
+    "close": "Got it",
+    "laterHint": "You can also install it later in Settings → Sources.",
+    "askAgainHint": "Close it now and you will be reminded at the next start.",
+    "closeWhileInstallingHint": "You can close this window: the install goes on in the background, and you will be told how it ends.",
+    "downloading": "Downloading the recommended mod for {{name}}…",
+    "installedToast": "The recommended mod for {{name}} is installed and switched on",
+    "installFailedToast": "The recommended mod for {{name}} was not installed: {{reason}}"
+  },
+  "qishuiRetired": {
+    "title": "Built-in Qishui Music has been removed",
+    "description": "The third-party library the Qishui Music source relies on was deleted by its author, and we can't maintain the source any more, so this version removes the built-in Qishui Music source. Qishui songs in your playlists, queue and scratchpad are kept. What next:",
+    "keepTitle": "Keep the old Qishui (no longer maintained)",
+    "keepBody": "Install the officially signed archived Qishui from the mod market; it keeps the Qishui sign-in saved on this computer. The archived version fixes the recent problem where no song would play. This is its last update: if Qishui changes its service again and it breaks, it won't be fixed.",
+    "keepAction": "Install and turn on",
+    "keepInstalling": "Installing from the mod market…",
+    "keepFailed": "The archived version was not installed: {{reason}}. The Qishui sign-in on this computer is kept for now; you will be asked again next time Folia starts.",
+    "smtcTitle": "Install the SMTC Bridge mod",
+    "smtcBody": "A community mod, Windows only. Keep playing in the official Qishui Music app; Folia reads what's playing from the system media session and follows along with lyrics in Stage Mode.",
+    "smtcAction": "View in the mod market",
+    "awesomeTitle": "Find a source mod in Awesome-Folia",
+    "awesomeBody": "The Awesome-Folia section of the mod market lists source mods maintained by third-party authors. Have a look around.",
+    "awesomeAction": "Open Awesome-Folia",
+    "signedOutHint": "If you don't keep the old version, the Qishui sign-in on this computer is cleared.",
+    "close": "Got it"
   },
   "librarySuiteOnboarding": {
     "title": "How should your library look?",
@@ -7522,7 +7708,7 @@ export default {
         "notQueue": "Adding to the scratchpad leaves the play queue alone; what is playing keeps playing. A small, faint mark rests on the upper left edge; move the pointer there and it opens into the paper tab, showing how many songs are inside. You can change the mark in Settings.",
         "otherWays": "For the song that is playing, press : for execute mode and then S. On a collection page, “Add all to scratchpad” takes the songs of that page at once, only the filtered ones when a filter is on: in Grid it is in the info panel, in Bravais under “⋯ More” in the info strip.",
         "open": "Click the handle, or press {{mod}} + J, to open the scratchpad; in execute mode it is J. Press it again to close it.",
-        "handleDrag": "Press and hold the handle (or press and drag up / down) to move it; release at the height you like and it is saved as the \u0022handle position\u0022 setting, where it stays next time.",
+        "handleDrag": "Press and hold the handle (or press and drag up / down) to move it; release at the height you like and it is saved as the “Side tab height” setting, where it stays next time.",
         "groups": "Songs are grouped by source: one group per online platform, one for local files, one for Navidrome. Where each came from (which playlist, which search) is written after its artist.",
         "groupActions": "At the right of a group header: “Queue this group” and “Add this group to a playlist…”. A playlist takes songs from one source only; grouped by source, a whole group fits one playlist.",
         "rowActions": "Hover a row for: play it in the queue, add to queue, add to playlist, and take out of the scratchpad. A song stays after you queue it or save it to a playlist; take it out yourself when you are done with it.",

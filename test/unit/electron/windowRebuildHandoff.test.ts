@@ -13,8 +13,6 @@ const rootDir = path.resolve(__dirname, '../../../');
 const mainCjs = readFileSync(path.join(rootDir, 'electron/main.cjs'), 'utf8');
 
 const helperBody = mainCjs.match(/\nasync function rebuildMainWindowWithPlaybackHandoff\(reason, stillWanted = \(\) => true\) \{\n([\s\S]*?)\n\}\n/)?.[1] ?? '';
-const functionBody = (name: string) => mainCjs.match(new RegExp(`\\nfunction ${name}\\([^)]*\\) \\{\\n([\\s\\S]*?)\\n\\}\\n`))?.[1] ?? '';
-const degradeBody = mainCjs.match(/\n {2}onDegrade: \(\) => \{\n([\s\S]*?)\n {2}\},\n/)?.[1] ?? '';
 
 const compileHelper = (deps: {
     requestWindowPlaybackHandoff: () => Promise<unknown>;
@@ -32,12 +30,58 @@ const compileHelper = (deps: {
     { log: () => {} },
 ) as (reason: string, stillWanted?: () => boolean) => Promise<boolean>;
 
+// The start of recreateMainWindowWithTransparencyMode, up to the end of its first statement group: what
+// the next window gets to restore, decided before any window is touched. A statement added to it names
+// something this run does not hand in (ReferenceError): add the name here.
+const recreateHead = mainCjs.match(/\nfunction recreateMainWindowWithTransparencyMode\(enabled, handoff = null\) \{\n([\s\S]*?\n {2}\}\n)\n/)?.[1] ?? '';
+const pauserBody = mainCjs.match(/\nfunction pauseExternalPlayersNobodyFollows\(reason\) \{\n([\s\S]*?)\n\}\n/)?.[1] ?? '';
+
+const runRecreateHead = (given: { handoff?: unknown; carried?: boolean; kept?: unknown; mainWindow?: unknown }) => {
+    const modSystem = { notePlayersOrphaned: vi.fn() };
+    const rememberWindowPlaybackHandoff = vi.fn();
+    const mainWindow = 'mainWindow' in given ? given.mainWindow : {};
+    new Function(
+        'store', 'TRANSPARENT_PLAYER_BACKGROUND_SETTING_KEY', 'rememberWindowPlaybackHandoff', 'windowPlaybackHandoffStore',
+        'mainWindow', 'lastWindowPlaybackHandoffRequestAt', 'modSystem', 'console',
+        `const pauseExternalPlayersNobodyFollows = (reason) => {\n${pauserBody}\n};\n`
+        + `return (enabled, handoff = null) => {\n${recreateHead}\n};`,
+    )(
+        { set: () => {} },
+        'KEY',
+        rememberWindowPlaybackHandoff,
+        { carryForward: () => Boolean(given.carried), peek: () => given.kept ?? null },
+        mainWindow,
+        0,
+        modSystem,
+        { log: () => {} },
+    )(true, given.handoff ?? null);
+    return { modSystem, rememberWindowPlaybackHandoff };
+};
+
 describe('main-process window rebuilds and the playback handoff', () => {
     it('finds the pieces it checks in main.cjs', () => {
         expect(helperBody).not.toBe('');
-        expect(functionBody('reconcileWindowsWallpaperWindowTransparency')).not.toBe('');
-        expect(functionBody('recreateMainWindowWithTransparencyMode')).not.toBe('');
-        expect(degradeBody).not.toBe('');
+        expect(recreateHead).not.toBe('');
+        expect(pauserBody).not.toBe('');
+    });
+
+    it('pauses the players outside the window when the next window restores nothing', () => {
+        // The players of source mods (Apple Music's companion, Spotify's Soloist) hear it through api.onPlayersOrphaned.
+        const { modSystem, rememberWindowPlaybackHandoff } = runRecreateHead({});
+        expect(modSystem.notePlayersOrphaned).toHaveBeenCalledTimes(1);
+        expect(rememberWindowPlaybackHandoff).not.toHaveBeenCalled();
+    });
+
+    it('leaves them playing when the next window has something to restore, or there was no window to follow them', () => {
+        const handoff = { version: 1 };
+        const answered = runRecreateHead({ handoff });
+        expect(answered.rememberWindowPlaybackHandoff).toHaveBeenCalledWith(handoff);
+        expect(answered.modSystem.notePlayersOrphaned).not.toHaveBeenCalled();
+        // The replaced window never answered but had read a handoff itself: that one is passed on.
+        expect(runRecreateHead({ carried: true }).modSystem.notePlayersOrphaned).not.toHaveBeenCalled();
+        // A handoff remembered earlier still waits for the next window.
+        expect(runRecreateHead({ kept: handoff }).modSystem.notePlayersOrphaned).not.toHaveBeenCalled();
+        expect(runRecreateHead({ mainWindow: null }).modSystem.notePlayersOrphaned).not.toHaveBeenCalled();
     });
 
     it('asks the page first and rebuilds with its answer', async () => {
@@ -72,41 +116,5 @@ describe('main-process window rebuilds and the playback handoff', () => {
         expect(await second).toBe(true);
         expect(recreate).toHaveBeenCalledTimes(1);
         expect(recreate).toHaveBeenCalledWith(true, { version: 1, n: 2 });
-    });
-
-    it('rebuilds for the desktop transparency and for a given-up wallpaper only through the ask', () => {
-        const reconcile = functionBody('reconcileWindowsWallpaperWindowTransparency');
-        expect(reconcile).toContain('rebuildMainWindowWithPlaybackHandoff(');
-        expect(reconcile).not.toContain('recreateMainWindowWithTransparencyMode(');
-        expect(degradeBody).toContain('rebuildMainWindowWithPlaybackHandoff(');
-        expect(degradeBody).not.toContain('recreateMainWindowWithTransparencyMode(');
-    });
-
-    it('rebuilds without asking only the window it has just created at startup', () => {
-        const unasked = mainCjs.match(/recreateMainWindowWithTransparencyMode\([^;]*,\s*null\)/g) ?? [];
-        expect(unasked).toHaveLength(1);
-        const at = mainCjs.indexOf(unasked[0] ?? '');
-        expect(mainCjs.slice(Math.max(0, at - 1200), at)).toContain("attachResult === 'missing'");
-    });
-
-    it('pauses the players outside the window when the next window restores nothing', () => {
-        const recreate = functionBody('recreateMainWindowWithTransparencyMode');
-        const carry = recreate.indexOf('windowPlaybackHandoffStore.carryForward(');
-        const pause = recreate.indexOf("pauseExternalPlayersNobodyFollows(");
-        expect(carry).toBeGreaterThan(-1);
-        expect(pause).toBeGreaterThan(carry);
-        expect(recreate.slice(carry, pause)).toContain('!windowPlaybackHandoffStore.peek()');
-        const pauser = functionBody('pauseExternalPlayersNobodyFollows');
-        // The players of source mods (Apple Music's companion, Spotify's Soloist) hear it through api.onPlayersOrphaned.
-        expect(pauser).toContain('modSystem?.notePlayersOrphaned(reason)');
-        expect(pauser).not.toContain('pauseSoloist');
-        const spotifyMain = readFileSync(path.join(rootDir, 'sources/spotify/main/index.ts'), 'utf8');
-        expect(spotifyMain).toMatch(/api\.onPlayersOrphaned\(\(\) => \{\s*bridge\.pauseSoloist\(\)/);
-    });
-
-    it('passes on what the replaced window read when it never answered', () => {
-        expect(functionBody('recreateMainWindowWithTransparencyMode')).toContain('windowPlaybackHandoffStore.carryForward(mainWindow, lastWindowPlaybackHandoffRequestAt)');
-        expect(functionBody('requestWindowPlaybackHandoff')).toContain('lastWindowPlaybackHandoffRequestAt = Date.now()');
-        expect(mainCjs).toContain('windowPlaybackHandoffStore.consume(mainWindow)');
     });
 });

@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
-import { neteaseApi } from '../../../sources/netease/core/netease';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import {
     findAutomaticOnlineMetadataCandidate,
@@ -11,12 +10,6 @@ import {
 
 // test/unit/localLibrary/onlineMetadataSearchService.test.ts
 // Verifies metadata-only provider selection and exact manual query forwarding.
-
-// The module's own pure helpers stay real (the source reads songs through them); the search is mocked.
-vi.mock('../../../sources/netease/core/netease', async (importOriginal) => {
-    const original = await importOriginal<{ neteaseApi: object }>();
-    return { ...original, neteaseApi: { ...original.neteaseApi, cloudSearch: vi.fn() } };
-});
 
 const song = {
     id: 'local-song',
@@ -32,65 +25,52 @@ const song = {
 };
 
 describe('onlineMetadataSearchService', () => {
-    // QQ is a source mod: the metadata search asks its provider's search.searchSongs.
-    let searchQQLyrics: MockInstance<NonNullable<NonNullable<OnlineMusicProvider['search']>['searchSongs']>>;
-    const qqResults = (items: UnifiedSong[]) => ({ items, hasMore: false, nextOffset: items.length });
+    // QQ and KuGou are source mods (registered here by @builtin-sources): the metadata search asks their providers'
+    // search.searchSongs, QQ first.
+    type SearchSongs = NonNullable<NonNullable<OnlineMusicProvider['search']>['searchSongs']>;
+    let searchQq: MockInstance<SearchSongs>;
+    let searchKugou: MockInstance<SearchSongs>;
+    const results = (items: UnifiedSong[]) => ({ items, hasMore: false, nextOffset: items.length });
+    const qqSong: UnifiedSong = {
+        id: 'qq-mid',
+        qqMid: 'qq-mid',
+        name: 'Target Song',
+        durationMs: 200000,
+        artists: [{ id: 7, name: 'Target Artist' }],
+        album: { id: 8, name: 'Target Album', coverUrl: 'https://example.test/qq-cover.jpg' },
+        sourceRef: { kind: 'online', providerId: 'qq', mediaId: 'qq-mid', providerData: { songId: 9 } },
+    };
 
     beforeEach(() => {
         vi.resetAllMocks();
-        searchQQLyrics = vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue(qqResults([]));
+        searchQq = vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue(results([]));
+        searchKugou = vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue(results([]));
     });
 
-    it('keeps a title-compatible NetEase candidate without querying QQ', async () => {
-        vi.mocked(neteaseApi.cloudSearch).mockResolvedValue({ result: { songs: [
-            { id: 1, name: 'Target Song', dt: 200000, ar: [{ id: 2, name: 'Target Artist' }], al: { id: 3, name: 'Target Album' } },
-        ] } });
-        const candidate = await findAutomaticOnlineMetadataCandidate(song);
-        expect(candidate?.source).toBe('netease');
-        expect(candidate?.durationMatched).toBe(true);
-        expect(searchQQLyrics).not.toHaveBeenCalled();
-    });
-
-    it('falls back to QQ when NetEase has no title-compatible candidate', async () => {
-        vi.mocked(neteaseApi.cloudSearch).mockResolvedValue({ result: { songs: [
-            { id: 1, name: 'Completely Unrelated Melody', dt: 200000, ar: [{ name: 'Someone Else' }] },
-        ] } });
-        searchQQLyrics.mockResolvedValue(qqResults([
-            {
-                id: 'qq-mid',
-                qqMid: 'qq-mid',
-                name: 'Target Song',
-                durationMs: 200000,
-                artists: [{ id: 7, name: 'Target Artist' }],
-                album: { id: 8, name: 'Target Album', coverUrl: 'https://example.test/qq-cover.jpg' },
-                sourceRef: { kind: 'online', providerId: 'qq', mediaId: 'qq-mid', providerData: { songId: 9 } },
-            },
-        ]));
+    it('keeps a title-compatible QQ candidate without querying KuGou', async () => {
+        searchQq.mockResolvedValue(results([qqSong]));
         const candidate = await findAutomaticOnlineMetadataCandidate(song);
         expect(candidate).toMatchObject({
             source: 'qq',
             songId: 'qq-mid',
             titleMatched: true,
+            durationMatched: true,
             coverUrl: 'https://example.test/qq-cover.jpg',
         });
+        expect(searchKugou).not.toHaveBeenCalled();
     });
 
-    it('falls back to provider-backed KuGou when NetEase and QQ have no title-compatible candidate', async () => {
-        vi.mocked(neteaseApi.cloudSearch).mockResolvedValue({ result: { songs: [] } });
-        const kugouProvider = getOnlineMusicProvider('kugou')!;
-        vi.spyOn(kugouProvider.search!, 'searchSongs').mockResolvedValue({
-            items: [{
-                id: 'HASH',
-                kgHash: 'HASH',
-                name: 'Target Song',
-                durationMs: 200000,
-                artists: [{ id: 7, name: 'Target Artist' }],
-                album: { id: 8, name: 'Target Album', coverUrl: 'https://example.test/kugou-cover.jpg' },
-                sourceRef: { kind: 'online', providerId: 'kugou', mediaId: 'HASH' },
-            }],
-            hasMore: false,
-            nextOffset: 1,
-        });
+    it('falls back to provider-backed KuGou when QQ has no title-compatible candidate', async () => {
+        searchQq.mockResolvedValue(results([{ ...qqSong, name: 'Completely Unrelated Melody', artists: [{ id: 1, name: 'Someone Else' }] }]));
+        searchKugou.mockResolvedValue(results([{
+            id: 'HASH',
+            kgHash: 'HASH',
+            name: 'Target Song',
+            durationMs: 200000,
+            artists: [{ id: 7, name: 'Target Artist' }],
+            album: { id: 8, name: 'Target Album', coverUrl: 'https://example.test/kugou-cover.jpg' },
+            sourceRef: { kind: 'online', providerId: 'kugou', mediaId: 'HASH' },
+        }]));
 
         const candidate = await findAutomaticOnlineMetadataCandidate(song);
 
@@ -106,21 +86,21 @@ describe('onlineMetadataSearchService', () => {
         await searchOnlineMetadata('qq', 'custom user text', {
             title: 'Target Song', artist: '', durationMs: 0,
         });
-        expect(searchQQLyrics).toHaveBeenCalledWith('custom user text', 10, 0);
-        expect(neteaseApi.cloudSearch).not.toHaveBeenCalled();
+        expect(searchQq).toHaveBeenCalledWith('custom user text', 10, 0);
+        expect(searchKugou).not.toHaveBeenCalled();
     });
 
     it('stops waiting for a provider request when cancelled', async () => {
-        let resolveRequest!: (value: { result: { songs: never[] } }) => void;
-        vi.mocked(neteaseApi.cloudSearch).mockReturnValue(new Promise(resolve => {
+        let resolveRequest!: (value: ReturnType<typeof results>) => void;
+        searchQq.mockReturnValue(new Promise(resolve => {
             resolveRequest = resolve;
         }));
         const controller = new AbortController();
-        const pending = searchOnlineMetadata('netease', 'Target Song', {
+        const pending = searchOnlineMetadata('qq', 'Target Song', {
             title: 'Target Song', artist: '', durationMs: 0,
         }, { signal: controller.signal });
         controller.abort();
         await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-        resolveRequest({ result: { songs: [] } });
+        resolveRequest(results([]));
     });
 });

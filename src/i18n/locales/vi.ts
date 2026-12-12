@@ -32,6 +32,11 @@ export default {
     "clearDone": "Đã xóa dữ liệu của {{name}}; lần chạy tới nó ở trạng thái chưa đăng nhập.",
     "clearPartial": "Dữ liệu của {{name}} chỉ được xóa một phần; phần còn lại có trong nhật ký chạy.",
     "clearFailed": "Dữ liệu của {{name}} chưa được xóa: {{reason}}",
+    "externalMissing": "{{name}} · chưa cài",
+    "externalInstall": "Cài mod được đề xuất",
+    "externalInstalling": "Đang cài…",
+    "externalFindMods": "Tìm mod nguồn nhạc trong chợ mod",
+    "externalInstalledOff": "Mod được đề xuất cho {{name}} đã được cài nhưng chưa bật; có thể bật nó ở trang Quản lý Mod.",
     "switchFailed": "{{name}} chưa được chuyển: {{reason}}",
     "noticeActionFailed": "\"{{name}}\" chưa được đổi: {{reason}}",
     "actionAssignClaim": "Để nó tiếp quản…",
@@ -41,6 +46,7 @@ export default {
     "notice_claim-signature-invalid": "Tệp của \"{{mod}}\" đã thay đổi sau khi ký, nên nó không thể tiếp quản nguồn khác và chỉ chạy dưới tên riêng.",
     "notice_claim-unknown-source": "{{source}} mà \"{{mod}}\" muốn tiếp quản không có trong bảng tin cậy của các nguồn tích hợp; không thể tiếp quản.",
     "notice_claim-outside-row": "Dữ liệu cũ mà \"{{mod}}\" muốn tiếp quản vượt quá những gì {{source}} có; không thể tiếp quản.",
+    "notice_claim-not-official": "{{source}} mà \"{{mod}}\" muốn tiếp quản không còn được tích hợp: chỉ bản lưu trữ có chữ ký chính thức mới được tiếp quản và dùng thông tin đăng nhập cũ, nên \"{{mod}}\" chạy dưới tên riêng của nó.",
     "notice_override-unconfirmed": "Thư mục mod có v{{version}} của \"{{mod}}\" (ký chính thức, mới hơn bản tích hợp); sau khi xác nhận nó sẽ thay bản tích hợp.",
     "notice_override-not-verified": "v{{version}} của \"{{mod}}\" trong thư mục mod không qua kiểm tra chữ ký chính thức; vẫn dùng bản tích hợp.",
     "notice_override-not-newer": "v{{version}} của \"{{mod}}\" trong thư mục mod không mới hơn bản tích hợp; vẫn dùng bản tích hợp.",
@@ -66,8 +72,10 @@ export default {
       "no-electron-bridge": "Chỉ ứng dụng máy tính làm được",
       "mod-content-unverifiable": "Không đọc được tệp của mod",
       "claim-signature-invalid": "Chữ ký không khớp với tệp",
+      "claim-not-official": "chỉ bản lưu trữ có chữ ký chính thức mới được tiếp quản",
       "mod-does-not-claim": "Mod này không khai báo tiếp quản nó",
       "source-is-carried": "Bản cài có sẵn nguồn này; mod khác không thể tiếp quản",
+      "mod-system-disabled": "Hệ thống mod đang tắt nên chưa thể xóa lúc này",
       "unknown": "Không rõ lý do"
     }
   },
@@ -1163,6 +1171,7 @@ export default {
       "desktop-toggle-lyric-api": { "title": "API lời bài hát", "description": "Bật/tắt endpoint lời bài hát nội bộ không cần xác thực" },
       "settings-obs-copy-css": { "title": "Sao chép CSS OBS", "description": "Sao chép CSS tùy chỉnh nguồn OBS kèm tài nguyên đã tải lên" },
       "settings-storage": { "title": "Cài đặt lưu trữ", "description": "Mở cài đặt bộ nhớ đệm và lưu trữ" },
+      "settings-all-settings": { "title": "Tất cả cài đặt", "description": "Lưu mọi cài đặt có thể chuyển thành một tệp, hoặc nhập một tệp" },
       "settings-r2-sync": { "title": "Cài đặt máy chủ đồng bộ", "description": "Mở cài đặt máy chủ đồng bộ" },
       "sync-now": { "title": "Đồng bộ ngay", "description": "Đồng bộ chủ đề AI" },
       "export-lyric-cache": { "title": "Xuất bộ nhớ đệm lời bài hát", "description": "Lưu toàn bộ lời bài hát trên máy vào tệp zip chứa định dạng .fia và LRC nâng cao" },
@@ -1590,7 +1599,14 @@ export default {
         "waiting": "Đang chờ phát",
         "separating": "Đang tách",
         "ready": "Đang dùng các track đã tách",
-        "failed": "Không tách được bài này; đang phát nguyên bản",
+        "failed": {
+          "notCached": "Không đọc được âm thanh bài này: chưa lưu đệm và không có URL để đọc. Đang phát bản gốc; tua để thử lại",
+          "unreadable": "Không đọc được URL hoặc tệp âm thanh của bài này. Đang phát bản gốc; tua để thử lại",
+          "preview": "Chỉ có đoạn nghe thử, không phải cả bài: không tách. Đang phát bản gốc",
+          "decode": "Không giải mã được âm thanh bài này. Đang phát bản gốc",
+          "gpu": "GPU gặp lỗi khi tách bài này. Đang phát bản gốc; tua để thử lại",
+          "player": "Mô-đun phát của bàn trộn gặp lỗi. Đang phát bản gốc"
+        },
         "notFollowing": "Nguồn đang phát không khớp với nguồn đã tách; đang phát nguyên bản",
         "tooLong": "Dài hơn 20 phút; không tách"
       },
@@ -1821,6 +1837,8 @@ export default {
       "feedbackHint": "Hãy báo lỗi của mod cho tác giả, đừng gửi vào kho mã của Folia.",
       "noFeedback": "Mod này không ghi nơi báo lỗi.",
       "markExternal": "Liên kết ngoài",
+      "releaseNote": "Từ GitHub Release của tác giả ({{tag}}, {{size}}). Tệp này không được Folium xem xét hay ký; bạn sẽ được hỏi lại trước khi chạy, và lỗi hãy báo cho tác giả.",
+      "releaseManual": "Tải thủ công từ GitHub rồi kéo tệp zip vào danh sách mod",
       "markForced": "Tải cưỡng bức",
       "markExpired": "Hết phạm vi",
       "betaNote": "Mod thử nghiệm chỉ mới qua kiểm tra an toàn; tính năng có thể chưa đầy đủ hoặc không hoạt động.",
@@ -2026,10 +2044,13 @@ export default {
       "no-expired-range": "Không có mod hết phạm vi phiên bản nào để cho phép",
       "range-override-failed": "Không cho phép được: {{value}}",
       "uninstall-not-user-mod": "Chỉ gỡ được ở đây các mod trong thư mục mod của người dùng",
-      "uninstall-trash-failed": "Không chuyển được thư mục mod vào thùng rác. Mod đã dừng; bạn có thể xóa nó trong thư mục mod",
+      "uninstall-trash-failed": "Không xóa được thư mục mod khỏi thư mục mods. Mod vẫn còn được cài đặt; bạn có thể tự xóa thư mục của nó",
       "uninstall-failed": "Gỡ cài đặt thất bại: {{value}}",
       "market-mod-not-found": "Chợ mod không có mod này",
       "market-checksum-mismatch": "Gói tải về không khớp mã kiểm tra nên đã bị bỏ",
+      "market-release-unreachable": "Không tải được bản phát hành của tác giả qua GitHub hay các proxy công cộng ({{value}})",
+      "market-release-reserved": "Đây là id của nguồn tích hợp; không thể cài từ bản phát hành bên ngoài",
+      "market-release-replaces-signed": "Bản đã cài được Folium ký và không bị thay bằng bản phát hành bên ngoài; hãy gỡ nó trước để dùng bản của tác giả",
       "market-digest-mismatch": "Nội dung gói khác với thông tin trên chợ; đã từ chối",
       "market-id-mismatch": "Gói chứa mod khác với thông tin trên chợ; đã từ chối",
       "market-version-mismatch": "Phiên bản trong gói khác với thông tin trên chợ; đã từ chối",
@@ -3315,6 +3336,8 @@ export default {
     "latticeWallForm_radio": "Tường radio",
     "latticeRadioHideUpcoming": "Ẩn bài tiếp theo",
     "latticeRadioHideUpcomingDesc": "Trên tường radio, các bài chưa phát được úp lại cho đến lượt. FM cá nhân luôn như vậy.",
+    "latticeAutoFocusOnSongChange": "Tự động lấy nét khi đổi bài",
+    "latticeAutoFocusOnSongChangeDesc": "Khi đổi bài, đưa poster đang phát về giữa tường poster. Khi tắt, tường giữ nguyên vị trí bạn đang xem; tường radio không bị ảnh hưởng.",
     "latticePosterTint": "Màu phủ làm nổi poster",
     "latticePosterTintDesc": "Phủ màu poster không hoạt động để poster đang phát, được chọn hoặc rê chuột nổi bật hơn.",
     "latticePosterTintCustomColor": "Bắt buộc dùng màu tùy chỉnh",
@@ -4389,6 +4412,48 @@ export default {
     "monetGroupLayoutPosition": "Bố cục & Vị trí",
     "monetGroupFiltersPostProcessing": "Bộ lọc & Hậu kỳ",
     "monetGroupColorTintWash": "Phủ màu & Hòa trộn",
+    "allSettingsGroupMods": "Mod",
+    "allSettingsGroupGraphics": "Hiệu năng",
+    "allSettingsGroupDesktop": "Máy tính",
+    "allSettingsGroupStorage": "Lưu trữ",
+    "allSettingsGroupIntegration": "Tích hợp",
+    "allSettingsGroupGeneral": "Chung",
+    "allSettingsGroupInteraction": "Phím tắt",
+    "allSettingsGroupPlayback": "Phát nhạc",
+    "allSettingsGroupLyrics": "Lời bài hát",
+    "allSettingsGroupHome": "Trang chủ & Danh sách phát",
+    "allSettingsGroupPlayer": "Trình phát",
+    "allSettingsGroupAppearance": "Giao diện",
+    "allSettingsImportReloadHint": "Trang sẽ tải lại một lần sau khi ghi, để mọi cài đặt có hiệu lực.",
+    "allSettingsImportMods": "Tệp liệt kê {{n}} mod. Nhập cài đặt không cài đặt gì cả.",
+    "allSettingsImportSkipped": "{{n}} mục bị bỏ qua: bản dựng này không nhận ra chúng",
+    "allSettingsImportShowKeys": "Hiện các cài đặt trong nhóm này",
+    "allSettingsImportGroupCount": "{{n}} cài đặt",
+    "allSettingsImportPickNone": "Bỏ chọn tất cả",
+    "allSettingsImportPickAll": "Chọn tất cả",
+    "allSettingsImportSummary": "{{groups}} nhóm - {{n}} cài đặt sẽ thay đổi",
+    "allSettingsImportNothing": "Các cài đặt trong tệp này giống với những gì đang lưu ở đây.",
+    "allSettingsImportApply": "Áp dụng {{n}} cài đặt",
+    "allSettingsImportConfirmDesc": "Chỉ những nhóm bạn chọn mới được ghi. Thông tin đăng nhập, mô hình và điểm cuối không bao giờ có trong tệp này, nhưng các địa chỉ như máy chủ trình phát và liên kết lớp video thì có.",
+    "allSettingsImportConfirmTitle": "Áp dụng các cài đặt này?",
+    "allSettingsImportNothingPicked": "Không chọn gì, không có gì thay đổi",
+    "allSettingsImportApplied": "Đã ghi {{n}} cài đặt, đang tải lại...",
+    "allSettingsImportFailed": "Nhập thất bại",
+    "allSettingsImportUnreadable": "Đây không phải tệp cài đặt Folia",
+    "allSettingsDesktopStays": "Công tắc khay, hình nền, cửa sổ và mod ở lại máy đã đặt chúng: tiến trình chính giữ chúng và ghi lại khi khởi động.",
+    "allSettingsExportFailed": "Không lưu được tệp cài đặt",
+    "allSettingsExported": "Đã lưu tệp cài đặt",
+    "allSettingsFileTooLarge": "Tệp này lớn hơn 4 MB, quá lớn để là tệp cài đặt",
+    "allSettingsChooseFile": "Chọn tệp",
+    "allSettingsPreview": "Xem trước thay đổi",
+    "allSettingsImportPlaceholder": "Dán JSON của tệp cài đặt vào đây...",
+    "allSettingsCopyJson": "Sao chép JSON",
+    "allSettingsDownload": "Tải tệp",
+    "allSettingsImportTitle": "Nhập tất cả cài đặt",
+    "allSettingsImportReset": "đặt lại mặc định",
+    "allSettingsGroupVisualConfig": "Giao diện & chủ đề (mã cấu hình)",
+    "allSettingsExportTitle": "Xuất tất cả cài đặt",
+    "allSettingsTitle": "Tất cả cài đặt",
     "importExportTitle": "Sao lưu & Nhập",
     "importPlaceholder": "Dán mã cấu hình, JSON hoặc liên kết OBS vào đây...",
     "importBtn": "Nhập cấu hình",
@@ -4709,6 +4774,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Danh sách phát QQ Music riêng tư",
         "description": "Sau khi đăng nhập, danh sách phát riêng tư của bạn nay có thể tải bài hát với phân trang thực tế. Máy chủ tự lưu trữ cần chạy qq-music-api 3.1.2 trở lên; phiên bản cũ hơn sẽ tự động quay về cơ chế dự phòng, và danh sách phát không đọc được sẽ báo rõ là danh sách không công khai thay vì hiển thị trống."
+      }
+    },
+    "v0_8_2": {
+      "intro": "Chào mừng bạn đến với 0.8.2, Severance Update SP2—bản sửa lỗi nhanh thứ hai cho 0.8.0. Từ 0.8.1, các thư mục cục bộ do phiên bản cũ nhập không đọc được sau khi mở lại ứng dụng, nên bài hát không phát được và nhập lại cũng không được lưu; giờ Folia liệt kê các thư mục đó khi khởi động, chọn lại đúng thư mục gốc là khôi phục được, danh sách phát, lời bài hát đã khớp và ghi chú đều được giữ nguyên. Dưới đây vẫn là nội dung của Severance Update: Mọi nguồn nhạc giờ đều là mod có thể bật tắt, cùng với kho mod, danh sách phát Folia trộn bài từ mọi nguồn, Khoảnh khắc để ghi chú cho bài hát, và bộ trộn stem.",
+      "sourceMods": {
+        "title": "Nguồn nhạc giờ là mod",
+        "description": "Cả mười nguồn tích hợp giờ là mod nguồn: bật hoặc tắt từng nguồn, xem dung lượng và xóa dữ liệu trong Cài đặt → Nguồn. Lần mở đầu tiên, Folia sẽ hỏi bạn dùng những nền tảng nào. Nguồn mới LX Music cho phép nhập tập lệnh nguồn tùy chỉnh."
+      },
+      "modMarket": {
+        "title": "Kho mod",
+        "description": "Duyệt, cài, cập nhật và gỡ mod trong cửa sổ Mod. Hệ thống mod được bật sẵn; mod cộng đồng của bên thứ ba cần bật công tắc trong trang Mod trước."
+      },
+      "foliaPlaylists": {
+        "title": "Danh sách phát Folia",
+        "description": "Một danh sách phát có thể chứa bài từ nhiều nguồn khác nhau. Lưu danh sách phát hoặc album của nền tảng thành danh sách phát Folia, sau này cập nhật từ bản gốc, và xuất hoặc nhập được. Các danh sách phát cục bộ cũ đã được chuyển vào đây, và các thẻ trang chủ giờ có hai cấp."
+      },
+      "moments": {
+        "title": "Khoảnh khắc",
+        "description": "Sổ ghi nhanh có thêm trang thứ tư, Khoảnh khắc: gắn thẻ cho bài, viết bình luận và để lại dấu trên dòng thời gian, hiện ngay trên thanh tiến trình. Bình luận có thể xuất và nhập."
+      },
+      "stemMixer": {
+        "title": "Bộ trộn stem",
+        "description": "Hiệu ứng âm thanh có bộ trộn stem mới: GPU tách bài hát theo thời gian thực thành trống, bass, khác và giọng hát, mỗi kênh chỉnh mức riêng, kèm cài đặt nhanh karaoke và chỉ giọng hát."
+      },
+      "moreDetails": {
+        "title": "Cải tiến khác",
+        "description": "Thanh tiến trình đánh dấu chỗ bắt đầu điệp khúc. Cửa sổ chính có thể phóng to toàn bộ. Khi đã cài ffmpeg bản đầy đủ, bạn có thể xuất video nền trong suốt. Kết quả tìm kiếm tự tải thêm khi cuộn đến cuối."
+      }
+    },
+    "v0_8_1": {
+      "intro": "Chào mừng bạn đến với 0.8.1, Severance Update SP1—bản sửa lỗi nhanh cho 0.8.0. Trình cài đặt giờ sửa được trường hợp cài vào một số thư mục khiến ứng dụng thoát ngay khi mở; khi phần mềm bảo mật như Kaspersky chặn ứng dụng, hộp thoại sẽ nêu nguyên nhân và cách khắc phục; FM cá nhân của QQ Music chuyển sang trang kế tiếp khi phát tiếp, và bài đã bị gỡ sẽ được đánh dấu kèm phiên bản khác phát được. Dưới đây vẫn là nội dung của Severance Update: Mọi nguồn nhạc giờ đều là mod có thể bật tắt, cùng với kho mod, danh sách phát Folia trộn bài từ mọi nguồn, Khoảnh khắc để ghi chú cho bài hát, và bộ trộn stem.",
+      "sourceMods": {
+        "title": "Nguồn nhạc giờ là mod",
+        "description": "Cả mười nguồn tích hợp giờ là mod nguồn: bật hoặc tắt từng nguồn, xem dung lượng và xóa dữ liệu trong Cài đặt → Nguồn. Lần mở đầu tiên, Folia sẽ hỏi bạn dùng những nền tảng nào. Nguồn mới LX Music cho phép nhập tập lệnh nguồn tùy chỉnh."
+      },
+      "modMarket": {
+        "title": "Kho mod",
+        "description": "Duyệt, cài, cập nhật và gỡ mod trong cửa sổ Mod. Hệ thống mod được bật sẵn; mod cộng đồng của bên thứ ba cần bật công tắc trong trang Mod trước."
+      },
+      "foliaPlaylists": {
+        "title": "Danh sách phát Folia",
+        "description": "Một danh sách phát có thể chứa bài từ nhiều nguồn khác nhau. Lưu danh sách phát hoặc album của nền tảng thành danh sách phát Folia, sau này cập nhật từ bản gốc, và xuất hoặc nhập được. Các danh sách phát cục bộ cũ đã được chuyển vào đây, và các thẻ trang chủ giờ có hai cấp."
+      },
+      "moments": {
+        "title": "Khoảnh khắc",
+        "description": "Sổ ghi nhanh có thêm trang thứ tư, Khoảnh khắc: gắn thẻ cho bài, viết bình luận và để lại dấu trên dòng thời gian, hiện ngay trên thanh tiến trình. Bình luận có thể xuất và nhập."
+      },
+      "stemMixer": {
+        "title": "Bộ trộn stem",
+        "description": "Hiệu ứng âm thanh có bộ trộn stem mới: GPU tách bài hát theo thời gian thực thành trống, bass, khác và giọng hát, mỗi kênh chỉnh mức riêng, kèm cài đặt nhanh karaoke và chỉ giọng hát."
+      },
+      "moreDetails": {
+        "title": "Cải tiến khác",
+        "description": "Thanh tiến trình đánh dấu chỗ bắt đầu điệp khúc. Cửa sổ chính có thể phóng to toàn bộ. Khi đã cài ffmpeg bản đầy đủ, bạn có thể xuất video nền trong suốt. Kết quả tìm kiếm tự tải thêm khi cuộn đến cuối."
       }
     },
     "v0_8_0": {
@@ -6059,7 +6178,74 @@ export default {
     "matchingNote_other": "{{names}} vẫn chạy nền dù không đánh dấu, chỉ để tìm lời bài hát và thông tin cho bài hát cục bộ.",
     "settingsHint": "Có thể đổi sau tại Tùy chọn → Nguồn.",
     "navidromeNote": "Navidrome là máy chủ nhạc do bạn tự dựng. Nó không có trong danh sách này; hãy kết nối trong Cài đặt.",
-    "navidromeButton": "Kết nối trong Cài đặt"
+    "navidromeButton": "Kết nối trong Cài đặt",
+    "externalTag": "Mod bên thứ ba",
+    "moreSources": "Xem thêm mod nguồn nhạc"
+  },
+  "localFolderAccess": {
+    "title": "Chọn lại thư mục cục bộ",
+    "description": "Một thay đổi bảo mật trong bản cập nhật này đã vô hiệu quyền truy cập thư mục mà các phiên bản cũ đã lưu, nên tạm thời không phát được bài hát trong các thư mục dưới đây. Hãy chọn lại từng thư mục, đúng thư mục như trước, để khôi phục; danh sách phát, lời bài hát đã khớp và ghi chú đều được giữ nguyên.",
+    "songCount_one": "{{count}} bài hát",
+    "songCount_other": "{{count}} bài hát",
+    "pick": "Chọn lại",
+    "result": {
+      "restored": "Đã khôi phục",
+      "scanning": "Đang xử lý…",
+      "mismatch": "Thư mục đó không chứa các bài hát này. Hãy chọn thư mục gốc",
+      "failed": "Không khôi phục được. Hãy thử lại",
+      "retry": "Hãy bấm \"Chọn lại\" thêm một lần"
+    },
+    "laterHint": "Trang này chỉ hiện một lần. Sau này, bấm \"Nhập lại\" trên thư mục cục bộ để chọn lại.",
+    "later": "Để sau",
+    "done": "Xong",
+    "mismatch": "Không tìm thấy bài hát của \"{{folder}}\" trong thư mục đã chọn. Hãy chọn thư mục gốc.",
+    "clickAgain": "Bấm thêm một lần để chọn thư mục của \"{{folder}}\"."
+  },
+  "externalSources": {
+    "sourceNames": { "netease": "NetEase Cloud Music" },
+    "title": "Folia không còn tích hợp {{name}}",
+    "description": "Từ phiên bản này Folia không còn đi kèm {{name}}. Tiếp theo:",
+    "onboardingDescription": "{{name}} được chọn ở trang khởi đầu chưa được cài. Tiếp theo:",
+    "removeTitle": "Gỡ {{name}}",
+    "removeBody": "Không dùng {{name}} nữa và xóa phiên đăng nhập cùng dữ liệu nó để lại trên máy này. Các bài của nó trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ.",
+    "removeAction": "Xóa và gỡ",
+    "removing": "Đang xóa…",
+    "removeFailed": "Chưa xóa được: {{reason}}",
+    "removedToast": "Đã xóa phiên đăng nhập và dữ liệu {{name}} để lại trên máy này",
+    "removedPartlyToast": "Dữ liệu của {{name}} mới chỉ xóa được một phần; phần còn lại được ghi trong nhật ký chạy.",
+    "installTitle": "Tải mod được đề xuất",
+    "thirdPartyTag": "Mod bên thứ ba",
+    "installAction": "Tải và bật",
+    "installing": "Đang cài…",
+    "installFailed": "Chưa cài được: {{reason}}",
+    "notListed": "Danh mục của chợ mod chưa có mod này. Hãy thử lại sau, hoặc mở chợ mod để xem các mod nguồn nhạc khác.",
+    "marketTitle": "Tìm thêm trong chợ mod",
+    "marketBody": "Xem các mod nguồn nhạc khác.",
+    "marketAction": "Mở chợ mod",
+    "close": "Đã hiểu",
+    "laterHint": "Sau này cũng có thể cài trong Cài đặt → Nguồn.",
+    "askAgainHint": "Nếu đóng bây giờ, bạn sẽ được nhắc lại ở lần mở sau.",
+    "closeWhileInstallingHint": "Có thể đóng cửa sổ này: việc cài đặt vẫn tiếp tục ở chế độ nền, và bạn sẽ được báo kết quả.",
+    "downloading": "Đang tải mod được đề xuất cho {{name}}…",
+    "installedToast": "Mod được đề xuất cho {{name}} đã được cài và bật",
+    "installFailedToast": "Không cài được mod được đề xuất cho {{name}}: {{reason}}"
+  },
+  "qishuiRetired": {
+    "title": "Qishui Music tích hợp đã bị gỡ bỏ",
+    "description": "Thư viện bên thứ ba mà nguồn Qishui Music dựa vào đã bị tác giả xóa và chúng tôi không thể duy trì nguồn này nữa, nên phiên bản này gỡ bỏ nguồn Qishui Music tích hợp. Các bài Qishui trong danh sách phát, hàng đợi và sổ ghi nhanh vẫn được giữ lại. Tiếp theo:",
+    "keepTitle": "Giữ Qishui cũ (không còn được duy trì)",
+    "keepBody": "Cài bản lưu trữ Qishui có chữ ký chính thức từ kho mod; bản này dùng tiếp thông tin đăng nhập Qishui đã lưu trên máy. Bản lưu trữ đã sửa lỗi gần đây khiến không bài nào phát được. Đây là lần cập nhật cuối cùng: nếu Qishui lại thay đổi dịch vụ và bản này hỏng, sẽ không được sửa nữa.",
+    "keepAction": "Cài và bật",
+    "keepInstalling": "Đang cài từ kho mod…",
+    "keepFailed": "Chưa cài được bản lưu trữ: {{reason}}. Thông tin đăng nhập Qishui trên máy này được giữ lại; lần khởi động Folia sau bạn sẽ được hỏi lại.",
+    "smtcTitle": "Cài mod SMTC Bridge",
+    "smtcBody": "Mod cộng đồng, chỉ dành cho Windows. Tiếp tục phát trong ứng dụng Qishui Music chính thức; Folia đọc bài đang phát từ phiên phương tiện của hệ thống và hiển thị lời bài hát trong Chế độ Sân khấu.",
+    "smtcAction": "Xem trong kho mod",
+    "awesomeTitle": "Tìm mod nguồn trong Awesome-Folia",
+    "awesomeBody": "Mục Awesome-Folia trong kho mod liệt kê các mod nguồn do tác giả bên thứ ba duy trì. Hãy tự khám phá.",
+    "awesomeAction": "Mở Awesome-Folia",
+    "signedOutHint": "Nếu không giữ bản cũ, thông tin đăng nhập Qishui trên máy này sẽ bị xóa.",
+    "close": "Đã hiểu"
   },
   "librarySuiteOnboarding": {
     "title": "Giao diện thư viện mong muốn?",
@@ -7522,7 +7708,7 @@ export default {
         "notQueue": "Thêm vào sổ ghi nhanh không đụng đến hàng đợi phát; bài đang phát vẫn tiếp tục. Một dấu nhỏ, mờ luôn nằm ở phần trên mép trái; đưa chuột tới đó, nó mở ra thành nhãn giấy cho thấy số bài bên trong. Có thể đổi kiểu dấu trong Cài đặt.",
         "otherWays": "Với bài đang phát, nhấn : để vào chế độ thực thi rồi nhấn S. Ở trang bộ sưu tập, “Thêm tất cả vào sổ ghi nhanh” lấy các bài của trang đó một lần, chỉ những bài đã lọc khi đang lọc: ở Grid nằm trong bảng thông tin, ở Bravais nằm trong “⋯ Thêm” của dải thông tin.",
         "open": "Nhấn tay nắm, hoặc nhấn {{mod}} + J, để mở sổ ghi nhanh; trong chế độ thực thi là J. Nhấn lần nữa để đóng.",
-        "handleDrag": "Giữ tay nắm (hoặc giữ và kéo lên / xuống) để di chuyển; thả ở độ cao phù hợp thì lưu vào cài đặt \u0022vị trí thẻ\u0022, lần sau vẫn ở đó.",
+        "handleDrag": "Giữ tay nắm (hoặc giữ và kéo lên / xuống) để di chuyển; thả ở độ cao phù hợp thì lưu vào cài đặt “Độ cao thẻ bên cạnh”, lần sau vẫn ở đó.",
         "groups": "Bài hát được nhóm theo nguồn: mỗi nền tảng trực tuyến một nhóm, tệp cục bộ một nhóm, Navidrome một nhóm. Bài được lấy từ đâu (danh sách nào, lần tìm kiếm nào) ghi sau tên nghệ sĩ.",
         "groupActions": "Bên phải đầu nhóm: “Thêm nhóm này vào hàng đợi” và “Thêm nhóm này vào danh sách phát…”. Một danh sách phát chỉ nhận bài từ một nguồn; vì đã nhóm theo nguồn, cả nhóm vừa vặn một danh sách.",
         "rowActions": "Rê chuột lên một dòng để thấy: phát trong hàng đợi, thêm vào hàng đợi, thêm vào danh sách phát, và bỏ ra khỏi sổ. Bài vẫn ở lại sau khi đã vào hàng đợi hay danh sách phát; không cần nữa thì tự bỏ ra.",

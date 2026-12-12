@@ -19,9 +19,8 @@ const song = (patch: Partial<LocalSong> = {}): LocalSong => ({
     ...patch,
 });
 
-// Qishui keeps a local song's match as its identity through its source mod's lyrics@1.songIdOf: registered here.
 describe('localSongMatchContext', () => {
-    it.each(['netease', 'qq', 'kugou', 'qishui'] as const)('retains the selected %s identity for automatic and legacy lyric matching', source => {
+    it.each(['qq', 'kugou'] as const)('retains the selected %s identity for automatic and legacy lyric matching', source => {
         const selected = song({
             noAutoMatch: true,
             onlineMetadata: { source, songId: 'selected-id', artists: [], matchMode: 'manual', matchedAt: 1 },
@@ -74,12 +73,12 @@ describe('localSongMatchContext', () => {
     it('keeps a stored candidate as an accelerator after restoring the imported title', () => {
         const context = buildLocalSongLyricMatchContext(song({
             onlineMetadata: {
-                source: 'netease', songId: 321, title: 'Ignored online title', artists: [], matchMode: 'manual', matchedAt: 1,
+                source: 'qq', songId: 321, title: 'Ignored online title', artists: [], matchMode: 'manual', matchedAt: 1,
             },
         }));
 
         expect(context.title).toBe('Wrong title');
-        expect(context.metadataCandidate).toEqual({ source: 'netease', songId: 321 });
+        expect(context.metadataCandidate).toEqual({ source: 'qq', songId: 321 });
     });
 
     it('uses resolved entity names as the canonical lyric search start', () => {
@@ -99,13 +98,13 @@ describe('localSongMatchContext', () => {
         expect(shouldRunLocalSongAutomaticMatch(song({ noAutoMatch: true }))).toBe(false);
         expect(shouldRunLocalSongAutomaticMatch(song({
             noAutoMatch: true,
-            onlineMetadata: { source: 'netease', songId: 321, artists: [], matchMode: 'manual', matchedAt: 1 },
+            onlineMetadata: { source: 'qq', songId: 321, artists: [], matchMode: 'manual', matchedAt: 1 },
         }))).toBe(true);
     });
 
     it('refreshes a legacy automatic lyric result once but preserves manual lyrics', () => {
         const selectedMetadata = {
-            onlineMetadata: { source: 'netease' as const, songId: 321, artists: [], matchMode: 'manual' as const, matchedAt: 1 },
+            onlineMetadata: { source: 'qq' as const, songId: 321, artists: [], matchMode: 'manual' as const, matchedAt: 1 },
             matchedLyrics: { lines: [], isWordByWord: true },
         };
         expect(shouldRefreshLocalSongLyricsFromMetadata(song(selectedMetadata))).toBe(true);
@@ -121,7 +120,7 @@ describe('localSongMatchContext', () => {
 
     it('never refreshes a song the user marked as instrumental, even after an automatic selection reset', () => {
         expect(shouldRefreshLocalSongLyricsFromMetadata(song({
-            onlineMetadata: { source: 'netease', songId: 321, artists: [], matchMode: 'manual', matchedAt: 1 },
+            onlineMetadata: { source: 'qq', songId: 321, artists: [], matchMode: 'manual', matchedAt: 1 },
             matchedIsPureMusic: true,
             markedPureMusic: true,
             hasManualLyricSelection: false,

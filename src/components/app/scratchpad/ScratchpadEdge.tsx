@@ -70,6 +70,12 @@ const ScratchpadEdge: React.FC<ScratchpadEdgeProps> = ({ handleStyle, position, 
         if (!dragging) edgeRef.current?.style.setProperty('--scratchpad-edge-position', String(position));
     }, [dragging, position]);
 
+    // 卸载时（藏起把手、换页）还在按着：长按计时器别在卸载后再进拖动。
+    useEffect(() => () => {
+        const timer = pressRef.current?.timer;
+        if (timer !== undefined) window.clearTimeout(timer);
+    }, []);
+
     const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
         if (event.button !== 0 && event.pointerType === 'mouse') return;
         const press = { pointerId: event.pointerId, startY: event.clientY, timer: undefined as number | undefined, moved: false };
@@ -102,18 +108,21 @@ const ScratchpadEdge: React.FC<ScratchpadEdgeProps> = ({ handleStyle, position, 
         setLivePosition(positionFromPointerY(event.clientY));
     };
 
-    const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const releasePress = (event: React.PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
         const press = pressRef.current;
         if (!press || press.pointerId !== event.pointerId) return;
         if (press.timer !== undefined) window.clearTimeout(press.timer);
         if (dragging) {
-            // 拖完的这一下不算点击：开关抽屉由 onClick 的 suppressed 标记挡住。
             endDrag();
-            event.currentTarget.dataset.scratchpadDragged = 'true';
+            // 拖完的这一下不算点击：onClick 看到记号就不开抽屉。被取消的指针后面没有 click，不留记号，
+            // 否则会吞掉下一次真正的点击。
+            if (!cancelled) event.currentTarget.dataset.scratchpadDragged = 'true';
             return;
         }
         pressRef.current = null;
     };
+    const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => releasePress(event, false);
+    const handlePointerCancel = (event: React.PointerEvent<HTMLButtonElement>) => releasePress(event, true);
 
     const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
         // 长按拖完的松手会带一次 click：刚拖过就不展开抽屉。
@@ -148,7 +157,7 @@ const ScratchpadEdge: React.FC<ScratchpadEdgeProps> = ({ handleStyle, position, 
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
+                onPointerCancel={handlePointerCancel}
             >
                 <span className="scratchpad-handle-paper">
                     <span className="scratchpad-handle-texture" aria-hidden="true" />

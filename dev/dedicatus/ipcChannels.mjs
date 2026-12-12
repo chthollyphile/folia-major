@@ -71,6 +71,8 @@ export const IPC_CHANNELS = {
     'perf-check-open': { level: 'first-party', why: '开一个窗口（firstParty）' },
     'playback-display-sleep-set-active': { level: 'first-party', why: '现状：有来源校验' },
     'playback-sync-bridge-get-status': { level: 'first-party', why: '现状：有来源校验' },
+    'qishui-retired-notice-check': { level: 'first-party', why: '读本机有没有存着汽水登录（宿主注入的来源校验）' },
+    'qishui-retired-notice-answer': { level: 'first-party', why: '记下用户对汽水说明的回答，没选存档版时删掉本机的汽水登录和设备 id（宿主注入的来源校验）' },
     'remote-control-close': { level: 'first-party', why: '关妙控窗：妙控窗自己或主窗口（设置 → 妙控窗的开关），内联校验' },
     'remote-control-get-always-on-top': { level: 'first-party', why: '现状：有来源校验' },
     'remote-control-get-pointer-inside': { level: 'first-party', why: '现状：有来源校验' },

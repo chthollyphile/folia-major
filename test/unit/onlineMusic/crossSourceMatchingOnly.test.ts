@@ -70,7 +70,7 @@ describe('the source states table', () => {
     });
 
     it('lets the platforms that match anonymously be matching-only (the S2 reading of the lyric registry)', () => {
-        expect(['netease', 'qq', 'kugou', 'qishui'].filter(canSourceMatchOnly)).toEqual(['netease', 'qq', 'kugou', 'qishui']);
+        expect(['qq', 'kugou'].filter(canSourceMatchOnly)).toEqual(['qq', 'kugou']);
         // 波点是注册着的音源模组（文件头的 @builtin-sources）：它不能只用于匹配，是它的声明说的，不是因为它不在。
         expect(getSourceDeclaration('bodian')).toBeDefined();
         expect(['spotify', 'appleMusic', 'ytm', 'bodian', 'fnmusic', 'amll'].filter(canSourceMatchOnly)).toEqual([]);
@@ -90,15 +90,15 @@ describe('the source states table', () => {
     });
 });
 
-describe('the live features with QQ and NetEase only for matching', () => {
+describe('the live features with QQ and KuGou only for matching', () => {
     it('keeps them in the lyric and the metadata match, anonymously, and out of the federated search', () => {
-        setSourceStates({ qq: 'matching', netease: 'matching' });
+        setSourceStates({ qq: 'matching', kugou: 'matching' });
         // A signed-in account there is not read.
         useOnlineProviderAccountStore.setState({ accounts: { qq: { status: 'authenticated', user: { id: 'u', nickname: 'n' } } } as never });
-        expect(participants('metadata').ready).toEqual(['netease', 'qq', 'kugou']);
-        expect(participants('lyrics').ready).toEqual(expect.arrayContaining(['netease', 'qq']));
+        expect(participants('metadata').ready).toEqual(['qq', 'kugou']);
+        expect(participants('lyrics').ready).toEqual(expect.arrayContaining(['qq', 'kugou']));
         expect(participants('search').skipped).toEqual(expect.arrayContaining([
-            { sourceId: 'netease', reason: 'matching-only' },
+            { sourceId: 'kugou', reason: 'matching-only' },
             { sourceId: 'qq', reason: 'matching-only' },
         ]));
         expect(isParticipantReady('search', 'qq')).toBe(false);
@@ -113,14 +113,14 @@ describe('the live features with QQ and NetEase only for matching', () => {
         expect(listed.has('kugou')).toBe(false);
         const sources = resolveSearchSources({
             providers: [
-                { providerId: 'netease', requiresAccount: false, availability: { configured: true }, status: 'anonymous' },
+                { providerId: 'qq', requiresAccount: false, availability: { configured: true }, status: 'anonymous' },
                 { providerId: 'kugou', requiresAccount: false, availability: { configured: true }, status: 'anonymous' },
-                // Any other platform the search page lists. (It was Bodian, then Qishui, until each became a source mod in
+                // Any other platform the search page lists. (It was Bodian until it became a source mod in
                 // Folium 2.0 S5 and is no longer registered here without `// @builtin-sources`; YouTube Music, now a source
                 // mod too, declares its search@1 `account` as its summary said before, so it is signed in here.)
                 { providerId: 'ytm', requiresAccount: true, availability: { configured: true }, status: 'authenticated' },
             ].filter(provider => listed.has(provider.providerId)) as never,
-            activeProviderId: 'netease',
+            activeProviderId: 'qq',
             hasLocalSongs: false,
             navidromeReady: false,
         });

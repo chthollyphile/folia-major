@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockKugouApi, openApp } from './helpers/appFixtures';
 import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY, waitForAppMounted } from '../helpers/appState';
 
 // test/ui/playbackEntryStay.spec.ts
@@ -39,12 +39,12 @@ const setPlaying = (page: Page) => page.evaluate(async () => {
 
 /** 导入本地曲库、停在网格首页；「播放后进入的视图」按给定值预置（并当作已回答过首启提问）。 */
 const openLocalLibrary = async (page: Page, entryView: EntryView) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
     await page.addInitScript(view => {
         localStorage.setItem('playback_entry_view', view);
         localStorage.setItem('playback_entry_view_chosen', 'true');
     }, entryView);
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();
     await page.getByRole('button', { name: 'Import Folder' }).last().click();
@@ -176,7 +176,7 @@ test('the settings section offers stay here, and the command palette switches to
         localStorage.setItem('playback_entry_view_chosen', 'true');
         localStorage.setItem(guideKey, version);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY]);
-    await page.route('**/__mock_netease__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await page.route('**/__mock_kugou__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.goto('/');
     await waitForAppMounted(page);
     await page.evaluate(async () => {

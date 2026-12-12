@@ -467,7 +467,7 @@ S0–S4 与试点平台（bodian）在集成分支 `folium-2`（从 main 切，�
 
 **进度（2026-11-20，补项见 §14 的 2026-11-21 各段）**：第 2、4–8 步都已做完，九家平台全部是 `sources/<id>/` 下的音源模组。`edge` 推到 `7da6f50cd` 并从它发了 Cielo 滚动版（0.7.29-alpha.1795177495，四个平台构建通过）；之后开发版桌面实测发现的问题另有一组修复。还没做的只有维护者要定的几件：去掉「预览」标记、冻结线、`edge` 合进 main。实施中与本文不同的地方和待定事项汇在 §14。
 
-**CI 要改指向的**：`dev/dedicatus/rules.mjs`（D110 加 `sources/**`，加新边界规则）、`providerRegistration.test.ts`（D122 改读 `sources/*/mod.json`）、`omniArchitecture.test.ts` 与 `platformNamePlaces.ts`、`credentialWriters.mjs`（D604）、`ipcChannels.mjs`（D605，删九个通道并改正 `folia-mods:rpc` 那条的说法）、`storageKeys.mjs`（D507）、`authMembers.test.ts`（换成从矩阵生成的一致性测试）、`providerName.test.ts`、`traditionalMainProcessText.test.ts`。`sampleMods.test.ts` 只扫 `mods/`，`sources/` 不受签名要求影响，另加一个内置清单校验测试。
+**CI 要改指向的**：`dev/dedicatus/rules.mjs`（D110 加 `sources/**`，加新边界规则）、`providerRegistration.test.ts`（D122 改读 `sources/*/mod.json`）、平台点名的登记表 `dev/dedicatus/platformNamePlaces.mjs`（D123）、`credentialWriters.mjs`（D604）、`ipcChannels.mjs`（D605，删九个通道并改正 `folia-mods:rpc` 那条的说法）、`storageKeys.mjs`（D507）、`authMembers.test.ts`（换成从矩阵生成的一致性测试）、`providerName.test.ts`、`traditionalMainProcessText.test.ts`。`sampleMods.test.ts` 只扫 `mods/`，`sources/` 不受签名要求影响，另加一个内置清单校验测试。
 
 实现按 `development-workflow` 走：每组提交自检，S 阶段结束时派独立子代理审查。
 
@@ -564,7 +564,7 @@ Windows 以外的系统、Apple Music 的 DRM、Spotify Soloist 以对应系统�
 - QQ 后端监听所有网卡（上游 `app.listen(PORT)` 不带 host，迁移前就这样；维护者定暂不处理）。
 - 接管副本的原生件只做了一部分（见下面 2026-11-22 一段）：macOS 的 Apple Music 伴侣程序不带，接管后那家在 macOS 上跑不了；zip 安装不保留可执行位，现在带的原生件用不到，将来带 macOS / Linux 的可执行程序时要补。
 - 洛雪：咪咕、脚本的 `pic` 动作、脚本自动更新、网页版、专门的脚本管理界面、脚本窗口的空闲回收都没做。
-- 「清除数据」：持有者记录指向已不存在的模组、或持有者被社区模组开关挡住时，短 id 名下受信表那一行的旧数据没有入口可清（有意没补：要补得加一种「只清行上旧数据、不带模组目录」的描述）。
+- 「清除数据」：持有者记录指向已不存在的模组、或持有者被社区模组开关挡住时，短 id 名下受信表那一行的旧数据没有入口可清（有意没补：要补得加一种「只清行上旧数据、不带模组目录」的描述）。例外是受信表的 external 行（Folia 不再自带、由第三方模组接上的音源）：没有模组持有它时，外部音源提示的「移除」按那一行和 Folia 当年发它用的模组 id 描述并清除（`describeSourceData`）；模组系统总开关关着（用户模组没被发现）或有已装模组占着那个 id 时拒绝。
 - `docs/folium/sources.md` 里「九个随安装包分发」没改成十家；视频导出页开发时写死 `localhost:3000`（换端口起开发版时连错）。
 
 **2026-11-21 定下来的**
@@ -583,7 +583,7 @@ Windows 以外的系统、Apple Music 的 DRM、Spotify Soloist 以对应系统�
 
 - `folium: 1` 的冻结线定在 1.10（§9、§10）。
 - 「设置 → 音源」每行的占用、飞牛的自签证书进清单与启用确认、`src/mods/README.md` 改写，都在合进 main 之前补。
-- 社区模组开关的细节：关着时非官方模组既不能装也不加载（列表里标明要打开开关）；升级前总开关明确开着的 profile，升级后社区开关视为开；总开关明确关过的保持关。
+- 社区模组开关的细节：关着时非官方模组既不能装也不加载（列表里标明要打开开关）；升级前总开关明确开着的 profile，升级后社区开关视为开；总开关明确关过的保持关。现状：全新 profile（主配置库和 mod-system 库都是空的，`electron/modSystem/freshProfile.cjs`）第一次启动时记为开；没有记录时读作关；手动打开仍经原生确认。
 - 去掉音源接口的「预览」标记（`foliumShared.json` 的 `sourcesPreview`）：放在 `edge` 合进 main 之前的最后一步做。补项合进来时清单又加了三个字段，接管副本的原生件、洛雪的残余风险还可能动接口，现在冻结没有好处。去掉之后 D513 开始按「只加不改」查 `mods/folium.d.ts` 的 Sources、Source main API 两节。
 
 **2026-11-21 合进 `edge` 的补项**（与本文不同或本文没写的）

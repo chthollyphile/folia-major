@@ -1662,7 +1662,6 @@ export const GridView: React.FC<GridViewProps> = ({
                 落点，否则正在退出的上一层网格会被当成落点。订阅关在子组件里，见 ActiveGridMarker。 */}
             <ActiveGridMarker />
 
-            {/* Back Button */}
             <button
                 // 返回按钮表示看完了（onDone）：宿主清掉浏览会话、让每套 suite 忘掉布局记录（网格的 sessionStorage
                 // 记录经 entry 的 layout.forget），再返回。Escape 与浏览器后退保留（onBack）。P4.5 起不在这里清。
@@ -2004,7 +2003,6 @@ export const GridView: React.FC<GridViewProps> = ({
                                     )}
                                 </div>
 
-                                {/* Description */}
                                 {infoCollection?.description && (
                                     <p data-wheel-scroll-region className="text-xs opacity-65 leading-relaxed break-words whitespace-pre-wrap max-h-40 overflow-y-auto overscroll-contain pr-1">
                                         {infoCollection.description}

@@ -126,7 +126,7 @@ describe('FnMusic desktop bridge', () => {
     });
 
     it('refuses to read persisted config when system encryption is unavailable', () => {
-        // 加密不可用时与 qishui/session.cjs 一致：不落盘、不读盘，只在本次运行内保存。
+        // 加密不可用时：不落盘、不读盘，只在本次运行内保存。
         const bridge = createFnmusicApiBridge({ store: seededStore(), safeStorage: noEncryptionCipher() });
         expect(bridge.getStatus()).toMatchObject({ configured: false });
     });

@@ -28,7 +28,6 @@ function providerRequestFor({ facts, llm, isBugLike, config, issue }) {
     if (llmType !== 'provider_request' && !deterministic) return null;
     const haystack = `${issue.title}\n${issue.body}`;
     return {
-        appleMusic: facts.mentionsAppleMusic,
         inProgress: config.providerRequest.inProgress
             .filter(item => item.issue !== issue.number && new RegExp(item.pattern, 'i').test(haystack))
             .map(item => item.issue),

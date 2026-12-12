@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { askForSong, askedSongKeyRef, dropPlaysInFlight, makeSongCurrent, playsDroppedSoFar, replaceShownSong, showSong, startPlay, startRestore, withdrawAsk } from '@/components/app/playback/currentSong';
+import { askForSong, askedSongKeyRef, dropPlaysInFlight, makeSongCurrent, playsDroppedSoFar, replaceShownSong, showSong, startPlay, startOfAskedSong, startRestore, withdrawAsk } from '@/components/app/playback/currentSong';
 import { setCurrentSong, usePlaybackStore } from '@/stores/usePlaybackStore';
 import type { SongResult } from '@/types';
 
@@ -143,14 +143,33 @@ describe('the current song module', () => {
         makeSongCurrent(songA);
         askForSong(songB);
 
-        withdrawAsk(songB);
+        withdrawAsk(songB, startOfAskedSong());
         expect([shown(), askedSongKeyRef.current]).toEqual([songA, keyA]);
 
         // B asked, then A was asked for again by another play: B's withdrawal changes nothing.
         makeSongCurrent(null);
         askForSong(songB);
+        const startOfB = startOfAskedSong();
         askForSong(songA);
-        withdrawAsk(songB);
+        withdrawAsk(songB, startOfB);
+        expect([shown(), askedSongKeyRef.current]).toEqual([null, keyA]);
+    });
+
+    it('a withdrawn ask leaves a newer ask for the same song alone', () => {
+        makeSongCurrent(songA);
+        askForSong(songB);
+        const first = startOfAskedSong();
+        askForSong(songB);
+
+        withdrawAsk(songB, first);
+        expect(askedSongKeyRef.current).toBe(keyB);
+    });
+
+    it('replaceShownSong leaves the key with a newer ask for the song that is shown', () => {
+        makeSongCurrent(songA);
+        askForSong(songA);
+
+        replaceShownSong(songA, null);
         expect([shown(), askedSongKeyRef.current]).toEqual([null, keyA]);
     });
 

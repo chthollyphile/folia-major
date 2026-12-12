@@ -5,6 +5,7 @@ import { PlaybackEntryViewOptions } from './PlaybackEntryViewOptions';
 import { LibrarySuiteOnboardingOptions } from './LibrarySuiteOnboardingOptions';
 import { SourcesOnboardingOptions } from './SourcesOnboardingOptions';
 import { submitSourcesOnboarding } from './sourcesOnboarding';
+import { openModsWindowOn, SOURCE_MODS_QUERY } from '../../external-sources/externalSourceInstall';
 import { usePlaybackEntryViewStore, type StartupPromptPage } from '../../../stores/usePlaybackEntryViewStore';
 import { useThemeSettingsStore } from '../../../stores/useThemeSettingsStore';
 import { resolveReducedMotion, useMotionSettingsStore } from '../../../stores/useMotionSettingsStore';
@@ -150,6 +151,11 @@ const PromptPanel: React.FC<{ theme?: Theme | null; pages: readonly PromptPage[]
                                 onOpenNavidrome={() => {
                                     onClose();
                                     openSettings('options', settingsAnchorSubview('navidrome'), null, 'navidrome');
+                                }}
+                                // The mods window on the source mods: the dialog closes as answered first, the same way.
+                                onBrowseSourceMods={() => {
+                                    onClose();
+                                    openModsWindowOn(SOURCE_MODS_QUERY);
                                 }}
                             />
                         ) : page === 'library-suite' ? (

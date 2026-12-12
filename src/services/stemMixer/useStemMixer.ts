@@ -1,15 +1,16 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import type { AutomixDeckChain } from '../automix/crossfadeGraph';
-import { claimStemTrack, releaseTrackStems, runTrackStems } from '../analysis/trackStemRun';
-import { readTrackBytes } from '../beatFx/beatFxSource';
+import { claimStemTrack, releaseTrackStems, runTrackStems, stemRunUndecodable } from '../analysis/trackStemRun';
+import { readTrackBytes, whyNoTrackBytes } from '../beatFx/beatFxSource';
 import { getPlaybackAnalysisTarget } from '../playbackRecovery/representationRegistry';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { useAutomixSettingsStore } from '../../stores/useAutomixSettingsStore';
-import { useStemMixerStore, type StemMixerStatus } from '../../stores/useStemMixerStore';
+import { useStemMixerStore, type StemMixerFailure, type StemMixerStatus } from '../../stores/useStemMixerStore';
 import { createStemMixerPlayer, type StemMixerPlayer } from './stemMixerPlayer';
 import { stemMixerBlock } from './stemMixerAvailability';
 import { STEM_MIXER_MAX_SECONDS, STEM_MIXER_TASK, stemMixerTask } from './stemMixerTask';
+import { stemMixerFailureFinal, stemMixerFailureOf } from './stemMixerFailure';
 
 // src/services/stemMixer/useStemMixer.ts
 // 分轨调音台的调度：开关开着、automix 关着、不在 HiFi / 外部播放器上、GPU 分得了时，为正在放的歌
@@ -23,8 +24,9 @@ import { STEM_MIXER_MAX_SECONDS, STEM_MIXER_TASK, stemMixerTask } from './stemMi
 // 解码好的整首（每分钟约 21 MB）在开着调音台时留到这首放完：它是往后分的输入。超过 STEM_MIXER_MAX_SECONDS 的
 // 歌不分。同一首歌换了地址（流地址刷新）只更新播放端认的地址，不重分。
 //
-// 读不到（在线歌曲还没缓存好）、解码不了、某段分不了：隔 RETRY_DELAY_MS 再试，最多 RETRY_ATTEMPTS 次（同
-// 智能动感模式）；跳转时也再试。
+// 读不到（在线歌曲还没缓存好）、某段分不了：隔 RETRY_DELAY_MS 再试，最多 RETRY_ATTEMPTS 次（同智能动感模式）；
+// 跳转时也再试。只有试听片段、解码不了的不自动重试（再读一遍也一样，在线歌还要再下载一遍），跳转时仍再试一次。
+// 试完了在音效窗口说明最后一次是哪种原因（StemMixerFailure，归类在 stemMixerFailure.ts）。
 //
 // 换歌、关开关、automix 打开：放下声明（这首歌的分离在下一段之前停，除非智能动感模式还要它），worklet
 // 交叉回元素的声音。分轨运行只在 GPU 上，按屏上（onScreen）的紧急度排队。
@@ -128,6 +130,8 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
         /** 上一个任务读不到或没分完：等 retryTimer 或跳转再试。 */
         let failed = false;
         let failures = 0;
+        /** 最后一次失败的原因：试完了在音效窗口说明。 */
+        let failure: StemMixerFailure | null = null;
         let retryTimer: ReturnType<typeof setTimeout> | null = null;
         let tooLong = false;
         setStemMixerStatus({ phase: 'waiting' });
@@ -144,13 +148,19 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
             return playerRef.current.player;
         };
 
-        const readBytes = async () => (await readTrackBytes(current, key, representation)).bytes;
+        const readBytes = async () => {
+            const read = await readTrackBytes(current, key, representation);
+            // 读不到时说清楚原因：「这首无法分离」可以是读不到、解码不了，也可以是某段在 GPU 上分不出来。
+            if (!read.bytes) console.warn(`[StemMixer] ${key}: no bytes to separate (${read.note ?? 'no reason given'})`);
+            return read.bytes;
+        };
         /** 这首的地址（换歌后新地址还没落定时为 null：先不认）。 */
         const srcNow = () => (pairRef.current.key === key ? pairRef.current.src : null);
 
         const startTask = (player: StemMixerPlayer, from: number) => {
             if (task) releaseTrackStems(key, STEM_MIXER_TASK);
-            const mine = { reached: from };
+            /** refused：播放端最后一次没收下块，用来分辨失败的原因。 */
+            const mine = { reached: from, refused: false };
             task = mine;
             void runTrackStems(key, readBytes, stemMixerTask(from, {
                 onTrack: (track) => {
@@ -160,7 +170,11 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
                 },
                 onChunk: (a, b, data) => {
                     if (cancelled || task !== mine) return false;
-                    if (!player.addChunk(a, b, data)) return false;
+                    if (!player.addChunk(a, b, data)) {
+                        mine.refused = true;
+                        return false;
+                    }
+                    mine.refused = false;
                     mine.reached = b;
                     // 又分得出来了：重试次数从头算。
                     failures = 0;
@@ -187,6 +201,12 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
                     // 分到歌尾才是分完；读不到、解码不了、某段分不了、GPU 不能用了：放原曲，过一会儿再试。
                     failed = true;
                     failures += 1;
+                    failure = stemMixerFailureOf({ reached, missing: whyNoTrackBytes(key), undecodable: stemRunUndecodable(key), refused: mine.refused });
+                    const final = stemMixerFailureFinal(failure);
+                    if (final) failures = RETRY_ATTEMPTS;
+                    const where = reached === null ? 'never started' : `stopped at ${reached} of ${total ?? '?'} samples`;
+                    const next = final ? 'not retried' : failures < RETRY_ATTEMPTS ? `attempt ${failures} of ${RETRY_ATTEMPTS}` : `gave up after ${RETRY_ATTEMPTS} attempts`;
+                    console.warn(`[StemMixer] ${key}: separation ${where} (${failure}), ${next}; playing the original${failures < RETRY_ATTEMPTS ? '' : ' until a seek'}`);
                     if (failures < RETRY_ATTEMPTS && retryTimer === null) {
                         retryTimer = setTimeout(() => {
                             retryTimer = null;
@@ -230,7 +250,7 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
             }
             let status: StemMixerStatus;
             // 还要再试时先说「等待」，试完了才说分不了。
-            if (failed && !here) status = retryTimer !== null ? { phase: 'waiting' } : { phase: 'failed' };
+            if (failed && !here) status = retryTimer !== null ? { phase: 'waiting' } : { phase: 'failed', reason: failure ?? 'gpu' };
             else if (!here) status = task ? { phase: 'separating' } : { phase: 'waiting' };
             else if (element && !element.paused && !player.following()) status = { phase: 'notFollowing' };
             else status = { phase: 'ready' };
@@ -262,7 +282,7 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
             void playerFor(context).then((player) => {
                 if (cancelled) return;
                 if (!player) {
-                    setStemMixerStatus({ phase: 'failed' });
+                    setStemMixerStatus({ phase: 'failed', reason: 'player' });
                     return;
                 }
                 tick(player);

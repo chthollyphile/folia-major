@@ -45,7 +45,6 @@ const MISSING_ITEMS = {
 };
 
 export const PROVIDER_REQUEST_TEXT = '添加新的平台需要对应平台的 API 后端。我们会尽可能支持用户需求较高的平台，但这类功能需要较长时间评估，因此无法保证实现。';
-export const APPLE_MUSIC_TEXT = 'Apple Music 平台短期内不会支持，因为该平台对第三方接入有非常严格的限制。';
 
 // 扫码登录诊断段落。已知原因的处理步骤出自维护者写的 login-playbook.json；
 // AI 只贡献 analysis 与 suggestions 两段文字（已在 schema.mjs 无害化），并明确标注来源。
@@ -103,7 +102,6 @@ export function renderTriageComment({ state, module, moduleDescription, tldr, di
     if (diagnosisSection) parts.push(diagnosisSection);
     if (providerRequest) {
         const lines = [PROVIDER_REQUEST_TEXT];
-        if (providerRequest.appleMusic) lines.push(APPLE_MUSIC_TEXT);
         for (const issue of providerRequest.inProgress) lines.push(`相关平台的支持正在开发中，进度见 #${issue}。`);
         parts.push(`### 关于新平台支持\n${lines.join('\n\n')}`);
     }

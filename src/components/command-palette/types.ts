@@ -380,6 +380,8 @@ export type CommandPaletteSettingsContext = {
      * is open, and the settings panel gates its toggle on the same predicate.
      */
     canReportPlayback: () => boolean;
+    /** Whether any source takes listening reports at all: without one the setting is not offered (plan §7.1). */
+    offersPlaybackReport: () => boolean;
     togglePlaybackReport: () => void;
     /** 自动 AI 分词: segment songs with no saved split by themselves (issue #960). */
     toggleAutoAiLyricSegmentation: () => void;
