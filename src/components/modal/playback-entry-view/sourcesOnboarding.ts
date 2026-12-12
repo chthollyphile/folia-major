@@ -6,6 +6,7 @@ import type { ModExternalSource, ModSourceState, ModSourceStateRow } from '../..
 import { setSourceStates } from '../../../services/onlineMusic/sourceStates';
 import { setStatusMessage } from '../../../stores/useStatusMessageStore';
 import { installExternalSourceMod } from '../../external-sources/externalSourceInstall';
+import { heldByRow } from '../../external-sources/externalSourceHolders';
 import { externalSourceName } from '../../external-sources/externalSourceName';
 import { reportExternalSourceInstallFailure } from '../../external-sources/externalSourcesNotice';
 
@@ -16,10 +17,10 @@ import { reportExternalSourceInstallFailure } from '../../external-sources/exter
 // asked. Closing the prompt, however it is closed, hands the whole answer over once: a ticked source is enabled, an
 // unticked one the manifest keeps for matching (`keepForMatching`, a built-in copy) is used only for matching, every
 // other unticked one is disabled.
-// The page also lists the sources Folia no longer ships whose replacement is a community-maintained third-party mod
-// (the trusted table's external rows, `externalSources`), when no mod holds them. Ticked, the mod is installed once the
-// answer is handed over (external-sources/externalSourceInstall.ts: community mods switch, the Awesome-Folia release,
-// the takeover confirmation). One that does not install (offline, not in the catalog, refused) never holds the start
+// The page also lists the sources Folia no longer ships whose replacement is a third-party mod (the trusted table's
+// external rows, `externalSources`), when no source row holds them (a fresh profile has no mods to replace them).
+// Ticked, the mod is installed once the answer is handed over (external-sources/externalSourceInstall.ts: community
+// mods switch, the Awesome-Folia release, the takeover confirmation). One that does not install (offline, not in the catalog, refused) never holds the start
 // prompt up: the failure is kept and the external sources notice says so after the start sequence.
 
 /** One built-in source the page lists. */
@@ -50,7 +51,7 @@ export const pickOnboardingExternalSources = (
     externalSources: Readonly<Record<string, ModExternalSource>>,
     rows: readonly ModSourceStateRow[],
 ): OnboardingExternalSource[] => Object.entries(externalSources).flatMap(([sourceId, external]) => (
-    external.awesome && !rows.some(row => row.sourceId === sourceId) ? [{ sourceId, awesome: external.awesome }] : []
+    external.awesome && !heldByRow(rows, sourceId) ? [{ sourceId, awesome: external.awesome }] : []
 ));
 
 /** The answer for the main process: every listed source with the state its tick (or its absence) means. */

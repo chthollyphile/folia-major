@@ -21,6 +21,7 @@ export const MOD_INTEGRATION_POINTS = [
     'src/components/external-sources/ExternalSourcesPrompt.tsx',
     'src/components/external-sources/externalSourceInstall.ts',
     'src/components/external-sources/externalSourcesNotice.ts',
+    'src/components/external-sources/useRecommendedModName.ts',
     'src/components/modal/playback-entry-view/sourcesOnboarding.ts',
     'src/components/modal/SettingsModal.tsx',
     'src/components/modal/settings/pages/GlobalShortcutsGroup.tsx',

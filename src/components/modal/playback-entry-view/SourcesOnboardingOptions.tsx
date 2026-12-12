@@ -18,8 +18,9 @@ import { useSourcesOnboardingStore, type OnboardingSource } from './sourcesOnboa
 // 点名：不勾也留着，只给本地歌配歌词和信息。勾选只记在这里，关掉引导时一次交给主进程。
 // 最下面一句说 Navidrome：它是自建的服务器，不是音源模组，不在这张表里，在设置里连接（维护者 2026-11-21：暂不迁成音源）。
 // 按钮关掉引导（按答完算）再打开它在设置里的连接处。
-// 格子最后是 Folia 不再自带、由社区维护的第三方模组接上的音源（受信表的 external 行），每家一格，名字下面注明「社区第三方模组，
-// 需下载」，可以勾；勾上的在引导答完后安装（sourcesOnboarding.ts）。格子下面一句话说明这类是第三方的、要下载。
+// 格子最后是 Folia 不再自带、由第三方模组接上的音源（受信表的 external 行），每家一格，名字下面只注一句「第三方模组」，
+// 可以勾；勾上就是下载推荐模组，在引导答完后安装（sourcesOnboarding.ts）。社区模组开关和启用的说明由安装时主进程的确认框
+// 自己讲，这里不预告。
 // 「浏览更多音源模组」同样关掉引导（按答完算），再打开模组窗口、搜索框里带上音源类的筛选。
 
 // The registry's version, followed so names and marks appear once a source registers (module-level subscription).
@@ -89,11 +90,6 @@ export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> =
                     {t('sourcesOnboarding.matchingNote', { names: kept.join(t('sourcesOnboarding.nameSeparator')), count: kept.length })}
                 </p>
             )}
-            {externals.length > 0 && (
-                <p className="mt-3 text-xs leading-relaxed opacity-70" style={{ color: 'var(--text-secondary)' }} data-onboarding-external-note="">
-                    {t('sourcesOnboarding.externalNote')}
-                </p>
-            )}
             {notices.map(notice => (
                 <p key={notice.sourceId} className="mt-3 text-xs leading-relaxed opacity-70" style={{ color: 'var(--text-secondary)' }} data-onboarding-notice={notice.sourceId}>
                     {notice.text}
@@ -133,7 +129,7 @@ export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> =
 type SourceTickProps = {
     sourceId: string;
     name: string;
-    /** A second line under the name (a source that is downloaded as a community-maintained third-party mod). */
+    /** A second line under the name (a source whose recommended mod, from a third party, is downloaded). */
     tag?: string;
     isTicked: boolean;
     onToggle: (sourceId: string) => void;
