@@ -104,7 +104,7 @@ const fill = async (songId: string, match: OnlineMetadataCandidate | null = cand
     const song = (await appDatabase.local_music.get(songId))!;
     const update = await fillLocalSongMetadataOnline(song, { signal });
     const coverUrl = update.coverToCache;
-    if (coverUrl) await new Promise<void>((resolve) => { autoMatchedCoverLane.submit(songId, coverUrl, () => resolve()); });
+    if (coverUrl) await new Promise<void>((resolve) => { autoMatchedCoverLane.submit(songId, coverUrl, { onEnd: () => resolve() }); });
     return update;
 };
 
@@ -369,7 +369,11 @@ describe('local song field plan writes', () => {
 
         await fill('late');
 
+        // After the write: the fill drops the old picture before handing the cover on, which alone would pass a
+        // "last called with" check.
         expect(removeCachedCover).toHaveBeenLastCalledWith('cover_local_late');
+        expect(vi.mocked(removeCachedCover).mock.invocationCallOrder.at(-1))
+            .toBeGreaterThan(vi.mocked(storeLocalSongOnlineCover).mock.invocationCallOrder[0]);
     });
 
     // 第二轮中-3：已经显示着在线封面、新的严格匹配换了封面地址：按封面变化处理，清掉旧图的缓存、按新地址重新缓存。

@@ -7,11 +7,15 @@ import {
     enqueueLocalMetadataFill,
     getLocalMetadataCoverProgress,
     getLocalMetadataFillProgress,
+    handleLocalSongFilesChanged,
     resetLocalMetadataFill,
     restoreAutoMatchedMetadata,
 } from '../../../src/services/localMetadataFill';
+import { batchAutoMatchLocalSongMetadata, type LocalSongMetadataMatchUpdate } from '../../../src/services/localSongMetadataMatchService';
+import { applyLocalSongMatchSelection } from '../../../src/services/localSongMatchSelectionService';
+import { autoMatchedCoverLane } from '../../../src/services/localMetadataCoverDownloads';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
-import { fetchCoverBlob, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
+import { cacheLocalSongOnlineCover, fetchCoverBlob, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
 import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from '../../../src/services/localMusicEvents';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
 import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
@@ -21,7 +25,9 @@ import type * as OnlineMetadataSearch from '../../../src/services/onlineMetadata
 // test/unit/localLibrary/localMetadataFillThroughput.test.ts
 // The background fill against a real (fake-indexeddb) library, with the searches and cover downloads held by the test:
 // how many songs it searches at once, and that a matched cover is downloaded apart from the searches (the next song
-// takes the slot before the cover is in) while a restore, a cancel or every switch off still keeps it out of the cache.
+// takes the slot before the cover is in) while a restore, a cancel, every switch off, the cover switch off, a changed
+// file or a cover picked by hand still keeps it out of the cache; that the searches wait when too many covers do; that
+// the folder batch's covers are its own.
 
 vi.mock('../../../src/services/onlineMetadataSearchService', async (importOriginal) => ({
     ...await importOriginal<typeof OnlineMetadataSearch>(),
@@ -33,6 +39,7 @@ vi.mock('../../../src/services/coverCache', () => ({
     storeLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
     getLocalSongCoverCacheKey: (songId: string) => `cover_local_${songId}`,
     removeCachedCover: vi.fn().mockResolvedValue(undefined),
+    cacheLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('../../../src/services/onlineMusic/crossSource', () => ({ participants: () => ({ ready: ['qq'], skipped: [] }) }));
 
@@ -229,5 +236,168 @@ describe('local metadata fill throughput', () => {
         await new Promise(resolve => setTimeout(resolve, 20));
 
         expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
+    });
+
+    // 中-1：只关封面开关：在下的那张 abort、写完也不进缓存，在等的那张不再下。
+    it('stops the cover downloads when only the cover switch is turned off: the waiting one is never fetched', async () => {
+        await assignImportedSongs(['a', 'b', 'c'].map(fromFileName));
+        const downloads = holdDownloads();
+
+        await enqueueLocalMetadataFill('all');
+        await queueIdle();
+        await vi.waitFor(() => expect(downloads).toHaveLength(2));
+        expect(getLocalMetadataCoverProgress()).toMatchObject({ running: 2, waiting: 1 });
+
+        useLocalLibrarySettingsStore.setState({ autoMatchCover: false });
+        expect(downloads.every(download => download.signal?.aborted)).toBe(true);
+        expect(getLocalMetadataCoverProgress().waiting).toBe(0);
+        downloads.forEach(download => download.finish());
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(fetchCoverBlob).toHaveBeenCalledTimes(2);
+        expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
+    });
+
+    // 中-1：文件变了、文件自带的封面胜出：还在下的在线封面 abort。
+    it('stops a matched cover download when the file changes and brings a cover of its own', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        await enqueueLocalMetadataFill(['a']);
+        await queueIdle();
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+
+        await appDatabase.local_music.update('a', { localCoverAssetId: 'asset-a' });
+        await handleLocalSongFilesChanged(['a']);
+
+        expect(downloads[0].signal?.aborted).toBe(true);
+        expect((await appDatabase.local_music.get('a'))?.useOnlineCover).toBeFalsy();
+    });
+
+    // 中-1 / 低-2：手动选封面之前先放掉这首还在下的自动封面，等它了结再写。
+    it('lets go of a matched cover still downloading before a cover picked by hand is cached', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        await enqueueLocalMetadataFill(['a']);
+        await queueIdle();
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+        let laneBusyWhenPicked: boolean | undefined;
+        vi.mocked(cacheLocalSongOnlineCover).mockImplementation(async () => {
+            laneBusyWhenPicked = autoMatchedCoverLane.getProgress().active;
+            return true;
+        });
+
+        await applyLocalSongMatchSelection({
+            songId: 'a',
+            candidate: { ...candidateFor(fromFileName('a')), coverUrl: 'https://cover.test/picked' },
+            metadata: 'keep',
+            cover: 'online',
+            lyrics: 'keep',
+        });
+
+        expect(downloads[0].signal?.aborted).toBe(true);
+        expect(laneBusyWhenPicked).toBe(false);
+        expect(cacheLocalSongOnlineCover).toHaveBeenCalledWith('a', 'https://cover.test/picked');
+    });
+
+    // 低-2：车道那张正在写缓存（abort 停不下来）时，手动选的封面等它了结之后才写，免得被它写后的核对删掉。
+    it('caches a cover picked by hand only after a matched cover being written for the song has ended', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        let finishStore!: () => void;
+        vi.mocked(fetchCoverBlob).mockResolvedValue(new Blob(['a']));
+        vi.mocked(storeLocalSongOnlineCover).mockImplementation(() => new Promise((resolve) => { finishStore = () => resolve(true); }));
+        await enqueueLocalMetadataFill(['a']);
+        await vi.waitFor(() => expect(storeLocalSongOnlineCover).toHaveBeenCalled());
+
+        const picking = applyLocalSongMatchSelection({
+            songId: 'a',
+            candidate: { ...candidateFor(fromFileName('a')), coverUrl: 'https://cover.test/picked' },
+            metadata: 'keep',
+            cover: 'online',
+            lyrics: 'keep',
+        });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(cacheLocalSongOnlineCover).not.toHaveBeenCalled();
+
+        finishStore();
+        await picking;
+        expect(cacheLocalSongOnlineCover).toHaveBeenCalledWith('a', 'https://cover.test/picked');
+    });
+
+    // 中-3：封面那一路积压过多时，搜索先等，不把封面无限堆起来。
+    it('holds a search slot while too many covers wait to be downloaded', async () => {
+        await assignImportedSongs(songIds(10).map(fromFileName));
+        const downloads = holdDownloads();
+
+        await enqueueLocalMetadataFill('all');
+        await vi.waitFor(() => expect(findAutomaticOnlineMetadataCandidate).toHaveBeenCalledTimes(10));
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(getLocalMetadataCoverProgress()).toMatchObject({ running: 2, waiting: 8 });
+        expect(getLocalMetadataFillProgress().active).toBe(true);
+        expect(getLocalMetadataFillProgress().completed).toBeLessThan(10);
+
+        for (let index = 0; index < 10; index += 1) {
+            await vi.waitFor(() => expect(downloads.length).toBeGreaterThan(index));
+            downloads[index].finish();
+        }
+        await queueIdle();
+        expect(getLocalMetadataFillProgress().completed).toBe(10);
+    });
+
+    // 中-2：停止后台补全不动文件夹批量交的封面；设置页的封面进度只算后台的。
+    it('leaves a folder batch\'s covers alone when the background fill is stopped, and does not count them', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        const song = (await appDatabase.local_music.get('a'))!;
+
+        const batch = batchAutoMatchLocalSongMetadata([song]);
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+        expect(getLocalMetadataCoverProgress().active).toBe(false);
+
+        cancelLocalMetadataFill();
+        expect(downloads[0].signal?.aborted).toBe(false);
+        downloads[0].finish();
+        const result = await batch;
+        expect(result.updates.map(update => update.status)).toEqual(['matched']);
+        expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('a', expect.any(Blob));
+    });
+
+    // 中-2：批量交的封面被别处放掉（这里是还原那首），批量自己没取消：记成封面没下成，不是 matched。
+    it('reports a folder batch\'s cover that someone else let go of as not cached', async () => {
+        await assignImportedSongs([fromFileName('a')]);
+        const downloads = holdDownloads();
+        const song = (await appDatabase.local_music.get('a'))!;
+        const updates: LocalSongMetadataMatchUpdate[] = [];
+
+        const batch = batchAutoMatchLocalSongMetadata([song], { onUpdate: update => updates.push(update) });
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+        await restoreAutoMatchedMetadata(['a']);
+        await batch;
+
+        expect(updates.map(update => update.status)).toEqual(['matched-cover-failed']);
+    });
+
+    // 中-2：批量取消只放弃仍是自己交的那张：后台后来又交了同一首的封面，留着。
+    it('drops only the covers a folder batch still owns when it is cancelled', async () => {
+        await assignImportedSongs([fromFileName('a'), fromFileName('b')]);
+        const downloads = holdDownloads();
+        // b's search stays out, so the batch is still running when it is cancelled.
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockImplementation((song, signal) => (song.id === 'b'
+            ? new Promise((_resolve, reject) => {
+                signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+            })
+            : Promise.resolve(candidateFor(song))));
+        const songs = await Promise.all(['a', 'b'].map(async id => (await appDatabase.local_music.get(id))!));
+        const controller = new AbortController();
+        const batch = batchAutoMatchLocalSongMetadata(songs, { signal: controller.signal });
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+
+        // The background fill asks for a's cover again; the batch's own request for it ends there.
+        autoMatchedCoverLane.submit('a', 'https://cover.test/a', { owner: 'background' });
+        await vi.waitFor(() => expect(downloads).toHaveLength(2));
+        controller.abort();
+        await batch;
+
+        expect(downloads[1].signal?.aborted).toBe(false);
     });
 });

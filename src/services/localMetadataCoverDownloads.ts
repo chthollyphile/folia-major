@@ -7,10 +7,32 @@ import { createLocalMetadataCoverLane } from './localMetadataCoverLane';
 // The download of the online covers an automatic metadata match switched local songs to, and the one app-wide lane
 // (localMetadataCoverLane.ts) both the background fill and the folder batch hand them to once the match is written.
 
+/**
+ * A cover host that neither answers nor fails would hold a slot of the lane for good (fetch has no time limit of its
+ * own), and with it the searches waiting for room behind the lane. A picture of a few hundred kB comes in well within
+ * this even on a slow line; one that does not counts as a failed download.
+ */
+export const COVER_DOWNLOAD_TIMEOUT_MS = 20_000;
+
 const abortError = () => {
     const error = new Error('Cover download was cancelled');
     error.name = 'AbortError';
     return error;
+};
+
+/**
+ * fetchCoverBlob that also gives up after COVER_DOWNLOAD_TIMEOUT_MS. The download's signal follows `signal` for good
+ * (AbortSignal.any), so what is handed on with the picture still tells whether the download was let go. The timer is a
+ * plain one rather than AbortSignal.timeout so that tests can move the clock.
+ */
+const fetchCoverWithTimeout = async (coverUrl: string, signal?: AbortSignal): Promise<Blob> => {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), COVER_DOWNLOAD_TIMEOUT_MS);
+    try {
+        return await fetchCoverBlob(coverUrl, signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal);
+    } finally {
+        clearTimeout(timer);
+    }
 };
 
 /** Whether the song still shows the online cover at this URL: only then may its cover cache hold that picture. */
@@ -22,9 +44,9 @@ const showsOnlineCover = async (songId: string, coverUrl: string): Promise<boole
 /**
  * Downloads the online cover a match switched the song to and puts it in the song's cover cache. Nothing is downloaded
  * once the cover switch is off or the song no longer shows that cover (restored, or matched again meanwhile); the
- * download stops with `signal`; the cache is written only while the library still shows that cover, and taken back
- * when a restore, a switch turned off or a cancel landed while it was written. The caller has already dropped the
- * picture cached before. False when the download or the write failed.
+ * download stops with `signal`, or after COVER_DOWNLOAD_TIMEOUT_MS (a failure); the cache is written only while the
+ * library still shows that cover, and taken back when a restore, a switch turned off or a cancel landed while it was
+ * written. The caller has already dropped the picture cached before. False when the download or the write failed.
  */
 export const cacheAutoMatchedCover = async (songId: string, coverUrl: string, signal?: AbortSignal): Promise<boolean> => {
     if (signal?.aborted) throw abortError();
@@ -33,7 +55,7 @@ export const cacheAutoMatchedCover = async (songId: string, coverUrl: string, si
     if (signal?.aborted) throw abortError();
     let coverBlob: Blob;
     try {
-        coverBlob = await fetchCoverBlob(coverUrl, signal);
+        coverBlob = await fetchCoverWithTimeout(coverUrl, signal);
     } catch (error) {
         if (signal?.aborted) throw abortError();
         console.warn('[LocalMusic] Failed to download a matched cover:', error);
@@ -56,5 +78,22 @@ export const cacheAutoMatchedCover = async (songId: string, coverUrl: string, si
     return stored;
 };
 
-/** Where every matched cover is downloaded; cancelled with the background fill, a restore or every switch off. */
+/** Where every matched cover is downloaded, by the background fill (owner 'background') and the folder batches. */
 export const autoMatchedCoverLane = createLocalMetadataCoverLane({ download: cacheAutoMatchedCover });
+
+/** The owner of the background fill's requests in autoMatchedCoverLane. */
+export const BACKGROUND_COVER_OWNER = 'background';
+
+/**
+ * Lets go of these songs' cover downloads, whoever asked, and waits until none of them is still running: for a write
+ * that changes their cover, so that a download in the middle of writing the cache cannot take the new picture back out.
+ */
+export const releaseAutoMatchedCovers = async (songIds: readonly string[]): Promise<void> => {
+    autoMatchedCoverLane.drop(songIds);
+    await Promise.all(songIds.map(songId => autoMatchedCoverLane.whenSettled(songId)));
+};
+
+// A hot reload brings a new lane: the old one stops its downloads, so they write nothing behind the new one's back.
+if (import.meta.hot) {
+    import.meta.hot.dispose(() => autoMatchedCoverLane.cancel());
+}

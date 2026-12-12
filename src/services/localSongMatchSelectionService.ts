@@ -1,6 +1,7 @@
 import type { AmllDbPlatform, LocalSong, LyricData, LyricProviderSource } from '../types';
 import type { OnlineMetadataCandidate } from './onlineMetadataSearchService';
 import { cacheLocalSongOnlineCover, removeCachedCover } from './coverCache';
+import { releaseAutoMatchedCovers } from './localMetadataCoverDownloads';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
 import { applyMatchedMetadata, restoreImportedMetadata } from './localLibraryCatalogService';
 
@@ -153,6 +154,8 @@ export const applyLocalSongMatchSelection = async (
   } : {};
   const songPatch = buildSongPatch(input);
 
+  // A matched cover still downloading for this song would otherwise write over, or take back out, the cover picked here.
+  if (input.cover !== 'keep') await releaseAutoMatchedCovers([input.songId]);
   const keepShownCover = input.cover === 'keep';
   if (input.metadata === 'online' && input.candidate) {
     await applyMatchedMetadata(input.songId, candidateMetadata, { songPatch, keepShownCover });

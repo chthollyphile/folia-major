@@ -181,11 +181,17 @@ export const fillLocalSongMetadataOnline = async (
     }
 };
 
+/** Tells the batches' requests apart in the cover lane. */
+let batchCount = 0;
+
 /**
  * Searches at most two songs at once (the folder editor; it may run beside the background fill, which asks the same
  * sources). A matched song's cover is downloaded in the cover lane while the next song is searched, and the song is
- * reported once its cover has ended ('matched-cover-failed' when the download failed). Cancelling drops the covers
- * still to come; songs not reported by then are left out.
+ * reported once its cover has ended ('matched-cover-failed' when the download failed or was stopped by someone else: a
+ * restore, a switch off, a later match). Cancelling drops the covers still to come; songs not reported by then are left
+ * out. The batch's covers are its own in the lane (cancelling the background fill leaves them alone, and cancelling
+ * the batch leaves a cover the background fill has since asked for the same song alone), and urgent: someone is
+ * watching the batch, so they go before the background fill's covers waiting.
  */
 export async function batchAutoMatchLocalSongMetadata(
     songs: LocalSong[],
@@ -200,11 +206,12 @@ export async function batchAutoMatchLocalSongMetadata(
     const covers: Array<Promise<void>> = [];
     const coverSongIds: string[] = [];
     let nextIndex = 0;
+    const owner = `batch-${++batchCount}`;
     const record = (update: LocalSongMetadataMatchUpdate) => {
         updates.push(update);
         options.onUpdate?.(update);
     };
-    const dropCovers = () => autoMatchedCoverLane.drop(coverSongIds);
+    const dropCovers = () => autoMatchedCoverLane.drop(coverSongIds, owner);
     signal?.addEventListener('abort', dropCovers, { once: true });
     const worker = async () => {
         while (nextIndex < songs.length && !signal?.aborted) {
@@ -215,13 +222,18 @@ export async function batchAutoMatchLocalSongMetadata(
                     record(update);
                     continue;
                 }
+                if (signal?.aborted) return;
                 const coverUrl = update.coverToCache;
                 coverSongIds.push(song.id);
                 covers.push(new Promise<void>((resolve) => {
-                    autoMatchedCoverLane.submit(song.id, coverUrl, (result) => {
-                        // Dropped by a restore, every switch off or a later match of the song: nothing failed.
-                        if (!signal?.aborted) record({ ...update, status: result === 'failed' ? 'matched-cover-failed' : 'matched' });
-                        resolve();
+                    autoMatchedCoverLane.submit(song.id, coverUrl, {
+                        owner,
+                        urgent: true,
+                        onEnd: (result) => {
+                            // Dropped without the batch being cancelled: the cover it matched was not cached.
+                            if (!signal?.aborted) record({ ...update, status: result === 'done' ? 'matched' : 'matched-cover-failed' });
+                            resolve();
+                        },
                     });
                 }));
             } catch (error) {
