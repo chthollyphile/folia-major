@@ -36,7 +36,10 @@ import { sanitizeLocalSongForStorage } from './repositories/localSongRepository'
 // isLocalSongReadyForFieldPlan. Library-wide writes go in batches, one transaction each, with the entities a batch
 // needs read by index (localLibraryFieldPlanLookup.ts) and the main thread given back between batches.
 
-/** A song whose cover switched between its own and the online one: the per-song cover cache has to follow. */
+/**
+ * A song whose cover switched between its own and the online one, or whose online cover moved to another address:
+ * the per-song cover cache has to follow.
+ */
 export interface LocalSongCoverChange {
     songId: string;
     useOnlineCover: boolean;
@@ -278,19 +281,48 @@ export const applyAutoMatchedOnlineMetadata = async (
     ]);
     if (!song || song.markedPureMusic || song.noAutoMatch || song.onlineMetadata?.matchMode === 'manual') return skipped;
     if (!isLocalSongReadyForFieldPlan(song)) return skipped;
-    const matched: LocalSong = {
+    const matched = withShownCoverKept(song, {
         ...song,
         onlineMetadata: { ...metadata, matchMode: 'strict', matchedAt: now, fileSignature: song.fileSignature },
         metadataMatchState: { attemptedAt: now, result: 'matched' },
-    };
+    }, assignment, settings);
     const targets = decideTargets(matched, assignment, settings, LOCAL_SONG_PLANNED_FIELDS, 'fill');
     const needs = collectEntityNeeds([{ assignment, targets }]);
     const lookup = fieldPlanEntityNeedsReads(needs) ? await prefetchFieldPlanEntityLookup(needs) : emptyFieldPlanEntityLookup();
     if (options.signal?.aborted) return skipped;
     const write = applyFieldTargets(matched, assignment, targets, { lookup, onlineChanged: true });
     await persistFieldWrites([{ songId, ...write, forceSong: matched }], lookup.created);
-    return { status: 'applied', changed: Boolean(write.song || write.assignment), coverChange: write.coverChange } as const;
+    const coverChange = write.coverChange ?? coverPictureChange(song, write.song ?? matched);
+    return { status: 'applied', changed: Boolean(write.song || write.assignment || coverChange), coverChange } as const;
 });
+
+/**
+ * A shown online cover stays as it is unless the new match may fill the cover with a picture of its own: when the
+ * match has no cover, the shown one counts as picked (resolveCover: an online cover shown since before the v8
+ * migration), or the plan does not let the match supply the cover (the cover switch is off), the stored match keeps
+ * the cover address the song shows.
+ */
+const withShownCoverKept = (
+    song: LocalSong,
+    matched: LocalSong,
+    assignment: LocalLibraryAssignment | undefined,
+    settings: LocalSongFieldPlanSettings,
+): LocalSong => {
+    const shownCoverUrl = song.useOnlineCover ? song.onlineMetadata?.coverUrl : undefined;
+    if (!shownCoverUrl || !matched.onlineMetadata) return matched;
+    const replaces = Boolean(matched.onlineMetadata.coverUrl)
+        && resolveLocalSongFieldPlan(song, assignment, settings).cover !== 'manual'
+        && resolveLocalSongFieldPlan(matched, assignment, settings).cover === 'online';
+    if (replaces) return matched;
+    return { ...matched, onlineMetadata: { ...matched.onlineMetadata, coverUrl: shownCoverUrl } };
+};
+
+/** The song kept showing an online cover but at another address: the per-song cover cache holds the old picture. */
+const coverPictureChange = (before: LocalSong, after: LocalSong): LocalSongCoverChange | undefined => (
+    before.useOnlineCover && after.useOnlineCover && before.onlineMetadata?.coverUrl !== after.onlineMetadata?.coverUrl
+        ? { songId: after.id, useOnlineCover: true, coverUrl: after.onlineMetadata?.coverUrl }
+        : undefined
+);
 
 /**
  * Records the outcome of an automatic search that found nothing or failed, worked out from the state stored now (a

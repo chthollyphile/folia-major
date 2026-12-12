@@ -366,6 +366,54 @@ describe('local song field plan writes', () => {
         expect(removeCachedCover).toHaveBeenLastCalledWith('cover_local_late');
     });
 
+    // 第二轮中-3：已经显示着在线封面、新的严格匹配换了封面地址：按封面变化处理，清掉旧图的缓存、按新地址重新缓存。
+    it('re-caches the cover when a new strict match moves a shown online cover to another picture', async () => {
+        await assignImportedSongs([fromFileName('moved', {
+            useOnlineCover: true,
+            onlineMetadata: { ...ONLINE, coverUrl: 'https://example.test/old-cover.jpg', matchMode: 'auto', matchedAt: 1 },
+        })]);
+
+        await expect(fill('moved', candidate({ coverUrl: 'https://example.test/new-cover.jpg' }))).resolves.toMatchObject({ status: 'matched' });
+
+        const after = await appDatabase.local_music.get('moved');
+        expect(after).toMatchObject({ useOnlineCover: true, onlineMetadata: { coverUrl: 'https://example.test/new-cover.jpg' } });
+        expect(removeCachedCover).toHaveBeenCalledWith('cover_local_moved');
+        expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/new-cover.jpg', undefined);
+        expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('moved', expect.any(Blob));
+        expect(vi.mocked(removeCachedCover).mock.invocationCallOrder[0])
+            .toBeLessThan(vi.mocked(storeLocalSongOnlineCover).mock.invocationCallOrder[0]);
+    });
+
+    // 第二轮中-3：已经显示着的在线封面不动：新匹配没有封面、封面是早先选的（v8 迁移来的算手动）、
+    // 或封面开关关着（新匹配不许补封面）时，留着原来的封面地址，也不动封面缓存。
+    it('keeps a shown online cover when the new strict match has none or may not fill the cover', async () => {
+        const showing = (matchMode: 'auto' | 'legacy') => ({
+            useOnlineCover: true,
+            onlineMetadata: { ...ONLINE, coverUrl: 'https://example.test/old-cover.jpg', matchMode, matchedAt: 1 },
+        });
+        await assignImportedSongs([
+            fromFileName('bare-match', showing('auto')),
+            fromFileName('picked', showing('legacy')),
+            fromFileName('switch-off', showing('legacy')),
+        ]);
+
+        const keptShownCover = async (songId: string) => expect(await appDatabase.local_music.get(songId)).toMatchObject({
+            useOnlineCover: true,
+            onlineMetadata: { matchMode: 'strict', title: 'Online Title', coverUrl: 'https://example.test/old-cover.jpg' },
+        });
+
+        await fill('bare-match', candidate({ coverUrl: undefined }));
+        await keptShownCover('bare-match');
+        await fill('picked', candidate({ coverUrl: 'https://example.test/new-cover.jpg' }));
+        await keptShownCover('picked');
+        expect(removeCachedCover).not.toHaveBeenCalled();
+        useLocalLibrarySettingsStore.setState({ autoMatchCover: false });
+        await fill('switch-off', candidate({ coverUrl: 'https://example.test/new-cover.jpg' }));
+        await keptShownCover('switch-off');
+        expect(removeCachedCover).not.toHaveBeenCalledWith('cover_local_switch-off');
+        expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
+    });
+
     // 低-1：没有能用的元数据源不记 no-match，留给下次。
     it('records nothing when no source can match a local song right now', async () => {
         await assignImportedSongs([fromFileName('offline')]);

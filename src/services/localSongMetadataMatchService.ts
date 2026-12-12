@@ -206,8 +206,9 @@ export const fillLocalSongMetadataOnline = async (
         );
         if (signal?.aborted) throw abortError();
         if (applied.status === 'skipped') return { songId: song.id, status: 'skipped', candidate };
+        // The cached picture is the one shown before: dropped first, so a failed download leaves no stale cover.
         const coverChange = applied.coverChange;
-        if (coverChange && !coverChange.useOnlineCover) await removeCachedCover(getLocalSongCoverCacheKey(song.id));
+        if (coverChange) await removeCachedCover(getLocalSongCoverCacheKey(song.id));
         const coverCached = coverChange?.useOnlineCover && coverChange.coverUrl
             ? await cacheAutoMatchedCover(song.id, coverChange.coverUrl, signal)
             : true;
