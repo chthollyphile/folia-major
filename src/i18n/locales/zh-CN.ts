@@ -1684,7 +1684,9 @@ export default {
     "visualizer": "歌词动画",
     "playlist": "播放列表",
     "account": "音质",
-    "localSongEdit": "编辑歌曲信息"
+    "localSongEditTitle": "编辑歌曲信息（标题）",
+    "localSongEditArtists": "编辑歌曲信息（歌手）",
+    "localSongEditAlbum": "编辑歌曲信息（专辑）"
   },
   "lyricExport": {
     "exported": "歌词已导出",

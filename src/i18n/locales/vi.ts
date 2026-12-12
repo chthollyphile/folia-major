@@ -1684,7 +1684,9 @@ export default {
     "visualizer": "Hoạt ảnh lời bài hát",
     "playlist": "Danh sách phát",
     "account": "Tài khoản",
-    "localSongEdit": "Sửa thông tin bài hát"
+    "localSongEditTitle": "Sửa thông tin bài hát (tên bài)",
+    "localSongEditArtists": "Sửa thông tin bài hát (nghệ sĩ)",
+    "localSongEditAlbum": "Sửa thông tin bài hát (album)"
   },
   "lyricExport": {
     "exported": "Đã xuất lời bài hát",

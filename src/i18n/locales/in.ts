@@ -1684,7 +1684,9 @@ export default {
     "visualizer": "Animasi Lirik",
     "playlist": "Playlist",
     "account": "Kualitas",
-    "localSongEdit": "Edit info lagu"
+    "localSongEditTitle": "Edit info lagu (judul)",
+    "localSongEditArtists": "Edit info lagu (artis)",
+    "localSongEditAlbum": "Edit info lagu (album)"
   },
   "lyricExport": {
     "exported": "Lirik diekspor",

@@ -1684,7 +1684,9 @@ export default {
     "visualizer": "Lyrics Animation",
     "playlist": "Playlist",
     "account": "Quality",
-    "localSongEdit": "Edit song info"
+    "localSongEditTitle": "Edit song info (title)",
+    "localSongEditArtists": "Edit song info (artists)",
+    "localSongEditAlbum": "Edit song info (album)"
   },
   "lyricExport": {
     "exported": "Lyrics exported",

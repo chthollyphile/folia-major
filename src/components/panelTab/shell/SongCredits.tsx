@@ -55,7 +55,7 @@ const TITLE_TEXT_CLASS = 'min-w-0 [mask-size:100%_26px,100%_calc(100%_-_26px)] [
     + ' [@media(hover:none)]:[mask-image:linear-gradient(to_left,transparent_20px,#000_40px),linear-gradient(#000,#000)]';
 // Hidden, it takes no clicks either: it lies over the end of the text, which may be a link or the title's copy click.
 const PENCIL_CLASS = 'st-t-fast pointer-events-none absolute right-0 grid h-[18px] w-[18px] place-items-center rounded'
-    + ' text-[color:var(--st-t3)] opacity-0 transition-opacity hover:text-[color:var(--st-t1)]'
+    + ' text-[color:var(--st-t3)] opacity-0 transition-opacity hover:text-[color:var(--st-t1)] focus-visible:text-[color:var(--st-t1)]'
     + ' group-hover/edit-line:pointer-events-auto group-hover/edit-line:opacity-100'
     + ' group-has-[:focus-visible]/edit-line:pointer-events-auto group-has-[:focus-visible]/edit-line:opacity-100';
 const TITLE_PENCIL_CLASS = `${PENCIL_CLASS} top-1 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100`;
@@ -116,7 +116,6 @@ const SongCredits: React.FC<SongCreditsProps> = ({
         : '';
     const canCopySongInfo = Boolean(copyPayload);
     const onEdit = isLocalSong && !isStageSong ? onEditLocalSongInfo : undefined;
-    const editLabel = t('panel.localSongEdit');
 
     const openProviderSongPage = () => {
         if (!songPageUrl) {
@@ -151,7 +150,7 @@ const SongCredits: React.FC<SongCreditsProps> = ({
     return (
         // A new song's lines come in as a page of the kit does.
         <div key={currentSong?.id ?? ''} className="st-page-in">
-            <EditableLine onEdit={onEdit} label={editLabel} isTitle>
+            <EditableLine onEdit={onEdit} label={t('panel.localSongEditTitle')} isTitle>
                 <h2
                     className={`line-clamp-2 text-lg font-semibold leading-[26px]${canCopySongInfo ? ' st-t-fast cursor-pointer transition-opacity hover:opacity-80' : ''}`}
                     onClick={handleSongTitleClick}
@@ -160,7 +159,7 @@ const SongCredits: React.FC<SongCreditsProps> = ({
                 </h2>
             </EditableLine>
             {displayArtists.length > 0 && (
-                <EditableLine onEdit={onEdit} label={editLabel}>
+                <EditableLine onEdit={onEdit} label={t('panel.localSongEditArtists')}>
                     <p className="mt-0.5 truncate text-[13px] leading-5 text-[color:var(--st-t2)]">
                         {displayArtists.map((a, i) => {
                             const canOpenArtist = Boolean(currentSong && !isStageSong && (
@@ -197,7 +196,7 @@ const SongCredits: React.FC<SongCreditsProps> = ({
                 </EditableLine>
             )}
             {displayAlbumName && (
-                <EditableLine onEdit={onEdit} label={editLabel}>
+                <EditableLine onEdit={onEdit} label={t('panel.localSongEditAlbum')}>
                     <p className="truncate text-xs leading-[18px] text-[color:var(--st-t3)]">
                         <span
                             className={canOpenAlbum ? LINK_CLASS : undefined}

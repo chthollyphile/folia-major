@@ -54,7 +54,7 @@ import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
 import { patchLocalSongLyricMatch } from '../../../../services/localLibraryCatalogService';
 import { useLocalLibrarySettingsStore } from '../../../../stores/useLocalLibrarySettingsStore';
-import { LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
+import { LOCAL_MUSIC_UPDATED_EVENT, LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
 import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '../../../../utils/lyrics/localSongMatchContext';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
@@ -237,6 +237,10 @@ export function useLibraryPlaybackController({
     // is open only while that song plays, and another song closes it for good.
     const [lyricMatchSongKey, setLyricMatchSongKey] = useState<string | null>(null);
     const managedCachedCoverObjectUrlRef = useRef<string | null>(null);
+    // The source the shown local song's cover was picked from (its online cover or its own; null: none), set where this
+    // controller shows one (a play, the match after it, a refresh). A refresh picks the cover again only when the
+    // record's source differs from it; it is dropped as soon as another song is shown.
+    const shownCoverSourceRef = useRef<{ songKey: string; source: string | null } | null>(null);
     const resolveLocalSongRecord = useCallback((song: SongResult | null | undefined): LocalSong | undefined => {
         const songId = (song as SongResult & { localRef?: { songId: string } } | null | undefined)?.localRef?.songId;
         return songId ? localSongs.find(localSong => localSong.id === songId) : undefined;
@@ -294,6 +298,14 @@ export function useLibraryPlaybackController({
         };
     }, [revokeManagedCachedCoverObjectUrl]);
 
+    // Another song shown (by this controller or anything else): the remembered source is not its cover's.
+    useEffect(() => usePlaybackStore.subscribe((state) => {
+        const remembered = shownCoverSourceRef.current;
+        if (remembered && (!state.currentSong || getPlaybackSongKey(state.currentSong) !== remembered.songKey)) {
+            shownCoverSourceRef.current = null;
+        }
+    }), []);
+
     useEffect(() => {
         if (!isLocalPlaybackSong(currentSong)) {
             revokeManagedCachedCoverObjectUrl();
@@ -347,11 +359,17 @@ export function useLibraryPlaybackController({
     // The shown local song's instrumental mark flipped in a rebuild (the match window, the library, the command
     // palette): its lyrics change where they are, without playing it again. Shared by the library reload below and
     // the refresh of the playing song when its record is patched.
-    const followPureMusicMark = useCallback(async (shownBefore: SongResult, rebuilt: SongResult, record: LocalSong) => {
+    // `isLatest` is the caller's: a refresh overtaken by a later one writes nothing more.
+    const followPureMusicMark = useCallback(async (
+        shownBefore: SongResult,
+        rebuilt: SongResult,
+        record: LocalSong,
+        isLatest: () => boolean,
+    ) => {
         if (Boolean(rebuilt.isPureMusic) === Boolean(shownBefore.isPureMusic)) return;
         const resolvedLyrics = await resolveLocalSongLyrics(record, useLyricSettingsStore.getState().localLyricsPriority);
         const shown = usePlaybackStore.getState();
-        if (!isSamePlaybackSong(shown.currentSong, shownBefore)) return;
+        if (!isLatest() || !isSamePlaybackSong(shown.currentSong, shownBefore)) return;
         // The screen has this source and these lyrics or none already (a stale flag in a snapshot
         // "flipping"): nothing changes, so the current line is not cleared.
         if (resolvedLyrics.source === shown.activeLocalLyricsSource
@@ -389,26 +407,40 @@ export function useLibraryPlaybackController({
 
         if (!isLocalPlaybackSong(playingBefore) || !rebuiltPlaying) return;
         const record = songs.find(song => song.id === playingBefore.localRef.songId);
-        if (record) await followPureMusicMark(playingBefore, rebuiltPlaying, record);
+        if (record) await followPureMusicMark(playingBefore, rebuiltPlaying, record, () => true);
     }, [followPureMusicMark, loadFoliaPlaylists, setCurrentSong, setIsLyricsLoading, setPlayQueue, shouldAutoPlayRef]);
 
-    // The playing song among the patched ones (its match window, a restore to the file's metadata, the background
-    // fill): that one song is rebuilt from its record where the player shows it, without playing it again.
+    // The playing song among the patched ones (its match window, a restore to the file's metadata, the background fill,
+    // the library's match windows), or whichever local song plays when the library changed as a whole (a switch turned
+    // off, a restore of everything): that one song is rebuilt from its record where the player shows it, without
+    // playing it again. During a scan the library-wide event comes often; the refresh reads one song and writes, and
+    // fetches its cover, only what changed.
     useEffect(() => {
-        const handleShownSongPatched = (event: Event) => {
-            const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
+        const refresh = (songIds: readonly string[] | 'shown') => {
             refreshShownLocalSong(songIds, {
                 readSong: getLocalSong,
                 readCatalog: getLocalLibraryCatalogSnapshot,
                 loadCover: loadCachedOrFetchCover,
-                showCover: setManagedCachedCoverUrl,
+                shownCoverSource: songKey => (
+                    shownCoverSourceRef.current?.songKey === songKey ? shownCoverSourceRef.current.source : undefined
+                ),
+                showCover: (songKey, coverUrl, source) => {
+                    setManagedCachedCoverUrl(coverUrl);
+                    shownCoverSourceRef.current = { songKey, source };
+                },
                 followPureMusicMark,
             }).catch((error: unknown) => {
                 console.warn('[LocalMusic] Failed to refresh the playing local song:', error);
             });
         };
+        const handleShownSongPatched = (event: Event) => refresh((event as CustomEvent<LocalSongsPatchedDetail>).detail.songIds);
+        const handleLibraryUpdated = () => refresh('shown');
         window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
-        return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
+        window.addEventListener(LOCAL_MUSIC_UPDATED_EVENT, handleLibraryUpdated);
+        return () => {
+            window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleShownSongPatched);
+            window.removeEventListener(LOCAL_MUSIC_UPDATED_EVENT, handleLibraryUpdated);
+        };
     }, [followPureMusicMark, setManagedCachedCoverUrl]);
 
     const favoritePlaylist = useMemo(
@@ -770,6 +802,7 @@ export function useLibraryPlaybackController({
         setCurrentLineIndex(-1);
         currentTime.set(start.startAtSec);
         showSong(initialMeta.unifiedSong);
+        shownCoverSourceRef.current = { songKey: initialSongKey, source: initialMeta.coverUrl };
         if ('file' in audio) {
             // Loaded paused from its beginning; the HiFi bridge starts it, as the web route's autoplay starts <audio>.
             void beginHifiTrack({
@@ -783,9 +816,13 @@ export function useLibraryPlaybackController({
         }
 
         if (initialMeta.coverUrl) {
-            loadCachedOrFetchCover(`cover_local_${preparedLocalSong.id}`, initialMeta.coverUrl).then((resolvedCoverUrl) => {
-                if (askedSongKeyRef.current === initialSongKey) {
+            const initialCoverSource = initialMeta.coverUrl;
+            loadCachedOrFetchCover(`cover_local_${preparedLocalSong.id}`, initialCoverSource).then((resolvedCoverUrl) => {
+                // A refresh may have picked another source meanwhile (the record changed): its cover stands.
+                if (askedSongKeyRef.current === initialSongKey && shownCoverSourceRef.current?.source === initialCoverSource) {
                     setManagedCachedCoverUrl(resolvedCoverUrl);
+                } else if (resolvedCoverUrl && isBlobObjectUrl(resolvedCoverUrl)) {
+                    URL.revokeObjectURL(resolvedCoverUrl);
                 }
             });
         } else {
@@ -852,12 +889,17 @@ export function useLibraryPlaybackController({
                 supplyLyricsAfterEmptyLoad();
 
                 if (updatedMeta.coverUrl && updatedMeta.coverUrl !== initialMeta.coverUrl) {
-                    loadCachedOrFetchCover(`cover_local_${updatedLocalSong.id}`, updatedMeta.coverUrl).then((resolvedCoverUrl) => {
-                        if (askedSongKeyRef.current === initialSongKey) {
+                    const updatedCoverSource = updatedMeta.coverUrl;
+                    shownCoverSourceRef.current = { songKey: initialSongKey, source: updatedCoverSource };
+                    loadCachedOrFetchCover(`cover_local_${updatedLocalSong.id}`, updatedCoverSource).then((resolvedCoverUrl) => {
+                        if (askedSongKeyRef.current === initialSongKey && shownCoverSourceRef.current?.source === updatedCoverSource) {
                             setManagedCachedCoverUrl(resolvedCoverUrl);
+                        } else if (resolvedCoverUrl && isBlobObjectUrl(resolvedCoverUrl)) {
+                            URL.revokeObjectURL(resolvedCoverUrl);
                         }
                     });
                 } else if (!updatedMeta.coverUrl) {
+                    shownCoverSourceRef.current = { songKey: initialSongKey, source: null };
                     setManagedCachedCoverUrl(null);
                 }
 

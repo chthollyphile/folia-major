@@ -3,6 +3,7 @@ import { Tags, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
 import type { LocalLibraryAssignment } from '../../types/localLibrary';
+import { notifyLocalSongsPatched } from '../../services/localMusicEvents';
 import { FolderAutoMatchEditor } from '../local-library-entity/FolderAutoMatchEditor';
 import { LocalSongMetadataMatchDialog } from './LocalSongMetadataMatchDialog';
 
@@ -22,6 +23,12 @@ export const LocalFolderSongInfoPanel = ({ folderName, songs, assignments, isDay
     const { t } = useTranslation();
     const [manualMatchSong, setManualMatchSong] = useState<LocalSong | null>(null);
     const assignmentBySongId = useMemo(() => new Map(assignments.map(item => [item.songId, item])), [assignments]);
+    // After a change the player, if it plays one of these songs, picks its cover again: `onChanged` reloads the library
+    // views, which do not touch the cover the player shows.
+    const changed = (songIds: readonly string[]) => async () => {
+        await onChanged();
+        notifyLocalSongsPatched(songIds);
+    };
     const panelTheme = isDaylight ? 'border-black/10 bg-white/90 text-zinc-900' : 'border-white/10 bg-zinc-950/90 text-white';
 
     return (
@@ -41,7 +48,7 @@ export const LocalFolderSongInfoPanel = ({ folderName, songs, assignments, isDay
                         assignments={assignments}
                         isDaylight={isDaylight}
                         onManualMatch={setManualMatchSong}
-                        onChanged={onChanged}
+                        onChanged={changed(songs.map(song => song.id))}
                     />
                 </main>
             </div>
@@ -51,7 +58,7 @@ export const LocalFolderSongInfoPanel = ({ folderName, songs, assignments, isDay
                     assignment={assignmentBySongId.get(manualMatchSong.id)}
                     isDaylight={isDaylight}
                     onClose={() => setManualMatchSong(null)}
-                    onChanged={onChanged}
+                    onChanged={changed([manualMatchSong.id])}
                 />
             )}
         </div>
