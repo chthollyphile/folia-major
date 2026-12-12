@@ -249,12 +249,13 @@ describe('a local file', () => {
         ]);
     });
 
-    it('keeps the file\'s cover when the result has none, whatever the switch says', async () => {
+    // 第二轮中-5：结果没有封面时封面不动（不再改回文件的，免得把正显示的在线封面弄没）。
+    it('leaves the cover as it is when the result has none, whatever the switch says', async () => {
         mocks.normalizeLyricMatchMetadataCandidate.mockReturnValue({ ...candidate, coverUrl: undefined });
 
         await save(allOn);
 
-        expect(mocks.applyLocalSongMatchSelection.mock.calls[0][0]).toMatchObject({ metadata: 'online', cover: 'embedded' });
+        expect(mocks.applyLocalSongMatchSelection.mock.calls[0][0]).toMatchObject({ metadata: 'online', cover: 'keep' });
     });
 
     it('stores the rest and reports the lyrics as failed when they cannot be fetched or are empty', async () => {

@@ -40,6 +40,9 @@ vi.mock('@/services/onlineMusic/songMetadata', () => ({
     getProviderSongMetadata: () => ({ artists: [], album: null, durationMs: 1000, coverUrl: null, aliases: [], translatedNames: [] }),
 }));
 vi.mock('@/services/localCoverAssetUrl', () => ({ getLocalCoverAssetUrl: () => null }));
+vi.mock('@/services/localSongShownMetadata', () => ({
+    loadLocalSongShownMetadata: async () => ({ title: 'L', artists: [], album: '', usesOnlineMetadata: true, usesOnlineCover: true }),
+}));
 vi.mock('@/services/db', () => ({ getFromCacheWithMigration: async () => env.storedMatch, saveToCache: async () => {} }));
 vi.mock('@/components/modal/lyric-match/onlineSongMatch', () => ({ pickOnlineResult: () => null, saveOnlineLyricMatch: env.saveOnline }));
 vi.mock('@/components/modal/lyric-match/navidromeSongMatch', () => ({
@@ -148,22 +151,23 @@ describe('the three kinds of lyric match window, between the window and the save
         expect(onMatch).toHaveBeenCalledTimes(1);
     });
 
-    it('a local file: saves the three switches as they stand, and a chosen result turns the lyrics switch to the match', async () => {
+    // 第二轮中-5：没碰元数据和封面开关就保存，这两项交出去的是"没动"（undefined → keep），不是当前显示的开或关。
+    it('a local file: saves the lyrics switch as it stands, the cover and metadata switches as untouched, and a chosen result turns the lyrics switch to the match', async () => {
         env.saveLocal.mockResolvedValue({});
         await draw(LocalSongLyricMatch, localSong);
         await save();
-        // The file's own state: its lyrics, its cover (it has one), its metadata (it was imported).
-        expect(env.saveLocal.mock.calls.at(-1)?.[0]).toMatchObject({
-            song: localSong, source: 'qq', selectedResult: chosen,
-            choice: { lyricsSource: 'local', useOnlineCover: false, useOnlineMetadata: false },
-        });
+        const first = env.saveLocal.mock.calls.at(-1)?.[0];
+        expect(first).toMatchObject({ song: localSong, source: 'qq', selectedResult: chosen, choice: { lyricsSource: 'local' } });
+        expect(first.choice.useOnlineCover).toBeUndefined();
+        expect(first.choice.useOnlineMetadata).toBeUndefined();
 
         env.search = { source: 'netease', selectedResult: chosen };
         await draw(LocalSongLyricMatch, localSong);
         await save();
-        expect(env.saveLocal.mock.calls.at(-1)?.[0]).toMatchObject({
-            source: 'netease', choice: { lyricsSource: 'online', useOnlineCover: false, useOnlineMetadata: false },
-        });
+        const second = env.saveLocal.mock.calls.at(-1)?.[0];
+        expect(second).toMatchObject({ source: 'netease', choice: { lyricsSource: 'online' } });
+        expect(second.choice.useOnlineCover).toBeUndefined();
+        expect(second.choice.useOnlineMetadata).toBeUndefined();
         expect(onMatch.mock.calls).toEqual([[undefined], [undefined]]);
     });
 

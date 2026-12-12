@@ -3,7 +3,7 @@ import type { LocalLibraryAssignment, LocalSongMetadataMatchState } from '../typ
 import { cleanLocalLibraryName } from '../utils/localLibraryNames';
 import { isManualAssignmentOrigin } from '../utils/localSongFieldPlan';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
-import { applyLocalSongMatchSelection } from './localSongMatchSelectionService';
+import { applyLocalSongMatchSelection, resolveMatchSwitchSelection, type LocalSongMatchSwitches } from './localSongMatchSelectionService';
 import {
     applyAutoMatchedOnlineMetadata,
     recordLocalSongMetadataMatchState,
@@ -40,10 +40,8 @@ export interface BatchLocalSongMetadataMatchResult {
     cancelled: boolean;
 }
 
-export interface ApplyOnlineMetadataCandidateOptions {
-    useOnlineMetadata?: boolean;
-    useOnlineCover?: boolean;
-}
+/** The dialog's switches: undefined leaves that part as it is (see LocalSongMatchSwitches). */
+export type ApplyOnlineMetadataCandidateOptions = LocalSongMatchSwitches;
 
 // Stores the candidate the user picked in the metadata dialog, with metadata and cover chosen independently.
 export const applyOnlineMetadataCandidate = async (
@@ -51,15 +49,12 @@ export const applyOnlineMetadataCandidate = async (
     candidate: OnlineMetadataCandidate,
     options: ApplyOnlineMetadataCandidateOptions,
 ): Promise<{ song?: LocalSong; coverAttempted: boolean; coverCached: boolean }> => {
-    const useOnlineMetadata = options.useOnlineMetadata ?? true;
-    const useOnlineCover = Boolean(options.useOnlineCover && candidate.coverUrl);
+    const selection = resolveMatchSwitchSelection(candidate, options);
     const result = await applyLocalSongMatchSelection({
         songId: song.id,
-        candidate,
-        metadata: useOnlineMetadata ? 'online' : 'imported',
-        cover: useOnlineCover ? 'online' : 'embedded',
+        ...selection,
         lyrics: 'keep',
-        setNoAutoMatch: useOnlineMetadata || useOnlineCover ? false : undefined,
+        setNoAutoMatch: selection.metadata === 'online' || selection.cover === 'online' ? false : undefined,
     });
     return { coverAttempted: result.coverAttempted, coverCached: result.coverCached };
 };

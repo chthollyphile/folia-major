@@ -9,7 +9,8 @@ import {
 } from '../../../src/services/localLibraryCatalogService';
 import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '../../../src/services/localLibraryFieldPlanWrites';
-import { fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
+import { applyOnlineMetadataCandidate, fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
+import { applyLocalSongMatchSelection, resolveLyricMatchMetadataSelection } from '../../../src/services/localSongMatchSelectionService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
@@ -412,6 +413,63 @@ describe('local song field plan writes', () => {
         await keptShownCover('switch-off');
         expect(removeCachedCover).not.toHaveBeenCalledWith('cover_local_switch-off');
         expect(storeLocalSongOnlineCover).not.toHaveBeenCalled();
+    });
+
+    // 第二轮中-5：歌词窗口里只换歌词、没动元数据和封面开关：补上的专辑和在线封面都不动，不按文件值还原，存着的匹配也不换。
+    it('keeps what was filled when only the lyrics are picked in the lyric match window', async () => {
+        await assignImportedSongs([tagged('mix', {
+            importedMetadata: { title: 'Tag Title', titleSource: 'embedded', artistNames: ['Tag Artist'], artistSource: 'embedded' },
+        })]);
+        await fill('mix', candidate({ title: 'Tag Title', artists: [{ name: 'Tag Artist' }] }));
+        const before = await shown('mix');
+        expect(before).toMatchObject({ album: 'Online Album', albumOrigin: 'auto-match', useOnlineCover: true });
+        vi.mocked(removeCachedCover).mockClear();
+
+        const lyricResult = candidate({ songId: 'lyric-song', title: 'Tag Title', album: { name: 'Some Album' }, coverUrl: 'https://example.test/other.jpg' });
+        await applyLocalSongMatchSelection({
+            songId: 'mix',
+            ...resolveLyricMatchMetadataSelection('qq', lyricResult, {}),
+            lyrics: 'online',
+            onlineLyrics: { lyrics: { lines: [], isWordByWord: false }, songId: 'lyric-song', source: 'qq', isPureMusic: false },
+        });
+
+        expect(await shown('mix')).toEqual(before);
+        const after = await appDatabase.local_music.get('mix');
+        expect(after).toMatchObject({ matchedLyricsSongId: 'lyric-song', onlineMetadata: { songId: 'mid', matchMode: 'strict' } });
+        expect(removeCachedCover).not.toHaveBeenCalled();
+    });
+
+    // 第二轮中-5：只打开元数据开关、封面开关没动：名字换成选的结果，正显示的在线封面地址不跟着换（换了列表和播放器会两张图）。
+    it('keeps the shown online cover when only the metadata of a picked result is taken', async () => {
+        await assignImportedSongs([fromFileName('names-only')]);
+        await fill('names-only');
+        vi.mocked(removeCachedCover).mockClear();
+
+        const picked = candidate({ songId: 'picked', title: 'Picked Title', coverUrl: 'https://example.test/picked.jpg' });
+        await applyLocalSongMatchSelection({
+            songId: 'names-only',
+            ...resolveLyricMatchMetadataSelection('qq', picked, { useOnlineMetadata: true }),
+            lyrics: 'keep',
+        });
+
+        expect(await appDatabase.local_music.get('names-only')).toMatchObject({
+            title: 'Picked Title',
+            titleOrigin: 'manual-match',
+            useOnlineCover: true,
+            onlineMetadata: { songId: 'picked', matchMode: 'manual', coverUrl: 'https://example.test/cover.jpg' },
+        });
+        expect(removeCachedCover).not.toHaveBeenCalled();
+    });
+
+    // 第二轮中-5：元数据窗口里只开了封面开关、没碰元数据开关：元数据不动（不按文件值还原，手改的歌手也留着）。
+    it('touches no metadata when only the cover is taken in the metadata dialog', async () => {
+        await assignImportedSongs([tagged('cover-only')]);
+        await applyManualMetadata('cover-only', ['Hand Artist'], 'Tag Album');
+        const before = await shown('cover-only');
+
+        await applyOnlineMetadataCandidate((await appDatabase.local_music.get('cover-only'))!, candidate(), { useOnlineCover: true });
+
+        expect(await shown('cover-only')).toEqual({ ...before, useOnlineCover: true });
     });
 
     // 低-1：没有能用的元数据源不记 no-match，留给下次。

@@ -57,6 +57,8 @@ export const applyMatchedMetadata = async (
   options: {
     lyricsOnly?: boolean;
     songPatch?: Partial<LocalSong>;
+    /** The cover was left as it is: an online cover the song shows keeps its address in the stored match. */
+    keepShownCover?: boolean;
   } = {},
 ): Promise<LocalSong | undefined> => {
   return await appDatabase.transaction(
@@ -76,7 +78,7 @@ export const applyMatchedMetadata = async (
           album: cleanLocalLibraryName(metadata.album?.name)
             ? { id: metadata.album?.id, name: cleanLocalLibraryName(metadata.album?.name)! }
             : undefined,
-          coverUrl: metadata.coverUrl,
+          coverUrl: options.keepShownCover && updatedSong.useOnlineCover ? song.onlineMetadata?.coverUrl : metadata.coverUrl,
           matchMode: 'manual',
           matchedAt: Date.now(),
         };

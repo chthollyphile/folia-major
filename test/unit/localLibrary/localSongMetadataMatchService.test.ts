@@ -15,7 +15,10 @@ import {
 // test/unit/localLibrary/localSongMetadataMatchService.test.ts
 // Covers manual-command routing, the automatic fill's write path and search target, cancellation, and the two-worker limit.
 
-vi.mock('@/services/localSongMatchSelectionService', () => ({ applyLocalSongMatchSelection: vi.fn() }));
+vi.mock('@/services/localSongMatchSelectionService', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@/services/localSongMatchSelectionService')>(),
+    applyLocalSongMatchSelection: vi.fn(),
+}));
 vi.mock('@/services/onlineMetadataSearchService', () => ({
     findAutomaticOnlineMetadataCandidate: vi.fn(),
     isLocalMetadataAutoMatchEnabled: () => true,

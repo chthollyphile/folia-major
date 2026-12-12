@@ -110,6 +110,7 @@ describe('applyLocalSongMatchSelection', () => {
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledOnce();
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledWith('song-1', {}, {
             lyricsOnly: true,
+            keepShownCover: true,
             songPatch: {
                 markedPureMusic: true,
                 matchedIsPureMusic: true,
@@ -130,6 +131,7 @@ describe('applyLocalSongMatchSelection', () => {
 
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledWith('song-1', {}, {
             lyricsOnly: true,
+            keepShownCover: true,
             songPatch: {
                 markedPureMusic: undefined,
                 matchedIsPureMusic: undefined,
@@ -272,6 +274,15 @@ describe('applyLocalSongMatchSelection', () => {
         expect(resolveLyricMatchMetadataSelection('netease', candidate, { useOnlineMetadata: false, useOnlineCover: false }))
             .toEqual({ candidate, metadata: 'imported', cover: 'embedded' });
         expect(resolveLyricMatchMetadataSelection('kugou', { ...candidate, coverUrl: undefined }, { useOnlineMetadata: true, useOnlineCover: true }))
-            .toMatchObject({ metadata: 'online', cover: 'embedded' });
+            .toMatchObject({ metadata: 'online', cover: 'keep' });
+    });
+
+    // 第二轮中-5：没碰过的开关（undefined）那一项保持原样，候选也不交出去（交出去会换掉存着的匹配）。
+    it('leaves the metadata and the cover as they are while their switches are untouched', () => {
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, {})).toEqual({ candidate: undefined, metadata: 'keep', cover: 'keep' });
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, { useOnlineCover: true }))
+            .toEqual({ candidate, metadata: 'keep', cover: 'online' });
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, { useOnlineMetadata: false }))
+            .toEqual({ candidate, metadata: 'imported', cover: 'keep' });
     });
 });
