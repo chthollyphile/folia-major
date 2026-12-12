@@ -219,6 +219,8 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                         const resultCoverUrl = getMatchResultCoverUrl(result, source);
                                         const resultArtists = getMatchResultArtists(result);
                                         const resultAlbum = getMatchResultAlbumName(result);
+                                        // Scored as a lyric match. The results come sorted by the metadata score
+                                        // (lyricMatchSources.ts), so a cover's original may show a higher score than one above it.
                                         const matchDetails = calculateMatchScoreDetails(songInfo, result, 'lyrics');
                                         return (
                                             <div

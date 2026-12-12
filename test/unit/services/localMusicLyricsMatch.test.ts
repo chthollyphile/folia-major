@@ -119,6 +119,7 @@ describe('matchLocalSongLyrics', () => {
             preferredSource: 'amll',
             metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
+            songHasLyrics: false,
         });
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
         const [songId, patch, options] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];
@@ -136,8 +137,10 @@ describe('matchLocalSongLyrics', () => {
 
         await expect(matchLocalSongLyrics({ ...song(), hasLocalLyrics: true, localLyricsContent: '[00:00.00]Local' })).resolves.toBe(found.lyrics);
 
+        // The file's own lyrics are there: an original's lyrics taken on a cover's timing alone do not replace them.
         expect(autoMatchBestLyric).toHaveBeenCalledWith('Correct title', 'Correct artist', 200000, expect.objectContaining({
             preferredSource: 'amll',
+            songHasLyrics: true,
         }));
     });
 

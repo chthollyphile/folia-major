@@ -164,6 +164,38 @@ describe('onlineMetadataSearchService', () => {
         });
     });
 
+    // #1415：本地「I wish」（来栖りん，3:12，标题没有翻唱标记），在线只有别人的翻唱：时长差在三秒内也不采纳。
+    it.each([
+        ['I wish (Covered by 椎名真昼)', '椎名真昼(CV.石見舞菜香)'],
+        ['I wish', '椎名真昼（石見舞菜香）'],
+    ])('takes no %s by %s for I wish by 来栖りん', async (name, singer) => {
+        const iWish: typeof song = {
+            ...song,
+            title: 'I wish',
+            importedMetadata: { title: 'I wish', titleSource: 'filename', artistNames: ['来栖りん'], albumName: '' },
+            duration: 192000,
+        };
+        for (const durationMs of [192000, 194000]) {
+            searchQq.mockResolvedValue(results([{ ...qqSong, name, durationMs, artists: [{ id: 1, name: singer }], album: { id: 2, name: '夏祭り' } }]));
+            await expect(findAutomaticOnlineMetadataCandidate(iWish)).resolves.toBeNull();
+        }
+    });
+
+    // #1395：OST 里的「Main Theme」（TENMON，5 秒的假文件），在线只有别的歌手、专辑名相近的同名歌：时长对不对得上都不采纳。
+    it.each([5000, 180000])('takes no Main Theme by another artist from a similar album (%i ms)', async (durationMs) => {
+        const mainTheme: typeof song = {
+            ...song,
+            title: 'Main Theme',
+            importedMetadata: { title: 'Main Theme', titleSource: 'filename', artistNames: ['TENMON'], albumName: 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack' },
+            duration: 5000,
+        };
+        searchQq.mockResolvedValue(results([
+            { ...qqSong, name: 'Main Theme', durationMs, artists: [{ id: 1, name: 'RADWIMPS' }], album: { id: 2, name: 'Kumo no Mukou Original Soundtrack Complete Edition' } },
+            { ...qqSong, name: 'Main Theme', durationMs, artists: [{ id: 1, name: '天門' }], album: { id: 2, name: 'Hoshi wo Ou Kodomo Original Soundtrack' } },
+        ]));
+        await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+    });
+
     it('takes no candidate whose length differs by more than three seconds', async () => {
         searchQq.mockResolvedValue(results([{ ...qqSong, durationMs: 204500 }]));
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();

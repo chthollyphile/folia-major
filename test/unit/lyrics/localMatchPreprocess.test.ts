@@ -185,19 +185,54 @@ describe('artists written together', () => {
 // The same songs matched for lyrics: a cover with no lyrics of its own may take the original's, when the lengths match.
 describe('a cover matched for lyrics', () => {
     const covers: Array<[string, { title: string; artist: string; album: string; durationMs: number }, SongResult]> = [
-        ['夜に駆ける / 結城さくな', { title: '夜に駆ける / 結城さくな', artist: 'Sakuna Ch. 結城さくな', album: '夜に駆ける', durationMs: 240_000 }, candidate('夜に駆ける', ['YOASOBI'], '夜に駆ける')],
-        ['打上花火 / DAOKO', { title: '打上花火 / DAOKO', artist: 'DAOKO', album: '打上花火', durationMs: 240_000 }, candidate('打上花火', ['米津玄師'], '打上花火')],
-        ['Lemon / Ado', { title: 'Lemon / Ado', artist: '米津玄師, Ado', album: 'Lemon', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon')],
+        ['夜に駆ける (Cover)', { title: '夜に駆ける (Cover)', artist: 'Sakuna Ch. 結城さくな', album: '歌ってみた', durationMs: 240_000 }, candidate('夜に駆ける', ['YOASOBI'], '夜に駆ける')],
+        ['打上花火 / DAOKO(Cover)', { title: '打上花火 / DAOKO(Cover)', artist: 'DAOKO', album: 'Covers', durationMs: 240_000 }, candidate('打上花火', ['米津玄師'], '打上花火')],
+        ['Lemon（Cover：米津玄師）', { title: 'Lemon（Cover：米津玄師）', artist: 'Ado', album: 'Covers', durationMs: 240_000 }, candidate('Lemon', ['米津玄師'], 'Lemon')],
         ['Henceforth / 結城さくな(Cover)', { ...henceforth, album: 'Covers' }, candidate('Henceforth', ['Orangestar', 'IA'], 'Henceforth')],
     ];
 
-    it.each(covers)('takes the original\'s recording for %s when the lengths match, not for metadata', (_title, cover, original) => {
+    // Kept for autoMatchBestLyric's last resort only: no identity, so the score is not raised.
+    it.each(covers)('reads the original\'s recording for %s as the cover\'s timing when the lengths match, not for metadata', (_title, cover, original) => {
         const forLyrics = calculateMatchScoreDetails(cover, original, 'lyrics');
-        expect(forLyrics.titleMatched).toBe(true);
         expect(forLyrics.coverTimingMatched).toBe(true);
+        expect(forLyrics.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
         const forMetadata = calculateMatchScoreDetails(cover, original);
         expect(forMetadata.coverTimingMatched).toBe(false);
         expect(forMetadata.score).toBeLessThan(AUTO_MATCH_MIN_SCORE);
+    });
+
+    // Only a cover mark says the song is a cover: a title naming its singer alone ("Stay / Aimer", "YOASOBI - 夜に駆ける")
+    // is as often the singer's own song, another singer's song of that name being someone else's.
+    it.each([
+        ['夜に駆ける / 結城さくな', 'Sakuna Ch. 結城さくな', candidate('夜に駆ける', ['YOASOBI'], '夜に駆ける')],
+        ['Stay / Aimer', 'Aimer', candidate('Stay', ['Justin Bieber'], 'Stay')],
+        ['YOASOBI - 夜に駆ける', 'YOASOBI', candidate('夜に駆ける', ['某翻唱'], '歌ってみた')],
+        ['Lemon / Ado', '米津玄師, Ado', candidate('Lemon', ['米津玄師'], 'Lemon')],
+    ])('does not read %s as a cover', (title, artist, other) => {
+        const details = calculateMatchScoreDetails({ title, artist, album: 'Some Album', durationMs: 240_000 }, other, 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+        expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
+    });
+
+    // The title without the mark must be the candidate's, naming the same cut: a near title is another song, and a
+    // backing track, a live take, a remix or a TV size has other lyrics or other timing.
+    it.each([
+        ['Song Title (Cover)', 'Song Title (Instrumental)'],
+        ['Song Title (Cover)', 'Song Title (Remix)'],
+        ['Song Title (Cover)', 'Song Title (Off Vocal)'],
+        ['Lemon (Cover)', 'Lemon (Live)'],
+        ['Lemon (Cover)', 'Lemon - Remix'],
+        ['Lemon (Cover)', 'Lemon (TV Size)'],
+        ['Lemon (Cover)', 'Lemon (伴奏)'],
+        ['Lemon (Cover)', 'Lemon (カラオケ)'],
+        ['Lemon (Cover)', 'Melon'],
+        ['Hello (Cover)', 'Hole'],
+        ['Stay (Cover)', 'Stray'],
+        ['Song (TV size) / A(Cover)', 'Song'],
+    ])('does not take %s for %s on the lengths alone', (title, other) => {
+        const details = calculateMatchScoreDetails({ title, artist: 'Cover Singer', durationMs: 240_000 }, candidate(other, ['Someone Else'], 'Other Album'), 'lyrics');
+        expect(details.coverTimingMatched).toBe(false);
+        expect(details.titleMatched && (details.artistMatched || details.albumMatched === true)).toBe(false);
     });
 
     it.each(covers)('does not take the original\'s recording for %s when the lengths differ or are not known', (_title, cover, original) => {

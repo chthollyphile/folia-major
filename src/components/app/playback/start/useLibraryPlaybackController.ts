@@ -33,6 +33,7 @@ import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/fo
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { findNavidromeLyricFallback } from './navidromeLyricFallback';
+import { navidromeBestLyricMatchData } from './navidromeBestLyricMatch';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resourceKeys';
@@ -972,39 +973,8 @@ export function useLibraryPlaybackController({
                             matchedLyricsSource = bestMatch.source;
                             matchedLyricsProviderPlatform = bestMatch.matchedLyricsProviderPlatform;
 
-                            const newMatchData: NavidromeMatchData = {
-                                matchedLyrics: bestMatch.lyrics,
-                                matchedLyricsSource: bestMatch.source,
-                                matchedLyricsProviderPlatform: bestMatch.matchedLyricsProviderPlatform,
-                                lyricsSource: 'online',
-                                useOnlineLyrics: true,
-                            };
-
                             const idSource = bestMatch.source === 'amll' && bestMatch.matchedLyricsProviderPlatform === 'ncm' ? 'netease' : bestMatch.source;
-                            if (idSource === 'netease') {
-                                newMatchData.matchedSongId = bestMatch.id as number;
-                                // An AMLL match names the song by that source's id even when the source is not there
-                                // to ask (plan §7.1): the id is kept, its details are not fetched.
-                                const canAsk = omni.getMatchingProviderSummaries().some(provider => provider.providerId === idSource);
-                                if (canAsk) {
-                                    try {
-                                        const nSong = await omni.getSongDetail(idSource, bestMatch.id);
-                                        if (nSong) {
-                                            const metadata = getProviderSongMetadata(nSong, idSource);
-                                            newMatchData.matchedArtists = metadata.artists.map(artist => artist.name).join(', ');
-                                            newMatchData.matchedAlbumName = metadata.album?.name;
-                                            const coverUrl = metadata.coverUrl;
-                                            if (coverUrl) {
-                                                newMatchData.matchedCoverUrl = coverUrl.replace('http:', 'https:');
-                                                newMatchData.useOnlineCover = true;
-                                            }
-                                        }
-                                    } catch (err) {
-                                        console.error('[NaviPlay] Failed to fetch NetEase song detail for metadata:', err);
-                                    }
-                                }
-                            }
-
+                            const newMatchData = await navidromeBestLyricMatchData(bestMatch, idSource === 'netease' ? idSource : null);
                             await saveToCache(getNavidromeMatchCacheKey(navidromeSong), newMatchData);
                         }
                     }
@@ -1515,6 +1485,8 @@ export function useLibraryPlaybackController({
                     album: matchContext.album,
                     preferredSource: settingsLyricSettings.preferredAlternativeLyricSource,
                     metadataCandidate: matchContext.metadataCandidate,
+                    songHasLyrics: Boolean((localData.hasLocalLyrics && localData.localLyricsContent)
+                        || (localData.hasEmbeddedLyrics && localData.embeddedLyricsContent)),
                 });
 
                 if (!bestMatch) {
@@ -1614,6 +1586,7 @@ export function useLibraryPlaybackController({
                 keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(currentSong),
                 searchAlias: () => omni.getLyricSearchAlias(currentSong),
+                songHasLyrics: hasRenderableLyrics(ownLyricsResult.lyrics),
                 providerCandidate: ownLyricSource
                     ? { providerId: ownLyricSource.id, song: currentSong, lyricsResult: ownLyricsResult }
                     : undefined,

@@ -62,6 +62,7 @@ export async function matchLocalSongLyrics(song: LocalSong): Promise<LyricData |
                 preferredSource: shouldUseBestLyric ? lyricSettings.preferredAlternativeLyricSource : undefined,
                 metadataCandidate: matchContext.metadataCandidate,
                 exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
+                songHasLyrics: hasOwnLyrics(song),
                 ...(onlySource ? { onlySource } : {}),
             },
         );

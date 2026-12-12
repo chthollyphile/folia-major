@@ -19,7 +19,7 @@ import { omni } from './onlineMusic/omni';
 import { itemTraits, soundsInHost } from './onlineMusic/itemTraits';
 import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { hasCachedSongAudio } from './onlineMusic/resourceCache';
-import { toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
+import { hasRenderableLyrics, toPlayableAudioUrl, toSafePlaybackUrl } from '../utils/appPlaybackHelpers';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { ensureTrackProfile, setAnalysisScope } from './automix/profileService';
 import { loadBalanceRecord } from './volumeBalance/balanceRecords';
@@ -434,6 +434,7 @@ const prefetchSong = async (
                             keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                             alternateArtist: () => omni.getAlternateArtistName(song),
                             searchAlias: () => omni.getLyricSearchAlias(song),
+                            songHasLyrics: hasRenderableLyrics(resolvedLyrics),
                             ...(ownLyricSource
                                 ? { providerCandidate: {
                                     providerId: ownLyricSource.id,

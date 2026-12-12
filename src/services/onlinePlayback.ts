@@ -16,7 +16,7 @@ import { getSongResourceCacheKey } from './onlineMusic/resourceKeys';
 import { deleteCachedSongAudio, getCachedSongAudioBlob, getCachedSongReplayGain } from './onlineMusic/resourceCache';
 import { measureSongAudio, notTheSongWhy } from './wholeSongCheck';
 import { isCachedSongAudioDistrusted } from './playbackRecovery/mediaCacheGuard';
-import { toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
+import { hasRenderableLyrics, toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
 import { getOnlineProviderIdForSong } from '../utils/appPlaybackGuards';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
@@ -333,6 +333,7 @@ export async function loadOnlineSongLyrics(
                 keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(song),
                 searchAlias: () => omni.getLyricSearchAlias(song),
+                songHasLyrics: hasRenderableLyrics(resolvedLyrics),
                 providerCandidate: ownLyricSource
                     ? {
                         providerId: ownLyricSource.id,

@@ -1,0 +1,47 @@
+import type { OmniProviderId } from '../../../../types/onlineMusic';
+import type { NavidromeMatchData } from '../../../../types/navidrome';
+import type { AutoMatchBestLyricMatch } from '../../../../utils/lyrics/autoMatchBestLyric';
+import { omni } from '../../../../services/onlineMusic/omni';
+import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
+
+// src/components/app/playback/start/navidromeBestLyricMatch.ts
+// What a Navidrome song's automatic best-lyric match stores. A match under `detailSource` (the one source whose song
+// lends a Navidrome song its details, named by the caller) keeps that song's id and, when the source is there to ask,
+// its artists, album and cover. A match taken on a cover's timing alone (AutoMatchBestLyricMatch.coverTimingOnly)
+// lends only its lyrics: the song it was found under is the original, not this cover.
+
+export const navidromeBestLyricMatchData = async (
+    bestMatch: AutoMatchBestLyricMatch,
+    detailSource: OmniProviderId | null,
+): Promise<NavidromeMatchData> => {
+    const matchData: NavidromeMatchData = {
+        matchedLyrics: bestMatch.lyrics,
+        matchedLyricsSource: bestMatch.source,
+        matchedLyricsProviderPlatform: bestMatch.matchedLyricsProviderPlatform,
+        lyricsSource: 'online',
+        useOnlineLyrics: true,
+    };
+    if (!detailSource) return matchData;
+    matchData.matchedSongId = bestMatch.id;
+    if (bestMatch.coverTimingOnly) return matchData;
+    // An AMLL match names the song by that source's id even when the source is not there to ask (plan §7.1): the id
+    // is kept, its details are not fetched.
+    const canAsk = omni.getMatchingProviderSummaries().some(provider => provider.providerId === detailSource);
+    if (!canAsk) return matchData;
+    try {
+        const detail = await omni.getSongDetail(detailSource, bestMatch.id);
+        if (detail) {
+            const metadata = getProviderSongMetadata(detail, detailSource);
+            matchData.matchedArtists = metadata.artists.map(artist => artist.name).join(', ');
+            matchData.matchedAlbumName = metadata.album.name;
+            const coverUrl = metadata.coverUrl;
+            if (coverUrl) {
+                matchData.matchedCoverUrl = coverUrl.replace('http:', 'https:');
+                matchData.useOnlineCover = true;
+            }
+        }
+    } catch (err) {
+        console.error(`[NaviPlay] Failed to fetch ${detailSource} song detail for metadata:`, err);
+    }
+    return matchData;
+};
