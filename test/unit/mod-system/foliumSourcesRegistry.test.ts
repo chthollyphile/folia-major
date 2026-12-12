@@ -43,7 +43,7 @@ import { canSourceMatchOnly } from '@/services/onlineMusic/sourceStates';
 import { omni } from '@/services/onlineMusic/omni';
 import { getCoverIdentity, getSizedCoverUrl } from '@/utils/coverUrl';
 import { resolveSearchSources } from '@/components/app/search/searchSources';
-import { getLyricSource, getLyricSourceOwnAccess } from '@/utils/lyrics/lyricSources';
+import { getLyricSource, getLyricSourceOwnAccess, getRegisteredLyricSource, registerLyricSourceFallback } from '@/utils/lyrics/lyricSources';
 import { getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
 import { usePersonalFmModeStore } from '@/stores/usePersonalFmModeStore';
 import { PERSONAL_FM_MODES } from '@/services/onlineMusic/fmModes';
@@ -633,6 +633,31 @@ describe('ids the host has already', () => {
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
         amll.unregister();
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
+    });
+    it('a source declaring crossSource on a platform id the host has a fallback of registers its own entry; the fallback is back once it goes', () => {
+        const removeFallback = registerLyricSourceFallback(
+            { id: 'netease', labelKey: 'lyricProvider.netease', platform: true, metadataMatch: true, localMetadataIdentity: true },
+            {
+                search: async () => [], fetch: async () => null, songKey: song => String(song.id),
+                getChorusRanges: async () => [], getSongDetail: async () => null,
+            },
+        );
+        try {
+            const mine = mod({ sources: [{ ...sourceInfo('a'), id: 'netease' }] });
+            const handle = register({ id: 'a', capabilities: {
+                'search@1': { searchSongs: async () => ({ items: [], hasMore: false }) },
+                'lyrics@1': { getLyrics: async () => null, crossSource: {} },
+            } }, mine);
+            // No "the host has a lyric source already" issue: a fallback is not the host's entry.
+            expect(getFoliumIssues(MOD)).toEqual([]);
+            expect(getRegisteredLyricSource('netease')).toMatchObject({ id: 'netease', platform: true });
+            expect(getLyricSource('netease')?.labelKey).not.toBe('lyricProvider.netease');
+            handle.unregister();
+            expect(getRegisteredLyricSource('netease')).toBeUndefined();
+            expect(getLyricSource('netease')?.labelKey).toBe('lyricProvider.netease');
+        } finally {
+            removeFallback();
+        }
     });
 });
 
