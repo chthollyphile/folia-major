@@ -12,6 +12,8 @@ export interface LyricFallbackRule {
     query?: boolean;
     /** For a generic RPC entry: the calls its JSON body may hold. */
     bodyCalls?: ReadonlyArray<{ module: string; method: string }>;
+    /** For a generic RPC entry: the keys of its `comm` that go on, and those that go on only as 0. */
+    bodyComm?: { keys: readonly string[]; zero: readonly string[] };
 }
 
 export interface LyricRelayTable {
@@ -39,7 +41,10 @@ export const LYRIC_FALLBACK_PLATFORMS: readonly string[];
 export function parseLyricFallbackPlatforms(value: string | null | undefined, defaults: readonly string[]): string[];
 export function lyricFallbackDefaultsFor(env: Record<string, string | undefined>): readonly string[];
 export function lyricFallbackRelayPlatforms(env: Record<string, string | undefined>): string[];
-export function lyricFallbackBodyRefusal(rule: LyricFallbackRule, bodyText: string | undefined): string | null;
+export function lyricFallbackBody(
+    rule: LyricFallbackRule,
+    bodyText: string | undefined,
+): { ok: true; body: string | undefined } | { ok: false; reason: string };
 export function lyricFallbackRelayOwnAnswer(relay: 'refused' | 'failed', status: number, reason: string): LyricFallbackRelayAnswer;
 export function lyricFallbackResponseHeaders(answer: LyricFallbackRelayAnswer): Record<string, string>;
 export function findLyricFallbackRule(targetUrl: string, method: string, platforms: readonly string[]): LyricFallbackRule | null;

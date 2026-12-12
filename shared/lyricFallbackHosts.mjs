@@ -8,7 +8,7 @@
 // Each rule is one endpoint: an exact origin, an exact path (no path under it: a platform's gateway may decode an
 // encoded slash a URL parser keeps), its methods, the fixed headers sent with it, the headers the page may pass
 // (`pass`), and for a generic RPC entry the calls its JSON body may hold (`bodyCalls`, with `query: false`: no query
-// string, which such an entry may read a call from too).
+// string, which such an entry may read a call from too) and the keys of its client description (`bodyComm`).
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const QQ_HEADERS = Object.freeze({ Referer: 'https://y.qq.com/', 'User-Agent': BROWSER_UA });
@@ -42,13 +42,20 @@ export default Object.freeze({
             origin: 'https://u.y.qq.com',
             paths: Object.freeze(['/cgi-bin/musicu.fcg']),
             methods: Object.freeze(['POST']),
-            headers: QQ_HEADERS,
+            // The body goes on as the relay re-wrote it, JSON whatever the page said it was.
+            headers: Object.freeze({ ...QQ_HEADERS, 'Content-Type': 'application/json' }),
             query: false,
             bodyCalls: Object.freeze([
                 Object.freeze({ module: 'music.search.SearchCgiService', method: 'DoSearchForQQMusicLite' }),
                 Object.freeze({ module: 'music.musichallSong.PlayLyricInfo', method: 'GetPlayLyricInfo' }),
                 Object.freeze({ module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq' }),
             ]),
+            // The lite client's description as the QQ source's anonymous calls give it (sources/qq/core/
+            // qqLyricProvider.ts requestQQ); its ids only as 0. Anything else (authst, uin, a key: a sign-in) is dropped.
+            bodyComm: Object.freeze({
+                keys: Object.freeze(['ct', 'cv', 'v', 'os_ver', 'phonetype', 'rom', 'tmeAppID', 'nettype', 'udid', 'uid']),
+                zero: Object.freeze(['udid', 'uid']),
+            }),
         }),
         Object.freeze({ platform: 'qq', origin: 'https://c.y.qq.com', paths: Object.freeze(['/lyric/fcgi-bin/fcg_query_lyric_new.fcg']), methods: Object.freeze(['GET']), headers: QQ_HEADERS }),
         Object.freeze({ platform: 'qq', origin: 'https://c6.y.qq.com', paths: Object.freeze(['/soso/fcgi-bin/search_for_qq_cp']), methods: Object.freeze(['GET']), headers: QQ_HEADERS }),

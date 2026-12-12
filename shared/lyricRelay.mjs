@@ -14,7 +14,9 @@ import table from './lyricFallbackHosts.mjs';
 //     one of its methods, for a platform this deployment carries, sent as the parsed address (`href`), never the text
 //     the page gave;
 //   - for a generic RPC entry (QQ's musicu) only a JSON body whose every call is one the rule lists, and no query string;
-//     so a play address (QQ's vkey module, or a URL no rule lists) cannot be asked for through it;
+//     what goes on is the body as the relay read it, written out again (never the page's text), as JSON, its client
+//     description cut down to the anonymous lite client's keys; so a play address (QQ's vkey module, or a URL no rule
+//     lists) is not asked for through it, nor anything with a sign-in;
 //   - the page's headers are dropped except Content-Type and the rule's `pass` list (never a credential); the rule's
 //     fixed headers go over them; no cookie reaches the platform, so whatever is asked is asked anonymously;
 //   - no redirect is followed (it could lead past the table), the request and the answer have a size cap, the request a
@@ -96,7 +98,7 @@ const ruleFor = (url, method, platforms) => {
 
 /**
  * The rule that lets `method` to `targetUrl` through in fallback use, for one of `platforms`; null when none does. The
- * body is not looked at here (bodyRefusal).
+ * body is not looked at here (lyricFallbackBody).
  * @param {string} targetUrl
  * @param {string} method
  * @param {readonly string[]} platforms
@@ -106,30 +108,42 @@ export const findLyricFallbackRule = (targetUrl, method, platforms) => ruleFor(p
 const isPlainObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Why `bodyText` may not go with `rule` (a reason), or null when it may: a rule with `bodyCalls` takes only a JSON object
- * whose keys are `comm` (the client's description) and calls, each `{ module, method, param? }` the rule lists.
- * @param {{ bodyCalls?: ReadonlyArray<{ module: string, method: string }> }} rule
+ * The body that goes on with `rule`, or why none may. A rule without `bodyCalls` sends `bodyText` as it came. A rule with
+ * them (a generic RPC entry) takes only a JSON object whose keys are `comm` (the client's description) and calls, each
+ * `{ module, method, param? }` the rule lists; what goes on is that object as read, written out again, never the text
+ * the page sent (a key given twice, or spelled with escapes, is read one way here and could be read another there).
+ * `comm` keeps only the keys of `bodyComm` (the anonymous lite client's description), and an id of it only when it is
+ * 0 (no account): a sign-in (authst, uin, a key, a cookie) never goes on.
+ * @param {{ bodyCalls?: ReadonlyArray<{ module: string, method: string }>,
+ *   bodyComm?: { keys: readonly string[], zero: readonly string[] } }} rule
  * @param {string | undefined} bodyText
- * @returns {string | null}
+ * @returns {{ ok: true, body: string | undefined } | { ok: false, reason: string }}
  */
-export const lyricFallbackBodyRefusal = (rule, bodyText) => {
-    if (!rule.bodyCalls) return null;
+export const lyricFallbackBody = (rule, bodyText) => {
+    if (!rule.bodyCalls) return { ok: true, body: bodyText };
     let body;
     try {
         body = JSON.parse(bodyText ?? '');
     } catch {
-        return 'body is not JSON';
+        return { ok: false, reason: 'body is not JSON' };
     }
-    if (!isPlainObject(body)) return 'body is not a JSON object';
+    if (!isPlainObject(body)) return { ok: false, reason: 'body is not a JSON object' };
     const calls = Object.entries(body).filter(([key]) => key !== 'comm');
-    if (calls.length === 0) return 'body holds no call';
-    if ('comm' in body && !isPlainObject(body.comm)) return 'comm is not an object';
+    if (calls.length === 0) return { ok: false, reason: 'body holds no call' };
+    if ('comm' in body && !isPlainObject(body.comm)) return { ok: false, reason: 'comm is not an object' };
     const listed = calls.every(([, call]) => (
         isPlainObject(call)
         && Object.keys(call).every(key => key === 'module' || key === 'method' || key === 'param')
         && rule.bodyCalls.some(allowed => allowed.module === call.module && allowed.method === call.method)
     ));
-    return listed ? null : 'body holds a call not in the table';
+    if (!listed) return { ok: false, reason: 'body holds a call not in the table' };
+    const { keys = [], zero = [] } = rule.bodyComm ?? {};
+    const comm = isPlainObject(body.comm)
+        ? Object.fromEntries(Object.entries(body.comm).filter(([key, value]) => (
+            keys.includes(key) && (!zero.includes(key) || value === 0 || value === '0')
+        )))
+        : undefined;
+    return { ok: true, body: JSON.stringify({ ...(comm ? { comm } : {}), ...Object.fromEntries(calls) }) };
 };
 
 /** Whether a header the page sends its relay is a credential, never passed on (either use). */
@@ -238,15 +252,17 @@ export const relayLyricFallbackRequest = async ({ targetUrl, method = 'GET', rea
     const verb = method.toUpperCase();
     const sendsBody = verb !== 'GET' && verb !== 'HEAD' && body !== undefined && body !== null;
     if (sendsBody && byteLength(body) > table.maxRequestBytes) return lyricFallbackRelayOwnAnswer('refused', 413, 'request body too large');
-    const bodyText = !sendsBody ? undefined : typeof body === 'string' ? body : new TextDecoder().decode(body);
-    const bodyRefusal = lyricFallbackBodyRefusal(rule, bodyText);
-    if (bodyRefusal) return lyricFallbackRelayOwnAnswer('refused', 403, bodyRefusal);
+    const given = !sendsBody ? undefined : typeof body === 'string' ? body : new TextDecoder().decode(body);
+    const checked = lyricFallbackBody(rule, given);
+    if (!checked.ok) return lyricFallbackRelayOwnAnswer('refused', 403, checked.reason);
+    // The body as checked: re-written for an RPC entry, the page's bytes for any other rule.
+    const sent = rule.bodyCalls ? checked.body : body;
     let response;
     try {
         response = await fetchImpl(url.href, {
             method: verb,
             headers: lyricFallbackUpstreamHeaders(rule, readHeader, verb),
-            ...(sendsBody ? { body } : {}),
+            ...(sendsBody ? { body: sent } : {}),
             redirect: 'manual',
             signal: AbortSignal.timeout(table.timeoutMs),
         });

@@ -6,7 +6,7 @@ import { handleLyricProxy } from '../../../worker/lyric-proxy';
 import {
     LYRIC_RELAY_TABLE,
     findLyricFallbackRule,
-    lyricFallbackBodyRefusal,
+    lyricFallbackBody,
     lyricFallbackRelayPlatforms,
     relayLyricFallbackRequest,
 } from '../../../shared/lyricRelay.mjs';
@@ -65,6 +65,7 @@ type Relayed = {
     sentHeaders: Record<string, string> | null;
     fetched: number;
     fetchedUrl: string | null;
+    fetchedBody: unknown;
     answerHeaders: Record<string, string>;
 };
 
@@ -86,6 +87,7 @@ const vercel = (handler: (req: any, res: any) => Promise<unknown>): RelayRunner 
         sentHeaders: requests[0] ? lower(requests[0].init.headers) : null,
         fetched: requests.length,
         fetchedUrl: requests[0]?.url ?? null,
+        fetchedBody: requests[0]?.init.body,
         answerHeaders: recorded.headers,
     };
 };
@@ -101,6 +103,7 @@ const cloudflare: RelayRunner = async ({ method, target, headers, body, use }) =
         sentHeaders: sent ? (sent instanceof Headers ? Object.fromEntries(sent.entries()) : lower(sent)) : null,
         fetched: requests.length,
         fetchedUrl: requests[0]?.url ?? null,
+        fetchedBody: requests[0]?.init.body,
         answerHeaders: Object.fromEntries(response.headers.entries()),
     };
 };
@@ -155,19 +158,48 @@ describe('the fallback table', () => {
 
     it('lets through musicu only the calls the QQ fallback makes', () => {
         const rule = findLyricFallbackRule(MUSICU, 'POST', ALL)!;
-        expect(lyricFallbackBodyRefusal(rule, QQ_SEARCH)).toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, musicuBody(
+        const refused = (text: string | undefined) => !lyricFallbackBody(rule, text).ok;
+        expect(refused(QQ_SEARCH)).toBe(false);
+        expect(refused(musicuBody(
             call('music.musichallSong.PlayLyricInfo', 'GetPlayLyricInfo'),
             call('music.pf_song_detail_svr', 'get_song_detail_yqq'),
-        ))).toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, QQ_VKEY)).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, musicuBody(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), call('music.vkey.GetVkey', 'UrlGetVkey')))).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, JSON.stringify({ comm: {} }))).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, JSON.stringify({ request: { ...call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), url: 'x' } }))).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, '[1]')).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, 'data=1')).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(rule, undefined)).not.toBeNull();
-        expect(lyricFallbackBodyRefusal(findLyricFallbackRule(KRC_SEARCH, 'GET', ALL)!, undefined)).toBeNull();
+        ))).toBe(false);
+        expect(refused(QQ_VKEY)).toBe(true);
+        expect(refused(musicuBody(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), call('music.vkey.GetVkey', 'UrlGetVkey')))).toBe(true);
+        expect(refused(JSON.stringify({ comm: {} }))).toBe(true);
+        expect(refused(JSON.stringify({ request: { ...call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'), url: 'x' } }))).toBe(true);
+        expect(refused('[1]')).toBe(true);
+        expect(refused('data=1')).toBe(true);
+        expect(refused(undefined)).toBe(true);
+        expect(lyricFallbackBody(findLyricFallbackRule(KRC_SEARCH, 'GET', ALL)!, undefined)).toEqual({ ok: true, body: undefined });
+    });
+
+    it('sends the musicu body as it read it, written out again: a key given twice or spelled with escapes cannot differ there', () => {
+        const rule = findLyricFallbackRule(MUSICU, 'POST', ALL)!;
+        const search = JSON.stringify(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'));
+        const vkey = JSON.stringify(call('music.vkey.GetVkey', 'UrlGetVkey'));
+        // The last of two equal keys is the one read and the one sent; the vkey call never goes on.
+        const twice = lyricFallbackBody(rule, `{"req":${vkey},"req":${search}}`);
+        expect(twice).toEqual({ ok: true, body: `{"req":${search}}` });
+        // A vkey call given second wins the read, and is refused.
+        expect(lyricFallbackBody(rule, `{"req":${search},"req":${vkey}}`).ok).toBe(false);
+        // Nested twice: the module read is the one checked and the one sent.
+        const nested = lyricFallbackBody(rule, '{"req":{"module":"music.vkey.GetVkey","module":"music.search.SearchCgiService","method":"DoSearchForQQMusicLite"}}');
+        expect(nested).toEqual({ ok: true, body: '{"req":{"module":"music.search.SearchCgiService","method":"DoSearchForQQMusicLite"}}' });
+        // Escaped names are read as what they spell, and go on spelled plainly.
+        const escaped = lyricFallbackBody(rule, '{"\\u0072eq":{"\\u006dodule":"music.search.SearchCgiService","method":"DoSearchForQQMusicLite"}}');
+        expect(escaped).toEqual({ ok: true, body: '{"req":{"module":"music.search.SearchCgiService","method":"DoSearchForQQMusicLite"}}' });
+    });
+
+    it('keeps of musicu\'s comm only the anonymous lite client\'s keys, and its ids only as 0', () => {
+        const rule = findLyricFallbackRule(MUSICU, 'POST', ALL)!;
+        const checked = lyricFallbackBody(rule, JSON.stringify({
+            comm: { ct: 11, cv: '1003006', tmeAppID: 'qqmusiclight', uid: '0', udid: '12345', authst: 'secret', qq: '10001', uin: '10001', psrf_qqaccess_token: 't' },
+            request: call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'),
+        }));
+        expect(checked.ok).toBe(true);
+        const sent = JSON.parse((checked as { body: string }).body) as { comm: Record<string, unknown> };
+        expect(sent.comm).toEqual({ ct: 11, cv: '1003006', tmeAppID: 'qqmusiclight', uid: '0' });
     });
 
     it('lets a platform through only while the deployment carries it', () => {
@@ -264,7 +296,7 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
     });
 });
 
-describe('the Vercel relay\'s bodies', () => {
+describe('the relays\' bodies', () => {
     it('refuses in fallback use a body parsed from anything but JSON, rather than send it re-serialised', async () => {
         const { requests } = recordFetch();
         const { res, recorded } = recordingResponse();
@@ -276,6 +308,25 @@ describe('the Vercel relay\'s bodies', () => {
         }, res);
 
         expect([recorded.status, recorded.headers['x-folia-relay'], requests.length]).toEqual([415, 'refused', 0]);
+    });
+
+    it('sends musicu as JSON, the body as it re-wrote it, whatever Content-Type the page gave (a raw body: Cloudflare)', async () => {
+        const answer = await cloudflare({ method: 'POST', target: MUSICU, headers: { 'Content-Type': 'text/plain' }, body: ` ${QQ_SEARCH}`, use: 'fallback' });
+
+        expect(answer.sentHeaders?.['content-type']).toBe('application/json');
+        expect(answer.fetchedBody).toBe(QQ_SEARCH);
+    });
+
+    it('refuses in fallback use a form body that came as text, without fetching', async () => {
+        const answer = await cloudflare({
+            method: 'POST',
+            target: MUSICU,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=%7B%22req%22%3A1%7D',
+            use: 'fallback',
+        });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
     });
 
     it('takes a JSON body as JSON, and a raw one as it came', async () => {
