@@ -189,6 +189,8 @@ interface FieldPlanWriteOptions {
     mode: LocalSongFieldPlanWriteMode;
     /** The restore of every field: automatic matches are forgotten too, in the same transaction (hasAutoMatchToForget). */
     forgetAutoMatchesAt?: number;
+    /** Called with each batch's songs right before its transaction is opened, in the same task. */
+    beforeBatch?: (songIds: readonly string[]) => void;
 }
 
 /** Plans and writes one batch of songs in one transaction. */
@@ -234,7 +236,9 @@ const writeFieldPlans = async (
     const result: LocalSongFieldPlanWriteResult = { changedSongIds: [], coverChanges: [] };
     for (let offset = 0; offset < ids.length; offset += FIELD_PLAN_BATCH_SIZE) {
         if (offset > 0) await yieldToMainThread();
-        const batch = await writeFieldPlanBatch(ids.slice(offset, offset + FIELD_PLAN_BATCH_SIZE), settings, fields, options);
+        const batchIds = ids.slice(offset, offset + FIELD_PLAN_BATCH_SIZE);
+        options.beforeBatch?.(batchIds);
+        const batch = await writeFieldPlanBatch(batchIds, settings, fields, options);
         result.changedSongIds.push(...batch.changedSongIds);
         result.coverChanges.push(...batch.coverChanges);
     }
@@ -261,12 +265,16 @@ export const reconcileLocalSongFieldPlans = async (
  * the song, marked 'restored', is not searched again on its own. It is searched again only when the user asks
  * ("match all missing") or the file changes. A match picked by hand stays. Such a song counts as changed even when no
  * shown field did. Restoring only some fields forgets nothing: the others still show the match.
+ * `beforeBatch` is called with each batch's songs right before its transaction opens, in the same task (the fill lets
+ * go of them there: a run that started reading one before then cannot write after).
  */
 export const restoreAutoMatchedFieldPlans = async (
     songIds: readonly string[] | 'all',
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
+    options: { beforeBatch?: (songIds: readonly string[]) => void } = {},
 ): Promise<LocalSongFieldPlanWriteResult> => writeFieldPlans(songIds, LOCAL_SONG_FIELD_PLAN_ALL_OFF, fields, {
     mode: 'full',
+    beforeBatch: options.beforeBatch,
     forgetAutoMatchesAt: LOCAL_SONG_PLANNED_FIELDS.every(field => fields.includes(field)) ? Date.now() : undefined,
 });
 

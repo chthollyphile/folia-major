@@ -28,6 +28,7 @@ import {
     LOCAL_METADATA_FILL_RETRY_BASE_MS,
     type LocalMetadataFillForgiven,
     type LocalMetadataFillProgress,
+    type LocalMetadataFillResult,
 } from './localMetadataFillQueue';
 import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from './localMusicEvents';
 
@@ -47,8 +48,10 @@ import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from './localMusicEv
 // The views hear of filled songs in batches (LOCAL_SONGS_PATCHED_EVENT with their ids, at most every
 // PATCH_NOTIFY_DELAY_MS or PATCH_NOTIFY_EVERY songs; a song again once its cover is cached), and once in full when the
 // queue and the cover lane have both run dry after changing any.
-// A restore lets go of the songs it restores first, so no run in flight writes over it (the runs check their signal
-// inside each write's transaction). Model: test/formal/localMetadataFillWrites.model.test.ts.
+// A restore lets go of the songs it restores first, and again right before each batch it writes, so no run in flight
+// writes over it (the runs check their signal inside each write's transaction). A run asks its song again on the latest
+// record: an unforced ask that read the song before a restore and queued it after leaves it. Model:
+// test/formal/localMetadataFillWrites.model.test.ts.
 
 /** Songs whose fill changed something, collected until the views are told. */
 const PATCH_NOTIFY_EVERY = 25;
@@ -102,32 +105,64 @@ const forgiveStoredFailures = (failed: readonly LocalMetadataFillForgiven[]) => 
 /** Covers waiting in the lane past which a run waits before letting go of its slot: twice what the lane downloads at once. */
 const COVER_BACKLOG = 4;
 
+/**
+ * A search ended that waits for the user to ask (force) before an automatic run searches the song again: no match was
+ * found, or the song was restored to its file's metadata.
+ */
+const isAnsweredUntilAsked = (state: LocalSongMetadataMatchState | undefined): boolean => (
+    state?.result === 'no-match' || state?.result === 'restored'
+);
+
+/**
+ * Songs queued with force (the user asked, or the file changed) whose run has not started yet: that run searches even
+ * a song restored or answered 'no-match'. Taken by the run as it starts, so a forced ask that came while an earlier
+ * run of the song was under way goes to the run after it; put back when the run fails, for the queue's retry. Let go of
+ * with the song (a restore, a cancel, every switch off).
+ */
+const forcedSongIds = new Set<string>();
+
+const runFill = async (songId: string, signal: AbortSignal, forced: boolean): Promise<LocalMetadataFillResult> => {
+    const [song, assignment] = await Promise.all([
+        appDatabase.local_music.get(songId),
+        appDatabase.local_library_assignments.get(songId),
+    ]);
+    // Asked again on the latest record: what was missing when it was queued may have been filled meanwhile.
+    if (!song || getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).length === 0) return 'skipped';
+    // Also asked again: an unforced ask decided on a record read before a restore (or a 'no-match') landed, and was
+    // queued only after the restore had let go of the song. The latest record says to leave it.
+    if (!forced && isAnsweredUntilAsked(song.metadataMatchState)) return 'skipped';
+    // A song put at the front searches as any other (findAutomaticOnlineMetadataCandidate): only its turn is earlier.
+    const update = await fillLocalSongMetadataOnline(song, { signal });
+    if (signal.aborted) return 'skipped';
+    if (update.status === 'failed') return { outcome: 'failed', stored: update.failureRecorded === true };
+    // A match that only confirms what is shown changes nothing the views show.
+    if ((update.status === 'matched' || update.status === 'matched-cover-failed') && update.changed) notePatchedSong(songId);
+    // Checked just above, in the same task: a cancel or restore before this point already aborted the signal.
+    if (update.coverToCache) {
+        autoMatchedCoverLane.submit(songId, update.coverToCache, {
+            owner: BACKGROUND_COVER_OWNER,
+            onEnd: (result) => {
+                if (result === 'done') notePatchedSong(songId);
+                else if (result === 'failed') noteCoverFailure();
+            },
+        });
+        await autoMatchedCoverLane.whenPendingAtMost(COVER_BACKLOG, signal);
+    }
+    return update.status === 'matched-cover-failed' ? 'matched' : update.status;
+};
+
+const isFailed = (result: LocalMetadataFillResult) => (typeof result === 'string' ? result : result.outcome) === 'failed';
+
 const queue = createLocalMetadataFillQueue({
     process: async (songId, signal) => {
-        const [song, assignment] = await Promise.all([
-            appDatabase.local_music.get(songId),
-            appDatabase.local_library_assignments.get(songId),
-        ]);
-        // Asked again on the latest record: what was missing when it was queued may have been filled meanwhile.
-        if (!song || getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).length === 0) return 'skipped';
-        // A song put at the front searches as any other (findAutomaticOnlineMetadataCandidate): only its turn is earlier.
-        const update = await fillLocalSongMetadataOnline(song, { signal });
-        if (signal.aborted) return 'skipped';
-        if (update.status === 'failed') return { outcome: 'failed', stored: update.failureRecorded === true };
-        // A match that only confirms what is shown changes nothing the views show.
-        if ((update.status === 'matched' || update.status === 'matched-cover-failed') && update.changed) notePatchedSong(songId);
-        // Checked just above, in the same task: a cancel or restore before this point already aborted the signal.
-        if (update.coverToCache) {
-            autoMatchedCoverLane.submit(songId, update.coverToCache, {
-                owner: BACKGROUND_COVER_OWNER,
-                onEnd: (result) => {
-                    if (result === 'done') notePatchedSong(songId);
-                    else if (result === 'failed') noteCoverFailure();
-                },
-            });
-            await autoMatchedCoverLane.whenPendingAtMost(COVER_BACKLOG, signal);
+        const forced = forcedSongIds.delete(songId);
+        let result: LocalMetadataFillResult = 'failed';
+        try {
+            result = await runFill(songId, signal, forced);
+            return result;
+        } finally {
+            if (forced && !signal.aborted && isFailed(result)) forcedSongIds.add(songId);
         }
-        return update.status === 'matched-cover-failed' ? 'matched' : update.status;
     },
     schedule: (callback, delayMs) => {
         const timer = setTimeout(callback, delayMs);
@@ -186,7 +221,7 @@ const unsubscribeCoverActivity = autoMatchedCoverLane.subscribe(handleActivity);
  */
 const mayRetryAutomatically = (state: LocalSongMetadataMatchState | undefined, now: number): boolean => {
     if (!state || state.result === 'matched') return true;
-    if (state.result === 'no-match' || state.result === 'restored') return false;
+    if (isAnsweredUntilAsked(state)) return false;
     const failures = state.failures ?? 1;
     if (failures >= LOCAL_METADATA_FILL_MAX_FAILURES) return false;
     return now - state.attemptedAt >= LOCAL_METADATA_FILL_RETRY_BASE_MS * 2 ** (failures - 1);
@@ -244,6 +279,7 @@ export const enqueueLocalMetadataFill = async (
     if (!isLocalMetadataAutoMatchEnabled()) return 0;
     if (participants('metadata').ready.length === 0) return 0;
     const ids = selectSongsToFill(await readSongsWithAssignments(songIds), options, Date.now());
+    if (options.force) ids.forEach(songId => forcedSongIds.add(songId));
     queue.enqueue(ids, { restart: options.restart });
     return ids.length;
 };
@@ -337,6 +373,13 @@ export const handleLocalSongFilesChanged = async (songIds: readonly string[]): P
     await enqueueLocalMetadataFill(songIds, { force: true });
 };
 
+/** The fill lets go of these songs: their runs and covers are stopped, their waits and forced asks dropped. */
+const letGoOf = (songIds: readonly string[]) => {
+    queue.drop(songIds);
+    autoMatchedCoverLane.drop(songIds);
+    songIds.forEach(songId => forcedSongIds.delete(songId));
+};
+
 /**
  * Puts the file's own metadata back over what automatic matching set: 'auto-match' artists, albums and titles, and a
  * cover switched to the online one automatically. With every field (no `fields`) it also forgets the stored match
@@ -357,11 +400,13 @@ export const restoreAutoMatchedMetadata = async (
     if (songIds === 'all') {
         queue.cancel();
         autoMatchedCoverLane.cancel();
+        forcedSongIds.clear();
     } else {
-        queue.drop(songIds);
-        autoMatchedCoverLane.drop(songIds);
+        letGoOf(songIds);
     }
-    const result = await restoreAutoMatchedFieldPlans(songIds, fields);
+    // And again right before each batch is written (the library goes in several): a run started since, from an ask
+    // that read the song before the restore, is stopped too. A run started after that reads the restored record.
+    const result = await restoreAutoMatchedFieldPlans(songIds, fields, { beforeBatch: letGoOf });
     // The per-song cover cache holds the online picture; the player would keep showing it over the local one.
     await dropCoverCaches(result.coverChanges.map(change => change.songId));
     if (result.changedSongIds.length > 0) notifyLocalMusicUpdated();
@@ -372,6 +417,7 @@ export const restoreAutoMatchedMetadata = async (
 export const cancelLocalMetadataFill = (): void => {
     queue.cancel();
     autoMatchedCoverLane.cancel(BACKGROUND_COVER_OWNER);
+    forcedSongIds.clear();
 };
 
 export const getLocalMetadataFillProgress = (): LocalMetadataFillProgress => queue.getProgress();
@@ -420,6 +466,7 @@ const unsubscribeSettings = useLocalLibrarySettingsStore.subscribe((next, previo
     // At once, not after the re-plan below: with every metadata switch off nothing more may be asked or written.
     const enabled = isLocalMetadataAutoMatchEnabled();
     queue.setEnabled(enabled);
+    if (!enabled) forcedSongIds.clear();
     // Every switch off, or the cover switch alone: no matched cover may be written any more, whoever asked for it.
     if (!enabled || (previous.autoMatchCover && !next.autoMatchCover)) autoMatchedCoverLane.cancel();
     // One after another: two quick toggles must not re-plan the library from two overlapping reads.
@@ -437,6 +484,7 @@ const unsubscribeSettings = useLocalLibrarySettingsStore.subscribe((next, previo
 export const resetLocalMetadataFill = async (): Promise<void> => {
     queue.cancel();
     autoMatchedCoverLane.cancel();
+    forcedSongIds.clear();
     await switchChange;
     if (patchNotifyTimer !== null) clearTimeout(patchNotifyTimer);
     patchNotifyTimer = null;
