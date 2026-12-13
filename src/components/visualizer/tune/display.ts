@@ -54,11 +54,11 @@ void main() {
     finalColor = mix(vec4(uPaper, 1.) * (1. - uStyle.w), vec4(ink, 1.), a);
 }`;
 
-function sheet(width: number, height: number) {
+function sheet(width: number, height: number, willReadFrequently = false) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently });
     if (!ctx) throw new Error('Canvas 2D unavailable');
     return ctx;
 }
@@ -96,7 +96,8 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
         resources: { uCells: cells, uAtlas: glyphs, uniforms },
     });
     const mesh = new pixi.Mesh({ geometry, shader });
-    const ctx = sheet(48, 48);
+    // Read back for the outline on light paper: kept on the CPU.
+    const ctx = sheet(48, 48, true);
     const texture = new pixi.Texture({ source: new pixi.CanvasSource({ resource: ctx.canvas, scaleMode: 'nearest' }) });
     const sprite = new pixi.Sprite(texture);
     const front = new pixi.Container();
@@ -114,7 +115,8 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
             accent.set(accents[character]);
             uniforms.update();
             cells.update();
-            const anchor = paintActor(ctx, s, beat, character);
+            const rim = colors.light ? `rgb(${colors.ink.map(c => Math.round(c * 255)).join(' ')} / 0.4)` : undefined;
+            const anchor = paintActor(ctx, s, beat, character, rim);
             texture.source.update();
             const { width, height } = app.screen;
             sprite.scale.set(Math.min(width, height) / 115);

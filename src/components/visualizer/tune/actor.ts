@@ -11,14 +11,27 @@ const brown = '#8a5a3a';
 const guitar = ['..................hh', '...............nnnh.', '..bbb.......nnn.....',
     '.bbbbbb..nnn........', 'bbpkpbbnn...........', 'bbbppbbb............', '.bbbbbb.............'];
 
-export function paintActor(ctx: CanvasRenderingContext2D, s: Stage, beat: number, character: Character) {
+/** `outline`, a CSS colour: a one-pixel rim around the figure, so white hair and robes stay visible on light paper. */
+export function paintActor(ctx: CanvasRenderingContext2D, s: Stage, beat: number, character: Character, outline?: string) {
     ctx.clearRect(0, 0, 48, 48);
     ctx.save();
     // Extra rows above the original props accommodate horns and ears.
     ctx.translate(0, 16);
     const anchor = paintPose(ctx, s, beat, character);
     ctx.restore();
+    if (outline) paintOutline(ctx, outline);
     return 16 + anchor;
+}
+
+function paintOutline(ctx: CanvasRenderingContext2D, color: string) {
+    const { data } = ctx.getImageData(0, 0, 48, 48);
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < 48 && y < 48 && data[(y * 48 + x) * 4 + 3] > 0;
+    ctx.fillStyle = color;
+    for (let y = 0; y < 48; y++) {
+        for (let x = 0; x < 48; x++) {
+            if (!solid(x, y) && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) ctx.fillRect(x, y, 1, 1);
+        }
+    }
 }
 
 function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, character: Character) {
