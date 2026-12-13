@@ -11,9 +11,12 @@ import table from './lyricFallbackHosts.mjs';
 //   address and `use: 'fallback'` in the desktop request. What is guaranteed for it:
 //   - only an endpoint shared/lyricFallbackHosts.mjs lists goes out: its exact origin and exact path (a path holding a
 //     `%` escape is refused outright: a platform's gateway may decode an encoded slash or dot the URL parser keeps),
-//     one of its methods, for a platform this deployment carries, sent as the parsed address (`href`), never the text
-//     the page gave;
-//   - for a generic RPC entry (QQ's musicu) only a JSON body whose every call is one the rule lists, and no query string;
+//     one of its methods, for a platform this deployment carries, sent as the parsed address, never the text the page
+//     gave;
+//   - only the query parameters the rule lists, each once and each value within the rule's constraints (no query at
+//     all for a rule that lists none); what goes on is the query written out again from the values as read, in the
+//     order given (never the page's text), so a parameter spelled with escapes is checked as what it is;
+//   - for a generic RPC entry (QQ's musicu) only a JSON body whose every call is one the rule lists;
 //     what goes on is the body as the relay read it, written out again (never the page's text), as JSON, its client
 //     description cut down to the anonymous lite client's keys; so a play address (QQ's vkey module, or a URL no rule
 //     lists) is not asked for through it, nor anything with a sign-in;
@@ -82,7 +85,8 @@ const parsedTarget = (targetUrl) => {
     }
 };
 
-const ruleFor = (url, method, platforms) => {
+// The rule of the endpoint `method` to `url` asks, its query not looked at yet.
+const routeFor = (url, method, platforms) => {
     if (!url || url.username || url.password) return null;
     // An escape in the path is never one of the table's: refused before a gateway can decode it into another path.
     if (url.pathname.includes('%')) return null;
@@ -92,18 +96,80 @@ const ruleFor = (url, method, platforms) => {
         && rule.origin === url.origin
         && rule.methods.includes(verb)
         && rule.paths.includes(url.pathname)
-        && (rule.query !== false || url.search === '')
     )) ?? null;
 };
 
+// Whether `value` meets a parameter's constraints (shared/lyricFallbackHosts.mjs, `query`).
+const meets = (spec, value) => {
+    if (spec.values && !spec.values.includes(value)) return false;
+    if (spec.int) {
+        const number = Number(value);
+        const [min, max = Number.MAX_SAFE_INTEGER] = spec.int;
+        if (!Number.isSafeInteger(number) || String(number) !== value || number < min || number > max) return false;
+    }
+    if (spec.pattern) {
+        // The whole value, however the pattern is anchored; a `g` or `y` pattern keeps a position between calls: refused.
+        if (spec.pattern.global || spec.pattern.sticky) return false;
+        const match = spec.pattern.exec(value);
+        if (!match || match.index !== 0 || match[0] !== value) return false;
+    }
+    return spec.maxLength === undefined || value.length <= spec.maxLength;
+};
+
 /**
- * The rule that lets `method` to `targetUrl` through in fallback use, for one of `platforms`; null when none does. The
- * body is not looked at here (lyricFallbackBody).
+ * The query that goes on with `rule` for `url`, or why none may: every parameter one the rule lists, given once, its
+ * value within the rule's constraints, every one it requires there. What goes on is the query written out again from
+ * the values as read, in the order given, never the page's text ('' for none).
+ * @param {{ query?: Readonly<Record<string, { values?: readonly string[], int?: readonly number[], pattern?: RegExp,
+ *   maxLength?: number, optional?: boolean }>> }} rule
+ * @param {URL} url
+ * @returns {{ ok: true, search: string } | { ok: false, reason: string }}
+ */
+export const lyricFallbackQuery = (rule, url) => {
+    const specs = rule.query ?? {};
+    const given = [...url.searchParams];
+    const seen = new Set();
+    for (const [name, value] of given) {
+        // Named in the reason only when it is one the table knows: the rest is the page's text.
+        if (!Object.hasOwn(specs, name)) return { ok: false, reason: 'a query parameter not in the table' };
+        if (seen.has(name)) return { ok: false, reason: `query parameter ${name} given twice` };
+        seen.add(name);
+        if (!meets(specs[name], value)) return { ok: false, reason: `query parameter ${name} out of the table's bounds` };
+    }
+    const missing = Object.keys(specs).find(name => !specs[name].optional && !seen.has(name));
+    if (missing) return { ok: false, reason: `query parameter ${missing} missing` };
+    const search = new URLSearchParams(given).toString();
+    return { ok: true, search: search ? `?${search}` : '' };
+};
+
+/**
+ * What the relay does with `method` to `targetUrl` in fallback use, for one of `platforms`: the rule that lets it
+ * through and the address that goes out (its query as lyricFallbackQuery writes it), or why it is refused. The body is
+ * not looked at here (lyricFallbackBody).
  * @param {string} targetUrl
  * @param {string} method
  * @param {readonly string[]} platforms
  */
-export const findLyricFallbackRule = (targetUrl, method, platforms) => ruleFor(parsedTarget(targetUrl), method, platforms);
+export const lyricFallbackTarget = (targetUrl, method, platforms) => {
+    const url = parsedTarget(targetUrl);
+    const rule = routeFor(url, method, platforms);
+    if (!url || !rule) return { ok: false, reason: 'not in the lyric fallback table' };
+    const query = lyricFallbackQuery(rule, url);
+    if (!query.ok) return query;
+    return { ok: true, rule, href: `${url.origin}${url.pathname}${query.search}` };
+};
+
+/**
+ * The rule that lets `method` to `targetUrl` through in fallback use, for one of `platforms`, its query included; null
+ * when none does. The body is not looked at here (lyricFallbackBody).
+ * @param {string} targetUrl
+ * @param {string} method
+ * @param {readonly string[]} platforms
+ */
+export const findLyricFallbackRule = (targetUrl, method, platforms) => {
+    const target = lyricFallbackTarget(targetUrl, method, platforms);
+    return target.ok ? target.rule : null;
+};
 
 const isPlainObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -246,9 +312,9 @@ export const lyricFallbackResponseHeaders = (answer) => ({
  * @returns {Promise<LyricFallbackRelayAnswer>}
  */
 export const relayLyricFallbackRequest = async ({ targetUrl, method = 'GET', readHeader, body, platforms, fetchImpl = fetch }) => {
-    const url = parsedTarget(targetUrl);
-    const rule = ruleFor(url, method, platforms);
-    if (!url || !rule) return lyricFallbackRelayOwnAnswer('refused', 403, 'not in the lyric fallback table');
+    const target = lyricFallbackTarget(targetUrl, method, platforms);
+    if (!target.ok) return lyricFallbackRelayOwnAnswer('refused', 403, target.reason);
+    const { rule } = target;
     const verb = method.toUpperCase();
     const sendsBody = verb !== 'GET' && verb !== 'HEAD' && body !== undefined && body !== null;
     if (sendsBody && byteLength(body) > table.maxRequestBytes) return lyricFallbackRelayOwnAnswer('refused', 413, 'request body too large');
@@ -259,7 +325,7 @@ export const relayLyricFallbackRequest = async ({ targetUrl, method = 'GET', rea
     const sent = rule.bodyCalls ? checked.body : body;
     let response;
     try {
-        response = await fetchImpl(url.href, {
+        response = await fetchImpl(target.href, {
             method: verb,
             headers: lyricFallbackUpstreamHeaders(rule, readHeader, verb),
             ...(sendsBody ? { body: sent } : {}),

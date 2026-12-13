@@ -74,6 +74,17 @@ export const backupSearchRequest = (keyword: string, page: number, pagesize: num
     method: 'GET',
 });
 
+// A catalogue id as the relay's table takes it: KuGou's are numbers. Another is left out rather than refused.
+const CATALOGUE_ID = /^\d{1,20}$/;
+// A lyric candidate's access key as the relay's table takes it.
+const ACCESS_KEY = /^[0-9A-Za-z]{1,64}$/;
+
+/**
+ * Whether a lyric search's candidate can be downloaded through the relay: its id a number and its access key letters
+ * and digits, the formats of the relay's table. Another would be refused on every try.
+ */
+export const isDownloadableCandidate = (id: string, accessKey: string): boolean => CATALOGUE_ID.test(id) && ACCESS_KEY.test(accessKey);
+
 /**
  * The lyric search for the song of `hash`: its best candidate only (`man: 'no'`), narrowed by the song's length and its
  * catalogue id where known, as the KuGou source asks it.
@@ -84,8 +95,8 @@ export const lyricSearchRequest = (hash: string, durationMs?: number, albumAudio
         man: 'no',
         client: 'mobi',
         hash,
-        ...(durationMs !== undefined && durationMs > 0 ? { duration: Math.round(durationMs) } : {}),
-        ...(albumAudioId ? { album_audio_id: albumAudioId } : {}),
+        ...(durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 1 ? { duration: Math.round(durationMs) } : {}),
+        ...(albumAudioId && CATALOGUE_ID.test(albumAudioId) ? { album_audio_id: albumAudioId } : {}),
     }),
     method: 'GET',
 });

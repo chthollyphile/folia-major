@@ -1,6 +1,16 @@
 // shared/lyricRelay.d.mts
 // The types of shared/lyricRelay.mjs, for the TypeScript relays that import it (api-ts/, worker/, vite.config.ts).
 
+/** What a query parameter's value may be (shared/lyricFallbackHosts.mjs, `query`): every constraint given holds. */
+export interface LyricFallbackQueryParam {
+    values?: readonly string[];
+    /** [min, max]; max left out: any. */
+    int?: readonly number[];
+    pattern?: RegExp;
+    maxLength?: number;
+    optional?: boolean;
+}
+
 export interface LyricFallbackRule {
     platform: string;
     origin: string;
@@ -8,8 +18,8 @@ export interface LyricFallbackRule {
     methods: readonly string[];
     headers?: Readonly<Record<string, string>>;
     pass?: readonly string[];
-    /** False: no query string. */
-    query?: boolean;
+    /** The query parameters it takes, by name; none listed: no query string. */
+    query?: Readonly<Record<string, LyricFallbackQueryParam>>;
     /** For a generic RPC entry: the calls its JSON body may hold. */
     bodyCalls?: ReadonlyArray<{ module: string; method: string }>;
     /** For a generic RPC entry: the keys of its `comm` that go on, and those that go on only as 0. */
@@ -47,6 +57,12 @@ export function lyricFallbackBody(
 ): { ok: true; body: string | undefined } | { ok: false; reason: string };
 export function lyricFallbackRelayOwnAnswer(relay: 'refused' | 'failed', status: number, reason: string): LyricFallbackRelayAnswer;
 export function lyricFallbackResponseHeaders(answer: LyricFallbackRelayAnswer): Record<string, string>;
+export function lyricFallbackQuery(rule: LyricFallbackRule, url: URL): { ok: true; search: string } | { ok: false; reason: string };
+export function lyricFallbackTarget(
+    targetUrl: string,
+    method: string,
+    platforms: readonly string[],
+): { ok: true; rule: LyricFallbackRule; href: string } | { ok: false; reason: string };
 export function findLyricFallbackRule(targetUrl: string, method: string, platforms: readonly string[]): LyricFallbackRule | null;
 export function isLyricRelayCredentialHeader(name: string): boolean;
 export function lyricFallbackUpstreamHeaders(

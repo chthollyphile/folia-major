@@ -13,9 +13,18 @@ import { lyricFallbackRelayWebUrl, requestLyricProxyOnDesktop } from '../lyricPr
 // |                                  |   the relay drops it                                                    |
 //
 // The answer is the platform's text for a 2xx; anything else is thrown as a LyricFallbackRequestError whose `kind` the
-// gate's breaker reads (gate.ts): 'rate-limited' for 429 / 403, 'network' when the platform was not reached (the relay
-// says so, or the relay itself was not), 'refused' when the relay would not send it (not in the table), 'http' for any
-// other status. Logs name the host, the status and the time taken, never the address (it holds the song asked for).
+// gate's breaker reads (gate.ts):
+// - 'refused': the relay would not send it (not in the table; its own answer, marked so, whatever its status). Says
+//   nothing of the platform: it never adds to the breaker's run of network failures, though like any failure that is
+//   not one it ends that run (gate.ts).
+// - 'network': the platform was not reached (the relay says so, or the relay itself was not), or it answered 5xx (down,
+//   or overloaded) or 3xx (the relay follows no redirect, and a platform redirects to a verification page): an answer
+//   that is no answer, three in a row of which pause the platform. A 5xx of the relay itself not marked as its own (it
+//   broke) counts the same: the platform is not to be reached through it either.
+// - 'rate-limited': 429 / 403 of the platform.
+// - 'http': any other status (4xx): what was asked was wrong, not the platform.
+// Logs name the host, the status, the relay's reason for an answer of its own (shared/lyricRelay.mjs words it without
+// what was asked: a table parameter's name at most) and the time taken, never the address (it holds the song asked for).
 
 /** One request a platform's fallback makes. */
 export interface LyricFallbackRequest {
@@ -77,11 +86,15 @@ const preloadRelay = (): DesktopRelay | null => {
     return (url, init) => requestLyricProxyOnDesktop(url, init) ?? Promise.reject(new Error('the desktop relay went away'));
 };
 
+// The reason the relay gives in the body of an answer of its own: one line, cut short.
+const relayReasonOf = (text: string): string => text.split('\n', 1)[0].trim().slice(0, 160);
+
 /** The answer as the gate reads it (the top of this file). */
 const settle = (host: string, status: number, relay: string | null, text: string): LyricFallbackResponse => {
-    if (relay === 'refused') throw new LyricFallbackRequestError('refused', `${host}: the relay refused the request`);
-    if (relay === 'failed') throw new LyricFallbackRequestError('network', `${host}: not reached (${status})`);
+    if (relay === 'refused') throw new LyricFallbackRequestError('refused', `${host}: the relay refused the request (${relayReasonOf(text)})`);
+    if (relay === 'failed') throw new LyricFallbackRequestError('network', `${host}: not reached (${status}, ${relayReasonOf(text)})`);
     if (status === 429 || status === 403) throw new LyricFallbackRequestError('rate-limited', `${host}: answered ${status}`, status);
+    if (status >= 500 || (status >= 300 && status < 400)) throw new LyricFallbackRequestError('network', `${host}: answered ${status}`, status);
     if (status < 200 || status >= 300) throw new LyricFallbackRequestError('http', `${host}: answered ${status}`, status);
     return { status, text };
 };
@@ -124,7 +137,8 @@ export const createLyricFallbackTransport = (options: LyricFallbackTransportOpti
         try {
             return settle(host, status, relay, text);
         } catch (error) {
-            console.warn(`[LyricFallback] ${method} ${host}: ${status}${relay ? ` (relay ${relay})` : ''} in ${now() - startedAt} ms`, error);
+            const own = relay ? ` (relay ${relay}: ${relayReasonOf(text)})` : '';
+            console.warn(`[LyricFallback] ${method} ${host}: ${status}${own} in ${now() - startedAt} ms`, error);
             throw error;
         }
     };
