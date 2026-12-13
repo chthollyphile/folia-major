@@ -274,16 +274,30 @@ export const getAutoMatchedFieldsToRestore = (
 );
 
 /**
- * Whether a restore of every field forgets this song's stored online match: one automatic matching took ('strict', or
- * the loose 'auto' of earlier versions), and a migrated 'legacy' one unless the song shows its cover (resolveCover keeps
- * that cover as picked by hand, and the match holds its address). A match picked in a dialog ('manual') stays: the
- * manual fields and the cover the user chose stand on it. Nothing of a record whose tags are not read yet, which the
- * restore leaves alone.
+ * Whether a migrated 'legacy' match is still what something shown stands on, so a restore must keep it: the song
+ * shows its online cover (resolveCover keeps that cover as picked by hand, and the match holds its address), the
+ * migration carried over fields taken from the match ('manual-match', the old "use online metadata"), or the song has
+ * no cover of its own and a collection's cover falls back to the match's (localCollectionCover.ts and the grid views).
  */
-export const hasAutoMatchToForget = (song: LocalSong): boolean => {
+const isLegacyMatchInUse = (song: LocalSong, assignment: LocalSongFieldPlanAssignment | undefined): boolean => (
+    Boolean(song.useOnlineCover)
+    || song.titleOrigin === 'manual-match'
+    || assignment?.artistOrigin === 'manual-match'
+    || assignment?.albumOrigin === 'manual-match'
+    || (!song.localCoverAssetId && Boolean(song.onlineMetadata?.coverUrl))
+);
+
+/**
+ * Whether a restore of every field forgets this song's stored online match: one automatic matching took ('strict', or
+ * the loose 'auto' of earlier versions), and a migrated 'legacy' one that nothing shown stands on any more
+ * (isLegacyMatchInUse). A match picked in a dialog ('manual') stays: the manual fields and the cover the user chose
+ * stand on it. Nothing of a record whose tags are not read yet, which the restore leaves alone.
+ */
+export const hasAutoMatchToForget = (song: LocalSong, assignment: LocalSongFieldPlanAssignment | undefined): boolean => {
     if (!isLocalSongReadyForFieldPlan(song)) return false;
     const matchMode = song.onlineMetadata?.matchMode;
-    return matchMode === 'strict' || matchMode === 'auto' || (matchMode === 'legacy' && !song.useOnlineCover);
+    if (matchMode === 'legacy') return !isLegacyMatchInUse(song, assignment);
+    return matchMode === 'strict' || matchMode === 'auto';
 };
 
 /**
@@ -293,7 +307,7 @@ export const hasAutoMatchToForget = (song: LocalSong): boolean => {
 export const isLocalSongRestorableToFile = (
     song: LocalSong,
     assignment: LocalSongFieldPlanAssignment | undefined,
-): boolean => getAutoMatchedFieldsToRestore(song, assignment).length > 0 || hasAutoMatchToForget(song);
+): boolean => getAutoMatchedFieldsToRestore(song, assignment).length > 0 || hasAutoMatchToForget(song, assignment);
 
 /**
  * The song with its stored online match forgotten and marked so ('restored'): no automatic search takes it again on

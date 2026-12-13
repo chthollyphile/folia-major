@@ -249,24 +249,43 @@ describe('local song field plan writes', () => {
 
     // A loose match of an earlier version goes too; a migrated one only while the song does not show its cover (that
     // cover counts as picked by hand and the match holds its address).
-    it('forgets a loose match, and a migrated one unless the song shows its cover', async () => {
-        const stored = (matchMode: 'auto' | 'legacy', useOnlineCover: boolean) => tagged(`${matchMode}-${String(useOnlineCover)}`, {
-            useOnlineCover,
+    // A migrated match stays while something shown stands on it: its cover shown, fields the migration took from it
+    // ('manual-match'), or a collection cover falling back to its address for a song without a cover of its own.
+    it('forgets a loose match, and a migrated one only once nothing shown stands on it', async () => {
+        const OWN_COVER = `sha256:${'a'.repeat(64)}`;
+        const stored = (id: string, matchMode: 'auto' | 'legacy', patch: Partial<LocalSong> = {}) => tagged(id, {
+            localCoverAssetId: OWN_COVER,
             onlineMetadata: { ...ONLINE, matchMode, matchedAt: 1 },
             metadataMatchState: { attemptedAt: 1, result: 'matched' },
+            ...patch,
         });
-        await assignImportedSongs([stored('auto', false), stored('legacy', false), stored('legacy', true)]);
+        await assignImportedSongs([
+            stored('auto', 'auto', { localCoverAssetId: undefined }),
+            stored('legacy-unused', 'legacy'),
+            stored('legacy-cover-shown', 'legacy', { useOnlineCover: true }),
+            stored('legacy-title', 'legacy', { title: 'Online Title', titleOrigin: 'manual-match' }),
+            stored('legacy-artists', 'legacy'),
+            stored('legacy-album', 'legacy'),
+            stored('legacy-collection-cover', 'legacy', { localCoverAssetId: undefined }),
+        ]);
+        await appDatabase.local_library_assignments.update('legacy-artists', { artistOrigin: 'manual-match' });
+        await appDatabase.local_library_assignments.update('legacy-album', { albumOrigin: 'manual-match' });
 
-        await expect(restoreAutoMatchedMetadata('all')).resolves.toEqual(expect.arrayContaining(['auto-false', 'legacy-false']));
+        const changed = await restoreAutoMatchedMetadata('all');
 
-        expect((await appDatabase.local_music.get('auto-false'))).toMatchObject({ metadataMatchState: { result: 'restored' } });
-        expect((await appDatabase.local_music.get('auto-false'))?.onlineMetadata).toBeUndefined();
-        expect((await appDatabase.local_music.get('legacy-false'))?.onlineMetadata).toBeUndefined();
-        expect(await appDatabase.local_music.get('legacy-true')).toMatchObject({
-            useOnlineCover: true,
-            onlineMetadata: { matchMode: 'legacy' },
-            metadataMatchState: { result: 'matched' },
-        });
+        expect(changed.sort()).toEqual(['auto', 'legacy-unused']);
+        for (const id of ['auto', 'legacy-unused']) {
+            const song = await appDatabase.local_music.get(id);
+            expect(song?.onlineMetadata).toBeUndefined();
+            expect(song?.metadataMatchState).toMatchObject({ result: 'restored' });
+        }
+        for (const id of ['legacy-cover-shown', 'legacy-title', 'legacy-artists', 'legacy-album', 'legacy-collection-cover']) {
+            expect(await appDatabase.local_music.get(id)).toMatchObject({
+                onlineMetadata: { matchMode: 'legacy' },
+                metadataMatchState: { result: 'matched' },
+            });
+        }
+        expect(await appDatabase.local_music.get('legacy-title')).toMatchObject({ title: 'Online Title', titleOrigin: 'manual-match' });
     });
 
     // A switch turned off and on again after a restore must not fill from the match the restore was meant to undo.

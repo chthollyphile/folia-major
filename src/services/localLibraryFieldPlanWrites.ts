@@ -216,7 +216,7 @@ const writeFieldPlanBatch = (
     const writes = items.map(({ song, assignment, targets }) => {
         const write = applyFieldTargets(song, assignment, targets, context);
         const written = write.song ?? song;
-        return forgetAt !== undefined && hasAutoMatchToForget(written)
+        return forgetAt !== undefined && hasAutoMatchToForget(written, write.assignment ?? assignment)
             ? { songId: song.id, ...write, song: forgetOnlineMatch(written, forgetAt) }
             : { songId: song.id, ...write };
     });

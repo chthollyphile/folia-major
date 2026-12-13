@@ -193,6 +193,24 @@ describe('restore to the file metadata', () => {
                 onlineMetadata: { source: 'qq', songId: 'mid', artists: [], matchMode: 'strict', matchedAt: 1, fileSignature: 'sig-case' },
             });
         }],
+        ['a migrated match nothing shown stands on', async () => {
+            await assignImportedSongs([tagged('case', {
+                localCoverAssetId: `sha256:${'a'.repeat(64)}`,
+                onlineMetadata: { source: 'qq', songId: 'mid', artists: [], coverUrl: 'https://example.test/c.jpg', matchMode: 'legacy', matchedAt: 1 },
+            })]);
+        }],
+        ['a migrated match whose cover a collection falls back to', async () => {
+            await assignImportedSongs([tagged('case', {
+                onlineMetadata: { source: 'qq', songId: 'mid', artists: [], coverUrl: 'https://example.test/c.jpg', matchMode: 'legacy', matchedAt: 1 },
+            })]);
+        }],
+        ['a migrated match whose artists were taken over', async () => {
+            await assignImportedSongs([tagged('case', {
+                localCoverAssetId: `sha256:${'a'.repeat(64)}`,
+                onlineMetadata: { source: 'qq', songId: 'mid', artists: [{ name: 'Online Artist' }], matchMode: 'legacy', matchedAt: 1 },
+            })]);
+            await appDatabase.local_library_assignments.update('case', { artistOrigin: 'manual-match' });
+        }],
         ['a strict match of a record whose tags are not read yet', async () => {
             await assignImportedSongs([tagged('case', { embeddedMetadataVersion: undefined })]);
             await appDatabase.local_music.update('case', {
