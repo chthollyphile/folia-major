@@ -139,8 +139,8 @@ export function usePersonalFmModeController({
                 return;
             }
 
-            // Announced before handing over, because playSong clears any non-persistent status of
-            // its own as it starts.
+            // Announced before handing over. It keeps its own channel (fm-mode): the song's start only
+            // takes the place of playback-load's card, so this one stays beside it.
             if (!station) setStatusMsg({ type: 'info', text: `${statusOf('applied')} ${label}`, channel: 'fm-mode' });
             // The whole queue is replaced and playback jumps to the head: a new mode means a new
             // stream, so keeping the old one's leftovers around would only muddy it.

@@ -5941,7 +5941,6 @@ export default {
     "favoritesDesc": "Lagu yang diberi bintang",
     "addToQueue": "Tambahkan ke Antrean",
     "createPlaylist": "Buat Playlist",
-    "fetchingLyrics": "Mencocokkan lirik...",
     "lyricsFromNetease": "Lirik dari Netease",
     "saveSettings": "Simpan Pengaturan",
     "clearSettings": "Bersihkan Pengaturan",
