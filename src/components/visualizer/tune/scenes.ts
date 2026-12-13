@@ -1,5 +1,6 @@
 import { type Grid, noise, terrain } from './grid';
 import { landscape } from './landscape';
+import type { Pose } from './mood';
 import { stage, type Stage } from './stage';
 
 // One frame of a scene into the grid: the sky and the room or landscape behind the character.
@@ -52,8 +53,8 @@ function room(g: Grid, s: Stage) {
     g.art(at(0.91) + 14, f, [' ___ ', '/___\\', '  |  ', '  |  ', '  |  ', '  |  ', '  |  ', ' _|_ ']);
 }
 
-export function drawScene(g: Grid, scene: number, t: number) {
-    const s = stage(g, scene, t);
+export function drawScene(g: Grid, scene: number, t: number, walk = t, pose?: Pose) {
+    const s = stage(g, scene, t, walk, pose);
     g.data.fill(0);
     if (scene === 2) room(g, s);
     else {

@@ -16,8 +16,8 @@ const guitar = ['..................hh', '...............nnnh.', '..bbb.......nnn
 export function paintActor(ctx: CanvasRenderingContext2D, s: Stage, beat: number, character: Character, outline?: string) {
     ctx.clearRect(0, 0, 48, 48);
     ctx.save();
-    // Extra rows above the original props accommodate horns and ears.
-    ctx.translate(0, 16);
+    // Extra rows above the original props accommodate horns and ears, and a jump.
+    ctx.translate(0, 16 - s.pose.air);
     const anchor = paintPose(ctx, s, beat, character);
     ctx.restore();
     if (outline) paintOutline(ctx, outline);
@@ -40,26 +40,37 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         ctx.fillStyle = color;
         ctx.fillRect(x, y, w, h);
     };
-    const { act, time, t } = s;
+    const { act, time, t, pose } = s;
     // Walk frames: 0 and 2 both feet down, 1 the left pair lifted, 3 the right; the body rises while a foot passes.
-    const gait = act === 'walk' ? s.gait : 0;
+    // Stepping in place to the beat lifts the same feet.
+    const gait = act === 'walk' ? s.gait : pose.step;
     const rise = gait % 2;
     const bob = Number(beat % 1 < 0.3);
     const fly = act === 'fly';
     const typing = act === 'type';
     const warm = act === 'warm';
     const sip = act === 'tea' && time % 3 > 2;
-    const y = fly ? 9 + Math.round(Math.sin(t * 1.7) * 1.4) : typing ? 5 + bob : warm ? 14 + bob
-        : 12 - rise - (act === 'listen' || act === 'guitar' ? bob : 0);
-    const glance = act === 'look' ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir;
+    // The free stops take the mood's nod and crouch; the guitar keeps its own strum bob, the tea its nod.
+    const free = act === 'listen' || act === 'look';
+    const y = fly ? 9 + Math.round(Math.sin(t * 1.7) * 1.4) + pose.dip : typing ? 5 + bob : warm ? 14 + bob
+        : 12 - rise - (act === 'guitar' ? bob : 0) + (free || act === 'tea' ? pose.dip : 0) + (free ? pose.low : 0);
+    const glance = act === 'look' && !pose.up ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir;
+    const lookUp = Number(pose.up);
     const eyes = t % 4.3 > 4.15 || sip ? 1 : 2;
     const key = Math.floor(t * 9) % 3;
-    const raised = sip ? 3 : warm || (act === 'listen' && beat % 2 < 1) ? 2 : Number(typing && key === 1) || Number(gait === 1);
+    const raised = sip ? 3 : warm ? 2 : Number(typing && key === 1) || Number(gait === 1);
     if (character === 'original') {
         rect(18, y, 12, 8);
         rect(16, y + 4 - Number(gait === 3) - Number(typing && key === 0), 2, 2);
-        rect(30, y + 4 - raised, 2, 2);
-        for (const x of [20, 27]) rect(x + glance, y + 4 - eyes, 1, eyes, '#1c1c1c');
+        // A raised hand leaves the body's corner: waving it rocks a pixel on the beat, pointing reaches up and out.
+        if (pose.arms === 'wave') {
+            rect(30, y, 1, 1);
+            rect(30 + pose.side, y - 2, 2, 2);
+        } else if (pose.arms === 'point') {
+            rect(30, y, 1, 1);
+            rect(31, y - 2, 2, 2);
+        } else rect(30, y + 4 - raised, 2, 2);
+        for (const x of [20, 27]) rect(x + glance, y + 4 - eyes - lookUp, 1, eyes, '#1c1c1c');
     } else {
         paintPersona(ctx, character, s, y, eyes === 1, gait);
     }

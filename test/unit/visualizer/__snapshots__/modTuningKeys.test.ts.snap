@@ -1006,6 +1006,21 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
         "deepseek",
         "gemini",
         "folia",
+        "kimi",
+        "glm",
+      ],
+      "type": "choice",
+    },
+    "keywordColors": {
+      "type": "boolean",
+    },
+    "scene": {
+      "options": [
+        "auto",
+        "flight",
+        "hills",
+        "room",
+        "snow",
       ],
       "type": "choice",
     },

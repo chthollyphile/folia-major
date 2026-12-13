@@ -294,7 +294,9 @@ Visualizer 消费已解析的 `LyricData` / `Line` / `Word`，不负责解析 `.
 - `tune/VisualizerTune.tsx`：React shell / subtitle；`runtime.ts`：Pixi runtime（WebGL only，建一次、换歌就地交接）。两种帧率：场景和角色按 `SCENE_FPS`（30）重画、整格移动，是字符终端的质感；歌词横幅是 sprite，每个显示帧按小数格位置平移，跟随全局限帧。低帧率整格挪动的歌词看着晕，所以只有歌词走显示帧率。
 - `grid.ts`：一格一个 RGBA 像素的字符网格（R 字符码、G 亮度、B 强调色比例），`display.ts` 用一个全屏四边形 + 等宽字符图集把它画出来；纸色和墨色取主题的背景色和主色，纸色亮时强调色压暗。
 - `scenes.ts` + `landscape.ts`：四个场景；`stage.ts`：角色在世界里的站位脚本、镜头跟随、四帧步态（按走过的距离换帧，脚不打滑；角色和镜头都按整格走，免得角色随镜头前滑后弹）。
-- `actor.ts` + `portraits.ts`：48 × 48 的角色像素画（原版和五个拟人角色），每个场景帧画一次再贴成 sprite；`decorations.ts`：拟人角色各自的场景装饰（强调色）。设置面板（`TuneSettingsPanel.tsx`）的头像也用 `paintActor` 画，不起 Pixi。
+- `actor.ts` + `portraits.ts`：48 × 48 的角色像素画（原版和七个拟人角色），每个场景帧画一次再贴成 sprite；`decorations.ts`：拟人角色各自的场景装饰（强调色）。设置面板（`TuneSettingsPanel.tsx`）的头像也用 `paintActor` 画，不起 Pixi。
+- `mood.ts`：角色随音乐和歌词的姿势（纯函数状态机，每个场景帧算一次）。在站着的停留点（listen、look）按拍点头或踏步、高能段重拍跳、唱重复的句子（多半是副歌）挥手、间奏或安静时坐下、一句开唱时抬眼、间奏后第一句指向歌词；别的停留点只叠点头和抬眼，走路遇到真的安静会停步（最多 12 s）。拍子来自节拍效果「角色随拍」（`tune.actorBeat`）开着时的 beat_this 节拍表，相位按节拍表的时钟（听到的时间）算；关着时按低音的起音估。姿势至少保持 1.5 s、在拍上换，坐和站、起跳和落地之间夹一帧半蹲；平缓主题不跳不挥手，静态模式不动。有形式化模型 `test/formal/tuneMood.model.test.ts`。
+- `keywords.ts`：主题关键字（wordColors）在歌词横幅上着色，匹配规则同 `wordColoring.ts`；颜色和纸色对比度不够时按 OKLCH 调亮度、色相不变。tuning 的 `keywordColors` 关掉就全是墨色。`shownScene.ts`：「自动」时正在画哪个场景，给控制栏的「切换场景」用（播放页的优先于样式预览的）。
 - `lyrics.ts`：像素字体（`fonts/` 里的 FPX 位图，`pixelFont` 只解码用到的字）→ 横幅。宽过画面的一句在空格或 CJK 字间折成几条（`wrapLine`，不在收尾标点前折）；`planLyrics` 给每条排车道和出场时间（同一车道不追尾），能放下的一条开唱时整条在画面里，车道排得晚的开唱后 0.6 秒内平滑追进来；歌有和声行时（共享的 `VisualizerHarmonyOverlay`）车道从和声行下面开始。`layoutLyrics` 是纯时间函数，拖进度也对；`clearLyrics` 在网格里清出横幅底下的一条，`lyricLayer.ts` 画横幅 sprite。
 - 字体：Fusion Pixel Font 10px（合并 Ark Pixel、Galmuri、BoutiqueBitmap9x9），SIL OFL 1.1，许可证全文在 `public/licenses/tune/`（随产物发出），转换说明在 `tune/fonts/README.md`。字体文件是单独的资源，切到调谐时才读。
 
