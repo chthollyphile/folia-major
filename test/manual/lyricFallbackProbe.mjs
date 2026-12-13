@@ -16,6 +16,7 @@ import { LYRIC_FALLBACK_PLATFORMS, relayLyricFallbackRequest } from '../../share
 //   npm run manual:lyric-fallback-probe
 //   npm run manual:lyric-fallback-probe -- qq kugou                 只问这几家
 //   npm run manual:lyric-fallback-probe -- --query "晴天 周杰伦"     换一首歌问
+//   npm run manual:lyric-fallback-probe -- --netease-word-id 1234    yv=1 那项换成这首网易云歌（默认 186016）
 //   npm run manual:lyric-fallback-probe -- --netease-pure-id 1234    纯音乐那项换成这首网易云歌
 //
 // 有一家没过时退出码是 1；两项网易云核对只打印结果，不算过不过。

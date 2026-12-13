@@ -8,7 +8,9 @@ import { FallbackError, type FallbackRequest, type FallbackResponse } from '../t
 // - search: cloudsearch/pc, songs (type 1). /api/search/get/web answers an anonymous client with its `result` as hex
 //   ciphertext, so it is not used; an answer of that kind from this one is read as no answer (`invalid-response`).
 // - lyrics: song/lyric/v1 with every track asked for (-1): `lrc`, `tlyric` (translation), `romalrc` (romanization),
-//   and with `yv=1` the word-timed `yrc` (`ytlrc` / `yromalrc` beside it) where NetEase has one for the song.
+//   and with `yv=1` the word-timed `yrc` (`ytlrc` / `yromalrc` beside it) where NetEase has one for the song. The probe
+//   (test/manual/lyricFallbackProbe.mjs, 2026-12-13) got no `yrc` anonymously (song 186016), so
+//   the fallback's NetEase lyrics are line-timed in practice; `yv=1` stays, in case NetEase answers it again.
 // - detail: song/detail/ by a JSON list of ids (the trailing slash is the endpoint's own).
 // - chorus: song/chorus by a JSON list of ids, in milliseconds.
 
