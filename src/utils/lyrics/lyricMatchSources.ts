@@ -137,8 +137,9 @@ export async function searchAmllDbLyricCandidates(
 ): Promise<SongResult[]> {
     for (const params of buildAmllDbSearchQueries(query)) {
         const items = await searchAmllDbSongs(params, AMLL_DB_SEARCH_PAGE_SIZE);
+        // Not searched (a rate limit, a server error, the network): not "nothing there" (an empty list).
         if (items === null) {
-            return [];
+            throw new Error('AMLL DB search failed');
         }
         const candidates = toAmllDbSongResults(items);
         if (candidates.length > 0) {

@@ -55,7 +55,17 @@ import { loadOnlineLyricsState, resolveOnlineLyrics, saveOnlineLyricsState, getO
 import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality';
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
 import { patchLocalSongLyricMatch } from '../../../../services/localLibraryCatalogService';
-import { LOCAL_MUSIC_UPDATED_EVENT, LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
+import {
+    LOCAL_LYRIC_SEARCH_STOP_EVENT,
+    LOCAL_MUSIC_UPDATED_EVENT,
+    LOCAL_SONGS_PATCHED_EVENT,
+    type LocalSongsPatchedDetail,
+} from '../../../../services/localMusicEvents';
+import {
+    applyStoredLyricSearchMisses,
+    forgetLocalSongLyricSearchMisses,
+    noteLocalSongLyricSearchCleared,
+} from '../../../../services/localLyricSearchStop';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
 import { buildLocalSongLyricMatchContext } from '../../../../utils/lyrics/localSongMatchContext';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
@@ -243,6 +253,9 @@ export function useLibraryPlaybackController({
     const setStarredNavidromeSongIds = useLibraryStore(state => state.setStarredNavidromeSongIds);
 
     const [localSongs, setLocalSongs] = useState<LocalSong[]>([]);
+    // The records held now, for a listener that changes one field of them in place (below).
+    const localSongsInMemoryRef = useRef<LocalSong[]>(localSongs);
+    localSongsInMemoryRef.current = localSongs;
     // 本地页签里的歌单就是 Folia 聚合歌单（旧的本地歌单已并进去）；数据在 useFoliaPlaylistsStore，改完会自己重读。
     const localPlaylists = useFoliaPlaylistsStore(state => state.playlists);
     // The window for matching lyrics by hand: the key of the song it was opened for, or none. It
@@ -370,6 +383,27 @@ export function useLibraryPlaybackController({
         window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
         return () => window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, handleSongsPatched);
     }, [patchLocalSongsInState]);
+
+    // A song's lyric search stopped or let go (services/localLyricSearchStop.ts): that one field of the records held
+    // here follows the library, in place. A record held here is written back whole at times (a file handle found again
+    // in its folder): one that still had the misses would bring them back. Nothing is replaced, so nothing redraws and
+    // an open match window keeps its search.
+    useEffect(() => {
+        const handleSearchStopChanged = (event: Event) => {
+            const { songIds } = (event as CustomEvent<LocalSongsPatchedDetail>).detail;
+            if (songIds.length === 0) return;
+            void Promise.all(songIds.map(songId => getLocalSong(songId)))
+                .then(records => applyStoredLyricSearchMisses(
+                    localSongsInMemoryRef.current,
+                    records.filter((record): record is LocalSong => Boolean(record)),
+                ))
+                .catch((error: unknown) => {
+                    console.warn('[LocalMusic] Failed to read songs whose lyric search stopped or went again:', error);
+                });
+        };
+        window.addEventListener(LOCAL_LYRIC_SEARCH_STOP_EVENT, handleSearchStopChanged);
+        return () => window.removeEventListener(LOCAL_LYRIC_SEARCH_STOP_EVENT, handleSearchStopChanged);
+    }, []);
 
     // The shown local song's instrumental mark flipped in a rebuild (the match window, the library, the command
     // palette): its lyrics change where they are, without playing it again. Shared by the library reload below and
@@ -1168,6 +1202,8 @@ export function useLibraryPlaybackController({
         if (!localData) return;
 
         const updatedLocalSong = applyUploadedLocalLyrics(localData, { content, isTranslation, fileName });
+        // A lyric search under way for the song counts no miss once it ends: the lyrics came after it began.
+        noteLocalSongLyricSearchCleared([localData.id]);
 
         try {
             const { saveLocalSong } = await import('../../../../services/db');
@@ -1465,6 +1501,10 @@ export function useLibraryPlaybackController({
                 // 读库里的最新记录来定匹配用的标题、歌手和已选身份。写回只改歌词字段（patchLocalSongLyricMatch 在事务里改库里那一条）。
                 const localData = await resolveLatestLocalSongRecord(currentSong);
                 if (!localData) return false;
+                // Asked for by hand: the song's automatic lyric search, if stopped after misses in a row, goes again.
+                await forgetLocalSongLyricSearchMisses([localData.id]).catch((error: unknown) => {
+                    console.warn('[CommandPalette] Letting the song\'s lyric search go again failed:', error);
+                });
                 const catalog = await getLocalLibraryCatalogSnapshot();
                 const resolvedMetadata = resolveLocalSongMetadata(localData.id, catalog);
                 const matchContext = buildLocalSongLyricMatchContext(localData, {
@@ -1499,6 +1539,7 @@ export function useLibraryPlaybackController({
                     // 用户主动要了最佳歌词，纯音乐标记随之取消。
                     markedPureMusic: undefined,
                     lyricsSource: 'online',
+                    lyricSearchMisses: undefined,
                 });
                 // 快照的 isPureMusic 跟记录走（标记被清掉了），localSongs 也刷新，匹配窗口才不会还显示已标记。
                 const updatedSong = { ...currentSong, isPureMusic: false };

@@ -23,6 +23,7 @@ import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
 import SourceTab from './SourceTab';
 import { EmptyState } from './shell/EmptyState';
 import { getEditableLocalSongId } from '../app/local-song-edit/localSongEdit';
+import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipants';
 import { LocalSongMetadataGroup } from './local/LocalSongMetadataGroup';
 import {
     listLocalLyricSources,
@@ -116,6 +117,9 @@ const LocalTab: React.FC<LocalTabProps> = ({
     const [loaded, setLoaded] = useState<LoadedLocalSong | null>(null);
     // Counts the library's word that this song's record or assignment changed; each one reads them again.
     const [revision, setRevision] = useState(0);
+    // Whether the song's lyric search is stopped depends on the sources it would ask: one that joins lets it go again.
+    // Read again when they come or go (a fallback turned on or off shows on the next read).
+    const lyricSearchSources = useCrossSourceParticipants('lyrics').ready.join();
     const localSongId = currentSong.localRef?.songId;
     const isLocalSong = isLocalPlaybackSong(currentSong);
     const editableLocalSongId = getEditableLocalSongId(currentSong);
@@ -178,7 +182,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
         return () => { active = false; };
     // A lyric source change keeps the same song id; the controller refreshes the current-song snapshot after persisting
     // it, and that is read again here too.
-    }, [localSongId, currentSong, revision]);
+    }, [localSongId, currentSong, revision, lyricSearchSources]);
 
     const lyricSources = useMemo(() => (
         localData ? listLocalLyricSources(localData).map(key => ({ key, label: lyricSourceLabel(localData, key, t) })) : []
@@ -242,7 +246,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
                 // A lone entry is shown as a name, not as a choice, so its key is never picked.
                 lyricSources={isLyricChoice ? lyricSources : [{ key: lyricSources[0]?.key ?? 'online', label: lyricOrigin, title: lyricOriginTitle }]}
                 activeLyricSource={activeSource}
-                lyricHint={isLyricChoice ? lyricOrigin : undefined}
+                lyricHint={isLyricChoice ? <span title={lyricOriginTitle}>{lyricOrigin}</span> : undefined}
                 onChangeLyricSource={onChangeLyricsSource}
                 onMatchOnline={onMatchOnline}
                 onImportLyrics={(content, fileName) => onUpdateLocalLyrics(content, false, fileName)}

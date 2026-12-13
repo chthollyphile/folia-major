@@ -30,8 +30,9 @@ export interface LyricMatchSearchOptions {
      */
     ready?: boolean;
     /**
-     * Called when the person searches: submits the search box or turns to another source tab (not the window's own
-     * first search). A local song lets its stopped automatic lyric search go again then.
+     * Called when the person searches by hand: submits the search box. Not for the window's own first search nor for
+     * turning to another source tab, which only look. A local song lets its stopped automatic lyric search go again
+     * then.
      */
     onSearchByHand?: () => void;
 }
@@ -126,7 +127,6 @@ export const useLyricMatchSearch = (
     useEffect(() => {
         if (searchedSourceRef.current === source || !ready) return;
         searchedSourceRef.current = source;
-        onSearchByHand?.();
         if (resetsQueryOnSourceChange) {
             setQuery(songQuery);
             void runSearch(songQuery, source, true);

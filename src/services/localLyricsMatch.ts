@@ -22,7 +22,9 @@ import {
     LOCAL_LYRIC_SEARCH_MISS_LIMIT,
     localLyricSearchInputs,
     recordLocalSongLyricSearchMiss,
+    type LocalLyricSearchAsk,
 } from './localLyricSearchStop';
+import type { LocalSongLyricMatchContext } from '../utils/lyrics/localSongMatchContext';
 
 // src/services/localLyricsMatch.ts
 // The automatic lyric match of a local song when it plays. It looks lyrics up by the song's shown metadata and writes
@@ -62,13 +64,18 @@ interface LocalLyricSearch {
     outcome: AutoMatchOutcome;
     /** The song's clear epoch when the search began (localLyricSearchStop.clearEpochOf). */
     epoch: number;
+    /**
+     * What it asked, as its miss is counted with it: the play that takes it may have prepared another (a play joining
+     * another play's search begun after the sources changed).
+     */
+    ask: LocalLyricSearchAsk;
 }
 
 interface PreparedLocalLyricMatch {
     /** What the match reads (lyricPrematch.ts): a prematch made for other inputs is not taken. */
     fingerprint: string;
-    /** What is searched, as the stored misses are kept with it (localLyricSearchStop.ts). */
-    inputs: string;
+    /** What the search asks, as the stored misses are kept with it (localLyricSearchStop.ts). */
+    ask: LocalLyricSearchAsk;
     find: (priority: LyricSourceFallbackPriority) => Promise<LocalLyricSearch>;
     metadataCandidate: ReturnType<typeof buildLocalSongLyricMatchContext>['metadataCandidate'];
 }
@@ -89,13 +96,36 @@ const readLocalSongLyricMatchContext = async (song: LocalSong) => {
 
 const lyricMatchKey = (song: LocalSong) => `local:${song.id}`;
 
+// Which sources a search of the song asks now, by the lyric settings and the sources taking part in lyric matching
+// (crossSource.ts), and what it asks of them. `onlySource`: without "best lyric" and without a selected identity only
+// one source is asked: the first that takes part in lyric matching now, scored as always, its lyrics taken whether
+// word-by-word or not, no other source tried; none ready: no source to ask (null). It is read from the 'lyrics' feature
+// because autoMatchBestLyric reaches the source through getLyricSourceAccess for 'lyrics': a source routed to its
+// fallback (or left out) for lyrics but not for metadata must not be picked here by the metadata list. With a selected
+// identity and no "best lyric" only that identity's platform is asked (exactMatchOnly).
+const localSongLyricSearchAsk = (song: LocalSong, matchContext: LocalSongLyricMatchContext) => {
+    const bestLyric = useLyricSettingsStore.getState().autoUseBestLyric;
+    const { metadataCandidate } = matchContext;
+    const ready = participants('lyrics').ready as LyricProviderSource[];
+    const onlySource = !bestLyric && !metadataCandidate ? ready[0] : undefined;
+    if (!bestLyric && !metadataCandidate && !onlySource) return null;
+    const exactMatchOnly = Boolean(metadataCandidate && !bestLyric);
+    const sources: readonly string[] = onlySource
+        ? [onlySource]
+        : exactMatchOnly && metadataCandidate ? [metadataCandidate.source] : [...ready].sort();
+    const ask: LocalLyricSearchAsk = { inputs: localLyricSearchInputs(matchContext, song), sources, bestLyric };
+    return { ask, onlySource, exactMatchOnly };
+};
+
 /**
- * Whether the song's automatic lyric search is stopped for what it would search now (localLyricSearchStop.ts): what
- * the local tab says of a song with no lyrics.
+ * Whether the song's automatic lyric search is stopped for what it would ask now (localLyricSearchStop.ts): what the
+ * local tab says of a song with no lyrics. It reads the sources taking part now: a source that joins since the stop
+ * lets it search again, and the tab says so once it reads again.
  */
 export const isLocalSongLyricSearchStopped = async (song: LocalSong): Promise<boolean> => {
     if (!hasStoppingLyricSearchMisses(song)) return false;
-    return isLyricSearchStoppedFor(song, localLyricSearchInputs(await readLocalSongLyricMatchContext(song), song));
+    const searched = localSongLyricSearchAsk(song, await readLocalSongLyricMatchContext(song));
+    return searched !== null && isLyricSearchStoppedFor(song, searched.ask);
 };
 
 // What matching this song would ask, or null when it asks nothing: the lyric switch off, marked instrumental, lyrics of
@@ -113,28 +143,22 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
     if (hasOwnLyrics(song) && !onlineFirst) return null;
 
     const matchContext = await readLocalSongLyricMatchContext(song);
-    const inputs = localLyricSearchInputs(matchContext, song);
-    if (isLyricSearchStoppedFor(song, inputs)) {
+    // No source to ask: no match.
+    const searched = localSongLyricSearchAsk(song, matchContext);
+    if (!searched) return null;
+    const { ask, onlySource, exactMatchOnly } = searched;
+    if (isLyricSearchStoppedFor(song, ask)) {
         console.info(`[LocalMusic] Not searching lyrics for "${buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album)}": none found ${LOCAL_LYRIC_SEARCH_MISS_LIMIT} times in a row; the song's own data is used`);
         return null;
     }
 
-    const shouldUseBestLyric = lyricSettings.autoUseBestLyric;
-    // Without "best lyric" and without a selected identity only one source is asked: the first that takes part in
-    // lyric matching now (crossSource.ts), scored as always, its lyrics taken whether word-by-word or not, no other
-    // source tried. None ready: no match. It is read from the 'lyrics' feature because autoMatchBestLyric reaches the
-    // source through getLyricSourceAccess for 'lyrics': a source routed to its fallback (or left out) for lyrics but
-    // not for metadata must not be picked here by the metadata list.
-    const onlySource = !shouldUseBestLyric && !matchContext.metadataCandidate
-        ? participants('lyrics').ready[0] as LyricProviderSource | undefined
-        : undefined;
-    if (!shouldUseBestLyric && !matchContext.metadataCandidate && !onlySource) return null;
+    const shouldUseBestLyric = ask.bestLyric;
     // A selected metadata identity is authoritative: without "best lyric" only that song's own lyrics are taken.
     const options = {
         album: matchContext.album,
         preferredSource: shouldUseBestLyric ? lyricSettings.preferredAlternativeLyricSource : undefined,
         metadataCandidate: matchContext.metadataCandidate,
-        exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
+        exactMatchOnly,
         songHasLyrics: hasOwnLyrics(song),
         // The album is the file's own tag: a source that finds nothing with it is searched again without it.
         retryWithoutAlbum: true,
@@ -145,10 +169,15 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
         fingerprint: JSON.stringify([
             matchContext.title, matchContext.artist, matchContext.durationMs, options, participants('lyrics').ready,
         ]),
-        inputs,
+        ask,
         metadataCandidate: matchContext.metadataCandidate,
         find: async (priority) => {
             const epoch = clearEpochOf(song.id);
+            // The sources it asks are those taking part when it begins (autoMatchBestLyric reads them then), unless the
+            // options keep it to one; a play may begin it a while after preparing (its prematch failed meanwhile).
+            const asked: LocalLyricSearchAsk = onlySource || exactMatchOnly
+                ? ask
+                : { ...ask, sources: [...participants('lyrics').ready].sort() };
             let outcome: AutoMatchOutcome = 'unreached';
             console.log(`[LocalMusic] Searching lyrics for: "${buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album)}"`);
             const result = await autoMatchBestLyric(matchContext.title, matchContext.artist, matchContext.durationMs, {
@@ -156,7 +185,7 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
                 fallbackPriority: priority,
                 onOutcome: (told) => { outcome = told; },
             });
-            return { result, outcome, epoch };
+            return { result, outcome, epoch, ask: asked };
         },
     };
 };
@@ -178,17 +207,29 @@ export async function matchLocalSongLyrics(
         const song = await getLocalSong(givenSong.id).catch(() => undefined) ?? givenSong;
         options.onRead?.(song);
         if (!localSongNeedsLyricMatch(song)) return null;
-        const prepared = await prepareLocalSongLyricMatch(song);
+        let prepared = await prepareLocalSongLyricMatch(song);
         if (!prepared) return null;
         options.onMatching?.();
+        const searchedHere = { yes: false };
+        const first = prepared;
+        let search = await takeLyricMatch(lyricMatchKey(song), prepared.fingerprint, () => {
+            searchedHere.yes = true;
+            return first.find('foreground');
+        });
+        // A prematch that found nothing before the user let the song go again is not their answer: this play asks, for
+        // what it would ask now.
+        if (!searchedHere.yes && search.result === null && search.epoch !== clearEpochOf(song.id)) {
+            prepared = await prepareLocalSongLyricMatch(song);
+            if (!prepared) return null;
+            search = await prepared.find('foreground');
+        }
         const { metadataCandidate } = prepared;
-        const search = await takeLyricMatch(lyricMatchKey(song), prepared.fingerprint, () => prepared.find('foreground'));
         const bestMatch = search.result;
 
         if (!bestMatch) {
             if (search.outcome === 'none' && !countedSearches.has(search)) {
                 countedSearches.add(search);
-                const misses = await recordLocalSongLyricSearchMiss(song.id, prepared.inputs, search.epoch);
+                const misses = await recordLocalSongLyricSearchMiss(song.id, search.ask, search.epoch);
                 if (misses) console.info(`[LocalMusic] No lyrics found, every source answering: ${misses.count} in a row`);
             }
             return null;

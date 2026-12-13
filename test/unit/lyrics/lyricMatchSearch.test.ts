@@ -273,15 +273,18 @@ describe('the search of the lyric match window', () => {
         expect(shown()).toEqual({ results: [], chosen: null, searching: false });
     });
 
-    it('tells of a search by hand (the box submitted, another tab), not of the window\'s own first search', async () => {
+    it('tells of a search by hand (the box submitted), not of the window\'s own first search nor of another tab', async () => {
         const onSearchByHand = vi.fn();
         await draw(named, { onSearchByHand });
         expect(env.asked).toHaveLength(1);
         expect(onSearchByHand).not.toHaveBeenCalled();
 
+        // Another tab only looks: it searches there, and tells nothing.
+        await does(() => search.setSource('kugou'));
+        expect(env.asked).toHaveLength(2);
+        expect(onSearchByHand).not.toHaveBeenCalled();
+
         await searchFor('typed words');
         expect(onSearchByHand).toHaveBeenCalledOnce();
-        await does(() => search.setSource('kugou'));
-        expect(onSearchByHand).toHaveBeenCalledTimes(2);
     });
 });

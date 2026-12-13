@@ -132,7 +132,8 @@ export type AutoMatchBestLyricResult = AutoMatchBestLyricMatch | AutoMatchBestLy
  * is the sources' answer: at least one platform source answered, none failed or timed out, and none was left out only
  * for a while (the sources not settled yet, a fallback paused by its breaker). 'unreached': it took nothing, and
  * something was not heard (a platform source failed or timed out, was left out for a while, or none answered at all).
- * AMLL DB is not counted either way: its own search answers a failure as an empty list (searchAmllDbLyricCandidates).
+ * AMLL DB's own search counts only when it fails or times out (unreached); its answer alone, empty or not, does not
+ * make a 'none', and a search not made (no title or artist to check an entry against) counts nothing.
  */
 export type AutoMatchOutcome = 'found' | 'none' | 'unreached';
 
@@ -600,12 +601,20 @@ async function matchUnderArtist(
             return null;
         }
         run.amllDbSearched = true;
-        const songs = await withTimeout(
+        // A search that failed or did not answer in time leaves the run's answer unknown (AutoMatchOutcome).
+        const songs = await withTimeout<SongResult[] | typeof TIMED_OUT>(
             searchAmllDbLyricCandidates(searchQuery, targetSong),
             PROVIDER_SEARCH_TIMEOUT_MS,
             'amll search',
-            [],
-        );
+            TIMED_OUT,
+        ).catch((error: unknown): typeof TIMED_OUT => {
+            console.warn('[autoMatchBestLyric] AMLLDB search failed:', error);
+            return TIMED_OUT;
+        });
+        if (songs === TIMED_OUT) {
+            run.failed = true;
+            return null;
+        }
         return selectAmllDbSearchCandidate(songs, targetSong);
     };
 

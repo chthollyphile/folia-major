@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LyricData, SongResult } from '@/types';
 import { autoMatchBestLyric, type AutoMatchOutcome } from '@/utils/lyrics/autoMatchBestLyric';
-import { getLyricSourceAccess, isLyricMatchSourceOffered } from '@/utils/lyrics/lyricMatchSources';
+import { getLyricSourceAccess, isLyricMatchSourceOffered, searchAmllDbLyricCandidates } from '@/utils/lyrics/lyricMatchSources';
 import { LyricFallbackGateError } from '@/services/lyricFallback/gate';
 import type * as LyricSources from '@/utils/lyrics/lyricSources';
 import type * as AmllDbProvider from '@/utils/lyrics/providers/amllDbProvider';
@@ -160,6 +160,42 @@ describe('autoMatchBestLyric onOutcome', () => {
         // Left out for good (switched off by the user) is no reason: what was asked answered.
         world.skipped = [{ sourceId: 'kugou', reason: 'not-enabled' }];
         expect((await outcomeOf()).outcome).toBe('none');
+
+        // Nor is a fallback the user turned off: a setting, not a moment out of reach.
+        world.skipped = [{ sourceId: 'kugou', reason: 'fallback-off' }];
+        expect((await outcomeOf()).outcome).toBe('none');
+    });
+
+    it('is unreached when AMLL DB\'s own search failed or did not answer in time, the platforms having answered nothing', async () => {
+        world.order = ['qq', 'amll'];
+        stand('qq', async () => []);
+        // It answered: nothing there.
+        vi.mocked(searchAmllDbLyricCandidates).mockResolvedValueOnce([]);
+        expect((await outcomeOf()).outcome).toBe('none');
+        expect(searchAmllDbLyricCandidates).toHaveBeenCalled();
+
+        // It could not be searched (a rate limit, a server error, the network).
+        vi.mocked(searchAmllDbLyricCandidates).mockRejectedValueOnce(new Error('AMLL DB search failed'));
+        expect((await outcomeOf()).outcome).toBe('unreached');
+
+        vi.useFakeTimers();
+        vi.mocked(searchAmllDbLyricCandidates).mockImplementationOnce(() => new Promise(() => {}));
+        const pending = outcomeOf();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect((await pending).outcome).toBe('unreached');
+    });
+
+    it('is none when AMLL DB\'s own search was not made (no artist to check an entry against)', async () => {
+        world.order = ['qq', 'amll'];
+        stand('qq', async () => []);
+        vi.mocked(searchAmllDbLyricCandidates).mockClear();
+        vi.mocked(searchAmllDbLyricCandidates).mockRejectedValue(new Error('would fail'));
+        const onOutcome = vi.fn<(outcome: AutoMatchOutcome) => void>();
+        await autoMatchBestLyric('Song Title', '', 200000, { onOutcome });
+        expect(searchAmllDbLyricCandidates).not.toHaveBeenCalled();
+        expect(onOutcome).toHaveBeenLastCalledWith('none');
+        vi.mocked(searchAmllDbLyricCandidates).mockReset();
+        vi.mocked(searchAmllDbLyricCandidates).mockResolvedValue([]);
     });
 
     it('matches the same with or without onOutcome', async () => {

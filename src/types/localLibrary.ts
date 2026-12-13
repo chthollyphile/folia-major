@@ -67,11 +67,18 @@ export interface LocalSongMetadataMatchState {
 /**
  * Automatic lyric searches in a row that found nothing for a local song, all of them for the same `inputs` (what was
  * searched: services/localLyricSearchStop.ts). From LOCAL_LYRIC_SEARCH_MISS_LIMIT on, the song is not searched on its
- * own until those inputs change or the user asks. A value of another shape (a later build's) is read as none.
+ * own until those inputs change, a source joins that the last counted search did not ask, "best lyric" is turned on,
+ * or the user asks. A value of another shape (a later build's) is read as none.
  */
 export interface LocalSongLyricSearchMisses {
   inputs: string;
   count: number;
+  /** The sources the last counted search asked. Left out (an earlier build's record): not compared. */
+  sources?: string[];
+  /** Whether "best lyric" was on for the last counted search. Left out: not compared. */
+  bestLyric?: boolean;
+  /** When the last miss was counted (ms since the epoch). Left out: long ago. */
+  at?: number;
 }
 
 export interface LocalSongOnlineMetadata {

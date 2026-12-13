@@ -6,24 +6,41 @@ import { explore, type FormalAction } from './explorer';
 // test/formal/localLyricSearchStop.model.test.ts
 // 本地歌连续没搜到就停止自动搜歌词（src/services/localLyricSearchStop.ts）的有界穷举模型：真的播放匹配和预匹配
 // （localLyricsMatch.ts 的 matchLocalSongLyrics、prematchLocalSongLyrics）、真的内存预匹配（lyricPrematch.ts）、
-// 真的计数和解除（localLyricSearchStop.ts，含解除代数）。一首歌，动作是：预取发起预匹配、播放、在跑的某次搜索
-// 命中 / 干净没搜到（none）/ 没联系上（unreached）/ 抛错、用户解除（匹配窗口里手动搜）、改歌名（搜的东西变了）。
-// 要保证的是：网络原因（unreached、抛错）不计数也不清零；每一步计数最多加一（同一次搜索被预匹配和播放、或两次播放
-// 拿到，只算一次）；只有播放计数，预匹配自己不写库；计数到上限后播放和预匹配都不再发搜索；解除之后计数为零，解除前开始的
-// 搜索在解除后不计数；命中时计数清掉；放着不管时每次播放都会了结。
+// 真的计数和解除（localLyricSearchStop.ts，含解除代数、来源集合、最小间隔）。一首歌，动作是：预取发起预匹配、播放、
+// 在跑的某次搜索命中 / 干净没搜到（none）/ 没联系上（unreached）/ 抛错、用户解除（匹配窗口里点搜索）、改歌名（搜的东西
+// 变了）、多开或关掉一个音源（参与歌词匹配的来源 qq ↔ kugou+qq）、时间过去 30 分钟以上。
+// 要保证的是：网络原因（unreached、抛错）不计数也不清零；每一步计数最多加一；有播放在等的干净没搜到按规则计数（同一组
+// 输入、来源没多出来时接着计，离上次计数不到 30 分钟不计也不清零，否则从一开始）；只有播放计数，预匹配自己不写库；计数到
+// 上限、来源没多出来时播放和预匹配都不再发搜索，来源多出来就又会搜；解除之后计数为零，解除前开始的搜索在解除后不计数，
+// 播放拿到解除前的预匹配的没搜到时自己再问；命中时计数清掉；没联系上的预匹配不留给播放；放着不管时每次播放都会了结。
 //
-// 库换成内存里的一条记录，事务按先后排队（和 Dexie 同表读写事务一样一个接一个）；搜索换成替身，由动作来了结。
-// 同时在跑的搜索最多 2 个、在等的播放最多 2 个；计数最大到 上限 + 在跑的搜索数，状态走得完（约 1600 个，深度 20 走尽）。
+// 库换成内存里的一条记录，事务按先后排队（和 Dexie 同表读写事务一样一个接一个）；搜索换成替身，由动作来了结；时间
+// （Date.now）只由「过 30 分钟」推进，观察值只看上次计数离现在是否不到 30 分钟。同时在跑的搜索最多 2 个、在等的播放最多
+// 2 个，状态走得完。
 
 const SONG_ID = 'quiet';
 const MAX_SEARCHES = 2;
 const MAX_PLAYS = 2;
 const LIMIT = 2;
+// The depths at which each model is walked to its end.
+const MAX_DEPTH_CLEAR = 24;
+const MAX_DEPTH_SOURCES = 30;
+const GAP_MS = 30 * 60 * 1000;
+/**
+ * Counts past it are all "stopped" alike, and are seen as it: searches under way when a song stops still count once
+ * 30 minutes pass, and with sources joining and leaving that is without end.
+ */
+const COUNT_CAP = LIMIT + MAX_SEARCHES;
 type Outcome = AutoMatchOutcome | 'throw';
+/** The two sets of sources the model switches between, as the stop stores them (sorted, joined). */
+const FEW = ['qq'];
+const MORE = ['kugou', 'qq'];
 
 interface Search {
     origin: 'prematch' | 'play';
     title: string;
+    /** The sources taking part when it began, joined. */
+    sources: string;
     /** 开始之后用户解除过：它的“没搜到”不能在解除后算数。 */
     beforeClear: boolean;
     /** 预匹配的这次有播放加入在等（播放没另发搜索）。 */
@@ -33,11 +50,15 @@ interface Search {
 
 const world = vi.hoisted(() => ({
     record: undefined as unknown as LocalSong,
-    searches: [] as Array<{ origin: 'prematch' | 'play'; title: string; beforeClear: boolean; joined: boolean; settle: (outcome: AutoMatchOutcome | 'throw') => void }>,
+    searches: [] as Array<{ origin: 'prematch' | 'play'; title: string; sources: string; beforeClear: boolean; joined: boolean; settle: (outcome: AutoMatchOutcome | 'throw') => void }>,
+    /** The sources taking part in lyric matching now. */
+    ready: ['qq'] as string[],
+    /** Date.now. */
+    now: 1_000_000_000,
     plays: 0,
     startedNow: 0,
     /** 预匹配拿着、还没被播放取走的结果（命中或干净没搜到）；它开始后用户解除过没有。 */
-    held: null as null | { outcome: string; beforeClear: boolean },
+    held: null as null | { outcome: string; beforeClear: boolean; title: string; sources: string },
     /** The search behind the prematch entry kept now (a later prematch replaces the entry, not the search). */
     entrySearch: null as null | { joined: boolean },
     tx: Promise.resolve() as Promise<unknown>,
@@ -82,7 +103,7 @@ vi.mock('../../src/services/playbackAdapters', () => ({
     resolveLocalSongMetadata: () => ({ artists: [{ name: 'Artist' }], album: undefined }),
 }));
 vi.mock('../../src/services/onlineMusic/crossSource', () => ({
-    participants: () => ({ ready: ['qq'], skipped: [] }),
+    participants: () => ({ ready: [...world.ready], skipped: [] }),
     isParticipantReady: () => true,
     participantSkipReason: () => null,
 }));
@@ -99,6 +120,7 @@ vi.mock('../../src/utils/lyrics/autoMatchBestLyric', () => ({
         world.searches.push({
             origin: options.fallbackPriority === 'prefetch' ? 'prematch' : 'play',
             title,
+            sources: [...world.ready].sort().join(),
             beforeClear: false,
             joined: false,
             settle: (outcome) => {
@@ -125,13 +147,15 @@ interface System {
 
 interface Observed {
     title: string;
-    /** 存着的计数：记给哪个歌名、几次。 */
-    misses: { title: string; count: number } | null;
+    /** The sources taking part now, joined. */
+    ready: string;
+    /** 存着的计数：记给哪个歌名、问的哪些来源、几次，上次计数离现在是否不到 30 分钟。 */
+    misses: { title: string; sources: string; count: number; fresh: boolean } | null;
     matched: boolean;
     entry: { title: string; state: string; taken: boolean } | null;
-    searches: Array<Pick<Search, 'origin' | 'title' | 'beforeClear' | 'joined'>>;
+    searches: Array<Pick<Search, 'origin' | 'title' | 'sources' | 'beforeClear' | 'joined'>>;
     plays: number;
-    held: { outcome: string; beforeClear: boolean } | null;
+    held: { outcome: string; beforeClear: boolean; title: string; sources: string } | null;
     startedNow?: number;
 }
 
@@ -149,6 +173,9 @@ const step = async (act: () => void | Promise<unknown>) => {
 };
 
 const setup = async (): Promise<System> => {
+    vi.spyOn(Date, 'now').mockImplementation(() => world.now);
+    world.now = 1_000_000_000;
+    world.ready = [...FEW];
     clearLyricPrematches();
     world.searches = [];
     world.plays = 0;
@@ -179,11 +206,19 @@ const observe = (): Observed => {
     const misses = world.record.lyricSearchMisses;
     const observed: Observed = {
         title: world.record.title,
-        misses: misses ? { title: titleOfInputs(misses.inputs), count: misses.count } : null,
+        ready: [...world.ready].sort().join(),
+        misses: misses
+            ? {
+                title: titleOfInputs(misses.inputs),
+                sources: (misses.sources ?? []).join(),
+                count: Math.min(misses.count, COUNT_CAP),
+                fresh: misses.at !== undefined && world.now - misses.at < GAP_MS,
+            }
+            : null,
         matched: Boolean(world.record.matchedLyrics),
         // The prematch's fingerprint begins with the title it was made for (localLyricsMatch.ts).
         entry: entry ? { title: titleOfInputs(entry.fingerprint), state: entry.state, taken: entry.taken } : null,
-        searches: world.searches.map(({ origin, title, beforeClear, joined }) => ({ origin, title, beforeClear, joined })),
+        searches: world.searches.map(({ origin, title, sources, beforeClear, joined }) => ({ origin, title, sources, beforeClear, joined })),
         plays: world.plays,
         held: world.held ? { ...world.held } : null,
     };
@@ -198,11 +233,21 @@ const settle = (index: number, outcome: Outcome) => () => {
     // 没人在等的、库里当前那份预匹配了结：记下结果和它开始后有没有解除过。留不留给播放由预匹配库决定，
     // step() 看库里还有没有这份；没联系上的留下了就是错（见不变式）。
     if (search === world.entrySearch && before && !before.taken) {
-        world.held = { outcome, beforeClear: search.beforeClear };
+        world.held = { outcome, beforeClear: search.beforeClear, title: search.title, sources: search.sources };
     }
 };
 
-const actions = (): FormalAction<System>[] => {
+/** Which of the actions a model makes; the two models split them so that each is walked to its end. */
+interface Kinds {
+    /** The user lets the song go, and its title changes. */
+    clearAndRetitle: boolean;
+    /** A search throws (besides answering unreached). */
+    throws: boolean;
+    /** A source joins or leaves. */
+    sources: boolean;
+}
+
+const actionsOf = (kinds: Kinds) => (): FormalAction<System>[] => {
     const list: FormalAction<System>[] = [];
     if (world.searches.length < MAX_SEARCHES) {
         list.push({
@@ -231,12 +276,12 @@ const actions = (): FormalAction<System>[] => {
         }
     }
     world.searches.forEach((_search, index) => {
-        (['found', 'none', 'unreached', 'throw'] as const).forEach(outcome => list.push({
+        (kinds.throws ? ['found', 'none', 'unreached', 'throw'] as const : ['found', 'none', 'unreached'] as const).forEach(outcome => list.push({
             label: `search ${index} ${outcome}`,
             run: () => step(settle(index, outcome)),
         }));
     });
-    list.push(
+    if (kinds.clearAndRetitle) list.push(
         {
             label: 'clear',
             run: () => step(() => {
@@ -252,11 +297,31 @@ const actions = (): FormalAction<System>[] => {
             })),
         },
     );
+    if (kinds.sources) list.push({
+        label: world.ready.length === FEW.length ? 'add source' : 'drop source',
+        run: () => step(() => { world.ready = world.ready.length === FEW.length ? [...MORE] : [...FEW]; }),
+    });
+    list.push({
+        label: 'wait 30m',
+        run: () => step(() => { world.now += GAP_MS + 1; }),
+    });
     return list;
 };
 
 const countFor = (observed: Observed, title: string): number => (observed.misses?.title === title ? observed.misses.count : 0);
-const stopped = (observed: Observed): boolean => !observed.matched && countFor(observed, observed.title) >= LIMIT;
+const within = (some: string, all: string) => some.split(',').every(source => all.split(',').includes(source));
+/** Whether a search of `title` asking `sources` counts on from the stored misses. */
+const countsOn = (observed: Observed, title: string, sources: string) => (
+    observed.misses !== null && observed.misses.title === title && within(sources, observed.misses.sources)
+);
+const stopped = (observed: Observed): boolean => (
+    !observed.matched && countsOn(observed, observed.title, observed.ready) && observed.misses!.count >= LIMIT
+);
+/** The misses after a clean miss of `title` asking `sources` counts (the rule the stop keeps). */
+const expectedMisses = (before: Observed, title: string, sources: string) => {
+    if (!countsOn(before, title, sources)) return { title, sources, count: 1 };
+    return before.misses!.fresh ? before.misses! : { title, sources, count: Math.min(before.misses!.count + 1, COUNT_CAP) };
+};
 const sameMisses = (before: Observed, after: Observed) => JSON.stringify(before.misses) === JSON.stringify(after.misses);
 
 const drain = (outcome: Outcome) => async (system: System) => {
@@ -273,13 +338,13 @@ const allPlaysEnded = (observed: Observed, system: System) => (
 );
 
 describe('formal: local lyric search stop', () => {
-    it('counts each clean miss once, only at play, never for a failure or across a clear, and stops searching at the limit', async () => {
+    const check = async (name: string, kinds: Kinds, maxDepth: number) => {
         const result = await explore<System, Observed>({
-            name: 'localLyricSearchStop',
-            maxDepth: 20,
+            name,
+            maxDepth,
             maxStates: 60000,
             setup,
-            actions,
+            actions: actionsOf(kinds),
             observe,
             invariants: {
                 '没联系上的预匹配不留给播放': (observed) => (
@@ -316,22 +381,31 @@ describe('formal: local lyric search stop', () => {
                         ? `没停、没有预匹配，播放却发了 ${after.startedNow ?? 0} 个搜索`
                         : null
                 ),
-                '有播放在等的干净没搜到一定计一次': (before, label, after) => {
+                '有播放在等的干净没搜到按规则计数': (before, label, after) => {
                     if (before.matched) return null;
                     const index = Number(/^search (\d) none$/.exec(label)?.[1] ?? -1);
                     const search = before.searches[index];
                     // A search settled with a play waiting on it (its own, or one that joined the prematch).
-                    const settled = search && (search.origin === 'play' || search.joined) && !search.beforeClear ? search.title : null;
+                    const settled = search && (search.origin === 'play' || search.joined) && !search.beforeClear ? search : null;
                     // A play that took the prematch's clean miss from memory, with no search of its own.
                     const taken = label === 'play' && !stopped(before) && before.held?.outcome === 'none' && !before.held.beforeClear
                         && (after.startedNow ?? 0) === 0 && before.entry?.title === before.title
-                        ? before.title
+                        ? before.held
                         : null;
-                    const title = settled ?? taken;
-                    if (title === null) return null;
-                    const from = countFor(before, title);
-                    return countFor(after, title) === from + 1 ? null : `${label}：没搜到却没计数，${title} 的计数仍是 ${countFor(after, title)}`;
+                    const missed = settled ?? taken;
+                    if (!missed) return null;
+                    const expected = expectedMisses(before, missed.title, missed.sources);
+                    const got = after.misses;
+                    return got && got.title === expected.title && got.sources === expected.sources && got.count === expected.count
+                        ? null
+                        : `${label}：${missed.title}（问 ${missed.sources}）没搜到，计数应为 ${JSON.stringify(expected)}，实际 ${JSON.stringify(got)}`;
                 },
+                '解除前的预匹配没搜到，播放自己再问': (before, label, after) => (
+                    label === 'play' && !before.matched && !stopped(before) && before.held?.outcome === 'none' && before.held.beforeClear
+                        && (after.startedNow ?? 0) !== 1
+                        ? `播放拿到解除前的预匹配的没搜到，发了 ${after.startedNow ?? 0} 个搜索`
+                        : null
+                ),
                 '解除之后计数为零': (_before, label, after) => (label === 'clear' && after.misses ? `解除后还存着 ${JSON.stringify(after.misses)}` : null),
                 '解除前开始的搜索在解除后不计数': (before, label, after) => {
                     const index = Number(/^search (\d) none$/.exec(label)?.[1] ?? -1);
@@ -349,5 +423,14 @@ describe('formal: local lyric search stop', () => {
             },
         });
         expect(result.exhausted).toBe(true);
+        return result;
+    };
+
+    it('counts each clean miss once, only at play, never for a failure, within 30 minutes of the last or across a clear, and stops at the limit', async () => {
+        await check('localLyricSearchStop', { clearAndRetitle: true, throws: true, sources: false }, MAX_DEPTH_CLEAR);
+    }, 900_000);
+
+    it('counts on only while no source joins, and searches again once one does', async () => {
+        await check('localLyricSearchStop.sources', { clearAndRetitle: false, throws: false, sources: true }, MAX_DEPTH_SOURCES);
     }, 900_000);
 });
