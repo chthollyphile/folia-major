@@ -2,6 +2,7 @@ import type { FoliumSourceLyricsResult, FoliumSourceSong } from '@folia/folium';
 import { qrcDecrypt } from '@folia/folium-source-kit';
 import { qqError } from './qqEnv';
 import { normalizeQqSong, qqSongIdNumberOf, qqSongMidOf } from './qqNormalize';
+import { QQ_MUSICU_CALLS, type QqMusicuCall } from './qqMusicuCalls';
 import { sendQqMusicuPayload } from './qqTransport';
 
 // sources/qq/core/qqLyricProvider.ts
@@ -22,7 +23,7 @@ const hexOf = (value: unknown): string => (typeof value === 'string' ? value : '
  * Sends one request to musicu as the lite client. Before, the page also set a Cookie and a User-Agent header here; a
  * page cannot set either (fetch drops them), so neither was ever sent, and the main entry does not send them now.
  */
-async function requestQQ(method: string, module: string, param: unknown): Promise<Fields | undefined> {
+async function requestQQ({ module, method }: QqMusicuCall, param: unknown): Promise<Fields | undefined> {
     const payload = {
         comm: {
             ct: 11,
@@ -106,7 +107,7 @@ export async function searchQQSongs(keyword: string, page = 1, pageSize = 20): P
         grp: 1,
     };
 
-    const data = await requestQQ('DoSearchForQQMusicLite', 'music.search.SearchCgiService', param);
+    const data = await requestQQ(QQ_MUSICU_CALLS.liteSearch, param);
     const body = fieldsOf(data?.body);
     const songs: unknown[] = Array.isArray(body?.item_song) ? body.item_song : [];
 
@@ -147,7 +148,7 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
     };
 
     try {
-        const data = await requestQQ('GetPlayLyricInfo', 'music.musichallSong.PlayLyricInfo', param);
+        const data = await requestQQ(QQ_MUSICU_CALLS.lyrics, param);
         const encryptedLyricHex = hexOf(data?.lyric);
         const encryptedTransHex = hexOf(data?.trans);
         const encryptedRomanizationHex = hexOf(data?.roma);

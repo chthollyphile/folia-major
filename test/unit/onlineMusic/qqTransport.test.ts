@@ -829,7 +829,7 @@ describe('QQ Music Web transport', () => {
 // 直发 musicu 的请求（按数字 songid 查歌、批量查歌）：不经 qq-music-api 后端，桌面端直连，网页版经同源的 /api/lyric-proxy。
 describe('QQ musicu requests', () => {
     const RELAYED = '/api/lyric-proxy?url=https%3A%2F%2Fu.y.qq.com%2Fcgi-bin%2Fmusicu.fcg';
-    const DETAIL = { module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq', param: { song_type: 0, song_id: 97773 } };
+    const DETAIL = { module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq', param: { song_type: 0, song_id: 97773 } } as const;
     // QQ 的回答是 text/plain 的 JSON（实测）。
     const musicuAnswer = (body: unknown, init: ResponseInit = {}) => new Response(
         typeof body === 'string' ? body : JSON.stringify(body),

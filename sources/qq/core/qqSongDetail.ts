@@ -1,6 +1,7 @@
 import type { FoliumSourceSong } from '@folia/folium';
 import { qqError } from './qqEnv';
 import { normalizeQqSong } from './qqNormalize';
+import { QQ_MUSICU_CALLS } from './qqMusicuCalls';
 import { requestQq, requestQqMusicu, type QqMusicuAnswer, type QqMusicuRequest } from './qqTransport';
 
 // sources/qq/core/qqSongDetail.ts
@@ -39,8 +40,7 @@ export const QQ_SONG_DETAILS_PER_REQUEST = 25;
 const detailRequest = (id: MediaId): QqMusicuRequest => {
     const songId = qqSongIdOf(id);
     return {
-        module: 'music.pf_song_detail_svr',
-        method: 'get_song_detail_yqq',
+        ...QQ_MUSICU_CALLS.songDetail,
         param: songId !== null ? { song_type: 0, song_id: songId } : { song_type: 0, song_mid: String(id).trim() },
     };
 };

@@ -179,6 +179,11 @@ const isPlainObject = value => typeof value === 'object' && value !== null && !A
 
 // Whether a JSON value meets a call parameter's constraints (shared/lyricProxyHosts.mjs, `bodyCalls[].param`).
 const jsonMeets = (spec, value) => {
+    if (spec.list) {
+        const { min, max, of } = spec.list;
+        if (!Array.isArray(value) || value.length < min || value.length > max) return false;
+        if (!value.every(item => jsonMeets(of, item))) return false;
+    }
     if (spec.values && !spec.values.some(allowed => allowed === value)) return false;
     if (spec.int) {
         const [min, max] = spec.int;

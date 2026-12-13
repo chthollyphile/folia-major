@@ -11,8 +11,10 @@ import {
 // The table of the lyric relay's other use (shared/lyricProxyRelay.mjs): what the web build's own sources ask through
 // /api/lyric-proxy without `use=fallback`. Every endpoint here is one a caller in this repository makes, and the
 // constraints are what it sends and no wider; a public relay must not be an anonymous proxy for the rest of a platform:
-// - QQ's musicu (sources/qq/core/qqTransport.ts sendQqMusicuPayload): the lite search and the lyrics
-//   (qqLyricProvider.ts), the song details by id (qqSongDetail.ts), a playlist's page (qqMusicuPlaylist.ts);
+// - QQ's musicu (sources/qq/core/qqTransport.ts sendQqMusicuPayload): the calls of sources/qq/core/qqMusicuCalls.ts, the
+//   lite search and the lyrics (qqLyricProvider.ts), the song details by id (qqSongDetail.ts), a playlist's page
+//   (qqMusicuPlaylist.ts), singers' aliases (qqArtistAliases.ts); test/unit/services/lyricProxyRelays.test.ts holds the
+//   two lists to each other;
 // - KuGou's signed search and its old mobile play info (sources/kugou/core/kugouRequests.ts, kugouTransport.ts);
 // - the cover pictures the web build caches (src/services/coverCache.ts fetchCoverBlob), for the hosts the QQ and KuGou
 //   sources register as `proxiedCoverHosts`: a picture's address comes from the platform's answers, so a cover rule
@@ -22,7 +24,8 @@ import {
 // `bodyComm`), and further:
 // - `bodyCalls[].param`: the parameters a call takes, by name, each a constraint on the JSON value: one of `values`; an
 //   integer within `int: [min, max]`; a string (`text`) of at most `maxLength` UTF-16 units, matching `pattern` as a
-//   whole. A name not listed is refused, a listed one must be there unless `optional`;
+//   whole; an array (`list: { min, max, of }`) of `min` to `max` items, each meeting `of`. A name not listed is refused,
+//   a listed one must be there unless `optional`;
 // - `maxBodyCalls`: the most calls one body may hold;
 // - `hosts` (exact names, or `*.` and a domain for any name under it), `schemes` and `pathPrefixes`, in place of
 //   `origin` and `paths`: no port, no `%` escape in the path;
@@ -36,6 +39,7 @@ const is = (...values) => Object.freeze({ values: Object.freeze(values) });
 const int = (min, max, extra = {}) => Object.freeze({ int: Object.freeze([min, max]), ...extra });
 const text = (constraints = {}) => Object.freeze({ text: true, ...constraints });
 const params = table => Object.freeze({ ...table });
+const list = (min, max, of) => Object.freeze({ list: Object.freeze({ min, max, of }) });
 
 // The UTF-8 Base64 QQ wants the names of a song's lyrics by.
 const BASE64 = text({ pattern: /^[A-Za-z0-9+/]*={0,2}$/, maxLength: 8192 });
@@ -122,6 +126,19 @@ export default Object.freeze({
                         orderlist: is(1),
                         onlysonglist: is(0),
                         enc_host_uin: is(''),
+                    }),
+                }),
+                Object.freeze({
+                    module: 'music.musichallSinger.SingerInfoInter',
+                    method: 'GetSingerDetail',
+                    // qqArtistAliases.ts asks 40 singers by mid in one call, for their names only.
+                    param: params({
+                        singer_mids: list(1, 40, text({ pattern: /^[0-9A-Za-z]{1,32}$/ })),
+                        ex_singer: is(1),
+                        wiki_singer: is(0),
+                        group_singer: is(0),
+                        pic: is(0),
+                        photos: is(0),
                     }),
                 }),
             ]),

@@ -21,6 +21,8 @@ export interface LyricRelayCallParam {
     text?: boolean;
     pattern?: RegExp;
     maxLength?: number;
+    /** An array of `min` to `max` items, each meeting `of`. */
+    list?: { min: number; max: number; of: LyricRelayCallParam };
     optional?: boolean;
 }
 

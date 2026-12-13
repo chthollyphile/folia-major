@@ -2,6 +2,7 @@ import { withLoginRequestLimit } from '@folia/folium-source-kit';
 import {
     isQqDesktop, isQqError, qqEnv, qqError, readQqStoredSession,
 } from './qqEnv';
+import type { QqMusicuCall } from './qqMusicuCalls';
 
 // sources/qq/core/qqTransport.ts
 // The requests to qq-music-api. The desktop app's backend runs in the main entry (main/index.ts): the main entry starts
@@ -521,12 +522,8 @@ export const requestQq = async <T = unknown>(
     return body as T;
 };
 
-/** One request inside a musicu call: a module, its method and the method's parameters. */
-export interface QqMusicuRequest {
-    module: string;
-    method: string;
-    param: Record<string, unknown>;
-}
+/** One request inside a musicu call: a module and its method this source makes (qqMusicuCalls.ts), and the parameters. */
+export type QqMusicuRequest = QqMusicuCall & { param: Record<string, unknown> };
 
 /** What musicu answered for one request of the call: its own code, and its data. */
 export interface QqMusicuAnswer {
