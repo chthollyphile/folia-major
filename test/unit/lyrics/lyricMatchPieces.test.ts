@@ -52,6 +52,7 @@ vi.mock('@/components/modal/lyric-match/navidromeSongMatch', () => ({
 }));
 vi.mock('@/components/modal/lyric-match/localSongMatch', () => ({
     getLocalSongMatchFailureKey: (applied: { failed?: string }) => applied.failed ?? null,
+    localSongLyricMatchInfo: () => ({ title: 'L', artist: '', album: '', durationMs: 100 }),
     saveLocalSongMatch: env.saveLocal,
     saveLocalSongNoMatch: env.saveLocalNoMatch,
 }));

@@ -1,4 +1,5 @@
 // @builtin-sources
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
@@ -10,6 +11,9 @@ import {
 } from '@/services/onlineMetadataSearchService';
 import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
 import { matchLocalSongLyrics } from '@/services/localLyricsMatch';
+import { fillLocalSongMetadataOnline } from '@/services/localSongMetadataMatchService';
+import { searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
+import { resetArtistAliasCache } from '@/utils/lyrics/matchAliases';
 
 // test/unit/localLibrary/onlineMetadataSearchService.test.ts
 // Verifies metadata-only provider selection and exact manual query forwarding.
@@ -299,6 +303,92 @@ describe('onlineMetadataSearchService', () => {
             await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: qq.id });
         });
 
+        // The automatic fill searches a source once more without the album when its search with the album answers with
+        // none taken; a source whose search failed is not searched again. The match windows search once.
+        describe('searching again without the album', () => {
+            const ALBUM = 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack';
+            // The album is cut to 48 characters in the query (searchQuery.ts).
+            const WITH_ALBUM = 'Main Theme - TENMON - Kumo no Mukou, Yakusoku no Basho Original Soundt';
+            const WITHOUT_ALBUM = 'Main Theme - TENMON';
+            const mainTheme = localSong('Main Theme', 'TENMON', ALBUM, 88000);
+            const ostTheme = qqOf('メインテーマ (Main Theme)', 'tenmon-1', '天门', '劇場映画「雲のむこう、約束の場所 」SoundTracks', 88000);
+            const otherTheme = qqOf('MainTheme', 'tenmon-1', '天门', '「彼女と彼女の猫」-Soundtracks', 83000);
+            const queries = (search: MockInstance<SearchSongs>) => search.mock.calls.map(call => call[0]);
+            beforeEach(() => {
+                resetArtistAliasCache();
+                answerAliases(async () => ({ 'tenmon-1': ['てんもん'] }));
+                // #1395 as QQ answers it: nothing for the query with the album; without it, another OST's theme and this one's.
+                searchQq.mockImplementation(async query => results(query.includes('Kumo') ? [] : [otherTheme, ostTheme]));
+            });
+
+            it('takes メインテーマ (Main Theme) by 天门 found without the album (#1395)', async () => {
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({
+                    source: 'qq', songId: ostTheme.id, title: 'メインテーマ (Main Theme)', artistMatched: true,
+                });
+                expect(queries(searchQq)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+                expect(searchKugou).not.toHaveBeenCalled();
+            });
+
+            // Only the query loses the album: two songs alike but for it are told apart by it.
+            it('scores the songs found without the album against the album', async () => {
+                const elsewhere = qqOf('Main Theme', 'tenmon-elsewhere', 'TENMON', 'Another Soundtrack', 88000);
+                const here = qqOf('Main Theme', 'tenmon-here', 'TENMON', ALBUM, 88000);
+                searchQq.mockImplementation(async query => results(query.includes('Kumo') ? [] : [elsewhere, here]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: here.id });
+            });
+
+            it('does not search QQ again when its search fails, and still searches KuGou again', async () => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+                searchQq.mockRejectedValue(new Error('network'));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+                expect(queries(searchQq)).toEqual([WITH_ALBUM]);
+                expect(queries(searchKugou)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+                warn.mockRestore();
+            });
+
+            it('fails when the search without the album fails on the last source', async () => {
+                searchQq.mockResolvedValue(results([]));
+                searchKugou.mockImplementation(async query => {
+                    if (query === WITHOUT_ALBUM) throw new Error('network');
+                    return results([]);
+                });
+                await expect(fillLocalSongMetadataOnline(mainTheme)).resolves.toMatchObject({ status: 'failed' });
+                expect(queries(searchKugou)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+            });
+
+            it('is no match when both searches of every source answer with none taken', async () => {
+                searchQq.mockResolvedValue(results([otherTheme]));
+                await expect(fillLocalSongMetadataOnline(mainTheme)).resolves.toMatchObject({ status: 'no-match' });
+                expect(queries(searchQq)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+                expect(queries(searchKugou)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+            });
+
+            it('says in one line which sources were searched again, once the song\'s search has ended', async () => {
+                const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+                searchQq.mockResolvedValue(results([otherTheme]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+                const lines = log.mock.calls.map(call => String(call[0])).filter(line => line.includes('without the album'));
+                expect(lines).toEqual([`[LocalMusic] Metadata searched again without the album as "${WITHOUT_ALBUM}": qq, kugou`]);
+                log.mockRestore();
+            });
+
+            it('writes no line about searching again when the search with the album takes one', async () => {
+                const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+                searchQq.mockResolvedValue(results([ostTheme]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: ostTheme.id });
+                expect(queries(searchQq)).toEqual([WITH_ALBUM]);
+                expect(log.mock.calls.map(call => String(call[0])).filter(line => line.includes('without the album'))).toEqual([]);
+                log.mockRestore();
+            });
+
+            it('searches once in the match windows', async () => {
+                const target = { title: 'Main Theme', artist: 'TENMON', album: ALBUM, durationMs: 88000 };
+                await searchOnlineMetadata('qq', WITH_ALBUM, target);
+                await searchLyricMatchResults('qq', WITH_ALBUM, target);
+                expect(queries(searchQq)).toEqual([WITH_ALBUM, WITH_ALBUM]);
+            });
+        });
+
         it('asks nothing when no candidate is near: the 5 s file of #1395', async () => {
             const mainTheme = localSong('Main Theme', 'TENMON', 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack', 5000);
             searchQq.mockResolvedValue(results([qqOf('メインテーマ (Main Theme)', 'tenmon-2', '天门', '劇場映画', 88000)]));
@@ -331,8 +421,9 @@ describe('onlineMetadataSearchService', () => {
             const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-3', '爱缪', 'マリーゴールド', 308000);
             searchQq.mockResolvedValue(results([qq]));
             await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toBeNull();
-            expect(searchQq).toHaveBeenCalledTimes(1);
-            expect(searchKugou).toHaveBeenCalledTimes(1);
+            // Each source twice: with the album, and without it once none was taken.
+            expect(searchQq).toHaveBeenCalledTimes(2);
+            expect(searchKugou).toHaveBeenCalledTimes(2);
             const [candidate] = await searchOnlineMetadata('qq', 'q', { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308000 });
             expect(candidate).toMatchObject({ score: 74, artistMatched: false });
         });
@@ -385,7 +476,8 @@ describe('onlineMetadataSearchService', () => {
             searchQq.mockResolvedValue(results([qq]));
             answerAliases(async () => { throw new Error('offline'); });
             await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toBeNull();
-            expect(searchKugou).toHaveBeenCalledTimes(1);
+            // With the album, and without it once none was taken.
+            expect(searchKugou).toHaveBeenCalledTimes(2);
             warn.mockRestore();
         });
 
