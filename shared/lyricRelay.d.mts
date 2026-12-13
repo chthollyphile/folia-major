@@ -50,6 +50,10 @@ export interface LyricRelayRule {
     /** 'image': only a picture of the table's image types goes back. */
     answer?: 'image';
     maxResponseBytes?: number;
+    /** The rule's own time limit, over the table's. */
+    timeoutMs?: number;
+    /** For a GET: the most redirects followed, each to an address the same rule lets through. */
+    followRedirects?: number;
 }
 
 /** A rule of the fallback table: always an exact origin and paths. */
@@ -116,6 +120,7 @@ export function relayLyricRequestByRule(rule: LyricRelayRule, href: string, requ
     body?: string | Uint8Array | null;
     fetchImpl: typeof fetch;
     limits: LyricRelayLimits;
+    redirectTarget?: (location: string) => { ok: true; rule: LyricRelayRule; href: string } | { ok: false; reason: string };
 }): Promise<LyricRelayAnswer>;
 export function relayLyricFallbackRequest(request: {
     targetUrl: string;

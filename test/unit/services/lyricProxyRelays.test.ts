@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import md5 from 'blueimp-md5';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -14,6 +16,7 @@ import { normalizeKugouSong } from '../../../sources/kugou/core/kugouProvider';
 import { sizedKugouCover } from '../../../sources/kugou/core/kugouCovers';
 import { normalizeQqSong } from '../../../sources/qq/core/qqNormalize';
 import { originalQqCover, qqCovers } from '../../../sources/qq/core/qqCovers';
+import { QQ_MUSICU_CALLS } from '../../../sources/qq/core/qqMusicuCalls';
 import { createQqCore } from '../helpers/qqSource';
 
 // test/unit/services/lyricProxyRelays.test.ts
@@ -145,24 +148,32 @@ const MUSICU = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
 const SUNNY = { id: 97773, mid: '0039MnYb0qxYhV', name: '晴天', singer: [{ name: '周杰伦' }], album: { mid: '000MkMni19ClKG', name: '叶惠美' }, interval: 269 };
 const storage = new Map<string, string>();
 
+// 41 singers: one call of 40 and one of 1 (qqArtistAliases.ts); a 42nd whose id is no mid is not asked.
+const SINGERS = Array.from({ length: 41 }, (_, index) => ({ id: `00${index}Mid${'x'.repeat(index % 9)}`, name: `singer ${index}` }));
+
 // Every request the QQ source sends its relay on the web: the lite search (a long keyword, a large limit, a later
-// page), the lyrics, 25 song details at once, a playlist page of 1000.
+// page), the lyrics (a length the relay would not take, clamped), 25 song details at once (and with an id that is none),
+// a playlist page of 1000, the aliases of 41 singers. Together they make every call of qqMusicuCalls.ts.
 const qqRequests = async (): Promise<Array<[string, PageRequest]>> => {
     vi.stubEnv('VITE_QQ_API_BASE', '');
     await createQqCore();
-    const [{ searchQqSongs }, { fetchQQLyrics }, { getQqSongDetails }, { readQqMusicuPlaylistPage }] = await Promise.all([
+    const [{ searchQqSongs }, { fetchQQLyrics }, { getQqSongDetails }, { readQqMusicuPlaylistPage }, { getQqArtistAliases }] = await Promise.all([
         import('../../../sources/qq/core/qqSearch'),
         import('../../../sources/qq/core/qqLyricProvider'),
         import('../../../sources/qq/core/qqSongDetail'),
         import('../../../sources/qq/core/qqMusicuPlaylist'),
+        import('../../../sources/qq/core/qqArtistAliases'),
     ]);
     const ids = [97773, '0039MnYb0qxYhV', ...Array.from({ length: 23 }, (_, index) => 100000 + index)];
     const runs: Array<[string, () => Promise<unknown>]> = [
         ['the lite search', () => searchQqSongs('晴天 周杰伦', 100, 0)],
         ['the lite search of a long keyword, a later page', () => searchQqSongs(`  ${'夜'.repeat(90)}  `, 20, 40)],
         ['the lyrics', () => fetchQQLyrics(normalizeQqSong(SUNNY))],
+        ['the lyrics of a song stored with an odd length', () => fetchQQLyrics({ ...normalizeQqSong(SUNNY), durationMs: 1e15 })],
         ['25 song details', () => getQqSongDetails(ids)],
+        ['25 song details, one id none', () => getQqSongDetails(['../not an id', ...ids.slice(1)])],
         ['a playlist page of 1000', () => readQqMusicuPlaylistPage(9111242384, 5000, 1000)],
+        ['the aliases of 41 singers', () => getQqArtistAliases([{ ...normalizeQqSong(SUNNY), artists: [...SINGERS, { id: 'not a mid', name: 'x' }] }])],
     ];
     const made: Array<[string, PageRequest]> = [];
     for (const [label, run] of runs) {
@@ -234,6 +245,7 @@ afterEach(() => {
 
 const answerHeadersOk = (headers: Record<string, string>) => {
     expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['content-security-policy']).toBe("default-src 'none'; sandbox");
     expect(headers['access-control-expose-headers']).toBe('X-Folia-Relay');
     expect(headers).not.toHaveProperty('set-cookie');
     expect(headers).not.toHaveProperty('x-platform');
@@ -245,11 +257,45 @@ describe('the callers\' requests', () => {
         expect(JSON.parse(qq['the lite search of a long keyword, a later page'].body ?? '').request.param)
             .toMatchObject({ query: '夜'.repeat(60), num_per_page: 20, page_num: 3 });
         expect(Object.keys(JSON.parse(qq['25 song details'].body ?? ''))).toHaveLength(26);
+        // The id that is none is not asked (it is answered null; see below).
+        expect(Object.keys(JSON.parse(qq['25 song details, one id none'].body ?? ''))).toEqual(['comm', ...Array.from({ length: 24 }, (_, index) => `q${index + 1}`)]);
+        expect(JSON.parse(qq['the lyrics of a song stored with an odd length'].body ?? '').request.param.interval).toBe(10_000_000);
+        const singers = JSON.parse(qq['the aliases of 41 singers'].body ?? '');
+        expect([singers.singers.param.singer_mids.length, singers.singers1.param.singer_mids]).toEqual([40, [SINGERS[40].id]]);
         expect(JSON.parse(qq['a playlist page of 1000'].body ?? '').playlist.param).toMatchObject({ song_num: 1000, song_begin: 1000 });
         const kugou = new URL(Object.fromEntries(KUGOU)['the signed search of a later page, a long keyword cut'].target);
         // 151 + 24 whole pairs: the 25th would be cut in two at 200.
         expect([kugou.searchParams.get('page'), kugou.searchParams.get('keyword')?.length]).toEqual(['7', 199]);
         expect(coverTargets().every(Boolean)).toBe(true);
+    });
+
+    it('make every musicu call the QQ source registers, and the table lists exactly those', () => {
+        const named = ({ module, method }: { module: string; method: string }) => `${module} ${method}`;
+        const registered = Object.values(QQ_MUSICU_CALLS).map(named).sort();
+        const musicu = LYRIC_PROXY_TABLE.rules.find(rule => rule.origin === 'https://u.y.qq.com');
+        expect((musicu?.bodyCalls ?? []).map(named).sort()).toEqual(registered);
+        const made = QQ.flatMap(([, request]) => Object.entries(JSON.parse(request.body ?? '{}') as Record<string, { module: string; method: string }>)
+            .filter(([key]) => key !== 'comm')
+            .map(([, call]) => named(call)));
+        expect([...new Set(made)].sort()).toEqual(registered);
+    });
+
+    it('name a musicu module only in qqMusicuCalls.ts, so a new call is registered before it is made', () => {
+        const root = join(import.meta.dirname, '../../../sources/qq');
+        const named = readdirSync(root, { recursive: true, encoding: 'utf8' })
+            .filter(file => /\.(ts|mts|mjs|js)$/.test(file) && !file.endsWith('qqMusicuCalls.ts'))
+            .filter(file => /['"`]music\.[A-Za-z_]+(\.[A-Za-z_]+)*['"`]/.test(readFileSync(join(root, file), 'utf8')));
+        expect(named).toEqual([]);
+    });
+
+    it('ask nothing for an id that is neither a songid nor a songmid, and answer null for it', async () => {
+        vi.stubEnv('VITE_QQ_API_BASE', '');
+        const { getQqSongDetails } = await import('../../../sources/qq/core/qqSongDetail');
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(getQqSongDetails(['../x', 'a b', '', -1])).resolves.toEqual([null, null, null, null]);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
 
@@ -405,6 +451,57 @@ describe.each(RELAYS)('the relay %s, unmarked', (_file, relay) => {
         expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
     });
 
+    it('hands on a 204 without a body', async () => {
+        const answer = await relay(KUGOU[2][1], () => new Response(null, { status: 204 }));
+
+        expect([answer.status, answer.body.byteLength, answer.headers['x-folia-relay']]).toEqual([204, 0, undefined]);
+        answerHeadersOk(answer.headers);
+    });
+
+    it('follows a cover\'s redirect (http to https) to where the same rule lets it, without handing back where it led', async () => {
+        const picture = new Uint8Array([0xff, 0xd8, 0xff]);
+        const target = 'http://y.gtimg.cn/music/photo_new/T002R300x300M000001u3ZRE0gepPu.jpg?n=1';
+        const steps = [
+            () => new Response(null, { status: 301, headers: { location: target.replace('http:', 'https:') } }),
+            () => new Response(null, { status: 302, headers: { location: '/music/photo/T002R300x300M000001u3ZRE0gepPu.jpg' } }),
+            () => new Response(picture, { headers: { 'content-type': 'image/jpeg' } }),
+        ];
+        let step = 0;
+        const answer = await relay({ method: 'GET', target, headers: {} }, () => steps[step++]());
+
+        expect(answer.sent.map(sent => [sent.url, sent.redirect])).toEqual([
+            [target, 'manual'],
+            [target.replace('http:', 'https:'), 'manual'],
+            ['https://y.gtimg.cn/music/photo/T002R300x300M000001u3ZRE0gepPu.jpg', 'manual'],
+        ]);
+        expect([answer.status, answer.headers['content-type'], answer.body]).toEqual([200, 'image/jpeg', picture]);
+        expect(answer.headers).not.toHaveProperty('location');
+    });
+
+    it('follows at most 2 of a cover\'s redirects, and then hands back the status alone', async () => {
+        const target = coverTargets()[0];
+        const answer = await relay({ method: 'GET', target, headers: {} }, () => new Response(null, { status: 301, headers: { location: target } }));
+
+        expect([answer.sent.length, answer.status, answer.body.byteLength, answer.headers['x-folia-relay']]).toEqual([3, 301, 0, undefined]);
+        expect(answer.headers).not.toHaveProperty('location');
+    });
+
+    it.each([
+        ['a host no rule lists', 'https://elsewhere.example/music/photo_new/x.jpg'],
+        ['another rule (a KuGou cover from a QQ one)', 'https://imge.kugou.com/stdmusic/400/x.jpg'],
+        ['a path the rule does not list', 'https://y.gtimg.cn/music/other/x.jpg'],
+        ['a port', 'https://y.gtimg.cn:8443/music/photo_new/x.jpg'],
+        ['no address at all', 'http://[bad'],
+    ])('refuses a cover\'s redirect to %s, fetching nothing more', async (_label, location) => {
+        const answer = await relay(
+            { method: 'GET', target: coverTargets()[0], headers: {} },
+            () => new Response(null, { status: 302, headers: { location } }),
+        );
+
+        expect([answer.sent.length, answer.status, answer.headers['x-folia-relay']]).toEqual([1, 502, 'refused']);
+        expect(answer.headers).not.toHaveProperty('location');
+    });
+
     it('follows no redirect: hands back the platform\'s 302 without where it leads', async () => {
         const answer = await relay(KUGOU[2][1], () => new Response('', { status: 302, headers: { location: 'https://elsewhere.example/' } }));
 
@@ -464,6 +561,34 @@ describe('relayLyricProxyRequest', () => {
         const unreachable = await failing(new TypeError('fetch failed'));
         const timedOut = await failing(new DOMException('timed out', 'TimeoutError'));
         expect([unreachable.status, unreachable.relay, timedOut.status, timedOut.relay]).toEqual([502, 'failed', 504, 'failed']);
+    });
+
+    it('gives musicu and covers longer than the others: 20 s and 15 s, the rest the table\'s 8 s', async () => {
+        const timeout = vi.spyOn(AbortSignal, 'timeout');
+        const fetchImpl = (async () => new Response('{}')) as unknown as typeof fetch;
+        await relayLyricProxyRequest({ targetUrl: MUSICU, method: 'POST', readHeader: () => 'application/json', body: QQ[0][1].body, fetchImpl });
+        await relayLyricProxyRequest({ targetUrl: coverTargets()[0], readHeader: () => undefined, fetchImpl });
+        await relayLyricProxyRequest({ targetUrl: playInfo, readHeader: () => undefined, fetchImpl });
+        await relayLyricProxyRequest({ targetUrl: KUGOU[0][1].target, readHeader: () => undefined, fetchImpl });
+
+        expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([20_000, 15_000, 8000, 8000]);
+    });
+
+    it('takes a list parameter only as an array of its bounds, each item as listed', async () => {
+        const base = JSON.parse(QQ.find(([label]) => label === 'the aliases of 41 singers')?.[1].body ?? '');
+        const withMids = (mids: unknown) => ({ ...base, singers: { ...base.singers, param: { ...base.singers.param, singer_mids: mids } } });
+        const sent = async (body: unknown) => {
+            const fetchImpl = vi.fn(async () => new Response('{}'));
+            await relayLyricProxyRequest({
+                targetUrl: MUSICU, method: 'POST', readHeader: () => 'application/json', body: JSON.stringify(body), fetchImpl: fetchImpl as unknown as typeof fetch,
+            });
+            return fetchImpl.mock.calls.length;
+        };
+
+        expect(await sent(withMids(['0025NhlN2yWrP4']))).toBe(1);
+        for (const mids of [[], Array.from({ length: 41 }, () => 'a'), ['a-b'], ['x'.repeat(33)], [1], 'abc', { 0: 'a' }]) {
+            expect([mids, await sent(withMids(mids))]).toEqual([mids, 0]);
+        }
     });
 
     it('refuses too large a request body', async () => {

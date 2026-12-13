@@ -32,7 +32,9 @@ import {
 // - `anyQuery: { maxLength }`: whatever query the address has, written out again, at most that long;
 // - `answer: 'image'`: the answer goes back only when it is one of the table's `imageTypes` (never SVG: it is a
 //   document that runs script), with that type; any other rule's goes back as plain text;
-// - `maxResponseBytes`: the rule's own cap on the answer, in place of the table's.
+// - `maxResponseBytes`, `timeoutMs`: the rule's own caps, in place of the table's;
+// - `followRedirects` (a GET): the most redirects followed, each to an address this table lets through by the same rule
+//   (a CDN's http-to-https 301); any other redirect goes back as its status alone.
 
 const OPTIONAL = { optional: true };
 const is = (...values) => Object.freeze({ values: Object.freeze(values) });
@@ -44,6 +46,11 @@ const list = (min, max, of) => Object.freeze({ list: Object.freeze({ min, max, o
 // The UTF-8 Base64 QQ wants the names of a song's lyrics by.
 const BASE64 = text({ pattern: /^[A-Za-z0-9+/]*={0,2}$/, maxLength: 8192 });
 const MIB = 1024 * 1024;
+// The slow ones get longer than the table's 8 s: musicu (a playlist page of 1000 songs, 2.0 MB, took 2.8 s on
+// 2026-12-13) and covers (up to 10 MiB, and a redirect or two).
+const SLOW_TIMEOUT_MS = 20_000;
+const COVER_TIMEOUT_MS = 15_000;
+const COVER_REDIRECTS = 2;
 
 export default Object.freeze({
     timeoutMs: 8000,
@@ -64,6 +71,7 @@ export default Object.freeze({
             // qqSongDetail.ts asks 25 at a time; QQ refuses a body of more than 30 as a whole.
             maxBodyCalls: 30,
             maxResponseBytes: 8 * MIB,
+            timeoutMs: SLOW_TIMEOUT_MS,
             bodyCalls: Object.freeze([
                 Object.freeze({
                     module: 'music.search.SearchCgiService',
@@ -172,6 +180,8 @@ export default Object.freeze({
             anyQuery: Object.freeze({ maxLength: 256 }),
             answer: 'image',
             maxResponseBytes: 10 * MIB,
+            timeoutMs: COVER_TIMEOUT_MS,
+            followRedirects: COVER_REDIRECTS,
         }),
         // KuGou's: song and album covers under /stdmusic/ (imge.kugou.com, c1.kgimg.com), playlist covers under
         // /soft/collection/ and /custom/, singers under /uploadpic/softhead/ (singerimg.kugou.com, a search's
@@ -186,6 +196,8 @@ export default Object.freeze({
             anyQuery: Object.freeze({ maxLength: 256 }),
             answer: 'image',
             maxResponseBytes: 10 * MIB,
+            timeoutMs: COVER_TIMEOUT_MS,
+            followRedirects: COVER_REDIRECTS,
         }),
     ]),
 });

@@ -65,5 +65,13 @@ export const lyricProxyTarget = (targetUrl, method) => {
 export const relayLyricProxyRequest = async ({ targetUrl, method = 'GET', readHeader, body, fetchImpl = fetch }) => {
     const target = lyricProxyTarget(targetUrl, method);
     if (!target.ok) return lyricRelayOwnAnswer('refused', 403, target.reason);
-    return relayLyricRequestByRule(target.rule, target.href, { method, readHeader, body, fetchImpl, limits: table });
+    return relayLyricRequestByRule(target.rule, target.href, {
+        method,
+        readHeader,
+        body,
+        fetchImpl,
+        limits: table,
+        // A cover's redirect (its rule's `followRedirects`) is checked as the page's address was.
+        redirectTarget: location => lyricProxyTarget(location, method),
+    });
 };
