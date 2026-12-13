@@ -220,26 +220,36 @@ export async function findAutomaticOnlineMetadataCandidate(
     const albumless = buildLyricSearchQuery(target.title, target.artist);
     const queryWithoutAlbum = albumless !== query ? albumless : null;
     const sources = participants('metadata', { report: true }).ready as OnlineMetadataSource[];
-    for (const [index, source] of sources.entries()) {
-        const last = index === sources.length - 1;
-        try {
-            // At the background priority, the songs about to play too (they only come up earlier in the fill's own queue).
-            // Where a source is answered by the anonymous fallback, its gate (lyricFallback/gate.ts) starts such a call
-            // after playback's, and times it from its start; a foreground or prefetch call is timed from when it is made,
-            // its wait included, so behind a fill that keeps the gate busy it would time out and count as a failure.
-            const takenFor = async (words: string) => (await searchOnlineMetadata(source, words, target, {
-                limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
-            })).find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
-            let accepted = await takenFor(query);
-            if (!accepted && queryWithoutAlbum) {
-                console.log(`[LocalMusic] ${source} metadata: none taken for "${query}"; searching again as "${queryWithoutAlbum}"`);
-                accepted = await takenFor(queryWithoutAlbum);
+    // The sources searched again without the album, said in one line once the song's search has ended: a library
+    // filled in the background would otherwise write a line per source for nearly every soundtrack song.
+    const searchedAgain: OnlineMetadataSource[] = [];
+    try {
+        for (const [index, source] of sources.entries()) {
+            const last = index === sources.length - 1;
+            try {
+                // At the background priority, the songs about to play too (they only come up earlier in the fill's own
+                // queue). Where a source is answered by the anonymous fallback, its gate (lyricFallback/gate.ts) starts
+                // such a call after playback's, and times it from its start; a foreground or prefetch call is timed from
+                // when it is made, its wait included, so behind a fill that keeps the gate busy it would time out and
+                // count as a failure.
+                const takenFor = async (words: string) => (await searchOnlineMetadata(source, words, target, {
+                    limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
+                })).find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+                let accepted = await takenFor(query);
+                if (!accepted && queryWithoutAlbum) {
+                    searchedAgain.push(source);
+                    accepted = await takenFor(queryWithoutAlbum);
+                }
+                if (accepted) return accepted;
+            } catch (error) {
+                if (last || (error as Error).name === 'AbortError') throw error;
+                console.warn(`[LocalMusic] ${source} metadata search failed, falling back to ${sources[index + 1]}:`, error);
             }
-            if (accepted) return accepted;
-        } catch (error) {
-            if (last || (error as Error).name === 'AbortError') throw error;
-            console.warn(`[LocalMusic] ${source} metadata search failed, falling back to ${sources[index + 1]}:`, error);
+        }
+        return null;
+    } finally {
+        if (searchedAgain.length > 0) {
+            console.log(`[LocalMusic] Metadata searched again without the album as "${queryWithoutAlbum}": ${searchedAgain.join(', ')}`);
         }
     }
-    return null;
 }

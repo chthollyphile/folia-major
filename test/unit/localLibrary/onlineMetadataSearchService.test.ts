@@ -329,6 +329,14 @@ describe('onlineMetadataSearchService', () => {
                 expect(searchKugou).not.toHaveBeenCalled();
             });
 
+            // Only the query loses the album: two songs alike but for it are told apart by it.
+            it('scores the songs found without the album against the album', async () => {
+                const elsewhere = qqOf('Main Theme', 'tenmon-elsewhere', 'TENMON', 'Another Soundtrack', 88000);
+                const here = qqOf('Main Theme', 'tenmon-here', 'TENMON', ALBUM, 88000);
+                searchQq.mockImplementation(async query => results(query.includes('Kumo') ? [] : [elsewhere, here]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: here.id });
+            });
+
             it('does not search QQ again when its search fails, and still searches KuGou again', async () => {
                 const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
                 searchQq.mockRejectedValue(new Error('network'));
@@ -353,6 +361,15 @@ describe('onlineMetadataSearchService', () => {
                 await expect(fillLocalSongMetadataOnline(mainTheme)).resolves.toMatchObject({ status: 'no-match' });
                 expect(queries(searchQq)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
                 expect(queries(searchKugou)).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+            });
+
+            it('says in one line which sources were searched again, once the song\'s search has ended', async () => {
+                const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+                searchQq.mockResolvedValue(results([otherTheme]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+                const lines = log.mock.calls.map(call => String(call[0])).filter(line => line.includes('without the album'));
+                expect(lines).toEqual([`[LocalMusic] Metadata searched again without the album as "${WITHOUT_ALBUM}": qq, kugou`]);
+                log.mockRestore();
             });
 
             it('searches once in the match windows', async () => {
