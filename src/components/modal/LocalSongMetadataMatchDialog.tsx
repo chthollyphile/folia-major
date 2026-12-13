@@ -54,6 +54,8 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const source: OnlineMetadataSource | undefined = chosenSource && sources.includes(chosenSource) ? chosenSource : sources.at(0);
     const [query, setQuery] = useState(() => buildLocalSongMetadataSearchQuery(song));
     const [results, setResults] = useState<OnlineMetadataCandidate[]>([]);
+    // How the last search of the source shown ended; 'none' before there was one, so the empty list asks for a search.
+    const [searchOutcome, setSearchOutcome] = useState<'none' | 'answered' | 'failed'>('none');
     const [selected, setSelected] = useState<OnlineMetadataCandidate | null>(null);
     const [searching, setSearching] = useState(false);
     const [applying, setApplying] = useState(false);
@@ -109,10 +111,16 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         setSelected(null);
         try {
             const next = await searchOnlineMetadata(source, safeQuery, target);
-            if (requestId === requestIdRef.current) setResults(next);
+            if (requestId === requestIdRef.current) {
+                setResults(next);
+                setSearchOutcome('answered');
+            }
         } catch (error) {
             console.error('[LocalMusic] Manual metadata search failed:', error);
-            if (requestId === requestIdRef.current) setResults([]);
+            if (requestId === requestIdRef.current) {
+                setResults([]);
+                setSearchOutcome('failed');
+            }
         } finally {
             if (requestId === requestIdRef.current) setSearching(false);
         }
@@ -223,6 +231,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                                     setSource(item);
                                     setResults([]);
                                     setSelected(null);
+                                    setSearchOutcome('none');
                                 }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
                                     {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
                                 </button>
@@ -253,7 +262,13 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                                 {selected === candidate && <Check size={17} className="text-blue-500" />}
                             </button>
                         ))}
-                        {!searching && results.length === 0 && <div className="flex h-48 items-center justify-center text-sm opacity-40">{t('localMusic.enterMetadataSearch')}</div>}
+                        {!searching && results.length === 0 && (
+                            <div className="flex h-48 items-center justify-center text-sm opacity-40">
+                                {searchOutcome === 'answered'
+                                    ? t('localMusic.noResults')
+                                    : searchOutcome === 'failed' ? t('search.error') : t('localMusic.enterMetadataSearch')}
+                            </div>
+                        )}
                     </div>
                     {selected && (
                         <div className="grid gap-3 sm:grid-cols-2">

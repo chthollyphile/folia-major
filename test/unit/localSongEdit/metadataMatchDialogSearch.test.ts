@@ -12,7 +12,8 @@ import type { LocalSong, SongResult } from '@/types';
 // The metadata match window searches once as it opens, with the search text it starts from and against what the song
 // shows (or without it, when that cannot be read), and again when another source's tab is chosen, as the lyric match
 // window does; the source before's answer is dropped when it comes late. Typing in the box searches nothing until it is
-// sent; choosing the tab already shown searches nothing and keeps the results.
+// sent; choosing the tab already shown searches nothing and keeps the results. Once a search has ended, an empty list
+// says whether it found nothing or failed, not "search".
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,6 +73,7 @@ const searches = () => vi.mocked(searchOnlineMetadata).mock.calls.map(([source, 
 const button = (label: string) => [...host!.querySelectorAll('button')].find(node => node.textContent === label)!;
 /** The titles in the result list. */
 const shownTitles = () => [...host!.querySelectorAll('button span.block.truncate.font-bold')].map(node => node.textContent);
+const text = () => host!.textContent ?? '';
 
 beforeEach(() => {
     state.ready = ['qq', 'kugou'];
@@ -153,5 +155,23 @@ describe('the metadata match window searches by itself', () => {
         await act(async () => { answerQq([candidate('qq', 'Late song from QQ')]); });
         await settle();
         expect(shownTitles()).toEqual(['Song from KuGou']);
+    });
+});
+
+describe('the metadata match window says how a search ended', () => {
+    it('asks for a search before there was one, then says it found nothing', async () => {
+        expect(text()).toContain(i18n.t('localMusic.enterMetadataSearch'));
+        await showRead();
+        expect(text()).toContain(i18n.t('localMusic.noResults'));
+        expect(text()).not.toContain(i18n.t('localMusic.enterMetadataSearch'));
+    });
+
+    it('says the search failed when it did', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(searchOnlineMetadata).mockRejectedValue(new Error('offline'));
+        await showRead();
+        expect(text()).toContain(i18n.t('search.error'));
+        expect(text()).not.toContain(i18n.t('localMusic.enterMetadataSearch'));
+        error.mockRestore();
     });
 });
