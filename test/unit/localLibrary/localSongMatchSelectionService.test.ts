@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     restoreImportedMetadata: vi.fn(),
     cacheLocalSongOnlineCover: vi.fn(),
     removeCachedCover: vi.fn(),
+    releaseAutoMatchedCovers: vi.fn(),
 }));
 
 vi.mock('@/services/localLibraryCatalogService', () => ({
@@ -19,6 +20,9 @@ vi.mock('@/services/localLibraryCatalogService', () => ({
 vi.mock('@/services/coverCache', () => ({
     cacheLocalSongOnlineCover: mocks.cacheLocalSongOnlineCover,
     removeCachedCover: mocks.removeCachedCover,
+}));
+vi.mock('@/services/localMetadataCoverDownloads', () => ({
+    releaseAutoMatchedCovers: mocks.releaseAutoMatchedCovers,
 }));
 
 const candidate: OnlineMetadataCandidate = {
@@ -284,5 +288,23 @@ describe('applyLocalSongMatchSelection', () => {
             .toEqual({ candidate, metadata: 'keep', cover: 'online' });
         expect(resolveLyricMatchMetadataSelection('qq', candidate, { useOnlineMetadata: false }))
             .toEqual({ candidate, metadata: 'imported', cover: 'keep' });
+    });
+
+    // 中-1 / 低-2：换封面之前先放掉这首还在下的自动匹配封面（并等它了结），它写完缓存后的核对才不会把这里写的删掉。
+    it('lets go of a matched cover still downloading before changing the cover, and only then', async () => {
+        await applyLocalSongMatchSelection({ songId: 'song', candidate, metadata: 'keep', cover: 'online', lyrics: 'keep' });
+        expect(mocks.releaseAutoMatchedCovers).toHaveBeenCalledWith(['song']);
+        expect(mocks.releaseAutoMatchedCovers.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.cacheLocalSongOnlineCover.mock.invocationCallOrder[0]);
+
+        vi.clearAllMocks();
+        await applyLocalSongMatchSelection({ songId: 'song', metadata: 'keep', cover: 'embedded', lyrics: 'keep' });
+        expect(mocks.releaseAutoMatchedCovers).toHaveBeenCalledWith(['song']);
+        expect(mocks.releaseAutoMatchedCovers.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.removeCachedCover.mock.invocationCallOrder[0]);
+
+        vi.clearAllMocks();
+        await applyLocalSongMatchSelection({ songId: 'song', metadata: 'keep', cover: 'keep', lyrics: 'keep', setPureMusicMark: true });
+        expect(mocks.releaseAutoMatchedCovers).not.toHaveBeenCalled();
     });
 });
