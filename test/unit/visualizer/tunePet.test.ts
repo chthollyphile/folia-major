@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REST } from '../../../src/components/visualizer/tune/mood';
-import { allows, createPet, type Doing, EDGE, keywordIn, type PetInput, PREFERENCES, TRICK_IDS, TRICKS } from '../../../src/components/visualizer/tune/pet';
+import { allows, cooldownOf, createPet, type Doing, EDGE, keywordIn, keywordsIn, type PetInput, TRICK_IDS, TRICKS, weightOf } from '../../../src/components/visualizer/tune/pet';
 import { perform } from '../../../src/components/visualizer/tune/tricks';
 import { characters } from '../../../src/components/visualizer/tune/tuning';
 
@@ -49,8 +49,20 @@ describe('Tune pet keywords', () => {
         expect(keywordIn('a lovely day')).toBeNull();
         expect(keywordIn('ほしいものは')).toBeNull();
         expect(keywordIn('sao anh không đến')).toBeNull();
-        // The earliest in the line wins.
+        // The earliest in the line comes first.
         expect(keywordIn('the moon and the stars')?.trick).toBe('moonGaze');
+        expect(keywordsIn('我爱你 下雨天').map(hit => hit.trick)).toEqual(['heartHands', 'umbrella']);
+    });
+
+    it('leaves the common words a keyword character is part of alone', () => {
+        for (const line of ['那些时光', '目光所及', '在我脑海里', '星期天', '花了很多钱', '小心一点', '站在舞台上', '手紙を書く',
+            'ニュースによると', '岁月如歌', 'Vì sao em lại khóc', 'ba bulan lagi']) {
+            expect(keywordIn(line), line).toBeNull();
+        }
+        // The same characters on their own still count.
+        expect(keywordIn('时光里有光')?.trick).toBe('fireflies');
+        expect(keywordIn('những vì sao')?.trick).toBe('stargaze');
+        expect(keywordIn('di bawah sinar bulan')?.trick).toBe('moonGaze');
     });
 
     it('brings a keyword prop once per line, with the gaps between and before the same again', () => {
@@ -63,9 +75,36 @@ describe('Tune pet keywords', () => {
     });
 
     it('lets a keyword prop wait for its line only, and not through the music\'s own move', () => {
-        const frames = run(20, t => ({ busy: t < 8, line: { index: t < 5 ? 0 : 1, text: t < 5 ? 'snow' : 'la la' } }));
-        // The snow line ended while the music was busy: no snow afterwards.
+        // The snow line ends (a gap with no line) while the music is busy: no snow afterwards.
+        const frames = run(20, t => ({ busy: t < 8, line: t < 5 ? { index: 0, text: 'snow' } : null }));
         expect(frames.some(f => f.doing?.id === 'catchSnow')).toBe(false);
+        // The same, with the music free before the line ends: snow.
+        expect(run(20, t => ({ busy: t < 3, line: t < 5 ? { index: 0, text: 'snow' } : null })).some(f => f.doing?.id === 'catchSnow')).toBe(true);
+    });
+
+    it('keeps 25 s between any two keyword props, one per line, and tries the next keyword when the first cools down', () => {
+        const words = ['rain', 'snow', 'cat', 'moon', 'sea', 'bird', 'tea'];
+        // A new line every 6 s, each with another keyword.
+        const props = doings(run(240, t => ({ line: { index: Math.floor(t / 6), text: words[Math.floor(t / 6) % words.length] } })))
+            .filter(d => d.keyword);
+        expect(props.length).toBeGreaterThan(5);
+        for (let k = 1; k < props.length; k++) expect(props[k].start - props[k - 1].start).toBeGreaterThanOrEqual(25);
+        // Love at 0 s, then love and rain in one line at 30 s: love is cooling down, rain comes.
+        const second = doings(run(60, t => ({ line: t < 6 ? { index: 0, text: 'love' } : t >= 30 && t < 36 ? { index: 1, text: 'love in the rain' } : null })))
+            .filter(d => d.keyword).map(d => d.id);
+        expect(second).toEqual(['heartHands', 'umbrella']);
+    });
+
+    it('looks at the line again after a seek', () => {
+        const pet = createPet(5);
+        const input: PetInput = { dt: 1 / FPS, act: 'look', left: 1e9, standing: true, busy: false, calm: false, still: false, character: 'claude', line: { index: 0, text: 'rain' } };
+        for (let k = 0; k < 10 * FPS; k++) pet.step(input);
+        // Back over the same line, 100 s on: the umbrella again.
+        for (let k = 0; k < 100 * FPS; k++) pet.step({ ...input, line: null });
+        pet.seek();
+        let again = false;
+        for (let k = 0; k < 5 * FPS; k++) again ||= pet.step(input)?.id === 'umbrella';
+        expect(again).toBe(true);
     });
 });
 
@@ -84,12 +123,12 @@ describe('Tune pet idle doings', () => {
         for (const d of list) {
             const def = TRICKS[d.id as keyof typeof TRICKS];
             expect(d.end - d.start).toBeLessThanOrEqual(def.seconds[1] + 0.05);
-            expect(def.weight * (PREFERENCES.claude[d.id as keyof typeof TRICKS] ?? 1)).toBeGreaterThan(0);
+            expect(weightOf(d.id as keyof typeof TRICKS, 'claude')).toBeGreaterThan(0);
         }
         const byId = new Map<string, number>();
         for (const d of list) {
             const last = byId.get(d.id);
-            if (last !== undefined) expect(d.start - last).toBeGreaterThanOrEqual(TRICKS[d.id as keyof typeof TRICKS].cooldown);
+            if (last !== undefined) expect(d.start - last).toBeGreaterThanOrEqual(cooldownOf(d.id as keyof typeof TRICKS, 'claude'));
             byId.set(d.id, d.end);
         }
         for (let k = 1; k < list.length; k++) expect(list[k].start - list[k - 1].end).toBeGreaterThan(3.5);
@@ -126,6 +165,13 @@ describe('Tune pet idle doings', () => {
         expect(run(60, () => ({ still: true })).every(f => f.doing === null)).toBe(true);
     });
 
+    it('leans each character to its favourites, a keyword-only one included', () => {
+        const count = (character: string, id: string) => doings(run(1800, () => ({ character }))).filter(d => d.id === id).length;
+        expect(count('gemini', 'stargaze')).toBeGreaterThan(0);
+        expect(count('claude', 'stargaze')).toBe(0);
+        expect(count('claude', 'read')).toBeGreaterThan(count('chatgpt', 'read'));
+    });
+
     it('runs every character, one without a preference row included, with no change to the tables', () => {
         for (const character of [...characters, 'someone-new']) {
             expect(doings(run(200, () => ({ character }))).length, character).toBeGreaterThan(3);
@@ -138,7 +184,7 @@ describe('Tune doings on the figure', () => {
         for (const id of TRICK_IDS) {
             let last = REST;
             for (let age = 0; age <= 4; age += 1 / FPS) {
-                const pose = perform(REST, { id, age, length: 4, keyword: false, variant: 0.5 }, true, false);
+                const pose = perform(REST, { id, age, clock: age, length: 4, keyword: false, variant: 0.5 }, true);
                 expect(Math.abs(pose.low - last.low), `${id} at ${age.toFixed(2)}`).toBeLessThanOrEqual(1);
                 if (pose.low > 0) expect(pose.air).toBe(0);
                 if (age < EDGE || 4 - age < EDGE) expect(pose.arms, id).toBe('down');
@@ -148,8 +194,8 @@ describe('Tune doings on the figure', () => {
     });
 
     it('leaves the hands to the act where they are busy', () => {
-        const pose = perform({ ...REST, arms: 'down' }, { id: 'read', age: 2, length: 6, keyword: false, variant: 0 }, false, false);
+        const pose = perform({ ...REST, arms: 'down' }, { id: 'read', age: 2, clock: 2, length: 6, keyword: false, variant: 0 }, false);
         expect(pose.arms).toBe('down');
-        expect(perform(REST, { id: 'read', age: 2, length: 6, keyword: false, variant: 0 }, true, false).arms).toBe('hold');
+        expect(perform(REST, { id: 'read', age: 2, clock: 2, length: 6, keyword: false, variant: 0 }, true).arms).toBe('hold');
     });
 });

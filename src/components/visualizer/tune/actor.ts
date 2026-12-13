@@ -44,12 +44,17 @@ export function figureY(s: Stage, beat = 0) {
 /** The sheet row the sprite is anchored at (the ground under the figure, or the desk, the log, the plane). */
 export const sheetBase = (act: string) => 16 + (act === 'fly' ? 16 : act === 'type' ? 18 : act === 'warm' ? 26 : 22);
 
-/** The head's top and the mouth on the 48 × 48 sheet, lift included: where effects.ts puts Zs, notes and bubbles. */
-export function headOnSheet(s: Stage, character: Character) {
-    const y = figureY(s);
+/**
+ * The head's top and the mouth on the 48 × 48 sheet, lift included: where effects.ts puts Zs, notes and bubbles.
+ * `beat` as for paintActor (the strum and the typing bob with it).
+ */
+export function headOnSheet(s: Stage, character: Character, beat: number) {
+    const y = figureY(s, beat);
     const lift = 16 - s.pose.air;
     if (character === 'original') return { top: lift + y, mouth: lift + y + 5 };
-    const chin = y + (s.act === 'fly' ? 5 : 3);
+    // A persona sitting at a free stop is drawn a pixel lower (portraits.ts).
+    const sits = s.pose.low === 2 && (s.act === 'listen' || s.act === 'look') ? 1 : 0;
+    const chin = y + sits + (s.act === 'fly' ? 5 : 3);
     return { top: lift + chin - 12, mouth: lift + chin - 2 };
 }
 
@@ -91,7 +96,8 @@ function originalHands(y: number, arms: string, side: number, raised: number, ga
         case 'wave': return { right: [30 + side, y - 2], left, links: [[30, y]] };
         case 'point': return { right: [31, y - 2], left, links: [[30, y]] };
         case 'up': return { right: [31, y - 2], left: [15, y - 2], links: [[30, y], [17, y]] };
-        case 'mouth': return { right: [30, y + 1], left };
+        // In front of the body, by the mouth (row y + 5, x 23–24): a cup or a flower held there reads as drunk or smelt.
+        case 'mouth': return { right: [26, y + 4], left, front: true };
         case 'eyes': return { right: [30, y + 1 - side], left: [16, y + side] };
         case 'head': return { right: [29 + side, y - 2], left, links: [[29 + side, y]] };
         case 'hold': return { right: [27, y + 5], left: [19, y + 5], front: true };
@@ -194,14 +200,15 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         return { anchor: 26, body };
     }
     if (act === 'guitar') {
-        if (character !== 'original') ctx.translate(-2, -2);
+        // The guitar alone moves up and left on a persona; the props drawn after it stay on the figure.
+        const shift = character === 'original' ? 0 : -2;
         guitar.forEach((line, i) => {
             for (let j = 0; j < line.length; j++) {
                 const c = line[j];
-                if (c !== '.') rect(16 + j, y + 4 + i, 1, 1, c === 'b' ? cream : c === 'n' ? brown : c === 'p' ? orange : dark);
+                if (c !== '.') rect(16 + j + shift, y + 4 + i + shift, 1, 1, c === 'b' ? cream : c === 'n' ? brown : c === 'p' ? orange : dark);
             }
         });
-        rect(18, y + 7 + bob, 2, 1, character === 'original' ? orange : '#ffe3d3');
+        rect(18 + shift, y + 7 + bob + shift, 2, 1, character === 'original' ? orange : '#ffe3d3');
     }
     return { anchor: 22, body };
 }

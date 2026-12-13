@@ -7,7 +7,7 @@ import { type Doing, EDGE, type TrickId } from './pet';
 // a doing never snaps into or out of its pose. A calm theme runs them at half speed.
 
 type Moment = {
-    /** Seconds into the doing, slowed for a calm theme. */
+    /** Seconds into the doing's moves (its clock: slowed for a calm theme). */
     c: number;
     d: Doing;
     /** The hands are free (a listen or look stop): elsewhere only the face and head take part. */
@@ -72,7 +72,7 @@ export function edgeOf(d: Doing) {
  * The pose to draw: the mood's, with the doing laid over it. `hands` false (tea, the fire, the plane, the desk, the
  * guitar) keeps the hands as the act has them. The beat's nod and step give way to the doing.
  */
-export function perform(pose: Pose, d: Doing | null, hands: boolean, calm: boolean): Pose {
+export function perform(pose: Pose, d: Doing | null, hands: boolean): Pose {
     if (!d) return pose;
     const base: Pose = { ...pose, dip: 0, step: 0 };
     if (edgeOf(d)) {
@@ -80,7 +80,7 @@ export function perform(pose: Pose, d: Doing | null, hands: boolean, calm: boole
         const low = SITS.has(d.id) && pose.low < 2 ? 1 : pose.low;
         return { ...base, low, air: low > 0 ? 0 : pose.air };
     }
-    const c = d.age * (calm ? 0.5 : 1);
+    const c = d.clock;
     const patch = ON[d.id]({ c, d, hands });
     const merged: Pose = { ...base, ...patch, air: Math.max(pose.air, patch.air ?? 0) };
     // The hands stay as the act has them where they are busy; standing doings keep the mood's crouch or sit.

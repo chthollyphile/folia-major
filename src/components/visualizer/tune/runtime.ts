@@ -17,7 +17,7 @@ import { keywordTones, type Tones } from './keywords';
 import { lyricLayer } from './lyricLayer';
 import { clearLyrics, type GlyphFallback, layoutLyrics, pixelFont, planLyrics, prepareLyrics } from './lyrics';
 import { createMood, lyricCues, REST } from './mood';
-import { createPet, type TrickId } from './pet';
+import { createPet, type Doing, type TrickId } from './pet';
 import { drawScene } from './scenes';
 import { actAt } from './stage';
 import { reportShownScene, withdrawShownScene } from './shownScene';
@@ -103,8 +103,11 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let cues = lyricCues(song.lines);
     // The little doings between the music's (pet.ts), on the scene's clock, seeded by the song.
     const pet = createPet(hashVisualizerSeed(`${song.seed}:pet`));
-    // DEV: `__tuneDebug.trick('umbrella')` plays a doing next, for looking at one without waiting for it.
-    const debug = { trick: (id: TrickId) => pet.force(id) };
+    // DEV: `__tuneDebug.trick('umbrella')` plays a doing next, for looking at one without waiting for it;
+    // `__tuneDebug.doing()` is the one under way.
+    let doingNow: Doing | null = null;
+    let petNow = 0;
+    const debug = { trick: (id: TrickId) => pet.force(id), doing: () => doingNow };
     if (import.meta.env.DEV) (window as unknown as { __tuneDebug?: typeof debug }).__tuneDebug = debug;
     let since = Infinity;
     let seed = song.seed;
@@ -142,6 +145,10 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
         const calm = props.theme.animationIntensity === 'calm';
         const { act, left } = actAt(scene, walk);
         const moved = pace(props, now, dt, act);
+        // A seek (as the mood takes one): the doing put away, the line under the playhead looked at again.
+        if (now < petNow - 0.5 || now > petNow + 3) pet.seek();
+        petNow = now;
+        const hands = act === 'listen' || act === 'look';
         const index = props.currentLineIndex;
         const sung = index >= 0 && index < current.lines.length ? current.lines[index] : null;
         const trick = pet.step({
@@ -149,14 +156,15 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             act,
             left,
             standing: moved.kind !== 'sit',
-            busy: moved.kind === 'jump' || moved.kind === 'wave' || moved.pose.arms === 'point' || moved.pose.air > 0,
+            // The music's own move, where it is drawn: a hop anywhere, waving and pointing only where the hands are free.
+            busy: moved.pose.air > 0 || (hands && (moved.kind === 'jump' || moved.kind === 'wave' || moved.pose.arms === 'point')),
             calm,
             still: Boolean(props.staticMode),
             character: props.character,
             line: sung && now >= sung.startTime && now < sung.endTime ? { index, text: sung.fullText } : null,
         });
-        const hands = act === 'listen' || act === 'look';
-        return { ...moved, pose: perform(moved.pose, trick, hands, calm), trick };
+        doingNow = trick;
+        return { ...moved, pose: perform(moved.pose, trick, hands), trick };
     }
 
     /** The mood alone: the music's and the lyrics' moves. */
@@ -199,7 +207,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             holding = felt.hold;
             let actor = drawScene(grid, scene, elapsed, walk, felt.pose, felt.trick);
             decorate(grid, actor, props.character);
-            drawEffects(grid, actor, props.character);
+            drawEffects(grid, actor, props.character, felt.beat);
             if (progress < 1) {
                 // The pose is the new scene's act's: the old scene's character just stands.
                 const old = drawScene(back, previous, elapsed, walk, REST);

@@ -57,7 +57,7 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
     if (!d) return;
     // Props come and go with the doing's way in and out, held only in between.
     const on = d.age >= EDGE && d.length - d.age >= EDGE;
-    const c = d.age;
+    const c = d.clock;
     const [hx, hy] = body.hand;
     const [mx, my] = body.held;
     switch (d.id) {
@@ -73,7 +73,8 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
             return;
         case 'yoyo': {
             if (!on) return;
-            const length = 3 + Math.round(6 * Math.abs(Math.sin(c * 3)));
+            // Down and up on its string, never under the feet.
+            const length = Math.min(3 + Math.round(6 * Math.abs(Math.sin(c * 3))), Math.max(2, body.ground - 3 - hy));
             for (let i = 1; i < length; i++) dot(ctx, hx + 1, hy + 1 + i, COLORS.c);
             dot(ctx, hx, hy + length, COLORS.r, 3, 2);
             return;
@@ -112,7 +113,7 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
             if (!on) return;
             // Held by the hand on the head: the shaft up from it, the canopy over the whole figure (x 14..34).
             stamp(ctx, 14, body.top - 8, UMBRELLA);
-            for (let y = body.top - 3; y < hy; y++) dot(ctx, hx + 1, y, COLORS.k);
+            for (let y = body.top - 4; y < hy; y++) dot(ctx, hx + 1, y, COLORS.k);
             return;
         case 'smellFlower':
             if (on) stamp(ctx, hx - 2, hy - 4, FLOWER);

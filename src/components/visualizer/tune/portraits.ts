@@ -116,8 +116,9 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
     };
     const { act, t, time, pose } = s;
     const fly = act === 'fly';
-    // Folia holds her headphones at the free stops, unless the hands are busy waving or pointing.
-    const listening = id === 'folia' && (fly || act === 'listen' || act === 'look') && pose.arms === 'down';
+    // Folia holds her headphones at the free stops, unless the hands are busy waving or pointing, or a little doing
+    // has the face (its eyes and mouth are drawn).
+    const listening = id === 'folia' && (fly || act === 'listen' || act === 'look') && pose.arms === 'down' && !s.trick;
     const chin = y + (fly ? 5 : 3);
     const top = chin - head.length;
     const sway = Math.round(Math.sin(t * 2));

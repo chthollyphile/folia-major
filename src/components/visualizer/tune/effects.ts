@@ -12,8 +12,14 @@ import type { Character } from './tuning';
 // Positions come from the figure's sheet (actor.ts), so they follow any character, any size and the jump.
 
 const HEART = ['.#.#.', '#####', '#####', '.###.', '..#..'];
+/** Stars over the head for stargazing, as sheet offsets: x from the middle, y from the head's top. */
+const STARS = [-12, -10, 10, -14, 2, -20];
 
-export function drawEffects(g: Grid, s: Stage, character: Character) {
+/** Below this a cell is left to the scenery: a nearly dark character would punch a hole in it. */
+const FAINT = 0.05;
+
+/** `beat` as for paintActor, so the head is where the sprite has it. */
+export function drawEffects(g: Grid, s: Stage, character: Character, beat: number) {
     const d = s.trick;
     if (!d) return;
     // Cells per art pixel: across, and down (a cell is twice as tall as wide).
@@ -21,15 +27,20 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
     const uy = ux / 2;
     const base = sheetBase(s.act);
     const at = (ax: number, ay: number) => [s.x + (ax - 24) * ux, s.y - (base - ay) * uy] as const;
-    const put = (x: number, y: number, char: string, light: number) => g.put(Math.round(x), Math.round(y), char, Math.max(0, light), 1);
-    const head = headOnSheet(s, character);
+    const put = (x: number, y: number, char: string, light: number) => {
+        if (light >= FAINT) g.put(Math.round(x), Math.round(y), char, light, 1);
+    };
+    const art = (x: number, y: number, rows: string[], light: number) => {
+        if (light >= FAINT) stamp(g, Math.round(x), Math.round(y), rows, light);
+    };
+    const head = headOnSheet(s, character, beat);
     const [, top] = at(24, head.top);
     const [right] = at(33, head.top);
     const [mouthX, mouthY] = at(26, head.mouth);
     const persona = character !== 'original';
     const [outX, outY] = at(33, head.top + (persona ? 13 : 3));
     const [upX, upY] = at(34, head.top + (persona ? 4 : -2));
-    const c = d.age;
+    const c = d.clock;
     const fade = Math.min(1, d.age / EDGE, (d.length - d.age) / EDGE);
     switch (d.id) {
         case 'doze':
@@ -41,7 +52,7 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
         case 'hum':
             for (let k = 0; k < 2; k++) {
                 const ph = (c * 0.5 + k / 2) % 1;
-                stamp(g, Math.round(right + 2 + ph * 6 + k * 3), Math.round(top - 3 - ph * 4), note, 0.8 * Math.sin(ph * Math.PI) * fade);
+                art(right + 2 + ph * 6 + k * 3, top - 3 - ph * 4, note, 0.8 * Math.sin(ph * Math.PI) * fade);
             }
             return;
         case 'bubbles':
@@ -66,16 +77,16 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
             return;
         }
         case 'butterfly': {
+            // Round the head, a little wider than it, so the figure does not hide it.
             const angle = c * 1.6 + d.variant * 6;
-            const x = s.x + Math.cos(angle) * 7;
-            const y = top - 2 + Math.sin(angle * 1.3) * 2;
+            const [x, y] = at(24 + Math.cos(angle) * 15, head.top - 3 + Math.sin(angle * 1.3) * 4);
             const open = Math.floor(c * 8) % 2;
             put(x, y, open ? '}' : ')', 0.9 * fade);
             put(x + 1, y, open ? '{' : '(', 0.9 * fade);
             return;
         }
         case 'tinker':
-            tinker(g, s, d.age, s.pose.arms === 'out', fade);
+            tinker(g, s, c, s.pose.arms === 'out', fade);
             return;
         case 'umbrella': {
             // Off the canopy's two edges (props.ts: x 14..34, four rows above the head) to the ground.
@@ -90,13 +101,13 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
             return;
         }
         case 'stargaze':
-            [[-6, -5], [5, -7], [1, -10]].forEach(([dx, dy], k) => {
-                const on = Math.floor(c * 3 + k) % 2;
-                put(s.x + dx, top + dy, on ? '*' : '+', (0.6 + 0.3 * Math.sin(c * 4 + k)) * fade);
-            });
+            for (let k = 0; k < STARS.length; k += 2) {
+                const [x, y] = at(24 + STARS[k], head.top + STARS[k + 1]);
+                put(x, y, Math.floor(c * 3 + k) % 2 ? '*' : '+', (0.6 + 0.3 * Math.sin(c * 4 + k)) * fade);
+            }
             return;
         case 'moonGaze':
-            stamp(g, Math.round(s.x + 4), Math.round(top - 9), crescent, 0.85 * fade);
+            art(s.x + 4, top - 9, crescent, 0.85 * fade);
             return;
         case 'catchSnow':
             for (let k = 0; k < 5; k++) {
@@ -119,14 +130,16 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
         }
         case 'heartHands': {
             const ph = Math.min(1, Math.max(0, (c - 0.3) / 2));
-            stamp(g, Math.round(s.x - 2), Math.round(top - 2 - ph * 5), HEART, 0.9 * (1 - ph * 0.5) * fade);
+            art(s.x - 2, top - 2 - ph * 5, HEART, 0.9 * (1 - ph * 0.5) * fade);
             return;
         }
         case 'fireflies':
             for (let k = 0; k < 6; k++) {
                 const angle = c * (0.8 + k * 0.15) + k;
                 const pulse = Math.max(0, Math.sin(c * 4 + k * 1.3));
-                put(s.x + Math.cos(angle) * 8, top + 4 + Math.sin(angle) * 3, pulse > 0.6 ? '*' : '.', (0.35 + 0.6 * pulse) * fade);
+                // Round the figure, wider than it: inside, the sprite would hide them.
+                const [x, y] = at(24 + Math.cos(angle) * 19, head.top + 10 + Math.sin(angle) * 8);
+                put(x, y, pulse > 0.6 ? '*' : '.', (0.35 + 0.6 * pulse) * fade);
             }
             return;
         // Only the pose (tricks.ts) or the props on the sheet (props.ts): nothing in the grid.
@@ -140,25 +153,29 @@ export function drawEffects(g: Grid, s: Stage, character: Character) {
  * windows light up and its chimney puffs. A sprout, where there is nothing, is on the sheet (props.ts). */
 function tinker(g: Grid, s: Stage, age: number, poking: boolean, fade: number) {
     const target = tinkerTarget(s);
+    const put = (x: number, y: number, char: string, light: number) => {
+        if (light >= FAINT) g.put(x, y, char, light, 1);
+    };
     if (target === 'lamp') {
         const x = Math.floor(s.world * 0.52) + 9;
-        g.put(x - s.cam + 1, hillGround(g, x) - 6, poking && Math.floor(age * 8) % 2 ? 'O' : '*', 0.7 + 0.3 * fade, 1);
+        put(x - s.cam + 1, hillGround(g, x) - 6, poking && Math.floor(age * 8) % 2 ? 'O' : '*', 0.7 + 0.3 * fade);
     } else if (target === 'cabin') {
         const cabin = Math.floor(s.world * 0.7) - s.cam + 6;
         const light = poking ? 1 : 0.7;
         for (const x of [cabin + 5, cabin + 9]) {
-            g.put(x, g.floor - 2, '#', light * fade, 1);
-            g.put(x + 1, g.floor - 2, '#', light * fade, 1);
+            put(x, g.floor - 2, '#', light * fade);
+            put(x + 1, g.floor - 2, '#', light * fade);
         }
         for (let k = 0; k < 3; k++) {
             const ph = (age * 0.7 + k / 3) % 1;
-            g.put(cabin + 6 + Math.round(ph * 3), g.floor - 9 - Math.round(ph * 6), 'O', 0.6 * Math.sin(ph * Math.PI) * fade, 1);
+            put(cabin + 6 + Math.round(ph * 3), g.floor - 9 - Math.round(ph * 6), 'O', 0.6 * Math.sin(ph * Math.PI) * fade);
         }
     } else if (target === 'deck') {
         const deck = Math.floor(s.world * 0.53) - s.cam + 8;
         for (let k = 0; k < 2; k++) {
             const ph = (age * 0.6 + k / 2) % 1;
-            stamp(g, deck + 8 + k * 4, Math.round(g.floor - 6 - ph * 5), note, 0.8 * Math.sin(ph * Math.PI) * fade);
+            const light = 0.8 * Math.sin(ph * Math.PI) * fade;
+            if (light >= FAINT) stamp(g, deck + 8 + k * 4, Math.round(g.floor - 6 - ph * 5), note, light);
         }
     }
 }
