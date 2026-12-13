@@ -59,7 +59,7 @@ import { LOCAL_MUSIC_UPDATED_EVENT, LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPa
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
 import { buildLocalSongLyricMatchContext } from '../../../../utils/lyrics/localSongMatchContext';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
-import { setStatusMessage as setStatusMsg, beginStatusLoading, cancelStatusLoading, withStatusLoadingResult } from '../../../../stores/useStatusMessageStore';
+import { setStatusMessage as setStatusMsg, beginStatusLoading, cancelStatusLoading, sayStatusResult } from '../../../../stores/useStatusMessageStore';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
 import { setActiveLocalLyricsSource, setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setPlayerState, setPlayQueue, startLoadingToPlay } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDroppedSoFar, providerDropsSoFar, replaceShownSong, showSong, startPlay } from '../currentSong';
@@ -107,12 +107,12 @@ const shouldReportShiftedLyricFile = (localSong: LocalSong, lyricsSource: string
 // What a song's start ends with: in the place of the card of the song before, and of its own loader, whose strokes
 // morph into it.
 const sayPlaybackResult = (message: StatusMessage) => {
-    setStatusMsg(withStatusLoadingResult({ ...message, channel: 'playback-load' }));
+    sayStatusResult({ ...message, channel: 'playback-load' });
 };
 
 // The result of a best-lyrics match asked for by hand takes its loader's place.
 const sayBestLyricResult = (message: StatusMessage) => {
-    setStatusMsg(withStatusLoadingResult({ ...message, channel: 'best-lyric-match' }));
+    sayStatusResult({ ...message, channel: 'best-lyric-match' });
 };
 
 // The presses on a Navidrome song's star, by the song's id. (An online song's go through omni.)

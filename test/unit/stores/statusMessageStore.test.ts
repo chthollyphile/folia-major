@@ -8,7 +8,9 @@ import {
     dismissStatusMessage,
     dropWaitingStatusLoaders,
     failStatusLoading,
+    keepOwnLoadedCard,
     reviseStatusLoading,
+    sayStatusResult,
     setStatusMessage,
     updateStatusChannel,
     useStatusMessageStore,
@@ -204,6 +206,66 @@ describe('status message store', () => {
             setStatusMessage({ type: 'info', text: 'next song', channel: 'playback-load' });
             updateStatusChannel('playback-load', current => (current === last ? { ...failure, text: 'stale tick' } : current));
             expect(texts()).toEqual(['next song', 'on top']);
+        });
+    });
+
+    describe('results said in a channel', () => {
+        beforeEach(() => { vi.useFakeTimers(); });
+        afterEach(() => { vi.useRealTimers(); });
+        const shown = (text: string) => {
+            const loading = beginStatusLoading(text, { channel: 'playback-load' });
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            return loading;
+        };
+        const countdown = { type: 'error', text: 'unavailable', persistent: true, channel: 'playback-load', onCancel: () => {}, cancelLabel: 'Cancel', countdown: { text: '5', seconds: 5, totalMs: 5000 } } satisfies StatusMessage;
+
+        it('keeps the play\'s waiting loader from showing once its failure is said, even after the failure was closed', () => {
+            const loading = beginStatusLoading('loading', { channel: 'playback-load' });
+            sayStatusResult({ type: 'error', text: 'failed', channel: 'playback-load' }, loading);
+            expect(texts()).toEqual(['failed']);
+            dismissStatusChannel('playback-load');
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            expect(entries()).toEqual([]);
+        });
+
+        it('keeps a loader waiting in the channel from covering a click to play said after it', () => {
+            beginStatusLoading('loading', { channel: 'playback-load' });
+            sayStatusResult({ type: 'info', text: 'click to play', channel: 'playback-load' });
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            expect(texts()).toEqual(['click to play']);
+        });
+
+        it('turns a shown loader into the failure instead of letting the loader swallow it', () => {
+            const loading = shown('loading');
+            sayStatusResult({ type: 'error', text: 'playback error', channel: 'playback-load' });
+            expect(entries()).toHaveLength(1);
+            expect(newest()).toMatchObject({ text: 'playback error', activity: 'error', activityId: loading.activityId });
+        });
+
+        it('leaves a running countdown in its place, with its cancel button', () => {
+            setStatusMessage(countdown);
+            sayStatusResult({ type: 'info', text: 'click to play', channel: 'playback-load' });
+            sayStatusResult({ type: 'info', text: 'source not enabled', channel: 'playback-load' });
+            sayStatusResult({ type: 'error', text: 'playback error', channel: 'playback-load' });
+            expect(entries()).toHaveLength(1);
+            expect(newest()).toBe(countdown);
+        });
+
+        it('keeps only the play\'s own "loaded" once it loads, not a stale failure that took its loader card', () => {
+            const songB = shown('loading B');
+            // Song A, overtaken by B, says its failure late: it takes B's loader card.
+            sayStatusResult({ type: 'error', text: 'A failed', channel: 'playback-load' });
+            expect(newest()).toMatchObject({ text: 'A failed', activityId: songB.activityId });
+            completeStatusLoading(songB, 'loaded');
+            updateStatusChannel('playback-load', keepOwnLoadedCard(songB));
+            expect(entries()).toEqual([]);
+
+            const songC = shown('loading C');
+            completeStatusLoading(songC, 'loaded');
+            updateStatusChannel('playback-load', keepOwnLoadedCard(songC));
+            expect(newest()).toMatchObject({ text: 'loaded', activity: 'success', activityId: songC.activityId });
+            updateStatusChannel('playback-load', keepOwnLoadedCard(null));
+            expect(entries()).toEqual([]);
         });
     });
 

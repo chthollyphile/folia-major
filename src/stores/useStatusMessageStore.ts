@@ -195,8 +195,8 @@ export const dismissStatusMessage = (message: StatusMessage) => {
  */
 export const STATUS_LOADING_DELAY_MS = 300;
 
-/** Loaders begun but not shown yet: activity id → the timer that shows it. */
-const pendingLoaders = new Map<number, ReturnType<typeof setTimeout>>();
+/** Loaders begun but not shown yet: activity id → the timer that shows it, and the channel it shows in. */
+const pendingLoaders = new Map<number, { timer: ReturnType<typeof setTimeout>; channel: StatusChannel }>();
 
 /** Shows a loader in its channel's place, unless an error holds that place. */
 const showLoader = (message: StatusMessage & { channel: StatusChannel }) => {
@@ -206,16 +206,25 @@ const showLoader = (message: StatusMessage & { channel: StatusChannel }) => {
 /** Takes a loader out of waiting; says whether it was still waiting (so it never showed). */
 const settlePending = (loading: StatusMessage): boolean => {
     const id = loading.activityId;
-    const timer = id === undefined ? undefined : pendingLoaders.get(id);
-    if (id === undefined || timer === undefined) return false;
-    clearTimeout(timer);
+    const pending = id === undefined ? undefined : pendingLoaders.get(id);
+    if (id === undefined || pending === undefined) return false;
+    clearTimeout(pending.timer);
     pendingLoaders.delete(id);
     return true;
 };
 
+/** Takes every loader still waiting to show in `channel` out of waiting: none of them shows any more. */
+export const settleWaitingStatusLoaders = (channel: StatusChannel) => {
+    pendingLoaders.forEach((pending, id) => {
+        if (pending.channel !== channel) return;
+        clearTimeout(pending.timer);
+        pendingLoaders.delete(id);
+    });
+};
+
 /** Forgets every loader still waiting to show. For tests: a play one case left in flight must not show its loader in the next. */
 export const dropWaitingStatusLoaders = (): void => {
-    pendingLoaders.forEach(timer => clearTimeout(timer));
+    pendingLoaders.forEach(pending => clearTimeout(pending.timer));
     pendingLoaders.clear();
 };
 
@@ -237,7 +246,7 @@ export const beginStatusLoading = (text: string, { channel, isCurrent }: { chann
         pendingLoaders.delete(id);
         if (!isCurrent || isCurrent()) showLoader(message);
     }, STATUS_LOADING_DELAY_MS);
-    pendingLoaders.set(id, timer);
+    pendingLoaders.set(id, { timer, channel });
     return message;
 };
 
@@ -269,12 +278,37 @@ export const reviseStatusLoading = (loading: StatusMessage | null, patch: Partia
     updateOwnLoader(loading, shown => ({ ...shown, ...patch }));
 };
 
+/** `message` as the result of the loader `shown`, when it is one: it keeps the loader's activity id. */
+const asResultOf = (shown: StatusMessage | null, message: StatusMessage): StatusMessage => (
+    (message.type === 'success' || message.type === 'error') && shown?.activity === 'loading' && shown.activityId !== undefined
+        ? { ...message, activity: message.type, activityId: shown.activityId }
+        : message
+);
+
 /** A result told in a channel whose card is still a loader becomes that loader's result (the loader's strokes
  *  morph into it). Decorate before callers retain a toast by identity (for example a skip countdown). */
 export const withStatusLoadingResult = (message: StatusMessage): StatusMessage => {
-    if (message.channel === undefined || (message.type !== 'success' && message.type !== 'error')) return message;
+    if (message.channel === undefined) return message;
     const shown = liveEntries(useStatusMessageStore.getState()).find(entry => entry.message.channel === message.channel)?.message;
-    return shown?.activity === 'loading' && shown.activityId !== undefined
-        ? { ...message, activity: message.type, activityId: shown.activityId }
-        : message;
+    return asResultOf(shown ?? null, message);
 };
+
+/**
+ * Says an operation's result (or what it waits on, such as a click to play) in its channel. The operation's
+ * loader still waiting to show (`loading`; without it, every loader waiting in that channel) no longer shows,
+ * so it cannot cover the result later, nor stay up once the result was closed. A loader shown there morphs
+ * into the result. A countdown running there keeps its place: its cancel button and its timer go together.
+ */
+export const sayStatusResult = (message: StatusMessage & { channel: StatusChannel }, loading?: StatusMessage | null): void => {
+    if (loading) settlePending(loading);
+    else settleWaitingStatusLoaders(message.channel);
+    updateStatusChannel(message.channel, shown => (shown?.countdown ? shown : asResultOf(shown, message)));
+};
+
+/**
+ * The channel's card once `loading`'s operation has loaded: its own loader's result, morphed in place, stays;
+ * anything else there (the song before's failure, a result that took this loader's card) goes.
+ */
+export const keepOwnLoadedCard = (loading: StatusMessage | null) => (card: StatusMessage | null): StatusMessage | null => (
+    loading && card?.activityId === loading.activityId && card?.activity === 'success' ? card : null
+);

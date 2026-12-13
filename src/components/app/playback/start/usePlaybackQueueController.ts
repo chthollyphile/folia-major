@@ -65,7 +65,7 @@ import { dispatchSearchTrackAction } from '../../search/searchTrackActions';
 import { createLocalSearchCollectionsReader } from '../../search/localSearchCollections';
 import { playbackFade } from '../../../../services/playbackFade';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
-import { setStatusMessage as setStatusMsg, beginStatusLoading, completeStatusLoading, failStatusLoading, cancelStatusLoading, reviseStatusLoading, withStatusLoadingResult, dismissStatusChannel, updateStatusChannel } from '../../../../stores/useStatusMessageStore';
+import { setStatusMessage as setStatusMsg, beginStatusLoading, completeStatusLoading, failStatusLoading, cancelStatusLoading, reviseStatusLoading, withStatusLoadingResult, dismissStatusChannel, updateStatusChannel, sayStatusResult, settleWaitingStatusLoaders, keepOwnLoadedCard } from '../../../../stores/useStatusMessageStore';
 import { setAudioSrc, setCachedCoverUrl, setCurrentLineIndex, setCurrentSong, setDuration, setIsFmMode, setPlayQueue, setPlayerState, startLoadingToPlay, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDroppedSoFar, providerDropsSoFar, providerPlaysDroppedSoFar, showSong, startOfAskedSong, startPlay, withdrawAsk } from '../currentSong';
 import { personalFmEndingsSoFar } from '../personalFmEndings';
@@ -204,9 +204,10 @@ const pauseWhatIsSounding = (audio: HTMLAudioElement | null) => {
 };
 
 // What a play ends with (its failure, a stop): the card of the song being started, in place of its loader,
-// whose strokes morph into the result.
-const sayPlaybackResult = (message: StatusMessage) => {
-    setStatusMsg(withStatusLoadingResult({ ...message, channel: 'playback-load' }));
+// whose strokes morph into the result. `loading`: the play's own loader, which no longer shows if it still
+// waits (without it, no loader waiting in the channel shows any more); see sayStatusResult.
+const sayPlaybackResult = (message: StatusMessage, loading?: StatusMessage | null) => {
+    sayStatusResult({ ...message, channel: 'playback-load' }, loading);
 };
 
 // A sign-in that has run out comes with the button that opens the sign-in window for that platform.
@@ -493,6 +494,8 @@ export function usePlaybackQueueController({
             closeOwnCard();
             onCancel?.();
         };
+        // A loader still waiting in the channel would cover the countdown, its buttons with it.
+        settleWaitingStatusLoaders('playback-load');
         const resultMessage = withStatusLoadingResult({ ...said, channel: 'playback-load' });
         const buildMessage = (seconds: number): StatusMessage => ({
             ...resultMessage,
@@ -735,7 +738,7 @@ export function usePlaybackQueueController({
                 shouldAutoPlayRef.current = false;
                 pauseWhatIsSounding(audioRef.current);
                 setPlayerState(PlayerState.IDLE);
-                sayPlaybackResult(withSignInAction(shown, said, t));
+                sayPlaybackResult(withSignInAction(shown, said, t), loadingMessage);
             };
             if (stopsPlayback(shown, readAutoSkipUnplayable())) {
                 stopHere();
@@ -787,7 +790,7 @@ export function usePlaybackQueueController({
                         if (onFmLanding && !rewritten && retryFm && isLatestPlaybackRequest() && playSongCallIdRef.current === playSongCallId) registerPersonalFmLanding(retryQueue, onFmLanding);
                         void latestQueueActionsRef.current.playSong(song, retryQueue, retryFm, { ...deferredPlayOptions, unavailableSkipCount: 0 });
                     },
-                } : said);
+                } : said, loadingMessage);
             }
             tellFailure(shown, false);
         };
@@ -870,7 +873,7 @@ export function usePlaybackQueueController({
             if (!localData) {
                 restoreFmModeIfNotLanded();
                 isLatestPlaybackRequest.abandon();
-                sayPlaybackResult({ type: 'error', text: t('status.localFilePlaybackError') });
+                sayPlaybackResult({ type: 'error', text: t('status.localFilePlaybackError') }, loadingMessage);
                 tellFailure(null, false);
                 return;
             }
@@ -903,7 +906,7 @@ export function usePlaybackQueueController({
             if (!navidromeSong) {
                 restoreFmModeIfNotLanded();
                 isLatestPlaybackRequest.abandon();
-                sayPlaybackResult({ type: 'error', text: t('status.playbackError') });
+                sayPlaybackResult({ type: 'error', text: t('status.playbackError') }, loadingMessage);
                 tellFailure(null, false);
                 return;
             }
@@ -1023,7 +1026,9 @@ export function usePlaybackQueueController({
         // that is no longer about what plays, as at the start of this play.
         clearPendingUnavailableSkip();
         completeStatusLoading(loadingMessage, t('status.loadingComplete'));
-        updateStatusChannel('playback-load', card => (card?.persistent ? null : card));
+        // Only this play's own "loaded" stays in the channel: the song before's failure goes, and so does a
+        // stale result that took this play's loader card.
+        updateStatusChannel('playback-load', keepOwnLoadedCard(loadingMessage));
         fmModeBeforePendingPlayRef.current = null;
 
         // Written only now: a play that gave up above leaves the intent to play, the time to resume
@@ -1091,7 +1096,7 @@ export function usePlaybackQueueController({
             // The companion plays this song; no address belongs to the decks.
             currentOnlineAudioUrlFetchedAtRef.current = null;
         } else if (!audioResult || audioResult.kind !== 'ok') {
-            sayPlaybackResult({ type: 'error', text: t('status.playbackError') });
+            sayPlaybackResult({ type: 'error', text: t('status.playbackError') }, loadingMessage);
             setPlayerState(PlayerState.IDLE);
             setIsLyricsLoading(false);
             return;

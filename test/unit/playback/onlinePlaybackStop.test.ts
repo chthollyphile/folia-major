@@ -826,6 +826,8 @@ describe('skipAfterPlaybackFailure', () => {
         controller().skipAfterPlaybackFailure();
         expect(window.setTimeout).toHaveBeenCalledOnce();
         expect(message()).toMatchObject({ type: 'error', text: 'status.playbackError', persistent: true, countdown: { text: 'failure.skipCountdown' } });
+        // That count is over, its card closed with it: a running countdown keeps its place (sayStatusResult).
+        useStatusMessageStore.setState({ message: null });
 
         controller({ skipsSoFar: 2 }).skipAfterPlaybackFailure();
         expect(window.setTimeout).toHaveBeenCalledOnce();

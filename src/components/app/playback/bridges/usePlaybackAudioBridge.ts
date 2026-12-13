@@ -17,7 +17,7 @@ import { onTrackProfile } from '../../../../services/automix/profileService';
 import { onPlayWrapped } from '../../../../services/volumeBalance/balanceMeter';
 import { createBalancePlay } from '../../../../services/volumeBalance/balancePlay';
 import { onBalanceRecord } from '../../../../services/volumeBalance/balanceRecords';
-import { setStatusMessage as setStatusMsg } from '../../../../stores/useStatusMessageStore';
+import { sayStatusResult } from '../../../../stores/useStatusMessageStore';
 import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
 import { setPlayerState, setReplayGainAppliedDb, setReplayGainEstimated } from '../../../../stores/usePlaybackStore';
 import { useTranslation } from 'react-i18next';
@@ -406,14 +406,14 @@ export function usePlaybackAudioBridge({
                             }
 
                             if (error.name === 'NotAllowedError') {
-                                setStatusMsg({ type: 'info', text: t('status.clickToPlay'), channel: 'playback-load' });
+                                sayStatusResult({ type: 'info', text: t('status.clickToPlay'), channel: 'playback-load' });
                                 setPlayerState(PlayerState.PAUSED);
                             }
                         });
                 }
             }
         }
-    }, [audioRef, audioSrc, getTargetPlaybackVolume, isAutoplayHeld, isLyricsLoading, setPlayerState, setStatusMsg, setupAudioAnalyzer, shouldAutoPlayRef, suppressAutoplayRef, syncOutputGain, t]);
+    }, [audioRef, audioSrc, getTargetPlaybackVolume, isAutoplayHeld, isLyricsLoading, setPlayerState, setupAudioAnalyzer, shouldAutoPlayRef, suppressAutoplayRef, syncOutputGain, t]);
 
     // Tells this bridge that the active deck ALREADY holds `src` and is sounding it, so the next time
     // `audioSrc` settles on that value the reload effect above treats it as a no-op instead of calling
