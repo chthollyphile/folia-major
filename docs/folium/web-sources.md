@@ -82,3 +82,20 @@ export function createSource(env) { /* 交回 FoliumSourceDef 或它的数组 */
 
 外部模块在页面里运行，拥有页面的全部权限：它能读写这个页面的 localStorage，包括其他平台的登录态。桌面上的音源模组跑在模组沙箱里、
 装之前要用户确认，网页上没有这层隔离。所以只认部署者在部署时给的配置，界面上没有任何地方能添加模块地址；部署者只该接入自己信任的模块。
+
+## 4. 和宿主的匿名歌词保底
+
+网页版也带宿主的匿名歌词保底：某个平台没有音源（这次构建没带、外部模块没接）或用不了时，网页自己匿名去平台网页接口取歌词、
+歌曲信息和副歌。外部模块接的是 `netease`、`qq`、`kugou` 之一时，和桌面上的音源模组守同样的约定：模组就绪就用模组，歌曲 id 的写法要和
+保底一致，见[音源模组的「接管网易云、QQ 音乐、酷狗」](sources.md#接管网易云qq-音乐酷狗和匿名保底对齐)。
+
+- **请求怎么走**：保底的请求都经站点自己的歌词中转 `/api/lyric-proxy`，地址上带 `use=fallback`。中转只放行
+  `shared/lyricFallbackHosts.mjs` 列出的接口（固定的主机、路径、方法，QQ 的 musicu 只放行搜歌、歌词、歌曲详情三个调用），自己补上平台要的
+  请求头，页面带来的 cookie、`authorization` 一律不转给平台。规则写在 `shared/lyricRelay.mjs`，Vercel、Cloudflare Worker、Docker 的 backend
+  和开发服务器共用这一份。
+- **带哪几家**：官方公共站点只带 QQ 音乐和酷狗（`shared/lyricFallbackHosts.mjs` 的 `defaults.web`）：公共站点所有人共用一个出口，
+  网易云的风险不值得，网易云只在桌面版和 Docker 自部署里带。部署者可以用环境变量 `FOLIA_LYRIC_FALLBACK_PLATFORMS`（逗号隔开的短 id，
+  空是一家都不带）改：它同时决定页面编进哪几家（构建时读）和中转放行哪几家（中转运行时读）。Vercel 上一个项目变量两处都读到，改了要重新部署；
+  Cloudflare 上页面的构建变量和 Worker 的变量分开设，两处要设成同一个值。Docker 见 [`deploy/docker/README.md`](../../deploy/docker/README.md)
+  的「匿名歌词保底」。
+- 中转没放行、页面却编进去了的那一家，请求会被中转拒绝，不会有请求到那家平台；但网页照样会去问它、拿不到结果，所以两处要设成一样。

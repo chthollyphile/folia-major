@@ -220,6 +220,32 @@ docker compose -f compose.yaml -f compose.demo.yaml up -d --wait
 `docker compose up -d --remove-orphans` 一并清掉；`.env` 里的 `ENABLE_GENERAL_UNBLOCK` 已经没有用处，可以删掉。
 网页里网易云的登录状态能不能接着用，取决于你接进来的那个模块。
 
+## 匿名歌词保底
+
+某个平台没有音源（比如没接网易云）或用不了时，网页自己匿名去平台网页接口取歌词、歌曲信息和副歌，只用于歌词匹配和本地歌、Navidrome 歌的
+信息匹配，不搜歌、不放歌、不登录，请求里只有歌名、歌手和歌曲 id。请求经 gateway 的 `/api/lyric-proxy`（地址上带 `use=fallback`）交给 backend，
+backend 只放行 `shared/lyricFallbackHosts.mjs` 列出的接口，页面带来的 cookie 不转给平台。不用 `FOLIA_EXTRA_SOURCES`，也不需要额外的容器。
+用户可以在网页的命令面板里用「匿名歌词与信息保底」整个关掉；Docker 镜像和桌面版一样带三家：网易云、QQ 音乐、酷狗
+（官方公共网页站只带后两家，见 [外部网页音源模块](../../docs/folium/web-sources.md) 的第 4 节）。
+
+只想带其中几家（例如不让这台机器去问网易云）：backend 的中转读容器环境变量 `FOLIA_LYRIC_FALLBACK_PLATFORMS`（逗号隔开的
+`netease`、`qq`、`kugou`；设成空是一家都不放；不设是三家都放）。`compose.yaml` 没有把它从 `.env` 传进去，用一个覆盖文件设，
+例如 `compose.lyric-fallback.yaml`：
+
+```yaml
+services:
+  backend:
+    environment:
+      FOLIA_LYRIC_FALLBACK_PLATFORMS: qq,kugou
+```
+
+```bash
+docker compose -f compose.yaml -f compose.lyric-fallback.yaml up -d --wait
+```
+
+以后每次 `pull`、`up` 都带上这个覆盖文件。中转从此拒绝没列出的那家，不会有请求到那家平台。页面里编进去的仍是三家（镜像构建时定的）：
+没放行的那家网页照样会去问（歌词页照样给它标「匿名」），每次都被中转拒绝、拿不到结果。
+
 ## HTTPS 与浏览器安全上下文
 
 `http://NAS-IP:18080` 可以使用在线搜索、播放、歌词与大部分可视化，但局域网 IP 上的普通 HTTP 不属于浏览器安全上下文。以下能力会不可用或降级：
