@@ -171,9 +171,10 @@ describe('lyrics@1 artist aliases through the adapter', () => {
         expect(answer).toEqual({ a: ['あいみょん'] });
     });
 
-    it('keeps at most sixteen names of an artist', async () => {
+    // The host reads eight names of an artist (matchScore.ts): the adapter keeps as many.
+    it('keeps at most eight names of an artist', async () => {
         const provider = build({ getArtistAliases: async () => ({ a: Array.from({ length: 20 }, (_, index) => `name ${index}`) }) });
-        expect((await provider.lyrics!.getArtistAliases!([song('1', 'a')])).a).toHaveLength(16);
+        expect((await provider.lyrics!.getArtistAliases!([song('1', 'a')])).a).toHaveLength(8);
     });
 
     it.each(['nope', null, ['a']])('takes an answer that is not a record (%j) as none', async (value) => {

@@ -1,6 +1,7 @@
 import { SongResult } from '../../types';
 import { normalizeLyricMatchDurationMs } from './duration';
 import { createProviderSongMetadata } from '../songMetadata';
+import { ARTIST_ALIASES_READ_PER_ARTIST } from './matchAliases';
 import {
     areWrittenAlike,
     isSameArtistCredit,
@@ -58,7 +59,8 @@ export type MatchScoreDetails = {
     artistAliasUsed: boolean;
     /**
      * The candidate's title matched only as a title it gives in brackets ("メインテーマ (Main Theme)") or lists as its
-     * translation or alias (candidateTitleAliases): taken only when both lengths are known and match.
+     * translation or alias (candidateTitleAliases): taken only when both lengths are known and match, and only for a
+     * song that names its artist.
      */
     titleAliasUsed: boolean;
     /**
@@ -522,7 +524,6 @@ function readSongSide(song: { title: string; artist: string; album?: string }): 
 const ALIAS_MIN_LENGTH = 2;
 // How far apart the lengths may be where the title and the artist both match only under other names.
 const BOTH_ALIASES_MAX_DURATION_DIFF_MS = 1000;
-const ALIASES_READ_PER_ARTIST = 8;
 const FEATURED_ARTIST = /^(?:feat|featuring|ft)\b/iu;
 const titleKey = (title: string): string => normalizeTitleForMatch(title).replace(/\s+/gu, '');
 
@@ -561,7 +562,7 @@ function artistTextWithAliases(target: ArtistCreditForMatch, result: SongResult,
         const listed = typeof id === 'string' || typeof id === 'number' ? byId.get(String(id)) : undefined;
         if (!listed || listed.length === 0) return asWritten;
         const usable = listed
-            .slice(0, ALIASES_READ_PER_ARTIST)
+            .slice(0, ARTIST_ALIASES_READ_PER_ARTIST)
             .map(alias => (typeof alias === 'string' ? alias.trim() : ''))
             .filter(alias => nameIdentity(alias).length >= ALIAS_MIN_LENGTH);
         if (usable.some(alias => credited.some((name, other) => other !== index && name === nameIdentity(alias)))) return asWritten;
@@ -603,16 +604,18 @@ export function calculateMatchScoreDetails(
     const readTitleSimilarity = Math.max(plainTitleSimilarity, ...titleReadingsFor(song, searchArtist)
         .slice(1)
         .map(title => stringSimilarity(title, searchTitle, normalizeTitleForMatch)));
-    // A name written another way counts only where the lengths say it is one recording.
+    // A name written another way counts only where the lengths say it is one recording. A title in another language
+    // (candidateTitleAliases) is read only for a song that names its artist: alone, a title such as "Opening" or
+    // "Theme" is in many a catalog's brackets.
+    const hasTargetArtist = Boolean(song.artist.trim());
     const aliasesCount = duration.matched === true;
-    const songTitleKey = aliasesCount && readTitleSimilarity < 1 ? titleKey(song.title) : '';
+    const songTitleKey = aliasesCount && hasTargetArtist && readTitleSimilarity < 1 ? titleKey(song.title) : '';
     const titleAliasUsed = Boolean(songTitleKey)
         && isSameTitleVersion(song.title, searchTitle)
         && candidateTitleAliases(result).some(alias => titleKey(alias) === songTitleKey);
     const titleSimilarity = titleAliasUsed ? 1 : readTitleSimilarity;
     const titleScore = titleSimilarity * SCORE_WEIGHTS.title;
 
-    const hasTargetArtist = Boolean(song.artist.trim());
     const writtenArtistSimilarity = hasTargetArtist
         ? calculateArtistSimilarity(songSide.artists, searchCredit)
         : 1;

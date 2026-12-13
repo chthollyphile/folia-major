@@ -10,6 +10,8 @@ import type { MatchAliases, MatchScoreDetails } from './matchScore';
 // a source without the member is not asked, and one that fails, times out or is not reached gives no aliases, without
 // an error or a log; the match then scores names as written, as it did before. Only the caller's cancel is passed on.
 
+/** How many of an artist's other names are read (matchScore.ts), and kept of a source's answer (sourceAdapter/lyrics.ts). */
+export const ARTIST_ALIASES_READ_PER_ARTIST = 8;
 /** How many candidates of one search the aliases are asked for at most. */
 export const ARTIST_ALIAS_CANDIDATES = 10;
 /** How long the aliases are waited for: a search's own wait in the lyric match (PROVIDER_SEARCH_TIMEOUT_MS). */
@@ -169,7 +171,19 @@ export async function getMatchArtistAliases(
 
     if (waiting.size > 0) {
         const entries = [...waiting];
-        const answers = await settleQuietly(Promise.all(entries.map(([, answer]) => answer)), options.timeoutMs ?? ARTIST_ALIAS_TIMEOUT_MS, options.signal);
+        let answers: Array<readonly string[] | null> | null = null;
+        try {
+            answers = await settleQuietly(Promise.all(entries.map(([, answer]) => answer)), options.timeoutMs ?? ARTIST_ALIAS_TIMEOUT_MS, options.signal);
+        } finally {
+            // Not answered in time (or cancelled): the next match asks again rather than wait on a call that may never
+            // settle. An answer that still comes is kept.
+            if (answers === null) {
+                for (const [id, answer] of entries) {
+                    const key = keyOf(source, id);
+                    if (asking.get(key) === answer) asking.delete(key);
+                }
+            }
+        }
         answers?.forEach((answer, index) => {
             if (answer !== null) known.set(entries[index][0], answer);
         });

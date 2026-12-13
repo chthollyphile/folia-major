@@ -627,6 +627,62 @@ describe('names a candidate goes by elsewhere', () => {
         expect(takenBoth({ ...mainTheme, artist: '天門' }, byBracket).metadata).toBe(true);
     });
 
+    // A title in another language is read only for a file that names its artist: "Opening", "Prologue", "Theme" are in
+    // many a catalog's brackets.
+    it('takes no bracketed title for a file that names no artist', () => {
+        const target = { title: 'Opening', artist: '', durationMs: 200_000 };
+        const other = candidate('序章 (Opening)', [['x', 'Someone']], 'Some OST', 201_000);
+        expect(calculateMatchScoreDetails(target, other, 'metadata')).toMatchObject({ titleMatched: false, titleAliasUsed: false });
+        expect(acceptsAutomaticMetadataCandidate(target, calculateMatchScoreDetails(target, other, 'metadata'))).toBe(false);
+    });
+
+    it.each(['translatedNames', 'aliases'] as const)('takes no title listed in %s for a file that names no artist', (field) => {
+        const target = { title: 'Main Theme', artist: '', durationMs: 88_000 };
+        const other = { ...candidate('メインテーマ', [['x', '天門']], kumo, 88_000), [field]: ['Main Theme'] };
+        expect(acceptsAutomaticMetadataCandidate(target, calculateMatchScoreDetails(target, other, 'metadata'))).toBe(false);
+    });
+
+    it('takes a bracketed title by the artist as written, the lengths within three seconds', () => {
+        const target = { title: 'Lemon', artist: '米津玄師', durationMs: 255_000 };
+        expect(takenBoth({ ...target, album: '' }, candidate('檸檬 (Lemon)', [['y', '米津玄師']], 'STRAY SHEEP', 257_000))).toMatchObject({ metadata: true, lyrics: true });
+    });
+
+    it.each(['translatedNames', 'aliases'] as const)('takes a title its source lists in %s, by the artist as written', (field) => {
+        const target = { ...mainTheme, artist: '天門' };
+        const listed = { ...candidate('メインテーマ', [['x', '天門']], kumo, 88_000), [field]: ['Main Theme'] };
+        expect(calculateMatchScoreDetails(target, listed, 'metadata')).toMatchObject({ titleMatched: true, titleAliasUsed: true });
+        expect(takenBoth(target, listed).metadata).toBe(true);
+    });
+
+    it.each(['translatedNames', 'aliases'] as const)('takes no title listed in %s for another cut of it', (field) => {
+        const target = { ...mainTheme, artist: '天門' };
+        const live = { ...candidate('メインテーマ (Live)', [['x', '天門']], kumo, 88_000), [field]: ['Main Theme'] };
+        expect(takenBoth(target, live).metadata).toBe(false);
+    });
+
+    // The two rules every alias is held to: both lengths known, and the title the same whole.
+    it('takes no artist alias when the file\'s length is not known', () => {
+        const qq = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000);
+        const details = calculateMatchScoreDetails({ ...marigold, durationMs: 0 }, qq, 'metadata', known);
+        expect(details).toMatchObject({ artistMatched: false, artistAliasUsed: false });
+        expect(takenBoth({ ...marigold, durationMs: 0 }, qq, known)).toMatchObject({ metadata: false, lyrics: false });
+    });
+
+    it('takes no bracketed title that only has the file\'s title in it', () => {
+        const target = { title: 'Love', artist: '宇多田ヒカル', durationMs: 280_000 };
+        const qq = candidate('初恋 (First Love)', [[HIKARU, '宇多田光']], '初恋', 280_000);
+        expect(calculateMatchScoreDetails(target, qq, 'metadata', known).titleAliasUsed).toBe(false);
+        expect(takenBoth({ ...target, album: '' }, qq, known).metadata).toBe(false);
+    });
+
+    it('reads only the first eight names of an artist', () => {
+        const qq = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 308_000);
+        const many = aliasesOf({ [AIMYON]: [...Array.from({ length: 8 }, (_, index) => `Other Name ${index}`), 'あいみょん'] });
+        expect(calculateMatchScoreDetails(marigold, qq, 'metadata', many).artistMatched).toBe(false);
+        const first = aliasesOf({ [AIMYON]: [...Array.from({ length: 7 }, (_, index) => `Other Name ${index}`), 'あいみょん'] });
+        expect(calculateMatchScoreDetails(marigold, qq, 'metadata', first).artistMatched).toBe(true);
+    });
+
     // Two songs of one length whose bracketed titles happen to be alike, by artists of other names: not one song.
     it('takes no song of the same length whose bracketed title is alike, by an artist of another name', () => {
         const other = candidate('メインテーマ (Main Theme)', [['other', '某作曲家']], kumo, 88_000);

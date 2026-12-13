@@ -127,6 +127,18 @@ describe('getMatchArtistAliases', () => {
         expect(ask).toHaveBeenCalledTimes(1);
     });
 
+    // A source that never answers does not keep the artist from being asked again.
+    it('asks again after a request that never settles timed out', async () => {
+        const ask = vi.fn(() => new Promise<Record<string, string[]>>(() => {}));
+        const first = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')]);
+        await vi.advanceTimersByTimeAsync(ARTIST_ALIAS_TIMEOUT_MS);
+        await expect(first).resolves.toBeUndefined();
+        const second = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')]);
+        await vi.advanceTimersByTimeAsync(ARTIST_ALIAS_TIMEOUT_MS);
+        await expect(second).resolves.toBeUndefined();
+        expect(ask).toHaveBeenCalledTimes(2);
+    });
+
     it('rejects with an AbortError when cancelled, and keeps the answer that comes later', async () => {
         let answer!: (value: Record<string, string[]>) => void;
         const ask = vi.fn(() => new Promise<Record<string, string[]>>((resolve) => { answer = resolve; }));

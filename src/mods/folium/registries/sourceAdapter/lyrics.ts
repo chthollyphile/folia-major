@@ -3,6 +3,7 @@ import type { SongResult } from '@/types';
 import type { FoliumSourceLyrics } from '../../sources/contract';
 import { resolveFoliumSourceLyricsResult } from '../../lyricsSource';
 import { toSourceSong } from '../sourceDtos';
+import { ARTIST_ALIASES_READ_PER_ARTIST } from '@/utils/lyrics/matchAliases';
 import { finite, list, record, type SourceAdapterKit } from './kit';
 
 // src/mods/folium/registries/sourceAdapter/lyrics.ts
@@ -17,8 +18,8 @@ const toChorusRanges = (value: unknown): ChorusRange[] => list(value).flatMap((i
     return startTime !== undefined && endTime !== undefined && startTime >= 0 && startTime < endTime ? [{ startTime, endTime }] : [];
 });
 
-// What is kept of an artist's other names: a record lists a handful; a name is a name, not a paragraph.
-const ARTIST_ALIASES_KEPT = 16;
+// What is kept of an artist's other names: as many as the match reads (ARTIST_ALIASES_READ_PER_ARTIST); a name is a
+// name, not a paragraph.
 const ARTIST_ALIAS_MAX_LENGTH = 100;
 
 /**
@@ -41,7 +42,7 @@ const toArtistAliases = (value: unknown, songs: readonly SongResult[]): Record<s
         const names = [...new Set(list(answer[id])
             .flatMap((name) => (typeof name === 'string' ? [name.trim()] : []))
             .filter((name) => name !== '' && name.length <= ARTIST_ALIAS_MAX_LENGTH))]
-            .slice(0, ARTIST_ALIASES_KEPT);
+            .slice(0, ARTIST_ALIASES_READ_PER_ARTIST);
         if (names.length > 0) aliases[id] = names;
     }
     return aliases;
