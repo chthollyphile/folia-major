@@ -2,9 +2,10 @@
    The app's toast (StatusToast.tsx) as a card made of the theme: its surface is the theme's background
    lifted a step toward the theme's text colour, its words are the theme's text colour, and a thin edge
    in the theme's accent sets it apart from whatever lies under it. Every card has the same width, so
-   the stack's edges line up, top and right with the player's panel. The icon tile is solid in the
-   toast's tone (the accent for plain news, green and red for results), and the display time drains a
-   ring that runs round the tile a few px outside it, over a faint track. Dark is the default;
+   the stack's edges line up, top and right with the player's panel. The icon tile is tinted with the
+   toast's tone and its glyph is the tone itself (the accent for plain news, green and red for
+   results), and the display time drains a ring in the same tone that runs round the tile a few px
+   outside it, over a faint track. Dark is the default;
    is-daylight swaps the fallbacks and the shadow. The second line opens by the height of its grid row
    without widening the card. At most five are shown; a sixth pushes the oldest off. Under the app's
    reduce-motion setting (.is-calm) it opens at once and the skip button says the seconds left instead
@@ -30,8 +31,11 @@
     --toast-skip: color-mix(in srgb, var(--toast-ink) 13%, transparent);
     --toast-skip-hover: color-mix(in srgb, var(--toast-ink) 19%, transparent);
     --toast-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.18);
-    --toast-tone-ok: #2fb46c;
-    --toast-tone-err: #e5484d;
+    /* The tones; --toast-accent is the theme's, set on the card by StatusToast.tsx. */
+    --toast-tone-info: var(--toast-accent, #93c5fd);
+    --toast-tone-ok: #4ade80;
+    --toast-tone-err: #f87171;
+    --toast-tone-busy: color-mix(in srgb, var(--toast-ink) 78%, transparent);
     --toast-tile-size: 40px;
     --toast-tile-radius: 11px;
     --toast-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -61,8 +65,11 @@
     --toast-edge: color-mix(in srgb, var(--toast-accent, var(--toast-ink)) 30%, transparent);
     --toast-lift: rgba(255, 255, 255, 0.7);
     --toast-shadow: 0 14px 32px -12px rgba(30, 30, 50, 0.24), 0 2px 6px rgba(30, 30, 50, 0.06);
+    /* A pale accent would vanish on the light card: darken it a step for the glyph and the ring. */
+    --toast-tone-info: color-mix(in srgb, var(--toast-accent, #2563eb) 82%, #18181b);
     --toast-tone-ok: #16a34a;
     --toast-tone-err: #dc2626;
+    --toast-tone-busy: color-mix(in srgb, var(--toast-ink) 72%, transparent);
 }
 
 .status-toast.is-leaving { pointer-events: none; }
@@ -77,10 +84,10 @@
     min-width: 0;
 }
 
-/* The tile keeps one fixed slot whatever leads: loader, platform mark or type icon. */
+/* The tile keeps one fixed slot whatever leads: loader, platform mark or type icon. Its fill is its
+   tone at low strength and the glyph is the tone itself, so the tile reads without shouting. */
 .status-toast-icon-tile {
-    --tone: var(--toast-accent, var(--toast-ink));
-    --on-tone: var(--toast-on-accent, var(--toast-bg));
+    --tone: var(--toast-tone-info);
     position: relative;
     flex: none;
     display: grid;
@@ -89,21 +96,14 @@
     height: var(--toast-tile-size);
     margin: 2px 0 2px 2px;
     border-radius: var(--toast-tile-radius);
-    background: var(--tone);
-    color: var(--on-tone);
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    color: var(--tone);
     transition: background-color 0.2s, color 0.2s;
 }
-.status-toast-icon-tile.is-success { --tone: var(--toast-tone-ok); --on-tone: #ffffff; }
-.status-toast-icon-tile.is-error { --tone: var(--toast-tone-err); --on-tone: #ffffff; }
-.status-toast-icon-tile.is-loading {
-    --tone: color-mix(in srgb, var(--toast-ink) 70%, transparent);
-    background: color-mix(in srgb, var(--toast-ink) 12%, transparent);
-    color: var(--toast-ink);
-}
-.status-toast-icon-tile.is-provider {
-    --tone: color-mix(in srgb, var(--toast-ink) 70%, transparent);
-    background: color-mix(in srgb, var(--toast-ink) 8%, transparent);
-}
+.status-toast-icon-tile.is-success { --tone: var(--toast-tone-ok); }
+.status-toast-icon-tile.is-error { --tone: var(--toast-tone-err); }
+.status-toast-icon-tile.is-loading { --tone: var(--toast-tone-busy); }
+.status-toast-icon-tile.is-provider { --tone: var(--toast-title-ink); background: transparent; }
 .status-toast-glyph { flex: none; }
 
 /* Auto-close clock: a stroke that follows the tile's rounded edge 4px outside it and recedes
