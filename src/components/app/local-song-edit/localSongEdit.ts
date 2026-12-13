@@ -13,7 +13,7 @@ import {
 import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { setStatusMessage } from '../../../stores/useStatusMessageStore';
 import { isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
-import { getAutoMatchedFieldsToRestore, type LocalSongPlannedField } from '../../../utils/localSongFieldPlan';
+import { isLocalSongRestorableToFile } from '../../../utils/localSongFieldPlan';
 
 // src/components/app/local-song-edit/localSongEdit.ts
 // Editing the playing local song's metadata from the player: the match window opened for it (the cover tab's pencils,
@@ -58,10 +58,13 @@ export const openCurrentLocalSongEditor = (): boolean => {
     return true;
 };
 
-/** The fields of this song a restore would take back, read from its latest record and assignment. */
-export const readAutoMatchedFieldsToRestore = async (songId: string): Promise<LocalSongPlannedField[]> => {
+/**
+ * Whether a restore would change this song, read from its latest record and assignment: a field to take back, or only
+ * a stored automatic match to forget (isLocalSongRestorableToFile).
+ */
+export const readLocalSongRestorable = async (songId: string): Promise<boolean> => {
     const [song, assignment] = await Promise.all([getLocalSong(songId), getLocalLibraryAssignment(songId)]);
-    return song ? getAutoMatchedFieldsToRestore(song, assignment) : [];
+    return song ? isLocalSongRestorableToFile(song, assignment) : false;
 };
 
 type LocalSongRestorableState = {
@@ -99,8 +102,8 @@ export const checkCurrentLocalSongRestorable = async (): Promise<void> => {
     }
     if (!songId) return;
     try {
-        const fields = await readAutoMatchedFieldsToRestore(songId);
-        if (check === restorableChecksBegun) useLocalSongRestorableStore.setState({ songId, canRestore: fields.length > 0 });
+        const canRestore = await readLocalSongRestorable(songId);
+        if (check === restorableChecksBegun) useLocalSongRestorableStore.setState({ songId, canRestore });
     } catch (error) {
         console.warn('[LocalSongEdit] Reading what can be restored failed:', error);
     }
@@ -136,13 +139,15 @@ export const watchCurrentLocalSongRestorable = (): (() => void) => {
 export type RestoreToFileMetadataResult = 'restored' | 'nothing' | 'failed';
 
 /**
- * Puts the file's own metadata back over what automatic matching set for this song (restoreAutoMatchedMetadata:
- * manual edits stay, the song may be matched again later) and says how it went in a status message. With nothing to
- * take back it writes nothing: the restore would also drop the song from the background fill queue for no reason.
+ * Puts the file's own metadata back over what automatic matching set for this song and forgets the match it took
+ * (restoreAutoMatchedMetadata: manual edits stay, the song is matched again only when the user asks or the file
+ * changes), and says how it went in a status message. A song whose only change is the forgotten match counts as
+ * restored. With nothing to do it writes nothing: the restore would also drop the song from the background fill queue
+ * for no reason.
  */
 export const restoreLocalSongToFileMetadata = async (songId: string): Promise<RestoreToFileMetadataResult> => {
     try {
-        const changed = (await readAutoMatchedFieldsToRestore(songId)).length > 0
+        const changed = await readLocalSongRestorable(songId)
             ? await restoreAutoMatchedMetadata([songId])
             : [];
         if (changed.length === 0) {
