@@ -75,6 +75,8 @@ const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions, de
                     title={removeLabel}
                     onClick={(event) => {
                         event.stopPropagation();
+                        // 双击的第二下不算：行按下标复用，这个按钮此刻已经是下一首的 X。
+                        if (event.detail > 1) return;
                         deleteMode.remove(item.key);
                     }}
                     onDoubleClick={event => event.stopPropagation()}

@@ -23,8 +23,10 @@ import type { useBravaisMutationNotice } from './useBravaisMutationNotice';
 // src/library/suites/bravais/useBravaisDeleteMode.ts
 // 集合页的删除模式（Folia 歌单）：进入时打开列表面板、墙翻成有限拼贴，列表行和磁贴上都有 X；按 X 只记进草稿
 // （bravaisDeleteSession），Ctrl+Z / Ctrl+Shift+Z 与面板上的按钮撤销、重做；退出时整批写进歌单。
-// 不管怎么退出（「完成」、Esc、‹ 或浏览器后退关掉面板、离开这一层、页面卸载）都是写入：草稿是用户已经按下的删除，
-// 没有「放弃」这一条路。只移出歌单，不碰文件、曲库，也不碰播放队列。
+// 不管怎么退出（「完成」、Esc、‹ 或浏览器后退关掉面板、离开这一层、组件卸载）都是写入：草稿是用户已经按下的删除，
+// 没有「放弃」这一条路。例外：退出应用、刷新页面时 React 不跑清理，草稿不写入（歌单的写入是 IndexedDB 异步事务，
+// 页面卸载途中开不起来；在 pagehide 里补写试过，写不进去）。
+// 进入时信息条若收起出屏，先恢复它，退出时再收回去。只移出歌单，不碰文件、曲库，也不碰播放队列。
 
 type Notice = ReturnType<typeof useBravaisMutationNotice>;
 
@@ -50,6 +52,8 @@ export const useBravaisDeleteMode = ({
     // 退出可能发生在卸载的清理里：读写都经 ref，卸载后只改 ref、不再 setState。
     const sessionRef = useRef(session);
     const mountedRef = useRef(true);
+    /** 进入时信息条是收起出屏的（进入时恢复了它，退出时收回去）。 */
+    const seamWasHiddenRef = useRef(false);
     const latest = useRef({ mutations, trackByKey, notice, t, layerKey });
     latest.current = { mutations, trackByKey, notice, t, layerKey };
 
@@ -83,6 +87,10 @@ export const useBravaisDeleteMode = ({
         apply(next);
         const key = latest.current.layerKey;
         if (!current.panelWasOpen && useBravaisUiStore.getState().panelFor === key) closeBravaisPanel();
+        if (seamWasHiddenRef.current) {
+            seamWasHiddenRef.current = false;
+            useBravaisSeamStore.getState().setLevel('hidden');
+        }
         if (batch.length > 0) commit(batch);
     }, [apply, commit]);
 
@@ -90,8 +98,10 @@ export const useBravaisDeleteMode = ({
         if (!enabled || sessionRef.current.active) return;
         const key = latest.current.layerKey;
         const panelWasOpen = useBravaisUiStore.getState().panelFor === key;
-        // 面板开着时缝按完整等级画（书脊、折叠都一样），等级本身不动，退出后回到原来的样子；只有收起出屏时先恢复。
-        if (useBravaisSeamStore.getState().level === 'hidden') useBravaisSeamStore.getState().restore();
+        // 面板开着时缝按完整等级画（书脊、折叠都一样），等级本身不动，退出后回到原来的样子；只有收起出屏时先恢复，
+        // 退出时再收回去。
+        seamWasHiddenRef.current = useBravaisSeamStore.getState().level === 'hidden';
+        if (seamWasHiddenRef.current) useBravaisSeamStore.getState().restore();
         openBravaisPanel(key);
         apply(enterDeleteSession(sessionRef.current, panelWasOpen));
     }, [apply, enabled]);
