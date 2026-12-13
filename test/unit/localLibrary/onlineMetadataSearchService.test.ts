@@ -349,6 +349,19 @@ describe('onlineMetadataSearchService', () => {
             expect(aliases).toHaveBeenCalledTimes(1);
         });
 
+        // A candidate taken as written, but not by the artist alone: the original by 爱缪 scores higher with the alias.
+        it('still asks the aliases when the candidate taken as written is not by the artist alone', async () => {
+            const collab: UnifiedSong = {
+                ...qqOf('マリーゴールド', 'someone', '某人', 'マリーゴールド', 307000),
+                artists: [{ id: 'someone', name: '某人' }, { id: 'aimyon-jp-8', name: 'あいみょん' }],
+            };
+            const original = qqOf('マリーゴールド (金盏花)', 'aimyon-8', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([collab, original]));
+            const aliases = answerAliases(async () => ({ 'aimyon-8': ['あいみょん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toMatchObject({ songId: original.id, score: 100 });
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
         it('stops at once when cancelled while the aliases are asked, without waiting for them', async () => {
             const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-7', '爱缪', 'マリーゴールド', 308000);
             searchQq.mockResolvedValue(results([qq]));

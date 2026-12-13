@@ -145,9 +145,11 @@ export async function searchOnlineMetadata(
         signal?: AbortSignal;
         priority?: LyricSourceFallbackPriority;
         /**
-         * True: no aliases are asked when a candidate is taken as written (acceptsAutomaticMetadataCandidate). The automatic
-         * fill passes it, so a library filled in the background does not ask once more for nearly every song; the match
-         * window does not, and ranks every candidate.
+         * True: no aliases are asked when a candidate taken as written (acceptsAutomaticMetadataCandidate) cannot be
+         * beaten: it scores 100, or its artists are the song's as written. Otherwise a candidate by the artist under
+         * another name may score higher than one taken as written (a duet with the artist, as against the original).
+         * The automatic fill passes it, so a library filled in the background does not ask once more for nearly every
+         * song; the match window does not, and ranks every candidate.
          */
         aliasesOnlyWhenNoneTaken?: boolean;
     } = {},
@@ -162,9 +164,11 @@ export async function searchOnlineMetadata(
     const candidates = results.map(result => normalizeOnlineMetadataCandidate(source, result, target));
     // Candidates whose title and length match while the artist does not are scored again with the other names the
     // source lists for their artists (matchAliases.ts): for the automatic match and the match window alike.
-    const noneTaken = !options.aliasesOnlyWhenNoneTaken
-        || !candidates.some(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
-    const near = target.artist.trim() && noneTaken ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
+    const takenBeyondAliases = Boolean(options.aliasesOnlyWhenNoneTaken) && candidates.some(candidate => (
+        acceptsAutomaticMetadataCandidate(target, candidate)
+        && (candidate.score >= 100 || calculateMatchScoreDetails(target, candidate.raw, 'metadata').artistSimilarity === 1)
+    ));
+    const near = target.artist.trim() && !takenBeyondAliases ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
     const aliases = near.length > 0
         ? await getMatchArtistAliases(source, access, near, { signal: options.signal })
         : undefined;
