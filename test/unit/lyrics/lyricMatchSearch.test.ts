@@ -20,14 +20,16 @@ const env = vi.hoisted(() => ({
     sources: ['amll', 'qq', 'kugou'] as string[],
     // How each is answered: QQ Music by the anonymous fallback here.
     routes: { amll: 'source', qq: 'fallback', kugou: 'source' } as Record<string, 'source' | 'fallback'>,
+    aliases: undefined as unknown,
 }));
 
 vi.mock('@/hooks/useLyricMatchSources', () => ({ useLyricMatchSources: () => ({ sources: env.sources, routes: env.routes }) }));
 vi.mock('@/utils/lyrics/lyricMatchSources', () => ({
     // As the real one: AMLL DB is not searched by typed words.
     sourceSupportsManualSearch: (source: string) => source !== 'amll',
-    searchLyricsByMatchSource: (source: string, text: string) => new Promise<SongResult[]>((answer, fail) => {
-        env.asked.push({ source, text, answer, fail });
+    // The results and the aliases they were ranked with: the window scores each row with the same aliases.
+    searchLyricMatchResults: (source: string, text: string) => new Promise<{ songs: SongResult[]; aliases?: unknown }>((resolve, fail) => {
+        env.asked.push({ source, text, answer: (found: SongResult[]) => resolve({ songs: found, aliases: env.aliases }), fail });
     }),
 }));
 
@@ -98,6 +100,18 @@ describe('the search of the lyric match window', () => {
         await draw(named);
         expect(search.sources).toEqual(['amll', 'qq', 'kugou']);
         expect(search.sources.filter(id => isLyricSourceAnonymous(search.routes, id))).toEqual(['qq']);
+    });
+
+    it('keeps the aliases the results were ranked with, for the scores it shows', async () => {
+        env.aliases = { artists: new Map([['a', ['Artist']]]) };
+        await draw(named);
+        await does(() => lastAsked().answer([result('a')]));
+        expect(search.aliases).toBe(env.aliases);
+        env.aliases = undefined;
+        await searchFor('other');
+        expect(search.aliases).toBeUndefined();
+        await does(() => lastAsked().answer([result('b')]));
+        expect(search.aliases).toBeUndefined();
     });
 
     it('chooses what the kind of song picks when a search answers', async () => {
