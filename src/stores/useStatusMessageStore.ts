@@ -60,10 +60,14 @@ const liveEntries = (state: StatusMessageState): StatusToastEntry[] => (state.me
 
 const isPlain = (message: StatusMessage) => message.channel === undefined && message.activity === undefined && message.activityId === undefined;
 
-const keyOf = (message: StatusMessage, kept?: string): string => {
-    if (message.channel !== undefined) return `channel:${message.channel}`;
-    if (message.activityId !== undefined) return `activity:${message.activityId}`;
-    return kept ?? `toast:${++toastSequence}`;
+// A key is never given twice: a card closed a moment ago may still be animating out under it, and a new card
+// with the same key would bring that one back (AnimatePresence keeps it, its clock already stopped) instead of
+// entering. A card replaced in place keeps its key.
+const newKey = (message: StatusMessage): string => {
+    const sequence = ++toastSequence;
+    if (message.channel !== undefined) return `channel:${message.channel}#${sequence}`;
+    if (message.activityId !== undefined) return `activity:${message.activityId}#${sequence}`;
+    return `toast:${sequence}`;
 };
 
 /** A loader is given its activity id here when the caller did not. */
@@ -90,7 +94,7 @@ const placeOf = (entries: StatusToastEntry[], message: StatusMessage): number =>
  *  or activity goes, so each stays one card. */
 const replaceAt = (entries: StatusToastEntry[], at: number, message: StatusMessage): StatusToastEntry[] => {
     const replaced = entries[at];
-    const next: StatusToastEntry = { key: keyOf(message, replaced.key), message, revision: replaced.revision + 1 };
+    const next: StatusToastEntry = { key: replaced.key, message, revision: replaced.revision + 1 };
     return entries.flatMap((entry, index) => {
         if (index === at) return [next];
         const clash = (message.channel !== undefined && entry.message.channel === message.channel)
@@ -104,7 +108,7 @@ const placeMessage = (entries: StatusToastEntry[], message: StatusMessage): Stat
     const at = placeOf(entries, message);
     return at >= 0
         ? replaceAt(entries, at, message)
-        : [...entries, { key: keyOf(message), message, revision: 0 }].slice(-MAX_TOASTS);
+        : [...entries, { key: newKey(message), message, revision: 0 }].slice(-MAX_TOASTS);
 };
 
 export const useStatusMessageStore = create<StatusMessageState>((set) => ({

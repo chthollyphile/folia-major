@@ -213,7 +213,18 @@ describe('status message store', () => {
                 setStatusMessage({ type: 'success', text: `loop ${index}`, channel: 'play-mode' });
             }
             expect(entries()).toHaveLength(1);
-            expect(entries()[0]).toMatchObject({ key: 'channel:play-mode', revision: 4, message: { text: 'loop 4' } });
+            expect(entries()[0]).toMatchObject({ revision: 4, message: { text: 'loop 4' } });
+            expect(entries()[0].key).toMatch(/^channel:play-mode#/);
+        });
+
+        it('gives a channel\'s card shown again after it closed a new key, so the one still leaving is not brought back', () => {
+            setStatusMessage({ type: 'success', text: 'local music loaded', channel: 'playback-load' });
+            const first = entries()[0].key;
+            dismissStatusChannel('playback-load');
+            setStatusMessage({ type: 'success', text: 'local music loaded', channel: 'playback-load' });
+            expect(entries()).toHaveLength(1);
+            expect(entries()[0].key).not.toBe(first);
+            expect(entries()[0].revision).toBe(0);
         });
 
         it('replaces a channel\'s card where it stands instead of moving it to the top', () => {

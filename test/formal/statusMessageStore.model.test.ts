@@ -9,11 +9,12 @@ import { explore, FormalViolation, type FormalAction, type FormalModel } from '.
 // 同频道来一条失败卡（照播放流程那样经 withStatusLoadingResult）、来一条没有频道的普通提示、关掉 playback-load、全清，
 // 以及延迟显示加载卡的计时器到点，这些动作的所有交错。
 // 要保证的是（模块对外的承诺，见文件头）：
-//   - key 不重复；最多 5 张；每个频道最多一张；
+//   - key 不重复；关掉的卡的 key 不再给新卡（它可能还在退场动画里，同一个 key 会把它拉回来，计时已停）；
+//     最多 5 张；每个频道最多一张；
 //   - 了结过（完成、失败、取消）的加载器不再以 loading 留在栈里，也不会晚些再冒出来；
 //   - 取消只拿掉自己那张，别的卡原样不动；完成把自己那张原地变成结果，key 不变，不论它在栈里的哪一层；
 //   - 放着不管，所有操作都了结、计时器都放完以后，没有常驻的 loading 卡。
-// 变异检查：完成、失败、取消只看栈顶，或者频道不去重，模型都要报错。
+// 变异检查：完成、失败、取消只看栈顶，频道不去重，或者新卡沿用频道名当 key，模型都要报错。
 
 type Op = 'a' | 'b';
 const OPS: Op[] = ['a', 'b'];
@@ -22,6 +23,8 @@ type Phase = 'idle' | 'running' | 'settled';
 interface System {
     store: typeof StoreModule;
     ops: Record<Op, { phase: Phase; message: StatusMessage | null }>;
+    /** Keys of cards that have left the stack. */
+    gone: Set<string>;
 }
 
 interface Observed {
@@ -35,14 +38,14 @@ const opOf = (system: System, activityId: number | undefined): string => {
     return OPS.find(op => system.ops[op].message?.activityId === activityId) ?? '?';
 };
 
-const entriesOf = (system: System) => {
-    const state = system.store.useStatusMessageStore.getState();
-    return state.message === null ? [] : state.entries;
-};
+const entriesOfState = (state: ReturnType<typeof StoreModule.useStatusMessageStore.getState>) => (state.message === null ? [] : state.entries);
+const entriesOf = (system: System) => entriesOfState(system.store.useStatusMessageStore.getState());
 
 const keyKind = (system: System, key: string): string => {
-    if (key.startsWith('channel:')) return key;
-    if (key.startsWith('activity:')) return `activity:${opOf(system, Number(key.slice('activity:'.length)))}`;
+    // The sequence after `#` only keeps keys apart; the model tells cards apart by what the key is for.
+    const bare = key.replace(/#\d+$/, '');
+    if (bare.startsWith('channel:')) return bare;
+    if (bare.startsWith('activity:')) return `activity:${opOf(system, Number(bare.slice('activity:'.length)))}`;
     return 'toast';
 };
 
@@ -50,6 +53,8 @@ const observe = (system: System): Observed => ({
     cards: entriesOf(system).map(({ key, message }) => [
         keyKind(system, key), message.channel ?? '-', message.activity ?? '-', opOf(system, message.activityId),
         message.type, message.text, message.persistent ? 'stays' : 'times',
+        // Observed so that a card under a key that was closed before is a state of its own, not one already seen.
+        system.gone.has(key) ? 'reused-key' : 'new-key',
     ].join('|')),
     phases: { a: system.ops.a.phase, b: system.ops.b.phase },
     timers: vi.getTimerCount(),
@@ -94,7 +99,7 @@ const actions = (system: System): FormalAction<System>[] => {
 
 const cardOf = (cards: string[], op: Op) => cards.findIndex(card => card.split('|')[3] === op);
 
-type Mutation = 'none' | 'top-only' | 'no-channel-dedup';
+type Mutation = 'none' | 'top-only' | 'no-channel-dedup' | 'channel-name-key';
 
 /** Breaks the store the way a regression would, to show the model notices. */
 const mutate = (store: typeof StoreModule, mutation: Mutation) => {
@@ -106,6 +111,15 @@ const mutate = (store: typeof StoreModule, mutation: Mutation) => {
                 if (useStatusMessageStore.getState().entries.at(-1)?.message.activityId !== activityId) return;
                 real.updateActivity(activityId, update);
             },
+        });
+    }
+    if (mutation === 'channel-name-key') {
+        const named = (entries: StoreModule.StatusToastEntry[]) => entries.map(entry => (
+            entry.message.channel === undefined ? entry : { ...entry, key: `channel:${entry.message.channel}` }));
+        useStatusMessageStore.subscribe((state) => {
+            if (state.entries.some(entry => entry.message.channel !== undefined && entry.key !== `channel:${entry.message.channel}`)) {
+                useStatusMessageStore.setState({ entries: named(state.entries) });
+            }
         });
     }
     if (mutation === 'no-channel-dedup') {
@@ -138,7 +152,12 @@ const model = (mutation: Mutation): FormalModel<System, Observed> => ({
         vi.resetModules();
         const store = await import('../../src/stores/useStatusMessageStore');
         mutate(store, mutation);
-        return { store, ops: { a: { phase: 'idle', message: null }, b: { phase: 'idle', message: null } } };
+        const gone = new Set<string>();
+        store.useStatusMessageStore.subscribe((state, previous) => {
+            const now = new Set(entriesOfState(state).map(entry => entry.key));
+            for (const entry of entriesOfState(previous)) if (!now.has(entry.key)) gone.add(entry.key);
+        });
+        return { store, ops: { a: { phase: 'idle', message: null }, b: { phase: 'idle', message: null } }, gone };
     },
     teardown: () => {
         vi.clearAllTimers();
@@ -150,6 +169,10 @@ const model = (mutation: Mutation): FormalModel<System, Observed> => ({
         'key 不重复': (_observed, system) => {
             const keys = entriesOf(system).map(entry => entry.key);
             return new Set(keys).size === keys.length ? null : `key 重复：${keys.join('、')}`;
+        },
+        '关掉的卡的 key 不再出现': ({ cards }) => {
+            const back = cards.filter(card => card.endsWith('|reused-key'));
+            return back.length ? `关掉过的 key 又给了新卡：${back.join('；')}` : null;
         },
         '最多 5 张': ({ cards }) => (cards.length <= 5 ? null : `${cards.length} 张`),
         '每个频道最多一张': (_observed, system) => {
@@ -200,7 +223,7 @@ const model = (mutation: Mutation): FormalModel<System, Observed> => ({
             },
             holds: ({ cards, timers }) => {
                 if (timers > 0) return `还有 ${timers} 个计时器`;
-                const stuck = cards.filter(card => card.split('|')[2] === 'loading' && card.endsWith('|stays'));
+                const stuck = cards.filter(card => card.split('|')[2] === 'loading' && card.split('|')[6] === 'stays');
                 return stuck.length ? `留下了常驻的加载卡：${stuck.join('；')}` : null;
             },
         },
@@ -217,6 +240,7 @@ describe('formal: status message stack', () => {
     it.each([
         ['top-only', '都了结、时间走完后没有常驻的 loading 卡'],
         ['no-channel-dedup', '每个频道最多一张'],
+        ['channel-name-key', '关掉的卡的 key 不再出现'],
     ] as const)('notices the regression %s', async (mutation, property) => {
         const caught = await explore(model(mutation)).then(() => null, (error: unknown) => error);
         expect(caught).toBeInstanceOf(FormalViolation);
