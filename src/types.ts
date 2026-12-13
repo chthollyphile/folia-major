@@ -1381,7 +1381,38 @@ export enum PlayerState {
   PAUSED = 'PAUSED',
 }
 
+/**
+ * Which stream of toasts a message belongs to: a channel holds at most one card, and a new message on it
+ * replaces that card where it stands instead of stacking another. Every channel is named here and only here.
+ */
+export type StatusChannel =
+  /** Starting a song: its loader, its result, its failure, the skip countdown, a click-to-play. */
+  | 'playback-load'
+  /** A best-lyrics match the listener asked for, and its result. */
+  | 'best-lyric-match'
+  /** The loop mode and the queue shuffle. */
+  | 'play-mode'
+  /** The hint that offers the loop and shuffle tutorial. */
+  | 'play-mode-hint'
+  /** Personal FM's mode. */
+  | 'fm-mode'
+  | 'volume'
+  | 'replay-gain'
+  /** Hiding and showing the player's controls. */
+  | 'player-chrome'
+  /** The lyric style switched. */
+  | 'visualizer-mode'
+  /** The song's cover theme being made and its result. */
+  | 'song-theme'
+  /** Songs added to, inserted into, removed from or cleared out of the queue. */
+  | 'queue-edit'
+  | 'sleep-timer'
+  /** One setting's switch, by its storage key: flipping it back and forth keeps one card. */
+  | `setting:${string}`;
+
 export interface StatusMessage {
+  /** The stream this message belongs to (see StatusChannel). */
+  channel?: StatusChannel;
   /** Shows a decorative loader beside the visible status text. */
   activity?: 'loading' | 'success' | 'error';
   /** Keeps one loader mounted while its strokes morph into the result. */

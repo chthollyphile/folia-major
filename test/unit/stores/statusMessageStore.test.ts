@@ -1,194 +1,299 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STATUS_LOADING_DELAY_MS, dropWaitingStatusLoaders, withStatusLoadingResult, beginStatusLoading, cancelStatusLoading, completeStatusLoading, failStatusLoading, reviseStatusLoading, holdStatusMessage, runStatusMessageTime, setStatusMessage, useStatusMessageStore } from '@/stores/useStatusMessageStore';
+import {
+    STATUS_LOADING_DELAY_MS,
+    beginStatusLoading,
+    cancelStatusLoading,
+    completeStatusLoading,
+    dismissStatusChannel,
+    dismissStatusMessage,
+    dropWaitingStatusLoaders,
+    failStatusLoading,
+    reviseStatusLoading,
+    setStatusMessage,
+    updateStatusChannel,
+    useStatusMessageStore,
+    withStatusLoadingResult,
+} from '@/stores/useStatusMessageStore';
+import type { StatusChannel, StatusMessage } from '@/types';
 
 // test/unit/stores/statusMessageStore.test.ts
-// Guards the two properties the toast channel's callers depend on: the updater form still sees
-// the previous message, and the module-level emitter keeps one stable identity so it can be used
-// outside React without entering dependency arrays. And a shown message's display time, which
-// stands still while the pointer rests on the toast.
+// The toast stack's promises to its callers: a channel or an activity keeps one card, replaced where it stands
+// with its display time started over (the revision); a message with neither merges with one that says the same;
+// an owned loader is found by its id wherever it is in the stack, so one buried under later toasts still ends as
+// its operation does, and a cancel drops that card alone. The updater form still sees the newest message, and the
+// module-level emitter keeps one stable identity.
+
+const entries = () => useStatusMessageStore.getState().entries;
+const newest = () => useStatusMessageStore.getState().message;
+const keys = () => entries().map(entry => entry.key);
+const texts = () => entries().map(entry => entry.message.text);
 
 describe('status message store', () => {
     beforeEach(() => {
-        useStatusMessageStore.setState({ message: null, held: false });
+        useStatusMessageStore.setState({ message: null, entries: [] });
         dropWaitingStatusLoaders();
     });
 
     describe('owned loaders', () => {
         beforeEach(() => { vi.useFakeTimers(); });
         afterEach(() => { vi.useRealTimers(); });
-        const shown = (text: string) => {
-            const loading = beginStatusLoading(text);
+        const shown = (text: string, channel: StatusChannel = 'playback-load') => {
+            const loading = beginStatusLoading(text, { channel });
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
             return loading;
         };
 
         it('shows nothing for a load that ends before the delay', () => {
-            const quick = beginStatusLoading('quick');
+            const quick = beginStatusLoading('quick', { channel: 'playback-load' });
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS - 1);
-            expect(useStatusMessageStore.getState().message).toBeNull();
+            expect(newest()).toBeNull();
             completeStatusLoading(quick, 'done');
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message).toBeNull();
-            const dropped = beginStatusLoading('dropped');
+            expect(newest()).toBeNull();
+            const dropped = beginStatusLoading('dropped', { channel: 'playback-load' });
             cancelStatusLoading(dropped);
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message).toBeNull();
+            expect(newest()).toBeNull();
         });
 
         it('ends silently on a failure that came before the delay', () => {
-            const loading = beginStatusLoading('loading');
+            const loading = beginStatusLoading('loading', { channel: 'playback-load' });
             failStatusLoading(loading, 'failed');
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message).toBeNull();
+            expect(newest()).toBeNull();
+        });
+
+        it('shows nothing for an operation no longer wanted when the delay ends', () => {
+            let wanted = true;
+            beginStatusLoading('loading', { channel: 'playback-load', isCurrent: () => wanted });
+            wanted = false;
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            expect(entries()).toEqual([]);
         });
 
         it('lets a new play drop an older loader still waiting', () => {
-            const older = beginStatusLoading('older');
+            const older = beginStatusLoading('older', { channel: 'playback-load' });
             dropWaitingStatusLoaders();
-            const newer = beginStatusLoading('newer');
+            const newer = beginStatusLoading('newer', { channel: 'playback-load' });
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activityId: newer.activityId });
+            expect(newest()).toMatchObject({ activityId: newer.activityId });
             cancelStatusLoading(older);
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activityId: newer.activityId });
+            expect(newest()).toMatchObject({ activityId: newer.activityId });
         });
 
         it('shows a waiting loader at once when it is revised', () => {
-            const loading = beginStatusLoading('loading');
+            const loading = beginStatusLoading('loading', { channel: 'playback-load' });
             reviseStatusLoading(loading, { text: 'retrying' });
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activity: 'loading', activityId: loading.activityId, text: 'retrying' });
+            expect(newest()).toMatchObject({ activity: 'loading', activityId: loading.activityId, text: 'retrying' });
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message?.text).toBe('retrying');
+            expect(newest()?.text).toBe('retrying');
+            expect(entries()).toHaveLength(1);
         });
 
-        it('does not cover a toast set while it waited', () => {
-            beginStatusLoading('loading');
-            setStatusMessage({ type: 'info', text: 'preview' });
+        it('stacks beside a toast of another channel set while it waited', () => {
+            const loading = beginStatusLoading('loading', { channel: 'playback-load' });
+            setStatusMessage({ type: 'info', text: 'preview', channel: 'song-theme' });
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
-            expect(useStatusMessageStore.getState().message?.text).toBe('preview');
+            expect(texts()).toEqual(['preview', 'loading']);
+            completeStatusLoading(loading, 'done');
+            expect(texts()).toEqual(['preview', 'done']);
         });
 
-        it('keeps the loader identity for success and rejects an older completion', () => {
+        it('does not cover an error of its own channel, and only that one', () => {
+            setStatusMessage({ type: 'error', text: 'error', channel: 'playback-load' });
+            const hidden = shown('loading');
+            expect(texts()).toEqual(['error']);
+            completeStatusLoading(hidden, 'done');
+            expect(newest()?.text).toBe('error');
+            setStatusMessage({ type: 'info', text: 'plain', channel: 'playback-load' });
+            shown('loading');
+            expect(texts()).toEqual(['loading']);
+        });
+
+        it('keeps the key and the activity when the loader morphs into its result', () => {
+            const loading = shown('loading');
+            const key = keys()[0];
+            completeStatusLoading(loading, 'done');
+            expect(keys()).toEqual([key]);
+            expect(newest()).toMatchObject({ activity: 'success', activityId: loading.activityId, text: 'done', channel: 'playback-load' });
+            expect(newest()?.persistent).not.toBe(true);
+
+            const failing = shown('loading again');
+            failStatusLoading(failing, 'failed');
+            expect(keys()).toEqual([key]);
+            expect(newest()).toMatchObject({ activity: 'error', activityId: failing.activityId, text: 'failed', channel: 'playback-load' });
+        });
+
+        it('lets the next song\'s loader take the previous song\'s card, whose late result then does nothing', () => {
             const first = shown('first');
             const second = shown('second');
+            expect(entries()).toHaveLength(1);
+            expect(newest()).toBe(second);
             completeStatusLoading(first, 'old result');
-            expect(useStatusMessageStore.getState().message).toBe(second);
+            failStatusLoading(first, 'old error');
+            cancelStatusLoading(first);
+            expect(newest()).toBe(second);
             completeStatusLoading(second, 'done');
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activity: 'success', activityId: second.activityId, text: 'done' });
-            expect(useStatusMessageStore.getState().message?.persistent).not.toBe(true);
+            expect(newest()).toMatchObject({ activity: 'success', activityId: second.activityId, text: 'done' });
         });
 
-        it('morphs a failure without losing its actions or countdown', () => {
+        it('replaces the previous song\'s result in the channel with the next song\'s loader', () => {
+            setStatusMessage({ type: 'success', text: 'loaded', channel: 'playback-load' });
+            shown('next song');
+            expect(texts()).toEqual(['next song']);
+        });
+
+        it('completes, fails and cancels a loader buried under later toasts', () => {
+            const completing = shown('matching lyrics');
+            setStatusMessage({ type: 'info', text: 'generating theme', channel: 'song-theme' });
+            completeStatusLoading(completing, 'done');
+            expect(entries().map(entry => [entry.message.text, entry.message.activity])).toEqual([['done', 'success'], ['generating theme', undefined]]);
+
+            setStatusMessage(null);
+            const failing = shown('matching lyrics');
+            setStatusMessage({ type: 'info', text: 'generating theme', channel: 'song-theme' });
+            failStatusLoading(failing, 'failed');
+            expect(entries().map(entry => [entry.message.text, entry.message.activity])).toEqual([['failed', 'error'], ['generating theme', undefined]]);
+
+            setStatusMessage(null);
+            const cancelled = shown('matching lyrics');
+            setStatusMessage({ type: 'info', text: 'generating theme', channel: 'song-theme' });
+            cancelStatusLoading(cancelled);
+            expect(texts()).toEqual(['generating theme']);
+            expect(entries().some(entry => entry.message.activity === 'loading')).toBe(false);
+        });
+
+        it('drops only its own card when the loader on top is cancelled', () => {
+            setStatusMessage({ type: 'info', text: 'other' });
+            const loading = shown('loading');
+            cancelStatusLoading(loading);
+            expect(texts()).toEqual(['other']);
+        });
+
+        it('does not let a plain success or error take a loader\'s identity', () => {
+            const loading = shown('loading');
+            setStatusMessage({ type: 'success', text: 'liked' });
+            setStatusMessage({ type: 'error', text: 'like failed' });
+            expect(texts()).toEqual(['loading', 'liked', 'like failed']);
+            expect(entries()[1].message.activityId).toBeUndefined();
+            expect(entries()[2].message.activityId).toBeUndefined();
+            completeStatusLoading(loading, 'done');
+            expect(texts()).toEqual(['done', 'liked', 'like failed']);
+        });
+
+        it('morphs a failure told in the loader\'s channel without losing its actions or countdown', () => {
             const loading = shown('loading');
             const onAction = vi.fn();
             const countdown = { text: 'skip', seconds: 5, totalMs: 5000 };
-            setStatusMessage({ type: 'error', text: 'failed', persistent: true, countdown, onAction });
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activity: 'error', activityId: loading.activityId, text: 'failed', persistent: true, countdown, onAction });
+            setStatusMessage(withStatusLoadingResult({ type: 'error', text: 'failed', persistent: true, countdown, onAction, channel: 'playback-load' }));
+            expect(entries()).toHaveLength(1);
+            expect(newest()).toMatchObject({ activity: 'error', activityId: loading.activityId, text: 'failed', persistent: true, countdown, onAction });
             completeStatusLoading(loading, 'late success');
-            expect(useStatusMessageStore.getState().message?.text).toBe('failed');
+            expect(newest()?.text).toBe('failed');
         });
 
-        it('keeps the predecorated failure identity used by countdown updates', () => {
+        it('counts a countdown down in its own place only', () => {
             shown('loading');
-            const failure = withStatusLoadingResult({ type: 'error', text: 'failed', persistent: true });
+            const failure = withStatusLoadingResult({ type: 'error', text: 'failed', persistent: true, channel: 'playback-load' });
             setStatusMessage(failure);
-            expect(useStatusMessageStore.getState().message).toBe(failure);
-            setStatusMessage(previous => previous === failure ? { ...failure, text: 'next second' } : previous);
-            expect(useStatusMessageStore.getState().message?.text).toBe('next second');
+            expect(newest()).toBe(failure);
+            setStatusMessage({ type: 'info', text: 'on top', channel: 'song-theme' });
+            let last = failure;
+            updateStatusChannel('playback-load', current => (current === last ? (last = { ...failure, text: 'next second' }) : current));
+            expect(texts()).toEqual(['next second', 'on top']);
+            setStatusMessage({ type: 'info', text: 'next song', channel: 'playback-load' });
+            updateStatusChannel('playback-load', current => (current === last ? { ...failure, text: 'stale tick' } : current));
+            expect(texts()).toEqual(['next song', 'on top']);
+        });
+    });
+
+    describe('channels', () => {
+        it('keeps one card for one channel sent N times, with one key and N-1 revisions', () => {
+            for (let index = 0; index < 5; index += 1) {
+                setStatusMessage({ type: 'success', text: `loop ${index}`, channel: 'play-mode' });
+            }
+            expect(entries()).toHaveLength(1);
+            expect(entries()[0]).toMatchObject({ key: 'channel:play-mode', revision: 4, message: { text: 'loop 4' } });
         });
 
-        it('does not cover an error or fail a newer loading operation', () => {
-            setStatusMessage({ type: 'error', text: 'error' });
-            const hidden = shown('loading');
-            completeStatusLoading(hidden, 'done');
-            expect(useStatusMessageStore.getState().message?.text).toBe('error');
-            setStatusMessage(null);
-            const first = shown('first');
-            const second = shown('second');
-            failStatusLoading(first, 'old error');
-            expect(useStatusMessageStore.getState().message).toBe(second);
-            failStatusLoading(second, 'failed');
-            expect(useStatusMessageStore.getState().message).toMatchObject({ activity: 'error', text: 'failed', activityId: second.activityId });
+        it('replaces a channel\'s card where it stands instead of moving it to the top', () => {
+            setStatusMessage({ type: 'success', text: 'loop all', channel: 'play-mode' });
+            setStatusMessage({ type: 'info', text: 'sleep timer on', channel: 'sleep-timer' });
+            setStatusMessage({ type: 'success', text: 'loop one', channel: 'play-mode' });
+            expect(texts()).toEqual(['loop one', 'sleep timer on']);
+        });
+
+        it('stacks different channels, at most five, pushing the oldest off', () => {
+            const channels = ['play-mode', 'volume', 'replay-gain', 'player-chrome', 'visualizer-mode', 'sleep-timer'] as const;
+            channels.forEach(channel => setStatusMessage({ type: 'info', text: channel, channel }));
+            expect(texts()).toEqual(channels.slice(1));
+            expect(new Set(keys()).size).toBe(5);
+        });
+
+        it('keeps one card for the same plain message, whatever its nonce', () => {
+            setStatusMessage({ type: 'success', text: 'added', nonce: 1 });
+            setStatusMessage({ type: 'success', text: 'added', nonce: 2 });
+            setStatusMessage({ type: 'success', text: 'added', nonce: 3 });
+            expect(entries()).toHaveLength(1);
+            expect(entries()[0].revision).toBe(2);
+            setStatusMessage({ type: 'error', text: 'added' });
+            setStatusMessage({ type: 'success', text: 'added', subtitle: 'two songs' });
+            setStatusMessage({ type: 'success', text: 'added', channel: 'queue-edit' });
+            expect(entries()).toHaveLength(4);
+        });
+
+        it('keeps one card and unique keys while a skip countdown ticks', () => {
+            const tick = (seconds: number): StatusMessage => ({
+                type: 'error', text: 'failed', nonce: 7, persistent: true, channel: 'playback-load',
+                countdown: { text: `${seconds}s`, seconds, totalMs: 5000 },
+            });
+            for (let seconds = 5; seconds > 0; seconds -= 1) setStatusMessage(tick(seconds));
+            expect(entries()).toHaveLength(1);
+            expect(newest()?.countdown?.seconds).toBe(1);
+            setStatusMessage({ type: 'error', text: 'failed', nonce: 7, persistent: true });
+            expect(new Set(keys()).size).toBe(keys().length);
+        });
+
+        it('closes one channel\'s card, or one message\'s card, and leaves the rest', () => {
+            const own: StatusMessage = { type: 'success', text: 'saved' };
+            setStatusMessage({ type: 'success', text: 'loop', channel: 'play-mode' });
+            setStatusMessage(own);
+            setStatusMessage({ type: 'info', text: 'hint', channel: 'play-mode-hint' });
+            dismissStatusChannel('play-mode-hint');
+            expect(texts()).toEqual(['loop', 'saved']);
+            dismissStatusMessage(own);
+            expect(texts()).toEqual(['loop']);
+            dismissStatusChannel('volume');
+            expect(texts()).toEqual(['loop']);
         });
     });
 
     it('stores a message set directly', () => {
         setStatusMessage({ type: 'info', text: 'hello' });
-        expect(useStatusMessageStore.getState().message).toEqual({ type: 'info', text: 'hello' });
+        expect(newest()).toEqual({ type: 'info', text: 'hello' });
     });
 
-    it('passes the previous message to the updater form', () => {
+    it('passes the newest message to the updater form', () => {
         setStatusMessage({ type: 'error', text: 'first', persistent: true });
         setStatusMessage(prev => (prev?.persistent ? null : prev));
-        expect(useStatusMessageStore.getState().message).toBeNull();
+        expect(newest()).toBeNull();
 
         setStatusMessage({ type: 'info', text: 'second' });
         setStatusMessage(prev => (prev?.persistent ? null : prev));
-        expect(useStatusMessageStore.getState().message).toEqual({ type: 'info', text: 'second' });
+        expect(newest()).toEqual({ type: 'info', text: 'second' });
     });
 
-    it('clears back to null', () => {
+    it('clears the whole stack back to null', () => {
         setStatusMessage({ type: 'success', text: 'done' });
+        setStatusMessage({ type: 'success', text: 'loop', channel: 'play-mode' });
         setStatusMessage(null);
-        expect(useStatusMessageStore.getState().message).toBeNull();
+        expect(newest()).toBeNull();
+        expect(entries()).toEqual([]);
     });
 
     it('keeps a stable emitter identity across calls', () => {
         const first = setStatusMessage;
         setStatusMessage({ type: 'info', text: 'x' });
         expect(setStatusMessage).toBe(first);
-    });
-});
-
-describe("a shown message's display time", () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
-        vi.stubGlobal('window', globalThis);
-        useStatusMessageStore.setState({ message: null, held: false });
-    });
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        vi.useRealTimers();
-    });
-
-    it('runs out after its time', () => {
-        const ended = vi.fn();
-        runStatusMessageTime(6000, ended);
-        vi.advanceTimersByTime(5999);
-        expect(ended).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1);
-        expect(ended).toHaveBeenCalledOnce();
-    });
-
-    it('stands still while held and runs on for what was left', () => {
-        const ended = vi.fn();
-        runStatusMessageTime(6000, ended);
-        vi.advanceTimersByTime(2000);
-        holdStatusMessage(true);
-        vi.advanceTimersByTime(60_000);
-        expect(ended).not.toHaveBeenCalled();
-        holdStatusMessage(false);
-        vi.advanceTimersByTime(3999);
-        expect(ended).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1);
-        expect(ended).toHaveBeenCalledOnce();
-    });
-
-    it('does not run out once stopped', () => {
-        const ended = vi.fn();
-        const stop = runStatusMessageTime(3000, ended);
-        stop();
-        holdStatusMessage(true);
-        holdStatusMessage(false);
-        vi.advanceTimersByTime(10_000);
-        expect(ended).not.toHaveBeenCalled();
-    });
-
-    it('starts unheld with every new message, so a toast gone from under the pointer holds nothing', () => {
-        setStatusMessage({ type: 'info', text: 'first' });
-        holdStatusMessage(true);
-        setStatusMessage(prev => prev);
-        expect(useStatusMessageStore.getState().held).toBe(true);
-        setStatusMessage({ type: 'info', text: 'second' });
-        expect(useStatusMessageStore.getState().held).toBe(false);
     });
 });

@@ -159,13 +159,13 @@ describe('transport failure reasons', () => {
         const playError = new Error('MEDIA_ELEMENT_ERROR: Format error');
         const host = mount({ audioPlay: Promise.reject(playError) });
         await act(async () => { await expect(host.actions().resumePlayback()).rejects.toBe(playError); });
-        expect(useStatusMessageStore.getState().message).toEqual({ type: 'error', text: 'status.playbackError' });
+        expect(useStatusMessageStore.getState().message).toEqual({ type: 'error', text: 'status.playbackError', channel: 'playback-load' });
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PAUSED);
     });
     // A toast that stays (the countdown to the next song) is not covered by the transport's message.
     it('keeps a countdown toast when play on the failed deck is rejected again, also where the recovery failed', async () => {
-        const countdown = { type: 'error' as const, text: 'failure.noAudio', persistent: true, countdown: { text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 } };
-        useStatusMessageStore.setState({ message: countdown });
+        const countdown = { type: 'error' as const, text: 'failure.noAudio', persistent: true, channel: 'playback-load' as const, countdown: { text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 } };
+        useStatusMessageStore.getState().setMessage(countdown);
         const playError = new DOMException('The element has no supported sources.', 'NotSupportedError');
         const host = mount({ audioPlay: Promise.reject(playError) });
         host.recover.mockResolvedValueOnce({ recovered: false, failure: failureOf('unreachable') });
@@ -178,7 +178,7 @@ describe('transport failure reasons', () => {
         const host = mount({ audioPlay: Promise.reject(new DOMException('Autoplay blocked', 'NotAllowedError')) });
         host.recover.mockResolvedValueOnce({ recovered: false, failure: failureOf('unknown') });
         await act(async () => { await host.actions().resumePlayback(); });
-        expect(useStatusMessageStore.getState().message).toEqual({ type: 'info', text: 'status.clickToPlay' });
+        expect(useStatusMessageStore.getState().message).toEqual({ type: 'info', text: 'status.clickToPlay', channel: 'playback-load' });
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PAUSED);
     });
     it('stops once the recovery restored the source', async () => {

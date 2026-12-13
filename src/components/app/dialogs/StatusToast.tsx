@@ -34,9 +34,10 @@ const RING_PATH = 'M20 1H29A10 10 0 0 1 39 11V29A10 10 0 0 1 29 39H11A10 10 0 0 
  * The ring drawn round the icon tile is the same clock: its CSS animation is paused/resumed
  * alongside the timer, so the ring always shows the time actually left rather than running on while
  * the toast is held.
- * The pause/resume pair is kept in a ref so the effect owns one clock for the toast's whole life.
+ * The pause/resume pair is kept in a ref so the effect owns one clock for the toast's whole life; a card
+ * replaced in place (a new revision) starts its clock over.
  */
-const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined) => {
+const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined, revision: number) => {
     const control = useRef<{ pause: () => void; resume: () => void } | null>(null);
     const ringRef = useRef<SVGPathElement | null>(null);
     useEffect(() => {
@@ -67,7 +68,7 @@ const useToastTime = (key: string, ms: number | undefined, persistent: boolean |
             pause();
             control.current = null;
         };
-    }, [key, ms, persistent]);
+    }, [key, ms, persistent, revision]);
     return { control, ringRef };
 };
 
@@ -79,7 +80,7 @@ export const StatusToast: React.FC<{
     const { t } = useTranslation();
     const { ref: toastLayoutRef, invalidate: invalidateLayout } = usePlayerOverlayObstacle('status-toast', 'notification');
     const displayMs = toast.durationMs ?? 3000;
-    const { control: clock, ringRef } = useToastTime(toast.toastKey, displayMs, toast.persistent);
+    const { control: clock, ringRef } = useToastTime(toast.toastKey, displayMs, toast.persistent, toast.toastRevision ?? 0);
     const { subtitle, quote, countdown, isDaylight } = toast;
 
     // Once dismissed the card is only playing its exit animation: freeze its ring where it was.
@@ -150,11 +151,11 @@ export const StatusToast: React.FC<{
                                 : toast.type === 'success'
                                     ? <Check size={19} strokeWidth={3} className="status-toast-glyph" />
                                     : <Sparkles size={18} className="status-toast-glyph" />}
-                    {/* Keyed on the duration: the clock restarts when it changes, so the ring starts over with it. */}
+                    {/* Keyed on the duration and the revision: the clock restarts when either changes, so the ring starts over with it. */}
                     {!toast.persistent && (
                         <svg className="status-toast-ring" viewBox="0 0 40 40" aria-hidden>
                             <path
-                                key={displayMs}
+                                key={`${displayMs}:${toast.toastRevision ?? 0}`}
                                 ref={ringRef}
                                 className="status-toast-ring-progress"
                                 d={RING_PATH}

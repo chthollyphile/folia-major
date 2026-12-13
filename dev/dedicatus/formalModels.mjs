@@ -98,6 +98,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
         invariants: '可还原的答案总记在正在放的歌名下；有答案时它来自回来时仍是最后一次的读，旧读晚回来不覆盖；读都回来后答案就是最后一次读的',
     },
+    {
+        module: 'src/stores/useStatusMessageStore.ts',
+        model: 'test/formal/statusMessageStore.model.test.ts',
+        invariants: 'key 不重复，最多 5 张，每个频道最多一张；了结过的加载器不以 loading 留在栈里、也不晚些冒出来；取消只拿掉自己那张；完成、失败把自己那张原地变成结果、key 不变，不论它压在第几层；都了结、计时器放完后没有常驻的 loading 卡；只看栈顶、频道不去重这两种回退模型都抓得到',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

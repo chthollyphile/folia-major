@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react';
 import { PlayerState } from '../../../../types';
-import { setStatusMessage as setStatusMsg } from '../../../../stores/useStatusMessageStore';
+import { setStatusMessage as setStatusMsg, updateStatusChannel } from '../../../../stores/useStatusMessageStore';
 import { setPlayerState } from '../../../../stores/usePlaybackStore';
 import { useTranslation } from 'react-i18next';
 import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
@@ -95,7 +95,7 @@ export function usePlaybackTransportController({
         const heldSource = heldSong ? getPlaybackSourceRef(heldSong) : null;
         if (heldSource?.kind === 'online' && !omni.isSourceSwitchedOn(heldSource.providerId)) {
             console.info(`[Playback] not resumed: the source ${heldSource.providerId} is not enabled`);
-            setStatusMsg({ type: 'info', text: t('status.songSourceNotEnabled') });
+            setStatusMsg({ type: 'info', text: t('status.songSourceNotEnabled'), channel: 'playback-load' });
             return;
         }
         const revision = ++transportRevision.current;
@@ -217,17 +217,17 @@ export function usePlaybackTransportController({
             }
 
             if (error instanceof DOMException && error.name === 'NotAllowedError') {
-                setStatusMsg({ type: 'info', text: t('status.clickToPlay') });
+                setStatusMsg({ type: 'info', text: t('status.clickToPlay'), channel: 'playback-load' });
                 setPlayerState(PlayerState.PAUSED);
                 return;
             }
 
             // An online song whose address was asked for again and refused says why; so does one whose
             // address ran out and could not be had again, where the old one failed to play too. A toast
-            // that stays (a countdown to the next song) is not covered by this one.
+            // that stays (a countdown to the next song) keeps its place in the channel.
             const shown = recovery.failure ?? refreshFailure;
             const said = shown ? onlineFailureToast(shown, t) : { type: 'error' as const, text: t('status.playbackError') };
-            setStatusMsg(prev => (prev?.persistent ? prev : said));
+            updateStatusChannel('playback-load', shown => (shown?.persistent ? shown : said));
             setPlayerState(PlayerState.PAUSED);
             throw error;
         }

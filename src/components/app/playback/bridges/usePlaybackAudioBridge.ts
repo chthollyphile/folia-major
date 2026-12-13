@@ -406,7 +406,7 @@ export function usePlaybackAudioBridge({
                             }
 
                             if (error.name === 'NotAllowedError') {
-                                setStatusMsg({ type: 'info', text: t('status.clickToPlay') });
+                                setStatusMsg({ type: 'info', text: t('status.clickToPlay'), channel: 'playback-load' });
                                 setPlayerState(PlayerState.PAUSED);
                             }
                         });
