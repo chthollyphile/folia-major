@@ -29,6 +29,11 @@ export interface LyricMatchSearchOptions {
      * True when left out.
      */
     ready?: boolean;
+    /**
+     * Called when the person searches: submits the search box or turns to another source tab (not the window's own
+     * first search). A local song lets its stopped automatic lyric search go again then.
+     */
+    onSearchByHand?: () => void;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -49,7 +54,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange, ready = true }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true, onSearchByHand }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -121,6 +126,7 @@ export const useLyricMatchSearch = (
     useEffect(() => {
         if (searchedSourceRef.current === source || !ready) return;
         searchedSourceRef.current = source;
+        onSearchByHand?.();
         if (resetsQueryOnSourceChange) {
             setQuery(songQuery);
             void runSearch(songQuery, source, true);
@@ -144,7 +150,10 @@ export const useLyricMatchSearch = (
         selectedResult,
         setSelectedResult,
         /** Searches the text in the box on the source the window is on. */
-        submit: () => runSearch(query, source),
+        submit: () => {
+            onSearchByHand?.();
+            return runSearch(query, source);
+        },
     };
 };
 

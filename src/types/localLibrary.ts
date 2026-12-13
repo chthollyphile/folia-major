@@ -64,6 +64,16 @@ export interface LocalSongMetadataMatchState {
   failures?: number;
 }
 
+/**
+ * Automatic lyric searches in a row that found nothing for a local song, all of them for the same `inputs` (what was
+ * searched: services/localLyricSearchStop.ts). From LOCAL_LYRIC_SEARCH_MISS_LIMIT on, the song is not searched on its
+ * own until those inputs change or the user asks. A value of another shape (a later build's) is read as none.
+ */
+export interface LocalSongLyricSearchMisses {
+  inputs: string;
+  count: number;
+}
+
 export interface LocalSongOnlineMetadata {
   source: LocalSongMetadataSource;
   songId?: number | string;

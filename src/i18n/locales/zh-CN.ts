@@ -5569,6 +5569,8 @@ export default {
     "lyricOriginOnline": "自动匹配",
     "lyricOriginManual": "手动匹配",
     "lyricOriginMod": "模组提供",
+    "lyricOriginSearchStopped": "未找到 · 已停止自动搜索",
+    "lyricOriginSearchStoppedHint": "连续两次没有搜到这首歌的歌词，播放时不再自动联网搜索。点「匹配歌词」手动搜索或选定歌词后恢复；改了歌名、歌手或换了文件也会恢复。",
     "restoreToFileMetadata": "还原为文件元数据",
     "restoreToFileMetadataHint": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动",
     "restoreToFileMetadataNothing": "这首歌没有被自动匹配改过的信息",

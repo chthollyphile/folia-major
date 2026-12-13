@@ -31,6 +31,7 @@ import {
     type LocalMetadataFillResult,
 } from './localMetadataFillQueue';
 import { notifyLocalMusicUpdated, notifyLocalSongMatchStored, notifyLocalSongsPatched } from './localMusicEvents';
+import { forgetLocalSongLyricSearchMisses } from './localLyricSearchStop';
 
 // src/services/localMetadataFill.ts
 // The background metadata fill of local songs: one app-wide queue (localMetadataFillQueue.ts) that searches online for
@@ -321,10 +322,14 @@ export const canFillMissingLocalMetadata = (): boolean => (
 
 /**
  * "Match all missing", asked by hand: every song of the library that misses a switched-on field, earlier misses
- * included. Also ends a breaker pause (the user's explicit ask goes first).
+ * included. Also ends a breaker pause (the user's explicit ask goes first), and lets every song whose automatic lyric
+ * search stopped after misses in a row be searched again when it plays (localLyricSearchStop.ts).
  */
 export const fillAllMissingLocalMetadata = (): Promise<number> => {
     queue.lift();
+    void forgetLocalSongLyricSearchMisses('all').catch((error: unknown) => {
+        console.warn('[LocalMetadataFill] Letting stopped lyric searches go again failed:', error);
+    });
     return enqueueLocalMetadataFill('all', { force: true, restart: true });
 };
 

@@ -103,6 +103,16 @@ export const FORMAL_MODELS = [
         model: 'test/formal/statusMessageStore.model.test.ts',
         invariants: 'key 不重复，最多 5 张，每个频道最多一张；了结过的加载器不以 loading 留在栈里、也不晚些冒出来；取消只拿掉自己那张；完成、失败把自己那张原地变成结果、key 不变，不论它压在第几层；都了结、计时器放完后没有常驻的 loading 卡；只看栈顶、频道不去重这两种回退模型都抓得到',
     },
+    {
+        module: 'src/services/localLyricSearchStop.ts',
+        model: 'test/formal/localLyricSearchStop.model.test.ts',
+        invariants: '没联系上或抛错的搜索不计数也不清零；每一步计数最多加一（同一次搜索被预匹配和播放、或两次播放拿到只算一次）；没有播放在等的预匹配不写库；计数到上限后播放和预匹配都不再发搜索，没停又没有可取的预匹配时播放发一个搜索；有播放在等（自己发的、加入预匹配的、或从内存取走预匹配的）的干净没搜到一定计一次；没联系上或抛错的预匹配不留给播放；解除之后计数为零，解除前开始的搜索（含预匹配拿着的结果）在解除后不计数；命中后不留计数；放着不管（都没搜到或都没联系上）时每次播放都了结；8 个变异（去掉同一次搜索去重、没联系上也计数、去掉停止判断、去掉解除代数、预匹配留下没联系上的、预匹配不留干净没搜到的、命中不清计数、解除不推进代数）都抓得到',
+    },
+    {
+        module: 'src/services/localLyricsMatch.ts',
+        model: 'test/formal/localLyricSearchStop.model.test.ts',
+        invariants: '同上：播放匹配和预匹配按解除代数和已记过的搜索判断这次没搜到算不算数',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

@@ -5569,6 +5569,8 @@ export default {
     "lyricOriginOnline": "Auto-matched",
     "lyricOriginManual": "Matched by you",
     "lyricOriginMod": "From a mod",
+    "lyricOriginSearchStopped": "Not found · auto-search stopped",
+    "lyricOriginSearchStoppedHint": "No lyrics were found for this song twice in a row, so they are no longer searched online when it plays. Search or pick lyrics in “Match lyrics” to resume; a changed title, artist or file resumes it too.",
     "restoreToFileMetadata": "Restore file metadata",
     "restoreToFileMetadataHint": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay",
     "restoreToFileMetadataNothing": "Automatic matching changed nothing of this song",

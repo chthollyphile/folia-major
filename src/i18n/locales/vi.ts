@@ -5569,6 +5569,8 @@ export default {
     "lyricOriginOnline": "Tự động khớp",
     "lyricOriginManual": "Bạn tự khớp",
     "lyricOriginMod": "Từ mod",
+    "lyricOriginSearchStopped": "Không tìm thấy · đã dừng tự động tìm",
+    "lyricOriginSearchStoppedHint": "Hai lần liên tiếp không tìm thấy lời cho bài này, nên sẽ không tự tìm trực tuyến khi phát nữa. Tìm hoặc chọn lời trong “Khớp lời bài hát” để tiếp tục; đổi tên bài, nghệ sĩ hoặc tệp cũng sẽ tiếp tục.",
     "restoreToFileMetadata": "Khôi phục siêu dữ liệu tệp",
     "restoreToFileMetadataHint": "Đưa tiêu đề, nghệ sĩ, album và ảnh bìa về giá trị trong tệp nếu đã bị tự khớp thay đổi; chỉnh sửa thủ công được giữ nguyên",
     "restoreToFileMetadataNothing": "Tự khớp chưa thay đổi gì của bài hát này",

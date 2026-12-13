@@ -4,6 +4,7 @@ import { cacheLocalSongOnlineCover, removeCachedCover } from './coverCache';
 import { releaseAutoMatchedCovers } from './localMetadataCoverDownloads';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
 import { applyMatchedMetadata, restoreImportedMetadata } from './localLibraryCatalogService';
+import { noteLocalSongLyricSearchCleared } from './localLyricSearchStop';
 
 // src/services/localSongMatchSelectionService.ts
 // Applies what the user picked in the metadata and lyric match dialogs through one selection contract.
@@ -89,7 +90,9 @@ export const resolveLyricMatchMetadataSelection = (
 };
 
 const buildSongPatch = (input: ApplyLocalSongMatchSelectionInput) => {
-  const patch: Partial<LocalSong> = {};
+  // Every choice made here is the user's word on the song: its automatic lyric search, if stopped after misses in a
+  // row, counts from none again (localLyricSearchStop.ts).
+  const patch: Partial<LocalSong> = { lyricSearchMisses: undefined };
   if (input.setNoAutoMatch !== undefined) patch.noAutoMatch = input.setNoAutoMatch;
   if (input.cover === 'online') {
     patch.useOnlineCover = Boolean(input.candidate?.coverUrl);
@@ -158,6 +161,8 @@ export const applyLocalSongMatchSelection = async (
     coverUrl: input.candidate.coverUrl,
   } : {};
   const songPatch = buildSongPatch(input);
+  // A lyric search under way for the song counts no miss once it ends: the choice came after it began.
+  noteLocalSongLyricSearchCleared([input.songId]);
 
   // A matched cover still downloading for this song would otherwise write over, or take back out, the cover picked here.
   if (input.cover !== 'keep') await releaseAutoMatchedCovers([input.songId]);
