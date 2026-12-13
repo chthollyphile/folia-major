@@ -561,14 +561,17 @@ const readRetryAfterHeader = (raw: string | null | undefined): number | undefine
 };
 
 /**
- * 把一份 musicu 正文发出去：桌面版交给 main 入口（`musicu`），网页版经歌词代理。答 QQ 的状态与正文（只有 2xx 读正文）；
+ * 把一份 musicu 正文（`comm` 加各子请求）发出去：桌面版交给 main 入口（`musicu`），网页版经歌词代理。子请求只能是
+ * qqMusicuCalls.ts 登记过的（QqMusicuRequest），网页中转的放行表按那份登记写。答 QQ 的状态与正文（只有 2xx 读正文）；
  * 连不上、到点没有回答时抛 network 的错。`direct`：状态是 QQ 自己的（不是网页中转的）。`relay`：网页中转自己答的
  * （refused / failed，见 RELAY_OUTCOME_HEADER），这时 `text` 是它说的原因。
  */
 export const sendQqMusicuPayload = async (
-    payload: unknown,
+    comm: Readonly<Record<string, unknown>>,
+    requests: Readonly<Record<string, QqMusicuRequest>>,
     limitMs: number,
 ): Promise<{ status: number; text: string; retryAfter?: string | null; direct: boolean; relay?: string | null }> => {
+    const payload = { comm, ...requests };
     const env = qqEnv();
     if (!env.web) {
         let reply: QqMusicuReply;
@@ -621,8 +624,7 @@ export type QqMusicuReply =
 export const requestQqMusicu = async (
     requests: Readonly<Record<string, QqMusicuRequest>>,
 ): Promise<Record<string, QqMusicuAnswer>> => {
-    const payload = { comm: QQ_MUSICU_COMM, ...requests };
-    const answer = await sendQqMusicuPayload(payload, QQ_MUSICU_REQUEST_LIMIT_MS);
+    const answer = await sendQqMusicuPayload(QQ_MUSICU_COMM, requests, QQ_MUSICU_REQUEST_LIMIT_MS);
     const { status, text, direct, relay } = answer;
     if (relay || status < 200 || status > 299) {
         // 直连时状态就是 QQ 的；经网页中转时，中转自己的回答（X-Folia-Relay，旧中转的 500 / 502）不带状态，其余是

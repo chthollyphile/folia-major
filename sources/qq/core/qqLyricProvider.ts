@@ -23,28 +23,21 @@ const hexOf = (value: unknown): string => (typeof value === 'string' ? value : '
  * Sends one request to musicu as the lite client. Before, the page also set a Cookie and a User-Agent header here; a
  * page cannot set either (fetch drops them), so neither was ever sent, and the main entry does not send them now.
  */
-async function requestQQ({ module, method }: QqMusicuCall, param: unknown): Promise<Fields | undefined> {
-    const payload = {
-        comm: {
-            ct: 11,
-            cv: '1003006',
-            v: '1003006',
-            os_ver: '15',
-            phonetype: '24122RKC7C',
-            rom: 'Redmi/miro/miro:15/AE3A.240806.005/OS2.0.102.0.VOMCNXM:user/release-keys',
-            tmeAppID: 'qqmusiclight',
-            nettype: 'NETWORK_WIFI',
-            udid: '0',
-            uid: '0',
-        },
-        request: {
-            method,
-            module,
-            param,
-        },
+async function requestQQ(call: QqMusicuCall, param: Record<string, unknown>): Promise<Fields | undefined> {
+    const comm = {
+        ct: 11,
+        cv: '1003006',
+        v: '1003006',
+        os_ver: '15',
+        phonetype: '24122RKC7C',
+        rom: 'Redmi/miro/miro:15/AE3A.240806.005/OS2.0.102.0.VOMCNXM:user/release-keys',
+        tmeAppID: 'qqmusiclight',
+        nettype: 'NETWORK_WIFI',
+        udid: '0',
+        uid: '0',
     };
 
-    const response = await sendQqMusicuPayload(payload, QQ_LYRIC_REQUEST_LIMIT_MS);
+    const response = await sendQqMusicuPayload(comm, { request: { ...call, param } }, QQ_LYRIC_REQUEST_LIMIT_MS);
     if (response.relay || response.status < 200 || response.status > 299) {
         // The web relay's own answer (refused, failed) says why; it is not QQ's.
         const said = response.relay ? ` (relay ${response.relay}: ${response.text.slice(0, 200)})` : '';

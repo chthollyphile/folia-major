@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import md5 from 'blueimp-md5';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -269,6 +267,8 @@ describe('the callers\' requests', () => {
         expect(coverTargets().every(Boolean)).toBe(true);
     });
 
+    // A call that is not registered does not type-check: sendQqMusicuPayload and requestQqMusicu take QqMusicuRequest,
+    // a call of qqMusicuCalls.ts.
     it('make every musicu call the QQ source registers, and the table lists exactly those', () => {
         const named = ({ module, method }: { module: string; method: string }) => `${module} ${method}`;
         const registered = Object.values(QQ_MUSICU_CALLS).map(named).sort();
@@ -278,14 +278,6 @@ describe('the callers\' requests', () => {
             .filter(([key]) => key !== 'comm')
             .map(([, call]) => named(call)));
         expect([...new Set(made)].sort()).toEqual(registered);
-    });
-
-    it('name a musicu module only in qqMusicuCalls.ts, so a new call is registered before it is made', () => {
-        const root = join(import.meta.dirname, '../../../sources/qq');
-        const named = readdirSync(root, { recursive: true, encoding: 'utf8' })
-            .filter(file => /\.(ts|mts|mjs|js)$/.test(file) && !file.endsWith('qqMusicuCalls.ts'))
-            .filter(file => /['"`]music\.[A-Za-z_]+(\.[A-Za-z_]+)*['"`]/.test(readFileSync(join(root, file), 'utf8')));
-        expect(named).toEqual([]);
     });
 
     it('ask nothing for an id that is neither a songid nor a songmid, and answer null for it', async () => {
