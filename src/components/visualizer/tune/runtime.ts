@@ -44,7 +44,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     const [pixi, bytes] = await Promise.all([loadPixi(), fetch(fontUrl, { signal }).then(response => response.arrayBuffer())]);
     const font = pixelFont(bytes);
     const resolution = Math.min(2, window.devicePixelRatio || 1);
-    const options = { backgroundAlpha: 0, antialias: false, useBackBuffer: false, resolution, autoDensity: false } as const;
+    const options = { backgroundAlpha: 0, antialias: false, useBackBuffer: false, powerPreference: 'high-performance', resolution, autoDensity: false } as const;
     const context = await makePixiContext(pixi, options, signal);
     const app = new pixi.Application();
     await app.init({ ...context, ...options, preference: 'webgl', autoStart: false, sharedTicker: false });
