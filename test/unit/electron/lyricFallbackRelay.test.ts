@@ -20,7 +20,7 @@ const { createDesktopLyricFallbackRelay, desktopLyricFallbackPlatforms } = requi
     desktopLyricFallbackPlatforms: (where: Record<string, unknown>) => Promise<string[]>;
 };
 
-const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&hash=abc';
+const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC';
 const packageJson = (fields: Record<string, unknown>) => () => JSON.stringify({ name: 'folia', ...fields });
 
 afterEach(() => {
@@ -104,5 +104,18 @@ describe('the desktop lyric fallback relay', () => {
         const [url, init] = fetchImpl.mock.calls[0];
         expect(url).toBe(KRC_SEARCH);
         expect(Object.keys(init?.headers as Record<string, string>)).toEqual(['User-Agent']);
+    });
+
+    it.each([
+        'https://music.163.com/api/cloudsearch/pc?s=x&type=1002&limit=10&offset=0',
+        'https://music.163.com/api/cloudsearch/pc?s=x&type=1&limit=10&offset=0&csrf_token=1',
+        'https://music.163.com/api/song/detail/?ids=%5B1%2C2%5D',
+        'https://music.163.com/api/song/lyric/v1?id=abc&lv=-1&kv=-1&tv=-1&rv=-1&yv=1',
+    ])('refuses %s, a query outside the table, without fetching', async (target) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const fetchImpl = vi.fn<typeof fetch>(async () => new Response('ok'));
+        const relay = createDesktopLyricFallbackRelay({ packaged: false, appPath: '/src', env: {}, fetchImpl });
+        await expect(relay(target, { method: 'GET', use: 'fallback' })).resolves.toMatchObject({ ok: false, status: 403, relay: 'refused' });
+        expect(fetchImpl).not.toHaveBeenCalled();
     });
 });

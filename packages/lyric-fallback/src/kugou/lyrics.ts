@@ -4,6 +4,7 @@ import {
     answerCodeOf,
     climaxRequest,
     fieldsOf,
+    isDownloadableCandidate,
     lyricDownloadRequest,
     lyricSearchRequest,
     notAnswered,
@@ -47,7 +48,10 @@ export const fetchKugouChorus = async (env: FallbackEnv, hash: string): Promise<
         .filter(range => Number.isFinite(range.startTime) && Number.isFinite(range.endTime) && range.endTime > range.startTime);
 };
 
-/** The lyric search's best candidate for the song: its id and access key, or null where KuGou has none. */
+/**
+ * The lyric search's best candidate for the song: its id and access key, or null where KuGou has none, or one the relay
+ * would not let the download of through (isDownloadableCandidate): asking it would be refused every time.
+ */
 const candidateOf = async (env: FallbackEnv, song: FallbackSong, hash: string): Promise<{ id: string; accessKey: string } | null> => {
     const albumAudioId = text(song.data?.albumAudioId ?? song.data?.mixSongId ?? song.data?.catalogLookupId);
     const answer = readAnswer(await env.request(lyricSearchRequest(hash, song.durationMs, albumAudioId || undefined)), 'lyric search');
@@ -55,7 +59,7 @@ const candidateOf = async (env: FallbackEnv, song: FallbackSong, hash: string): 
     const candidate = fieldsOf(answer.candidates[0]);
     const id = text(candidate?.id);
     const accessKey = text(candidate?.accesskey);
-    return id && accessKey ? { id, accessKey } : null;
+    return isDownloadableCandidate(id, accessKey) ? { id, accessKey } : null;
 };
 
 /** The candidate's lyric text, or null where the download has none. */
