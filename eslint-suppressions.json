@@ -2644,7 +2644,7 @@
   },
   "src/components/app/playback/start/useLibraryPlaybackController.ts": {
     "@stylistic/indent": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-deprecated": {
       "count": 6
@@ -2653,7 +2653,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/no-unnecessary-type-arguments": {
       "count": 1

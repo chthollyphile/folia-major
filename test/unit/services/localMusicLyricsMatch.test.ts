@@ -120,6 +120,7 @@ describe('matchLocalSongLyrics', () => {
             metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
             songHasLyrics: false,
+            fallbackPriority: 'foreground',
         });
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
         const [songId, patch, options] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];

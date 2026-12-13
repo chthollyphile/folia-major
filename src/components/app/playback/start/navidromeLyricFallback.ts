@@ -3,6 +3,7 @@ import type { LocalSongMetadataSource } from '../../../../types/localLibrary';
 import { participants } from '../../../../services/onlineMusic/crossSource';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { getLyricSourceAccess, type LyricMatchSearchTarget } from '../../../../utils/lyrics/lyricMatchSources';
+import type { LyricSourceFallbackPriority } from '../../../../utils/lyrics/lyricSources';
 import { resolveProviderLyricsChorus } from '../../../../utils/lyrics/chorusResolver';
 
 // src/components/app/playback/start/navidromeLyricFallback.ts
@@ -20,11 +21,13 @@ export interface NavidromeLyricFallback {
 
 /**
  * Searches `query` on the first ready metadata source and fetches the first hit's lyrics; null when none is ready or
- * found. `target` is the song being matched, for a fallback that chooses its candidates itself.
+ * found. `target` is the song being matched, for a fallback that chooses its candidates itself; `priority` how urgent
+ * its calls are to the anonymous fallback's gate ('prefetch' for the next song's, ahead of time).
  */
 export const findNavidromeLyricFallback = async (
     query: string,
     target: LyricMatchSearchTarget = { title: query, artist: '', durationMs: 0 },
+    priority: LyricSourceFallbackPriority = 'foreground',
 ): Promise<NavidromeLyricFallback | null> => {
     const { ready, routes } = participants('metadata', { report: true });
     const source = ready[0] as LocalSongMetadataSource | undefined;
@@ -32,7 +35,7 @@ export const findNavidromeLyricFallback = async (
         console.info('[NaviPlay] No online source can match this song now; lyric match skipped');
         return null;
     }
-    if (routes[source] === 'fallback') return await askFallback(source, query, target);
+    if (routes[source] === 'fallback') return await askFallback(source, query, target, priority);
     const page = await omni.searchProviderSongs(source, query, { limit: 1, offset: 0 });
     if (page.items.length === 0) return null;
     const song = page.items[0];
@@ -43,8 +46,9 @@ const askFallback = async (
     source: LocalSongMetadataSource,
     query: string,
     target: LyricMatchSearchTarget,
+    priority: LyricSourceFallbackPriority,
 ): Promise<NavidromeLyricFallback | null> => {
-    const access = getLyricSourceAccess(source, 'metadata');
+    const access = getLyricSourceAccess(source, 'metadata', priority);
     const songs = await access.search(query, 1, target);
     if (songs.length === 0) return null;
     const song = songs[0];

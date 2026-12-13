@@ -218,7 +218,10 @@ export async function findAutomaticOnlineMetadataCandidate(
     for (const [index, source] of sources.entries()) {
         const last = index === sources.length - 1;
         try {
-            // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
+            // At the background priority, the songs about to play too (they only come up earlier in the fill's own queue).
+            // Where a source is answered by the anonymous fallback, its gate (lyricFallback/gate.ts) starts such a call
+            // after playback's, and times it from its start; a foreground or prefetch call is timed from when it is made,
+            // its wait included, so behind a fill that keeps the gate busy it would time out and count as a failure.
             const candidates = await searchOnlineMetadata(source, query, target, {
                 limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
             });

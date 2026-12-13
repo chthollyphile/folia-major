@@ -66,10 +66,21 @@ describe('findNavidromeLyricFallback', () => {
         fallback.search.mockResolvedValue([hit]);
         fallback.fetch.mockResolvedValue(lyrics);
         await expect(findNavidromeLyricFallback('T A', target)).resolves.toMatchObject({ source: 'netease', song: hit, lyrics: { isPureMusic: false } });
-        expect(getLyricSourceAccess).toHaveBeenCalledWith('netease', 'metadata');
+        expect(getLyricSourceAccess).toHaveBeenCalledWith('netease', 'metadata', 'foreground');
         expect(fallback.search).toHaveBeenCalledWith('T A', 1, target);
         expect(fallback.fetch).toHaveBeenCalledWith(hit, { chorusRanges: [] });
         expect(omni.searchProviderSongs).not.toHaveBeenCalled();
         expect(omni.getLyrics).not.toHaveBeenCalled();
+    });
+
+    // The next song's match, made ahead of time, waits behind playback's calls at the fallback's gate.
+    it('asks the fallback at the priority given', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        state.ready = ['netease'];
+        state.routes = { netease: 'fallback' };
+        fallback.search.mockResolvedValue([hit]);
+        fallback.fetch.mockResolvedValue(lyrics);
+        await findNavidromeLyricFallback('T A', { title: 'T', artist: 'A', durationMs: 1000 }, 'prefetch');
+        expect(getLyricSourceAccess).toHaveBeenCalledWith('netease', 'metadata', 'prefetch');
     });
 });

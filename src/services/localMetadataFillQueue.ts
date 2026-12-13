@@ -18,7 +18,10 @@ import { createFillRateMeter } from './localMetadataFillRate';
 // library, which always has something to take back, ends too: at most 5, 10, 20, 40, 60, 60 minutes); a fill that runs
 // out of songs with no answer since its last pause ends so as well, as does every song given up after `maxFailures`.
 // A fill never stays paused with nothing to do. The run in a row
-// and the backoff are counted within one fill (from idle to idle): a fill that ended lends neither to the next one. Knows
+// and the backoff are counted within one fill (from idle to idle): a fill that ended lends neither to the next one.
+// Songs put at the front (`prioritize`, the next songs to play) wait ahead of all others and go through the same rules;
+// they join a fill under way or start one, except after a fill was stopped or ended out of reach, and one the breaker
+// sends back to wait goes back to the front. Knows
 // nothing of songs or the network: the run itself is `deps.process`. Model:
 // test/formal/localMetadataFillQueue.model.test.ts.
 
@@ -107,6 +110,24 @@ export interface LocalMetadataFillQueue {
      * afresh, the retries still waiting among them; with something running the count goes on.
      */
     enqueue: (songIds: readonly string[], options?: { restart?: boolean }) => void;
+    /**
+     * Puts these songs at the front of the waiting ones, in the order given, ahead of any put there before (the next
+     * songs to play, ahead of the library). Only the place changes: a song added is counted in the fill under way as
+     * `enqueue` counts it, its failures in a row are not started over (unlike a song queued again from outside), and a
+     * breaker pause still holds it. A song being searched, or waiting out its retry backoff, is left where it is.
+     * Ignored while disabled, and while idle after a fill that was stopped or ended out of reach (`lastEnd` not
+     * 'finished'): changing songs does not start again what the listener stopped or the sources could not answer.
+     * The list is the whole front: a song put there before and not named now (no longer among the next songs) goes back
+     * behind the others, as `unprioritize` does, its run too if it runs. A song whose run started from the front and
+     * that the breaker sends back to wait (its failure taken back) goes back to the front.
+     */
+    prioritize: (songIds: readonly string[]) => void;
+    /**
+     * Takes these songs out of the front (the song now playing): one still waiting there goes behind the others, as
+     * if queued now, and the breaker no longer sends it back to the front. Its place only: it stays queued. Others are
+     * left as they are.
+     */
+    unprioritize: (songIds: readonly string[]) => void;
     /** Off cancels everything (as cancel) and refuses new songs until on again. */
     setEnabled: (enabled: boolean) => void;
     cancel: () => void;
@@ -166,6 +187,13 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const breakerPausesAtMax = Math.max(1, deps.breakerPausesAtMax ?? LOCAL_METADATA_FILL_BREAKER_PAUSES_AT_MAX);
     /** Waiting to run, in queueing order (a Set keeps insertion order): membership and removal are O(1) at library scale. */
     const pending = new Set<string>();
+    /** The waiting songs put at the front (`prioritize`) and not taken out since: each leaves it when it starts. */
+    const prioritized = new Set<string>();
+    /**
+     * Songs whose last run started from the front, until it was answered: one the breaker sends back to wait goes back
+     * to the front. Forgotten when the song is answered, starts again from an ordinary place, is dropped or cancelled.
+     */
+    const startedPrioritized = new Set<string>();
     const running = new Map<string, AbortController>();
     const retryTimers = new Map<string, () => void>();
     /** Retries a restart already counted in `total` while they waited: not counted again when they come up. */
@@ -265,6 +293,35 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         pending.add(songId);
     };
 
+    /** Puts these waiting songs at the front, in this order, ahead of the songs there already. */
+    const placeAtFront = (songIds: readonly string[]) => {
+        if (songIds.length === 0) return;
+        const rest = [...pending].filter(songId => !songIds.includes(songId));
+        pending.clear();
+        songIds.forEach((songId) => {
+            pending.add(songId);
+            prioritized.add(songId);
+        });
+        rest.forEach(songId => pending.add(songId));
+    };
+
+    /** The songs sent back to wait whose run had started from the front: back at the front, in the order given. */
+    const backToFront = (songIds: readonly string[]) => {
+        placeAtFront(songIds.filter(songId => startedPrioritized.has(songId) && pending.has(songId)));
+    };
+
+    /** These songs leave the front: one still waiting goes behind the others, as if queued now. */
+    const takeOffFront = (songIds: Iterable<string>): boolean => {
+        let moved = false;
+        for (const songId of songIds) {
+            if (!prioritized.delete(songId) || !pending.has(songId)) continue;
+            pending.delete(songId);
+            pending.add(songId);
+            moved = true;
+        }
+        return moved;
+    };
+
     const endPause = () => {
         cancelPause?.();
         cancelPause = null;
@@ -325,8 +382,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         const run = streak;
         streak = new Map();
         const forgiven: LocalMetadataFillForgiven[] = [];
+        const sentBack: string[] = [];
         run.forEach((stored, songId) => {
             if (forgivenOnce.has(songId)) return;
+            sentBack.push(songId);
             forgivenOnce.add(songId);
             const times = stored.length;
             const count = (failures.get(songId) ?? 0) - times;
@@ -338,6 +397,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             requeue(songId);
             stored.forEach(entry => forgiven.push({ songId, stored: entry }));
         });
+        backToFront(sentBack);
         // Nothing taken back leaves the queue as busy as it was: idle (nothing to wait for), or still failing after a
         // pause of the longest length.
         if (forgiven.length === 0 && (!isActive() || (pauses > 0 && pauseLength(pauses - 1) >= breakerMaxPauseMs))) {
@@ -361,11 +421,15 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             // outside, while it ran): that wait is already in `total`, this run's place there goes.
             forgivenOnce.add(songId);
             if (pending.has(songId) || running.has(songId)) total -= 1;
-            if (enabled) requeue(songId);
+            if (enabled) {
+                requeue(songId);
+                backToFront([songId]);
+            }
             forgive([{ songId, stored }]);
         } else if (!controller.signal.aborted) {
             completed += 1;
             rate.record(deps.now());
+            if (outcome !== 'failed') startedPrioritized.delete(songId);
             if (outcome === 'failed') {
                 const count = (failures.get(songId) ?? 0) + 1;
                 failures.set(songId, count);
@@ -405,6 +469,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const start = (songId: string) => {
         const controller = new AbortController();
         running.set(songId, controller);
+        if (prioritized.delete(songId)) startedPrioritized.add(songId);
+        else startedPrioritized.delete(songId);
         let result: Promise<LocalMetadataFillResult>;
         try {
             result = deps.process(songId, controller.signal);
@@ -436,6 +502,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const cancelAll = () => {
         running.forEach(controller => controller.abort());
         pending.clear();
+        prioritized.clear();
+        startedPrioritized.clear();
         retryTimers.forEach(cancelTimer => cancelTimer());
         retryTimers.clear();
         retriesCounted.clear();
@@ -488,6 +556,50 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             pump();
             emit();
         },
+        prioritize: (songIds) => {
+            if (!enabled) return;
+            // The front is these songs now: the ones put there before and not named go back behind the others, and a
+            // run started from there no longer counts as one (as once its song plays): sent back by the breaker, it
+            // waits in an ordinary place.
+            const named = new Set(songIds);
+            const retired = takeOffFront([...prioritized].filter(songId => !named.has(songId)));
+            [...startedPrioritized].filter(songId => !named.has(songId)).forEach(songId => startedPrioritized.delete(songId));
+            // Idle after a fill the listener stopped, or one the sources could not answer: not started again from here.
+            // Runs aborted and still winding down are no fill under way.
+            const underWay = pending.size > 0 || retryTimers.size > 0
+                || [...running.values()].some(controller => !controller.signal.aborted);
+            if (!underWay && lastEnd !== 'finished') {
+                if (retired) emit();
+                return;
+            }
+            const front: string[] = [];
+            for (const songId of songIds) {
+                if (front.includes(songId) || retryTimers.has(songId)) continue;
+                // An aborted run still holds its song until it settles: that one is asked for again, as enqueue would.
+                const run = running.get(songId);
+                if (run && !run.signal.aborted) continue;
+                front.push(songId);
+            }
+            if (front.length === 0) {
+                if (retired) emit();
+                return;
+            }
+            const added = front.filter(songId => !pending.has(songId));
+            if (added.length > 0) {
+                startRunIfIdle();
+                lastEnd = 'finished';
+                total += added.length;
+            }
+            // A Set keeps insertion order: the rest is put back behind them, once per call (a few songs per track change).
+            placeAtFront(front);
+            pump();
+            emit();
+        },
+        unprioritize: (songIds) => {
+            // Playing now: its run is no longer from the front either, should the breaker send it back.
+            songIds.forEach(songId => startedPrioritized.delete(songId));
+            if (takeOffFront(songIds)) emit();
+        },
         setEnabled: (next) => {
             if (next === enabled) return;
             enabled = next;
@@ -514,7 +626,11 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 forgivenOnce.delete(songId);
                 streak.delete(songId);
             });
-            dropped.forEach(songId => pending.delete(songId));
+            dropped.forEach((songId) => {
+                pending.delete(songId);
+                prioritized.delete(songId);
+                startedPrioritized.delete(songId);
+            });
             noteIdle();
             emit();
         },

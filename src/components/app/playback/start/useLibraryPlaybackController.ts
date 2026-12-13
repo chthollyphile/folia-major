@@ -33,8 +33,8 @@ import { getPlatformLyricSource } from '../../../../utils/lyrics/lyricSources';
 import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/formatDetection';
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
 import { omni } from '../../../../services/onlineMusic/omni';
-import { findNavidromeLyricFallback } from './navidromeLyricFallback';
-import { navidromeBestLyricMatchData, navidromeSongHasServerLyrics } from './navidromeBestLyricMatch';
+import { navidromeSongHasServerLyrics } from './navidromeBestLyricMatch';
+import { matchNavidromeSongLyricsOnPlay, navidromeSongMayAutoMatch, readNavidromeSongOwnLyrics } from './navidromeLyricMatch';
 import { createLocalSongRebuilder } from './localSongRebuild';
 import { refreshShownLocalSong } from './refreshShownLocalSong';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
@@ -55,10 +55,9 @@ import { loadOnlineLyricsState, resolveOnlineLyrics, saveOnlineLyricsState, getO
 import { isSameLocalSongRecord } from '../../../../utils/localSongRecordEquality';
 import { getLocalCoverAssetUrl } from '../../../../services/localCoverAssetUrl';
 import { patchLocalSongLyricMatch } from '../../../../services/localLibraryCatalogService';
-import { useLocalLibrarySettingsStore } from '../../../../stores/useLocalLibrarySettingsStore';
 import { LOCAL_MUSIC_UPDATED_EVENT, LOCAL_SONGS_PATCHED_EVENT, type LocalSongsPatchedDetail } from '../../../../services/localMusicEvents';
 import { setLocalSongPureMusicMark } from '../../../../services/localSongMatchSelectionService';
-import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata, shouldRunLocalSongAutomaticMatch } from '../../../../utils/lyrics/localSongMatchContext';
+import { buildLocalSongLyricMatchContext } from '../../../../utils/lyrics/localSongMatchContext';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
 import { setStatusMessage as setStatusMsg } from '../../../../stores/useStatusMessageStore';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
@@ -564,24 +563,27 @@ export function useLibraryPlaybackController({
     const handleLocalSongMatch = useCallback(async (localSong: LocalSong): Promise<{ updatedLocalSong: LocalSong; matchedSongResult: SongResult | null; }> => {
         let updatedLocalSong = localSong;
         let matchedSongResult: SongResult | null = null;
-        const onlineFirst = useLyricSettingsStore.getState().localLyricsPriority === 'online';
-        const needsLyricsMatch = (
-            (onlineFirst || (!localSong.hasLocalLyrics && !localSong.hasEmbeddedLyrics))
-            && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
-                || shouldRefreshLocalSongLyricsFromMetadata(localSong))
-        );
-        const lyricsAutoMatch = useLocalLibrarySettingsStore.getState().autoMatchLyrics;
+        const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
 
         // Playing only matches lyrics: title, artist, album and cover are filled by the background metadata fill
-        // (services/localMetadataFill.ts). 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，这里就别提示「正在匹配歌词」。
-        if (!localSong.markedPureMusic && lyricsAutoMatch && needsLyricsMatch && shouldRunLocalSongAutomaticMatch(localSong)) {
-            setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
-            try {
-                const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
-                await matchLocalSongLyrics(localSong);
-            } catch (error) {
-                console.warn('Auto-match failed:', error);
-            }
+        // (services/localMetadataFill.ts). Whether to match is judged inside, on the song's latest record;
+        // 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，只有真要匹配时才提示「正在匹配歌词」。
+        // Set from inside the call: an object, so the checks below read it as it is then. `read` is the record the
+        // match judged on (the latest, or the one given when it could not be read).
+        const matching = { started: false, read: localSong };
+        try {
+            // Takes the match made ahead of time while this song was next (services/lyricPrematch.ts), if any.
+            await matchLocalSongLyrics(localSong, {
+                onRead: (song) => { matching.read = song; },
+                onMatching: () => {
+                    matching.started = true;
+                    setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
+                },
+            });
+        } catch (error) {
+            console.warn('Auto-match failed:', error);
+        }
+        if (matching.started) {
             // 只把这一首的最新记录换进 localSongs。以前这里整表 loadLocalSongs，换掉了预热正在写的那批对象，
             // 预热结果因此到不了下一次切歌；整表替换还会让依赖 localSongs 的曲库视图跟着全量重算。
             const found = await getLocalSong(localSong.id);
@@ -589,6 +591,11 @@ export function useLibraryPlaybackController({
                 updatedLocalSong = found;
                 patchLocalSongsInState([found]);
             }
+        } else if (!isSameLocalSongRecord(matching.read, localSong)) {
+            // Not matched, but the record changed since the player read it (a metadata fill, or lyrics of its own):
+            // the one already read goes in, without reading again.
+            updatedLocalSong = matching.read;
+            patchLocalSongsInState([matching.read]);
         }
 
         return { updatedLocalSong, matchedSongResult };
@@ -688,28 +695,12 @@ export function useLibraryPlaybackController({
         });
     }, [persistLastPlaybackCache, queueAddBehavior, resolveLocalMetadataUI, setPlayQueue, setStatusMsg, t]);
 
-    // 预热一首本地歌曲的封面与在线匹配；可能写过库（提取了封面或跑过匹配）时返回 true，供调用方回写到 localSongs。
+    // 预热一首本地歌曲的封面；提取了封面（写过库）时返回 true，供调用方回写到 localSongs。歌词不在这里匹配：
+    // 下一首的歌词由预取先匹配好、只放在内存里，等它真正播放时才写库（services/lyricPrematch.ts）。
     const prewarmLocalSongMetadata = useCallback(async (localSong: LocalSong): Promise<boolean> => {
         const preparedLocalSong = await ensureLocalSongCoverAsset(localSong);
         const coverExtracted = preparedLocalSong !== localSong;
         Object.assign(localSong, preparedLocalSong);
-
-        const onlineFirst = useLyricSettingsStore.getState().localLyricsPriority === 'online';
-        const needsLyricsMatch = (
-            (onlineFirst || (!localSong.hasLocalLyrics && !localSong.hasEmbeddedLyrics))
-            && (!localSong.matchedLyrics && !localSong.matchedIsPureMusic
-                || shouldRefreshLocalSongLyricsFromMetadata(localSong))
-        );
-        const lyricsAutoMatch = useLocalLibrarySettingsStore.getState().autoMatchLyrics;
-        if (!localSong.markedPureMusic && lyricsAutoMatch && needsLyricsMatch && shouldRunLocalSongAutomaticMatch(localSong)) {
-            try {
-                const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
-                await matchLocalSongLyrics(localSong);
-            } catch (error) {
-                console.warn('[LocalPrewarm] Failed to prewarm local song metadata:', error);
-            }
-            return true;
-        }
         return coverExtracted;
     }, []);
 
@@ -737,8 +728,8 @@ export function useLibraryPlaybackController({
                 for (const nearbySong of nearbySongs) {
                     if (await prewarmLocalSongMetadata(nearbySong)) touchedSongIds.push(nearbySong.id);
                 }
-                // 预热结果必须回到 localSongs：队列与预热都从这里取记录，拿到旧快照就会重新提取封面、重新联网匹配。
-                // 等三首都做完才回写，此时才从库里读：每首做完就读的话，等后面几首联网匹配的这几秒里，
+                // 预热结果必须回到 localSongs：队列与预热都从这里取记录，拿到旧快照就会重新提取封面。
+                // 等三首都做完才回写，此时才从库里读：每首做完就读的话，等后面几首提取封面的这段时间里，
                 // 用户的改动或切到这首后的匹配写回会被这份更早的读覆盖回去。攒齐一次性回写，曲库视图只重算一次。
                 const records = await Promise.all(touchedSongIds.map(songId => getLocalSong(songId)));
                 patchLocalSongsInState(records.filter((record): record is LocalSong => Boolean(record)));
@@ -990,22 +981,13 @@ export function useLibraryPlaybackController({
                 migrateMatchedLyricsCarrierRenderHints,
             );
 
-            let nextLyrics: LyricData | null = null;
             let coverUrl: string | undefined;
             let showedLoadingToast = false;
-            if (matchData) {
-                if (matchData.lyricsSource === 'online' && matchData.matchedLyrics) {
-                    nextLyrics = matchData.matchedLyrics;
-                }
-                if (matchData.useOnlineCover && matchData.matchedCoverUrl) {
-                    coverUrl = matchData.matchedCoverUrl;
-                }
+            if (matchData?.useOnlineCover && matchData.matchedCoverUrl) {
+                coverUrl = matchData.matchedCoverUrl;
             }
-
-            if (!nextLyrics) {
-                await hydrateNavidromeLyricPayload(config, navidromeSong);
-                nextLyrics = await resolvePreferredNavidromeLyrics(navidromeSong);
-            }
+            // Stored online lyrics, else the server's: the same judgment the next song's prematch makes.
+            let nextLyrics = await readNavidromeSongOwnLyrics(config, navidromeSong, matchData);
             // Before the search for lyrics elsewhere: it asks other services and tells the listener.
             if (givesUp()) return;
 
@@ -1014,62 +996,23 @@ export function useLibraryPlaybackController({
             let matchedLyricsSource: SongResult['matchedLyricsSource'] | undefined;
             let matchedLyricsProviderPlatform: SongResult['matchedLyricsProviderPlatform'] | undefined;
 
-            if (!nextLyrics && !matchData?.noAutoMatch && !matchData?.matchedIsPureMusic) {
+            if (!nextLyrics && navidromeSongMayAutoMatch(matchData)) {
                 try {
                     if (!showedLoadingToast && !start.quiet) {
                         setStatusMsg({ type: 'info', activity: 'loading', text: t('status.loadingSong') || '' });
                         showedLoadingToast = true;
                     }
-                    const navidromeMetadata = getProviderSongMetadata(navidromeSong);
-                    const artistName = navidromeMetadata.artists.map(artist => artist.name).filter(Boolean).join(', ');
-                    const albumName = navidromeMetadata.album?.name || '';
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-
-                    if (settingsLyricSettings.autoUseBestLyric) {
-                        const bestMatch = await autoMatchBestLyric(navidromeSong.name, artistName, navidromeMetadata.durationMs, {
-                            album: albumName,
-                            preferredSource: settingsLyricSettings.preferredAlternativeLyricSource,
-                        });
-                        if (bestMatch?.isPureMusic) {
-                            isAutoMatched = true;
-                            autoMatchedLyrics = null;
-                            (navidromeSong as NavidromeSong & { matchedIsPureMusic?: boolean; }).matchedIsPureMusic = true;
-                        } else if (bestMatch && 'lyrics' in bestMatch) {
-                            nextLyrics = bestMatch.lyrics;
-                            autoMatchedLyrics = bestMatch.lyrics;
-                            isAutoMatched = true;
-                            matchedLyricsSource = bestMatch.source;
-                            matchedLyricsProviderPlatform = bestMatch.matchedLyricsProviderPlatform;
-
-                            const idSource = bestMatch.source === 'amll' && bestMatch.matchedLyricsProviderPlatform === 'ncm' ? 'netease' : bestMatch.source;
-                            const newMatchData = await navidromeBestLyricMatchData(bestMatch, idSource === 'netease' ? idSource : null);
-                            await saveToCache(getNavidromeMatchCacheKey(navidromeSong), newMatchData);
-                        }
+                    // The match made ahead of time when this song was next, else its own (navidromeLyricMatch.ts).
+                    const outcome = await matchNavidromeSongLyricsOnPlay(navidromeSong);
+                    if (outcome.isAutoMatched) {
+                        nextLyrics = outcome.lyrics;
+                        autoMatchedLyrics = outcome.autoMatchedLyrics;
+                        isAutoMatched = true;
+                        matchedLyricsSource = outcome.matchedLyricsSource;
+                        matchedLyricsProviderPlatform = outcome.matchedLyricsProviderPlatform;
                     }
-
-                    // Plan §7.1: the first source ready to match, not one named here (navidromeLyricFallback.ts).
-                    const fallback = isAutoMatched ? null : await findNavidromeLyricFallback(`${navidromeSong.name} ${artistName}`.trim(), {
-                        title: navidromeSong.name, artist: artistName, album: albumName, durationMs: navidromeMetadata.durationMs,
-                    });
-                    if (fallback) {
-                        const { source: fallbackSource, song: matchedSong, lyrics: lyricResult } = fallback;
-                        nextLyrics = lyricResult.lyrics || null;
-                        (navidromeSong as NavidromeSong & { matchedIsPureMusic?: boolean; }).matchedIsPureMusic = lyricResult.isPureMusic || false;
-                        if (nextLyrics || lyricResult.isPureMusic) {
-                            autoMatchedLyrics = nextLyrics;
-                            isAutoMatched = true;
-                            matchedLyricsSource = fallbackSource;
-
-                            const newMatchData: NavidromeMatchData = {
-                                matchedSongId: matchedSong.id,
-                                matchedLyrics: nextLyrics || undefined,
-                                matchedIsPureMusic: lyricResult.isPureMusic || false,
-                                matchedLyricsSource: fallbackSource,
-                                lyricsSource: 'online',
-                                useOnlineLyrics: true,
-                            };
-                            await saveToCache(getNavidromeMatchCacheKey(navidromeSong), newMatchData);
-                        }
+                    if (outcome.matchedIsPureMusic !== undefined) {
+                        (navidromeSong as NavidromeSong & { matchedIsPureMusic?: boolean; }).matchedIsPureMusic = outcome.matchedIsPureMusic;
                     }
                 } catch (error) {
                     console.warn('[App] Failed to fetch online lyrics for Navidrome song:', error);
