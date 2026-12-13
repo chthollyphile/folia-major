@@ -49,8 +49,8 @@ import { notifyLocalMusicUpdated, notifyLocalSongMatchStored, notifyLocalSongsPa
 // PATCH_NOTIFY_DELAY_MS or PATCH_NOTIFY_EVERY songs; a song again once its cover is cached), and once in full when the
 // queue and the cover lane have both run dry after changing any.
 // A restore lets go of the songs it restores first, and again right before each batch it writes, so no run in flight
-// writes over it (the runs check their signal inside each write's transaction). A run asks its song again on the latest
-// record: an unforced ask that read the song before a restore and queued it after leaves it. Model:
+// writes over it (the runs check their signal inside each write's transaction). An ask, forced or not, that read songs
+// before a restore leaves them out (noteRestoreOf), and a run asks its song again on the latest record. Model:
 // test/formal/localMetadataFillWrites.model.test.ts.
 
 /** Songs whose fill changed something, collected until the views are told. */
@@ -273,6 +273,25 @@ const selectSongsToFill = (
 };
 
 /**
+ * Restores so far, counted; the count at the latest one that let go of each song, and at the latest of the whole
+ * library. An ask notes the count before it reads the songs and, once read, leaves out those restored since: what it
+ * read is from before the restore, which wins, forced or not.
+ */
+let restoreCount = 0;
+let lastRestoreOfAll = 0;
+const lastRestoreOf = new Map<string, number>();
+
+const noteRestoreOf = (songIds: readonly string[] | 'all') => {
+    restoreCount += 1;
+    if (songIds === 'all') lastRestoreOfAll = restoreCount;
+    else songIds.forEach(songId => lastRestoreOf.set(songId, restoreCount));
+};
+
+const restoredSince = (songId: string, count: number) => (
+    lastRestoreOfAll > count || (lastRestoreOf.get(songId) ?? 0) > count
+);
+
+/**
  * Queues the songs that miss a switched-on field. Returns how many were queued. Nothing is queued while every metadata
  * switch is off, or while no source can match a local song (crossSource.ts): that is no error.
  */
@@ -282,7 +301,11 @@ export const enqueueLocalMetadataFill = async (
 ): Promise<number> => {
     if (!isLocalMetadataAutoMatchEnabled()) return 0;
     if (participants('metadata').ready.length === 0) return 0;
-    const ids = selectSongsToFill(await readSongsWithAssignments(songIds), options, Date.now());
+    const askedAt = restoreCount;
+    const read = await readSongsWithAssignments(songIds);
+    // A restore after the read wins: those songs are left out, forced or not (a changed file's ask too). Asked again
+    // after it, they are searched as ever.
+    const ids = selectSongsToFill(read, options, Date.now()).filter(songId => !restoredSince(songId, askedAt));
     if (options.force) ids.forEach(songId => forcedSongIds.add(songId));
     queue.enqueue(ids, { restart: options.restart });
     return ids.length;
@@ -377,8 +400,12 @@ export const handleLocalSongFilesChanged = async (songIds: readonly string[]): P
     await enqueueLocalMetadataFill(songIds, { force: true });
 };
 
-/** The fill lets go of these songs: their runs and covers are stopped, their waits and forced asks dropped. */
+/**
+ * A restore lets go of these songs: their runs and covers are stopped, their waits and forced asks dropped, and an ask
+ * that read them before now leaves them out (noteRestoreOf).
+ */
 const letGoOf = (songIds: readonly string[]) => {
+    noteRestoreOf(songIds);
     queue.drop(songIds);
     autoMatchedCoverLane.drop(songIds);
     songIds.forEach(songId => forcedSongIds.delete(songId));
@@ -402,6 +429,7 @@ export const restoreAutoMatchedMetadata = async (
     // First let go of these songs: a run in flight must not write a match over the restore (its writes check the
     // aborted signal inside their transaction, which this restore's transaction then follows).
     if (songIds === 'all') {
+        noteRestoreOf('all');
         queue.cancel();
         autoMatchedCoverLane.cancel();
         forcedSongIds.clear();
@@ -470,6 +498,9 @@ const unsubscribeSettings = useLocalLibrarySettingsStore.subscribe((next, previo
     // At once, not after the re-plan below: with every metadata switch off nothing more may be asked or written.
     const enabled = isLocalMetadataAutoMatchEnabled();
     queue.setEnabled(enabled);
+    // As a cancel does (that one is tested). Not tested here: turning a switch on again first re-plans the library and
+    // queues every song still missing it, whose runs take any mark left over; a mark would matter only to an ask that
+    // read a song just before an outside write found nothing for it, which the tests cannot hold between those steps.
     if (!enabled) forcedSongIds.clear();
     // Every switch off, or the cover switch alone: no matched cover may be written any more, whoever asked for it.
     if (!enabled || (previous.autoMatchCover && !next.autoMatchCover)) autoMatchedCoverLane.cancel();

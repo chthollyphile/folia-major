@@ -78,12 +78,13 @@ const world = vi.hoisted(() => ({
     restoredAfterRuns: {} as Record<string, number>,
     /** 还原忘掉了自动匹配、之后还没有带 force 的入队或文件变化的歌：补缺不能自己再排它。 */
     restoredUnasked: [] as string[],
-    /** 下一次 bulkGet（不带 force 的入队读库）挂起，读到的是那一刻的记录，到“读完”这个动作才交回。 */
-    holdNextRead: false,
-    /** 这条路径上 a 被不带 force 地问过几次。 */
+    /** 下一次 bulkGet（'asks' 变体里入队读库）挂起，读到的是那一刻的记录，到“读完”这个动作才交回；值是这次带不带 force。 */
+    holdNextRead: null as null | 'forced' | 'unforced',
+    /** 这条路径上 a 被不带 force、带 force 地问过几次。 */
     unforcedAsks: 0,
-    /** 挂起的读：不带 force 的入队读到了记录，还没排进队列。 */
-    reads: [] as Array<{ song: Song; state: string | null; resolve: () => void }>,
+    forcedAsks: 0,
+    /** 挂起的读：入队读到了记录，还没排进队列。staleByRestore：读之后这首被还原过（还原在后，以还原为准）。 */
+    reads: [] as Array<{ song: Song; state: string | null; ask: 'forced' | 'unforced'; staleByRestore: boolean; resolve: () => void }>,
     searches: [] as Array<{ run: Run; resolve: (found: boolean) => void; reject: () => void }>,
     downloads: [] as Download[],
     /** 还没写完的封面缓存（写在了结的那一刻）；holdStores 关着时一调用就写完。 */
@@ -126,12 +127,15 @@ vi.mock('../../src/services/appDatabase', () => {
                 toArray: async () => Object.values(world.songs),
                 bulkGet: async (ids: string[]) => {
                     const snapshot = ids.map(id => world.songs[id]);
-                    if (!world.holdNextRead) return snapshot;
-                    world.holdNextRead = false;
+                    const ask = world.holdNextRead;
+                    if (!ask) return snapshot;
+                    world.holdNextRead = null;
                     return new Promise((resolve) => {
                         world.reads.push({
                             song: ids[0] as Song,
                             state: snapshot[0]?.metadataMatchState?.result ?? null,
+                            ask,
+                            staleByRestore: false,
                             resolve: () => resolve(snapshot),
                         });
                     });
@@ -274,8 +278,9 @@ interface Observed {
     coverOn: boolean;
     songs: Array<{ id: string; cover: boolean; state: string | null; restoredUnasked: boolean }>;
     /** 挂起的不带 force 的入队：读的是哪首、读到的状态。 */
-    reads: Array<{ song: Song; state: string | null }>;
+    reads: Array<{ song: Song; state: string | null; ask: 'forced' | 'unforced'; staleByRestore: boolean }>;
     unforcedAsks: number;
+    forcedAsks: number;
     /** 歌 → 缓存里那张是不是库里正显示的那张（URL 按运行编号，只记相对关系，状态才走得完）。 */
     cache: Record<string, 'shown' | 'stale'>;
     searches: Array<{ song: Song; aborted: boolean; stopped: boolean }>;
@@ -326,6 +331,7 @@ const stopRuns = (songs: readonly Song[]) => {
 const noteRestore = (songs: readonly Song[]) => {
     stopRuns(songs);
     songs.forEach(song => { world.restoredAfterRuns[song] = world.runs.length; });
+    world.reads.forEach(read => { if (songs.includes(read.song)) read.staleByRestore = true; });
 };
 
 const ALL_METADATA = (on: boolean) => ({ autoMatchTitle: on, autoMatchArtists: on, autoMatchAlbum: on, autoMatchCover: on });
@@ -338,7 +344,8 @@ const actions = (system: System): FormalAction<System>[] => {
     // （exhausted），不够深会直接不通过，不会悄悄漏掉。
     const list: FormalAction<System>[] = SONGS
         // 'cover' 变体里 a 跑过两次以后不再从外面入队：先后两张封面的交错两次就走遍了（开封面开关、文件变了还会再排它）；
-        // 'asks' 里也是两次：一次在还原前、一次在还原后就够看带 force 的入队让它重新可搜。
+        // 'asks' 里带 force 的入队另走下面拆成两步的那个。
+        .filter(() => variant !== 'asks')
         .filter(song => (song === 'a'
             ? variant === 'stops' || world.runs.filter(run => run.song === 'a').length < 2
             : !world.runs.some(run => run.song === song)))
@@ -349,21 +356,36 @@ const actions = (system: System): FormalAction<System>[] => {
                 return system.fill.enqueueLocalMetadataFill([song], { force: true });
             }),
         }));
-    // 不带 force 的入队（打开开关、播放前的插队都是这样问的）拆成两步：读库（读到那一刻的记录）和排进队列（“read lands”），
-    // 中间可以插进还原等任何动作。不论这首还原过没有都可以这样问（还原没打上标记时它也得看得出来）；只问 a（b 对称），
-    // 同时只挂一个读，一条路径上最多问两次：一次在还原前读、还原后排进，一次在还原后读，就走遍了。
-    if (variant === 'asks' && world.unforcedAsks < 2 && world.reads.length === 0) list.push({
-        label: 'enqueue a unforced',
-        run: () => step(() => {
-            world.unforcedAsks += 1;
-            world.holdNextRead = true;
-            void system.fill.enqueueLocalMetadataFill(['a']);
-        }),
-    });
+    // 'asks' 里两种入队（带 force：用户要求、文件变了；不带 force：打开开关、播放前的插队）都拆成两步：读库（读到那一刻的
+    // 记录）和排进队列（“read lands”），中间可以插进还原等任何动作。不论这首还原过没有都可以这样问（还原没打上标记时它也得
+    // 看得出来）；只问 a，同时只挂一个读，每种一条路径上最多问两次：一次在还原前读、还原后排进，一次在还原后读，就走遍了。
+    // 带 force 的入队只有读在最近一次还原之后，才让这首重新可搜（还原在后，以还原为准）。
+    // 没走两首歌的组合：各首之间只通过全部还原、取消、全关整体相连，这几种在 'stops' 变体里已经用两首歌走过。
+    if (variant === 'asks' && world.reads.length === 0) {
+        if (world.forcedAsks < 2) list.push({
+            label: 'enqueue a',
+            run: () => step(() => {
+                world.forcedAsks += 1;
+                world.holdNextRead = 'forced';
+                void system.fill.enqueueLocalMetadataFill(['a'], { force: true });
+            }),
+        });
+        if (world.unforcedAsks < 2) list.push({
+            label: 'enqueue a unforced',
+            run: () => step(() => {
+                world.unforcedAsks += 1;
+                world.holdNextRead = 'unforced';
+                void system.fill.enqueueLocalMetadataFill(['a']);
+            }),
+        });
+    }
     world.reads.forEach(read => list.push({
-        label: `${read.song} unforced read lands`,
+        label: `${read.song} ${read.ask} read lands`,
         run: () => step(() => {
             world.reads = world.reads.filter(candidate => candidate !== read);
+            if (read.ask === 'forced' && !read.staleByRestore) {
+                world.restoredUnasked = world.restoredUnasked.filter(id => id !== read.song);
+            }
             read.resolve();
         }),
     }));
@@ -447,8 +469,9 @@ const observe = (system: System): Observed => {
             state: world.songs[id].metadataMatchState?.result ?? null,
             restoredUnasked: world.restoredUnasked.includes(id),
         })),
-        reads: world.reads.map(read => ({ song: read.song, state: read.state })),
+        reads: world.reads.map(read => ({ song: read.song, state: read.state, ask: read.ask, staleByRestore: read.staleByRestore })),
         unforcedAsks: world.unforcedAsks,
+        forcedAsks: world.forcedAsks,
         cache: Object.fromEntries(Object.entries(world.cache).map(([song, url]) => [song, url === shownCoverOf(song) ? 'shown' : 'stale'])),
         searches: world.searches.map(search => ({ song: search.run.song, aborted: search.run.signal.aborted, stopped: search.run.stopped })),
         downloads: world.downloads.map(download => ({
@@ -490,8 +513,9 @@ const exploreWrites = async (which: Variant) => {
             world.runs = [];
             world.restoredAfterRuns = {};
             world.restoredUnasked = [];
-            world.holdNextRead = false;
+            world.holdNextRead = null;
             world.unforcedAsks = 0;
+            world.forcedAsks = 0;
             world.reads = [];
             world.searches = [];
             world.downloads = [];
@@ -561,7 +585,7 @@ describe('formal: local metadata fill writes', () => {
         await exploreWrites('cover');
     }, 600_000);
 
-    it('does not search a restored song again on an ask without force, even one that read it before the restore', async () => {
+    it('does not search a restored song again on an ask that read it before the restore, forced or not', async () => {
         await exploreWrites('asks');
     }, 600_000);
 });

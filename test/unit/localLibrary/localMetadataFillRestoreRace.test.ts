@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDatabase } from '../../../src/services/appDatabase';
 import { assignImportedSongs } from '../../../src/services/localLibraryCatalogService';
 import {
+    cancelLocalMetadataFill,
     enqueueLocalMetadataFill,
     getLocalMetadataFillProgress,
+    prioritizeLocalMetadataFill,
     resetLocalMetadataFill,
     restoreAutoMatchedMetadata,
 } from '../../../src/services/localMetadataFill';
+import { LOCAL_METADATA_FILL_RETRY_BASE_MS } from '../../../src/services/localMetadataFillQueue';
 import {
     applyAutoMatchedOnlineMetadata,
     recordLocalSongMetadataMatchState,
@@ -20,9 +23,10 @@ import type { LocalSong } from '../../../src/types';
 import type * as FieldPlanWrites from '../../../src/services/localLibraryFieldPlanWrites';
 
 // test/unit/localLibrary/localMetadataFillRestoreRace.test.ts
-// A restore against the background fill's asks that straddle it: an ask that read the song before the restore and
-// queued it after, a run that started between two batches of "restore all", and an ask by hand that came while the
-// song was being searched. Searches are held until the test lets them answer.
+// A restore against the background fill's asks that straddle it: an ask, forced or not, that read the song before the
+// restore and queued it after, a run that started between two batches of "restore all", and an ask by hand that came
+// while the song was being searched. And the forced asks' marks: kept for the retry of a failed run, dropped by a
+// restore and a cancel. Searches are held until the test lets them answer.
 
 vi.mock('../../../src/services/onlineMusic/crossSource', () => ({ participants: () => ({ ready: ['qq'], skipped: [] }) }));
 vi.mock('../../../src/services/localSongMetadataMatchService', () => ({ fillLocalSongMetadataOnline: vi.fn() }));
@@ -65,6 +69,8 @@ const idle = () => vi.waitFor(() => expect(getLocalMetadataFillProgress().active
 
 const stored = (id: string) => appDatabase.local_music.get(id);
 
+const searched = () => vi.mocked(fillLocalSongMetadataOnline).mock.calls.map(([song]) => song.id);
+
 describe('restore against asks of the background fill that straddle it', () => {
     beforeEach(async () => {
         await appDatabase.delete();
@@ -94,14 +100,14 @@ describe('restore against asks of the background fill that straddle it', () => {
         await appDatabase.delete();
     });
 
-    // The ask read the song while it was still matched, the restore let go of it, then the ask queued it: its run reads
-    // the restored record and leaves it.
+    // The ask read the song while it was still matched, then the restore let go of it: the ask leaves it out (and a run
+    // of it would read the restored record and leave it).
     it('does not match a restored song again from an unforced ask that read it before the restore', async () => {
         await matched('x');
 
         const asked = enqueueLocalMetadataFill(['x']); // unforced, as a switch turned on asks
         const restored = restoreAutoMatchedMetadata(['x']);
-        await expect(asked).resolves.toBe(1);
+        await expect(asked).resolves.toBe(0);
         await restored;
         // Its run either leaves the song or searches it; a search found here writes its match as a run would.
         await vi.waitFor(() => expect(searches.has('x') || !getLocalMetadataFillProgress().active).toBe(true));
@@ -166,5 +172,82 @@ describe('restore against asks of the background fill that straddle it', () => {
 
         expect(fillLocalSongMetadataOnline).toHaveBeenCalledTimes(2);
         expect((await stored('x'))?.metadataMatchState?.result).toBe('matched');
+    });
+    // "Match all missing" (forced) read the song before the restore and queued it after: the restore wins all the same,
+    // and the song is left. Asked again after the restore, it is searched as ever.
+    it('does not match a restored song again from a forced ask that read it before the restore', async () => {
+        await matched('x');
+
+        const asked = enqueueLocalMetadataFill(['x'], { force: true });
+        const restored = restoreAutoMatchedMetadata(['x']);
+        await expect(asked).resolves.toBe(0);
+        await restored;
+        await idle();
+
+        expect(fillLocalSongMetadataOnline).not.toHaveBeenCalled();
+        expect(await stored('x')).toMatchObject({ metadataMatchState: { result: 'restored' }, title: 'Name Title' });
+        expect((await stored('x'))?.onlineMetadata).toBeUndefined();
+
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+        await vi.waitFor(() => expect(searches.has('x')).toBe(true));
+    });
+
+    // A forced run of a song that found nothing before fails without storing it: the queue's retry is the same ask, so
+    // the stored 'no-match' does not stop it.
+    it('retries a forced run that failed without storing, though the song had found nothing before', async () => {
+        await assignImportedSongs([fromFileName('x')]);
+        await recordLocalSongMetadataMatchState('x', () => ({ attemptedAt: 1, result: 'no-match' }));
+        const realSetTimeout = globalThis.setTimeout;
+        const retryAtOnce = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, delay?: number) => (
+            realSetTimeout(callback, delay === LOCAL_METADATA_FILL_RETRY_BASE_MS ? 0 : delay)
+        )) as typeof setTimeout);
+        vi.mocked(fillLocalSongMetadataOnline).mockImplementationOnce(async song => (
+            { songId: song.id, status: 'failed', failureRecorded: false } as LocalSongMetadataMatchUpdate
+        ));
+
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+        await vi.waitFor(() => expect(searches.has('x')).toBe(true));
+
+        retryAtOnce.mockRestore();
+        expect(searched()).toEqual(['x', 'x']);
+        expect((await stored('x'))?.metadataMatchState?.result).toBe('no-match');
+    });
+
+    // A second ask by hand came while the song was being searched; then it was restored. The mark that ask left goes
+    // with the restore: a play that read the song before it, and put it first after, does not search it.
+    it('drops the mark of an ask by hand with the restore that came after it', async () => {
+        await matched('x');
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+        await vi.waitFor(() => expect(searches.has('x')).toBe(true));
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+
+        const prioritized = prioritizeLocalMetadataFill(['x']);
+        await restoreAutoMatchedMetadata(['x']);
+        await expect(prioritized).resolves.toBe(1);
+        await searches.get('x')!(true); // the first run, stopped by the restore: writes nothing
+        await idle();
+
+        expect(searched()).toEqual(['x']);
+        expect((await stored('x'))?.metadataMatchState?.result).toBe('restored');
+    });
+
+    // The same with a cancel: the mark of the ask that waited goes too. Here the song found nothing meanwhile (a folder
+    // batch, say), and an ask without force read it just before: the latest record says to leave it.
+    it('drops the mark of an ask by hand with a cancel', async () => {
+        await assignImportedSongs([fromFileName('x')]);
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+        await vi.waitFor(() => expect(searches.has('x')).toBe(true));
+        await expect(enqueueLocalMetadataFill(['x'], { force: true })).resolves.toBe(1);
+        cancelLocalMetadataFill();
+
+        const asked = enqueueLocalMetadataFill(['x']);
+        const foundNothing = recordLocalSongMetadataMatchState('x', () => ({ attemptedAt: Date.now(), result: 'no-match' }));
+        await expect(asked).resolves.toBe(1);
+        await foundNothing;
+        await searches.get('x')!(true); // the first run, cancelled: writes nothing
+        await idle();
+
+        expect(searched()).toEqual(['x']);
+        expect((await stored('x'))?.metadataMatchState?.result).toBe('no-match');
     });
 });
