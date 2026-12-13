@@ -74,6 +74,9 @@ export const backupSearchRequest = (keyword: string, page: number, pagesize: num
     method: 'GET',
 });
 
+// A catalogue id as the relay's table takes it: KuGou's are numbers. Another is left out rather than refused.
+const CATALOGUE_ID = /^\d{1,20}$/;
+
 /**
  * The lyric search for the song of `hash`: its best candidate only (`man: 'no'`), narrowed by the song's length and its
  * catalogue id where known, as the KuGou source asks it.
@@ -84,8 +87,8 @@ export const lyricSearchRequest = (hash: string, durationMs?: number, albumAudio
         man: 'no',
         client: 'mobi',
         hash,
-        ...(durationMs !== undefined && durationMs > 0 ? { duration: Math.round(durationMs) } : {}),
-        ...(albumAudioId ? { album_audio_id: albumAudioId } : {}),
+        ...(durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 1 ? { duration: Math.round(durationMs) } : {}),
+        ...(albumAudioId && CATALOGUE_ID.test(albumAudioId) ? { album_audio_id: albumAudioId } : {}),
     }),
     method: 'GET',
 });
