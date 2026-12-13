@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { buildServiceStubModule, LOCAL_MUSIC_SERVICE_ROUTE } from '../../dev/probes/homeBehavior/serviceStubModule';
 import '../../dev/probes/homeBehavior/probeApi';
-import { homeGroupTab, selectOnlinePage } from './bravaisHomeNav';
+import { BRAVAIS_NARROW_SEAM_VIEWPORT, homeGroupTab, selectOnlinePage } from './bravaisHomeNav';
 
 // test/component/bravaisSeamMotion.spec.ts
 // 缝里的过渡（设计稿 §7「缝内的过渡」）：homeBehavior 探针 + setSuite('bravais')。
@@ -77,6 +77,9 @@ const openOwnedPlaylist = async (page: Page) => {
     await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'full');
     await expect(seam(page).locator('[data-bravais-seam-title]')).toHaveText('Owned Playlist');
 };
+
+// 按首页窄缝（120px）写的用例：视口钉在宽信息条的阈值（1100px）以下。
+test.use({ viewport: BRAVAIS_NARROW_SEAM_VIEWPORT });
 
 test.describe('[bravais-only] seam motion', () => {
     test('switching home groups flips the whole seam once, keeping the tab nodes; pages of the online group do not flip it; opening a collection does', async ({ mount, page }) => {

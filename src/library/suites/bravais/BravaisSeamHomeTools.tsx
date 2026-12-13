@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+    BrickWall,
     Disc3,
     EyeOff,
     FolderTree,
@@ -49,9 +50,10 @@ import type { BravaisSeamMenuItem } from './bravaisSeamModels';
 // 导入歌单文件）直接成格，窄缝最多 2×2 四格、书脊一列最多两格，放不下的和管理隐藏、过滤当前页仍在「⋯」里。本页一组与
 // 下面的 app 级工具格之间一道细线；开关类（目录）成格时是 aria-pressed 的图标按钮。
 
-const TOOL_ICONS: Record<BravaisHomeToolId, React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>> = {
+export const TOOL_ICONS: Record<BravaisHomeToolId, React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>> = {
     search: Search,
     filter: ListFilter,
+    'finite-wall': BrickWall,
     directory: FolderTree,
     'manage-hidden': EyeOff,
     'refresh-navidrome': RefreshCw,
@@ -104,7 +106,9 @@ const BravaisSeamHomeTools: React.FC<{
     menuEntries?: readonly BravaisHomeEntry[] | null;
     /** 本页一组最多画几格（竖的窄缝按高度阶梯、横条按宽度阶梯给；不给时画满上限）。 */
     pageLimit?: number;
-}> = ({ home, compact, onExpand, menuShortcuts, onOpenShortcut, menuEntries, pageLimit: limit }) => {
+    /** 工具格下面不画提示文字、只在图标上点一个小点（书脊与宽信息条的书背：76px 放不下一行字）。 */
+    noticeDot?: boolean;
+}> = ({ home, compact, onExpand, menuShortcuts, onOpenShortcut, menuEntries, pageLimit: limit, noticeDot = compact }) => {
     const menuOpen = useBravaisHomeUiStore(state => state.popover === 'menu');
     const dockRef = useRef<HTMLDivElement>(null);
     const moreRef = useRef<HTMLButtonElement>(null);
@@ -270,7 +274,7 @@ const BravaisSeamHomeTools: React.FC<{
                         >
                             <Icon aria-hidden className={tool.busy ? 'animate-spin' : undefined} />
                             {wide && !compact && tool.shortLabel && <span className="is-label" aria-hidden>{tool.shortLabel}</span>}
-                            {tool.badge && compact && <span className="is-badge" aria-hidden />}
+                            {tool.badge && noticeDot && <span className="is-badge" aria-hidden />}
                         </button>
                     );
                 })}
@@ -282,7 +286,7 @@ const BravaisSeamHomeTools: React.FC<{
                     </button>
                 )}
             </div>
-            {notice && !compact && (
+            {notice && !noticeDot && (
                 <button type="button" className="bravais-seam-notice" data-bravais-seam-action={`${notice.id}-notice`}
                     title={notice.badge} onClick={notice.run}>
                     <span className="is-dot" aria-hidden />

@@ -1,0 +1,239 @@
+/* src/library/suites/bravais/bravaisHomeWide.css
+   首页宽信息条（BravaisSeamHomeWide，272px）：左栏书背（76px）+ 右栏目录页。页签、标题、工具格、过滤输入位沿用窄缝的样式
+   （bravais.css / bravaisHome.css），这里只排两栏、画书背与腰封、目录行。线条都是 1px 的淡细线，与小节名后面的那种相同。 */
+
+.bravais-seam .bravais-seam-home.bravais-seam-home-wide {
+    position: relative;
+    display: grid;
+    /* 播放条安全区（.bravais-seam-body 的 padding-bottom，默认 120px，BravaisSeam 同时写进 --bravais-seam-bottom）
+       比胶囊本身高出不少；宽版往下借最多 40px，工具列与腰封离胶囊顶约 20px，不改公共的安全区。没在播放时安全区
+       只剩 20px，借的随之归零（否则底部被 .bravais-seam 的 overflow 剪掉）。 */
+    height: calc(100% + clamp(0px, var(--bravais-seam-bottom, 120px) - 80px, 40px));
+    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+}
+
+.bravais-seam .bravais-seam-home.bravais-seam-home-wide.has-obi { grid-template-rows: minmax(0, 1fr) auto auto; }
+
+/* 书背：整条底色带一点圆脊的明暗。绝对定位、往下伸出一整屏：缝底下给播放条留的那截里书背也不断，多出来的由
+   .bravais-seam 的 overflow 剪掉。 */
+.bravais-wide-spine {
+    position: absolute;
+    top: 0;
+    bottom: -100vh;
+    left: 0;
+    width: 76px;
+    background:
+        linear-gradient(90deg,
+            color-mix(in srgb, currentColor 3%, transparent),
+            color-mix(in srgb, currentColor 10%, transparent) 42%,
+            color-mix(in srgb, currentColor 4%, transparent));
+    box-shadow: inset -1px 0 0 color-mix(in srgb, currentColor 14%, transparent), inset 1px 0 0 color-mix(in srgb, currentColor 6%, transparent);
+    pointer-events: none;
+}
+
+/* 天头与地脚：各一道淡细线。 */
+.bravais-wide-spine-head {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    left: 14px;
+    height: 1px;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.bravais-wide-rail,
+.bravais-wide-rail-foot {
+    z-index: 1;
+    display: flex;
+    min-height: 0;
+    grid-column: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.bravais-wide-rail { grid-row: 1; padding-top: 28px; overflow-y: auto; scrollbar-width: none; }
+/* 书背底部比右栏页脚高一层：「⋯」菜单从这里往右栏伸，不能被本页工具盖住、点穿。 */
+.bravais-wide-rail-foot { z-index: 2; grid-row: 2; justify-content: flex-end; padding: 14px 0 18px; }
+
+.bravais-wide-rail-foot::after {
+    width: 48px;
+    height: 1px;
+    margin-top: 10px;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    content: '';
+}
+
+.bravais-seam-home-wide .bravais-wide-rail .bravais-seam-home-title { font-size: 13px; letter-spacing: 0.24em; text-indent: 0.24em; }
+.bravais-seam-home-wide .bravais-seam-tabs { gap: 8px; }
+.bravais-seam-home.bravais-seam-home-wide .bravais-seam-tabs .bravais-seam-home-tab { padding: 12px 6px; }
+
+/* 书背底部的 app 工具：一列 40px，舞台那一格也只剩图标；「⋯」菜单往右边那栏伸。 */
+.bravais-seam-home-wide .bravais-seam-tools { grid-template-columns: 40px; gap: 4px; }
+.bravais-seam-home-wide .bravais-seam-tools .bravais-seam-icon.is-wide { width: 40px; padding: 0; }
+.bravais-seam-home-wide .bravais-seam-tools .bravais-seam-icon.is-wide .is-label { display: none; }
+.bravais-seam-home-wide .bravais-seam-menu.is-home { right: auto; left: 8px; width: 200px; }
+
+.bravais-wide-page,
+.bravais-wide-page-foot {
+    z-index: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    grid-column: 2;
+    flex-direction: column;
+    gap: 16px;
+    padding: 0 14px 0 12px;
+}
+
+.bravais-wide-page { grid-row: 1; padding-top: 24px; overflow-y: auto; scrollbar-width: none; }
+.bravais-wide-page-foot { grid-row: 2; justify-content: flex-end; padding-top: 14px; padding-bottom: 18px; }
+
+/* 章名：页名大字，下面一道淡细线。 */
+.bravais-wide-heading {
+    padding: 0 10px 10px;
+    overflow: hidden;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    color: var(--text-primary, #f7f4ee);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 一行：图标 + 全名（目录、直达、本页工具共用）。 */
+.bravais-wide-list { display: flex; flex-direction: column; gap: 2px; }
+
+.bravais-seam .bravais-wide-row {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--bravais-seam-ink-soft);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: left;
+    background: none;
+    cursor: pointer;
+}
+
+.bravais-wide-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bravais-wide-row svg { width: 16px; height: 16px; flex: none; }
+.bravais-seam .bravais-wide-row:hover:not(:disabled) { color: var(--text-primary, #f7f4ee); background: color-mix(in srgb, currentColor 10%, transparent); }
+.bravais-seam .bravais-wide-row:disabled { opacity: 0.35; cursor: default; }
+.bravais-seam .bravais-wide-row.is-pressed { color: var(--text-accent, currentColor); background: color-mix(in srgb, currentColor 12%, transparent); }
+.bravais-seam .bravais-wide-row.is-jump { font-weight: 500; }
+
+/* 目录行：序号 | 名字 | 图标；选中项是强调色、淡底。 */
+.bravais-seam .bravais-wide-row.is-toc { display: grid; grid-template-columns: 22px minmax(0, 1fr) 16px; gap: 8px; }
+.bravais-wide-toc-no { color: var(--bravais-seam-ink-soft); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: 0.04em; opacity: 0.65; }
+.bravais-wide-row.is-toc svg { opacity: 0.55; }
+.bravais-seam .bravais-wide-row.is-toc.is-active { color: var(--text-accent, var(--text-primary, #f7f4ee)); font-weight: 800; background: color-mix(in srgb, currentColor 8%, transparent); }
+.bravais-wide-row.is-toc.is-active .bravais-wide-toc-no { color: inherit; opacity: 1; }
+.bravais-wide-row.is-toc.is-active svg { opacity: 1; }
+
+.bravais-wide-group { display: flex; flex-direction: column; gap: 4px; }
+
+/* 小节名（直达、本页工具）：小字 + 一道向右延伸的淡细线。 */
+.bravais-wide-caption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    color: var(--bravais-seam-ink-soft);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    opacity: 0.7;
+}
+
+.bravais-wide-caption::after { height: 1px; flex: 1 1 auto; background: color-mix(in srgb, currentColor 22%, transparent); content: ''; }
+
+.bravais-wide-note {
+    padding: 0 10px;
+    color: var(--bravais-seam-ink-soft);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+/* 腰封（未登录）：横跨两栏、盖在书背的下部（工具列之下），强调色整条，斜纹压一层很淡的纸纹。 */
+.bravais-wide-obi { z-index: 2; grid-column: 1 / -1; grid-row: 3; margin: 0 0 12px; }
+
+.bravais-seam .bravais-wide-obi-button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 16px;
+    border: 0;
+    border-block: 1px solid color-mix(in srgb, #000 22%, var(--text-accent, #f59e0b));
+    border-radius: 0;
+    color: var(--bg-color, #111);
+    text-align: left;
+    background:
+        repeating-linear-gradient(-45deg, transparent 0 7px, rgb(255 255 255 / 7%) 7px 8px),
+        var(--text-accent, #f59e0b);
+    cursor: pointer;
+}
+
+.bravais-seam .bravais-wide-obi-button:hover { filter: brightness(1.07); }
+
+.bravais-wide-obi-mark {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-color, #111) 16%, transparent);
+}
+
+.bravais-wide-obi-mark svg { width: 17px; height: 17px; }
+.bravais-wide-obi-text { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.bravais-wide-obi-text strong,
+.bravais-wide-obi-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bravais-wide-obi-text strong { font-size: 14px; font-weight: 800; line-height: 1.25; }
+.bravais-wide-obi-text small { font-size: 11px; line-height: 1.3; opacity: 0.72; }
+
+/* 登录后：书背工具列最上面一颗圆头像，下面一道短线和工具隔开。 */
+.bravais-wide-account { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.bravais-wide-account::after { width: 28px; height: 1px; background: color-mix(in srgb, currentColor 22%, transparent); content: ''; }
+
+.bravais-seam .bravais-wide-account-button {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    padding: 3px;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    cursor: pointer;
+}
+
+.bravais-seam .bravais-wide-account-button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.bravais-wide-account-button > * { width: 32px; height: 32px; border-radius: 999px; font-size: 14px; }
+
+/* 矮窗口：书背底部的工具排两列、头像缩小，给上面的页签让出高度。 */
+@media (max-height: 820px) {
+    .bravais-seam-home-wide .bravais-seam-tools { grid-template-columns: repeat(2, 32px); }
+    .bravais-seam-home-wide .bravais-seam-tools .bravais-seam-icon,
+    .bravais-seam-home-wide .bravais-seam-tools .bravais-seam-icon.is-wide { width: 32px; height: 32px; padding: 0; }
+    /* 舞台那一格横跨两列，32px 宽要在两列里居中。 */
+    .bravais-seam-home-wide .bravais-seam-tools .bravais-seam-icon.is-wide { justify-self: center; }
+    .bravais-seam-home-wide .bravais-wide-rail { padding-top: 24px; gap: 8px; }
+    .bravais-seam-home.bravais-seam-home-wide .bravais-seam-tabs .bravais-seam-home-tab { padding: 9px 5px; }
+    .bravais-seam .bravais-wide-account-button { width: 34px; height: 34px; padding: 2px; }
+    .bravais-wide-account-button > * { width: 28px; height: 28px; }
+}
