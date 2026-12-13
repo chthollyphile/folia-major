@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { Group, PictureGrid } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { paintActor } from './actor';
-import { characters, type Character, type ClaudeFmTuning } from './tuning';
+import { characters, type Character, type TuneTuning } from './tuning';
 
 // Draw the same resting pose as the stage without starting a Pixi instance per tile.
 function Portrait({ character }: { character: Character }) {
@@ -15,15 +15,15 @@ function Portrait({ character }: { character: Character }) {
     return <canvas ref={canvas} width={48} height={48} className={`absolute left-1/2 ${character === 'original' ? 'top-[0%] h-[300%]' : 'top-[34%] h-[195%]'} max-w-none -translate-x-1/2 -translate-y-1/2 [image-rendering:pixelated]`} />;
 }
 
-export default function ClaudeFmSettingsPanel({ t, tuning, onTuningChange }: VisualizerSettingsPanelProps<ClaudeFmTuning>) {
+export default function TuneSettingsPanel({ t, tuning, onTuningChange }: VisualizerSettingsPanelProps<TuneTuning>) {
     const picture = React.useCallback((character: Character) => <Portrait character={character} />, []);
     return (
-        <Group def={{ id: 'vis-claudefm-character', titleKey: 'options.claudeFmCharacter' }}>
+        <Group def={{ id: 'vis-tune-character', titleKey: 'options.tuneCharacter' }}>
             <PictureGrid
                 value={tuning.character}
-                label={t('options.claudeFmCharacter')}
+                label={t('options.tuneCharacter')}
                 columns={3}
-                options={characters.map(value => ({ value, label: t(`options.claudeFmName_${value}`) }))}
+                options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
                 picture={picture}
                 onChange={character => onTuningChange({ character })}
             />

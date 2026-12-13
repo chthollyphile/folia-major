@@ -35,7 +35,7 @@ describe('visualizer registry', () => {
             'pendolo',
             'cappella',
             'diorama',
-            'claudefm',
+            'tune',
             'still',
         ]);
     });

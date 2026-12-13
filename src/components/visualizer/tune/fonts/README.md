@@ -2,7 +2,7 @@
 
 `fusion-pixel-10px.fpx` — glyph bitmaps from **Fusion Pixel Font 10px (proportional, zh_Hans)**,
 release 2026.11.10, https://github.com/TakWolf/fusion-pixel-font, licensed under the SIL Open
-Font License 1.1 (it merges Ark Pixel, Galmuri and BoutiqueBitmap9x9, also OFL; see `public/licenses/claudefm/`).
+Font License 1.1 (it merges Ark Pixel, Galmuri and BoutiqueBitmap9x9, also OFL; see `public/licenses/tune/`).
 
 Converted from the BDF with a small script into a compact blob read by
 `../lyrics.ts` (subset: Latin, punctuation, symbols, kana, common CJK,

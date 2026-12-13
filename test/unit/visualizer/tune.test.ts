@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { decorate } from '../../../src/components/visualizer/claudefm/decorations';
-import { characters } from '../../../src/components/visualizer/claudefm/tuning';
-import { Grid } from '../../../src/components/visualizer/claudefm/grid';
-import { drawLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft } from '../../../src/components/visualizer/claudefm/lyrics';
-import { drawScene } from '../../../src/components/visualizer/claudefm/scenes';
+import { decorate } from '../../../src/components/visualizer/tune/decorations';
+import { characters } from '../../../src/components/visualizer/tune/tuning';
+import { Grid } from '../../../src/components/visualizer/tune/grid';
+import { drawLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft } from '../../../src/components/visualizer/tune/lyrics';
+import { drawScene } from '../../../src/components/visualizer/tune/scenes';
 
 // Minimal FPX with a two-pixel-high glyph: upper, lower and solid blocks.
 const bytes = new Uint8Array([70, 80, 88, 49, 2, 0, 0, 0, 1, 0, 0, 0, 65, 0, 0, 0, 3, 0, 160, 0, 96]);

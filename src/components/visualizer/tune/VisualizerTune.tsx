@@ -13,13 +13,13 @@ import { useVisualizerSongCommit } from '../songHandover';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
-import type { ClaudeFmTuning } from './tuning';
+import type { TuneTuning } from './tuning';
 import { createRuntime, type Song } from './runtime';
 
 // Keep the Pixi director mounted across song changes and use Folia's shared subtitle overlay.
 const EMPTY_LINES: Line[] = [];
 
-const VisualizerClaudeFm: React.FC<VisualizerSharedProps & ClaudeFmTuning> = (props) => {
+const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => {
     const {
         currentTime,
         currentLineIndex,
@@ -31,7 +31,7 @@ const VisualizerClaudeFm: React.FC<VisualizerSharedProps & ClaudeFmTuning> = (pr
         lyricsFontScale = 1,
         staticMode = false,
         paused = false,
-        seed = 'claudefm',
+        seed = 'tune',
         isPlayerChromeHidden = false,
         hideTranslationSubtitle = false,
         subtitleOverlayLayout,
@@ -139,4 +139,4 @@ const VisualizerClaudeFm: React.FC<VisualizerSharedProps & ClaudeFmTuning> = (pr
     );
 };
 
-export default VisualizerClaudeFm;
+export default VisualizerTune;

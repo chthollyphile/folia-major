@@ -4,7 +4,7 @@ import type { VisualizerSharedProps } from '../definition';
 import { loadPixi } from '../pixi/loadPixi';
 import { makePixiContext } from '../pixi/pixiWebGLContext';
 import { hashVisualizerSeed } from '../visualizerSeedHash';
-import type { ClaudeFmTuning } from './tuning';
+import type { TuneTuning } from './tuning';
 import { decorate } from './decorations';
 import { display } from './display';
 import fontUrl from './fonts/fusion-pixel-10px.fpx?url&inline';
@@ -16,7 +16,7 @@ import { drawScene } from './scenes';
 export type Song = { seed: string | number; lines: Line[] };
 const sceneId = (song: Song) => hashVisualizerSeed(String(song.seed)) % 4;
 
-export async function createRuntime(host: HTMLDivElement, song: Song, signal: AbortSignal, read: () => VisualizerSharedProps & ClaudeFmTuning & { transparent: boolean }) {
+export async function createRuntime(host: HTMLDivElement, song: Song, signal: AbortSignal, read: () => VisualizerSharedProps & TuneTuning & { transparent: boolean }) {
     const [pixi, bytes] = await Promise.all([loadPixi(), fetch(fontUrl, { signal }).then(response => response.arrayBuffer())]);
     const font = pixelFont(bytes);
     const options = { backgroundAlpha: 0, antialias: false, useBackBuffer: false } as const;
@@ -51,7 +51,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             grid.wipe(back, progress);
             if (progress < 0.5) actor = old;
         }
-        if (props.showText !== false && (props.seed ?? 'claudefm') === seed) {
+        if (props.showText !== false && (props.seed ?? 'tune') === seed) {
             drawLyrics(grid, plan, now, props.currentLineIndex);
         }
         view?.draw(actor, props.staticMode ? 0 : now * 1.5, !!props.isDaylight, props.transparent, props.character);
