@@ -203,10 +203,13 @@ export const isLocalMetadataAutoMatchEnabled = (): boolean => {
 };
 
 // Asks the sources that can match a local song (crossSource.ts) in their order and takes the best candidate of the
-// first source that has one acceptsAutomaticMetadataCandidate takes. A source that is not there is passed over, logged
-// once. A source that fails hands on to the next, except the last, whose failure is the answer; none there at all is
-// no match. With every metadata switch off nothing is asked at all: that is the one place an automatic metadata search
-// starts, so the switches cannot be forgotten by a caller.
+// first source that has one acceptsAutomaticMetadataCandidate takes. A source whose search with the album answers with
+// none taken (no results included) is searched once more without the album before the next source is asked: a long
+// soundtrack title in the query can make a source find nothing. The candidates are still scored against the
+// album. A search that fails is not made again. A source that is not there is passed over, logged once. A source that
+// fails (either search) hands on to the next, except the last, whose failure is the answer; none there at all, or every
+// search answering with none taken, is no match. With every metadata switch off nothing is asked at all: that is the
+// one place an automatic metadata search starts, so the switches cannot be forgotten by a caller.
 export async function findAutomaticOnlineMetadataCandidate(
     song: LocalSong,
     signal?: AbortSignal,
@@ -214,6 +217,8 @@ export async function findAutomaticOnlineMetadataCandidate(
 ): Promise<OnlineMetadataCandidate | null> {
     if (!isLocalMetadataAutoMatchEnabled()) return null;
     const query = buildLyricSearchQuery(target.title, target.artist, target.album);
+    const albumless = buildLyricSearchQuery(target.title, target.artist);
+    const queryWithoutAlbum = albumless !== query ? albumless : null;
     const sources = participants('metadata', { report: true }).ready as OnlineMetadataSource[];
     for (const [index, source] of sources.entries()) {
         const last = index === sources.length - 1;
@@ -222,10 +227,14 @@ export async function findAutomaticOnlineMetadataCandidate(
             // Where a source is answered by the anonymous fallback, its gate (lyricFallback/gate.ts) starts such a call
             // after playback's, and times it from its start; a foreground or prefetch call is timed from when it is made,
             // its wait included, so behind a fill that keeps the gate busy it would time out and count as a failure.
-            const candidates = await searchOnlineMetadata(source, query, target, {
+            const takenFor = async (words: string) => (await searchOnlineMetadata(source, words, target, {
                 limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
-            });
-            const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+            })).find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+            let accepted = await takenFor(query);
+            if (!accepted && queryWithoutAlbum) {
+                console.log(`[LocalMusic] ${source} metadata: none taken for "${query}"; searching again as "${queryWithoutAlbum}"`);
+                accepted = await takenFor(queryWithoutAlbum);
+            }
             if (accepted) return accepted;
         } catch (error) {
             if (last || (error as Error).name === 'AbortError') throw error;
