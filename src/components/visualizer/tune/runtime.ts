@@ -9,6 +9,7 @@ import { makePixiContext } from '../pixi/pixiWebGLContext';
 import { hashVisualizerSeed } from '../visualizerSeedHash';
 import { scenes, type SceneChoice, type TuneTuning } from './tuning';
 import { decorate } from './decorations';
+import { drawEffects } from './effects';
 import { display, type Palette } from './display';
 import fontUrl from './fonts/fusion-pixel-10px.fpx?url';
 import { Grid } from './grid';
@@ -16,9 +17,11 @@ import { keywordTones, type Tones } from './keywords';
 import { lyricLayer } from './lyricLayer';
 import { clearLyrics, type GlyphFallback, layoutLyrics, pixelFont, planLyrics, prepareLyrics } from './lyrics';
 import { createMood, lyricCues, REST } from './mood';
+import { createPet, type Doing, type TrickId } from './pet';
 import { drawScene } from './scenes';
 import { actAt } from './stage';
 import { reportShownScene, withdrawShownScene } from './shownScene';
+import { perform } from './tricks';
 
 // The scenery redraws at a terminal's pace (SCENE_FPS) and moves in whole cells; the lyric banners are sprites
 // that slide on every display frame. The scene clock survives song changes, lyrics follow the playback clock.
@@ -98,6 +101,14 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let holding = false;
     const mood = createMood();
     let cues = lyricCues(song.lines);
+    // The little doings between the music's (pet.ts), on the scene's clock, seeded by the song.
+    const pet = createPet(hashVisualizerSeed(`${song.seed}:pet`));
+    // DEV: `__tuneDebug.trick('umbrella')` plays a doing next, for looking at one without waiting for it;
+    // `__tuneDebug.doing()` is the one under way.
+    let doingNow: Doing | null = null;
+    let petNow = 0;
+    const debug = { trick: (id: TrickId) => pet.force(id), doing: () => doingNow };
+    if (import.meta.env.DEV) (window as unknown as { __tuneDebug?: typeof debug }).__tuneDebug = debug;
     let since = Infinity;
     let seed = song.seed;
     let current = song;
@@ -126,9 +137,41 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let tones: Tones;
     let keyed = true;
 
-    /** The mood for this scene frame: the pose, the beat count and whether walking holds. */
+    /**
+     * The mood and the little doing for this scene frame: the pose to draw (the doing laid over the mood's), the doing
+     * for its props and effects, the beat count and whether walking holds.
+     */
     function feel(props: RuntimeProps, now: number, dt: number) {
-        if (props.staticMode) return { pose: REST, beat: 0, hold: false };
+        const calm = props.theme.animationIntensity === 'calm';
+        const { act, left } = actAt(scene, walk);
+        const moved = pace(props, now, dt, act);
+        // A seek (as the mood takes one): the doing put away, the line under the playhead looked at again.
+        if (now < petNow - 0.5 || now > petNow + 3) pet.seek();
+        petNow = now;
+        const hands = act === 'listen' || act === 'look';
+        const index = props.currentLineIndex;
+        const sung = index >= 0 && index < current.lines.length ? current.lines[index] : null;
+        const trick = pet.step({
+            dt: props.paused ? 0 : dt,
+            act,
+            left,
+            standing: moved.kind !== 'sit',
+            // The music's own move, where it is drawn: jumping where the figure hops (the free stops, the guitar),
+            // waving and pointing where the hands are free.
+            busy: moved.pose.air > 0 || ((hands || act === 'guitar') && moved.kind === 'jump')
+                || (hands && (moved.kind === 'wave' || moved.pose.arms === 'point')),
+            calm,
+            still: Boolean(props.staticMode),
+            character: props.character,
+            line: sung && now >= sung.startTime && now < sung.endTime ? { index, text: sung.fullText } : null,
+        });
+        doingNow = trick;
+        return { ...moved, pose: perform(moved.pose, trick, hands), trick };
+    }
+
+    /** The mood alone: the music's and the lyrics' moves. */
+    function pace(props: RuntimeProps, now: number, dt: number, act: string) {
+        if (props.staticMode) return { pose: REST, beat: 0, hold: false, kind: 'idle' as const };
         // 角色随拍 on: beat_this' list and its strength for the jump (0 keeps the feet down). Off or not ready yet:
         // beats guessed from the bass, jumping at full height. A list emptied by a song change counts as none.
         const playing = isBeatFxReady() && isBeatEffectPlaying(BEAT_EFFECT_IDS.tuneActorBeat);
@@ -145,7 +188,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             heard: playing ? getBeatFxHeard().time ?? now : now,
             lift: playing ? getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 1,
             calm: props.theme.animationIntensity === 'calm',
-        }, cues, actAt(scene, walk));
+        }, cues, act);
     }
 
     function frame(sceneToo: boolean, dt = 0) {
@@ -164,8 +207,9 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             const progress = (performance.now() - changed) / 800;
             const felt = feel(props, now, dt);
             holding = felt.hold;
-            let actor = drawScene(grid, scene, elapsed, walk, felt.pose);
+            let actor = drawScene(grid, scene, elapsed, walk, felt.pose, felt.trick);
             decorate(grid, actor, props.character);
+            drawEffects(grid, actor, props.character, felt.beat);
             if (progress < 1) {
                 // The pose is the new scene's act's: the old scene's character just stands.
                 const old = drawScene(back, previous, elapsed, walk, REST);
@@ -247,6 +291,8 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
         if (destroyed) return;
         destroyed = true;
         withdrawShownScene(owner);
+        const hook = window as unknown as { __tuneDebug?: typeof debug };
+        if (hook.__tuneDebug === debug) delete hook.__tuneDebug;
         observer.disconnect();
         app.stop();
         app.ticker.remove(tick);
@@ -278,6 +324,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             cues = lyricCues(next.lines);
             if (theme) tones = keywordTones(theme, next.lines, colors.paper, colors.ink, keyed);
             mood.reset();
+            pet.reset(hashVisualizerSeed(`${next.seed}:pet`));
             plan = planLyrics(prepared, grid, font.height, Math.ceil(read().reserveTop / (app.screen.height / grid.rows)));
             refresh();
         },
