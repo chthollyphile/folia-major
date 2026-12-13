@@ -372,6 +372,15 @@ describe('onlineMetadataSearchService', () => {
                 log.mockRestore();
             });
 
+            it('writes no line about searching again when the search with the album takes one', async () => {
+                const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+                searchQq.mockResolvedValue(results([ostTheme]));
+                await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: ostTheme.id });
+                expect(queries(searchQq)).toEqual([WITH_ALBUM]);
+                expect(log.mock.calls.map(call => String(call[0])).filter(line => line.includes('without the album'))).toEqual([]);
+                log.mockRestore();
+            });
+
             it('searches once in the match windows', async () => {
                 const target = { title: 'Main Theme', artist: 'TENMON', album: ALBUM, durationMs: 88000 };
                 await searchOnlineMetadata('qq', WITH_ALBUM, target);
