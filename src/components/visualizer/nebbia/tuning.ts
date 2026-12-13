@@ -7,7 +7,6 @@ import {
     NEBBIA_BEHIND,
     NEBBIA_FADE_STYLES,
     NEBBIA_LAYOUTS,
-    NEBBIA_GLASS,
     NEBBIA_GLASS_FOR,
     NEBBIA_LIMITS,
     NEBBIA_RAIN,
@@ -68,8 +67,8 @@ export const normalizeNebbiaTuning = (stored: unknown): NebbiaTuning => {
         fade: subsetOf(NEBBIA_FADE_STYLES, fade, base.fade),
         layouts: subsetOf(NEBBIA_LAYOUTS, values.layouts, base.layouts),
         behind,
-        // 没存过玻璃（旧的 tuning）时按窗外的默认搭配
-        glass: NEBBIA_GLASS.find(g => g === values.glass) ?? NEBBIA_GLASS_FOR[behind] ?? base.glass,
+        // 玻璃跟窗外绑定：存着的玻璃（旧配置、导进来的混搭）一律按窗外重算，不单独选
+        glass: NEBBIA_GLASS_FOR[behind],
         // 窗外可以全关：只有没存过（旧的 tuning）才用默认
         scenery: Array.isArray(values.scenery) ? NEBBIA_SCENERY.filter(c => (values.scenery as unknown[]).includes(c)) : [...base.scenery],
         rain: NEBBIA_RAIN.find(r => r === values.rain) ?? base.rain,
@@ -84,7 +83,6 @@ export default defineVisualizerTuning<NebbiaTuning>({
     // What mods may read and write (folium.visualizer.setTuning): the panel's own controls, without what the picture costs.
     modKeys: {
         behind: modChoice(NEBBIA_BEHIND),
-        glass: modChoice(NEBBIA_GLASS),
         rain: modChoice(NEBBIA_RAIN),
         credits: MOD_SWITCH,
         ...Object.fromEntries(Object.entries(NEBBIA_LIMITS).map(([key, { min, max }]) => [key, modNumber(min, max)])),

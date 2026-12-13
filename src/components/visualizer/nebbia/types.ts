@@ -30,21 +30,22 @@ export const NEBBIA_RAIN = ['slant', 'straight', 'off'] as const;
 export type NebbiaRain = typeof NEBBIA_RAIN[number];
 
 /**
- * 窗外是什么：雾笺自己画的雨夜街景、水族箱，或者共用背景（雾变成一层半透明的雾、日白夜深，擦开的字透出后面；透明模式下就是桌面）。
+ * 窗外是什么：雾笺自己画的细雨都市、雪夜街道、水族箱，或者共用背景（雾变成一层半透明的雾、日白夜深，擦开的字透出后面；透明模式下就是桌面）。
+ * 细雨都市跟主题走：深色主题是雨夜，浅色主题是白天阴天的街景。
+ * 雪夜街道复用细雨都市的街景着色器和楼群缓存，窗外飘雪、玻璃上落雪，雨不再画。
  */
-export const NEBBIA_BEHIND = ['night', 'aquarium', 'backdrop'] as const;
+export const NEBBIA_BEHIND = ['night', 'snowNight', 'aquarium', 'backdrop'] as const;
 export type NebbiaBehind = typeof NEBBIA_BEHIND[number];
 /**
- * 前面的雾玻璃上挂的水，和窗外是什么分开选：雨窗（大大小小的凝结水珠、雨点打窗）、凝露（一层很密的细小冷凝水珠慢慢渗出来，
- * nebbiaCondensation.ts）、雪窗（雪花打在玻璃上粘住、慢慢化成水珠，写字的手指经过时把雪抹开，nebbiaSnow.ts；街景窗外不下雨）。
- * 换窗外不动玻璃；没存过玻璃的旧 tuning 读时按窗外搭配（NEBBIA_GLASS_FOR）。
+ * 窗前玻璃是什么，和窗外一一绑定（不单独选）：细雨都市和共用背景配雨窗、风雪街道配融雪、梦海流萤配凝露。
+ * tuning 里仍存 `glass`（着色器按它编变体），但值总是由窗外决定；动感效果也按窗外对应（nebbiaBeatEffectOnScreen）。
  */
 export const NEBBIA_GLASS = ['rain', 'dew', 'snow'] as const;
 export type NebbiaGlass = typeof NEBBIA_GLASS[number];
-/** 窗外的默认搭配（只给没存过玻璃的旧 tuning 用）：雨夜街景配雨窗、水族箱配凝露；共用背景不换。 */
-export const NEBBIA_GLASS_FOR: Partial<Record<NebbiaBehind, NebbiaGlass>> = { night: 'rain', aquarium: 'dew' };
-/** 雾笺自己画的窗外场景（着色器按它编，nebbiaShaders.ts）：选了共用背景时水珠里折射的还是街景；透明时选了水族箱就折射水族箱。 */
-export type NebbiaWindowScene = 'night' | 'aquarium';
+/** 窗外 → 前面的玻璃。这是唯一的搭配，读 tuning、切窗外、面板和命令都按它同步。 */
+export const NEBBIA_GLASS_FOR: Record<NebbiaBehind, NebbiaGlass> = { night: 'rain', snowNight: 'snow', aquarium: 'dew', backdrop: 'rain' };
+/** 雾笺自己画的窗外场景（着色器按它编，nebbiaShaders.ts）：雪夜街道和雨夜共用街景着色器，只把雨换成雪；选了共用背景时水珠里折射的还是街景；透明时选了水族箱就折射水族箱。 */
+export type NebbiaWindowScene = 'night' | 'snowNight' | 'aquarium';
 /** 水族箱里最多几只水母（着色器里 uniform 数组的长度）。 */
 export const NEBBIA_MAX_JELLIES = 24;
 /** 着色器里跟拍冒泡最多同时几排（nebbiaBubbleGlsl.ts 的 uBurst）。 */
@@ -61,7 +62,7 @@ export interface NebbiaTuning {
     layouts: NebbiaLayout[];
     /** 窗外是街景、水族箱还是共用背景；播放页透明时总是共用背景（那时背景卸掉，透出桌面）。 */
     behind: NebbiaBehind;
-    /** 前面雾玻璃上的水：雨窗还是凝露。着色器按它编，换了要重建运行时。 */
+    /** 前面雾玻璃上的水：雨窗、凝露还是融雪，跟窗外绑定（NEBBIA_GLASS_FOR）。着色器按它编，换了要重建运行时。 */
     glass: NebbiaGlass;
     /** 窗外打开的几样，可以一样都没有。 */
     scenery: NebbiaSceneryPart[];
@@ -114,6 +115,10 @@ export interface NebbiaTuning {
     snow: number;
     snowSize: number;
     snowMelt: number;
+    /** 风雪街道地面积雪的融化强度：弱时雪晶长时间堆积、化得慢，强时化得快、积不起来。 */
+    snowGroundMelt: number;
+    /** 风雪街道雪地的光照强度滑杆 0..1：深色主题映射到 0..0.33（夜里暗），浅色主题映射到 0.67..1（白天亮）。 */
+    snowGroundLight: number;
 }
 
 /** 各个数值项的范围：设置面板的滑块和归一化共用。 */
@@ -142,6 +147,8 @@ export const NEBBIA_LIMITS = {
     snow: { min: 0, max: 3 },
     snowSize: { min: 0.5, max: 2 },
     snowMelt: { min: 0.25, max: 3 },
+    snowGroundMelt: { min: 0.2, max: 3 },
+    snowGroundLight: { min: 0, max: 1 },
 } as const satisfies Partial<Record<keyof NebbiaTuning, { min: number; max: number }>>;
 
 export type NebbiaNumberKey = keyof typeof NEBBIA_LIMITS;
@@ -180,6 +187,8 @@ export const DEFAULT_NEBBIA_TUNING: NebbiaTuning = {
     snow: 1,
     snowSize: 1,
     snowMelt: 1,
+    snowGroundMelt: 1,
+    snowGroundLight: 0.55,
 };
 
 /** 运行时（createNebbiaRuntime.ts）的歌：歌词、随机种子，片尾写的曲名和歌手。 */

@@ -8,6 +8,12 @@ export interface NebbiaUniforms {
     spotSrc: [number, number]; spotSrc2: [number, number]; spotTgt: [number, number]; spotR: number; spotI: number;
     /** 窗外画哪几样，位和着色器的 SCN_* 对应（nebbiaFrameUniforms.ts 的 SCENERY_BITS）。 */
     scenery: number;
+    /** 风雪街道：街景着色器把湿路面换成雪地、路边立个雪人（1 是风雪街道）。 */
+    snowNight: number;
+    /** 浅色主题下的白天街景（1 是白天）：阴天的天色、立面提亮、霓虹路灯压暗；深色主题仍是夜景。 */
+    day: number;
+    /** 雪地的实际光照亮度（tuning.snowGroundLight 按主题映射后）：管雪面底色和灯在雪上的光斑。 */
+    snowLight: number;
     /** 凝露玻璃的冷凝水珠高光（tuning.dewGlint；雨窗的程序里没有这个 uniform）。 */
     dewGlint: number;
     /** 窗外是水族箱时：水母（nebbiaJellies.ts 每帧算好）和气泡多少；街景时 null。 */
