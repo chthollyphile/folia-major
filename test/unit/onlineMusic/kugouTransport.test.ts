@@ -250,6 +250,16 @@ describe('KuGou transports', () => {
         expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'omit' });
     });
 
+    it('says why the lyric proxy refused the web anonymous search, when it answered itself', async () => {
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce(new Response('query parameter out of bounds: page', { status: 403, headers: { 'X-Folia-Relay': 'refused' } }))
+            .mockResolvedValueOnce(new Response('', { status: 403 })));
+
+        await expect(web().anonymousSearch('爱河', 1, 50))
+            .rejects.toThrow('KuGou anonymous search failed: 403 (relay refused: query parameter out of bounds: page)');
+        await expect(web().anonymousSearch('爱河', 1, 50)).rejects.toThrow(/^KuGou anonymous search failed: 403$/);
+    });
+
     it('asks the main entry for the desktop anonymous search and reads its answer', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);

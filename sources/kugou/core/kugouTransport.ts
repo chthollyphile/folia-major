@@ -526,7 +526,11 @@ export const createWebKugouTransport = (env: KugouTransportEnv, web: KugouWebEnv
         async anonymousSearch(keyword, page, pagesize) {
             const request = buildKugouAnonymousSearch(keyword, page, pagesize, text => web.md5(text));
             const response = await fetch(web.relayUrl(request.url), { method: 'GET', credentials: 'omit', headers: request.headers });
-            return readAnonymousSearch(env.error, response.status, await response.text());
+            const text = await response.text();
+            // The relay's own refusal or failure says why (its body is the reason); it is not KuGou's answer.
+            const relay = response.headers.get(RELAY_OUTCOME_HEADER);
+            if (relay) throw env.error('network', `KuGou anonymous search failed: ${response.status} (relay ${relay}: ${text.slice(0, 200)})`);
+            return readAnonymousSearch(env.error, response.status, text);
         },
         async legacyPlayInfo(hash) {
             const request = buildKugouLegacyPlayInfo(hash);
