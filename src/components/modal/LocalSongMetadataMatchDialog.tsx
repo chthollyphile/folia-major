@@ -228,7 +228,8 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                     <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-current/10"><X size={19} /></button>
                 </header>
                 {/* The window is at most 82vh: what is between the header and the actions scrolls, so a short window never
-                    cuts the action row off. */}
+                    cuts the action row off. It scrolls as one, the result list with it (the list does not scroll on its
+                    own, nor shrink to its least height), so a short window has one scrollbar, not two. */}
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 custom-scrollbar">
                     <div className="flex gap-2">
                         {sources.map(item => (
@@ -251,7 +252,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                             {searching ? <Loader2 size={16} className="animate-spin" /> : t('localMusic.search')}
                         </button>
                     </form>
-                    <div className="min-h-48 flex-1 space-y-2 overflow-y-auto custom-scrollbar">
+                    <div className="min-h-48 shrink-0 space-y-2">
                         {results.map(candidate => (
                             <button key={`${candidate.source}:${candidate.songId}`} type="button" onClick={() => setSelected(candidate)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selected === candidate ? 'border-blue-500 bg-blue-500/10' : 'border-current/10 hover:bg-current/5'}`}>
                                 <span className="min-w-0 flex-1">
