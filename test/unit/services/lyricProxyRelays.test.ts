@@ -1,125 +1,512 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Readable } from 'node:stream';
+import md5 from 'blueimp-md5';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import vercelLyricProxy from '../../../api-ts/lyric-proxy';
 import builtLyricProxy from '../../../api/lyric-proxy.js';
 import { handleLyricProxy } from '../../../worker/lyric-proxy';
+import { handleDevLyricProxy } from '../../../dev/lyricRelay/devLyricProxyPlugin.mjs';
+import { LYRIC_PROXY_TABLE, lyricProxyTarget, relayLyricProxyRequest } from '../../../shared/lyricProxyRelay.mjs';
+import { createFoliumSourceError } from '@/mods/folium/sources/errors';
+import { lyricProxyWebUrl } from '@/services/lyricProxy';
+import { createWebKugouTransport } from '../../../sources/kugou/core/kugouTransport';
+import { normalizeKugouSong } from '../../../sources/kugou/core/kugouProvider';
+import { sizedKugouCover } from '../../../sources/kugou/core/kugouCovers';
+import { normalizeQqSong } from '../../../sources/qq/core/qqNormalize';
+import { originalQqCover, qqCovers } from '../../../sources/qq/core/qqCovers';
+import { createQqCore } from '../helpers/qqSource';
 
 // test/unit/services/lyricProxyRelays.test.ts
-// The web relays /api/lyric-proxy forwarding a JSON POST to QQ's musicu, as the QQ adapter sends a song lookup
-// (`requestQqMusicu`) and as QQ lyrics and the anonymous search send theirs: Vercel's source in api-ts/, the
-// file built from it in api/ (Vercel and the Docker backend run it), and Cloudflare's in worker/. Recorded with
-// a fake fetch; no request leaves the test. The dev server's relay (vite.config.ts) and the desktop's CORS
-// allowance (electron/main.cjs) are not here: they are checked by hand.
+// The web relays' unmarked use (no `use=fallback`, the table shared/lyricProxyHosts.mjs) as each one runs it: Vercel's
+// source in api-ts/, the file built from it in api/ (Vercel and the Docker backend), Cloudflare's in worker/, the dev
+// server's in dev/lyricRelay/. The requests that must pass are the ones the real callers make: the QQ source's musicu
+// calls, the KuGou source's signed search and old play info, and covers as the sources' normalizers write them; each is
+// recorded from the caller's own fetch, then sent through every relay. A fake fetch stands in for the platforms; no
+// request leaves the test.
+
+type PageRequest = { method: string; target: string; headers: Record<string, string>; body?: string; use?: string };
+type Sent = { url: string; method?: string; headers: Record<string, string>; body?: string; redirect?: RequestRedirect };
+type Relayed = { status: number; headers: Record<string, string>; body: Uint8Array; sent: Sent[] };
+type Upstream = () => Response;
+type Runner = (request: PageRequest, upstream?: Upstream) => Promise<Relayed>;
+
+const lower = (headers: Record<string, string>) => Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]));
+const textOf = (body: unknown): string | undefined => (body === undefined ? undefined : typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array));
+
+const JSON_ANSWER = '{"code":0,"request":{"code":0,"data":{}}}';
+// How a platform answers: its own type (text/html where it says so) and a cookie, neither of which may come back.
+const platformAnswer = (): Response => new Response(JSON_ANSWER, {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'platform=1', 'x-platform': 'yes' },
+});
+
+const recordUpstream = (upstream: Upstream) => {
+    const sent: Sent[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        sent.push({
+            url: String(url),
+            method: init?.method,
+            headers: lower((init?.headers ?? {}) as Record<string, string>),
+            body: textOf(init?.body),
+            redirect: init?.redirect,
+        });
+        return upstream();
+    }));
+    return sent;
+};
+
+const relayPath = ({ target, use }: PageRequest) => `/api/lyric-proxy?url=${encodeURIComponent(target)}${use ? `&use=${use}` : ''}`;
+
+const vercel = (handler: (req: any, res: any) => Promise<unknown>): Runner => async (request, upstream = platformAnswer) => {
+    const sent = recordUpstream(upstream);
+    const headers: Record<string, string> = {};
+    let status = 0;
+    let body: Uint8Array = new Uint8Array(0);
+    const res = {
+        setHeader: (key: string, value: string) => { headers[key.toLowerCase()] = value; },
+        status: (code: number) => { status = code; return res; },
+        send: (value: Buffer) => { body = new Uint8Array(value); return res; },
+        end: () => res,
+    };
+    const pageHeaders = lower(request.headers);
+    // Vercel and Express hand a JSON body over parsed.
+    const parsed = request.body !== undefined && /json/.test(pageHeaders['content-type'] ?? '') ? JSON.parse(request.body) : request.body;
+    await handler({
+        method: request.method,
+        query: { url: request.target, ...(request.use ? { use: request.use } : {}) },
+        headers: pageHeaders,
+        body: parsed,
+    }, res);
+    return { status, headers, body, sent };
+};
+
+const cloudflare: Runner = async (request, upstream = platformAnswer) => {
+    const sent = recordUpstream(upstream);
+    const response = await handleLyricProxy(new Request(`https://folia.example${relayPath(request)}`, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+    }));
+    return {
+        status: response.status,
+        headers: Object.fromEntries(response.headers.entries()),
+        body: new Uint8Array(await response.arrayBuffer()),
+        sent,
+    };
+};
+
+const devServer: Runner = async (request, upstream = platformAnswer) => {
+    const sent = recordUpstream(upstream);
+    const req = Object.assign(Readable.from(request.body === undefined ? [] : [Buffer.from(request.body)]), {
+        url: relayPath(request),
+        method: request.method,
+        headers: lower(request.headers),
+    });
+    const headers: Record<string, string> = {};
+    let body: Uint8Array = new Uint8Array(0);
+    const res = {
+        statusCode: 0,
+        setHeader: (key: string, value: string) => { headers[key.toLowerCase()] = value; },
+        end: (value?: Buffer) => { if (value) body = new Uint8Array(value); },
+    };
+    await handleDevLyricProxy(req as never, res as never, () => undefined);
+    return { status: res.statusCode, headers, body, sent };
+};
+
+const RELAYS: Array<[string, Runner]> = [
+    ['api-ts/lyric-proxy.ts', vercel(vercelLyricProxy)],
+    ['api/lyric-proxy.js', vercel(builtLyricProxy)],
+    ['worker/lyric-proxy.ts', cloudflare],
+    ['dev/lyricRelay/devLyricProxyPlugin.mjs', devServer],
+];
+
+/** The page's requests to its relay while `run` runs, as the relay is asked them. */
+const pageRequestsOf = async (run: () => Promise<unknown>): Promise<PageRequest[]> => {
+    const asked: PageRequest[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const relayed = new URL(String(input), 'https://folia.example');
+        asked.push({
+            method: init?.method ?? 'GET',
+            target: relayed.searchParams.get('url') ?? '',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            ...(init?.body === undefined ? {} : { body: String(init.body) }),
+        });
+        return platformAnswer();
+    }));
+    try {
+        await run().catch(() => undefined);
+    } finally {
+        vi.unstubAllGlobals();
+    }
+    return asked;
+};
 
 const MUSICU = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
-const SENT = {
-    comm: { ct: 24, cv: 0 },
-    q0: { module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq', param: { song_type: 0, song_id: 97773 } },
-};
-// What musicu answers: JSON, sent as text/plain.
-const ANSWER = JSON.stringify({ code: 0, q0: { code: 0, data: { track_info: { id: 97773, mid: '0039MnYb0qxYhV', name: '晴天' } } } });
-const ANSWER_TYPE = 'text/plain; charset=utf-8';
+const SUNNY = { id: 97773, mid: '0039MnYb0qxYhV', name: '晴天', singer: [{ name: '周杰伦' }], album: { mid: '000MkMni19ClKG', name: '叶惠美' }, interval: 269 };
+const storage = new Map<string, string>();
 
-type Recorded = { url: string; init: RequestInit };
-
-/** A fake fetch that records each request and answers as musicu would. */
-const recordMusicu = (status = 200, headers: Record<string, string> = {}) => {
-    const requests: Recorded[] = [];
-    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-        requests.push({ url: String(url), init: init ?? {} });
-        return new Response(ANSWER, { status, headers: { 'content-type': ANSWER_TYPE, ...headers } });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    return { requests, fetchMock };
+// Every request the QQ source sends its relay on the web: the lite search (a long keyword, a large limit, a later
+// page), the lyrics, 25 song details at once, a playlist page of 1000.
+const qqRequests = async (): Promise<Array<[string, PageRequest]>> => {
+    vi.stubEnv('VITE_QQ_API_BASE', '');
+    await createQqCore();
+    const [{ searchQqSongs }, { fetchQQLyrics }, { getQqSongDetails }, { readQqMusicuPlaylistPage }] = await Promise.all([
+        import('../../../sources/qq/core/qqSearch'),
+        import('../../../sources/qq/core/qqLyricProvider'),
+        import('../../../sources/qq/core/qqSongDetail'),
+        import('../../../sources/qq/core/qqMusicuPlaylist'),
+    ]);
+    const ids = [97773, '0039MnYb0qxYhV', ...Array.from({ length: 23 }, (_, index) => 100000 + index)];
+    const runs: Array<[string, () => Promise<unknown>]> = [
+        ['the lite search', () => searchQqSongs('晴天 周杰伦', 100, 0)],
+        ['the lite search of a long keyword, a later page', () => searchQqSongs(`  ${'夜'.repeat(90)}  `, 20, 40)],
+        ['the lyrics', () => fetchQQLyrics(normalizeQqSong(SUNNY))],
+        ['25 song details', () => getQqSongDetails(ids)],
+        ['a playlist page of 1000', () => readQqMusicuPlaylistPage(9111242384, 5000, 1000)],
+    ];
+    const made: Array<[string, PageRequest]> = [];
+    for (const [label, run] of runs) {
+        // The search reads the page store (localStorage) for a session; there is none.
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => storage.get(key) ?? null,
+            setItem: (key: string, value: string) => storage.set(key, value),
+            removeItem: (key: string) => storage.delete(key),
+        });
+        const asked = await pageRequestsOf(run);
+        expect(asked, label).toHaveLength(1);
+        made.push([label, asked[0]]);
+    }
+    vi.unstubAllEnvs();
+    return made;
 };
 
-/** A Vercel response object that records what the handler set and sent. */
-const recordingResponse = () => {
-    const recorded: { headers: Record<string, string>; status?: number; sent?: unknown; json?: unknown; ended: boolean } = { headers: {}, ended: false };
-    const res = {
-        setHeader: (key: string, value: string) => { recorded.headers[key.toLowerCase()] = value; },
-        status: (code: number) => { recorded.status = code; return res; },
-        send: (value: unknown) => { recorded.sent = value; return res; },
-        json: (value: unknown) => { recorded.json = value; return res; },
-        end: () => { recorded.ended = true; return res; },
-    };
-    return { res, recorded };
+const kugouWeb = () => createWebKugouTransport(
+    { call: () => Promise.reject(new Error('no main entry on the web')), error: createFoliumSourceError, pageStore: () => ({ get: () => null, set: () => undefined, keys: () => [] }) },
+    { apiBase: '', md5: text => md5(text), relayUrl: lyricProxyWebUrl },
+);
+
+const kugouRequests = async (): Promise<Array<[string, PageRequest]>> => {
+    const runs: Array<[string, () => Promise<unknown>]> = [
+        ['the signed search', () => kugouWeb().anonymousSearch('晴天', 1, 30)],
+        ['the signed search of a later page, a long keyword cut', () => kugouWeb().anonymousSearch(`${'长'.repeat(151)}${'😀'.repeat(60)}`, 7, 100)],
+        ['the old play info', () => kugouWeb().legacyPlayInfo('B18B946D9B510FC72AB848FA17D06AFB')],
+    ];
+    const made: Array<[string, PageRequest]> = [];
+    for (const [label, run] of runs) {
+        const asked = await pageRequestsOf(run);
+        expect(asked, label).toHaveLength(1);
+        made.push([label, asked[0]]);
+    }
+    return made;
 };
+
+// Covers as the sources write them: the QQ normalizer's album cover, sized and original, and one a playlist search
+// answered with a query (2026-12-13); KuGou's from its normalizer (a search's sizable cover, the canonical one built from
+// a file name, a singer's from union_cover), a playlist's sized, a user's.
+const coverTargets = (): string[] => {
+    const qq = normalizeQqSong(SUNNY).album?.coverUrl ?? '';
+    const kugou = (raw: object) => normalizeKugouSong({ hash: 'B18B946D9B510FC72AB848FA17D06AFB', songname: 'x', ...raw }).album?.coverUrl ?? '';
+    return [
+        qq,
+        qqCovers.sized(new URL(qq), 800) ?? '',
+        originalQqCover(qq),
+        'http://y.gtimg.cn/music/photo_new/T002R300x300M000001u3ZRE0gepPu.jpg?n=1',
+        kugou({ album_info: { sizable_cover: 'http://imge.kugou.com/stdmusic/{size}/20150718/20150718153823530143.jpg' } }),
+        kugou({ Image: '20150718153823530143.jpg' }),
+        kugou({ trans_param: { union_cover: 'http://singerimg.kugou.com/uploadpic/softhead/{size}/20260324/20260324203006202058.jpg' } }),
+        sizedKugouCover('http://imge.kugou.com/soft/collection/150/20260414/20260414170554928435.png', 400),
+        'https://imge.kugou.com/kugouicon/165/20200101/a.jpg',
+    ];
+};
+
+let QQ: Array<[string, PageRequest]> = [];
+let KUGOU: Array<[string, PageRequest]> = [];
+beforeAll(async () => {
+    QQ = await qqRequests();
+    KUGOU = await kugouRequests();
+});
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
 });
 
-describe.each([
-    ['api-ts/lyric-proxy.ts', vercelLyricProxy],
-    ['api/lyric-proxy.js', builtLyricProxy],
-])('the Vercel relay (%s)', (_file, handler: (req: any, res: any) => Promise<unknown>) => {
-    it('forwards a musicu POST with its JSON body, without the page\'s cookies, and hands back QQ\'s bytes and type', async () => {
-        const { requests } = recordMusicu();
-        const { res, recorded } = recordingResponse();
+const answerHeadersOk = (headers: Record<string, string>) => {
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['access-control-expose-headers']).toBe('X-Folia-Relay');
+    expect(headers).not.toHaveProperty('set-cookie');
+    expect(headers).not.toHaveProperty('x-platform');
+};
 
-        await handler({
-            method: 'POST',
-            query: { url: MUSICU },
-            headers: { 'content-type': 'application/json', cookie: 'a=b' },
-            body: SENT,
-        }, res);
-
-        expect(requests).toHaveLength(1);
-        const [{ url, init }] = requests;
-        expect(url).toBe(MUSICU);
-        expect(init.method).toBe('POST');
-        expect(JSON.parse(String(init.body))).toEqual(SENT);
-        const headers = init.headers as Record<string, string>;
-        expect(headers.Cookie).toBe('tmeLoginType=-1;');
-        expect(headers).not.toHaveProperty('cookie');
-        expect(recorded.status).toBe(200);
-        expect(Buffer.from(recorded.sent as Uint8Array).toString('utf8')).toBe(ANSWER);
-        expect(recorded.headers['content-type']).toBe(ANSWER_TYPE);
-    });
-
-    it('refuses a target that is not a QQ or KuGou host, without fetching it', async () => {
-        const { fetchMock } = recordMusicu();
-        const { res, recorded } = recordingResponse();
-
-        await handler({ method: 'POST', query: { url: 'https://example.com/' }, headers: {}, body: SENT }, res);
-
-        expect(recorded.status).toBe(403);
-        expect(fetchMock).not.toHaveBeenCalled();
+describe('the callers\' requests', () => {
+    it('are the ones the table is written for', () => {
+        const qq = Object.fromEntries(QQ);
+        expect(JSON.parse(qq['the lite search of a long keyword, a later page'].body ?? '').request.param)
+            .toMatchObject({ query: '夜'.repeat(60), num_per_page: 20, page_num: 3 });
+        expect(Object.keys(JSON.parse(qq['25 song details'].body ?? ''))).toHaveLength(26);
+        expect(JSON.parse(qq['a playlist page of 1000'].body ?? '').playlist.param).toMatchObject({ song_num: 1000, song_begin: 1000 });
+        const kugou = new URL(Object.fromEntries(KUGOU)['the signed search of a later page, a long keyword cut'].target);
+        // 151 + 24 whole pairs: the 25th would be cut in two at 200.
+        expect([kugou.searchParams.get('page'), kugou.searchParams.get('keyword')?.length]).toEqual(['7', 199]);
+        expect(coverTargets().every(Boolean)).toBe(true);
     });
 });
 
-describe('the Cloudflare relay (worker/lyric-proxy.ts)', () => {
-    const relayed = (target: string) => new Request(`https://folia.example/api/lyric-proxy?url=${encodeURIComponent(target)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(SENT),
+describe.each(RELAYS)('the relay %s, unmarked', (_file, relay) => {
+    it('lets every musicu call of the QQ source through, its body byte for byte, with the lite client\'s headers only', async () => {
+        for (const [label, request] of QQ) {
+            const answer = await relay({ ...request, headers: { ...request.headers, Cookie: 'site=secret', Authorization: 'Bearer x' } });
+
+            expect([label, answer.status, answer.headers['x-folia-relay']]).toEqual([label, 200, undefined]);
+            expect(answer.sent).toEqual([{
+                url: MUSICU,
+                method: 'POST',
+                headers: { 'content-type': 'application/json', cookie: 'tmeLoginType=-1;', 'user-agent': 'okhttp/3.14.9' },
+                body: request.body,
+                redirect: 'manual',
+            }]);
+            expect(new TextDecoder().decode(answer.body)).toBe(JSON_ANSWER);
+            expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
+            answerHeadersOk(answer.headers);
+        }
     });
 
-    // requestQqMusicu reads the wait of a refused request from Retry-After, which only this relay hands on.
-    it.each([200, 429])('forwards a musicu POST with its body and hands back QQ\'s %s as it came, Retry-After included', async (status) => {
-        const { requests } = recordMusicu(status, { 'Retry-After': '25' });
+    it('lets the KuGou source\'s signed search and old play info through as the page made them, its KuGou headers with them', async () => {
+        for (const [label, request] of KUGOU) {
+            const answer = await relay({ ...request, headers: { ...request.headers, Cookie: 'site=secret', 'X-Other': 'no' } });
 
-        const response = await handleLyricProxy(relayed(MUSICU));
-
-        expect(requests).toHaveLength(1);
-        const [{ url, init }] = requests;
-        expect(url).toBe(MUSICU);
-        expect(init.method).toBe('POST');
-        expect(JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer))).toEqual(SENT);
-        expect(response.status).toBe(status);
-        await expect(response.text()).resolves.toBe(ANSWER);
-        expect(response.headers.get('content-type')).toBe(ANSWER_TYPE);
-        expect(response.headers.get('retry-after')).toBe('25');
+            expect([label, answer.status, answer.sent.length]).toEqual([label, 200, 1]);
+            expect(answer.sent[0].url).toBe(request.target);
+            expect(answer.sent[0].headers).not.toHaveProperty('cookie');
+            expect(answer.sent[0].headers).not.toHaveProperty('x-other');
+            expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
+            answerHeadersOk(answer.headers);
+        }
+        const [, search] = KUGOU[0];
+        const answer = await relay(search);
+        expect(answer.sent[0].headers).toEqual({
+            'user-agent': 'Android14-1070-11070-201-0-SearchSong-wifi',
+            'x-router': 'complexsearch.kugou.com',
+            'kg-rec': '1',
+            'kg-rc': '1',
+            'kg-clienttimems': search.headers['KG-CLIENTTIMEMS'],
+            mid: search.headers.mid,
+        });
     });
 
-    it('refuses a target that is not a QQ or KuGou host, without fetching it', async () => {
-        const { fetchMock } = recordMusicu();
+    it('hands a cover back as the picture it is, its query written out again', async () => {
+        const picture = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+        for (const target of coverTargets()) {
+            const answer = await relay(
+                { method: 'GET', target, headers: { Accept: 'image/*', Cookie: 'site=secret' } },
+                () => new Response(picture, { headers: { 'content-type': 'image/jpeg', 'set-cookie': 'cdn=1' } }),
+            );
 
-        const response = await handleLyricProxy(relayed('https://example.com/'));
+            expect([target, answer.status, answer.sent.length]).toEqual([target, 200, 1]);
+            expect(answer.sent[0].url).toBe(new URL(target).href);
+            expect(answer.sent[0].headers).not.toHaveProperty('cookie');
+            expect(answer.headers['content-type']).toBe('image/jpeg');
+            expect(answer.body).toEqual(picture);
+            answerHeadersOk(answer.headers);
+        }
+    });
 
-        expect(response.status).toBe(403);
-        expect(fetchMock).not.toHaveBeenCalled();
+    it.each([
+        ['PUT', MUSICU],
+        ['DELETE', MUSICU],
+        ['PATCH', MUSICU],
+        ['GET', MUSICU],
+        ['POST', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC'],
+        ['GET', 'https://c.y.qq.com/some/path'],
+        ['GET', 'https://u.y.qq.com/cgi-bin/other.fcg'],
+        ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC&extra=1'],
+        ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=other&hash=ABC'],
+        ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=A-B'],
+        ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC&hash=DEF'],
+        ['GET', 'https://www.kugou.com/yy/index.php?r=play/getdata'],
+        ['GET', 'https://y.gtimg.cn/music/other/page.html'],
+        ['GET', 'https://y.gtimg.cn:8443/music/photo_new/T002M000x.jpg'],
+        ['GET', 'https://user:pass@y.gtimg.cn/music/photo_new/T002M000x.jpg'],
+        ['GET', 'https://y.gtimg.cn/music/photo_new/..%2F..%2Fother'],
+        ['GET', `https://y.gtimg.cn/music/photo_new/x.jpg?${'q'.repeat(300)}=1`],
+        ['GET', 'ftp://imge.kugou.com/stdmusic/400/x.jpg'],
+        ['GET', 'https://evilkugou.com/stdmusic/400/x.jpg'],
+        ['GET', 'https://example.com/'],
+        ['GET', 'not a url'],
+    ])('refuses %s %s, without fetching', async (method, target) => {
+        const answer = await relay({ method, target, headers: { 'Content-Type': 'application/json' }, ...(method === 'GET' ? {} : { body: QQ[0][1].body }) });
+
+        expect([answer.status, answer.headers['x-folia-relay'], answer.sent.length]).toEqual([403, 'refused', 0]);
+        expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
+        answerHeadersOk(answer.headers);
+    });
+
+    it('refuses a signed search outside its bounds (a page past 10000, a keyword past 200), without fetching', async () => {
+        const target = new URL(KUGOU[0][1].target);
+        for (const [name, value] of [['page', '10001'], ['page', '0'], ['keyword', 'x'.repeat(201)], ['pagesize', '101']]) {
+            const changed = new URL(target);
+            changed.searchParams.set(name, value);
+            const answer = await relay({ method: 'GET', target: changed.href, headers: {} });
+
+            expect([name, value, answer.status, answer.headers['x-folia-relay'], answer.sent.length]).toEqual([name, value, 403, 'refused', 0]);
+        }
+    });
+
+    it('refuses a musicu call the table does not list, or a listed one outside its bounds, without fetching', async () => {
+        const base = JSON.parse(QQ.find(([label]) => label === 'a playlist page of 1000')?.[1].body ?? '');
+        const bodies = [
+            { ...base, playlist: { module: 'music.vkey.GetVkey', method: 'UrlGetVkey', param: {} } },
+            { ...base, playlist: { ...base.playlist, param: { ...base.playlist.param, song_num: 1001 } } },
+            { ...base, playlist: { ...base.playlist, param: { ...base.playlist.param, extra: 1 } } },
+            { ...base, playlist: { ...base.playlist, param: { ...base.playlist.param, disstid: '9111242384' } } },
+            { ...base, playlist: { module: base.playlist.module, method: base.playlist.method } },
+            { ...base, ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`q${index}`, base.playlist])) },
+        ];
+        for (const body of bodies) {
+            const answer = await relay({ method: 'POST', target: MUSICU, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+            expect([answer.status, answer.headers['x-folia-relay'], answer.sent.length]).toEqual([403, 'refused', 0]);
+        }
+    });
+
+    it('sends musicu no sign-in the page put in its comm', async () => {
+        const [, search] = QQ[0];
+        const body = JSON.parse(search.body ?? '');
+        const answer = await relay({ ...search, body: JSON.stringify({ ...body, comm: { ...body.comm, authst: 'secret', uin: '12345', uid: '12345' } }) });
+
+        const { uid: _uid, ...anonymous } = body.comm;
+        expect(answer.status).toBe(200);
+        expect(JSON.parse(answer.sent[0].body ?? '')).toEqual({ ...body, comm: anonymous });
+    });
+
+    it.each([
+        ['an HTML page', 'text/html; charset=utf-8'],
+        ['an SVG (a document that runs script)', 'image/svg+xml'],
+        ['no type', ''],
+    ])('does not hand back %s answered for a cover', async (_label, type) => {
+        const answer = await relay(
+            { method: 'GET', target: coverTargets()[0], headers: {} },
+            () => new Response('<script>alert(1)</script>', { headers: type ? { 'content-type': type } : {} }),
+        );
+
+        expect([answer.status, answer.headers['x-folia-relay']]).toEqual([502, 'refused']);
+        expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
+        expect(new TextDecoder().decode(answer.body)).not.toContain('<script>');
+    });
+
+    it('keeps the status of a cover the platform refused, without its page', async () => {
+        const answer = await relay(
+            { method: 'GET', target: coverTargets()[0], headers: {} },
+            () => new Response('<html>not found</html>', { status: 404, headers: { 'content-type': 'text/html' } }),
+        );
+
+        expect([answer.status, answer.headers['x-folia-relay'], answer.body.byteLength]).toEqual([404, undefined, 0]);
+        expect(answer.headers['content-type']).toBe('text/plain; charset=utf-8');
+    });
+
+    it('follows no redirect: hands back the platform\'s 302 without where it leads', async () => {
+        const answer = await relay(KUGOU[2][1], () => new Response('', { status: 302, headers: { location: 'https://elsewhere.example/' } }));
+
+        expect(answer.sent[0].redirect).toBe('manual');
+        expect(answer.status).toBe(302);
+        expect(answer.headers).not.toHaveProperty('location');
+    });
+
+    it('answers itself as failed for too large an answer', async () => {
+        const huge = new Uint8Array(LYRIC_PROXY_TABLE.maxResponseBytes + 1);
+        const answer = await relay(KUGOU[0][1], () => new Response(huge));
+
+        expect([answer.status, answer.headers['x-folia-relay']]).toEqual([502, 'failed']);
+        answerHeadersOk(answer.headers);
+    });
+
+    it('hands on the platform\'s Retry-After', async () => {
+        const answer = await relay(QQ[0][1], () => new Response('', { status: 429, headers: { 'retry-after': '25' } }));
+
+        expect([answer.status, answer.headers['retry-after'], answer.headers['x-folia-relay']]).toEqual([429, '25', undefined]);
+    });
+
+    it('refuses a request without a target, marked as its own', async () => {
+        const answer = await relay({ method: 'GET', target: '', headers: {} });
+
+        expect([answer.status, answer.headers['x-folia-relay'], answer.sent.length]).toEqual([400, 'refused', 0]);
+        answerHeadersOk(answer.headers);
+    });
+});
+
+describe('relayLyricProxyRequest', () => {
+    const playInfo = 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC';
+    const capOf = (target: string, method = 'GET') => {
+        const found = lyricProxyTarget(target, method);
+        return found.ok ? found.rule.maxResponseBytes ?? LYRIC_PROXY_TABLE.maxResponseBytes : 0;
+    };
+
+    it('caps an answer by its rule: room for a playlist page of 1000 songs (2.0 MB measured) and an original cover', async () => {
+        expect(capOf(MUSICU, 'POST')).toBeGreaterThanOrEqual(3 * 2_100_000);
+        expect(capOf(coverTargets()[2])).toBeGreaterThanOrEqual(5 * 1024 * 1024);
+        const tooLarge = await relayLyricProxyRequest({
+            targetUrl: playInfo,
+            readHeader: () => undefined,
+            fetchImpl: (async () => new Response(new Uint8Array(capOf(playInfo) + 1))) as unknown as typeof fetch,
+        });
+        expect([tooLarge.status, tooLarge.relay]).toEqual([502, 'failed']);
+    });
+
+    it('has a time limit, and answers itself as failed when the platform is not reached or does not answer in time', async () => {
+        const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}'));
+        await relayLyricProxyRequest({ targetUrl: playInfo, readHeader: () => undefined, fetchImpl });
+        expect(fetchImpl.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+
+        const failing = (error: Error) => relayLyricProxyRequest({
+            targetUrl: playInfo, readHeader: () => undefined, fetchImpl: (async () => { throw error; }) as unknown as typeof fetch,
+        });
+        const unreachable = await failing(new TypeError('fetch failed'));
+        const timedOut = await failing(new DOMException('timed out', 'TimeoutError'));
+        expect([unreachable.status, unreachable.relay, timedOut.status, timedOut.relay]).toEqual([502, 'failed', 504, 'failed']);
+    });
+
+    it('refuses too large a request body', async () => {
+        const fetchImpl = vi.fn();
+        const answer = await relayLyricProxyRequest({
+            targetUrl: MUSICU,
+            method: 'POST',
+            readHeader: () => 'application/json',
+            body: ' '.repeat(LYRIC_PROXY_TABLE.maxRequestBytes + 1),
+            fetchImpl: fetchImpl as unknown as typeof fetch,
+        });
+
+        expect([answer.status, answer.relay]).toEqual([413, 'refused']);
+        expect(fetchImpl).not.toHaveBeenCalled();
+    });
+});
+
+describe('the relays\' preflight', () => {
+    it.each([
+        ['api-ts/lyric-proxy.ts', vercelLyricProxy],
+        ['api/lyric-proxy.js', builtLyricProxy],
+    ])('%s allows GET and POST only and exposes the relay\'s outcome', async (_file, handler) => {
+        const headers: Record<string, string> = {};
+        const res = { setHeader: (key: string, value: string) => { headers[key] = value; }, status: () => ({ end: () => undefined }) };
+        await (handler as (req: unknown, res: unknown) => Promise<unknown>)({ method: 'OPTIONS', query: {}, headers: {} }, res);
+
+        expect(headers['Access-Control-Allow-Methods']).toBe('GET,POST,OPTIONS');
+        expect(headers['Access-Control-Expose-Headers']).toBe('X-Folia-Relay');
+    });
+
+    it('worker/lyric-proxy.ts allows GET and POST only and exposes the relay\'s outcome', async () => {
+        const response = await handleLyricProxy(new Request('https://folia.example/api/lyric-proxy', { method: 'OPTIONS' }));
+
+        expect(response.headers.get('access-control-allow-methods')).toBe('GET,POST,OPTIONS');
+        expect(response.headers.get('access-control-expose-headers')).toBe('X-Folia-Relay');
+    });
+
+    it('dev/lyricRelay/devLyricProxyPlugin.mjs allows GET and POST only and exposes the relay\'s outcome', async () => {
+        const headers: Record<string, string> = {};
+        const res = { statusCode: 0, setHeader: (key: string, value: string) => { headers[key] = value; }, end: () => undefined };
+        await handleDevLyricProxy({ url: '/api/lyric-proxy', method: 'OPTIONS', headers: {} } as never, res as never, () => undefined);
+
+        expect(headers['Access-Control-Allow-Methods']).toBe('GET,POST,OPTIONS');
+        expect(headers['Access-Control-Expose-Headers']).toBe('X-Folia-Relay');
     });
 });

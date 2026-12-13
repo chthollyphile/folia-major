@@ -18,8 +18,9 @@ import { signedSearchRequest } from '../../../packages/lyric-fallback/src/kugou/
 // The lyric relay's fallback use (shared/lyricRelay.mjs, the table shared/lyricFallbackHosts.mjs) as each web relay runs
 // it: Vercel's source in api-ts/, the file built from it in api/ (Vercel and the Docker backend), Cloudflare's in worker/.
 // They let the same requests through, send only the table's headers on, and drop the page's credentials in either use.
-// The dev server's relay (vite.config.ts) calls the same shared function and is not loaded here; the desktop's has its
-// own test (test/unit/electron/lyricFallbackRelay.test.ts). A fake fetch records what would leave; nothing does.
+// The dev server's relay (dev/lyricRelay/devLyricProxyPlugin.mjs) calls the same shared function and is loaded in
+// test/unit/services/lyricProxyRelays.test.ts (the unmarked use); the desktop's has its own test
+// (test/unit/electron/lyricFallbackRelay.test.ts). A fake fetch records what would leave; nothing does.
 
 const MUSICU = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
 const call = (module: string, method: string) => ({ module, method, param: {} });
@@ -330,6 +331,15 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.answerHeaders).not.toHaveProperty('set-cookie');
     });
 
+    // A page on another origin reads the relay's outcome only where it is exposed.
+    it('exposes its own outcome header, on an answer of the platform\'s and on a refusal', async () => {
+        const passed = await relay({ method: 'GET', target: KRC_SEARCH, headers: {}, use: 'fallback' });
+        const refused = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {}, use: 'fallback' });
+
+        expect(passed.answerHeaders['access-control-expose-headers']).toBe('X-Folia-Relay');
+        expect([refused.relay, refused.answerHeaders['access-control-expose-headers']]).toEqual(['refused', 'X-Folia-Relay']);
+    });
+
     it('sends the address as parsed, its query written out again from the values read, not the text the page gave', async () => {
         const answer = await relay({ method: 'GET', target: 'HTTPS://KRCS.KUGOU.COM:443/search?v%65r=1&man=n%6F&client=mobi&hash=ABC#x', headers: {}, use: 'fallback' });
 
@@ -395,7 +405,7 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
     });
 
     it('drops the page\'s credentials from a request that is not the fallback\'s too', async () => {
-        const answer = await relay({ method: 'GET', target: 'https://c.y.qq.com/some/path', headers: PAGE_HEADERS });
+        const answer = await relay({ method: 'GET', target: 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC', headers: PAGE_HEADERS });
 
         expect(answer.status).toBe(200);
         expect(answer.sentHeaders).not.toHaveProperty('cookie');

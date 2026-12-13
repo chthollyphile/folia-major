@@ -53,7 +53,7 @@ const hostOf = (url) => {
 const createDesktopLyricFallbackRelay = (where) => {
     let platforms = null;
     return async (targetUrl, init) => {
-        const { lyricFallbackResponseHeaders, relayLyricFallbackRequest } = await import('../shared/lyricRelay.mjs');
+        const { lyricRelayResponseHeaders, relayLyricFallbackRequest } = await import('../shared/lyricRelay.mjs');
         platforms ??= desktopLyricFallbackPlatforms(where);
         const given = init?.headers && typeof init.headers === 'object' ? init.headers : {};
         const answer = await relayLyricFallbackRequest({
@@ -68,7 +68,7 @@ const createDesktopLyricFallbackRelay = (where) => {
             ...(where.fetchImpl ? { fetchImpl: where.fetchImpl } : {}),
         });
         if (answer.relay) console.warn(`[LyricFallback] relay ${answer.relay} (${answer.reason}): ${hostOf(targetUrl)}`);
-        const headers = Object.fromEntries(Object.entries(lyricFallbackResponseHeaders(answer)).map(([name, value]) => [name.toLowerCase(), value]));
+        const headers = Object.fromEntries(Object.entries(lyricRelayResponseHeaders(answer)).map(([name, value]) => [name.toLowerCase(), value]));
         return {
             ok: !answer.relay && answer.status >= 200 && answer.status < 300,
             status: answer.status,
