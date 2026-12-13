@@ -24,7 +24,7 @@ const marigold = {
 
 const searchWith = (aliases: LyricMatchSearch['aliases']) => ({
     songInfo: { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308_000 },
-    source: 'qq', setSource: vi.fn(), sources: ['qq'], query: 'q', setQuery: vi.fn(),
+    source: 'qq', setSource: vi.fn(), sources: ['qq'], routes: { qq: 'source' }, query: 'q', setQuery: vi.fn(),
     results: [marigold], aliases, isSearching: false, selectedResult: null, setSelectedResult: vi.fn(), submit: vi.fn(),
 }) as unknown as LyricMatchSearch;
 

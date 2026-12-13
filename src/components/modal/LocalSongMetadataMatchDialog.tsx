@@ -19,6 +19,7 @@ import { DurationMatchBadge } from './DurationMatchBadge';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { useConfirmDialog } from '../shared/useConfirmDialog';
 import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipants';
+import { AnonymousSourceTag } from '../shared/AnonymousSourceTag';
 import { omni } from '../../services/onlineMusic/omni';
 
 // src/components/modal/LocalSongMetadataMatchDialog.tsx
@@ -46,7 +47,9 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const { t } = useTranslation();
     // The sources that can match a local song now (crossSource.ts); one that is not there has no tab. The tab
     // chosen falls back to the first while its source is away, and is the chosen one again once it is back.
-    const sources = useCrossSourceParticipants('metadata').ready as OnlineMetadataSource[];
+    // A source the anonymous fallback answers for is marked 「匿名」 (its details may differ from a signed-in search).
+    const { ready, routes } = useCrossSourceParticipants('metadata');
+    const sources = ready as OnlineMetadataSource[];
     const [chosenSource, setSource] = useState<OnlineMetadataSource | null>(null);
     const source: OnlineMetadataSource | undefined = chosenSource && sources.includes(chosenSource) ? chosenSource : sources.at(0);
     const [query, setQuery] = useState(() => buildLocalSongMetadataSearchQuery(song));
@@ -202,9 +205,12 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                 <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
                     <div className="flex gap-2">
                         {sources.map(item => (
-                            <button key={item} type="button" onClick={() => { setSource(item); setResults([]); setSelected(null); }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
-                                {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
-                            </button>
+                            <span key={item} className="inline-flex items-center gap-1">
+                                <button type="button" onClick={() => { setSource(item); setResults([]); setSelected(null); }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
+                                    {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
+                                </button>
+                                <AnonymousSourceTag routes={routes} sourceId={item} isDaylight={isDaylight} className="bg-current/10 opacity-70" />
+                            </span>
                         ))}
                     </div>
                     <form onSubmit={event => { event.preventDefault(); void search(); }} className="flex gap-2">

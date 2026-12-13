@@ -21,6 +21,8 @@ declare global {
   const __DOCKER_STACK_VERSION__: string;
   /** The platforms the anonymous lyric fallback may stand in for in this build (dev/build/lyricFallbackPlatforms.mjs). */
   const __LYRIC_FALLBACK_PLATFORMS__: string[];
+  /** Every platform the anonymous lyric fallback knows (shared/lyricFallbackHosts.mjs), carried by this build or not. */
+  const __LYRIC_FALLBACK_KNOWN_PLATFORMS__: string[];
 
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {

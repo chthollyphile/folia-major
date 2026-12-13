@@ -53,8 +53,9 @@ export const neteaseLyricsOf = (env: FallbackEnv, answer: Fields): FallbackLyric
         || (mainText !== '' && env.isPureMusicText?.(mainText) === true);
     if (pure) return { isPureMusic: true };
     // Then none: a song NetEase has no lyric of (`uncollected`, its lrc only a "none yet" placeholder), or one it marks
-    // `nolyric`. Whether `nolyric` means an instrumental is not verified, so it is not taken as pure music here: the
-    // probe of the lyric fallbacks (PR 6) should check what NetEase answers for an instrumental and for `nolyric`.
+    // `nolyric`. The probe (test/manual/lyricFallbackProbe.mjs, 2026-12-13) found an anonymous answer for an instrumental
+    // to be `pureMusic: true` with `nolyric: false` (and a one-line lrc), so it is the flag above that says pure music;
+    // `nolyric` alone stays "no lyric".
     if (answer.uncollected === true || answer.nolyric === true) return null;
     const side = (key: string, value: string) => (value ? { [key]: value } : {});
     const main: FallbackLyricsTrack | undefined = mainText ? {
