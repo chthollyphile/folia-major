@@ -53,8 +53,29 @@ const createOf = async (id: string): Promise<FallbackPlatformFactory | undefined
     await import(/* @vite-ignore */ path.join(LYRIC_FALLBACK_PACKAGE_SRC, id, 'index.ts')) as { createFallback?: FallbackPlatformFactory }
 ).createFallback;
 
-/** The requests a platform's calls make, each call asked once, whatever comes of it. */
-const requestsMade = async (id: string): Promise<FallbackRequest[]> => {
+/** A song of the least shape: every id '1'. */
+const plainSong = (id: string): FallbackSong => ({
+    id: '1', publicId: '1', title: 'Song', artists: [{ id: '1', name: 'Singer' }], durationMs: 200_000,
+    lyricIds: { [id]: '1' }, data: { songId: 1, hash: '1', albumAudioId: '1' },
+});
+
+/** The first song a platform reads from its recorded search answer (fixtures/<id>/search.json): ids as the platform has them. */
+const recordedSong = async (id: string): Promise<FallbackSong> => {
+    const answer = FIXTURES[`${FIXTURES_DIR}/${id}/search.json`];
+    if (answer === undefined) throw new Error(`${id} has no recorded search answer (search.json)`);
+    const platform = (await createOf(id))!({ request: async () => ({ status: 200, text: JSON.stringify(answer) }) });
+    const [song] = await platform.search('Song', 5);
+    if (!song) throw new Error(`${id} reads no song from its search.json`);
+    return song;
+};
+
+// A query with what a URL escapes, so that the address made and the one sent are compared where they could differ.
+const ESCAPED_QUERY = 'Song & Singer + 晴天 100%=a/b?';
+// A query longer than a platform takes, whose cut lands inside an emoji (a lone half of a surrogate pair).
+const CUT_QUERY = `${'a'.repeat(199)}😀 and more`;
+
+/** The requests a platform's calls make for `song` and `query`, each call asked once, whatever comes of it. */
+const requestsMade = async (id: string, song: FallbackSong = plainSong(id), query = ESCAPED_QUERY): Promise<FallbackRequest[]> => {
     const sent: FallbackRequest[] = [];
     const leadingAnswers = leadingAnswersOf(id);
     const platform = (await createOf(id))!({
@@ -64,18 +85,23 @@ const requestsMade = async (id: string): Promise<FallbackRequest[]> => {
             return { status: 200, text: leading === undefined ? '{}' : JSON.stringify(leading) };
         },
     });
-    const song: FallbackSong = {
-        id: '1', publicId: '1', title: 'Song', artists: [{ id: '1', name: 'Singer' }], durationMs: 200_000,
-        lyricIds: { [id]: '1' }, data: { songId: 1, hash: '1', albumAudioId: '1' },
-    };
     await Promise.allSettled([
-        // A query with what a URL escapes, so that the address made and the one sent are compared where they could differ.
-        platform.search('Song & Singer + 晴天 100%=a/b?', 1),
+        platform.search(query, 1),
         platform.lyrics(song),
-        platform.detail('1'),
-        platform.chorus('1'),
+        platform.detail(song.lyricIds?.[id] ?? song.id),
+        platform.chorus(song.lyricIds?.[id] ?? song.id),
     ]);
     return sent;
+};
+
+/** Whether the relay lets every one of `made` through for `id`, its address going out as it was made. */
+const expectPassedUnchanged = (id: string, made: FallbackRequest[]) => {
+    expect(made.length).toBeGreaterThan(0);
+    for (const request of made) {
+        const target = lyricFallbackTarget(request.url, request.method ?? 'GET', [id]);
+        expect(target, request.url).toMatchObject({ ok: true, href: request.url });
+        if (target.ok) expect(lyricFallbackBody(target.rule, request.body).ok, request.url).toBe(true);
+    }
 };
 
 describe('the lyric fallback\'s platforms', () => {
@@ -116,12 +142,10 @@ describe('the lyric fallback\'s platforms', () => {
     });
 
     it.each(platformDirs)('lets through every request %s makes, its address as it was made', async (id) => {
-        const made = await requestsMade(id);
-        expect(made.length).toBeGreaterThan(0);
-        for (const request of made) {
-            const target = lyricFallbackTarget(request.url, request.method ?? 'GET', [id]);
-            expect(target, request.url).toMatchObject({ ok: true, href: request.url });
-            if (target.ok) expect(lyricFallbackBody(target.rule, request.body).ok, request.url).toBe(true);
-        }
+        expectPassedUnchanged(id, await requestsMade(id));
+    });
+
+    it.each(platformDirs)('lets through every request %s makes for a song of its recorded search, and a query it cuts', async (id) => {
+        expectPassedUnchanged(id, await requestsMade(id, await recordedSong(id), CUT_QUERY));
     });
 });
