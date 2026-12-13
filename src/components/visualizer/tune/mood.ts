@@ -9,7 +9,11 @@ import type { Line } from '../../../types';
 // The beat comes from beat_this' list when 智能动感模式 has one for this track (the runtime passes it), otherwise
 // from bass onsets; loudness from the playback analyser's power, which is 0..255 and breathes 0..40 without a signal.
 
-export type Arms = 'down' | 'wave' | 'point';
+/**
+ * The hands. The mood uses down, wave and point; the little doings (tricks.ts) the rest: both up, one at the mouth,
+ * both at the eyes, one on the head, both held in front, together at the chest, one out to the side, one down low.
+ */
+export type Arms = 'down' | 'wave' | 'point' | 'up' | 'mouth' | 'eyes' | 'head' | 'hold' | 'chest' | 'out' | 'low';
 export type Pose = {
     /** Art pixels the whole figure is off the ground: a jump. */
     air: number;
@@ -26,9 +30,19 @@ export type Pose = {
     up: boolean;
     /** A walk paused for a quiet stretch: the feet stand on a contact frame rather than freeze mid-step. */
     halt: boolean;
+    /** Set by a little doing, otherwise 'auto' (open, blinking): shut, or down at what the hands hold. */
+    eyes: 'auto' | 'closed' | 'down';
+    /** Where the eyes look sideways, -1..1, or null for the act's own glance. */
+    gaze: number | null;
+    /** The mouth open (a yawn, a hum). */
+    mouth: boolean;
+    /** Sitting, a foot swung out: -1 the left, 1 the right, 0 none. */
+    kick: number;
+    /** Drawn mirrored: a turn. */
+    flip: boolean;
 };
 
-export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', side: 0, up: false, halt: false };
+export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', side: 0, up: false, halt: false, eyes: 'auto', gaze: null, mouth: false, kick: 0, flip: false };
 
 export type Cue = { start: number; end: number; hook: boolean };
 
@@ -85,7 +99,7 @@ const BREAK = 4.5;
 /** Walking stops for a quiet stretch, then goes on even if it lasts. */
 const MAX_HOLD = 12;
 
-type Mood = 'idle' | 'nod' | 'step' | 'jump' | 'wave' | 'sit';
+export type Mood = 'idle' | 'nod' | 'step' | 'jump' | 'wave' | 'sit';
 
 const ease = (value: number, target: number, dt: number, tau: number) => value + (target - value) * (1 - Math.exp(-dt / tau));
 
@@ -267,6 +281,7 @@ export function createMood() {
                 pose: { ...REST, up, dip: act === 'walk' || act === 'type' ? 0 : dip, air: jumping ? air : 0, halt: hold },
                 beat,
                 hold,
+                kind: mood,
             };
         }
         const pointing = line !== null && age < POINT && (i === 0 || cues[i - 1].end < line.start - 3 || (line.hook && !cues[i - 1].hook));
@@ -279,8 +294,13 @@ export function createMood() {
             side: Math.floor(beat) % 2,
             up: up || pointing,
             halt: false,
+            eyes: 'auto',
+            gaze: null,
+            mouth: false,
+            kick: 0,
+            flip: false,
         };
-        return { pose, beat, hold: false };
+        return { pose, beat, hold: false, kind: mood };
     }
 
     return { step, reset };
