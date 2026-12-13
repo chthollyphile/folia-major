@@ -234,14 +234,6 @@ export async function searchLyricMatchResults(
     return { songs: [...songs].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0)), aliases };
 }
 
-export async function searchLyricsByMatchSource(
-    source: LyricProviderSource,
-    query: string,
-    target: LyricMatchSearchTarget,
-): Promise<SongResult[]> {
-    return (await searchLyricMatchResults(source, query, target)).songs;
-}
-
 export async function fetchLyricsForMatchSource(
     source: LyricProviderSource,
     selectedResult: SongResult,

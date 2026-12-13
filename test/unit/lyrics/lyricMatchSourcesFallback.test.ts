@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @builtin-sources
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getAmllDbPlatformChorusRanges, getLyricSourceAccess, searchLyricMatchResults, searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
+import { getAmllDbPlatformChorusRanges, getLyricSourceAccess, searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
 import { calculateMatchScoreDetails } from '@/utils/lyrics/matchScore';
 import { registerLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy, type LyricSourceEntry, type LyricSourceFallbackAccess } from '@/utils/lyrics/lyricSources';
 import { getOnlineMusicProvider, registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
@@ -155,10 +155,10 @@ describe('lyricMatchSources · the artists\' other names', () => {
         vi.spyOn(getOnlineMusicProvider('qq')!.search!, 'searchSongs').mockResolvedValue({ items: [other, near] as UnifiedSong[], hasMore: false, nextOffset: 2 });
         const windowTarget = { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308_000 };
         delete qqLyrics().getArtistAliases;
-        expect((await searchLyricsByMatchSource('qq', 'q', windowTarget)).map(song => song.id)).toEqual(['other', 'mari']);
+        expect((await searchLyricMatchResults('qq', 'q', windowTarget)).songs.map(song => song.id)).toEqual(['other', 'mari']);
         const aliases = vi.fn(async () => ({ 'window-aimyon': ['あいみょん'] }));
         qqLyrics().getArtistAliases = aliases;
-        expect((await searchLyricsByMatchSource('qq', 'q', windowTarget)).map(song => song.id)).toEqual(['mari', 'other']);
+        expect((await searchLyricMatchResults('qq', 'q', windowTarget)).songs.map(song => song.id)).toEqual(['mari', 'other']);
         expect(aliases).toHaveBeenCalledTimes(1);
         // The window shows each row's score with the aliases the rows were ranked with: the first row is not shown at 74.
         const ranked = await searchLyricMatchResults('qq', 'q', windowTarget);

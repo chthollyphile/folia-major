@@ -457,6 +457,14 @@ describe('qqProvider', () => {
             await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({});
         });
 
+        it('reads no bracket longer than a name', async () => {
+            const long = 'A'.repeat(41);
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${long})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({});
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${'A'.repeat(40)})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({ some: ['A'.repeat(40)] });
+        });
+
         it('lists only the singers it was asked for', async () => {
             musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'), singer('not-asked', '别人', 'Someone')] } } });
             await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({ '001YpeWE18tFes': ['あいみょん'] });
