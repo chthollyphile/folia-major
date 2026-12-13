@@ -37,10 +37,12 @@ export type Tones = {
     of: (item: Banner) => number[] | null;
 };
 
-export function keywordTones(theme: Theme, lines: Line[], paper: number[], ink: number[]): Tones {
-    const matchers = prepareWordColorMatchers(theme.wordColors);
+/** `enabled` false (the tuning's switch off) leaves every banner in ink. */
+export function keywordTones(theme: Theme, lines: Line[], paper: number[], ink: number[], enabled = true): Tones {
+    const matchers = enabled ? prepareWordColorMatchers(theme.wordColors) : [];
     const inkHex = hex(ink);
-    const key = [inkHex, ...matchers.map(m => `${m.color}:${m.cjkPhrases.join('/')}${m.englishWords.join('/')}`)].join('|');
+    // The paper too: how far a keyword colour is walked to read depends on it.
+    const key = [inkHex, hex(paper), ...matchers.map(m => `${m.color}:${m.cjkPhrases.join('/')}${m.englishWords.join('/')}`)].join('|');
     if (!matchers.length) return { key, ink: inkHex, of: () => null };
     const ranges = new Map<number, WordColorRange[]>();
     const colors = new Map<string, number>();

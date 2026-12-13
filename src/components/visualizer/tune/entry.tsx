@@ -12,7 +12,8 @@ const SettingsPanel = React.lazy(() => import('./TuneSettingsPanel'));
 
 export default defineVisualizer({
     mode: 'tune',
-    order: 125,
+    // 排在所有样式最前面（商籁是 10）；只是展示顺序，默认样式仍是 DEFAULT_VISUALIZER_MODE（classic）
+    order: 5,
     labelKey: 'ui.visualizerTune',
     labelFallback: 'Tune',
     previewSeed: 'tune',

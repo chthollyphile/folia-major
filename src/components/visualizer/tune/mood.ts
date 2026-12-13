@@ -24,9 +24,11 @@ export type Pose = {
     side: number;
     /** Eyes up at the lyrics. */
     up: boolean;
+    /** A walk paused for a quiet stretch: the feet stand on a contact frame rather than freeze mid-step. */
+    halt: boolean;
 };
 
-export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', side: 0, up: false };
+export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', side: 0, up: false, halt: false };
 
 export type Cue = { start: number; end: number; hook: boolean };
 
@@ -54,9 +56,17 @@ export type Hearing = {
     /** audioPower and audioBands.bass, 0..255. */
     power: number;
     bass: number;
+    /**
+     * False while the analyser has nothing to read (the HiFi route, a paused or silent output), where the power is
+     * a made-up breath: then loudness says nothing, and the character neither sits it out nor stops walking.
+     */
+    signal: boolean;
     /** beat_this' list while 智能动感模式 has it for this track; null otherwise. */
     beats: readonly BeatMark[] | null;
-    /** The time those beats are heard at, which can trail `now` by the output latency. */
+    /**
+     * The time those beats are heard at: the audio clock less the output latency, without the lyric offsets that
+     * `now` carries. Everything on the beat runs on it while there is a list.
+     */
     heard: number;
     /** Jump height scale: the beat effect's strength; 0 keeps the character on the ground. */
     lift: number;
@@ -70,7 +80,7 @@ const MIN_HOLD = 1.5;
 const CROUCH = 0.16;
 const LOOK_UP = 1.2;
 const POINT = 1.6;
-/** Silence or a gap between lines longer than this sits the character down. */
+/** Silence, or a gap between lines longer than this in a song that has lines, sits the character down. */
 const BREAK = 4.5;
 /** Walking stops for a quiet stretch, then goes on even if it lasts. */
 const MAX_HOLD = 12;
@@ -120,7 +130,10 @@ export function createMood() {
 
     let holdFor = 0;
 
-    /** Loudness carries over a seek; the beat count and the pose start again. */
+    /**
+     * Loudness carries over a seek; the beat count and the pose start again. A sitting character still stands up
+     * through the crouch (`low` steps down as ever); a jump simply ends, the time it was on being gone.
+     */
     function restart() {
         down = false;
         beatIndex = -1;
@@ -128,11 +141,12 @@ export function createMood() {
         period = 0.5;
         onsets = [];
         mood = 'idle';
-        since = low = lowSince = holdFor = 0;
+        since = holdFor = 0;
         jumpAt = -Infinity;
     }
 
     function reset() {
+        low = lowSince = 0;
         fast = mean = heardFor = bassLast = bassRise = bassSlow = quietFor = loudFor = softFor = 0;
         quiet = hype = false;
         restart();
@@ -171,7 +185,7 @@ export function createMood() {
         const next = before + 1 < cues.length ? cues[before + 1] : null;
         const at = line ? before - 1 : before;
         const previous = at >= 0 ? cues[at] : null;
-        const gap = !line && (!next || next.start - h.now > BREAK) && (!previous || h.now - previous.end > 1);
+        const gap = cues.length > 0 && !line && (!next || next.start - h.now > BREAK) && (!previous || h.now - previous.end > 1);
         if (quiet || (gap && !hype)) return 'sit';
         if (hype) return h.calm || h.lift <= 0 ? 'step' : 'jump';
         if (line?.hook) return h.calm ? 'nod' : 'wave';
@@ -188,21 +202,25 @@ export function createMood() {
         // A seek: count beats from here rather than replaying what was skipped.
         if (h.now < lastNow - 0.5 || h.now > lastNow + 3) restart();
         lastNow = h.now;
-        fast = ease(fast, h.power, dt, 0.3);
-        heardFor += dt;
-        mean = ease(mean, h.power, dt, Math.min(20, Math.max(0.5, heardFor)));
-        bassSlow = ease(bassSlow, h.bass, dt, 0.45);
-        bassRise = dt > 0 ? h.bass - bassLast : 0;
-        bassLast = h.bass;
-        quietFor = fast < Math.max(6, mean * 0.3) ? quietFor + dt : 0;
+        const power = h.signal ? h.power : 0;
+        const bass = h.signal ? h.bass : 0;
+        fast = ease(fast, power, dt, 0.3);
+        if (h.signal) heardFor += dt;
+        mean = h.signal ? ease(mean, power, dt, Math.min(20, Math.max(0.5, heardFor))) : mean;
+        bassSlow = ease(bassSlow, bass, dt, 0.45);
+        bassRise = dt > 0 ? bass - bassLast : 0;
+        bassLast = bass;
+        quietFor = h.signal && fast < Math.max(6, mean * 0.3) ? quietFor + dt : 0;
         if (quietFor > 1.2) quiet = true;
-        else if (fast > Math.max(10, mean * 0.45)) quiet = false;
+        else if (!h.signal || fast > Math.max(10, mean * 0.45)) quiet = false;
         loudFor = fast > Math.max(60, mean * 1.18) ? loudFor + dt : 0;
         softFor = fast < mean * 1.02 ? softFor + dt : 0;
         if (loudFor > 1) hype = true;
         else if (softFor > 1.5) hype = false;
         const fresh = hearBeat(h);
-        const phase = beatAt > -Infinity ? Math.min(1, (h.now - beatAt) / period) : 0;
+        // The beat's own clock: a list's beats are on the heard time, onsets were caught on `now`.
+        const clock = h.beats && h.beats.length > 1 ? h.heard : h.now;
+        const phase = beatAt > -Infinity ? Math.min(1, Math.max(0, clock - beatAt) / period) : 0;
         const beat = Math.max(0, beatIndex) + phase;
         const i = lastAtOrBefore(cues, h.now);
         const line = i >= 0 && h.now < cues[i].end ? cues[i] : null;
@@ -212,8 +230,8 @@ export function createMood() {
         since += dt;
         const want = choose(h, cues, line);
         // Poses change on a beat when there is one, once the last has had its time; a jump lands first.
-        const onBeat = fresh || beatAt === -Infinity || h.now - beatAt > 1.2;
-        const airborne = h.now - jumpAt < jumpFor;
+        const onBeat = fresh || beatAt === -Infinity || clock - beatAt > 1.2;
+        const airborne = clock - jumpAt >= 0 && clock - jumpAt < jumpFor;
         if (want !== mood && since >= MIN_HOLD && onBeat && !airborne) {
             mood = want;
             since = 0;
@@ -226,26 +244,29 @@ export function createMood() {
             lowSince = 0;
         }
         if (mood === 'jump' && fresh && (down || h.beats === null) && low === 0) {
-            jumpAt = h.now;
+            jumpAt = clock;
             jumpFor = Math.min(0.45, period * 0.85);
         }
-        const flight = (h.now - jumpAt) / jumpFor;
+        const flight = (clock - jumpAt) / jumpFor;
         const height = Math.max(1, Math.min(5, Math.round(3 * h.lift)));
         const air = flight >= 0 && flight < 1 ? Math.round(height * 4 * flight * (1 - flight)) : 0;
         // The crouch before a known downbeat and the landing after any jump.
         const nextDown = h.beats && mood === 'jump' && phase > 0.8;
         const landing = flight >= 1 && flight < 1 + CROUCH / jumpFor;
         const music = fast > 20 && !quiet;
-        const dip = music && mood !== 'sit' && phase < 0.3 ? 1 : 0;
+        // Not while crouched or sitting: a dip there would put the feet below the ground.
+        const dip = music && mood !== 'sit' && low === 0 && phase < 0.3 ? 1 : 0;
 
-        if (act !== 'walk' || mood !== 'sit') holdFor = 0;
+        // Only real quiet stops a walk, not a long gap between lines with the music still playing.
+        if (act !== 'walk' || !quiet) holdFor = 0;
         if (!FREE.has(act)) {
             // Props keep their pose; a guitar still jumps with a loud passage, anything else nods along.
             const jumping = act === 'guitar' && mood === 'jump';
+            const hold = act === 'walk' && quiet && (holdFor += dt) < MAX_HOLD;
             return {
-                pose: { ...REST, up, dip: act === 'walk' || act === 'type' ? 0 : dip, air: jumping ? air : 0 },
+                pose: { ...REST, up, dip: act === 'walk' || act === 'type' ? 0 : dip, air: jumping ? air : 0, halt: hold },
                 beat,
-                hold: act === 'walk' && mood === 'sit' && (holdFor += dt) < MAX_HOLD,
+                hold,
             };
         }
         const pointing = line !== null && age < POINT && (i === 0 || cues[i - 1].end < line.start - 3 || (line.hook && !cues[i - 1].hook));
@@ -257,6 +278,7 @@ export function createMood() {
             arms: low === 2 ? 'down' : pointing && mood !== 'jump' ? 'point' : mood === 'wave' ? 'wave' : 'down',
             side: Math.floor(beat) % 2,
             up: up || pointing,
+            halt: false,
         };
         return { pose, beat, hold: false };
     }

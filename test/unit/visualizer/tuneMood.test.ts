@@ -23,6 +23,9 @@ function run(options: {
     list?: BeatMark[] | null;
     calm?: boolean;
     act?: string;
+    /** heard − now: the beat list's clock trails (negative) or leads the lyric clock. */
+    lag?: number;
+    signal?: boolean;
 }) {
     const mood = createMood();
     const frames: Frame[] = [];
@@ -33,8 +36,9 @@ function run(options: {
             dt: 1 / FPS,
             power: options.power(now),
             bass: options.bass?.(now) ?? options.power(now),
+            signal: options.signal ?? true,
             beats: options.list === undefined ? beats : options.list,
-            heard: now,
+            heard: now + (options.lag ?? 0),
             lift: 1,
             calm: options.calm ?? false,
         };
@@ -99,11 +103,38 @@ describe('Tune mood', () => {
         expect(counted).toBeLessThan(18);
     });
 
-    it('holds a walk for a quiet stretch, then walks on', () => {
+    it('holds a walk for a quiet stretch on a contact frame, then walks on', () => {
         const frames = run({ seconds: 30, cues: [], power: now => (now < 3 ? 100 : 2), act: 'walk' });
         expect(frames.some(f => f.hold)).toBe(true);
+        expect(frames.every(f => f.hold === f.pose.halt)).toBe(true);
         expect(frames[frames.length - 1].hold).toBe(false);
         expect(frames.every(f => f.pose.air === 0 && f.pose.low === 0)).toBe(true);
+    });
+
+    it('keeps steps and nods on the heard beat when the lyric clock is offset from it', () => {
+        // A steady medium-loud song: steps on the beat. Count the lifted-foot frames and where in the heard beat they fall.
+        const lifted = (lag: number) => run({ seconds: 30, cues: [], power: () => 60, lag }).filter(f => f.now > 10 && f.pose.step > 0);
+        const base = lifted(0).length;
+        expect(base).toBeGreaterThan(200);
+        for (const lag of [-0.3, -1.5, 0.3]) {
+            const frames = lifted(lag);
+            expect(Math.abs(frames.length - base), `lag ${lag}`).toBeLessThan(base * 0.1);
+            for (const f of frames) expect(((f.now + lag) % 0.5 + 0.5) % 0.5, `lag ${lag} at ${f.now}`).toBeLessThan(0.27);
+        }
+    });
+
+    it('neither sits nor stops walking through a song without lyrics while the music plays', () => {
+        const free = run({ seconds: 40, cues: [], power: () => 60 });
+        expect(free.every(f => f.pose.low === 0)).toBe(true);
+        expect(free.some(f => f.pose.step > 0)).toBe(true);
+        expect(run({ seconds: 40, cues: [], power: () => 60, act: 'walk' }).some(f => f.hold)).toBe(false);
+    });
+
+    it('ignores the made-up breath when the analyser has no signal', () => {
+        const breath = (now: number) => (Math.sin(now / 2) + 1) * 20;
+        const cues = lyricCues([line('a', 0, 30), line('b', 30, 60)]);
+        expect(run({ seconds: 60, cues, power: breath, signal: false }).every(f => f.pose.low === 0)).toBe(true);
+        expect(run({ seconds: 60, cues: [], power: breath, signal: false, act: 'walk' }).some(f => f.hold)).toBe(false);
     });
 });
 
@@ -132,7 +163,13 @@ describe('Tune keyword colours', () => {
         const [item] = prepareLyrics(lines, font);
         const plain = keywordTones(theme(undefined), lines, [1, 1, 1], [0, 0, 0]);
         expect(plain.of({ ...item, spawn: 0, y: 0, lane: 0, exit: 0 })).toBeNull();
-        expect(keywordTones(theme([{ word: 'love', color: 'red' }]), lines, [1, 1, 1], [0, 0, 0]).key).not.toBe(plain.key);
+        const red = theme([{ word: 'love', color: 'red' }]);
+        expect(keywordTones(red, lines, [1, 1, 1], [0, 0, 0]).key).not.toBe(plain.key);
+        // The paper decides how far a colour is walked, so it is in the key too.
+        expect(keywordTones(red, lines, [0, 0, 0], [0, 0, 0]).key).not.toBe(keywordTones(red, lines, [1, 1, 1], [0, 0, 0]).key);
+        // Switched off: all ink.
+        const off = keywordTones(red, lines, [1, 1, 1], [0, 0, 0], false);
+        expect(off.of({ ...item, spawn: 0, y: 0, lane: 0, exit: 0 })).toBeNull();
     });
 
     it('walks the lightness of a keyword colour until it reads on the paper, keeping it a colour', () => {

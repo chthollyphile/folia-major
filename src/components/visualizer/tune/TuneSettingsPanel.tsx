@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Group, Link, PictureGrid, Row, Segmented } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
+import { ToggleRow } from '../panelRows';
 import { paintActor } from './actor';
 import { REST } from './mood';
 import { characters, type Character, type SceneChoice, sceneChoices, type TuneTuning } from './tuning';
@@ -9,6 +10,7 @@ import { characters, type Character, type SceneChoice, sceneChoices, type TuneTu
 // share the tile's 16 : 10 shape: one for the small original, one fitting every persona with its ears and halo.
 const CROPS = { original: [12, 24, 24, 15], persona: [4, 14, 40, 25] } as const;
 const FONT_URL = 'https://github.com/TakWolf/fusion-pixel-font';
+const SCENE_GROUP = { id: 'vis-tune-scene', titleKey: 'options.tuneScene' } as const;
 const CHARACTER_GROUP = { id: 'vis-tune-character', titleKey: 'options.tuneCharacter' } as const;
 
 function Portrait({ character }: { character: Character }) {
@@ -33,30 +35,40 @@ function Portrait({ character }: { character: Character }) {
 export default function TuneSettingsPanel({ t, tuning, onTuningChange }: VisualizerSettingsPanelProps<TuneTuning>) {
     const picture = React.useCallback((character: Character) => <Portrait character={character} />, []);
     return (
-        <Group
-            def={CHARACTER_GROUP}
-            foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
-        >
-            <Row label={t('options.tuneScene')} note={t('options.tuneSceneHint')}>
-                <Segmented<SceneChoice>
-                    value={tuning.scene}
-                    options={sceneChoices.map(value => ({ value, label: t(`options.tuneScene_${value}`) }))}
-                    onChange={scene => onTuningChange({ scene })}
-                />
-            </Row>
-            <Row
-                below={(
-                    <PictureGrid
-                        className="-mx-4"
-                        value={tuning.character}
-                        label={t('options.tuneCharacter')}
-                        columns={4}
-                        options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
-                        picture={picture}
-                        onChange={character => onTuningChange({ character })}
+        <>
+            <Group def={SCENE_GROUP}>
+                <Row label={t('options.tuneScene')} note={t('options.tuneSceneHint')}>
+                    <Segmented<SceneChoice>
+                        value={tuning.scene}
+                        options={sceneChoices.map(value => ({ value, label: t(`options.tuneScene_${value}`) }))}
+                        onChange={scene => onTuningChange({ scene })}
                     />
-                )}
-            />
-        </Group>
+                </Row>
+                <ToggleRow
+                    label={t('options.tuneKeywordColors')}
+                    note={t('options.tuneKeywordColorsHint')}
+                    checked={tuning.keywordColors}
+                    onChange={keywordColors => onTuningChange({ keywordColors })}
+                />
+            </Group>
+            <Group
+                def={CHARACTER_GROUP}
+                foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
+            >
+                <Row
+                    below={(
+                        <PictureGrid
+                            className="-mx-4"
+                            value={tuning.character}
+                            label={t('options.tuneCharacter')}
+                            columns={4}
+                            options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
+                            picture={picture}
+                            onChange={character => onTuningChange({ character })}
+                        />
+                    )}
+                />
+            </Group>
+        </>
     );
 }

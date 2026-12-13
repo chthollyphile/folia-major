@@ -1,4 +1,4 @@
-import { defineVisualizerTuning, modChoice } from '../tuningDefinition';
+import { defineVisualizerTuning, modChoice, MOD_SWITCH } from '../tuningDefinition';
 
 // A single choice owns both the actor and the scenery accents; the scene is picked by the song unless fixed.
 export const characters = ['original', 'chatgpt', 'claude', 'deepseek', 'gemini', 'folia', 'kimi', 'glm'] as const;
@@ -7,8 +7,9 @@ export type Character = typeof characters[number];
 export const scenes = ['flight', 'hills', 'room', 'snow'] as const;
 export type SceneChoice = 'auto' | typeof scenes[number];
 export const sceneChoices: readonly SceneChoice[] = ['auto', ...scenes];
-export type TuneTuning = { character: Character; scene: SceneChoice };
-export const defaults: TuneTuning = { character: 'original', scene: 'auto' };
+/** `keywordColors`: the theme's keyword colours on the lyrics (wordColors), on unless turned off. */
+export type TuneTuning = { character: Character; scene: SceneChoice; keywordColors: boolean };
+export const defaults: TuneTuning = { character: 'original', scene: 'auto', keywordColors: true };
 
 declare module '../tuningDefinition' {
     interface VisualizerTuningSettings {
@@ -39,19 +40,20 @@ export function nextScene(current: SceneChoice, shown: number | null): SceneChoi
 const normalize = (value: Partial<Record<keyof TuneTuning, unknown>> | null | undefined): TuneTuning => ({
     character: normalizeCharacter(value?.character),
     scene: normalizeScene(value?.scene),
+    keywordColors: typeof value?.keywordColors === 'boolean' ? value.keywordColors : defaults.keywordColors,
 });
 
 export default defineVisualizerTuning<TuneTuning>({
     mode: 'tune',
     defaults,
-    modKeys: { character: modChoice(characters), scene: modChoice(sceneChoices) },
+    modKeys: { character: modChoice(characters), scene: modChoice(sceneChoices), keywordColors: MOD_SWITCH },
     settingsKey: 'tuneTuning',
     settingsSetterKey: 'handleSetTuneTuning',
     settingsResetterKey: 'handleResetTuneTuning',
     storage: {
         key: 'tune_tuning',
         read: value => normalize(value as Partial<TuneTuning> | null),
-        merge: (held, patch) => normalize({ character: patch.character ?? held.character, scene: patch.scene ?? held.scene }),
+        merge: (held, patch) => normalize({ ...held, ...patch }),
         resetNotice: 'notifications.tuneReset',
     },
 });

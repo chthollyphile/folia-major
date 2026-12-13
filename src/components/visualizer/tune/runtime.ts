@@ -1,5 +1,5 @@
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxEvents, getBeatFxHeard, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { getBeatEffectStrength, getBeatFxEvents, getBeatFxHeard, isBeatEffectPlaying, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
 import type { Line, Theme } from '../../../types';
 import { parseColorChannels } from '../../../utils/colorMix';
 import { resolveThemeFontWeight } from '../../../utils/fontStacks';
@@ -105,14 +105,14 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let previous = scene;
     let changed = -Infinity;
     const owner = {};
-    reportShownScene(owner, scene);
+    reportShownScene(owner, scene, read().isPreviewMode === true);
     /** Dissolves into another scene; the same one keeps drawing undisturbed. */
     function pick(next: number) {
         if (next === scene) return;
         previous = scene;
         scene = next;
         changed = performance.now();
-        reportShownScene(owner, scene);
+        reportShownScene(owner, scene, read().isPreviewMode === true);
     }
     let prepared = prepareLyrics(song.lines, font);
     let grid: Grid;
@@ -124,19 +124,26 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let theme: Theme | undefined;
     let colors: Palette;
     let tones: Tones;
+    let keyed = true;
 
     /** The mood for this scene frame: the pose, the beat count and whether walking holds. */
     function feel(props: RuntimeProps, now: number, dt: number) {
         if (props.staticMode) return { pose: REST, beat: 0, hold: false };
-        const strength = isBeatFxReady() ? getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 0;
+        // 角色随拍 on: beat_this' list and its strength for the jump (0 keeps the feet down). Off or not ready yet:
+        // beats guessed from the bass, jumping at full height. A list emptied by a song change counts as none.
+        const playing = isBeatFxReady() && isBeatEffectPlaying(BEAT_EFFECT_IDS.tuneActorBeat);
+        const events = playing ? getBeatFxEvents() : null;
+        // The idle breath (no analyser reading) sets an empty spectrum.
+        const spectrum = props.audioBands.spectrum?.get();
         return mood.step({
             now,
             dt: props.paused ? 0 : dt,
             power: props.audioPower.get(),
             bass: props.audioBands.bass.get(),
-            beats: strength > 0 ? getBeatFxEvents() : null,
-            heard: strength > 0 ? getBeatFxHeard().time ?? now : now,
-            lift: strength > 0 ? strength : 1,
+            signal: !spectrum || spectrum.length > 0,
+            beats: events && events.length > 1 ? events : null,
+            heard: playing ? getBeatFxHeard().time ?? now : now,
+            lift: playing ? getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 1,
             calm: props.theme.animationIntensity === 'calm',
         }, cues, actAt(scene, walk));
     }
@@ -144,10 +151,11 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     function frame(sceneToo: boolean, dt = 0) {
         const props = read();
         const now = Math.max(0, props.currentTime.get());
-        if (props.theme !== theme) {
+        if (props.theme !== theme || props.keywordColors !== keyed) {
             theme = props.theme;
+            keyed = props.keywordColors;
             colors = palette(theme);
-            tones = keywordTones(theme, current.lines, colors.paper, colors.ink);
+            tones = keywordTones(theme, current.lines, colors.paper, colors.ink, keyed);
         }
         const showing = props.showText !== false && (props.seed ?? 'tune') === seed;
         const layout = showing ? layoutLyrics(plan, grid.cols, now, props.currentLineIndex) : [];
@@ -159,7 +167,8 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             let actor = drawScene(grid, scene, elapsed, walk, felt.pose);
             decorate(grid, actor, props.character);
             if (progress < 1) {
-                const old = drawScene(back, previous, elapsed, walk, felt.pose);
+                // The pose is the new scene's act's: the old scene's character just stands.
+                const old = drawScene(back, previous, elapsed, walk, REST);
                 decorate(back, old, props.character);
                 grid.wipe(back, progress);
                 if (progress < 0.5) actor = old;
@@ -267,7 +276,8 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             pick(sceneId(next, read().scene));
             prepared = prepareLyrics(next.lines, font);
             cues = lyricCues(next.lines);
-            if (theme) tones = keywordTones(theme, next.lines, colors.paper, colors.ink);
+            if (theme) tones = keywordTones(theme, next.lines, colors.paper, colors.ink, keyed);
+            mood.reset();
             plan = planLyrics(prepared, grid, font.height, Math.ceil(read().reserveTop / (app.screen.height / grid.rows)));
             refresh();
         },

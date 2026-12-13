@@ -55,7 +55,9 @@ export function stage(g: Grid, scene: number, t: number, walk = t, pose: Pose = 
     // Four walk frames (contact, left passing, contact, right passing), one per GAIT_STRIDE art pixels walked,
     // so the feet keep pace with the ground at any window size. An art pixel is min(cols, 2 rows) / 115 cells.
     const walked = actor.time * WALK_SPEED * g.cols * 115 / Math.min(g.cols, 2 * g.rows);
-    const gait = actor.act === 'walk' ? Math.floor(walked / GAIT_STRIDE) % 4 : 0;
+    const stride = Math.floor(walked / GAIT_STRIDE) % 4;
+    // A walk held for a quiet stretch stands on the contact frame next to where it stopped.
+    const gait = actor.act === 'walk' ? (pose.halt ? stride & ~1 : stride) : 0;
     let y = scene === 1 ? hillGround(g, x) : g.floor;
     if (actor.act === 'type') y -= 4;
     if (scene === 2 && actor.act === 'guitar') y -= 3;
