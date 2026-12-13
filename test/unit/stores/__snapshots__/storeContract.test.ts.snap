@@ -135,6 +135,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "local_track_sort_direction",
   "local_track_sort_field",
   "lumiere_tuning",
+  "lyric_fallback_enabled",
   "lyric_render_quality",
   "lyrics_auto_ai_segmentation",
   "lyrics_custom_font",

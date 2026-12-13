@@ -129,6 +129,7 @@ exports[`command palette registry contract > keeps the registered command order 
   "settings-local-lyrics-priority",
   "auto-ai-lyric-segmentation-toggle",
   "keep-provider-word-timing-toggle",
+  "lyric-fallback-toggle",
   "settings-local-lyric-format-order",
   "settings-integration",
   "settings-navidrome",
