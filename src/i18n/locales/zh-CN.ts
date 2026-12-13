@@ -5554,6 +5554,7 @@ export default {
     "lyricOriginEmbedded": "文件内嵌",
     "lyricOriginOnline": "自动匹配",
     "lyricOriginManual": "手动匹配",
+    "lyricOriginMod": "模组提供",
     "restoreToFileMetadata": "还原为文件元数据",
     "restoreToFileMetadataHint": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动",
     "restoreToFileMetadataNothing": "这首歌没有被自动匹配改过的信息",

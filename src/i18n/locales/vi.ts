@@ -5554,6 +5554,7 @@ export default {
     "lyricOriginEmbedded": "Nhúng trong tệp",
     "lyricOriginOnline": "Tự động khớp",
     "lyricOriginManual": "Bạn tự khớp",
+    "lyricOriginMod": "Từ mod",
     "restoreToFileMetadata": "Khôi phục siêu dữ liệu tệp",
     "restoreToFileMetadataHint": "Đưa tiêu đề, nghệ sĩ, album và ảnh bìa về giá trị trong tệp nếu đã bị tự khớp thay đổi; chỉnh sửa thủ công được giữ nguyên",
     "restoreToFileMetadataNothing": "Tự khớp chưa thay đổi gì của bài hát này",
