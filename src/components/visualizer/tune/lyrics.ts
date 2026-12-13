@@ -6,7 +6,8 @@ import type { Grid } from './grid';
 // Decode only glyphs used by this song. Each pair of bitmap rows becomes one terminal row.
 type Pixel = [number, number, string];
 type Glyph = { width: number; pixels: Pixel[] };
-type Letter = { char: string; offset: number; glyph: Glyph; startTime: number };
+/** `at`: where the character sits in the line's text, for keyword colours; -1 where the timeline and text part ways. */
+type Letter = { char: string; offset: number; glyph: Glyph; startTime: number; at: number };
 /**
  * Draws a character the bitmap font lacks: its advance (at most 16) and one 16-bit mask per bitmap row, bit 15 the
  * leftmost pixel; null when it cannot. `rows` and `baseline` are the font's.
@@ -70,14 +71,18 @@ export function prepareLyrics(lines: Line[], font: ReturnType<typeof pixelFont>)
     return lines.flatMap((line, index) => {
         if (/^[.…。\s]*$/u.test(line.fullText)) return [];
         let width = 0;
-        const letters: Letter[] = buildLineGraphemeTimeline(line).flatMap(({ char, startTime }) =>
+        let cursor = 0;
+        const letters: Letter[] = buildLineGraphemeTimeline(line).flatMap(({ char, startTime }) => {
+            const found = line.fullText.indexOf(char, cursor);
+            if (found >= 0) cursor = found + char.length;
             // Composed first: a decomposed é or ộ is one glyph in the font, its marks alone are not.
-            Array.from(char.normalize('NFC'), c => {
+            return Array.from(char.normalize('NFC'), c => {
                 const glyph = font.glyph(c);
                 const offset = width;
                 width += glyph.width;
-                return { char: c, offset, glyph, startTime };
-            }));
+                return { char: c, offset, glyph, startTime, at: found };
+            });
+        });
         return [{ index, start: line.startTime, end: line.endTime, width, letters }];
     });
 }

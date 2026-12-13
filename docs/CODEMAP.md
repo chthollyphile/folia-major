@@ -84,6 +84,7 @@
 | 32+ | `src/mods/runtime/status.ts` |
 | 32+ | `src/services/appDatabase.ts` |
 | 32+ | `src/services/baseThemes.ts` |
+| 32+ | `src/services/beatFx/beatEffects.ts` |
 | 32+ | `src/services/navidromeService.ts` |
 | 32+ | `src/services/onlineMusic/failure/onlineFailureCase.ts` |
 | 32+ | `src/stores/motionSignals.ts` |

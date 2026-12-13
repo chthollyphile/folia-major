@@ -1,23 +1,30 @@
 import type * as Pixi from 'pixi.js';
+import type { Tones } from './keywords';
 import type { Banner, LyricLayout } from './lyrics';
 
 // Lyric banners as sprites over the character grid. The grid only redraws at the scene's frame rate and moves
 // in whole cells; banners slide at fractional positions on every display frame, so the drift reads smoothly.
+// A banner is painted in its real colours (ink, keyword colours) with whole opaque pixels and sampled nearest, so a
+// keyword's edges stay as crisp as the rest; only the not-yet-sung part fades, by the sprite's alpha.
 const SCALE = 4;
 
 type Slot = { item: Banner; sung: Pixi.Sprite; rest: Pixi.Sprite; base: Pixi.Texture; used: boolean };
 
-function paintBanner(item: Banner, height: number, weight: number) {
+const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+function paintBanner(item: Banner, height: number, weight: number, tones: Tones) {
     const rows = 2 * height;
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, item.width * SCALE + SCALE);
     canvas.height = Math.max(1, rows * SCALE);
     const ctx = canvas.getContext('2d');
     if (!ctx) return canvas;
-    ctx.fillStyle = '#fff';
+    const colors = tones.of(item);
+    ctx.fillStyle = css(tones.ink);
     // Bold themes extend each stroke's right edge, light ones trim it, as the grid shader does.
     const extend = Math.round(weight * SCALE);
-    for (const letter of item.letters) {
+    item.letters.forEach((letter, i) => {
+        if (colors) ctx.fillStyle = css(colors[i]);
         const on = new Set<string>();
         const bits: [number, number][] = [];
         for (const [x, row, block] of letter.glyph.pixels) {
@@ -31,7 +38,7 @@ function paintBanner(item: Banner, height: number, weight: number) {
             const width = end ? Math.max(1, SCALE + extend) : SCALE;
             ctx.fillRect((letter.offset + x) * SCALE, y * SCALE, width, SCALE);
         }
-    }
+    });
     return canvas;
 }
 
@@ -40,6 +47,7 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
     parent.addChild(layer);
     let slots = new Map<Banner, Slot>();
     let weight = 0;
+    let tones: Tones = { key: '', ink: 0xffffff, of: () => null };
 
     function release(slot: Slot) {
         // A destroyed sprite drops its texture reference, so take the textures first.
@@ -53,7 +61,7 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
     function slotFor(item: Banner, height: number) {
         let slot = slots.get(item);
         if (slot) return slot;
-        const source = new pixi.CanvasSource({ resource: paintBanner(item, height, weight), scaleMode: 'nearest' });
+        const source = new pixi.CanvasSource({ resource: paintBanner(item, height, weight, tones), scaleMode: 'nearest' });
         const base = new pixi.Texture({ source });
         // dynamic: a sprite only follows frame changes of a dynamic texture; otherwise it keeps the first UVs.
         const piece = () => new pixi.Texture({ source, frame: new pixi.Rectangle(0, 0, source.width, source.height), dynamic: true });
@@ -82,7 +90,9 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
             weight = next;
             this.clear();
         },
-        draw(layout: LyricLayout[], height: number, cellWidth: number, cellHeight: number, ink: number) {
+        draw(layout: LyricLayout[], height: number, cellWidth: number, cellHeight: number, colors: Tones) {
+            if (colors.key !== tones.key) this.clear();
+            tones = colors;
             for (const slot of slots.values()) slot.used = false;
             for (const { item, left, lit, light } of layout) {
                 const slot = slotFor(item, height);
@@ -99,7 +109,6 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
                     crop(sprite, from, to);
                     sprite.scale.set(scaleX, scaleY);
                     sprite.position.set(x + from * cellWidth, item.y * cellHeight);
-                    sprite.tint = ink;
                     sprite.alpha = alpha;
                 }
             }

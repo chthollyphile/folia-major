@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Group, Link, PictureGrid, Row } from '../../modal/settings/kit';
+import { Group, Link, PictureGrid, Row, Segmented } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { paintActor } from './actor';
-import { characters, type Character, type TuneTuning } from './tuning';
+import { REST } from './mood';
+import { characters, type Character, type SceneChoice, sceneChoices, type TuneTuning } from './tuning';
 
 // Each tile shows the resting pose cut from the 48 × 48 actor sheet, without a Pixi instance per tile. The crops
 // share the tile's 16 : 10 shape: one for the small original, one fitting every persona with its ears and halo.
@@ -21,7 +22,7 @@ function Portrait({ character }: { character: Character }) {
         sheet.height = 48;
         const art = sheet.getContext('2d');
         if (!art) return;
-        paintActor(art, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0 }, 0.5, character);
+        paintActor(art, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0, pose: REST }, 0.5, character);
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         ctx.drawImage(sheet, x, y, w, h, 0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -36,6 +37,13 @@ export default function TuneSettingsPanel({ t, tuning, onTuningChange }: Visuali
             def={CHARACTER_GROUP}
             foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
         >
+            <Row label={t('options.tuneScene')} note={t('options.tuneSceneHint')}>
+                <Segmented<SceneChoice>
+                    value={tuning.scene}
+                    options={sceneChoices.map(value => ({ value, label: t(`options.tuneScene_${value}`) }))}
+                    onChange={scene => onTuningChange({ scene })}
+                />
+            </Row>
             <Row
                 below={(
                     <PictureGrid

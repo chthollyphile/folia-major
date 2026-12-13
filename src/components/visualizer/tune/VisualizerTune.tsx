@@ -91,7 +91,7 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
     useEffect(() => {
         runtimeRef.current?.refresh();
     }, [runtimeRef, paused, staticMode, theme, showText, lyricsFontScale, currentLineIndex,
-        props.character, props.isDaylight, transparent, currentTime, reserveTop]);
+        props.character, props.scene, props.isDaylight, transparent, currentTime, reserveTop]);
 
     useEffect(() => currentTime.on('change', () => {
         if (paused) runtimeRef.current?.refresh();

@@ -1,3 +1,5 @@
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { getBeatEffectStrength, getBeatFxEvents, getBeatFxHeard, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
 import type { Line, Theme } from '../../../types';
 import { parseColorChannels } from '../../../utils/colorMix';
 import { resolveThemeFontWeight } from '../../../utils/fontStacks';
@@ -5,14 +7,18 @@ import type { VisualizerSharedProps } from '../definition';
 import { loadPixi } from '../pixi/loadPixi';
 import { makePixiContext } from '../pixi/pixiWebGLContext';
 import { hashVisualizerSeed } from '../visualizerSeedHash';
-import type { TuneTuning } from './tuning';
+import { scenes, type SceneChoice, type TuneTuning } from './tuning';
 import { decorate } from './decorations';
 import { display, type Palette } from './display';
 import fontUrl from './fonts/fusion-pixel-10px.fpx?url';
 import { Grid } from './grid';
+import { keywordTones, type Tones } from './keywords';
 import { lyricLayer } from './lyricLayer';
 import { clearLyrics, type GlyphFallback, layoutLyrics, pixelFont, planLyrics, prepareLyrics } from './lyrics';
+import { createMood, lyricCues, REST } from './mood';
 import { drawScene } from './scenes';
+import { actAt } from './stage';
+import { reportShownScene, withdrawShownScene } from './shownScene';
 
 // The scenery redraws at a terminal's pace (SCENE_FPS) and moves in whole cells; the lyric banners are sprites
 // that slide on every display frame. The scene clock survives song changes, lyrics follow the playback clock.
@@ -23,7 +29,9 @@ export type RuntimeProps = VisualizerSharedProps & TuneTuning & {
     reserveTop: number;
 };
 const SCENE_FPS = 30;
-const sceneId = (song: Song) => hashVisualizerSeed(String(song.seed)) % 4;
+/** The song picks the scene under 自动; a fixed choice holds across songs. */
+export const sceneId = (song: Song, choice: SceneChoice) =>
+    choice === 'auto' ? hashVisualizerSeed(String(song.seed)) % scenes.length : scenes.indexOf(choice);
 
 const channels = (color: string, fallback: number[]) => {
     const parsed = parseColorChannels(color);
@@ -65,7 +73,6 @@ export function canvasGlyphs(): GlyphFallback {
     };
 }
 
-const hex = (rgb: number[]) => (Math.round(rgb[0] * 255) << 16) | (Math.round(rgb[1] * 255) << 8) | Math.round(rgb[2] * 255);
 
 export async function createRuntime(host: HTMLDivElement, song: Song, signal: AbortSignal, read: () => RuntimeProps) {
     const [pixi, bytes] = await Promise.all([loadPixi(), fetch(fontUrl, { signal }).then((response) => {
@@ -86,11 +93,27 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     const canvas = app.canvas;
     canvas.style.cssText = 'width:100%;height:100%;display:block';
     let elapsed = 0;
+    // The character's script clock: it stops while the mood holds a walk for a quiet stretch.
+    let walk = 0;
+    let holding = false;
+    const mood = createMood();
+    let cues = lyricCues(song.lines);
     let since = Infinity;
     let seed = song.seed;
-    let scene = sceneId(song);
+    let current = song;
+    let scene = sceneId(song, read().scene);
     let previous = scene;
     let changed = -Infinity;
+    const owner = {};
+    reportShownScene(owner, scene);
+    /** Dissolves into another scene; the same one keeps drawing undisturbed. */
+    function pick(next: number) {
+        if (next === scene) return;
+        previous = scene;
+        scene = next;
+        changed = performance.now();
+        reportShownScene(owner, scene);
+    }
     let prepared = prepareLyrics(song.lines, font);
     let grid: Grid;
     let back: Grid;
@@ -100,48 +123,74 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     let key = '';
     let theme: Theme | undefined;
     let colors: Palette;
+    let tones: Tones;
 
-    function frame(sceneToo: boolean) {
+    /** The mood for this scene frame: the pose, the beat count and whether walking holds. */
+    function feel(props: RuntimeProps, now: number, dt: number) {
+        if (props.staticMode) return { pose: REST, beat: 0, hold: false };
+        const strength = isBeatFxReady() ? getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 0;
+        return mood.step({
+            now,
+            dt: props.paused ? 0 : dt,
+            power: props.audioPower.get(),
+            bass: props.audioBands.bass.get(),
+            beats: strength > 0 ? getBeatFxEvents() : null,
+            heard: strength > 0 ? getBeatFxHeard().time ?? now : now,
+            lift: strength > 0 ? strength : 1,
+            calm: props.theme.animationIntensity === 'calm',
+        }, cues, actAt(scene, walk));
+    }
+
+    function frame(sceneToo: boolean, dt = 0) {
         const props = read();
         const now = Math.max(0, props.currentTime.get());
         if (props.theme !== theme) {
             theme = props.theme;
             colors = palette(theme);
+            tones = keywordTones(theme, current.lines, colors.paper, colors.ink);
         }
         const showing = props.showText !== false && (props.seed ?? 'tune') === seed;
         const layout = showing ? layoutLyrics(plan, grid.cols, now, props.currentLineIndex) : [];
         if (sceneToo) {
             if (props.paused || props.staticMode) changed = -Infinity;
             const progress = (performance.now() - changed) / 800;
-            let actor = drawScene(grid, scene, elapsed);
+            const felt = feel(props, now, dt);
+            holding = felt.hold;
+            let actor = drawScene(grid, scene, elapsed, walk, felt.pose);
             decorate(grid, actor, props.character);
             if (progress < 1) {
-                const old = drawScene(back, previous, elapsed);
+                const old = drawScene(back, previous, elapsed, walk, felt.pose);
                 decorate(back, old, props.character);
                 grid.wipe(back, progress);
                 if (progress < 0.5) actor = old;
             }
             // Wide enough that a banner moving until the next scene frame stays on cleared cells.
             clearLyrics(grid, layout, plan.height, 1 + Math.ceil(plan.speed / SCENE_FPS));
-            view?.draw(actor, props.staticMode ? 0 : now * 1.5, colors, props.transparent, props.character);
+            view?.draw(actor, felt.beat, colors, props.transparent, props.character);
         }
         const { width, height } = app.screen;
-        lyrics?.draw(layout, plan.height, width / grid.cols, height / grid.rows, hex(colors.ink));
+        lyrics?.draw(layout, plan.height, width / grid.cols, height / grid.rows, tones);
     }
 
     function tick() {
         const delta = app.ticker.deltaMS / 1000;
         since += delta;
         const due = since >= 1 / SCENE_FPS - 0.004;
+        let dt = 0;
         if (due) {
-            if (!read().staticMode) elapsed += since === Infinity ? 0 : since;
+            dt = since === Infinity ? 0 : since;
+            if (!read().staticMode) {
+                elapsed += dt;
+                if (!holding) walk += dt;
+            }
             since = 0;
         }
-        frame(due);
+        frame(due, dt);
     }
 
     function refresh() {
         const props = read();
+        pick(sceneId(current, props.scene));
         const w = Math.max(1, host.clientWidth);
         const h = Math.max(1, host.clientHeight);
         const weight = resolveThemeFontWeight(props.theme, 500);
@@ -188,6 +237,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     const destroy = () => {
         if (destroyed) return;
         destroyed = true;
+        withdrawShownScene(owner);
         observer.disconnect();
         app.stop();
         app.ticker.remove(tick);
@@ -213,13 +263,11 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
         refresh,
         swap(next: Song) {
             seed = next.seed;
-            const id = sceneId(next);
-            if (id !== scene) {
-                previous = scene;
-                scene = id;
-                changed = performance.now();
-            }
+            current = next;
+            pick(sceneId(next, read().scene));
             prepared = prepareLyrics(next.lines, font);
+            cues = lyricCues(next.lines);
+            if (theme) tones = keywordTones(theme, next.lines, colors.paper, colors.ink);
             plan = planLyrics(prepared, grid, font.height, Math.ceil(read().reserveTop / (app.screen.height / grid.rows)));
             refresh();
         },

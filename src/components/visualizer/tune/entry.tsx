@@ -1,7 +1,9 @@
 import React from 'react';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { cycleValue, QuickControlChip } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
-import tuning, { characters, type TuneTuning } from './tuning';
+import { getShownScene } from './shownScene';
+import tuning, { characters, nextScene, type TuneTuning } from './tuning';
 
 // One Pixi stage survives track changes so the old scenery can dissolve into the new one.
 const Tune = React.lazy(() => import('./VisualizerTune'));
@@ -31,17 +33,34 @@ export default defineVisualizer({
         description: 'Switch to Tune: pixel lyrics drifting over ASCII scenes, with a little character listening along',
         keywords: ['tune', '调谐', 'ascii', 'pixel', 'lofi', '像素', '字符画'],
     },
-    render: props => <Tune {...props} character={tuning.read(props.visualizerTunings).character} />,
+    // 角色随拍：点头、踏步、跳都踩在 beat_this 的拍点上；没有节拍表时按低音起音估拍子（mood.ts）
+    beatEffects: [
+        {
+            id: BEAT_EFFECT_IDS.tuneActorBeat,
+            nameKey: 'options.beatEffect_tuneActorBeat',
+            descKey: 'options.beatEffect_tuneActorBeatDesc',
+            source: 'beats',
+        },
+    ],
+    render: props => <Tune {...props} {...tuning.read(props.visualizerTunings)} />,
     renderSettingsPanel: props => (
         <React.Suspense fallback={null}>
             <SettingsPanel {...props} />
         </React.Suspense>
     ),
     renderQuickControls: ({ tuning: current, t, onTuningChange }: VisualizerQuickControlsProps<TuneTuning>) => (
-        <QuickControlChip
-            title={t('options.tuneCharacter')}
-            label={t(`options.tuneName_${current.character}`)}
-            onClick={() => onTuningChange({ character: cycleValue(characters, current.character) })}
-        />
+        <>
+            <QuickControlChip
+                title={t('options.tuneCharacter')}
+                label={t(`options.tuneName_${current.character}`)}
+                onClick={() => onTuningChange({ character: cycleValue(characters, current.character) })}
+            />
+            {/* 点一下换下一个场景：从「自动」出发换到正在画的那个的下一个，最后一个之后回到「自动」 */}
+            <QuickControlChip
+                title={`${t('options.tuneSceneNext')}: ${t(`options.tuneScene_${current.scene}`)}`}
+                label={t(`options.tuneScene_${current.scene}`)}
+                onClick={() => onTuningChange({ scene: nextScene(current.scene, getShownScene()) })}
+            />
+        </>
     ),
 });

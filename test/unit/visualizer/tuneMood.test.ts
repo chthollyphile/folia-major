@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import { contrast, keywordTones, readable } from '../../../src/components/visualizer/tune/keywords';
+import { prepareLyrics, pixelFont } from '../../../src/components/visualizer/tune/lyrics';
+import { type BeatMark, createMood, type Cue, type Hearing, lyricCues, type Pose } from '../../../src/components/visualizer/tune/mood';
+import { Grid } from '../../../src/components/visualizer/tune/grid';
+import { stage } from '../../../src/components/visualizer/tune/stage';
+import { nextScene, normalizeScene } from '../../../src/components/visualizer/tune/tuning';
+import type { Theme } from '../../../src/types';
+
+const line = (fullText: string, startTime: number, endTime = startTime + 3) => ({ fullText, startTime, endTime, words: [] });
+const FPS = 30;
+
+/** A 120 bpm beat list, a downbeat every fourth beat. */
+const beats: BeatMark[] = Array.from({ length: 400 }, (_, i) => ({ t: i * 0.5, kind: i % 4 === 0 ? 'downbeat' : 'beat' }));
+
+type Frame = { now: number; pose: Pose; beat: number; hold: boolean };
+
+function run(options: {
+    seconds: number;
+    cues: Cue[];
+    power: (now: number) => number;
+    bass?: (now: number) => number;
+    list?: BeatMark[] | null;
+    calm?: boolean;
+    act?: string;
+}) {
+    const mood = createMood();
+    const frames: Frame[] = [];
+    for (let k = 0; k < options.seconds * FPS; k++) {
+        const now = k / FPS;
+        const hearing: Hearing = {
+            now,
+            dt: 1 / FPS,
+            power: options.power(now),
+            bass: options.bass?.(now) ?? options.power(now),
+            beats: options.list === undefined ? beats : options.list,
+            heard: now,
+            lift: 1,
+            calm: options.calm ?? false,
+        };
+        frames.push({ now, ...mood.step(hearing, options.cues, options.act ?? 'look') });
+    }
+    return frames;
+}
+
+describe('Tune mood', () => {
+    it('marks lines whose words come back as hooks and skips empty ones', () => {
+        const cues = lyricCues([line('Hold on', 0), line('', 4), line('the night', 8), line('Hold on!', 12)]);
+        expect(cues.map(cue => cue.hook)).toEqual([true, false, true]);
+    });
+
+    it('jumps on the downbeats of a loud passage, landing between and never teleporting', () => {
+        // Quiet verse, then a loud stretch from 20 s.
+        const frames = run({ seconds: 40, cues: [], power: now => (now < 20 ? 90 : 200) });
+        const loud = frames.filter(f => f.now > 26);
+        expect(Math.max(...loud.map(f => f.pose.air))).toBeGreaterThanOrEqual(2);
+        for (const f of loud) if (f.pose.air > 0) expect(f.now % 2, `airborne at ${f.now}`).toBeLessThan(0.5);
+        for (let k = 1; k < frames.length; k++) {
+            expect(Math.abs(frames[k].pose.air - frames[k - 1].pose.air)).toBeLessThanOrEqual(2);
+            expect(Math.abs(frames[k].pose.low - frames[k - 1].pose.low)).toBeLessThanOrEqual(1);
+        }
+        expect(frames.filter(f => f.now < 20).every(f => f.pose.air === 0)).toBe(true);
+    });
+
+    it('stays on the ground with a calm theme', () => {
+        const frames = run({ seconds: 30, cues: lyricCues([line('la la', 4), line('la la', 10)]), power: () => 220, calm: true });
+        expect(frames.every(f => f.pose.air === 0 && f.pose.arms !== 'wave')).toBe(true);
+        expect(frames.some(f => f.pose.dip === 1 || f.pose.step > 0)).toBe(true);
+    });
+
+    it('waves through a repeated line and points up at the first line after a break', () => {
+        const cues = lyricCues([line('sing it again', 10, 16), line('a verse', 17, 20), line('sing it again', 30, 36)]);
+        const frames = run({ seconds: 36, cues, power: () => 100 });
+        expect(frames.some(f => f.now > 10 && f.now < 11.6 && f.pose.arms === 'point' && f.pose.up)).toBe(true);
+        expect(frames.some(f => f.now > 12 && f.now < 16 && f.pose.arms === 'wave')).toBe(true);
+        // A line just started: eyes up; a second later, back down.
+        expect(frames.find(f => Math.abs(f.now - 17.3) < 0.02)?.pose.up).toBe(true);
+        expect(frames.find(f => Math.abs(f.now - 19) < 0.02)?.pose.up).toBe(false);
+    });
+
+    it('sits out a long interlude through a crouch and stands again before the next line', () => {
+        const cues = lyricCues([line('first', 0, 4), line('second', 24, 28)]);
+        const frames = run({ seconds: 28, cues, power: () => 80 });
+        const lows = frames.map(f => f.pose.low);
+        const sat = lows.indexOf(2);
+        expect(sat).toBeGreaterThan(0);
+        expect(lows[sat - 1]).toBe(1);
+        expect(frames.find(f => Math.abs(f.now - 24.5) < 0.02)?.pose.low).toBe(0);
+        // Poses hold: no change of the sitting state more often than every 1.5 s.
+        const changes = frames.filter((f, k) => k > 0 && (f.pose.low === 2) !== (frames[k - 1].pose.low === 2)).map(f => f.now);
+        for (let k = 1; k < changes.length; k++) expect(changes[k] - changes[k - 1]).toBeGreaterThan(1.4);
+    });
+
+    it('finds the beat from bass onsets without a beat list', () => {
+        // Kicks every 0.5 s: a short bass spike over a low floor.
+        const frames = run({ seconds: 12, cues: [], power: () => 120, bass: now => (now % 0.5 < 0.07 ? 230 : 40), list: null });
+        const counted = frames[frames.length - 1].beat - frames.find(f => f.now >= 4)!.beat;
+        expect(counted).toBeGreaterThan(14);
+        expect(counted).toBeLessThan(18);
+    });
+
+    it('holds a walk for a quiet stretch, then walks on', () => {
+        const frames = run({ seconds: 30, cues: [], power: now => (now < 3 ? 100 : 2), act: 'walk' });
+        expect(frames.some(f => f.hold)).toBe(true);
+        expect(frames[frames.length - 1].hold).toBe(false);
+        expect(frames.every(f => f.pose.air === 0 && f.pose.low === 0)).toBe(true);
+    });
+});
+
+describe('Tune keyword colours', () => {
+    const font = pixelFont(new Uint8Array([70, 80, 88, 49, 2, 0, 0, 0, 0, 0, 0, 0]).buffer);
+    const theme = (wordColors: Theme['wordColors'], backgroundColor = '#ffffff') =>
+        ({ backgroundColor, primaryColor: '#111111', wordColors }) as Theme;
+
+    it('colours a CJK phrase and whole English words, leaving the rest in ink', () => {
+        const lines = [line('我爱你 love me lovely', 0)];
+        const [item] = prepareLyrics(lines, font);
+        const tones = keywordTones(theme([{ word: '爱你', color: '#0000ff' }, { word: 'love', color: '#ff0000' }]), lines, [1, 1, 1], [0.07, 0.07, 0.07]);
+        const colors = tones.of({ ...item, spawn: 0, y: 0, lane: 0, exit: 0 })!;
+        const text = item.letters.map(l => l.char).join('');
+        const at = (s: string) => colors[text.indexOf(s)];
+        expect(at('我')).toBe(tones.ink);
+        expect(at('爱')).toBe(0x0000ff);
+        expect(at('你')).toBe(0x0000ff);
+        expect(at('l')).not.toBe(tones.ink);
+        // "lovely" is another word, not "love".
+        expect(colors[text.indexOf('lovely')]).toBe(tones.ink);
+    });
+
+    it('needs no colours without keywords and changes its key with them', () => {
+        const lines = [line('love', 0)];
+        const [item] = prepareLyrics(lines, font);
+        const plain = keywordTones(theme(undefined), lines, [1, 1, 1], [0, 0, 0]);
+        expect(plain.of({ ...item, spawn: 0, y: 0, lane: 0, exit: 0 })).toBeNull();
+        expect(keywordTones(theme([{ word: 'love', color: 'red' }]), lines, [1, 1, 1], [0, 0, 0]).key).not.toBe(plain.key);
+    });
+
+    it('walks the lightness of a keyword colour until it reads on the paper, keeping it a colour', () => {
+        const paper = [1, 1, 1];
+        const pale = readable([1, 0.88, 0.4], paper);
+        expect(contrast(pale, paper)).toBeGreaterThanOrEqual(3);
+        // Still a warm yellow-orange, not a grey: red well above blue.
+        expect(pale[0] - pale[2]).toBeGreaterThan(0.25);
+        const strong = [0.6, 0, 0];
+        expect(readable(strong, paper)).toEqual(strong);
+        // Night paper: a dark navy keyword lightens.
+        expect(contrast(readable([0.12, 0.23, 0.54], [0.06, 0.08, 0.09]), [0.06, 0.08, 0.09])).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('Tune scene choice', () => {
+    it('steps from 自动 to the scene after the one on screen, and back to 自动 after the last', () => {
+        expect(nextScene('auto', 1)).toBe('room');
+        expect(nextScene('auto', 3)).toBe('flight');
+        expect(nextScene('auto', null)).toBe('flight');
+        expect(nextScene('hills', 1)).toBe('room');
+        expect(nextScene('snow', 3)).toBe('auto');
+        expect(normalizeScene('volcano')).toBe('auto');
+    });
+});
+
+describe('Tune walk', () => {
+    it('never steps the character back a cell while the camera follows a walk', () => {
+        for (const [cols, rows] of [[213, 120], [380, 180], [120, 90]]) {
+            const g = new Grid(cols, rows);
+            for (const scene of [1, 2, 3]) {
+                let previous: { x: number; dir: number } | null = null;
+                for (let k = 0; k < 30 * 120; k++) {
+                    const s = stage(g, scene, k / 30);
+                    if (s.act === 'walk' && previous && previous.dir === s.dir) {
+                        expect((s.x - previous.x) * s.dir, `${cols}x${rows} scene ${scene} at ${(k / 30).toFixed(2)} s`).toBeGreaterThanOrEqual(0);
+                    }
+                    previous = s.act === 'walk' ? { x: s.x, dir: s.dir } : null;
+                }
+            }
+        }
+    });
+});
