@@ -110,6 +110,11 @@ const sayPlaybackResult = (message: StatusMessage) => {
     setStatusMsg(withStatusLoadingResult({ ...message, channel: 'playback-load' }));
 };
 
+// The result of a best-lyrics match asked for by hand takes its loader's place.
+const sayBestLyricResult = (message: StatusMessage) => {
+    setStatusMsg(withStatusLoadingResult({ ...message, channel: 'best-lyric-match' }));
+};
+
 // The presses on a Navidrome song's star, by the song's id. (An online song's go through omni.)
 const navidromeStarPresses = createLikePresses({ name: 'navidrome' });
 // The runs of like requests whose failure the heart has said already: one failure, one message.
@@ -700,7 +705,7 @@ export function useLibraryPlaybackController({
         setStatusMsg({
             type: 'success',
             text: queueAddBehavior === 'next' ? (t('status.insertedToNext') || '') : (t('status.queueUpdated') || ''),
-            nonce: Date.now(),
+            channel: 'queue-edit',
             durationMs: 1200,
         });
     }, [persistLastPlaybackCache, queueAddBehavior, resolveLocalMetadataUI, setPlayQueue, setStatusMsg, t]);
@@ -1457,7 +1462,7 @@ export function useLibraryPlaybackController({
         }
 
   const settingsLyricSettings = useLyricSettingsStore.getState();
-        setStatusMsg({ type: 'info', activity: 'loading', text: t('status.matchingBestLyrics') || '' });
+        setStatusMsg({ type: 'info', activity: 'loading', text: t('status.matchingBestLyrics') || '', channel: 'best-lyric-match' });
 
         try {
             if (isLocalPlaybackSong(currentSong)) {
@@ -1479,11 +1484,11 @@ export function useLibraryPlaybackController({
                 });
 
                 if (!bestMatch) {
-                    setStatusMsg({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
+                    sayBestLyricResult({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
                     return false;
                 }
                 if ('isPureMusic' in bestMatch) {
-                    setStatusMsg({ type: 'info', text: t('status.bestLyricsPureMusic') || '' });
+                    sayBestLyricResult({ type: 'info', text: t('status.bestLyricsPureMusic') || '' });
                     return false;
                 }
 
@@ -1506,13 +1511,13 @@ export function useLibraryPlaybackController({
                 setCurrentLineIndex(-1);
                 await loadLocalSongs();
                 await persistLastPlaybackCache(updatedSong, playQueue);
-                setStatusMsg({ type: 'success', text: t('status.bestLyricsMatched') || '' });
+                sayBestLyricResult({ type: 'success', text: t('status.bestLyricsMatched') || '' });
                 return true;
             }
 
             if (isNavidromePlaybackSong(currentSong)) {
                 const navidromeSong = resolveNavidromePlaybackCarrier(currentSong);
-                if (!navidromeSong) {                        setStatusMsg({ type: 'error', text: t('status.bestLyricsMatchFailed') || '' });
+                if (!navidromeSong) {                        sayBestLyricResult({ type: 'error', text: t('status.bestLyricsMatchFailed') || '' });
                     return false;
                 }
 
@@ -1526,11 +1531,11 @@ export function useLibraryPlaybackController({
                 });
 
                 if (!bestMatch) {
-                    setStatusMsg({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
+                    sayBestLyricResult({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
                     return false;
                 }
                 if ('isPureMusic' in bestMatch) {
-                    setStatusMsg({ type: 'info', text: t('status.bestLyricsPureMusic') || '' });
+                    sayBestLyricResult({ type: 'info', text: t('status.bestLyricsPureMusic') || '' });
                     return false;
                 }
 
@@ -1560,7 +1565,7 @@ export function useLibraryPlaybackController({
                 setLyrics(bestMatch.lyrics);
                 setCurrentLineIndex(-1);
                 await persistLastPlaybackCache(updatedSong, playQueue);
-                setStatusMsg({ type: 'success', text: t('status.bestLyricsMatched') || '' });
+                sayBestLyricResult({ type: 'success', text: t('status.bestLyricsMatched') || '' });
                 return true;
             }
 
@@ -1583,10 +1588,10 @@ export function useLibraryPlaybackController({
             });
 
             if (!bestMatch) {
-                setStatusMsg({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
+                sayBestLyricResult({ type: 'info', text: t('status.bestLyricsNotFound') || '' });
                 return false;
             }
-            if ('isPureMusic' in bestMatch) {                    setStatusMsg({ type: 'info', text: t('status.bestLyricsPureMusic') });
+            if ('isPureMusic' in bestMatch) {                    sayBestLyricResult({ type: 'info', text: t('status.bestLyricsPureMusic') });
                 return false;
             }
 
@@ -1610,11 +1615,11 @@ export function useLibraryPlaybackController({
             setLyrics(bestMatch.lyrics);
             setCurrentLineIndex(-1);
             await persistLastPlaybackCache(updatedSong, playQueue);
-            setStatusMsg({ type: 'success', text: t('status.bestLyricsMatched') || '' });
+            sayBestLyricResult({ type: 'success', text: t('status.bestLyricsMatched') || '' });
             return true;
         } catch (error) {
             console.error('[CommandPalette] Failed to auto-match best lyric:', error);
-            setStatusMsg({ type: 'error', text: t('status.bestLyricsMatchFailed') || '' });
+            sayBestLyricResult({ type: 'error', text: t('status.bestLyricsMatchFailed') || '' });
             return false;
         }
     }, [

@@ -673,11 +673,13 @@ export function useThemeController({
         const customPreferred = bgMode === 'custom' && customTheme;
         setStatusMsg(origin === 'fallback'
             ? {
+                channel: 'song-theme',
                 type: 'info',
                 text: customPreferred ? t('notifications.themeTitle') : t('status.aiFallbackThemeUsed'),
                 ...(customPreferred ? { subtitle: t('notifications.aiThemeGeneratedCustomPreferred') } : {}),
             }
             : {
+                channel: 'song-theme',
                 type: 'success',
                 text: customPreferred
                     ? t('notifications.themeTitle')
@@ -710,7 +712,7 @@ export function useThemeController({
 
         themeGenerationSongKeysRef.current.add(songKey);
         beginThemeGeneration();
-        setStatusMsg({ type: 'info', text: t('status.generatingTheme') });
+        setStatusMsg({ type: 'info', text: t('status.generatingTheme'), channel: 'song-theme' });
         try {
             // The cover source never touches the model, so it also never needs a lyric prompt:
             // an instrumental with no title still gets a theme from its artwork.
@@ -730,7 +732,7 @@ export function useThemeController({
 
             if (!promptText) {
                 if (source === 'manual') {
-                    setStatusMsg({ type: 'error', text: t('status.themeGenerationFailed') });
+                    setStatusMsg({ type: 'error', text: t('status.themeGenerationFailed'), channel: 'song-theme' });
                 }
                 return { status: 'skipped', reason: 'empty-prompt' };
             }
@@ -758,6 +760,7 @@ export function useThemeController({
             const selectedTheme = getSelectedDualTheme(normalizedDualTheme, isDaylight);
             const customPreferred = bgMode === 'custom' && customTheme;
             setStatusMsg({
+                channel: 'song-theme',
                 type: 'success',
                 text: customPreferred ? t('notifications.themeTitle') : t('status.themeApplied', { themeName: selectedTheme.name }),
                 ...(customPreferred ? { subtitle: t('notifications.aiThemeUpdatedCustomPreferred') } : {}),
@@ -776,7 +779,7 @@ export function useThemeController({
             }
 
             if (shouldApply()) {
-                setStatusMsg({ type: 'error', text: t('status.themeGenerationFailed') });
+                setStatusMsg({ type: 'error', text: t('status.themeGenerationFailed'), channel: 'song-theme' });
             }
             return { status: 'failed' };
         } finally {

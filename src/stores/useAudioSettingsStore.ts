@@ -549,7 +549,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'success',
             text: i18n.t(`player.${loopModeKey}`),
-            nonce: Date.now(),
+            channel: 'play-mode',
         });
     },
     handleToggleLoopMode: (isFmMode = false) => {

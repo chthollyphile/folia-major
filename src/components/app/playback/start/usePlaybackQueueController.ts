@@ -383,9 +383,9 @@ export function usePlaybackQueueController({
 
         if (changed && affectedSongs.length > 0 && !options?.suppressToast) {
             if (addBehavior === 'next') {
-                setStatusMsg({ type: 'success', text: t('status.added_to_next_play'), nonce: Date.now(), durationMs: 1200 });
+                setStatusMsg({ type: 'success', text: t('status.added_to_next_play'), channel: 'queue-edit', durationMs: 1200 });
             } else {
-                setStatusMsg({ type: 'success', text: t('status.added_to_play_queue'), nonce: Date.now(), durationMs: 1200 });
+                setStatusMsg({ type: 'success', text: t('status.added_to_play_queue'), channel: 'queue-edit', durationMs: 1200 });
             }
         }
 
@@ -1886,7 +1886,7 @@ export function usePlaybackQueueController({
             setPlayQueue(roundQueue);
             // 记进上次播放：重启后接着的是这一轮洗出来的顺序（记着的那一轮只认这个顺序）。
             void persistLastPlaybackCache(currentSong, roundQueue);
-            setStatusMsg({ type: 'success', text: t('status.queueShuffled') || 'Queue Shuffled' });
+            setStatusMsg({ type: 'success', text: t('status.queueShuffled') || 'Queue Shuffled', channel: 'play-mode' });
             if (currentSong && roundQueue.length > 1) {
                 void invalidateAndRefetch(currentSong, roundQueue, audioQuality, userId);
             }
@@ -1912,7 +1912,7 @@ export function usePlaybackQueueController({
         const nextQueue = firstSong ? [firstSong, ...songsToShuffle] : songsToShuffle;
 
         setPlayQueue(nextQueue);
-        setStatusMsg({ type: 'success', text: t('status.queueShuffled') || 'Queue Shuffled' });
+        setStatusMsg({ type: 'success', text: t('status.queueShuffled') || 'Queue Shuffled', channel: 'play-mode' });
 
         if (currentSong && nextQueue.length > 1) {
             invalidateAndRefetch(currentSong, nextQueue, audioQuality, userId);
@@ -1940,7 +1940,7 @@ export function usePlaybackQueueController({
 
         setPlayQueue([]);
         void persistLastPlaybackCache(currentSong, []);
-        setStatusMsg({ type: 'success', text: t('status.queueCleared') || 'Queue cleared', nonce: Date.now(), durationMs: 1200 });
+        setStatusMsg({ type: 'success', text: t('status.queueCleared') || 'Queue cleared', channel: 'queue-edit', durationMs: 1200 });
     }, [currentSong, isNowPlayingStageActive, persistLastPlaybackCache, playQueue, setPlayQueue, setStatusMsg, t]);
 
     // Wrapped so the callbacks this hook hands back keep one identity for the app's lifetime. They

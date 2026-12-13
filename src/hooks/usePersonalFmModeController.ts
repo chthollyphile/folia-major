@@ -106,7 +106,7 @@ export function usePersonalFmModeController({
         if (!isFmMode || !currentSong || source?.kind !== 'online' || source.providerId !== activeProviderId) {
             // Cutting off an album or playlist the user chose deliberately would be worse than
             // waiting: the mode takes effect the next time Personal FM starts.
-            setStatusMsg({ type: 'info', text: `${t('personalFmMode.statusPending', 'Personal FM mode')}: ${label}` });
+            setStatusMsg({ type: 'info', text: `${t('personalFmMode.statusPending', 'Personal FM mode')}: ${label}`, channel: 'fm-mode' });
             return;
         }
 
@@ -135,13 +135,13 @@ export function usePersonalFmModeController({
             if (!stillCurrent()) return;
             if (songs.length === 0) {
                 putBack();
-                setStatusMsg({ type: 'error', text: statusOf('empty') });
+                setStatusMsg({ type: 'error', text: statusOf('empty'), channel: 'fm-mode' });
                 return;
             }
 
             // Announced before handing over, because playSong clears any non-persistent status of
             // its own as it starts.
-            if (!station) setStatusMsg({ type: 'info', text: `${statusOf('applied')} ${label}` });
+            if (!station) setStatusMsg({ type: 'info', text: `${statusOf('applied')} ${label}`, channel: 'fm-mode' });
             // The whole queue is replaced and playback jumps to the head: a new mode means a new
             // stream, so keeping the old one's leftovers around would only muddy it.
             if (station) registerPersonalFmLanding(songs, () => {
@@ -152,7 +152,7 @@ export function usePersonalFmModeController({
                     && selectActiveStation(state, activeProviderId)?.id === station.id
                     && selectFmRun(state, activeProviderId) === run) {
                     state.setStationSelection(activeProviderId, applied);
-                    setStatusMsg({ type: 'info', text: `${statusOf('applied')} ${label}` });
+                    setStatusMsg({ type: 'info', text: `${statusOf('applied')} ${label}`, channel: 'fm-mode' });
                 }
             });
             await playSong(songs[0], songs, true);
@@ -166,7 +166,7 @@ export function usePersonalFmModeController({
             }
             putBack();
             console.error('[PersonalFm] Failed to refresh queue for mode', error);
-            setStatusMsg({ type: 'error', text: statusOf('failed') });
+            setStatusMsg({ type: 'error', text: statusOf('failed'), channel: 'fm-mode' });
         }
     }, [activeProviderId, catalog, currentSong, isFmMode, personalFmSelection, playSong, setSelection, station, t]);
 

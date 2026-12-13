@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import type { SongResult, UnifiedSong } from '../../types';
+import type { SongResult, StatusMessage, UnifiedSong } from '../../types';
 import type { FoliaPlaylistSummary } from '../../types/foliaPlaylist';
 import type { ProviderCollection } from '../../types/onlineMusic';
 import PlaylistSelectionDialog, { type PlaylistSelectionDialogItem, type PlaylistSelectionSubject } from '../shared/PlaylistSelectionDialog';
@@ -25,7 +25,7 @@ import { foliaPlaylistEntryKeyOf } from '../../library/core/collection/mutations
 import { describeFoliaAddResult } from '../folia-playlists/foliaAddResult';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useOnlineProviderAccountStore } from '../../stores/useOnlineProviderAccountStore';
-import { setStatusMessage } from '../../stores/useStatusMessageStore';
+import { dismissStatusMessage, setStatusMessage } from '../../stores/useStatusMessageStore';
 import { onlineMutationFailureText } from '../../services/onlineMusic/failure/onlineMutationFailure';
 
 // src/components/app/AddToPlaylistHost.tsx
@@ -282,18 +282,19 @@ export const AddToPlaylistHost: React.FC<AddToPlaylistHostProps> = ({
         const notebook = useScratchpadStore.getState().entries;
         const offerClear = origin === 'scratchpad' && message.type !== 'error' && result.rejected === 0
             && notebook.length > 0 && notebook.every(entry => batchKeys.has(foliaPlaylistEntryKeyOf(entry.song)));
-        setStatusMessage({
+        const toast: StatusMessage = {
             ...message,
             ...(offerClear ? {
                 actionLabel: t('foliaPlaylist.clearScratchpad'),
                 // 按完提示就收起：留着的话按钮还在，像是没清掉。
                 onAction: () => {
                     useScratchpadStore.getState().clear();
-                    setStatusMessage(null);
+                    dismissStatusMessage(toast);
                 },
                 durationMs: 8000,
             } : {}),
-        });
+        };
+        setStatusMessage(toast);
     };
 
     // The dialog only waits on the add; a failure is told here (a group of the scratchpad can be refused

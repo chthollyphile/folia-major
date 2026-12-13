@@ -203,6 +203,7 @@ export const useVisualizerSettingsStore = create<VisualizerSettingsState>((set, 
                 subtitle: i18n.t('notifications.visualizerSwitched', {
                     mode: getVisualizerModeLabel(mode, key => i18n.t(key)),
                 }),
+                channel: 'visualizer-mode',
             });
         }
     },
@@ -213,6 +214,7 @@ export const useVisualizerSettingsStore = create<VisualizerSettingsState>((set, 
             setStatusMessage({
                 type: 'info',
                 text: i18n.t(`status.randomVisualizerModePerSong${enable ? 'On' : 'Off'}`),
+                channel: 'visualizer-mode',
             });
         }
     },
