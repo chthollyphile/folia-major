@@ -307,10 +307,10 @@ export const isLocalMetadataFillDueFor = (songId: string): boolean => {
  */
 export const mayLocalMetadataFillChangeLyricMatch = async (songId: string): Promise<boolean> => {
     if (!isLocalMetadataFillDueFor(songId)) return false;
-    const [entry] = await readSongsWithAssignments([songId]);
-    if (!entry) return false;
-    return getLocalSongFieldsToFill(entry.song, entry.assignment, getLocalSongAutoMatchSettings())
-        .some(field => field !== 'cover');
+    const read = await readSongsWithAssignments([songId]);
+    return read.some(({ song, assignment }) => (
+        getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).some(field => field !== 'cover')
+    ));
 };
 
 /**
