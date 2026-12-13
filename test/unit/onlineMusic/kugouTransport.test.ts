@@ -250,6 +250,16 @@ describe('KuGou transports', () => {
         expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'omit' });
     });
 
+    it('says why the lyric proxy refused the web anonymous search, when it answered itself', async () => {
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce(new Response('query parameter out of bounds: page', { status: 403, headers: { 'X-Folia-Relay': 'refused' } }))
+            .mockResolvedValueOnce(new Response('', { status: 403 })));
+
+        await expect(web().anonymousSearch('爱河', 1, 50))
+            .rejects.toThrow('KuGou anonymous search failed: 403 (relay refused: query parameter out of bounds: page)');
+        await expect(web().anonymousSearch('爱河', 1, 50)).rejects.toThrow(/^KuGou anonymous search failed: 403$/);
+    });
+
     it('asks the main entry for the desktop anonymous search and reads its answer', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
@@ -524,6 +534,20 @@ describe('KuGou transports', () => {
             const proxyFailure = await legacyFailure(transport);
             expect((proxyFailure.error as { httpStatus?: number }).httpStatus).toBeUndefined();
             expect(proxyFailure.said).toEqual({ case: 'unreachable' });
+        });
+
+        // The relay's own refusal (not in its table) carries X-Folia-Relay: its 403 is not m.kugou.com's.
+        it.each([['refused', 403], ['failed', 504]])('drops the status of an answer the lyric proxy marks as its own (%s %s)', async (relay, status) => {
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(new Response('not in the lyric relay table', { status, headers: { 'X-Folia-Relay': relay } }))
+                .mockResolvedValueOnce(new Response('', { status: 403 })));
+            const transport = web();
+
+            const own = await legacyFailure(transport);
+            expect((own.error as { httpStatus?: number }).httpStatus).toBeUndefined();
+            expect(own.said).toEqual({ case: 'unreachable' });
+            const kugou = await legacyFailure(transport);
+            expect(kugou.error).toMatchObject({ code: 'network', httpStatus: 403 });
         });
 
         it('keeps the status main got, which is always m.kugou.com\'s own (500 too)', async () => {

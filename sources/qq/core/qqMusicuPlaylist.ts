@@ -1,6 +1,7 @@
 import type { FoliumSourcePage, FoliumSourceSong } from '@folia/folium';
 import { qqError } from './qqEnv';
 import { normalizeQqSong } from './qqNormalize';
+import { QQ_MUSICU_CALLS } from './qqMusicuCalls';
 import { requestQqMusicu } from './qqTransport';
 
 // 旧歌单详情接口对部分公开歌单回 4000 时，用 QQ 的 musicu 读取当前页。
@@ -18,8 +19,7 @@ interface PlaylistData {
 export const readQqMusicuPlaylistPage = async (id: number, limit: number, offset: number): Promise<FoliumSourcePage<FoliumSourceSong>> => {
     const { playlist } = await requestQqMusicu({
         playlist: {
-            module: 'music.srfDissInfo.aiDissInfo',
-            method: 'uniform_get_Dissinfo',
+            ...QQ_MUSICU_CALLS.playlist,
             param: {
                 disstid: id,
                 song_begin: offset,

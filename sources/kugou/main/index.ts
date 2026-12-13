@@ -29,8 +29,7 @@ const sealAsSafeStorage = (seal: FoliumSourceSeal): KugouSafeStorage => ({
 
 const md5 = (text: string): string => crypto.createHash('md5').update(text).digest('hex');
 
-// What the rpc takes: a keyword of a search box's length, and the page numbers a list asks.
-const MAX_KEYWORD_LENGTH = 200;
+// What the rpc takes: the page numbers a list asks (the keyword is cut by buildKugouAnonymousSearch).
 const isPageNumber = (value: unknown, max: number): value is number => (
     typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max
 );
@@ -92,8 +91,7 @@ export default function activate(api: FoliumSourceMainApi): void {
         if (typeof keyword !== 'string' || !isPageNumber(page, 10000) || !isPageNumber(pagesize, 100)) {
             return Promise.reject(new TypeError('anonymousSearch: a keyword and two page numbers'));
         }
-        // An over-long keyword (a long title joined for a lyric search) is cut, not refused: before, it went as it was.
-        return askPlain(buildKugouAnonymousSearch(keyword.slice(0, MAX_KEYWORD_LENGTH), page, pagesize, md5));
+        return askPlain(buildKugouAnonymousSearch(keyword, page, pagesize, md5));
     });
 
     api.rpc.handle('legacyPlayInfo', (hash: unknown): Promise<KugouPlainAnswer> => {

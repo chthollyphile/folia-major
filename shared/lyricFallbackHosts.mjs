@@ -20,24 +20,61 @@
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const QQ_HEADERS = Object.freeze({ Referer: 'https://y.qq.com/', 'User-Agent': BROWSER_UA });
-const BROWSER_HEADERS = Object.freeze({ 'User-Agent': BROWSER_UA });
+export const BROWSER_HEADERS = Object.freeze({ 'User-Agent': BROWSER_UA });
 const NETEASE_HEADERS = Object.freeze({ Referer: 'https://music.163.com/', 'User-Agent': BROWSER_UA });
 
 // A rule's `query` (above), frozen through.
-const query = params => Object.freeze(Object.fromEntries(Object.entries(params).map(([name, spec]) => [name, Object.freeze(
+export const query = params => Object.freeze(Object.fromEntries(Object.entries(params).map(([name, spec]) => [name, Object.freeze(
     Object.fromEntries(Object.entries(spec).map(([key, value]) => [key, Array.isArray(value) ? Object.freeze([...value]) : value])),
 )])));
-const fixed = (...values) => ({ values });
+export const fixed = (...values) => ({ values });
 // A search keyword, at most what the fallback cuts its keywords to.
-const KEYWORD = { maxLength: 200 };
+export const KEYWORD = { maxLength: 200 };
 // A song's numeric id, of NetEase's or KuGou's catalogue.
 const NUMERIC_ID = { pattern: /^\d{1,20}$/ };
 // A KuGou track hash as the fallback asks by it (packages/lyric-fallback/src/kugou/songs.ts).
 const KUGOU_HASH = { pattern: /^[0-9A-Z]{1,64}$/ };
 // An MD5 digest as KuGou's signed search sends it (its `mid`, its signature).
-const MD5_HEX = { pattern: /^[0-9a-f]{32}$/ };
+export const MD5_HEX = { pattern: /^[0-9a-f]{32}$/ };
 // A JSON list of one NetEase song id.
 const NETEASE_ID_LIST = { pattern: /^\[\d{1,20}\]$/ };
+
+// musicu's client description (`comm`) as the QQ source's anonymous calls give it (sources/qq/core/qqLyricProvider.ts
+// requestQQ, the lite client; qqTransport.ts requestQqMusicu, `{ ct, cv }`); its ids only as 0. Anything else (authst,
+// uin, a key: a sign-in) is dropped. The relay's other use (shared/lyricProxyHosts.mjs) takes the same.
+export const QQ_MUSICU_COMM = Object.freeze({
+    keys: Object.freeze(['ct', 'cv', 'v', 'os_ver', 'phonetype', 'rom', 'tmeAppID', 'nettype', 'udid', 'uid']),
+    zero: Object.freeze(['udid', 'uid']),
+});
+
+// KuGou's signed search (sources/kugou/core/kugouRequests.ts buildKugouAnonymousSearch): its signature headers are the
+// page's to make (the signature covers the query). Its query is checked, not re-ordered: the signature is over the values
+// as read, sorted by name, so the query as the relay writes it out again verifies as the page's did. `page` is the
+// rule's own (the fallback asks for the first page, the source's search pages on).
+export const KUGOU_SIGNED_SEARCH = Object.freeze({
+    platform: 'kugou',
+    origin: 'http://complexsearch.kugou.com',
+    paths: Object.freeze(['/v2/search/song']),
+    methods: Object.freeze(['GET']),
+    headers: Object.freeze({ 'User-Agent': 'Android14-1070-11070-201-0-SearchSong-wifi', 'x-router': 'complexsearch.kugou.com' }),
+    pass: Object.freeze(['KG-Rec', 'KG-RC', 'KG-CLIENTTIMEMS', 'mid']),
+});
+export const KUGOU_SIGNED_SEARCH_QUERY = Object.freeze({
+    sorttype: fixed('0'),
+    keyword: KEYWORD,
+    pagesize: { int: [1, 100] },
+    userid: fixed('0'),
+    appid: fixed('3116'),
+    token: fixed(''),
+    clienttime: { int: [0] },
+    iscorrection: fixed('1'),
+    uuid: fixed('-'),
+    mid: MD5_HEX,
+    dfid: fixed('-'),
+    clientver: fixed('11070'),
+    platform: fixed('AndroidFilter'),
+    signature: MD5_HEX,
+});
 
 export default Object.freeze({
     timeoutMs: 5000,
@@ -75,40 +112,12 @@ export default Object.freeze({
                 Object.freeze({ module: 'music.musichallSong.PlayLyricInfo', method: 'GetPlayLyricInfo' }),
                 Object.freeze({ module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq' }),
             ]),
-            // The lite client's description as the QQ source's anonymous calls give it (sources/qq/core/
-            // qqLyricProvider.ts requestQQ); its ids only as 0. Anything else (authst, uin, a key: a sign-in) is dropped.
-            bodyComm: Object.freeze({
-                keys: Object.freeze(['ct', 'cv', 'v', 'os_ver', 'phonetype', 'rom', 'tmeAppID', 'nettype', 'udid', 'uid']),
-                zero: Object.freeze(['udid', 'uid']),
-            }),
+            bodyComm: QQ_MUSICU_COMM,
         }),
-        // The signed search: its signature headers are the page's to make (the signature covers the query). Its query is
-        // checked, not re-ordered: the signature is over the values as read, sorted by name, so the query as the relay
-        // writes it out again verifies as the page's did.
         Object.freeze({
-            platform: 'kugou',
-            origin: 'http://complexsearch.kugou.com',
-            paths: Object.freeze(['/v2/search/song']),
-            methods: Object.freeze(['GET']),
-            headers: Object.freeze({ 'User-Agent': 'Android14-1070-11070-201-0-SearchSong-wifi', 'x-router': 'complexsearch.kugou.com' }),
-            pass: Object.freeze(['KG-Rec', 'KG-RC', 'KG-CLIENTTIMEMS', 'mid']),
-            query: query({
-                sorttype: fixed('0'),
-                keyword: KEYWORD,
-                pagesize: { int: [1, 100] },
-                page: fixed('1'),
-                userid: fixed('0'),
-                appid: fixed('3116'),
-                token: fixed(''),
-                clienttime: { int: [0] },
-                iscorrection: fixed('1'),
-                uuid: fixed('-'),
-                mid: MD5_HEX,
-                dfid: fixed('-'),
-                clientver: fixed('11070'),
-                platform: fixed('AndroidFilter'),
-                signature: MD5_HEX,
-            }),
+            ...KUGOU_SIGNED_SEARCH,
+            // The fallback asks for the first page only.
+            query: query({ ...KUGOU_SIGNED_SEARCH_QUERY, page: fixed('1') }),
         }),
         Object.freeze({
             platform: 'kugou',

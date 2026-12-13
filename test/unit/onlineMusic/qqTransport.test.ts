@@ -829,7 +829,7 @@ describe('QQ Music Web transport', () => {
 // 直发 musicu 的请求（按数字 songid 查歌、批量查歌）：不经 qq-music-api 后端，桌面端直连，网页版经同源的 /api/lyric-proxy。
 describe('QQ musicu requests', () => {
     const RELAYED = '/api/lyric-proxy?url=https%3A%2F%2Fu.y.qq.com%2Fcgi-bin%2Fmusicu.fcg';
-    const DETAIL = { module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq', param: { song_type: 0, song_id: 97773 } };
+    const DETAIL = { module: 'music.pf_song_detail_svr', method: 'get_song_detail_yqq', param: { song_type: 0, song_id: 97773 } } as const;
     // QQ 的回答是 text/plain 的 JSON（实测）。
     const musicuAnswer = (body: unknown, init: ResponseInit = {}) => new Response(
         typeof body === 'string' ? body : JSON.stringify(body),
@@ -1009,6 +1009,28 @@ describe('QQ musicu requests', () => {
         const error = await failureOf(requestQqMusicu({ q0: DETAIL }));
         expect(error).toMatchObject({ code: 'network', message: `QQ musicu request failed: ${status}` });
         expect(error?.httpStatus).toBeUndefined();
+    });
+
+    // 中转自己的回答带 X-Folia-Relay：拒绝（不在放行表里）的 403 不是 QQ 的 403，失败的 504 也不是 QQ 的。
+    it.each([
+        ['refused', 403, 'a musicu call not in the table'],
+        ['failed', 504, 'no answer in time'],
+    ])('drops the status of an answer the web relay marks as its own (%s %s), and says why', async (relay, status, reason) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(reason, {
+            status, headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Folia-Relay': relay },
+        })));
+        const { requestQqMusicu } = await import('../../../sources/qq/core/qqTransport');
+
+        const error = await failureOf(requestQqMusicu({ q0: DETAIL }));
+        expect(error).toMatchObject({ code: 'network', message: `QQ musicu request failed: ${status} (relay ${relay}: ${reason})` });
+        expect(error?.httpStatus).toBeUndefined();
+    });
+
+    it("keeps the status of QQ's own 403 the web relay hands on, unmarked", async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })));
+        const { requestQqMusicu } = await import('../../../sources/qq/core/qqTransport');
+
+        await expect(requestQqMusicu({ q0: DETAIL })).rejects.toMatchObject({ code: 'network', httpStatus: 403 });
     });
 
     // 只托管静态文件、没有 /api/lyric-proxy 的部署：是连不上，不是「这条路由没有」。
