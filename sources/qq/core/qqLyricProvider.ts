@@ -44,8 +44,10 @@ async function requestQQ(method: string, module: string, param: unknown): Promis
     };
 
     const response = await sendQqMusicuPayload(payload, QQ_LYRIC_REQUEST_LIMIT_MS);
-    if (response.status < 200 || response.status > 299) {
-        throw new Error(`QQ Music API request failed: ${response.status}`);
+    if (response.relay || response.status < 200 || response.status > 299) {
+        // The web relay's own answer (refused, failed) says why; it is not QQ's.
+        const said = response.relay ? ` (relay ${response.relay}: ${response.text.slice(0, 200)})` : '';
+        throw new Error(`QQ Music API request failed: ${response.status}${said}`);
     }
 
     const data = fieldsOf(JSON.parse(response.text));

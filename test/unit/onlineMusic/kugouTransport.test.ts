@@ -526,6 +526,20 @@ describe('KuGou transports', () => {
             expect(proxyFailure.said).toEqual({ case: 'unreachable' });
         });
 
+        // The relay's own refusal (not in its table) carries X-Folia-Relay: its 403 is not m.kugou.com's.
+        it.each([['refused', 403], ['failed', 504]])('drops the status of an answer the lyric proxy marks as its own (%s %s)', async (relay, status) => {
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(new Response('not in the lyric relay table', { status, headers: { 'X-Folia-Relay': relay } }))
+                .mockResolvedValueOnce(new Response('', { status: 403 })));
+            const transport = web();
+
+            const own = await legacyFailure(transport);
+            expect((own.error as { httpStatus?: number }).httpStatus).toBeUndefined();
+            expect(own.said).toEqual({ case: 'unreachable' });
+            const kugou = await legacyFailure(transport);
+            expect(kugou.error).toMatchObject({ code: 'network', httpStatus: 403 });
+        });
+
         it('keeps the status main got, which is always m.kugou.com\'s own (500 too)', async () => {
             const statuses = [404, 500];
             const { transport } = desktop({ legacyPlayInfo: async () => ({ status: statuses.shift(), bodyText: '' }) });

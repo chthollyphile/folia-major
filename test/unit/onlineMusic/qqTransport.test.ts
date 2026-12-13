@@ -1011,6 +1011,28 @@ describe('QQ musicu requests', () => {
         expect(error?.httpStatus).toBeUndefined();
     });
 
+    // 中转自己的回答带 X-Folia-Relay：拒绝（不在放行表里）的 403 不是 QQ 的 403，失败的 504 也不是 QQ 的。
+    it.each([
+        ['refused', 403, 'a musicu call not in the table'],
+        ['failed', 504, 'no answer in time'],
+    ])('drops the status of an answer the web relay marks as its own (%s %s), and says why', async (relay, status, reason) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(reason, {
+            status, headers: { 'content-type': 'text/plain; charset=utf-8', 'X-Folia-Relay': relay },
+        })));
+        const { requestQqMusicu } = await import('../../../sources/qq/core/qqTransport');
+
+        const error = await failureOf(requestQqMusicu({ q0: DETAIL }));
+        expect(error).toMatchObject({ code: 'network', message: `QQ musicu request failed: ${status} (relay ${relay}: ${reason})` });
+        expect(error?.httpStatus).toBeUndefined();
+    });
+
+    it("keeps the status of QQ's own 403 the web relay hands on, unmarked", async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })));
+        const { requestQqMusicu } = await import('../../../sources/qq/core/qqTransport');
+
+        await expect(requestQqMusicu({ q0: DETAIL })).rejects.toMatchObject({ code: 'network', httpStatus: 403 });
+    });
+
     // 只托管静态文件、没有 /api/lyric-proxy 的部署：是连不上，不是「这条路由没有」。
     it('reads a web 404 as network with its status, not as unsupported', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Not Found', { status: 404 })));
