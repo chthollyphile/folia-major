@@ -17,7 +17,7 @@ import {
 import { formatSongName } from '../../../utils/songNameFormatter';
 import { useConfirmDialog } from '../../shared/useConfirmDialog';
 import { LyricMatchWindow } from './LyricMatchWindow';
-import { getLocalSongMatchFailureKey, saveLocalSongMatch, saveLocalSongNoMatch } from './localSongMatch';
+import { getLocalSongMatchFailureKey, localSongLyricMatchInfo, saveLocalSongMatch, saveLocalSongNoMatch } from './localSongMatch';
 import { useLyricMatchSearch } from './useLyricMatchSearch';
 
 // src/components/modal/lyric-match/LocalSongLyricMatch.tsx
@@ -46,30 +46,30 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
     const [lyricsSource, setLyricsSource] = useState<'local' | 'embedded' | 'online' | undefined>(song.lyricsSource || 'online');
     const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
     const [metadataSwitch, setMetadataSwitch] = useState<boolean | undefined>(undefined);
-    // What the song shows and where it comes from (its assignment); until read, its title's origin stands in.
-    const [shown, setShown] = useState<LocalSongShownMetadata | null>(null);
+    // What the song shows and where it comes from (its assignment); until read, its title's origin stands in. Kept with
+    // the song it was read for: another song's is not this one's. Read, or failed to (null then), the search that opens
+    // the window starts: its text and the scores are made of it.
+    const [shownRead, setShownRead] = useState<{ song: LocalSong; shown: LocalSongShownMetadata | null } | null>(null);
     useEffect(() => {
         let current = true;
         loadLocalSongShownMetadata(song).then(
-            next => { if (current) setShown(next); },
-            (error: unknown) => console.warn('[LyricMatch] Failed to read what the song shows:', error),
+            next => { if (current) setShownRead({ song, shown: next }); },
+            (error: unknown) => {
+                console.warn('[LyricMatch] Failed to read what the song shows:', error);
+                if (current) setShownRead({ song, shown: null });
+            },
         );
         return () => { current = false; };
     }, [song]);
+    const isShownRead = shownRead?.song === song;
+    const shown = isShownRead ? shownRead.shown : null;
     const useOnlineCover = coverSwitch ?? Boolean(song.useOnlineCover);
     const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
 
-    // Derive song information for matching
-    const songInfo = useMemo(() => {
-        const title = song.title || song.fileName.replace(/\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i, '');
-        const artist = song.onlineMetadata?.artists.map(item => item.name).join(', ')
-            || song.importedMetadata.artistNames.join(', ');
-        const durationMs = song.duration || 0;
-        const album = song.onlineMetadata?.album?.name || song.importedMetadata.albumName || '';
-        return { title, artist, album, durationMs };
-    }, [song]);
+    // What the window searches for at first and scores against: the song as it is shown.
+    const songInfo = useMemo(() => localSongLyricMatchInfo(song, shown ?? undefined), [song, shown]);
 
-    const search = useLyricMatchSearch(song, songInfo);
+    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead });
     const { source, selectedResult } = search;
 
     // A chosen result turns the lyrics switch to the match.

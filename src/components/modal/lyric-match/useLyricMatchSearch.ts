@@ -23,6 +23,11 @@ export interface LyricMatchSearchOptions {
      * the person typed is searched on the new source too.
      */
     resetsQueryOnSourceChange?: boolean;
+    /**
+     * False: the song's own search is not made yet (a local file waits for what it shows, the search text and the
+     * scores being made of it). It is made once this turns true. True when left out.
+     */
+    ready?: boolean;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -43,7 +48,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -95,11 +100,12 @@ export const useLyricMatchSearch = (
         }
     };
 
-    // A song starts from its own search text.
+    // A song starts from its own search text, once it is ready.
     useEffect(() => {
+        if (!ready) return;
         setQuery(songQuery);
         void runSearch(songQuery, source, true);
-    }, [song]);
+    }, [song, ready]);
 
     useEffect(() => {
         if (searchedSourceRef.current === source) return;
