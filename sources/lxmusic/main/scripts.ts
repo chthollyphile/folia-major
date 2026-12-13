@@ -97,17 +97,19 @@ export const validateLxScript = (code: string): void => {
     if (!/globalThis|EVENT_NAMES|\brequest\b|\bsend\b|\blx\b/.test(code)) throw new LxImportError('not-a-script');
 };
 
-/** 脚本在 inited 里声明的 `sources`：只留认得的平台、动作、音质，别的都丢掉（它是第三方代码给的数据）。 */
-export const sanitizeDeclaredSources = (raw: unknown): LxDeclaredSources => {
+// 洛雪脚本声明里音质字段拼作 `qualitys`，我们存盘的记录用 `qualities`：两处读同一份清洗逻辑，字段名不能混用，
+// 否则存盘的记录读回来找不到音质，会被当成“没写音质”降到 128k。
+const sanitizeSources = (raw: unknown, qualityKey: 'qualitys' | 'qualities'): LxDeclaredSources => {
     const out: LxDeclaredSources = {};
     if (!raw || typeof raw !== 'object') return out;
     for (const platform of LX_PLATFORMS) {
         const entry = (raw as Record<string, unknown>)[platform];
         if (!entry || typeof entry !== 'object') continue;
-        const { actions, qualitys } = entry as { actions?: unknown; qualitys?: unknown };
+        const actions = (entry as { actions?: unknown }).actions;
+        const qualities = (entry as Record<string, unknown>)[qualityKey];
         const kept: LxPlatformSupport = {
             actions: LX_ACTIONS.filter(action => Array.isArray(actions) && actions.includes(action)),
-            qualities: LX_QUALITIES.filter(quality => Array.isArray(qualitys) && qualitys.includes(quality)),
+            qualities: LX_QUALITIES.filter(quality => Array.isArray(qualities) && qualities.includes(quality)),
         };
         if (!kept.actions.includes('musicUrl')) continue;
         // 没写音质的脚本按最低一档算。
@@ -116,6 +118,12 @@ export const sanitizeDeclaredSources = (raw: unknown): LxDeclaredSources => {
     }
     return out;
 };
+
+/** 脚本在 inited 里声明的 `sources`：只留认得的平台、动作、音质，别的都丢掉（它是第三方代码给的数据）。 */
+export const sanitizeDeclaredSources = (raw: unknown): LxDeclaredSources => sanitizeSources(raw, 'qualitys');
+
+/** 从 storage 读回的记录里的 `sources`（已是清洗后的形状），再按同样的白名单过一遍。 */
+const sanitizeStoredSources = (raw: unknown): LxDeclaredSources => sanitizeSources(raw, 'qualities');
 
 /** 模组 storage 里这里用到的那几个方法。 */
 export interface ScriptStorage {
@@ -143,7 +151,7 @@ export const createScriptLibrary = (storage: ScriptStorage) => {
         if (cache) return cache;
         const [index, activeId, platform] = await Promise.all([storage.get(INDEX_KEY), storage.get(ACTIVE_KEY), storage.get(PLATFORM_KEY)]);
         const records = (Array.isArray(index) ? index.filter(isRecord) : [])
-            .map(record => ({ ...record, sources: sanitizeDeclaredSources(record.sources) }));
+            .map(record => ({ ...record, sources: sanitizeStoredSources(record.sources) }));
         cache = {
             records,
             activeId: records.some(record => record.id === activeId) ? activeId as string : records[0]?.id ?? null,
