@@ -223,7 +223,7 @@ docker compose -f compose.yaml -f compose.demo.yaml up -d --wait
 ## 匿名歌词保底
 
 某个平台没有音源（比如没接网易云）或用不了时，网页自己匿名去平台网页接口取歌词、歌曲信息和副歌，只用于歌词匹配和本地歌、Navidrome 歌的
-信息匹配，不搜歌、不放歌、不登录：搜索只发歌名和歌手，取歌词、歌曲信息和副歌只发平台的歌曲 id。请求经 gateway 的 `/api/lyric-proxy`（地址上带 `use=fallback`）交给 backend，
+信息匹配，不搜歌、不放歌、不登录：发出的是歌名、歌手、时长（酷狗找歌词时带上）和平台的歌曲 id。请求经 gateway 的 `/api/lyric-proxy`（地址上带 `use=fallback`）交给 backend，
 backend 只放行 `shared/lyricFallbackHosts.mjs` 列出的接口，页面带来的 cookie 不转给平台。不用 `FOLIA_EXTRA_SOURCES`，也不需要额外的容器。
 用户可以在网页的「设置 → 歌词」或命令面板里用「匿名歌词与信息保底」整个关掉；Docker 镜像和桌面版一样带三家：网易云、QQ 音乐、酷狗
 （官方公共网页站只带后两家，见 [外部网页音源模块](../../docs/folium/web-sources.md) 的第 4 节）。

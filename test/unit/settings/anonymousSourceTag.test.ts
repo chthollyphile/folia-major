@@ -29,6 +29,7 @@ vi.mock('@/services/onlineMetadataSearchService', () => ({
     searchOnlineMetadata: () => new Promise(() => undefined),
 }));
 
+const i18n = (await import('@/i18n/config')).default;
 const { isLyricSourceAnonymous } = await import('@/components/shared/anonymousSource');
 const { AnonymousSourceTag } = await import('@/components/shared/AnonymousSourceTag');
 const { LocalSongMetadataMatchDialog } = await import('@/components/modal/LocalSongMetadataMatchDialog');
@@ -70,7 +71,24 @@ describe('the 匿名 tag', () => {
             ));
         });
         expect(marked()).toEqual(['netease']);
-        expect(host.querySelector('[data-anonymous-source]')?.getAttribute('tabindex')).toBe('0');
+        const tag = host.querySelector('[data-anonymous-source]');
+        expect(tag?.getAttribute('tabindex')).toBe('0');
+        // A screen reader hears what it means, not the bare word.
+        expect(tag?.getAttribute('aria-label')).toBe('options.lyricSourceAnonymous：options.lyricSourceAnonymousTip'.replace(/options\.\w+/g, key => i18n.t(key)));
+    });
+
+    it('gives its tooltip the light or dark of the window it is in', async () => {
+        const tipColour = async (isDaylight: boolean) => {
+            await act(async () => {
+                root.render(React.createElement(AnonymousSourceTag, { routes: env.routes, sourceId: 'netease', className: 'x', isDaylight }));
+            });
+            await act(async () => (host.querySelector('[data-anonymous-source]') as HTMLElement).focus());
+            const colour = (document.body.querySelector('[role="tooltip"]') as HTMLElement | null)?.style.backgroundColor;
+            await act(async () => (host.querySelector('[data-anonymous-source]') as HTMLElement).blur());
+            return colour;
+        };
+        expect(await tipColour(true)).toBe('rgb(38, 38, 43)');
+        expect(await tipColour(false)).toBe('rgb(236, 236, 238)');
     });
 
     it('marks the local song metadata match dialog\'s platform buttons by the metadata routes', async () => {

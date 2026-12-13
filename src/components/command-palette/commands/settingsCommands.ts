@@ -190,7 +190,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
         ['platform lyrics', 'own lyrics', 'word timing', 'lyric source', '自带歌词', '逐字歌词', '歌词源', '平台歌词'],
         context => context.settings.toggleKeepProviderWordTiming(),
     ),
-    // 匿名保底的总开关：设置 → 音源页「匿名保底」一组的那个开关。
+    // 匿名保底的总开关：桌面版是设置 → 音源页「匿名保底」一组的那个开关，网页版（没有音源页）在设置 → 歌词的来源一组。
     createToggleCommand(
         'lyric-fallback-toggle',
         'settings',

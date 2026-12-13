@@ -20,7 +20,8 @@ import { useSettingsPage } from './settingsPageContext';
 // src/components/modal/settings/pages/LyricsPage.tsx
 // The 歌词 page: where a song's lyrics come from, the two tools that shift and filter them (their
 // rows open the existing dialogs), the switch that segments lyrics into words with AI by itself, and
-// a folded group with the order in which lyric files beside a local song are preferred.
+// a folded group with the order in which lyric files beside a local song are preferred. On the web,
+// which has no 音源 page, the source group also holds the anonymous lyric fallback's master switch.
 
 const SOURCE: SettingsGroupDef = { id: 'lyrics', titleKey: 'options.settingsHeadingLyricSource' };
 const ADJUST: SettingsGroupDef = { id: 'lyricAdjust', titleKey: 'options.settingsHeadingLyricTiming' };

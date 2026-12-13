@@ -209,7 +209,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                                 <button type="button" onClick={() => { setSource(item); setResults([]); setSelected(null); }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
                                     {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
                                 </button>
-                                <AnonymousSourceTag routes={routes} sourceId={item} className="bg-current/10 opacity-70" />
+                                <AnonymousSourceTag routes={routes} sourceId={item} isDaylight={isDaylight} className="bg-current/10 opacity-70" />
                             </span>
                         ))}
                     </div>

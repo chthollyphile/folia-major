@@ -67,7 +67,7 @@ export default {
     "openFromLyrics": "Open it in Sources",
     "groupFallback": "Anonymous fallback",
     "fallbackToggle": "Anonymous lyrics and details fallback",
-    "fallbackHint": "When a platform is not installed or not ready, fetch lyrics, song details and choruses anonymously from its web interface; only the title, artist and the platform’s song id are sent",
+    "fallbackHint": "When a platform is not installed or not ready, fetch lyrics, song details and choruses anonymously from its web interface; what is sent is the title, artist, duration and the platform’s song id",
     "fallbackStatus_source": "Provided by its source",
     "fallbackStatus_fallback": "Fallback in use",
     "fallbackStatus_switched-off": "You switched this platform off",

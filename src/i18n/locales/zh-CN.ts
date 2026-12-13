@@ -67,7 +67,7 @@ export default {
     "openFromLyrics": "去「音源」里打开",
     "groupFallback": "匿名保底",
     "fallbackToggle": "匿名歌词与信息保底",
-    "fallbackHint": "没有装某个平台、或平台没就绪时，匿名从平台网页接口取歌词、歌曲信息和副歌；只发出歌名、歌手和平台的歌曲 id",
+    "fallbackHint": "没有装某个平台、或平台没就绪时，匿名从平台网页接口取歌词、歌曲信息和副歌；发出的是歌名、歌手、时长和平台的歌曲 id",
     "fallbackStatus_source": "由音源提供",
     "fallbackStatus_fallback": "保底在用",
     "fallbackStatus_switched-off": "你停用了这个平台",

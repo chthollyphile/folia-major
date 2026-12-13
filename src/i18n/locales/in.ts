@@ -67,7 +67,7 @@ export default {
     "openFromLyrics": "Buka di Sumber",
     "groupFallback": "Cadangan anonim",
     "fallbackToggle": "Cadangan lirik dan info anonim",
-    "fallbackHint": "Saat sebuah platform tidak terpasang atau belum siap, ambil lirik, info lagu, dan reff secara anonim dari antarmuka web platform; hanya judul, artis, dan ID lagu di platform yang dikirim",
+    "fallbackHint": "Saat sebuah platform tidak terpasang atau belum siap, ambil lirik, info lagu, dan reff secara anonim dari antarmuka web platform; yang dikirim adalah judul, artis, durasi, dan ID lagu di platform",
     "fallbackStatus_source": "Disediakan oleh sumbernya",
     "fallbackStatus_fallback": "Cadangan sedang dipakai",
     "fallbackStatus_switched-off": "Anda menonaktifkan platform ini",

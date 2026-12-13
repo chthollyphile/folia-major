@@ -67,7 +67,7 @@ export default {
     "openFromLyrics": "Mở trong Nguồn",
     "groupFallback": "Dự phòng ẩn danh",
     "fallbackToggle": "Dự phòng lời bài hát và thông tin ẩn danh",
-    "fallbackHint": "Khi một nền tảng chưa được cài hoặc chưa sẵn sàng, lấy lời bài hát, thông tin bài hát và điệp khúc một cách ẩn danh từ giao diện web của nền tảng; chỉ gửi tên bài hát, nghệ sĩ và ID bài hát trên nền tảng",
+    "fallbackHint": "Khi một nền tảng chưa được cài hoặc chưa sẵn sàng, lấy lời bài hát, thông tin bài hát và điệp khúc một cách ẩn danh từ giao diện web của nền tảng; dữ liệu gửi đi là tên bài hát, nghệ sĩ, thời lượng và ID bài hát trên nền tảng",
     "fallbackStatus_source": "Do nguồn cung cấp",
     "fallbackStatus_fallback": "Đang dùng dự phòng",
     "fallbackStatus_switched-off": "Bạn đã tắt nền tảng này",

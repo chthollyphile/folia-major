@@ -174,6 +174,7 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                             <AnonymousSourceTag
                                                 routes={routes}
                                                 sourceId={id}
+                                                isDaylight={isDaylight}
                                                 className={`mb-2 ${isDaylight ? 'bg-black/5 text-zinc-500' : 'bg-white/10 text-zinc-400'}`}
                                             />
                                         </span>
