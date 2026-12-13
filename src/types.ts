@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { LineRenderHints } from './utils/lyrics/renderHints';
 import type { LyricProviderSource } from './utils/lyrics/lyricSources';
 import type { MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
-import type { LocalSongMetadataMatchState } from './types/localLibrary';
+import type { LocalSongLyricSearchMisses, LocalSongMetadataMatchState } from './types/localLibrary';
 
 export interface LyricRuby {
   text: string;
@@ -1598,6 +1598,7 @@ export interface LocalSong {
   markedPureMusic?: boolean; // User marked the song as instrumental: automatic lyric matching never runs for it
   folderName?: string; // Name of the folder if imported via folder import
   noAutoMatch?: boolean; // If true, do not attempt to auto-match metadata
+  lyricSearchMisses?: LocalSongLyricSearchMisses; // Automatic lyric searches in a row that found nothing
   matchedLyricsSource?: LyricProviderSource;
   matchedLyricsProviderPlatform?: AmllDbPlatform;
 

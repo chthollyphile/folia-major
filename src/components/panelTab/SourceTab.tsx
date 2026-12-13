@@ -23,8 +23,11 @@ import { Segments } from './shell/Segments';
 // lyric file window belong to one song, and go when another song starts.
 
 type SourceTabProps<K extends string> = {
-    /** Where this song's lyrics can come from. None: the row says so. One: its name. Several: a choice. */
-    lyricSources: ReadonlyArray<{ key: K; label: string }>;
+    /**
+     * Where this song's lyrics can come from. None: the row says so. One: its name, with `title` as its tooltip when
+     * given. Several: a choice.
+     */
+    lyricSources: ReadonlyArray<{ key: K; label: string; title?: string }>;
     /** The one in use, of several. */
     activeLyricSource?: K | null;
     /** One short line under the lyric row's name: where the lyrics in use come from, when the choice does not say it. */
@@ -89,7 +92,7 @@ export const SourceTab = <K extends string>({
                         options={lyricSources.map(source => ({ value: source.key, label: source.label }))}
                     />
                 ) : (
-                    <span className="truncate text-[13px] text-[color:var(--st-t2)]">
+                    <span className="truncate text-[13px] text-[color:var(--st-t2)]" title={lyricSources[0]?.title}>
                         {lyricSources[0]?.label ?? t('localMusic.statusNone')}
                     </span>
                 )}

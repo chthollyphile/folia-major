@@ -95,6 +95,13 @@ export function activate(folium) {
   （歌单名之类）用 `folium.i18n.text(...)`。见 [FoliumI18nService](api.md#foliumi18nservice)。
 - 失败抛 `folium.sources.error(code, message, details)` 造的错，宿主按 `code` 认（要登录、没会员、地区限制、网络……），
   见 [FoliumSourceErrorCode](api.md#foliumsourceerrorcode)。
+- **「没有」和「没问到」分开答。** 搜歌（`search@1`）答空页、取歌词（`lyrics@1.getLyrics`）答 `null`，宿主都当成「确实没有」：
+  自动配歌词会把它记作这首歌在这里找不到，连着几次都找不到就不再自动去搜。请求失败、超时、被限流、上游拒绝、回答读不懂，
+  都要抛错，不要吞成 `null` 或空页；宿主把抛错当成「没问到」，不记成没有，以后还会再问。只有确实没有时才答 `null` 或空页，
+  比如歌缺了取歌词必需的标识、上游正常回答了却没有这首的歌词。一条路失败后改走另一条（换匿名再搜之类），另一条也失败时同样抛错，
+  不要拿前一条答的空结果顶上。宿主看不到模组里面做了什么，外部模组也无从审计，只能按这条约定理解你的答案：吞掉的失败会让
+  用户的歌被当成没有歌词、不再去找。这是对已有答法的说明，不是新接口：不守这条的旧模组照常能用，宿主不会因此出错，
+  最多是某首歌的自动搜歌词被提前停下（用户手动搜一次就恢复）。
 - 渲染时要同步读的小东西（会话 token、设备 id）放 `folium.sources.pageStore(id)`，同步读写。
 - 能力或成员的答案随账号、系统变了（getter 的值变了），调 `handle.changed()`，宿主重新读。
 - 不请自来的提示（自己的本地服务停了）用 `handle.notify(...)`。

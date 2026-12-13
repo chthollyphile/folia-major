@@ -1281,13 +1281,12 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                     if (offset === 0 && rawItems.length === 0) {
                         console.warn('[KugouProvider] authenticated search returned no items, retrying anonymously');
                         rememberKugouAnonymousSearchFallback(fallbackKey);
-                        try {
-                            const anonymous = await anonymousSearchPage(query, page, limit, offset);
-                            // Its next offset moves on with the rows KuGou gave (pageOfWithRawItemCount): it gave some.
-                            if ((anonymous.nextOffset ?? offset) > offset) return anonymous;
-                        } catch (error) {
-                            console.warn('[KugouProvider] anonymous search retry failed', error);
-                        }
+                        // A retry that fails is thrown, not answered with the authenticated empty page: that page may be
+                        // only an expired sign-in's, and an empty page tells the host there is no such song
+                        // (docs/folium/sources.md, section 3).
+                        const anonymous = await anonymousSearchPage(query, page, limit, offset);
+                        // Its next offset moves on with the rows KuGou gave (pageOfWithRawItemCount): it gave some.
+                        if ((anonymous.nextOffset ?? offset) > offset) return anonymous;
                     } else if (offset === 0) {
                         forgetKugouAnonymousSearchFallback(fallbackKey);
                     }

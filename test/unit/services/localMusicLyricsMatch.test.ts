@@ -45,6 +45,8 @@ vi.mock('@/stores/useLyricSettingsStore', () => ({
 
 const LYRIC_FIELDS = new Set([
     'matchedLyrics', 'matchedIsPureMusic', 'matchedLyricsSongId', 'matchedLyricsSource', 'matchedLyricsProviderPlatform',
+    // A hit forgets the misses in a row counted before it (localLyricSearchStop.ts).
+    'lyricSearchMisses',
 ]);
 
 const song = (): LocalSong => ({
@@ -122,6 +124,7 @@ describe('matchLocalSongLyrics', () => {
             songHasLyrics: false,
             retryWithoutAlbum: true,
             fallbackPriority: 'foreground',
+            onOutcome: expect.any(Function),
         });
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
         const [songId, patch, options] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];

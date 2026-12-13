@@ -378,6 +378,7 @@ export type LocalSongLyricPatch = Partial<Pick<
     | 'matchedLyricsSongId'
     | 'matchedLyricsSource'
     | 'matchedLyricsProviderPlatform'
+    | 'lyricSearchMisses'
     | 'markedPureMusic'
     | 'lyricsSource'
 >>;

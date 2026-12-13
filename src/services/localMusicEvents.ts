@@ -19,6 +19,13 @@ export interface LocalSongsPatchedDetail {
  */
 export const LOCAL_SONG_MATCH_STORED_EVENT = 'folia-local-song-match-stored';
 
+/**
+ * These songs' automatic lyric search stopped (misses in a row) or was let go again (localLyricSearchStop.ts). Only
+ * what names the stop listens (the local tab); the views have nothing to swap in, and a record swapped into an open
+ * match window would start its search over. Same detail as LOCAL_SONGS_PATCHED_EVENT.
+ */
+export const LOCAL_LYRIC_SEARCH_STOP_EVENT = 'folia-local-lyric-search-stop';
+
 export const notifyLocalMusicUpdated = (): void => {
     window.dispatchEvent(new CustomEvent(LOCAL_MUSIC_UPDATED_EVENT));
 };
@@ -31,4 +38,9 @@ export const notifyLocalSongMatchStored = (songIds: readonly string[]): void => 
 export const notifyLocalSongsPatched = (songIds: readonly string[]): void => {
     if (songIds.length === 0) return;
     window.dispatchEvent(new CustomEvent<LocalSongsPatchedDetail>(LOCAL_SONGS_PATCHED_EVENT, { detail: { songIds: [...songIds] } }));
+};
+
+export const notifyLocalLyricSearchStopChanged = (songIds: readonly string[]): void => {
+    if (songIds.length === 0) return;
+    window.dispatchEvent(new CustomEvent<LocalSongsPatchedDetail>(LOCAL_LYRIC_SEARCH_STOP_EVENT, { detail: { songIds: [...songIds] } }));
 };

@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Piano } from 'lucide-react';
 import type { LocalSong, SongResult } from '../../../types';
 import { getLocalCoverAssetUrl } from '../../../services/localCoverAssetUrl';
 import { loadLocalSongShownMetadata, type LocalSongShownMetadata } from '../../../services/localSongShownMetadata';
 import { setLocalSongPureMusicMark } from '../../../services/localSongMatchSelectionService';
+import { forgetLocalSongLyricSearchMisses } from '../../../services/localLyricSearchStop';
 import { setStatusMessage } from '../../../stores/useStatusMessageStore';
 import {
     getLyricMatchSourceLabel,
@@ -70,7 +71,15 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
     // What the window searches for at first and scores against: the song as it is shown.
     const songInfo = useMemo(() => localSongLyricMatchInfo(song, shown ?? undefined), [song, shown]);
 
-    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead });
+    // Searching by hand, or any search of the window finding a candidate, lets the song's automatic lyric search go
+    // again, if it stopped after misses in a row.
+    const songId = song.id;
+    const letSearchGo = useCallback(() => {
+        void forgetLocalSongLyricSearchMisses([songId]).catch((error: unknown) => {
+            console.warn('[LyricMatch] Letting the song\'s lyric search go again failed:', error);
+        });
+    }, [songId]);
+    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead, onSearchByHand: letSearchGo, onFound: letSearchGo });
     const { source, selectedResult } = search;
 
     // A chosen result turns the lyrics switch to the match.

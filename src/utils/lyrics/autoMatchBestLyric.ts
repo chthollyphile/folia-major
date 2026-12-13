@@ -20,6 +20,7 @@ import {
     searchAmllDbLyricCandidates,
 } from './lyricMatchSources';
 import { participants } from '../../services/onlineMusic/crossSource';
+import { sourcesSettledNow } from '../../services/onlineMusic/sourceReadiness';
 import { getLyricSource } from './lyricSources';
 import type { LyricSourceFallbackPriority, PlatformLyricSource } from './lyricSources';
 import type { LocalSongMetadataLyricCandidate } from './localSongMatchContext';
@@ -88,6 +89,11 @@ export interface AutoMatchBestLyricOptions {
      * 'foreground' when left out (playback, the match windows); 'prefetch' for the next song's, ahead of time.
      */
     fallbackPriority?: LyricSourceFallbackPriority;
+    /**
+     * Told once the match has ended (not when it throws) how it ended (AutoMatchOutcome). Only a caller that keeps
+     * count of searches that found nothing passes it (a local song); it changes nothing of the match.
+     */
+    onOutcome?: (outcome: AutoMatchOutcome) => void;
     /** @deprecated Use providerCandidate so the baseline follows the song's provider. */
     neteaseCandidate?: {
         id: number | string;
@@ -120,6 +126,16 @@ export type AutoMatchBestLyricPureMusic = {
 };
 
 export type AutoMatchBestLyricResult = AutoMatchBestLyricMatch | AutoMatchBestLyricPureMusic | null;
+
+/**
+ * How a match ended. 'found': it took something (lyrics or a pure-music verdict). 'none': it took nothing, and that
+ * is the sources' answer: at least one platform source answered, none failed or timed out, and none was left out only
+ * for a while (the sources not settled yet, a fallback paused by its breaker). 'unreached': it took nothing, and
+ * something was not heard (a platform source failed or timed out, was left out for a while, or none answered at all).
+ * AMLL DB's own search counts only when it fails or times out (unreached); its answer alone, empty or not, does not
+ * make a 'none', and a search not made (no title or artist to check an entry against) counts nothing.
+ */
+export type AutoMatchOutcome = 'found' | 'none' | 'unreached';
 
 // Whether `song` is the song picked for `source` in the metadata dialog: by the id the metadata match stores
 // (metadataIdentity.ts), or, as before, by the source's key of its id.
@@ -260,6 +276,11 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
 interface AutoMatchRun {
     // AMLL DB's own search is rate limited: a song gets one round of it, whichever name it is made under.
     amllDbSearched: boolean;
+    // A platform source's search or lyric fetch answered (an empty list too): something was asked and heard back.
+    answered: boolean;
+    // A platform source's search or lyric fetch threw (an upstream refusal, the network, the fallback's gate or breaker)
+    // or timed out: what it would have found is not known.
+    failed: boolean;
 }
 
 // What withTimeout answers for a search that did not answer in time: a failure, not "nothing found".
@@ -341,6 +362,7 @@ async function matchUnderArtist(
         } catch (error) {
             // A search that failed is not made again in this run: the source has no candidate.
             bestCandidates.set(source, null);
+            run.failed = true;
             throw error;
         }
     };
@@ -363,12 +385,17 @@ async function matchUnderArtist(
         }
 
         // One search's songs; TIMED_OUT when it did not answer in time.
-        const search = async (query: string): Promise<SongResult[] | typeof TIMED_OUT> => (await withTimeout<SongResult[] | typeof TIMED_OUT>(
-            access.search(query, AUTO_MATCH_SEARCH_LIMIT, targetSong),
-            PROVIDER_SEARCH_TIMEOUT_MS,
-            `${source} search`,
-            TIMED_OUT,
-        )) ?? [];
+        const search = async (query: string): Promise<SongResult[] | typeof TIMED_OUT> => {
+            const songs = (await withTimeout<SongResult[] | typeof TIMED_OUT>(
+                access.search(query, AUTO_MATCH_SEARCH_LIMIT, targetSong),
+                PROVIDER_SEARCH_TIMEOUT_MS,
+                `${source} search`,
+                TIMED_OUT,
+            )) ?? [];
+            if (songs === TIMED_OUT) run.failed = true;
+            else run.answered = true;
+            return songs;
+        };
         // The song taken among one search's songs, or null.
         const pickAmong = async (songs: SongResult[]): Promise<SongResult | null> => {
             if (picked) {
@@ -407,16 +434,28 @@ async function matchUnderArtist(
             return providerCandidate.lyricsResult;
         }
 
-        return await withTimeout(
-            access.fetch(song, {
-                chorusRanges: activeProviderChorusRanges.length > 0
-                    ? activeProviderChorusRanges
-                    : sharedChorusRanges,
-            }),
-            PROVIDER_LYRIC_TIMEOUT_MS,
-            `${source} lyric fetch for ${song.id}`,
-            null,
-        );
+        let fetched: ProviderLyricsResult | null | typeof TIMED_OUT;
+        try {
+            fetched = await withTimeout<ProviderLyricsResult | null | typeof TIMED_OUT>(
+                access.fetch(song, {
+                    chorusRanges: activeProviderChorusRanges.length > 0
+                        ? activeProviderChorusRanges
+                        : sharedChorusRanges,
+                }),
+                PROVIDER_LYRIC_TIMEOUT_MS,
+                `${source} lyric fetch for ${song.id}`,
+                TIMED_OUT,
+            );
+        } catch (error) {
+            run.failed = true;
+            throw error;
+        }
+        if (fetched === TIMED_OUT) {
+            run.failed = true;
+            return null;
+        }
+        run.answered = true;
+        return fetched;
     };
 
     // Applies chorus behavior from the active provider result to whichever lyric source wins.
@@ -562,12 +601,20 @@ async function matchUnderArtist(
             return null;
         }
         run.amllDbSearched = true;
-        const songs = await withTimeout(
+        // A search that failed or did not answer in time leaves the run's answer unknown (AutoMatchOutcome).
+        const songs = await withTimeout<SongResult[] | typeof TIMED_OUT>(
             searchAmllDbLyricCandidates(searchQuery, targetSong),
             PROVIDER_SEARCH_TIMEOUT_MS,
             'amll search',
-            [],
-        );
+            TIMED_OUT,
+        ).catch((error: unknown): typeof TIMED_OUT => {
+            console.warn('[autoMatchBestLyric] AMLLDB search failed:', error);
+            return TIMED_OUT;
+        });
+        if (songs === TIMED_OUT) {
+            run.failed = true;
+            return null;
+        }
         return selectAmllDbSearchCandidate(songs, targetSong);
     };
 
@@ -725,8 +772,23 @@ export async function autoMatchBestLyric(
     options: AutoMatchBestLyricOptions = {}
 ): Promise<AutoMatchBestLyricResult> {
     // The sources left out of this run, and why, said once (crossSource.ts); the steps below pass them over.
-    participants('lyrics', { report: true });
-    const run: AutoMatchRun = { amllDbSearched: false };
+    const { skipped } = participants('lyrics', { report: true });
+    // Left out only for a while: what they would have answered is not known (AutoMatchOutcome).
+    const outForNow = !sourcesSettledNow() || skipped.some(skip => skip.reason === 'fallback-paused');
+    const run: AutoMatchRun = { amllDbSearched: false, answered: false, failed: false };
+    const result = await matchUnderNames(title, artist, durationMs, options, run);
+    options.onOutcome?.(result !== null ? 'found' : run.answered && !run.failed && !outForNow ? 'none' : 'unreached');
+    return result;
+}
+
+// autoMatchBestLyric's rounds: the given title and artist, then the song's alias, then the other artist name.
+async function matchUnderNames(
+    title: string,
+    artist: string,
+    durationMs: number,
+    options: AutoMatchBestLyricOptions,
+    run: AutoMatchRun,
+): Promise<AutoMatchBestLyricResult> {
     // Only this first round, under the given title and artist, searches a source again without the album.
     const match = await matchUnderArtist(title, artist, durationMs, options, run, options.retryWithoutAlbum === true);
     // The song's own word timing is not final while the source asked first may still list the
