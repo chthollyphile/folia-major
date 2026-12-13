@@ -483,6 +483,7 @@ describe.each(RELAYS)('the relay %s, unmarked', (_file, relay) => {
         ['another rule (a KuGou cover from a QQ one)', 'https://imge.kugou.com/stdmusic/400/x.jpg'],
         ['a path the rule does not list', 'https://y.gtimg.cn/music/other/x.jpg'],
         ['a port', 'https://y.gtimg.cn:8443/music/photo_new/x.jpg'],
+        ['plain http from https', 'http://y.gtimg.cn/music/photo_new/x.jpg'],
         ['no address at all', 'http://[bad'],
     ])('refuses a cover\'s redirect to %s, fetching nothing more', async (_label, location) => {
         const answer = await relay(
@@ -563,7 +564,7 @@ describe('relayLyricProxyRequest', () => {
         await relayLyricProxyRequest({ targetUrl: playInfo, readHeader: () => undefined, fetchImpl });
         await relayLyricProxyRequest({ targetUrl: KUGOU[0][1].target, readHeader: () => undefined, fetchImpl });
 
-        expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([20_000, 15_000, 8000, 8000]);
+        expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([18_000, 15_000, 8000, 8000]);
     });
 
     it('takes a list parameter only as an array of its bounds, each item as listed', async () => {

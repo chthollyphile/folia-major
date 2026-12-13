@@ -47,8 +47,9 @@ const list = (min, max, of) => Object.freeze({ list: Object.freeze({ min, max, o
 const BASE64 = text({ pattern: /^[A-Za-z0-9+/]*={0,2}$/, maxLength: 8192 });
 const MIB = 1024 * 1024;
 // The slow ones get longer than the table's 8 s: musicu (a playlist page of 1000 songs, 2.0 MB, took 2.8 s on
-// 2026-12-13) and covers (up to 10 MiB, and a redirect or two).
-const SLOW_TIMEOUT_MS = 20_000;
+// 2026-12-13) and covers (up to 10 MiB, and a redirect or two). musicu stays under the QQ source's own 20 s
+// (qqTransport.ts), so the relay's reason reaches the page before the page gives up.
+const SLOW_TIMEOUT_MS = 18_000;
 const COVER_TIMEOUT_MS = 15_000;
 const COVER_REDIRECTS = 2;
 

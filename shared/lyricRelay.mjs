@@ -422,6 +422,10 @@ export const relayLyricRequestByRule = async (rule, href, { method, readHeader, 
             next = { ok: false };
         }
         if (!next.ok || next.rule !== rule) return lyricRelayOwnAnswer('refused', 502, 'redirect leaves the lyric relay table');
+        // Never from https down to plain http, though the rule takes both for a first address.
+        if (new URL(at).protocol === 'https:' && new URL(next.href).protocol !== 'https:') {
+            return lyricRelayOwnAnswer('refused', 502, 'redirect drops https');
+        }
         at = next.href;
     }
     let contentType;
