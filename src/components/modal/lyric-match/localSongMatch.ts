@@ -6,8 +6,10 @@ import {
     type ApplyLocalSongMatchSelectionResult,
 } from '../../../services/localSongMatchSelectionService';
 import { buildLocalSongMetadataSearchTarget, normalizeLyricMatchMetadataCandidate } from '../../../services/onlineMetadataSearchService';
+import type { LocalSongShownMetadata } from '../../../services/localSongShownMetadata';
 import { fetchLyricsForMatchSource } from '../../../utils/lyrics/lyricMatchSources';
 import { hasRenderableLyrics } from '../../../utils/lyrics/validity';
+import type { LyricMatchSongInfo } from './useLyricMatchSearch';
 
 // src/components/modal/lyric-match/localSongMatch.ts
 // Matching lyrics by hand for a local file: what is stored for a chosen result and for "no
@@ -23,6 +25,20 @@ export type LocalSongMatchChoice = {
     useOnlineMetadata?: boolean;
     /** `undefined`: the song's lyrics are picked by the configured priority. */
     lyricsSource: 'local' | 'embedded' | 'online' | undefined;
+};
+
+/**
+ * What the lyric match window searches for at first and scores the results against: the song as it is shown, as the
+ * metadata match window takes it (buildLocalSongMetadataSearchTarget). `shown` is what its assignment says; without
+ * it (not read yet, or failed to) the file's artists and album stand in. Never the stored online match as a whole:
+ * it stays stored after 「不使用在线数据」, and a strict match may leave the file's artist shown.
+ */
+export const localSongLyricMatchInfo = (
+    song: LocalSong,
+    shown?: Pick<LocalSongShownMetadata, 'artists' | 'album'>,
+): LyricMatchSongInfo => {
+    const target = buildLocalSongMetadataSearchTarget(song, shown);
+    return { ...target, album: target.album ?? '' };
 };
 
 /**

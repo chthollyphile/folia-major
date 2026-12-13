@@ -8,6 +8,7 @@ import type { ModRuntimeInfo } from '@/mods/types';
 import { searchKugouLyrics, fetchKugouLyrics } from '../../manual/kugouLyricProvider';
 import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import { resetArtistAliasCache } from '@/utils/lyrics/matchAliases';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
 import type { LyricData, SongResult, UnifiedSong } from '@/types';
 import type { PlatformLyricSource } from '@/utils/lyrics/lyricSources';
@@ -829,6 +830,14 @@ describe('autoMatchBestLyric', () => {
             expect(await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000)).toBeNull();
         });
 
+        // Searched again without the album, the original found with it is the one kept for the cover's timing.
+        it('keeps the original found with the album for the cover\'s timing over one found without it', async () => {
+            searchQQLyricsMock.mockImplementation(async query => [qqEntry(query.includes('Covers') ? 'with-album' : 'without-album', 'Lemon', '米津玄師', 'Lemon')]);
+            expect(await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000, { album: 'Covers', retryWithoutAlbum: true }))
+                .toMatchObject({ source: 'qq', qqMid: 'with-album', coverTimingOnly: true });
+            expect(searchQQLyricsMock.mock.calls.map(call => call[0])).toEqual(['Lemon (Cover) - Ado - Covers', 'Lemon (Cover) - Ado']);
+        });
+
         it('takes the cover singer\'s own lyrics over the original\'s', async () => {
             searchQQLyricsMock.mockResolvedValue([qqEntry('original', 'Lemon', '米津玄師', 'Lemon'), qqEntry('cover', 'Lemon', 'Ado', 'Covers')]);
             const result = await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000, { album: 'Covers' });
@@ -990,6 +999,113 @@ describe('autoMatchBestLyric', () => {
             lyricsOfQq().getArtistAliases = vi.fn(async () => { throw new Error('offline'); });
             expect(await autoMatchBestLyric('マリーゴールド', 'あいみょん', 308000, { album: 'マリーゴールド' })).toBeNull();
             warn.mockRestore();
+        });
+    });
+
+    // With `retryWithoutAlbum` (local and Navidrome songs), a source whose search with the album answers with no song
+    // taken is searched once more without it, in the first round only (the given title and artist). The song is still
+    // scored against its album; a failed or timed-out search is not made again. Without it (online songs) one search.
+    describe('searching again without the album', () => {
+        const ALBUM = 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack';
+        // The album is cut to 48 characters in the query (searchQuery.ts).
+        const WITH_ALBUM = 'Main Theme - TENMON - Kumo no Mukou, Yakusoku no Basho Original Soundt';
+        const WITHOUT_ALBUM = 'Main Theme - TENMON';
+        const lyricsOfQq = () => qqProvider().lyrics as unknown as Record<string, unknown>;
+        const qqOf = (name: string, artistName: string, album: string, durationMs: number) => ({
+            id: `qq-${durationMs}`, qqMid: `qq-${durationMs}`, name, durationMs,
+            artists: [{ id: 'tenmon-1', name: artistName }], album: { id: 8, name: album },
+        });
+        const otherTheme = qqOf('MainTheme', '天门', '「彼女と彼女の猫」-Soundtracks', 83000);
+        const ostTheme = qqOf('メインテーマ (Main Theme)', '天门', '劇場映画「雲のむこう、約束の場所 」SoundTracks', 88000);
+        let original: unknown;
+        let hadMember = false;
+        let aliases: ReturnType<typeof vi.fn>;
+        const qqQueries = () => searchQQLyricsMock.mock.calls.map(call => call[0]);
+        beforeEach(() => {
+            resetArtistAliasCache();
+            hadMember = 'getArtistAliases' in lyricsOfQq();
+            original = lyricsOfQq().getArtistAliases;
+            // QQ lists 天门 as てんもん (the alias calibration of #1395), not as TENMON.
+            aliases = vi.fn(async () => ({ 'tenmon-1': ['てんもん'] }));
+            lyricsOfQq().getArtistAliases = aliases;
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [], hasMore: false, nextOffset: 0 });
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+            // #1395 as QQ answers it: nothing for the query with the album; without it, another OST's theme and this one's.
+            searchQQLyricsMock.mockImplementation(async query => (query.includes('Kumo') ? [] : [otherTheme, ostTheme]));
+        });
+        afterEach(() => {
+            if (hadMember) lyricsOfQq().getArtistAliases = original;
+            else delete lyricsOfQq().getArtistAliases;
+        });
+
+        it('takes メインテーマ (Main Theme) by 天门 found without the album (#1395)', async () => {
+            const result = await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true });
+            expect(result).toMatchObject({ source: 'qq', id: ostTheme.id, qqMid: ostTheme.qqMid });
+            expect(qqQueries()).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+            // The search without the album asks the aliases as the first one would have.
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
+        it('searches once without the option, as for an online song', async () => {
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM })).toBeNull();
+            expect(qqQueries()).toEqual([WITH_ALBUM]);
+        });
+
+        it('searches again for the song picked in the metadata dialog when only it is wanted', async () => {
+            const metadataCandidate = { source: 'qq' as const, songId: ostTheme.id };
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true, metadataCandidate, exactMatchOnly: true }))
+                .toMatchObject({ source: 'qq', id: ostTheme.id });
+            expect(qqQueries()).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+        });
+
+        it('does not search again when the search with the album fails', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            searchQQLyricsMock.mockRejectedValue(new Error('network'));
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true })).toBeNull();
+            expect(qqQueries()).toEqual([WITH_ALBUM]);
+            warn.mockRestore();
+        });
+
+        it('does not search again when the search with the album times out', async () => {
+            vi.useFakeTimers();
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+                searchQQLyricsMock.mockImplementation(query => (query.includes('Kumo') ? new Promise(() => {}) : Promise.resolve([otherTheme, ostTheme])));
+                const pending = autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true });
+                await vi.advanceTimersByTimeAsync(20_000);
+                await expect(pending).resolves.toBeNull();
+                expect(qqQueries()).toEqual([WITH_ALBUM]);
+            } finally {
+                warn.mockRestore();
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not search again when the search with the album finds a song taken', async () => {
+            const asWritten = qqOf('Main Theme', 'TENMON', ALBUM, 88000);
+            searchQQLyricsMock.mockResolvedValue([asWritten]);
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true })).toMatchObject({ source: 'qq', id: asWritten.id });
+            expect(qqQueries()).toEqual([WITH_ALBUM]);
+        });
+
+        it('searches once for a song with no album', async () => {
+            searchQQLyricsMock.mockResolvedValue([]);
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { retryWithoutAlbum: true })).toBeNull();
+            expect(qqQueries()).toEqual([WITHOUT_ALBUM]);
+        });
+
+        it('does not search again without the album under the alias or the other artist name', async () => {
+            searchQQLyricsMock.mockResolvedValue([]);
+            const searchAlias = vi.fn(async () => ({ song: {} as SongResult, title: 'メインテーマ', artist: '天門' }));
+            const alternateArtist = vi.fn(async () => 'てんもん');
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true, searchAlias, alternateArtist })).toBeNull();
+            expect(qqQueries()).toEqual([
+                WITH_ALBUM,
+                WITHOUT_ALBUM,
+                'メインテーマ - 天門 - Kumo no Mukou, Yakusoku no Basho Original Soundt',
+                'Main Theme - てんもん - Kumo no Mukou, Yakusoku no Basho Original Soundt',
+            ]);
         });
     });
 

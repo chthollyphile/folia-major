@@ -68,6 +68,14 @@ export interface AutoMatchBestLyricOptions {
      * `providerCandidate` count without it.
      */
     songHasLyrics?: boolean;
+    /**
+     * A platform source whose search with the album answers with no song taken is searched once more without it, in
+     * the round under the given title and artist only; the songs are still scored against the album. Off when left
+     * out. Local and Navidrome songs pass it: their album is the file's own tag, which a platform may not list (a long
+     * soundtrack title). An online song's album is its platform's own, so searching again would seldom find more and
+     * could hold its start back by up to one search timeout per source.
+     */
+    retryWithoutAlbum?: boolean;
     /** Another name the artist may be listed under; asked for only when the given one finds nothing. */
     alternateArtist?: () => Promise<string | null>;
     /**
@@ -254,11 +262,15 @@ interface AutoMatchRun {
     amllDbSearched: boolean;
 }
 
+// What withTimeout answers for a search that did not answer in time: a failure, not "nothing found".
+const TIMED_OUT = Symbol('timed out');
+
 /**
  * Searches and matches the best lyric across the lyric sources of lyricSources.ts.
  * Source priority follows the configured preference, while word-by-word lyrics outrank line-by-line lyrics.
  * A match is considered perfect if duration difference is <= 3s and title is matched.
  * Returns the parsed lyrics and matching details, or null if no reliable match is found.
+ * `searchesWithoutAlbum`: options.retryWithoutAlbum, for the round under the given title and artist only.
  */
 async function matchUnderArtist(
     title: string,
@@ -266,8 +278,11 @@ async function matchUnderArtist(
     durationMs: number,
     options: AutoMatchBestLyricOptions,
     run: AutoMatchRun,
+    searchesWithoutAlbum = false,
 ): Promise<AutoMatchBestLyricResult> {
     const searchQuery = buildLyricSearchQuery(title, artist, options.album);
+    const albumlessQuery = buildLyricSearchQuery(title, artist);
+    const queryWithoutAlbum = searchesWithoutAlbum && albumlessQuery !== searchQuery ? albumlessQuery : null;
     const normalizedDurationMs = normalizeLyricMatchDurationMs(durationMs);
     console.log(`[autoMatchBestLyric] Initiating best lyric auto-match for "${searchQuery}" (Duration: ${normalizedDurationMs}ms)`);
     const targetSong = { title, artist, album: options.album, durationMs: normalizedDurationMs };
@@ -347,28 +362,42 @@ async function matchUnderArtist(
             };
         }
 
-        const songs = (await withTimeout(
-            access.search(searchQuery, AUTO_MATCH_SEARCH_LIMIT, targetSong),
+        // One search's songs; TIMED_OUT when it did not answer in time.
+        const search = async (query: string): Promise<SongResult[] | typeof TIMED_OUT> => (await withTimeout<SongResult[] | typeof TIMED_OUT>(
+            access.search(query, AUTO_MATCH_SEARCH_LIMIT, targetSong),
             PROVIDER_SEARCH_TIMEOUT_MS,
             `${source} search`,
-            []
+            TIMED_OUT,
         )) ?? [];
-        if (picked) {
-            const exactCandidate = songs.find(song => isSelectedMetadataCandidate(source, song, picked));
-            if (exactCandidate || options.exactMatchOnly) {
-                return exactCandidate ?? null;
+        // The song taken among one search's songs, or null.
+        const pickAmong = async (songs: SongResult[]): Promise<SongResult | null> => {
+            if (picked) {
+                const exactCandidate = songs.find(song => isSelectedMetadataCandidate(source, song, picked));
+                if (exactCandidate || options.exactMatchOnly) {
+                    return exactCandidate ?? null;
+                }
             }
-        }
-        const pick = selectBestCandidate(source, songs, targetSong);
-        if (pick.coverTiming) coverTimingCandidates.set(source, pick.coverTiming);
-        if (pick.song || !access.artistAliases || !artist.trim()) return pick.song;
-        // None taken: the candidates whose title and length match while the artist does not are scored again with
-        // the other names the source lists for their artists (matchAliases.ts). A cover's timing reads no alias.
-        const near = songs
-            .slice(0, AUTO_MATCH_SEARCH_LIMIT)
-            .filter(song => isNearAliasCandidate(calculateMatchScoreDetails(targetSong, song, 'lyrics')));
-        const aliases = near.length > 0 ? await getMatchArtistAliases(source, access, near) : undefined;
-        return aliases ? selectBestCandidate(source, songs, targetSong, aliases).song : null;
+            const pick = selectBestCandidate(source, songs, targetSong);
+            // The first search's song for a cover's timing stays: the search without the album is the looser one.
+            if (pick.coverTiming && !coverTimingCandidates.has(source)) coverTimingCandidates.set(source, pick.coverTiming);
+            if (pick.song || !access.artistAliases || !artist.trim()) return pick.song;
+            // None taken: the candidates whose title and length match while the artist does not are scored again with
+            // the other names the source lists for their artists (matchAliases.ts). A cover's timing reads no alias.
+            const near = songs
+                .slice(0, AUTO_MATCH_SEARCH_LIMIT)
+                .filter(song => isNearAliasCandidate(calculateMatchScoreDetails(targetSong, song, 'lyrics')));
+            const aliases = near.length > 0 ? await getMatchArtistAliases(source, access, near) : undefined;
+            return aliases ? selectBestCandidate(source, songs, targetSong, aliases).song : null;
+        };
+
+        // A search that failed (thrown) or timed out is not made again without the album: only one that answered.
+        const songs = await search(searchQuery);
+        if (songs === TIMED_OUT) return null;
+        const found = await pickAmong(songs);
+        if (found || !queryWithoutAlbum) return found;
+        console.log(`[autoMatchBestLyric] ${source}: none taken for "${searchQuery}"; searching again as "${queryWithoutAlbum}"`);
+        const songsWithoutAlbum = await search(queryWithoutAlbum);
+        return songsWithoutAlbum === TIMED_OUT ? null : await pickAmong(songsWithoutAlbum);
     };
 
     // The source's lyrics for `song`: those already in hand when it is the active song, else fetched.
@@ -698,7 +727,8 @@ export async function autoMatchBestLyric(
     // The sources left out of this run, and why, said once (crossSource.ts); the steps below pass them over.
     participants('lyrics', { report: true });
     const run: AutoMatchRun = { amllDbSearched: false };
-    const match = await matchUnderArtist(title, artist, durationMs, options, run);
+    // Only this first round, under the given title and artist, searches a source again without the album.
+    const match = await matchUnderArtist(title, artist, durationMs, options, run, options.retryWithoutAlbum === true);
     // The song's own word timing is not final while the source asked first may still list the
     // song under its original name (a title in Latin letters, say).
     const ownWordsAfterAsking = match !== null && !match.isPureMusic

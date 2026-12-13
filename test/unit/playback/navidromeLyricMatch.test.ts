@@ -84,6 +84,16 @@ describe('Navidrome lyric match, at play and ahead of time', () => {
         mocks.findNavidromeLyricFallback.mockResolvedValue(null);
     });
 
+    // A library song's album is its own tag, not the platform's: a source is searched again without it (autoMatchBestLyric).
+    it('asks the match to search again without the album, at play and ahead of time', async () => {
+        mocks.autoMatchBestLyric.mockResolvedValue(null);
+        await prematchNavidromeSongLyrics(unified(carrier()));
+        await flush();
+        await matchNavidromeSongLyricsOnPlay(carrier('n2'));
+        expect(mocks.autoMatchBestLyric).toHaveBeenCalledTimes(2);
+        for (const call of mocks.autoMatchBestLyric.mock.calls) expect(call[3]).toMatchObject({ retryWithoutAlbum: true });
+    });
+
     it('matches the next song at prefetch priority, stores nothing, and the play takes the match and stores it', async () => {
         mocks.autoMatchBestLyric.mockResolvedValue(best);
         const song = carrier();

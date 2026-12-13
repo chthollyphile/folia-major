@@ -120,6 +120,7 @@ describe('matchLocalSongLyrics', () => {
             metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
             songHasLyrics: false,
+            retryWithoutAlbum: true,
             fallbackPriority: 'foreground',
         });
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
@@ -129,6 +130,13 @@ describe('matchLocalSongLyrics', () => {
         expect(patch).toMatchObject({ matchedLyrics: found.lyrics, matchedLyricsSongId: 'mid-987', matchedLyricsSource: 'qq' });
         // 写回时在事务里按最新记录检查：匹配途中被标记为纯音乐就放弃。
         expect(options).toEqual({ skipIfMarkedPureMusic: true });
+    });
+
+    // A local song's album is its own tag, not the platform's: a source is searched again without it (autoMatchBestLyric).
+    it('asks the match to search again without the album', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(null);
+        await matchLocalSongLyrics(song());
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[0][3]).toMatchObject({ retryWithoutAlbum: true });
     });
 
     it('fetches an online match when online lyrics are preferred over local lyrics', async () => {

@@ -23,6 +23,12 @@ export interface LyricMatchSearchOptions {
      * the person typed is searched on the new source too.
      */
     resetsQueryOnSourceChange?: boolean;
+    /**
+     * False: the song's own search is not made yet (a local file waits for what it shows, the search text and the
+     * scores being made of it); the window shows it searching, with nothing found. It is made once this turns true.
+     * True when left out.
+     */
+    ready?: boolean;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -43,7 +49,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -95,14 +101,25 @@ export const useLyricMatchSearch = (
         }
     };
 
-    // A song starts from its own search text.
+    // A song starts from its own search text, once it is ready. Until then it waits: what the song before found, and
+    // its search still under way, are not this one's (saving one would store it on this song).
     useEffect(() => {
         setQuery(songQuery);
-        void runSearch(songQuery, source, true);
-    }, [song]);
+        if (ready) {
+            searchedSourceRef.current = source;
+            void runSearch(songQuery, source, true);
+            return;
+        }
+        requestIdRef.current += 1;
+        setResults([]);
+        setAliases(undefined);
+        setSelectedResult(null);
+        setIsSearching(true);
+    }, [song, ready]);
 
+    // Another source while the song is not ready yet searches nothing: the song's own search, once ready, is on it.
     useEffect(() => {
-        if (searchedSourceRef.current === source) return;
+        if (searchedSourceRef.current === source || !ready) return;
         searchedSourceRef.current = source;
         if (resetsQueryOnSourceChange) {
             setQuery(songQuery);
