@@ -96,6 +96,34 @@ describe('the search of the lyric match window', () => {
         expect(shown()).toEqual({ results: ['a', 'b'], chosen: null, searching: false });
     });
 
+    // A local file waits for what it shows: its search text and scores are made of it.
+    it('searches nothing until the song is ready, then its own text once', async () => {
+        await draw(named, { ready: false });
+        expect(env.asked).toHaveLength(0);
+        await draw(named, { ready: false });
+        expect(env.asked).toHaveLength(0);
+
+        await draw(named, { ready: true });
+        expect(search.query).toBe(OWN_TEXT);
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'qq', text: OWN_TEXT }]);
+        await draw(named, { ready: true });
+        expect(env.asked).toHaveLength(1);
+    });
+
+    it('searches nothing on another tab before the song is ready, then its own text there once', async () => {
+        await draw(named, { ready: false });
+        await does(() => search.setSource('kugou'));
+        expect(env.asked).toHaveLength(0);
+        expect(shown()).toEqual({ results: [], chosen: null, searching: true });
+
+        await draw(named, { ready: true });
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'kugou', text: OWN_TEXT }]);
+
+        // The tab it started on was never searched, so going back there searches it.
+        await does(() => search.setSource('qq'));
+        expect(env.asked.map(({ source }) => source)).toEqual(['kugou', 'qq']);
+    });
+
     it('hands the window how each tab is answered, so the one the fallback answers is marked 匿名', async () => {
         await draw(named);
         expect(search.sources).toEqual(['amll', 'qq', 'kugou']);

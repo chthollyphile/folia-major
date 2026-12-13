@@ -102,6 +102,8 @@ const findNavidromeSongLyricMatch = async (
             album,
             preferredSource: settings.preferredAlternativeLyricSource,
             fallbackPriority: priority,
+            // The album is the server's tag: a source that finds nothing with it is searched again without it.
+            retryWithoutAlbum: true,
         });
         if (bestMatch?.isPureMusic) return { kind: 'pure-music' };
         if (bestMatch && 'lyrics' in bestMatch) {
