@@ -40,6 +40,8 @@ const RING_PATH = 'M20 1H29A10 10 0 0 1 39 11V29A10 10 0 0 1 29 39H11A10 10 0 0 
 const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined, revision: number) => {
     const control = useRef<{ pause: () => void; resume: () => void } | null>(null);
     const ringRef = useRef<SVGPathElement | null>(null);
+    // Whether the pointer or the focus rests on the card: a card replaced meanwhile starts its time over, held.
+    const restingRef = useRef(false);
     useEffect(() => {
         if (persistent || !ms) return;
         let left = ms;
@@ -63,13 +65,14 @@ const useToastTime = (key: string, ms: number | undefined, persistent: boolean |
             hold(false);
         };
         control.current = { pause, resume };
-        resume();
+        if (restingRef.current) hold(true);
+        else resume();
         return () => {
             pause();
             control.current = null;
         };
     }, [key, ms, persistent, revision]);
-    return { control, ringRef };
+    return { control, ringRef, restingRef };
 };
 
 export const StatusToast: React.FC<{
@@ -80,7 +83,7 @@ export const StatusToast: React.FC<{
     const { t } = useTranslation();
     const { ref: toastLayoutRef, invalidate: invalidateLayout } = usePlayerOverlayObstacle('status-toast', 'notification');
     const displayMs = toast.durationMs ?? 3000;
-    const { control: clock, ringRef } = useToastTime(toast.toastKey, displayMs, toast.persistent, toast.toastRevision ?? 0);
+    const { control: clock, ringRef, restingRef } = useToastTime(toast.toastKey, displayMs, toast.persistent, toast.toastRevision ?? 0);
     const { subtitle, quote, countdown, isDaylight } = toast;
 
     // Once dismissed the card is only playing its exit animation: freeze its ring where it was.
@@ -106,6 +109,7 @@ export const StatusToast: React.FC<{
     }, []);
     const rest = (on: boolean) => {
         if (!isPresent) return;
+        restingRef.current = on;
         if (on) clock.current?.pause(); else clock.current?.resume();
         if (openTimer.current !== null) window.clearTimeout(openTimer.current);
         openTimer.current = opens ? window.setTimeout(() => setOpen(on), on ? OPEN_AFTER_MS : CLOSE_AFTER_MS) : null;
