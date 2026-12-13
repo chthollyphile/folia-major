@@ -209,7 +209,9 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                     </div>
                     <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-current/10"><X size={19} /></button>
                 </header>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+                {/* The window is at most 82vh: what is between the header and the actions scrolls, so a short window never
+                    cuts the action row off. */}
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 custom-scrollbar">
                     <div className="flex gap-2">
                         {sources.map(item => (
                             <button key={item} type="button" onClick={() => {
@@ -291,27 +293,27 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                             </button>
                         </div>
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <button type="button" disabled={busy} onClick={() => void useLocalInfo()} className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500 disabled:opacity-35">
-                                {restoringLocalInfo && <Loader2 size={15} className="animate-spin" />}{t('localMusic.dontUseOnlineMetadata')}
-                            </button>
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void togglePureMusicMark()}
-                                aria-pressed={Boolean(song.markedPureMusic)}
-                                title={t('localMusic.markPureMusicHint')}
-                                className={`flex items-center gap-2 rounded-xl border border-violet-500/40 px-4 py-3 text-sm font-bold text-violet-500 disabled:opacity-35 ${song.markedPureMusic ? 'bg-violet-500/25' : 'bg-violet-500/10'}`}
-                            >
-                                {markingPureMusic ? <Loader2 size={15} className="animate-spin" /> : <Piano size={15} />}
-                                {t(song.markedPureMusic ? 'localMusic.unmarkPureMusic' : 'localMusic.markPureMusic')}
-                            </button>
-                        </div>
-                        <button type="button" disabled={!selected || busy} onClick={() => void apply()} className="ml-auto flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-35">
-                            {applying && <Loader2 size={15} className="animate-spin" />}{t('localMusic.applyMetadataMatch')}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-current/10 px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <button type="button" disabled={busy} onClick={() => void useLocalInfo()} className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500 disabled:opacity-35">
+                            {restoringLocalInfo && <Loader2 size={15} className="animate-spin" />}{t('localMusic.dontUseOnlineMetadata')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void togglePureMusicMark()}
+                            aria-pressed={Boolean(song.markedPureMusic)}
+                            title={t('localMusic.markPureMusicHint')}
+                            className={`flex items-center gap-2 rounded-xl border border-violet-500/40 px-4 py-3 text-sm font-bold text-violet-500 disabled:opacity-35 ${song.markedPureMusic ? 'bg-violet-500/25' : 'bg-violet-500/10'}`}
+                        >
+                            {markingPureMusic ? <Loader2 size={15} className="animate-spin" /> : <Piano size={15} />}
+                            {t(song.markedPureMusic ? 'localMusic.unmarkPureMusic' : 'localMusic.markPureMusic')}
                         </button>
                     </div>
+                    <button type="button" disabled={!selected || busy} onClick={() => void apply()} className="ml-auto flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-35">
+                        {applying && <Loader2 size={15} className="animate-spin" />}{t('localMusic.applyMetadataMatch')}
+                    </button>
                 </div>
             </div>
             {confirmDialog}
