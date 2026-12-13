@@ -18,20 +18,16 @@
 
 .bravais-seam .bravais-seam-home.bravais-seam-home-wide.has-obi { grid-template-rows: minmax(0, 1fr) auto auto; }
 
-/* 书背：整条底色带一点圆脊的明暗。绝对定位、往下伸出一整屏：缝底下给播放条留的那截里书背也不断，多出来的由
-   .bravais-seam 的 overflow 剪掉。 */
+/* 书背一栏和目录页同一块扁平的底（缝的纸），不另画底色与明暗（2026-12-14 用户：左边改成一体的扁平）；两栏之间留
+   一道淡细线分隔（同天用户：中间还是加一道分隔线），和其它细线一样 1px、16%。往下伸出一整屏：播放条后面也不断，
+   多出来的由 .bravais-seam 的 overflow 剪掉；腰封从它上面横过去。这一层另挂天头那道细线。 */
 .bravais-wide-spine {
     position: absolute;
     top: 0;
     bottom: -100vh;
     left: 0;
     width: 76px;
-    background:
-        linear-gradient(90deg,
-            color-mix(in srgb, currentColor 3%, transparent),
-            color-mix(in srgb, currentColor 10%, transparent) 42%,
-            color-mix(in srgb, currentColor 4%, transparent));
-    box-shadow: inset -1px 0 0 color-mix(in srgb, currentColor 14%, transparent), inset 1px 0 0 color-mix(in srgb, currentColor 6%, transparent);
+    border-right: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     pointer-events: none;
 }
 

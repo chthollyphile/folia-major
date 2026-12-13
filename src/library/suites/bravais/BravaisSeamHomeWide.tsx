@@ -21,7 +21,7 @@ import './bravaisHomeWide.css';
 // src/library/suites/bravais/BravaisSeamHomeWide.tsx
 // 首页的宽信息条（home-wide，视口 ≥ 1100px，272px；2026-12-13 用户选定「书背版」）。窄缝（120px）把页签、二级切换、
 // 直达、本页工具、账户、app 工具竖着叠在一列里，多数只剩图标；宽版拆成两栏：
-// - 左栏是书背：书库、折叠、竖排页签（全名），底部是账户头像（登录后）与 app 工具一列；
+// - 左栏是书背：书库、折叠、竖排页签（全名），底部是账户头像（登录后）与 app 工具一列；和右栏同一块扁平的底，不另画底色，两栏之间一道淡细线；
 // - 右栏是目录页：页名（章名）、目录式的二级切换（序号 + 全名 + 图标）、直达、本页工具（图标 + 全名，「过滤当前页」
 //   「有限墙模式」排最前）；
 // - 未登录时账户入口是横跨两栏的「腰封」（强调色整条，「连接在线平台」+ 平台 · 未登录），登录后退回书背里的头像按钮。
@@ -197,7 +197,7 @@ const BravaisSeamHomeWide: React.FC<{
 
     return (
         <div className={`bravais-seam-home bravais-seam-home-wide${account?.guest ? ' has-obi' : ''}`} data-bravais-home-seam data-bravais-home-wide="">
-            {/* 书背的底色与天头细线：一直通到信息条底（播放条后面也不断），腰封从它上面横过去；地脚细线跟着工具列。 */}
+            {/* 书背一栏与目录页同一块扁平的底；这一层画两栏之间的分隔线与天头细线。地脚细线跟着工具列。 */}
             <div className="bravais-wide-spine" aria-hidden><span className="bravais-wide-spine-head" /></div>
             <div className="bravais-wide-rail">
                 <div className="bravais-seam-home-title">{seam.title}</div>

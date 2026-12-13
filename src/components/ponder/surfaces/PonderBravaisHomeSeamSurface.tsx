@@ -146,7 +146,7 @@ const PageGroup: React.FC<{
 /** 书背：「书库」、折叠、竖排页签（全名，选中的是一块实底）。 */
 const SpineTop: React.FC<{ tab: number; outline: string }> = ({ tab, outline }) => (
     <>
-        <span data-ponder-bravais-home-spine style={{ ...relativeRectStyle(H.spine), background: 'linear-gradient(90deg, rgba(255,255,255,0.015), rgba(255,255,255,0.06) 42%, rgba(255,255,255,0.02))', boxShadow: `inset -1px 0 0 ${outline}` }} />
+        <span data-ponder-bravais-home-spine style={{ ...relativeRectStyle(H.spine), boxShadow: `inset -1px 0 0 ${outline}` }} />
         <span style={{ ...relativeRectStyle(H.spineHead), backgroundColor: outline }} />
         <span className="flex justify-center" style={relativeRectStyle(H.title)}>
             <HorizontalGlyphs count={2} height="70%" color={BRAVAIS_SEAM_INK} opacity={0.95} />
