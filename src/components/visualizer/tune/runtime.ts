@@ -156,8 +156,10 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             act,
             left,
             standing: moved.kind !== 'sit',
-            // The music's own move, where it is drawn: a hop anywhere, waving and pointing only where the hands are free.
-            busy: moved.pose.air > 0 || (hands && (moved.kind === 'jump' || moved.kind === 'wave' || moved.pose.arms === 'point')),
+            // The music's own move, where it is drawn: jumping where the figure hops (the free stops, the guitar),
+            // waving and pointing where the hands are free.
+            busy: moved.pose.air > 0 || ((hands || act === 'guitar') && moved.kind === 'jump')
+                || (hands && (moved.kind === 'wave' || moved.pose.arms === 'point')),
             calm,
             still: Boolean(props.staticMode),
             character: props.character,

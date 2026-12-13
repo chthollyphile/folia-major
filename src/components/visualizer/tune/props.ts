@@ -64,7 +64,8 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
         case 'read':
         case 'doze':
             if (!on || s.pose.arms !== 'hold') return;
-            stamp(ctx, mx - 5, my - 1, BOOK);
+            // Above the ground when sitting with it in the lap.
+            stamp(ctx, mx - 5, Math.min(my - 1, body.ground - BOOK.length - 1), BOOK);
             if (d.id === 'read' && c % 3 > 2.6) stamp(ctx, mx - 4, my - 4, PAGE);
             return;
         case 'drink':
@@ -122,7 +123,8 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
             const purr = Math.floor(c * 3) % 2;
             const enter = Math.min(1, d.age / 0.6);
             const leave = Math.min(1, (d.length - d.age) / 0.6);
-            const x = Math.round(36 + (1 - Math.min(enter, leave)) * 12);
+            // Settled where the low hand reaches it (x 30–32).
+            const x = Math.round(33 + (1 - Math.min(enter, leave)) * 14);
             if (x < 46) stamp(ctx, x, body.ground - 6, CAT[purr]);
             return;
         }

@@ -51,7 +51,8 @@ export const sheetBase = (act: string) => 16 + (act === 'fly' ? 16 : act === 'ty
 export function headOnSheet(s: Stage, character: Character, beat: number) {
     const y = figureY(s, beat);
     const lift = 16 - s.pose.air;
-    if (character === 'original') return { top: lift + y, mouth: lift + y + 5 };
+    // The original's snow hat (scene 3) stands six pixels over its head.
+    if (character === 'original') return { top: lift + y - (s.scene === 3 ? 6 : 0), mouth: lift + y + 5 };
     // A persona sitting at a free stop is drawn a pixel lower (portraits.ts).
     const sits = s.pose.low === 2 && (s.act === 'listen' || s.act === 'look') ? 1 : 0;
     const chin = y + sits + (s.act === 'fly' ? 5 : 3);
@@ -170,6 +171,8 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         rect(20, y - 4, 8, 1, cream);
         rect(18, y - 1, 12, 1, gray);
         rect(23, y - 6, 2, 2, cream);
+        // The hat is the head's top now: a bird lands on it, an umbrella clears it.
+        body = { ...body, top: y - 6 };
     }
     if (typing) {
         rect(18, 13, 12, 5, gray);

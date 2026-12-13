@@ -45,10 +45,12 @@ describe('Tune pet keywords', () => {
         expect(keywordIn('chúng ta tạm biệt nhau')?.trick).toBe('waveBye');
         expect(keywordIn('Kucing di jendela')?.trick).toBe('petCat');
         expect(keywordIn('dưới ánh trăng')?.trick).toBe('moonGaze');
-        // Not inside other words: lovely is not love, ほしい is not a star, Vietnamese "sao" (why) is not one either.
+        // Not inside other words: lovely is not love, Vietnamese "sao" (why) is not a star.
         expect(keywordIn('a lovely day')).toBeNull();
-        expect(keywordIn('ほしいものは')).toBeNull();
         expect(keywordIn('sao anh không đến')).toBeNull();
+        // Han next to a Latin word is a boundary.
+        expect(keywordIn('跟你说goodbye')?.trick).toBe('waveBye');
+        expect(keywordIn('一起dance吧')?.trick).toBe('spin');
         // The earliest in the line comes first.
         expect(keywordIn('the moon and the stars')?.trick).toBe('moonGaze');
         expect(keywordsIn('我爱你 下雨天').map(hit => hit.trick)).toEqual(['heartHands', 'umbrella']);
@@ -56,7 +58,8 @@ describe('Tune pet keywords', () => {
 
     it('leaves the common words a keyword character is part of alone', () => {
         for (const line of ['那些时光', '目光所及', '在我脑海里', '星期天', '花了很多钱', '小心一点', '站在舞台上', '手紙を書く',
-            'ニュースによると', '岁月如歌', 'Vì sao em lại khóc', 'ba bulan lagi']) {
+            '岁月如歌', '七月的风景', '今月も', '我好伤心', 'そうみたい', 'いつかぜったい', 'ねころんで', 'じゃあめんどう',
+            'Vì sao em lại khóc', 'ba bulan lagi']) {
             expect(keywordIn(line), line).toBeNull();
         }
         // The same characters on their own still count.
@@ -93,6 +96,12 @@ describe('Tune pet keywords', () => {
         const second = doings(run(60, t => ({ line: t < 6 ? { index: 0, text: 'love' } : t >= 30 && t < 36 ? { index: 1, text: 'love in the rain' } : null })))
             .filter(d => d.keyword).map(d => d.id);
         expect(second).toEqual(['heartHands', 'umbrella']);
+    });
+
+    it('brings the first keyword in a line the stop allows: in the plane, the dream and not the rain', () => {
+        const props = doings(run(20, t => ({ act: 'fly', left: Infinity, line: t < 8 ? { index: 0, text: '雨中的梦' } : null })))
+            .filter(d => d.keyword).map(d => d.id);
+        expect(props).toEqual(['doze']);
     });
 
     it('looks at the line again after a seek', () => {

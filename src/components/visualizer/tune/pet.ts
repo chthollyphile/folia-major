@@ -85,13 +85,14 @@ export const PREFERENCES: Readonly<Partial<Record<string, Partial<Record<TrickId
 
 /**
  * Lyric keywords and the doing each brings, in simplified and traditional Chinese, Japanese, English, Vietnamese and
- * Indonesian. Words in Han or kana match anywhere in a line, except inside the common words in `except` (时光 is not
- * light, 脑海 not the sea); others match whole words, case aside. Kana that also spells common words (ほし in ほしい,
- * はな in はなす, よる in によると) is left out, as are Vietnamese "sao" and "vì sao" ("why") and Indonesian "bulan"
- * alone (also "month").
+ * Indonesian. Words in Han match anywhere in a line, except inside the common words in `except` (时光 is not
+ * light, 脑海 not the sea, 七月 not the moon); others match whole words, case aside, Han next to them included
+ * (跟你说goodbye). Kana only for longer words: Japanese runs words together, and short ones turn up across word ends
+ * (うみ in そうみたい, かぜ in いつかぜったい, ねこ in ねころんで, ほし in ほしい). Left out too are Vietnamese "sao"
+ * and "vì sao" ("why"), Indonesian "bulan" alone ("month") and Malay "dadah" ("drug").
  */
 export const KEYWORDS: ReadonlyArray<{ trick: TrickId; words: readonly string[]; except?: readonly string[] }> = [
-    { trick: 'umbrella', words: ['雨', 'あめ', 'rain', 'raining', 'rainy', 'mưa', 'hujan'] },
+    { trick: 'umbrella', words: ['雨', 'rain', 'raining', 'rainy', 'mưa', 'hujan'] },
     {
         trick: 'stargaze',
         words: ['星', 'star', 'stars', 'starry', 'ngôi sao', 'những vì sao', 'bầu trời sao', 'bintang'],
@@ -100,24 +101,27 @@ export const KEYWORDS: ReadonlyArray<{ trick: TrickId; words: readonly string[];
     {
         trick: 'smellFlower',
         words: ['花', 'flower', 'flowers', 'blossom', 'hoa', 'bunga'],
-        except: ['花了', '花钱', '花錢', '花费', '花費', '花时间', '花時間', '花心', '花样', '花樣', '天花板'],
+        except: ['花了', '花钱', '花錢', '花费', '花費', '花时间', '花時間', '花心', '花样', '花樣', '天花板', '花火', '烟花', '煙花', '火花', '花光'],
     },
-    { trick: 'petCat', words: ['猫', '貓', 'ねこ', 'cat', 'cats', 'kitty', 'mèo', 'kucing'] },
+    { trick: 'petCat', words: ['猫', '貓', 'cat', 'cats', 'kitty', 'mèo', 'kucing'] },
     { trick: 'catchSnow', words: ['雪', 'snow', 'snowflake', 'tuyết', 'salju'] },
     {
         trick: 'moonGaze',
         words: ['月', 'moon', 'moonlight', 'trăng', 'rembulan', 'sinar bulan', 'cahaya bulan', 'terang bulan', 'bulan purnama'],
-        except: ['岁月', '歲月', '月曜', '个月', '個月', '月份', '每月', '年月', '正月', 'ヶ月', 'か月', '月日'],
+        except: [
+            '岁月', '歲月', '月曜', '个月', '個月', '月份', '每月', '毎月', '今月', '先月', '来月', '年月', '正月', 'ヶ月', 'か月', '月日',
+            '一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月', '0月', '1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月',
+        ],
     },
     {
         trick: 'kite',
-        words: ['风', '風', 'かぜ', 'wind', 'gió', 'angin'],
-        except: ['风格', '風格', '作风', '作風', '风险', '風險', '风光', '風光', '风景', '風景', '风度', '風度', '风俗', '風俗'],
+        words: ['风', '風', 'wind', 'gió', 'angin'],
+        except: ['风格', '風格', '作风', '作風', '风险', '風險', '风光', '風光', '风景', '風景', '风度', '風度', '风俗', '風俗', '風呂', '風邪', '风邪'],
     },
     {
         trick: 'heartHands',
         words: ['爱', '愛', '心', '好き', 'love', 'heart', 'yêu', 'cinta'],
-        except: ['小心', '中心', '点心', '點心', '心理', '核心', '重心', '心情不好'],
+        except: ['小心', '中心', '点心', '點心', '心理', '核心', '重心', '伤心', '傷心', '担心', '擔心', '心碎', '死心', '关心', '關心', '心痛', '灰心'],
     },
     { trick: 'sunglasses', words: ['太阳', '太陽', '阳光', '陽光', 'sun', 'sunshine', 'mặt trời', 'matahari'] },
     { trick: 'birdOnHead', words: ['鸟', '鳥', 'bird', 'birds', 'chim', 'burung'] },
@@ -130,13 +134,13 @@ export const KEYWORDS: ReadonlyArray<{ trick: TrickId; words: readonly string[];
         except: ['書く', '書い', '書か', '書き', '書け', '書こ', '秘书', '秘書', '书记', '書記', '书法', '書法'],
     },
     { trick: 'spin', words: ['跳舞', '舞', '踊', 'dance', 'dancing', 'nhảy múa', 'khiêu vũ', 'menari', 'dansa'], except: ['舞台', '鼓舞'] },
-    { trick: 'waveBye', words: ['再见', '再見', 'さよなら', 'さようなら', 'goodbye', 'bye', 'farewell', 'tạm biệt', 'selamat tinggal', 'dadah'] },
+    { trick: 'waveBye', words: ['再见', '再見', 'さよなら', 'さようなら', 'goodbye', 'bye', 'farewell', 'tạm biệt', 'selamat tinggal'] },
     {
         trick: 'fireflies',
         words: ['光', 'ひかり', 'light', 'glow', 'ánh sáng', 'cahaya'],
-        except: ['时光', '時光', '目光', '光是', '光阴', '光陰', '风光', '風光', '光临', '光臨', '光头', '光頭', '曝光', '眼光', '光棍'],
+        except: ['时光', '時光', '目光', '光是', '光阴', '光陰', '风光', '風光', '光临', '光臨', '光头', '光頭', '曝光', '眼光', '光棍', '观光', '觀光', '光荣', '光榮'],
     },
-    { trick: 'fish', words: ['海', 'うみ', 'sea', 'ocean', 'biển', 'laut'], except: ['脑海', '腦海', '人海', '上海', '海报', '海報'] },
+    { trick: 'fish', words: ['海', 'sea', 'ocean', 'biển', 'laut'], except: ['脑海', '腦海', '人海', '上海', '海报', '海報', '海誓山盟'] },
 ];
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
@@ -149,7 +153,8 @@ const MATCHERS: Matcher[] = KEYWORDS.flatMap(({ trick, words, except = [] }) => 
         const blanks = except.filter(common => common.includes(word));
         return { trick, word, test: text => blanks.reduce((left, common) => left.replaceAll(common, '\u0000'.repeat(common.length)), text).indexOf(word) };
     }
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${escape(word)}(?![\\p{L}\\p{N}\\p{M}])`, 'iu');
+    // Whole words among letters of the same kind; Han or kana next to the word is a boundary.
+    const pattern = new RegExp(`(?<![\\p{Script=Latin}\\p{N}\\p{M}])${escape(word)}(?![\\p{Script=Latin}\\p{N}\\p{M}])`, 'iu');
     return { trick, word, test: text => text.search(pattern) };
 }));
 
@@ -246,7 +251,8 @@ export function createPet(seed = 1) {
     let lastKeyword = -Infinity;
     let recent: TrickId[] = [];
     let lineSeen = -1;
-    let pending: { trick: TrickId; line: number } | null = null;
+    /** The line's keywords not cooling down, in order: the first one the stop and the theme allow comes out. */
+    let pending: { tricks: TrickId[]; line: number } | null = null;
     /** A doing asked for by the DEV hook: started as soon as the stop allows it, nothing else checked. */
     let forced: TrickId | null = null;
 
@@ -288,10 +294,11 @@ export function createPet(seed = 1) {
     }
 
     function pickIdle(input: PetInput): TrickId | null {
-        const candidates = TRICK_IDS
-            .filter(id => !recent.includes(id) && fits(id, input, false))
-            .map(id => [id, weightOf(id, input.character)] as const)
-            .filter(([, weight]) => weight > 0);
+        const usable = TRICK_IDS.filter(id => fits(id, input, false) && weightOf(id, input.character) > 0);
+        // Not the last three, unless that leaves nothing (a calm flight has three): then only not the last one.
+        const fresh = usable.filter(id => !recent.includes(id));
+        const candidates = (fresh.length > 0 ? fresh : usable.filter(id => id !== recent[recent.length - 1]))
+            .map(id => [id, weightOf(id, input.character)] as const);
         const total = candidates.reduce((sum, [, weight]) => sum + weight, 0);
         if (total <= 0) return null;
         let roll = rand() * total;
@@ -305,6 +312,8 @@ export function createPet(seed = 1) {
     /** One scene frame; the doing under way after it, or null. */
     function step(input: PetInput): Doing | null {
         if (input.still) {
+            // Gone at once, its cool-down counted from here.
+            if (doing) endedAt.set(doing.id, clock);
             doing = null;
             return null;
         }
@@ -314,9 +323,9 @@ export function createPet(seed = 1) {
         // the stop or the music to allow it.
         if (input.line && input.line.index !== lineSeen) {
             lineSeen = input.line.index;
-            const hit = clock - lastKeyword < KEYWORD_GAP ? undefined
-                : keywordsIn(input.line.text).find(({ trick }) => clock - (keywordAt.get(trick) ?? -Infinity) >= KEYWORD_AGAIN);
-            pending = hit ? { trick: hit.trick, line: input.line.index } : null;
+            const tricks = clock - lastKeyword < KEYWORD_GAP ? []
+                : keywordsIn(input.line.text).map(hit => hit.trick).filter(trick => clock - (keywordAt.get(trick) ?? -Infinity) >= KEYWORD_AGAIN);
+            pending = tricks.length > 0 ? { tricks, line: input.line.index } : null;
         }
         if (pending && input.line?.index !== pending.line) pending = null;
 
@@ -333,17 +342,18 @@ export function createPet(seed = 1) {
             doing = start(forced, { ...input, left: Math.max(input.left, 10) }, false);
             forced = null;
         }
-        if (pending && (!doing || !doing.keyword) && fits(pending.trick, input, true)) {
+        const ready = pending && (!doing || !doing.keyword) ? pending.tricks.find(trick => fits(trick, input, true)) : undefined;
+        if (ready) {
             // A keyword's prop comes before an idle doing: that one is put away first.
             putAway();
             if (!doing) {
-                doing = start(pending.trick, input, true);
-                keywordAt.set(pending.trick, clock);
+                doing = start(ready, input, true);
+                keywordAt.set(ready, clock);
                 lastKeyword = clock;
                 pending = null;
             }
         }
-        if (!doing && !forced) {
+        if (!doing) {
             wait -= dt;
             if (wait <= 0) {
                 const id = pickIdle(input);
@@ -368,6 +378,7 @@ export function createPet(seed = 1) {
 
     /** DEV only (the runtime's debug hook): put the doing away and play this one next, wherever the stop allows. */
     function force(id: TrickId) {
+        if (!(id in TRICKS)) return;
         putAway();
         forced = id;
     }

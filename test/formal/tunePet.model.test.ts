@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allows, cooldownOf, createPet, type Doing, EDGE, type PetInput, type TrickId, TRICKS } from '../../src/components/visualizer/tune/pet';
+import { allows, cooldownOf, createPet, type Doing, EDGE, type PetInput, TRICK_IDS, type TrickId, TRICKS, weightOf } from '../../src/components/visualizer/tune/pet';
 import { explore, type FormalAction, type FormalModel } from './explorer';
 
 // test/formal/tunePet.model.test.ts
@@ -13,9 +13,11 @@ import { explore, type FormalAction, type FormalModel } from './explorer';
 //   - 音乐的动作进行中不开始新的小动作，正在做的在 EDGE 内收掉；
 //   - 小动作不超过自己的长度，开始时长度放得进停留点剩下的时间；闲置的小动作不在冷却里、不是最近三个之一；
 //   - 关键字的道具一行最多一次，两次之间至少 25 s，同一个至少 90 s；
-//   - 放着不管：站着的停留点上什么都没发生时，20 s 内会做点什么。
+//   - 放着不管：站着的停留点上什么都没发生时，20 s 内会做点什么；平缓主题的飞机上（只有三个小动作可做）150 s 里至少做五个。
+// 深度 4 够用：每条规则涉及的最多是「上一个小动作 + 这一段」或「两句关键字 + 中间一段」，冷却和 90 s 间隔另由活性
+// 那两段长时间的驱动走到。
 // 变异检查：去掉最近三个不重复、去掉冷却、音乐忙时照样开始、忙时不收尾、关键字不设间隔、同一关键字不设间隔、
-// 关键字等过了自己那一行、不检查停留点、平缓主题不筛、长度不按停留点剩下的时间裁，模型都报错（2026-12-13 跑过）。
+// 关键字等过了自己那一行、不检查停留点、平缓主题不筛、长度不按停留点剩下的时间裁、平缓飞机上只剩最近三个时不放宽、静态模式不记冷却，模型都报错。
 // allows 本身是规格（模型拿它判断），改它不算变异。
 
 const FPS = 30;
@@ -93,12 +95,24 @@ function check(system: System, input: PetInput, doing: Doing | null, piece: Piec
         if (same && system.t - same.t < 90 - 1e-6) fail(`同一个关键字道具只隔了 ${(system.t - same.t).toFixed(1)} s`);
         if (!piece.line) fail(`没有唱着的那一行时开始了关键字道具 ${doing.id}`);
     } else {
-        const recent = system.started.slice(-3).map(s => s.id);
-        if (recent.includes(doing.id)) fail(`${doing.id} 是最近三个之一`);
+        // The last three different doings, the latest last.
+        const recent = [...new Set(system.started.map(s => s.id).reverse())].slice(0, 3).reverse();
+        // Not one of them while anything else would do; never the latest.
+        const usable = TRICK_IDS.filter(id => id !== doing.id && !recent.includes(id) && idleFits(system, id, input));
+        if (recent.includes(doing.id) && (usable.length > 0 || recent[recent.length - 1] === doing.id)) fail(`${doing.id} 是最近三个之一`);
         const ended = system.ended.get(doing.id);
         if (ended !== undefined && system.t - ended < cooldownOf(doing.id, input.character) - 1e-6) fail(`${doing.id} 还在冷却里`);
     }
     system.started.push({ id: doing.id, t: system.t, keyword: doing.keyword });
+}
+
+/** Whether an idle doing could start now, by the table: the stop, the theme, the weight, the cool-down, the time left. */
+function idleFits(system: System, id: TrickId, input: PetInput) {
+    const def = TRICKS[id];
+    const ended = system.ended.get(id);
+    return allows(def.need, input) && (!input.calm || def.calm === true) && weightOf(id, input.character) > 0
+        && (ended === undefined || system.t - ended >= cooldownOf(id, input.character))
+        && input.left > def.seconds[0] * (input.calm ? 1.5 : 1) + EDGE;
 }
 
 const model: FormalModel<System, { trace: string[]; broken: string | null }> = {
@@ -119,6 +133,21 @@ const model: FormalModel<System, { trace: string[]; broken: string | null }> = {
                 const before = system.started.length;
                 play(system, { label: 'quiet stop', seconds: 20, input: {} });
                 if (system.started.length === before && !system.last) system.broken ??= '20 s 里什么都没做';
+            },
+            holds: observed => observed.broken,
+        },
+        'keeps doing things in a calm flight, where only three doings fit': {
+            drive: system => {
+                const before = system.started.length;
+                // In fifth-of-a-second frames, to keep the run short.
+                for (let k = 0; k < 150 * 5 && !system.broken; k++) {
+                    const input: PetInput = {
+                        dt: 0.2, act: 'fly', left: Infinity, standing: true, busy: false, calm: true, still: false, character: 'claude', line: null,
+                    };
+                    system.t += input.dt;
+                    check(system, input, system.pet.step(input), { label: 'calm flight', seconds: 150, input: {} });
+                }
+                if (system.started.length - before < 5) system.broken ??= `平缓主题的飞机上 150 s 只做了 ${system.started.length - before} 个`;
             },
             holds: observed => observed.broken,
         },
