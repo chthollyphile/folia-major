@@ -1,7 +1,7 @@
 import { getOnlineMusicProvider } from '../../services/onlineMusic/providerRegistry';
 import { isParticipantReady, participantRoute } from '../../services/onlineMusic/crossSource';
 import type { AmllDbPlatform, LyricData, LyricProviderSource, SongResult } from '../../types';
-import { calculateMatchScore, calculateMatchScoreDetails } from './matchScore';
+import { calculateMatchScore, calculateMatchScoreDetails, type MatchAliases } from './matchScore';
 import { getMatchArtistAliases, isNearAliasCandidate } from './matchAliases';
 import { fetchAmllDbLyrics, getAmllDbMusicIds, searchAmllDbSongs } from './providers/amllDbProvider';
 import { buildAmllDbSearchQueries, toAmllDbSongResults } from './amllDbCandidates';
@@ -209,22 +209,37 @@ export const getLyricSourceAccess = (
     return route === 'source' && getLyricSourceFallback(source) ? watchedSourceAccess(source, access) : access;
 };
 
+/** A search of the lyric match window: the songs, ranked, and the aliases they were ranked with (none: no aliases). */
+export interface LyricMatchSearchResults {
+    songs: SongResult[];
+    aliases?: MatchAliases;
+}
+
 // The lyric match window's search: ranked by the match score, with the other names the source lists for the artists of
 // the candidates whose title and length match while the artist does not (matchAliases.ts), as the automatic match does.
-export async function searchLyricsByMatchSource(
+// The window scores each row with the same aliases, so a row ranked on an alias does not show the score it had without.
+export async function searchLyricMatchResults(
     source: LyricProviderSource,
     query: string,
     target: LyricMatchSearchTarget,
-): Promise<SongResult[]> {
+): Promise<LyricMatchSearchResults> {
     const access = getLyricSourceAccess(source);
     const songs = await access.search(query, MATCH_WINDOW_SEARCH_LIMIT, target);
     const near = access.artistAliases && target.artist.trim()
         ? songs.filter(song => isNearAliasCandidate(calculateMatchScoreDetails(target, song)))
         : [];
     const aliases = near.length > 0 ? await getMatchArtistAliases(source, access, near) : undefined;
-    if (!aliases) return sortByMatchScore(songs, target);
+    if (!aliases) return { songs: sortByMatchScore(songs, target) };
     const scores = new Map(songs.map(song => [song, calculateMatchScoreDetails(target, song, 'metadata', aliases).score]));
-    return [...songs].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0));
+    return { songs: [...songs].sort((a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0)), aliases };
+}
+
+export async function searchLyricsByMatchSource(
+    source: LyricProviderSource,
+    query: string,
+    target: LyricMatchSearchTarget,
+): Promise<SongResult[]> {
+    return (await searchLyricMatchResults(source, query, target)).songs;
 }
 
 export async function fetchLyricsForMatchSource(
