@@ -177,7 +177,7 @@ describe('local metadata fill', () => {
 
     // 中-4(a)：还原先让队列放弃涉及的歌：在跑的 abort，排队的移出；别的歌照跑。
     it('lets go of the songs being restored before writing, and keeps the others', async () => {
-        await assignImportedSongs([fromFileName('a'), fromFileName('b'), fromFileName('c')]);
+        await assignImportedSongs(['a', 'b', 'c', 'd', 'e'].map(id => fromFileName(id)));
         const signals = new Map<string, AbortSignal>();
         vi.mocked(fillLocalSongMetadataOnline).mockImplementation((song, options) => {
             const signal = options!.signal!;
@@ -187,10 +187,10 @@ describe('local metadata fill', () => {
                 signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
             });
         });
-        await enqueueLocalMetadataFill(['a', 'b', 'c']);
-        await vi.waitFor(() => expect([...signals.keys()].sort()).toEqual(['a', 'b']));
+        await enqueueLocalMetadataFill(['a', 'b', 'c', 'd', 'e']);
+        await vi.waitFor(() => expect([...signals.keys()].sort()).toEqual(['a', 'b', 'c', 'd']));
 
-        await restoreAutoMatchedMetadata(['a', 'c']);
+        await restoreAutoMatchedMetadata(['a', 'e']);
 
         expect(signals.get('a')!.aborted).toBe(true);
         expect(signals.get('b')!.aborted).toBe(false);

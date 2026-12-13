@@ -10,6 +10,7 @@ import {
 import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '../../../src/services/localLibraryFieldPlanWrites';
 import { applyOnlineMetadataCandidate, fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
+import { autoMatchedCoverLane } from '../../../src/services/localMetadataCoverDownloads';
 import { applyLocalSongMatchSelection, resolveLyricMatchMetadataSelection } from '../../../src/services/localSongMatchSelectionService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
@@ -97,10 +98,14 @@ const shown = async (songId: string) => {
     };
 };
 
+/** One automatic fill, and the download of the cover it switched to in the cover lane, as the background fill does. */
 const fill = async (songId: string, match: OnlineMetadataCandidate | null = candidate(), signal?: AbortSignal) => {
     vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(match);
     const song = (await appDatabase.local_music.get(songId))!;
-    return await fillLocalSongMetadataOnline(song, { signal });
+    const update = await fillLocalSongMetadataOnline(song, { signal });
+    const coverUrl = update.coverToCache;
+    if (coverUrl) await new Promise<void>((resolve) => { autoMatchedCoverLane.submit(songId, coverUrl, { onEnd: () => resolve() }); });
+    return update;
 };
 
 const deferred = <T>() => {
@@ -306,6 +311,16 @@ describe('local song field plan writes', () => {
         expect(await appDatabase.local_music.get('quick')).toEqual(before);
     });
 
+    // 第三轮低-2：没写就报没写（歌不在、标签没读），补全据此知道这次失败没进库、撤回时不扣。
+    it('says whether it wrote the search outcome', async () => {
+        await assignImportedSongs([fromFileName('quick', { embeddedMetadataVersion: undefined }), fromFileName('read')]);
+        const failed = () => ({ attemptedAt: 1, result: 'failed' as const, failures: 1 });
+
+        await expect(recordLocalSongMetadataMatchState('quick', failed)).resolves.toBe(false);
+        await expect(recordLocalSongMetadataMatchState('gone', failed)).resolves.toBe(false);
+        await expect(recordLocalSongMetadataMatchState('read', failed)).resolves.toBe(true);
+    });
+
     // 中-5：旧的宽松匹配显示着的字段：打开开关（fill）不收回；新的严格匹配缺的字段也不清掉旧值。
     it('takes back nothing an older loose match shows when a switch is turned on or a strict match lacks the field', async () => {
         await assignImportedSongs([fromFileName('old')]);
@@ -338,7 +353,7 @@ describe('local song field plan writes', () => {
         expect(await appDatabase.local_music.get('aborted')).toEqual(before);
     });
 
-    // 中-4(b)：封面下载带 signal；下载完时库里已经不显示这张在线封面（被还原了）就不写缓存。
+    // 中-4(b)：封面下载带 signal（封面那一路的）；下载完时库里已经不显示这张在线封面（被还原了）就不写缓存。
     it('does not cache a downloaded cover the song no longer shows', async () => {
         await assignImportedSongs([fromFileName('restored')]);
         const download = deferred<Blob>();
@@ -346,7 +361,7 @@ describe('local song field plan writes', () => {
         const controller = new AbortController();
 
         const running = fill('restored', candidate(), controller.signal);
-        await vi.waitFor(() => expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/cover.jpg', controller.signal));
+        await vi.waitFor(() => expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/cover.jpg', expect.any(AbortSignal)));
         await restoreAutoMatchedMetadata(['restored']);
         download.resolve(new Blob(['cover']));
         await running.catch(() => undefined);
@@ -364,7 +379,11 @@ describe('local song field plan writes', () => {
 
         await fill('late');
 
+        // After the write: the fill drops the old picture before handing the cover on, which alone would pass a
+        // "last called with" check.
         expect(removeCachedCover).toHaveBeenLastCalledWith('cover_local_late');
+        expect(vi.mocked(removeCachedCover).mock.invocationCallOrder.at(-1))
+            .toBeGreaterThan(vi.mocked(storeLocalSongOnlineCover).mock.invocationCallOrder[0]);
     });
 
     // 第二轮中-3：已经显示着在线封面、新的严格匹配换了封面地址：按封面变化处理，清掉旧图的缓存、按新地址重新缓存。
@@ -379,7 +398,7 @@ describe('local song field plan writes', () => {
         const after = await appDatabase.local_music.get('moved');
         expect(after).toMatchObject({ useOnlineCover: true, onlineMetadata: { coverUrl: 'https://example.test/new-cover.jpg' } });
         expect(removeCachedCover).toHaveBeenCalledWith('cover_local_moved');
-        expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/new-cover.jpg', undefined);
+        expect(fetchCoverBlob).toHaveBeenCalledWith('https://example.test/new-cover.jpg', expect.any(AbortSignal));
         expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('moved', expect.any(Blob));
         expect(vi.mocked(removeCachedCover).mock.invocationCallOrder[0])
             .toBeLessThan(vi.mocked(storeLocalSongOnlineCover).mock.invocationCallOrder[0]);
