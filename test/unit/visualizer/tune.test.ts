@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decorate } from '../../../src/components/visualizer/tune/decorations';
 import { characters } from '../../../src/components/visualizer/tune/tuning';
@@ -17,6 +18,19 @@ describe('Tune', () => {
     it('packs paired bitmap rows into half blocks', () => {
         expect(font.height).toBe(1);
         expect(font.glyph('A')).toEqual({ width: 3, pixels: [[0, 0, '\u00fd'], [1, 0, '\u00fe'], [2, 0, '\u00ff']] });
+    });
+
+    it('reads the shipped font with glyphs for every script it covers', () => {
+        const file = readFileSync(new URL('../../../src/components/visualizer/tune/fonts/fusion-pixel-10px.fpx', import.meta.url));
+        const shipped = pixelFont(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+        expect(shipped.height).toBeGreaterThan(4);
+        // The fallback box is 10 wide with no pixels in its outer rows; a real glyph has its own advance and shape.
+        for (const char of 'Aé你好調あア한ГΩ，「') {
+            const glyph = shipped.glyph(char);
+            expect(glyph.pixels.length, char).toBeGreaterThan(0);
+            expect(glyph.width, char).toBeLessThanOrEqual(12);
+        }
+        expect(shipped.glyph('a').width).toBeLessThan(shipped.glyph('你').width);
     });
 
     it('refuses a page served in place of the font', () => {

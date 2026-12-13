@@ -8,6 +8,7 @@ import { characters, type Character, type TuneTuning } from './tuning';
 // share the tile's 16 : 10 shape: one for the small original, one fitting every persona with its ears and halo.
 const CROPS = { original: [12, 24, 24, 15], persona: [4, 14, 40, 25] } as const;
 const FONT_URL = 'https://github.com/TakWolf/fusion-pixel-font';
+const CHARACTER_GROUP = { id: 'vis-tune-character', titleKey: 'options.tuneCharacter' } as const;
 
 function Portrait({ character }: { character: Character }) {
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -32,7 +33,7 @@ export default function TuneSettingsPanel({ t, tuning, onTuningChange }: Visuali
     const picture = React.useCallback((character: Character) => <Portrait character={character} />, []);
     return (
         <Group
-            def={{ id: 'vis-tune-character', titleKey: 'options.tuneCharacter' }}
+            def={CHARACTER_GROUP}
             foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
         >
             <Row

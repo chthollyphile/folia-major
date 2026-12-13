@@ -2,6 +2,7 @@ import type { Line } from '../../../types';
 import { buildLineGraphemeTimeline } from '../../../utils/lyrics/graphemeTiming';
 import type { Grid } from './grid';
 
+// Pixel lyrics: the bitmap font, line wrapping, lane planning and where each banner sits at a given time.
 // Decode only glyphs used by this song. Each pair of bitmap rows becomes one terminal row.
 type Pixel = [number, number, string];
 type Glyph = { width: number; pixels: Pixel[] };

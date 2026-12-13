@@ -2,6 +2,7 @@ import { type Grid, noise } from './grid';
 import type { Stage } from './stage';
 import type { Character } from './tuning';
 
+// Each persona's scenery accents (props, sparkles) drawn into the grid in its accent colour.
 // Two bitmap rows per terminal cell. Blue carries the accent strength, leaving lyrics monochrome.
 const music = ['..#######', '..#######', '..#.....#', '..#.....#', '..#.....#', '..#...###', '###...###', '###......'];
 const note = ['..##.', '..#.#', '..#..', '..#..', '###..', '###..'];

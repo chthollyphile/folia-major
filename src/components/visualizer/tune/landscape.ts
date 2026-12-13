@@ -1,6 +1,7 @@
 import { type Grid, noise, terrain } from './grid';
 import { hillGround, type Stage } from './stage';
 
+// The outdoor scenes (flight, hills, snow) as characters: sun or moon, ridges, ground, trees and a campsite.
 // Distances in character rows account for the terminal's 1:2 cell aspect.
 function halo(g: Grid, t: number) {
     const r = Math.min(g.cols * 0.21, g.rows * 0.174);

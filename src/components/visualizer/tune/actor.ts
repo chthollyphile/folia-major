@@ -2,6 +2,7 @@ import type { Character } from './tuning';
 import { paintPersona } from './portraits';
 import type { Stage } from './stage';
 
+// The listening character as 48 × 48 pixel art: the original figure, each persona via portraits.ts, every pose.
 // Sprite coordinates are art pixels on the original 48 × 32 sheet.
 const orange = '#d77757';
 const dark = '#383838';

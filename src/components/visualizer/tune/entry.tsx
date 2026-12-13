@@ -1,7 +1,7 @@
 import React from 'react';
 import { cycleValue, QuickControlChip } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
-import tuning, { characters, normalizeCharacter, type TuneTuning } from './tuning';
+import tuning, { characters, type TuneTuning } from './tuning';
 
 // One Pixi stage survives track changes so the old scenery can dissolve into the new one.
 const Tune = React.lazy(() => import('./VisualizerTune'));
@@ -31,7 +31,7 @@ export default defineVisualizer({
         description: 'Switch to Tune: pixel lyrics drifting over ASCII scenes, with a little character listening along',
         keywords: ['tune', '调谐', 'ascii', 'pixel', 'lofi', '像素', '字符画'],
     },
-    render: props => <Tune {...props} character={normalizeCharacter(tuning.read(props.visualizerTunings).character)} />,
+    render: props => <Tune {...props} character={tuning.read(props.visualizerTunings).character} />,
     renderSettingsPanel: props => (
         <React.Suspense fallback={null}>
             <SettingsPanel {...props} />

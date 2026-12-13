@@ -2,6 +2,7 @@ import { type Grid, noise, terrain } from './grid';
 import { landscape } from './landscape';
 import { stage, type Stage } from './stage';
 
+// One frame of a scene into the grid: the sky and the room or landscape behind the character.
 // Room furniture and actor stops share the same scrolling world.
 function room(g: Grid, s: Stage) {
     const { cam, world, t } = s;

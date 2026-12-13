@@ -795,7 +795,7 @@ export default {
     "temperaReset": "凝彩参数已重置",
     "lumiereReset": "绘光参数已重置",
     "nebbiaReset": "雾笺参数已重置",
-    "tuneReset": "「调谐」角色已重置",
+    "tuneReset": "调谐角色已重置",
     "metaphorReset": "隐喻参数已重置",
     "hanabiReset": "花火参数已重置",
     "machiReset": "町景参数已重置",

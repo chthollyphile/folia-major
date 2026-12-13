@@ -1,5 +1,6 @@
 import { type Grid, terrain } from './grid';
 
+// The character's script through a scene: where it walks, stops and what it does at each moment.
 // Stops use world coordinates, so a resize doesn't change the walk cycle.
 /** Walking speed in screen widths per second. */
 const WALK_SPEED = 0.09;
