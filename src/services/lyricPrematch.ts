@@ -120,8 +120,9 @@ export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: numb
             if (usable(existing, fingerprint)) {
                 try {
                     const found = await join(existing);
-                    // Another play's own match is this play's answer too, whatever it found.
-                    if (existing.byPlay || existing.isHit(found)) return found as T;
+                    // A prematch's hit; another play's own match takes whatever it found (begin: a play's isHit is
+                    // `anything`), so it is this play's answer too.
+                    if (existing.isHit(found)) return found as T;
                     // It found nothing: the play asks on its own, as it would have without it.
                 } catch {
                     // It failed: the play asks on its own, as it would have without it.

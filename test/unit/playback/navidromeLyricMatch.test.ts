@@ -209,4 +209,10 @@ describe('Navidrome lyric match, at play and ahead of time', () => {
         expect(mocks.autoMatchBestLyric).not.toHaveBeenCalled();
         expect(lyricPrematchView()).toEqual([]);
     });
+
+    it('fetches the server\'s lyrics onto the song before it reads them', async () => {
+        mocks.hydrateNavidromeLyricPayload.mockImplementationOnce(async () => { mocks.serverLyrics = lyrics; });
+        await expect(readNavidromeSongOwnLyrics({ serverUrl: 'https://navi.test' } as never, carrier(), null)).resolves.toBe(lyrics);
+        expect(mocks.hydrateNavidromeLyricPayload).toHaveBeenCalledOnce();
+    });
 });

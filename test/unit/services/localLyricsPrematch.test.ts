@@ -203,4 +203,19 @@ describe('prematching a local song\'s lyrics', () => {
         expect(autoMatchBestLyric).not.toHaveBeenCalled();
         expect(lyricPrematchView()).toEqual([]);
     });
+
+    it('decides whether to match on the latest record, not the one the player holds', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(match());
+        const onMatching = vi.fn();
+        // Marked instrumental since the player read it.
+        vi.mocked(getLocalSong).mockResolvedValue(song({ markedPureMusic: true }));
+        await expect(matchLocalSongLyrics(song(), { onMatching })).resolves.toBeNull();
+        expect(onMatching).not.toHaveBeenCalled();
+
+        // The player's copy says it has lyrics of its own; the latest record no longer does.
+        vi.mocked(getLocalSong).mockResolvedValue(song());
+        await matchLocalSongLyrics(song({ hasEmbeddedLyrics: true, embeddedLyricsContent: '[00:00.00]Tag' }), { onMatching });
+        expect(onMatching).toHaveBeenCalledOnce();
+        expect(autoMatchBestLyric).toHaveBeenCalledOnce();
+    });
 });

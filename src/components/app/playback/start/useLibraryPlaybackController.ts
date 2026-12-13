@@ -563,18 +563,24 @@ export function useLibraryPlaybackController({
     const handleLocalSongMatch = useCallback(async (localSong: LocalSong): Promise<{ updatedLocalSong: LocalSong; matchedSongResult: SongResult | null; }> => {
         let updatedLocalSong = localSong;
         let matchedSongResult: SongResult | null = null;
-        const { localSongNeedsLyricMatch, matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
+        const { matchLocalSongLyrics } = await import('../../../../services/localLyricsMatch');
 
         // Playing only matches lyrics: title, artist, album and cover are filled by the background metadata fill
-        // (services/localMetadataFill.ts). 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，这里就别提示「正在匹配歌词」。
-        if (localSongNeedsLyricMatch(localSong)) {
-            setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
-            try {
-                // Takes the match made ahead of time while this song was next (services/lyricPrematch.ts), if any.
-                await matchLocalSongLyrics(localSong);
-            } catch (error) {
-                console.warn('Auto-match failed:', error);
-            }
+        // (services/localMetadataFill.ts). Whether to match is judged inside, on the song's latest record;
+        // 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，只有真要匹配时才提示「正在匹配歌词」。
+        let matching = false;
+        try {
+            // Takes the match made ahead of time while this song was next (services/lyricPrematch.ts), if any.
+            await matchLocalSongLyrics(localSong, {
+                onMatching: () => {
+                    matching = true;
+                    setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
+                },
+            });
+        } catch (error) {
+            console.warn('Auto-match failed:', error);
+        }
+        if (matching) {
             // 只把这一首的最新记录换进 localSongs。以前这里整表 loadLocalSongs，换掉了预热正在写的那批对象，
             // 预热结果因此到不了下一次切歌；整表替换还会让依赖 localSongs 的曲库视图跟着全量重算。
             const found = await getLocalSong(localSong.id);

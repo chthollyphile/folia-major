@@ -166,4 +166,21 @@ describe('lyric prematch store', () => {
         await expect(store.take('local:b', 'fp', async () => { throw new Error('offline'); })).rejects.toThrow('offline');
         expect(store.view()).toEqual([]);
     });
+
+    it('lets two plays waiting on a prematch that found nothing share one match of their own, a miss included', async () => {
+        const { store } = harness();
+        const prematch = deferred<string | null>();
+        store.start('local:b', 'fp', () => prematch.promise, (found: string | null) => found !== null);
+        const own = deferred<string | null>();
+        const ownRun = vi.fn(() => own.promise);
+        const first = store.take<string | null>('local:b', 'fp', ownRun);
+        const second = store.take<string | null>('local:b', 'fp', ownRun);
+        prematch.resolve(null);
+        await flush();
+        own.resolve(null);
+
+        await expect(first).resolves.toBeNull();
+        await expect(second).resolves.toBeNull();
+        expect(ownRun).toHaveBeenCalledTimes(1);
+    });
 });

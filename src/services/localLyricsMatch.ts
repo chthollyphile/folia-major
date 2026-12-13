@@ -112,12 +112,18 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
 
 // Matches lyrics for a local song, respecting the configured local/online priority and the lyric auto-match switch.
 // Resolves to the lyrics written, or null when none were (nothing found, nothing needed, or switched off). A match made
-// ahead of time for the same inputs is taken instead of asking again. Matched on the song's latest record: the one the
-// player holds may predate a metadata fill, and the match made ahead of time was made on the latest.
-export async function matchLocalSongLyrics(givenSong: LocalSong): Promise<LyricData | null> {
+// ahead of time for the same inputs is taken instead of asking again. Whether to match, and the match, both read the
+// song's latest record: the one the player holds may predate a metadata fill, and the match made ahead of time was made
+// on the latest. `onMatching` is called once it is decided to match (the caller says so to the listener).
+export async function matchLocalSongLyrics(
+    givenSong: LocalSong,
+    options: { onMatching?: () => void } = {},
+): Promise<LyricData | null> {
     try {
         // A record that cannot be read leaves the one given, as before.
         const song = await getLocalSong(givenSong.id).catch(() => undefined) ?? givenSong;
+        if (!localSongNeedsLyricMatch(song)) return null;
+        options.onMatching?.();
         const prepared = await prepareLocalSongLyricMatch(song);
         if (!prepared) return null;
         const { metadataCandidate } = prepared;
