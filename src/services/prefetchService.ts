@@ -304,9 +304,11 @@ const isPlayingNow = (song: SongResult): boolean => {
 /**
  * The next song's lyrics, matched ahead of time by the rules its play follows (local: localLyricsMatch.ts; Navidrome:
  * its playback's own rules) and kept in memory until it plays (lyricPrematch.ts). Never for the song playing: that one
- * is matched by its play.
+ * is matched by its play. A local song the metadata fill still has to do (put at the front by this same pass, or
+ * waiting already) is not matched now: its title or artist may change, and the match would be made on the old ones.
+ * `fillPlaced` is the putting at the front, waited for so the fill's answer counts.
  */
-const prematchLibraryLyrics = (song: SongResult): void => {
+const prematchLibraryLyrics = (song: SongResult, fillPlaced: Promise<void>): void => {
     if (isPlayingNow(song)) return;
     const sourceRef = getPlaybackSourceRef(song);
     if (sourceRef.kind === 'navidrome') {
@@ -314,32 +316,44 @@ const prematchLibraryLyrics = (song: SongResult): void => {
         return;
     }
     if (sourceRef.kind !== 'local') return;
-    void import('./localLyricsMatch')
-        .then(({ prematchLocalSongLyrics }) => prematchLocalSongLyrics(sourceRef.mediaId))
-        .catch((error: unknown) => console.warn('[Prefetch] Lyric prematch failed to start:', error));
+    void (async () => {
+        await fillPlaced;
+        const { isLocalMetadataFillDueFor } = await import('./localMetadataFill');
+        // Asked again after the waits: the listener may have moved on to it meanwhile.
+        if (isLocalMetadataFillDueFor(sourceRef.mediaId) || isPlayingNow(song)) return;
+        const { prematchLocalSongLyrics } = await import('./localLyricsMatch');
+        await prematchLocalSongLyrics(sourceRef.mediaId);
+    })().catch((error: unknown) => console.warn('[Prefetch] Lyric prematch failed to start:', error));
 };
 
 /**
  * The local songs among the next ones go to the front of the background metadata fill, the next first, so their gaps
  * are filled before they play (localMetadataFill.ts decides which still need it). Never the song playing, asked again
- * once the fill has read the records: a fill changes what is shown of a song.
+ * once the fill has read the records: a fill changes what is shown of a song. The song now playing, if it was put
+ * there while it was next and still waits, goes back behind the others: it is no longer ahead of anything.
+ * Resolves once the songs are placed (never rejects).
  */
-const prioritizeNextLocalMetadata = (currentSong: SongResult, nextSongs: readonly SongResult[]): void => {
+const prioritizeNextLocalMetadata = async (currentSong: SongResult, nextSongs: readonly SongResult[]): Promise<void> => {
     const currentKey = getPlaybackSongKey(currentSong);
+    const currentRef = getPlaybackSourceRef(currentSong);
     const songIds = nextSongs.flatMap((song) => {
         const sourceRef = getPlaybackSourceRef(song);
         return sourceRef.kind === 'local' && getPlaybackSongKey(song) !== currentKey ? [sourceRef.mediaId] : [];
     });
-    if (songIds.length === 0) return;
+    if (songIds.length === 0 && currentRef.kind !== 'local') return;
     const isPlaying = (songId: string) => {
         const playing = usePlaybackStore.getState().currentSong;
         const playingRef = playing ? getPlaybackSourceRef(playing) : null;
-        return getPlaybackSongKey(currentSong) === `local:${songId}`
+        return currentKey === `local:${songId}`
             || (playingRef?.kind === 'local' && playingRef.mediaId === songId);
     };
-    void import('./localMetadataFill')
-        .then(({ prioritizeLocalMetadataFill }) => prioritizeLocalMetadataFill(songIds, { isPlaying }))
-        .catch((error: unknown) => console.warn('[Prefetch] Putting the next songs first in the metadata fill failed:', error));
+    try {
+        const fill = await import('./localMetadataFill');
+        if (currentRef.kind === 'local') fill.unprioritizeLocalMetadataFill([currentRef.mediaId]);
+        if (songIds.length > 0) await fill.prioritizeLocalMetadataFill(songIds, { isPlaying });
+    } catch (error: unknown) {
+        console.warn('[Prefetch] Putting the next songs first in the metadata fill failed:', error);
+    }
 };
 
 /**
@@ -350,7 +364,7 @@ const prefetchSong = async (
     audioQuality: AudioQualityPreference,
     signal: AbortSignal,
     userId?: MediaId | null,
-    options: { prematchLyrics?: boolean } = {},
+    options: { prematchLyrics?: boolean; fillPlaced?: Promise<void> } = {},
 ): Promise<void> => {
     if (signal.aborted) return;
 
@@ -360,7 +374,7 @@ const prefetchSong = async (
         // the automix analysis is owed to it like to any track. Skipping it here left every library
         // transition with no profile at either end, so each one came out a plain fade.
         analyseForAutomix(song, libraryAudioUrl(song));
-        if (options.prematchLyrics) prematchLibraryLyrics(song);
+        if (options.prematchLyrics) prematchLibraryLyrics(song, options.fillPlaced ?? Promise.resolve());
         return;
     }
     if (sourceRef.kind !== 'online') {
@@ -682,7 +696,7 @@ export const prefetchNearbySongs = async (
             nextSongs.unshift(nextSong);
         }
     }
-    prioritizeNextLocalMetadata(currentSong, nextSongs.slice(0, PREFETCH_COUNT_NEXT));
+    const fillPlaced = prioritizeNextLocalMetadata(currentSong, nextSongs.slice(0, PREFETCH_COUNT_NEXT));
     // The next song's lyrics are matched as it comes up in the chain below (the first in it), not the others'.
     const lyricPrematchKey = nextSong && getPlaybackSongKey(nextSong) !== getPlaybackSongKey(currentSong)
         ? getPlaybackSongKey(nextSong)
@@ -695,7 +709,7 @@ export const prefetchNearbySongs = async (
     // listen. Its own prefetch entry usually still holds the URL it was resolved from.
     analyseForAutomix(currentSong, prefetchCache.get(currentSongKey)?.audioUrl ?? libraryAudioUrl(currentSong));
 
-    const prefetchOptions = (song: SongResult) => ({ prematchLyrics: getPlaybackSongKey(song) === lyricPrematchKey });
+    const prefetchOptions = (song: SongResult) => ({ prematchLyrics: getPlaybackSongKey(song) === lyricPrematchKey, fillPlaced });
 
     // Prefetch using requestIdleCallback for non-blocking execution
     const prefetchWithIdle = (songs: SongResult[], index: number) => {

@@ -103,14 +103,15 @@ const forgiveStoredFailures = (failed: readonly LocalMetadataFillForgiven[]) => 
 const COVER_BACKLOG = 4;
 
 const queue = createLocalMetadataFillQueue({
-    process: async (songId, signal) => {
+    process: async (songId, signal, { prioritized }) => {
         const [song, assignment] = await Promise.all([
             appDatabase.local_music.get(songId),
             appDatabase.local_library_assignments.get(songId),
         ]);
         // Asked again on the latest record: what was missing when it was queued may have been filled meanwhile.
         if (!song || getLocalSongFieldsToFill(song, assignment, getLocalSongAutoMatchSettings()).length === 0) return 'skipped';
-        const update = await fillLocalSongMetadataOnline(song, { signal });
+        // A song put at the front plays soon: its search waits at the fallback's gate behind playback's only.
+        const update = await fillLocalSongMetadataOnline(song, { signal, priority: prioritized ? 'prefetch' : 'background' });
         if (signal.aborted) return 'skipped';
         if (update.status === 'failed') return { outcome: 'failed', stored: update.failureRecorded === true };
         // A match that only confirms what is shown changes nothing the views show.
@@ -277,6 +278,20 @@ export const prioritizeLocalMetadataFill = async (
         .filter(songId => !options.isPlaying?.(songId));
     queue.prioritize(ids);
     return ids.length;
+};
+
+/**
+ * The song now playing leaves the front of the fill (one put there while it was next): it waits as an ordinary song
+ * and is searched as one. It stays queued: only its place changes.
+ */
+export const unprioritizeLocalMetadataFill = (songIds: readonly string[]): void => {
+    queue.unprioritize(songIds);
+};
+
+/** Whether the fill still has this song to do: waiting, being searched, or waiting out a retry. */
+export const isLocalMetadataFillDueFor = (songId: string): boolean => {
+    const state = queue.getState();
+    return state.pendingSongIds.includes(songId) || state.runningSongIds.includes(songId) || state.retrySongIds.includes(songId);
 };
 
 /**

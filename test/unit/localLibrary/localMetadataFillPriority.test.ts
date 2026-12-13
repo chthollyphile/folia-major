@@ -69,6 +69,15 @@ describe('putting the next songs at the front of the metadata fill', () => {
                 reject(error);
             });
         }));
+        // The case before stopped the fill (resetLocalMetadataFill), and songs are not put at the front of a fill the
+        // listener stopped: one fill is run to its end first, as when the app has been filling all along.
+        await assignImportedSongs([fromFileName('warm-up')]);
+        await enqueueLocalMetadataFill(['warm-up']);
+        await vi.waitFor(() => expect(searches.has('warm-up')).toBe(true));
+        searches.get('warm-up')!({ songId: 'warm-up', status: 'no-match' });
+        await vi.waitFor(() => expect(getLocalMetadataFillProgress()).toMatchObject({ active: false, lastEnd: 'finished' }));
+        searches.clear();
+        vi.mocked(fillLocalSongMetadataOnline).mockClear();
     });
 
     afterEach(async () => {
@@ -129,5 +138,19 @@ describe('putting the next songs at the front of the metadata fill', () => {
         sources.ready = [];
         await expect(prioritizeLocalMetadataFill(['next'])).resolves.toBe(0);
         expect(started()).toEqual([]);
+    });
+
+    it('searches a song put at the front at prefetch priority, and the others at the background fill\'s', async () => {
+        await assignImportedSongs([fromFileName('l1'), fromFileName('l2'), fromFileName('l3'), fromFileName('l4'), fromFileName('next')]);
+        await enqueueLocalMetadataFill(['l1', 'l2', 'l3', 'l4']);
+        await vi.waitFor(() => expect(started()).toHaveLength(4));
+        await prioritizeLocalMetadataFill(['next']);
+        searches.get('l1')!({ songId: 'l1', status: 'no-match' });
+        await vi.waitFor(() => expect(started()).toHaveLength(5));
+
+        const priorities = vi.mocked(fillLocalSongMetadataOnline).mock.calls.map(([song, options]) => [song.id, options?.priority]);
+        expect(priorities).toEqual([
+            ['l1', 'background'], ['l2', 'background'], ['l3', 'background'], ['l4', 'background'], ['next', 'prefetch'],
+        ]);
     });
 });

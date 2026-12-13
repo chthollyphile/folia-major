@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
 import { clearPrefetchRuntime, prefetchNearbySongs } from '@/services/prefetchService';
 import { lyricPrematchView, setNavidromeLyricPrematcher, startLyricPrematch } from '@/services/lyricPrematch';
-import { prioritizeLocalMetadataFill } from '@/services/localMetadataFill';
+import {
+    isLocalMetadataFillDueFor,
+    prioritizeLocalMetadataFill,
+    unprioritizeLocalMetadataFill,
+} from '@/services/localMetadataFill';
 import { prematchLocalSongLyrics } from '@/services/localLyricsMatch';
 import { useAudioSettingsStore } from '@/stores/useAudioSettingsStore';
 import { useAutomixSettingsStore } from '@/stores/useAutomixSettingsStore';
@@ -11,15 +15,21 @@ import type * as ProfileService from '@/services/automix/profileService';
 
 // test/unit/prefetchLibraryPrepare.test.ts
 // What the prefetch of the songs around does for library songs: the next two local songs go to the front of the
-// metadata fill (never the one playing), the next song's lyrics are matched ahead of time (local or Navidrome; never
-// the one playing), and a match made for a song no longer next is let go.
+// metadata fill (never the one playing) and the song now playing leaves its front; the next song's lyrics are matched
+// ahead of time (local or Navidrome; never the one playing; a local one not while the fill still has it to do, its
+// tags may change), and a match made for a song no longer next is let go.
 
 vi.mock('@/services/automix/profileService', async importOriginal => ({
     ...(await importOriginal<typeof ProfileService>()),
     ensureTrackProfile: vi.fn(async () => { }),
     setAnalysisScope: vi.fn(),
 }));
-vi.mock('@/services/localMetadataFill', () => ({ prioritizeLocalMetadataFill: vi.fn(async () => 0) }));
+const fill = vi.hoisted(() => ({ due: new Set<string>() }));
+vi.mock('@/services/localMetadataFill', () => ({
+    prioritizeLocalMetadataFill: vi.fn(async () => 0),
+    unprioritizeLocalMetadataFill: vi.fn(),
+    isLocalMetadataFillDueFor: vi.fn((songId: string) => fill.due.has(songId)),
+}));
 vi.mock('@/services/localLyricsMatch', () => ({ prematchLocalSongLyrics: vi.fn(async () => { }) }));
 
 const local = (id: string): SongResult => ({
@@ -55,6 +65,7 @@ describe('prefetching around library songs', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        fill.due.clear();
         vi.spyOn(console, 'log').mockImplementation(() => { });
         vi.stubGlobal('window', globalThis);
         vi.stubGlobal('requestIdleCallback', (run: () => void) => { run(); return 0; });
@@ -124,5 +135,47 @@ describe('prefetching around library songs', () => {
         await prefetch(queue[1], queue);
 
         expect(lyricPrematchView().map(entry => entry.songKey)).toEqual(['local:b']);
+    });
+
+    it('does not match the next song ahead of time when the listener already moved on to it', async () => {
+        const queue = [local('a'), local('b'), local('c')];
+        // The pass for a runs after the player already shows b.
+        usePlaybackStore.setState({ currentSong: queue[1] });
+        await prefetchNearbySongs(queue[0], queue, 'high');
+        await flush();
+        expect(prematched()).toEqual([]);
+
+        const mixed = [local('a'), navidrome('n1')];
+        usePlaybackStore.setState({ currentSong: mixed[1] });
+        await prefetchNearbySongs(mixed[0], mixed, 'high');
+        await flush();
+        expect(navidromePrematch).not.toHaveBeenCalled();
+    });
+
+    it('takes the song now playing out of the front of the metadata fill', async () => {
+        const queue = [local('a'), local('b'), local('c')];
+        await prefetch(queue[1], queue);
+        expect(vi.mocked(unprioritizeLocalMetadataFill).mock.calls).toEqual([[['b']]]);
+    });
+
+    it('leaves the next local song\'s lyrics to its play while the metadata fill still has it to do, asked once it is placed', async () => {
+        let placed!: () => void;
+        vi.mocked(prioritizeLocalMetadataFill).mockImplementationOnce(() => new Promise((resolve) => {
+            placed = () => { fill.due.add('b'); resolve(1); };
+        }));
+        const queue = [local('a'), local('b'), local('c')];
+        await prefetch(queue[0], queue);
+        // Not asked before the fill said whether it takes the song.
+        expect(isLocalMetadataFillDueFor).not.toHaveBeenCalled();
+        placed();
+        await flush();
+
+        expect(isLocalMetadataFillDueFor).toHaveBeenCalledWith('b');
+        expect(prematched()).toEqual([]);
+
+        // Once filled, the next pass matches it.
+        fill.due.clear();
+        await prefetch(queue[0], queue);
+        expect(prematched()).toEqual(['b']);
     });
 });

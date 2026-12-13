@@ -206,11 +206,13 @@ export const isLocalMetadataAutoMatchEnabled = (): boolean => {
 // first source that has one acceptsAutomaticMetadataCandidate takes. A source that is not there is passed over, logged
 // once. A source that fails hands on to the next, except the last, whose failure is the answer; none there at all is
 // no match. With every metadata switch off nothing is asked at all: that is the one place an automatic metadata search
-// starts, so the switches cannot be forgotten by a caller.
+// starts, so the switches cannot be forgotten by a caller. `priority` is the place at the anonymous fallback's gate:
+// the background fill by default, 'prefetch' for a song about to play (put at the front of the fill).
 export async function findAutomaticOnlineMetadataCandidate(
     song: LocalSong,
     signal?: AbortSignal,
     target: OnlineMetadataSearchTarget = buildLocalSongMetadataSearchTarget(song),
+    priority: LyricSourceFallbackPriority = 'background',
 ): Promise<OnlineMetadataCandidate | null> {
     if (!isLocalMetadataAutoMatchEnabled()) return null;
     const query = buildLyricSearchQuery(target.title, target.artist, target.album);
@@ -220,7 +222,7 @@ export async function findAutomaticOnlineMetadataCandidate(
         try {
             // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
             const candidates = await searchOnlineMetadata(source, query, target, {
-                limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
+                limit: 10, signal, priority, aliasesOnlyWhenNoneTaken: true,
             });
             const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
             if (accepted) return accepted;

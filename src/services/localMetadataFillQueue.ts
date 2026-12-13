@@ -19,7 +19,8 @@ import { createFillRateMeter } from './localMetadataFillRate';
 // out of songs with no answer since its last pause ends so as well, as does every song given up after `maxFailures`.
 // A fill never stays paused with nothing to do. The run in a row
 // and the backoff are counted within one fill (from idle to idle): a fill that ended lends neither to the next one.
-// Songs put at the front (`prioritize`, the next songs to play) wait ahead of all others and go through the same rules. Knows
+// Songs put at the front (`prioritize`, the next songs to play) wait ahead of all others and go through the same rules;
+// they join a fill under way or start one, except after a fill was stopped or ended out of reach. Knows
 // nothing of songs or the network: the run itself is `deps.process`. Model:
 // test/formal/localMetadataFillQueue.model.test.ts.
 
@@ -42,12 +43,18 @@ export interface LocalMetadataFillForgiven {
     stored: boolean;
 }
 
+/** What a run is told of its song's place in the queue. */
+export interface LocalMetadataFillRunContext {
+    /** It was put at the front (`prioritize`) and started from there: the song plays soon. */
+    prioritized: boolean;
+}
+
 export interface LocalMetadataFillQueueDeps {
     /**
      * Runs one song. Must write nothing once `signal` is aborted. A throw counts as 'failed' unless the signal was
      * aborted, when the run's result is dropped either way.
      */
-    process: (songId: string, signal: AbortSignal) => Promise<LocalMetadataFillResult>;
+    process: (songId: string, signal: AbortSignal, context: LocalMetadataFillRunContext) => Promise<LocalMetadataFillResult>;
     /** Calls `callback` after `delayMs`; returns a function that cancels it. */
     schedule: (callback: () => void, delayMs: number) => () => void;
     now: () => number;
@@ -113,9 +120,15 @@ export interface LocalMetadataFillQueue {
      * songs to play, ahead of the library). Only the place changes: a song added is counted in the fill under way as
      * `enqueue` counts it, its failures in a row are not started over (unlike a song queued again from outside), and a
      * breaker pause still holds it. A song being searched, or waiting out its retry backoff, is left where it is.
-     * Ignored while disabled.
+     * Ignored while disabled, and while idle after a fill that was stopped or ended out of reach (`lastEnd` not
+     * 'finished'): changing songs does not start again what the listener stopped or the sources could not answer.
      */
     prioritize: (songIds: readonly string[]) => void;
+    /**
+     * Takes these songs out of the front (the song now playing): one still waiting there goes behind the others, as
+     * if queued now, and is searched as an ordinary song. Its place only: it stays queued. Others are left as they are.
+     */
+    unprioritize: (songIds: readonly string[]) => void;
     /** Off cancels everything (as cancel) and refuses new songs until on again. */
     setEnabled: (enabled: boolean) => void;
     cancel: () => void;
@@ -175,6 +188,8 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const breakerPausesAtMax = Math.max(1, deps.breakerPausesAtMax ?? LOCAL_METADATA_FILL_BREAKER_PAUSES_AT_MAX);
     /** Waiting to run, in queueing order (a Set keeps insertion order): membership and removal are O(1) at library scale. */
     const pending = new Set<string>();
+    /** The waiting songs put at the front (`prioritize`) and not taken out since: each leaves it when it starts. */
+    const prioritized = new Set<string>();
     const running = new Map<string, AbortController>();
     const retryTimers = new Map<string, () => void>();
     /** Retries a restart already counted in `total` while they waited: not counted again when they come up. */
@@ -414,9 +429,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const start = (songId: string) => {
         const controller = new AbortController();
         running.set(songId, controller);
+        const context: LocalMetadataFillRunContext = { prioritized: prioritized.delete(songId) };
         let result: Promise<LocalMetadataFillResult>;
         try {
-            result = deps.process(songId, controller.signal);
+            result = deps.process(songId, controller.signal, context);
         } catch (error) {
             result = Promise.reject(error instanceof Error ? error : new Error(String(error)));
         }
@@ -445,6 +461,7 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
     const cancelAll = () => {
         running.forEach(controller => controller.abort());
         pending.clear();
+        prioritized.clear();
         retryTimers.forEach(cancelTimer => cancelTimer());
         retryTimers.clear();
         retriesCounted.clear();
@@ -499,6 +516,11 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         },
         prioritize: (songIds) => {
             if (!enabled) return;
+            // Idle after a fill the listener stopped, or one the sources could not answer: not started again from here.
+            // Runs aborted and still winding down are no fill under way.
+            const underWay = pending.size > 0 || retryTimers.size > 0
+                || [...running.values()].some(controller => !controller.signal.aborted);
+            if (!underWay && lastEnd !== 'finished') return;
             const front: string[] = [];
             for (const songId of songIds) {
                 if (front.includes(songId) || retryTimers.has(songId)) continue;
@@ -517,10 +539,23 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
             // A Set keeps insertion order: the rest is put back behind them, once per call (a few songs per track change).
             const rest = [...pending].filter(songId => !front.includes(songId));
             pending.clear();
-            front.forEach(songId => pending.add(songId));
+            front.forEach((songId) => {
+                pending.add(songId);
+                prioritized.add(songId);
+            });
             rest.forEach(songId => pending.add(songId));
             pump();
             emit();
+        },
+        unprioritize: (songIds) => {
+            let moved = false;
+            for (const songId of songIds) {
+                if (!prioritized.delete(songId) || !pending.has(songId)) continue;
+                pending.delete(songId);
+                pending.add(songId);
+                moved = true;
+            }
+            if (moved) emit();
         },
         setEnabled: (next) => {
             if (next === enabled) return;
@@ -548,7 +583,10 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 forgivenOnce.delete(songId);
                 streak.delete(songId);
             });
-            dropped.forEach(songId => pending.delete(songId));
+            dropped.forEach((songId) => {
+                pending.delete(songId);
+                prioritized.delete(songId);
+            });
             noteIdle();
             emit();
         },

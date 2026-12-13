@@ -3,11 +3,14 @@ import {
     createLocalMetadataFillQueue,
     type LocalMetadataFillQueueDeps,
     type LocalMetadataFillResult,
+    type LocalMetadataFillRunContext,
 } from '../../../src/services/localMetadataFillQueue';
 
 // test/unit/localLibrary/localMetadataFillQueuePriority.test.ts
 // Songs put at the front of the background fill queue (the next songs to play): they wait ahead of every song queued
 // the ordinary way, are counted once in the fill they join, and go through the same breaker, backoff and give-up rules.
+// They join a fill under way or start one after a fill that finished, never after one stopped or out of reach; the
+// song that starts playing goes back behind the others.
 
 interface Timer {
     callback: () => void;
@@ -20,11 +23,16 @@ const settle = async () => {
 };
 
 const harness = (concurrency = 1, options: Partial<LocalMetadataFillQueueDeps> = {}) => {
-    const runs: Array<{ songId: string; signal: AbortSignal; end: (outcome: LocalMetadataFillResult) => void }> = [];
+    const runs: Array<{
+        songId: string;
+        signal: AbortSignal;
+        context: LocalMetadataFillRunContext;
+        end: (outcome: LocalMetadataFillResult) => void;
+    }> = [];
     const timers: Timer[] = [];
     const queue = createLocalMetadataFillQueue({
         ...options,
-        process: (songId, signal) => new Promise((resolve) => { runs.push({ songId, signal, end: resolve }); }),
+        process: (songId, signal, context) => new Promise((resolve) => { runs.push({ songId, signal, context, end: resolve }); }),
         schedule: (callback, delayMs) => {
             const timer = { callback, delayMs, cancelled: false };
             timers.push(timer);
@@ -69,6 +77,11 @@ describe('local metadata fill queue: songs put at the front', () => {
 
         expect(queue.getState().pendingSongIds).toEqual(['c', 'b']);
         expect(queue.getProgress().total).toBe(3);
+
+        // With a new song beside it, only the new one is counted.
+        queue.prioritize(['b', 'new']);
+        expect(queue.getState().pendingSongIds).toEqual(['b', 'new', 'c']);
+        expect(queue.getProgress().total).toBe(4);
     });
 
     it('counts a song it adds in the fill under way, and starts a fill of its own on an idle queue', async () => {
@@ -150,5 +163,112 @@ describe('local metadata fill queue: songs put at the front', () => {
         queue.prioritize(['next']);
         expect(queue.getState().pendingSongIds).toEqual([]);
         expect(queue.getProgress().total).toBe(0);
+    });
+});
+
+describe('local metadata fill queue: when songs may be put at the front', () => {
+    it('joins a fill under way', async () => {
+        const { queue, runs, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual(['next', 'b']);
+        await finish('a', 'matched');
+        expect(runs.map(run => run.songId)).toEqual(['next']);
+    });
+
+    it('starts a fill on an idle queue that never ran, or whose last fill finished', async () => {
+        const fresh = harness();
+        fresh.queue.prioritize(['next']);
+        expect(fresh.runs.map(run => run.songId)).toEqual(['next']);
+
+        const after = harness();
+        after.queue.enqueue(['a']);
+        await after.finish('a', 'matched');
+        expect(after.queue.getProgress()).toMatchObject({ active: false, lastEnd: 'finished' });
+        after.queue.prioritize(['next']);
+        expect(after.runs.map(run => run.songId)).toEqual(['next']);
+        expect(after.queue.getProgress()).toMatchObject({ active: true, total: 1 });
+    });
+
+    it('starts nothing after a fill the listener stopped, even while its aborted runs wind down', async () => {
+        const { queue, runs, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        queue.cancel();
+        // a's aborted run still holds its slot.
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual([]);
+        await finish('a', 'skipped');
+        expect(queue.getProgress()).toMatchObject({ active: false, lastEnd: 'stopped' });
+
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual([]);
+        expect(runs).toHaveLength(0);
+        expect(queue.getProgress()).toMatchObject({ active: false, lastEnd: 'stopped', total: 0 });
+
+        // Asked from outside, the fill starts again, and songs may be put at its front.
+        queue.enqueue(['c']);
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual(['next']);
+    });
+
+    it('starts nothing after a fill that ended with the sources out of reach', async () => {
+        const { queue, runs, finish } = harness(1, { breakerThreshold: 2, breakerPauseMs: 60_000 });
+        queue.enqueue(['a', 'b']);
+        await finish('a', 'failed');
+        await finish('b', 'failed');
+        expect(queue.getState().paused).toBe(true);
+        // The songs left are restored during the pause: the fill ends, no search answered since the trip.
+        queue.drop(['a', 'b']);
+        expect(queue.getProgress()).toMatchObject({ active: false, lastEnd: 'unreachable' });
+
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual([]);
+        expect(runs).toHaveLength(0);
+        expect(queue.getProgress().lastEnd).toBe('unreachable');
+    });
+});
+
+describe('local metadata fill queue: the song put at the front starts playing', () => {
+    it('goes back behind the songs waiting, as if queued now, and stays queued', async () => {
+        const { queue, runs, finish } = harness();
+        queue.enqueue(['a', 'b', 'c']);
+        queue.prioritize(['next']);
+        expect(queue.getState().pendingSongIds).toEqual(['next', 'b', 'c']);
+
+        queue.unprioritize(['next']);
+
+        expect(queue.getState().pendingSongIds).toEqual(['b', 'c', 'next']);
+        expect(queue.getProgress().total).toBe(4);
+        await finish('a', 'matched');
+        expect(runs.map(run => run.songId)).toEqual(['b']);
+    });
+
+    it('leaves a song alone that was not put at the front, or is already being searched', async () => {
+        const { queue } = harness();
+        queue.enqueue(['a', 'b', 'c']);
+        queue.unprioritize(['b']);
+        expect(queue.getState().pendingSongIds).toEqual(['b', 'c']);
+
+        queue.unprioritize(['a']);
+        expect(queue.getState().runningSongIds).toEqual(['a']);
+        expect(queue.getState().pendingSongIds).toEqual(['b', 'c']);
+    });
+
+    it('tells the run whether its song was put at the front', async () => {
+        const { queue, runs, finish } = harness();
+        queue.enqueue(['a', 'b']);
+        queue.prioritize(['next', 'played']);
+        queue.unprioritize(['played']);
+        await finish('a', 'matched');
+        await finish('next', 'matched');
+        await finish('b', 'matched');
+        expect(runs.map(run => [run.songId, run.context.prioritized])).toEqual([['played', false]]);
+
+        const ran = harness();
+        ran.queue.enqueue(['a']);
+        ran.queue.prioritize(['next']);
+        expect(ran.runs.map(run => [run.songId, run.context.prioritized])).toEqual([['a', false]]);
+        await ran.finish('a', 'matched');
+        expect(ran.runs.map(run => [run.songId, run.context.prioritized])).toEqual([['next', true]]);
     });
 });
