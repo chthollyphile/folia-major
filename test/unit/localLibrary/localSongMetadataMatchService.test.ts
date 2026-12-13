@@ -14,7 +14,8 @@ import {
 } from '@/services/localSongMetadataMatchService';
 
 // test/unit/localLibrary/localSongMetadataMatchService.test.ts
-// Covers manual-command routing, the automatic fill's write path and search target, cancellation, and the two-worker limit.
+// Covers manual-command routing, the automatic fill's write path and search target, cancellation, the two-worker limit,
+// and that the folder batch searches on while matched covers download in the cover lane.
 
 vi.mock('@/services/localSongMatchSelectionService', async (importOriginal) => ({
     ...await importOriginal<typeof MatchSelection>(),
@@ -127,9 +128,38 @@ describe('localSongMetadataMatchService', () => {
         });
         vi.mocked(storeLocalSongOnlineCover).mockResolvedValue(false);
         const result = await batchAutoMatchLocalSongMetadata([song('cover')]);
-        expect(fetchCoverBlob).toHaveBeenCalledWith(candidate.coverUrl, undefined);
+        expect(fetchCoverBlob).toHaveBeenCalledWith(candidate.coverUrl, expect.any(AbortSignal));
         expect(storeLocalSongOnlineCover).toHaveBeenCalledWith('cover', expect.any(Blob));
         expect(result.updates[0].status).toBe('matched-cover-failed');
+    });
+
+    it('searches the next songs while a matched cover is still downloading, and reports each song once its cover is in', async () => {
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate);
+        vi.mocked(applyAutoMatchedOnlineMetadata).mockImplementation(async songId => ({
+            status: 'applied', changed: true, coverChange: { songId, useOnlineCover: true, coverUrl: candidate.coverUrl },
+        }));
+        vi.mocked(appDatabase.local_music.get).mockResolvedValue({
+            ...song('shown'), useOnlineCover: true, onlineMetadata: { source: 'qq', artists: [], coverUrl: candidate.coverUrl, matchMode: 'strict', matchedAt: 1 },
+        });
+        const downloads: Array<() => void> = [];
+        vi.mocked(fetchCoverBlob).mockImplementation(() => new Promise((resolve) => { downloads.push(() => resolve(new Blob(['cover']))); }));
+        vi.mocked(storeLocalSongOnlineCover).mockResolvedValue(true);
+        const reported: string[] = [];
+
+        const running = batchAutoMatchLocalSongMetadata([song('one'), song('two'), song('three'), song('four')], {
+            onUpdate: update => reported.push(update.songId),
+        });
+
+        // Two search slots, yet all four searched while no cover has come in.
+        await vi.waitFor(() => expect(findAutomaticOnlineMetadataCandidate).toHaveBeenCalledTimes(4));
+        expect(reported).toEqual([]);
+        for (let done = 0; done < 4; done += 1) {
+            await vi.waitFor(() => expect(downloads.length).toBeGreaterThan(done));
+            downloads[done]();
+        }
+        const result = await running;
+        expect(result.updates.map(update => update.status)).toEqual(['matched', 'matched', 'matched', 'matched']);
+        expect(reported.sort()).toEqual(['four', 'one', 'three', 'two']);
     });
 
     it('searches by the file\'s own values and the user\'s manual ones, not by an earlier online match', async () => {
