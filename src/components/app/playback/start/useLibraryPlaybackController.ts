@@ -568,11 +568,13 @@ export function useLibraryPlaybackController({
         // Playing only matches lyrics: title, artist, album and cover are filled by the background metadata fill
         // (services/localMetadataFill.ts). Whether to match is judged inside, on the song's latest record;
         // 标记为纯音乐的歌 matchLocalSongLyrics 整个不做，只有真要匹配时才提示「正在匹配歌词」。
-        // Set from inside the call: an object, so the check below reads it as it is then.
-        const matching = { started: false };
+        // Set from inside the call: an object, so the checks below read it as it is then. `read` is the record the
+        // match judged on (the latest, or the one given when it could not be read).
+        const matching = { started: false, read: localSong };
         try {
             // Takes the match made ahead of time while this song was next (services/lyricPrematch.ts), if any.
             await matchLocalSongLyrics(localSong, {
+                onRead: (song) => { matching.read = song; },
                 onMatching: () => {
                     matching.started = true;
                     setStatusMsg({ type: 'info', text: t('status.matchingLyrics') || '' });
@@ -589,6 +591,11 @@ export function useLibraryPlaybackController({
                 updatedLocalSong = found;
                 patchLocalSongsInState([found]);
             }
+        } else if (!isSameLocalSongRecord(matching.read, localSong)) {
+            // Not matched, but the record changed since the player read it (a metadata fill, or lyrics of its own):
+            // the one already read goes in, without reading again.
+            updatedLocalSong = matching.read;
+            patchLocalSongsInState([matching.read]);
         }
 
         return { updatedLocalSong, matchedSongResult };

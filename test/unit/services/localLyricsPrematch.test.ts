@@ -218,4 +218,18 @@ describe('prematching a local song\'s lyrics', () => {
         expect(onMatching).toHaveBeenCalledOnce();
         expect(autoMatchBestLyric).toHaveBeenCalledOnce();
     });
+
+    it('hands the caller the record it judged on, the one given when the latest cannot be read', async () => {
+        const onRead = vi.fn();
+        const latest = song({ markedPureMusic: true });
+        vi.mocked(getLocalSong).mockResolvedValueOnce(latest);
+        await matchLocalSongLyrics(song(), { onRead });
+        expect(onRead).toHaveBeenLastCalledWith(latest);
+
+        const given = song();
+        vi.mocked(getLocalSong).mockRejectedValueOnce(new Error('closed'));
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(match());
+        await matchLocalSongLyrics(given, { onRead });
+        expect(onRead).toHaveBeenLastCalledWith(given);
+    });
 });
