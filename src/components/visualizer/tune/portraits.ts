@@ -41,7 +41,7 @@ const wings = ['.....aa', '...aaaa', '.aaaaaa', 'aaaaaa.', 'aa..a..', 'a......']
 const foliaLocks = ['hhhhh', 'hhhhh', 'hhhhh', 'hhhhh', '.hhhh', '.hhhh', '..hh.'];
 const locks = ['..hhh', '.hhhh', 'hhhhh', 'hhhhh', 'h.hh.', '..h..'];
 
-export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, step: number) {
+export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, gait: number) {
     const palette = palettes[id];
     const stamp = (x: number, top: number, rows: string[], mirror = false) => {
         for (let i = 0; i < rows.length; i++) {
@@ -69,17 +69,20 @@ export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stag
             }
             if (id === 'chatgpt') stamp(right ? 28 : 13, chin + 1, wings, right);
             if (act !== 'type' && act !== 'warm') {
-                const lift = act === 'walk' && Number(right) === step ? 1 : 0;
+                // Feet apart on the contact frames; on a passing frame one foot lifts beside the other.
+                const lift = Number(gait === (right ? 3 : 1));
+                const spread = gait % 2 === 0 && act === 'walk' ? (right ? 1 : -1) : 0;
                 ctx.fillStyle = white;
-                ctx.fillRect(right ? 25 : 21, chin + 5, 2, 22 - chin - 5 - lift);
+                ctx.fillRect((right ? 25 : 21) + spread, chin + 5, 2, 22 - chin - 5 - lift);
             }
         }
         if (id === 'deepseek') stamp(28, chin + 1 + sway, ['..hh..hh', '...hhhh.', '....hh..', '...hh...', 'hhhh....']);
         if (id === 'gemini') stamp(28, chin + 2 + sway, ['......h', '.....hh', 'h..hhhh', 'hhhhhh.', '.hhhh..']);
         stamp(19, chin, outfits[id]);
         const typing = Math.floor(t * 9) % 2;
-        const left = act === 'type' ? typing : step;
-        const right = act === 'type' ? 1 - typing : act === 'listen' ? Number(time % 1 < 0.5) * 2 : 0;
+        // Each arm swings forward with the opposite foot.
+        const left = act === 'type' ? typing : Number(gait === 3);
+        const right = act === 'type' ? 1 - typing : act === 'listen' ? Number(time % 1 < 0.5) * 2 : Number(gait === 1);
         if (!listening) {
             const sleeve = id === 'deepseek' || id === 'gemini' ? 'kk' : 'ww';
             stamp(19, chin + 1 - left, [sleeve, 'ss']);

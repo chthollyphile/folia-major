@@ -10,7 +10,7 @@ function Portrait({ character }: { character: Character }) {
     useLayoutEffect(() => {
         const ctx = canvas.current?.getContext('2d');
         if (!ctx) return;
-        paintActor(ctx, { act: 'look', t: 1, time: 0, dir: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0 }, 0.5, character);
+        paintActor(ctx, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0 }, 0.5, character);
     }, [character]);
     return <canvas ref={canvas} width={48} height={48} className={`absolute left-1/2 ${character === 'original' ? 'top-[0%] h-[300%]' : 'top-[34%] h-[195%]'} max-w-none -translate-x-1/2 -translate-y-1/2 [image-rendering:pixelated]`} />;
 }

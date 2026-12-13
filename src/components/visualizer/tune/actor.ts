@@ -27,25 +27,27 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         ctx.fillRect(x, y, w, h);
     };
     const { act, time, t } = s;
-    const step = act === 'walk' ? Math.floor(time * 6) % 2 : 0;
+    // Walk frames: 0 and 2 both feet down, 1 the left pair lifted, 3 the right; the body rises while a foot passes.
+    const gait = act === 'walk' ? s.gait : 0;
+    const rise = gait % 2;
     const bob = Number(beat % 1 < 0.3);
     const fly = act === 'fly';
     const typing = act === 'type';
     const warm = act === 'warm';
     const sip = act === 'tea' && time % 3 > 2;
     const y = fly ? 9 + Math.round(Math.sin(t * 1.7) * 1.4) : typing ? 5 + bob : warm ? 14 + bob
-        : 12 - step - (act === 'listen' || act === 'guitar' ? bob : 0);
+        : 12 - rise - (act === 'listen' || act === 'guitar' ? bob : 0);
     const glance = act === 'look' ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir;
     const eyes = t % 4.3 > 4.15 || sip ? 1 : 2;
     const key = Math.floor(t * 9) % 3;
-    const raised = sip ? 3 : warm || (act === 'listen' && beat % 2 < 1) ? 2 : Number(typing && key === 1);
+    const raised = sip ? 3 : warm || (act === 'listen' && beat % 2 < 1) ? 2 : Number(typing && key === 1) || Number(gait === 1);
     if (character === 'original') {
         rect(18, y, 12, 8);
-        rect(16, y + 4 - step - Number(typing && key === 0), 2, 2);
+        rect(16, y + 4 - Number(gait === 3) - Number(typing && key === 0), 2, 2);
         rect(30, y + 4 - raised, 2, 2);
         for (const x of [20, 27]) rect(x + glance, y + 4 - eyes, 1, eyes, '#1c1c1c');
     } else {
-        paintPersona(ctx, character, s, y, eyes === 1, step);
+        paintPersona(ctx, character, s, y, eyes === 1, gait);
     }
     if (fly && character === 'original') {
         rect(18, y, 12, 1, dark);
@@ -83,7 +85,8 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         return 18;
     }
     if (character === 'original') [19, 21, 26, 28].forEach((x, i) => {
-        const lift = act === 'walk' ? (step + i) % 2 : 0;
+        // Legs one and three lift together, then two and four.
+        const lift = Number(gait === 1 + 2 * (i % 2));
         rect(x, y + 8, 1, (warm ? 24 : 22) - y - 8 - lift);
     });
     if (act === 'tea' || warm) {

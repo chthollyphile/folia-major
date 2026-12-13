@@ -16,7 +16,16 @@ export default defineVisualizer({
     previewSeed: 'tune',
     previewStartOffset: 0,
     background: false,
-    glyph: <path d="M3 6h18v12H3z M7 10l2 2-2 2 M12 14h4" />,
+    // 调谐：上面一行飘过的歌词，下面一个小角色站在地平线上
+    glyph: (
+        <>
+            <path d="M4 6h9" />
+            <path d="M15.5 6h4.5" opacity="0.5" />
+            <path d="M9.5 11.5h5v4h-5z" />
+            <path d="M10.5 15.5v3M13.5 15.5v3" />
+            <path d="M3 18.5h4M17 18.5h4" opacity="0.5" />
+        </>
+    ),
     command: {
         title: 'Visualizer: Tune',
         description: 'Switch to drifting pixel lyrics in animated ASCII scenes',
