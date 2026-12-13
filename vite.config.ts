@@ -227,7 +227,9 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       '__APP_VERSION_LABEL__': JSON.stringify(appVersionLabel),
       '__APP_RELEASE_CHANNEL__': JSON.stringify(appReleaseChannel),
       '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion),
-      '__LYRIC_FALLBACK_PLATFORMS__': JSON.stringify(lyricFallbackPlatforms)
+      '__LYRIC_FALLBACK_PLATFORMS__': JSON.stringify(lyricFallbackPlatforms),
+      // Every platform the fallback knows, carried or not: only the ids, so the relay's table stays out of the page.
+      '__LYRIC_FALLBACK_KNOWN_PLATFORMS__': JSON.stringify(LYRIC_FALLBACK_PLATFORMS)
     },
     resolve: {
       alias: {

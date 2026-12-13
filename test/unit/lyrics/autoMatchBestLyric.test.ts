@@ -1,5 +1,5 @@
 // @builtin-sources
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoMatchBestLyric, hasOwnLyricAnswer, type AutoMatchProviderCandidate } from '@/utils/lyrics/autoMatchBestLyric';
 import type { FoliumSourceDef, FoliumSourceSong } from '@/mods/folium/sources/contract';
 import { registerFoliumSource, sourcesRegistry } from '@/mods/folium/registries/sources';
@@ -943,6 +943,53 @@ describe('autoMatchBestLyric', () => {
             ]);
             expect(await autoMatchBestLyric('Main Theme', 'TENMON', 5000, { album: 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack' })).toBeNull();
             expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        });
+    });
+
+    // A singer QQ lists under another name (lyrics@1.getArtistAliases): asked only when no candidate was taken and one
+    // would be but for the singer's name. Each case has artist ids of its own: the host keeps what it was told a while.
+    describe('a singer QQ writes another way', () => {
+        const lyricsOfQq = () => qqProvider().lyrics as unknown as Record<string, unknown>;
+        let original: unknown;
+        let hadMember = false;
+        beforeEach(() => {
+            hadMember = 'getArtistAliases' in lyricsOfQq();
+            original = lyricsOfQq().getArtistAliases;
+            cloudSearchMock.mockResolvedValue({ result: { songs: [] } });
+            vi.spyOn(getOnlineMusicProvider('kugou')!.search!, 'searchSongs').mockResolvedValue({ items: [], hasMore: false, nextOffset: 0 });
+            fetchQQLyricsMock.mockResolvedValue(createLyrics(true));
+        });
+        afterEach(() => {
+            if (hadMember) lyricsOfQq().getArtistAliases = original;
+            else delete lyricsOfQq().getArtistAliases;
+        });
+        const marigold = (artistId: string) => ({
+            id: `mari-${artistId}`, qqMid: `mari-${artistId}`, name: 'マリーゴールド (金盏花)', durationMs: 308000,
+            artists: [{ id: artistId, name: '爱缪' }], album: { id: 2, name: 'マリーゴールド' },
+        });
+
+        it('takes マリーゴールド by 爱缪 for the song by あいみょん', async () => {
+            searchQQLyricsMock.mockResolvedValue([marigold('lyr-aimyon-1')]);
+            const aliases = vi.fn(async () => ({ 'lyr-aimyon-1': ['あいみょん'] }));
+            lyricsOfQq().getArtistAliases = aliases;
+            expect(await autoMatchBestLyric('マリーゴールド', 'あいみょん', 308000, { album: 'マリーゴールド' })).toMatchObject({ source: 'qq', qqMid: 'mari-lyr-aimyon-1' });
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
+        it('matches and asks as before for a source without the member', async () => {
+            delete lyricsOfQq().getArtistAliases;
+            searchQQLyricsMock.mockResolvedValue([marigold('lyr-aimyon-2')]);
+            expect(await autoMatchBestLyric('マリーゴールド', 'あいみょん', 308000, { album: 'マリーゴールド' })).toBeNull();
+            expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
+            expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        });
+
+        it('goes on without aliases when asking for them fails', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            searchQQLyricsMock.mockResolvedValue([marigold('lyr-aimyon-3')]);
+            lyricsOfQq().getArtistAliases = vi.fn(async () => { throw new Error('offline'); });
+            expect(await autoMatchBestLyric('マリーゴールド', 'あいみょん', 308000, { album: 'マリーゴールド' })).toBeNull();
+            warn.mockRestore();
         });
     });
 

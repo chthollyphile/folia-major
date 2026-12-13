@@ -114,6 +114,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         prefersOwnWordByWord: 'lyrics@1.prefersOwnWordByWord',
         getChorusRanges: 'lyrics@1.getChorusRanges',
         getAlternateArtistName: 'lyrics@1.getAlternateArtistName',
+        getArtistAliases: 'lyrics@1.getArtistAliases',
     } satisfies Destinations<OnlineLyricsProvider>,
     OnlineSongMetadataProvider: {
         getSongMetadata: 'dto',
