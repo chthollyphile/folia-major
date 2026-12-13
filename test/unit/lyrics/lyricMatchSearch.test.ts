@@ -110,6 +110,16 @@ describe('the search of the lyric match window', () => {
         expect(env.asked).toHaveLength(1);
     });
 
+    it('searches nothing on another tab before the song is ready, then its own text there once', async () => {
+        await draw(named, { ready: false });
+        await does(() => search.setSource('kugou'));
+        expect(env.asked).toHaveLength(0);
+        expect(shown()).toEqual({ results: [], chosen: null, searching: true });
+
+        await draw(named, { ready: true });
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'kugou', text: OWN_TEXT }]);
+    });
+
     it('hands the window how each tab is answered, so the one the fallback answers is marked 匿名', async () => {
         await draw(named);
         expect(search.sources).toEqual(['amll', 'qq', 'kugou']);

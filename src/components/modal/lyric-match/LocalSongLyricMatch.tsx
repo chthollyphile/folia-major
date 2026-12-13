@@ -47,8 +47,9 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
     const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
     const [metadataSwitch, setMetadataSwitch] = useState<boolean | undefined>(undefined);
     // What the song shows and where it comes from (its assignment); until read, its title's origin stands in. Kept with
-    // the song it was read for: another song's is not this one's. Read, or failed to (null then), the search that opens
-    // the window starts: its text and the scores are made of it.
+    // the record it was read for: once that very record is read (or failed to, null then), the search that opens the
+    // window starts, its text and the scores being made of it. Shown meanwhile is what the same song showed before (a
+    // refreshed record of it), never another song's.
     const [shownRead, setShownRead] = useState<{ song: LocalSong; shown: LocalSongShownMetadata | null } | null>(null);
     useEffect(() => {
         let current = true;
@@ -62,7 +63,7 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
         return () => { current = false; };
     }, [song]);
     const isShownRead = shownRead?.song === song;
-    const shown = isShownRead ? shownRead.shown : null;
+    const shown = shownRead?.song.id === song.id ? shownRead.shown : null;
     const useOnlineCover = coverSwitch ?? Boolean(song.useOnlineCover);
     const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
 

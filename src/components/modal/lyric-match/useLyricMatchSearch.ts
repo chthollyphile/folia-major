@@ -25,7 +25,8 @@ export interface LyricMatchSearchOptions {
     resetsQueryOnSourceChange?: boolean;
     /**
      * False: the song's own search is not made yet (a local file waits for what it shows, the search text and the
-     * scores being made of it). It is made once this turns true. True when left out.
+     * scores being made of it); the window shows it searching, with nothing found. It is made once this turns true.
+     * True when left out.
      */
     ready?: boolean;
 }
@@ -100,15 +101,25 @@ export const useLyricMatchSearch = (
         }
     };
 
-    // A song starts from its own search text, once it is ready.
+    // A song starts from its own search text, once it is ready. Until then it waits: what the song before found, and
+    // its search still under way, are not this one's (saving one would store it on this song).
     useEffect(() => {
-        if (!ready) return;
         setQuery(songQuery);
-        void runSearch(songQuery, source, true);
+        if (ready) {
+            searchedSourceRef.current = source;
+            void runSearch(songQuery, source, true);
+            return;
+        }
+        requestIdRef.current += 1;
+        setResults([]);
+        setAliases(undefined);
+        setSelectedResult(null);
+        setIsSearching(true);
     }, [song, ready]);
 
+    // Another source while the song is not ready yet searches nothing: the song's own search, once ready, is on it.
     useEffect(() => {
-        if (searchedSourceRef.current === source) return;
+        if (searchedSourceRef.current === source || !ready) return;
         searchedSourceRef.current = source;
         if (resetsQueryOnSourceChange) {
             setQuery(songQuery);
