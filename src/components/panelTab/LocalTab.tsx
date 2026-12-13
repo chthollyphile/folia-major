@@ -7,6 +7,7 @@ import { getLyricProviderLabel } from '../../utils/lyrics/lyricSourceLabels';
 import { detectLyricFileIssues } from '../../utils/lyrics/lyricFileIssues';
 import { getLocalSong } from '../../services/db';
 import { getLocalLibraryAssignment } from '../../services/localLibraryEntityRepository';
+import { isSuppliedForNoLyrics } from '../../services/hostExtensionHooks';
 import {
     LOCAL_MUSIC_UPDATED_EVENT,
     LOCAL_SONGS_PATCHED_EVENT,
@@ -86,6 +87,7 @@ const lyricOriginText = (song: LocalSong, origin: LocalLyricOrigin, t: TFunction
             return source ? `${how} · ${source}` : how;
         }
         case 'pure-music': return t('localMusic.statusPureMusic');
+        case 'mod': return t('localMusic.lyricOriginMod');
         case 'none': return t('localMusic.statusNone');
     }
 };
@@ -103,6 +105,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
 }) => {
     const { t } = useTranslation();
     const activeSource = usePlaybackStore(state => state.activeLocalLyricsSource);
+    const lyricsFromMod = usePlaybackStore(state => isSuppliedForNoLyrics(state.lyrics));
     const localLyricsPriority = useLyricSettingsStore(state => state.localLyricsPriority);
 
     const [loaded, setLoaded] = useState<LoadedLocalSong | null>(null);
@@ -192,7 +195,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
         );
     }
 
-    const lyricOrigin = lyricOriginText(localData, resolveLocalLyricOrigin(localData, activeSource, localLyricsPriority), t);
+    const lyricOrigin = lyricOriginText(localData, resolveLocalLyricOrigin(localData, activeSource, localLyricsPriority, lyricsFromMod), t);
     // Several sources are a choice, which names them but not how the one in use came: that goes under the row's
     // name. One source or none is named by where it comes from, in the row itself.
     const isLyricChoice = lyricSources.length > 1;

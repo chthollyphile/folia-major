@@ -204,4 +204,10 @@ describe('where the local tab says the lyrics come from', () => {
         expect(resolveLocalLyricOrigin(song({ matchedIsPureMusic: true }), 'online', 'local')).toBe('pure-music');
         expect(resolveLocalLyricOrigin(song(), null, 'local')).toBe('none');
     });
+
+    it('names lyrics a mod supplied after the load ended with none as the mod\'s, whatever the player loaded', () => {
+        expect(resolveLocalLyricOrigin(song(), null, 'local', true)).toBe('mod');
+        // Found to be instrumental online, and a mod has lyrics for it all the same.
+        expect(resolveLocalLyricOrigin(song({ matchedIsPureMusic: true }), 'online', 'local', true)).toBe('mod');
+    });
 });

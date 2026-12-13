@@ -5568,6 +5568,7 @@ export default {
     "lyricOriginEmbedded": "Embedded in file",
     "lyricOriginOnline": "Auto-matched",
     "lyricOriginManual": "Matched by you",
+    "lyricOriginMod": "From a mod",
     "restoreToFileMetadata": "Restore file metadata",
     "restoreToFileMetadataHint": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay",
     "restoreToFileMetadataNothing": "Automatic matching changed nothing of this song",
