@@ -139,6 +139,34 @@ describe('getMatchArtistAliases', () => {
         expect(ask).toHaveBeenCalledTimes(2);
     });
 
+    // B joins A's call and is cancelled: A's call is still the one asked, and C joins it rather than asking again.
+    it('leaves a call another match started when a match that joined it is cancelled', async () => {
+        const answers: Array<(aliases: Record<string, string[]>) => void> = [];
+        const ask = vi.fn(() => new Promise<Record<string, string[]>>((resolve) => { answers.push(resolve); }));
+        const a = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')]);
+        const controller = new AbortController();
+        const b = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')], { signal: controller.signal });
+        controller.abort();
+        await expect(b).rejects.toMatchObject({ name: 'AbortError' });
+        const c = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')]);
+        expect(ask).toHaveBeenCalledTimes(1);
+        answers.forEach(answer => answer({ a: ['A'] }));
+        await expect(a).resolves.toEqual({ artists: new Map([['a', ['A']]]) });
+        await expect(c).resolves.toEqual({ artists: new Map([['a', ['A']]]) });
+        expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    // A match that started a call and is cancelled lets the next one ask anew.
+    it('asks again after the match that started a call is cancelled', async () => {
+        const ask = vi.fn(() => new Promise<Record<string, string[]>>(() => {}));
+        const controller = new AbortController();
+        const first = getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')], { signal: controller.signal });
+        controller.abort();
+        await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+        void getMatchArtistAliases('qq', { artistAliases: ask }, [song('1', 'a')]).catch(() => {});
+        expect(ask).toHaveBeenCalledTimes(2);
+    });
+
     it('rejects with an AbortError when cancelled, and keeps the answer that comes later', async () => {
         let answer!: (value: Record<string, string[]>) => void;
         const ask = vi.fn(() => new Promise<Record<string, string[]>>((resolve) => { answer = resolve; }));

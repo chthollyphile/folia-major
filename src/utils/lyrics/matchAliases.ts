@@ -135,6 +135,8 @@ export async function getMatchArtistAliases(
     const known = new Map<string, readonly string[]>();
     const waiting = new Map<string, Promise<readonly string[] | null>>();
     const missing = new Set<string>();
+    // The entries of `asking` this match wrote: the only ones it may take back. A call it joined is another match's.
+    const started = new Map<string, Promise<readonly string[] | null>>();
     for (const id of new Set(candidates.flatMap(artistIdsOf))) {
         const key = keyOf(source, id);
         const answer = readKept(key, now);
@@ -165,6 +167,7 @@ export async function getMatchArtistAliases(
                 if (asking.get(key) === answer) asking.delete(key);
             });
             asking.set(key, answer);
+            started.set(key, answer);
             waiting.set(id, answer);
         }
     }
@@ -175,11 +178,11 @@ export async function getMatchArtistAliases(
         try {
             answers = await settleQuietly(Promise.all(entries.map(([, answer]) => answer)), options.timeoutMs ?? ARTIST_ALIAS_TIMEOUT_MS, options.signal);
         } finally {
-            // Not answered in time (or cancelled): the next match asks again rather than wait on a call that may never
-            // settle. An answer that still comes is kept.
+            // Not answered in time (or cancelled): the next match asks again rather than wait on a call this one started
+            // and that may never settle. A call it joined stays: the match that started it is still waiting on it. An
+            // answer that still comes is kept.
             if (answers === null) {
-                for (const [id, answer] of entries) {
-                    const key = keyOf(source, id);
+                for (const [key, answer] of started) {
                     if (asking.get(key) === answer) asking.delete(key);
                 }
             }
