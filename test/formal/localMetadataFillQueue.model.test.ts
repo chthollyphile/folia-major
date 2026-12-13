@@ -7,9 +7,11 @@ import {
 import { explore, type FormalAction } from './explorer';
 
 // test/formal/localMetadataFillQueue.model.test.ts
-// 本地歌元数据后台补缺的队列（src/services/localMetadataFillQueue.ts）的有界穷举模型：三首歌各自入队、正在跑的那首以
-// matched / no-match / failed 结束、重试计时器到点、放弃一首（还原那首时）、取消、关掉和打开（对应“开关全关 / 有一项打开”），
-// 这些动作的所有交错。放弃一首只动那一首：它在跑的 abort，不在等、没有重试，别的歌照常。
+// 本地歌元数据后台补缺的队列（src/services/localMetadataFillQueue.ts）的有界穷举模型：三首歌各自入队、插队（预取下一首时
+// prioritize，单独一遍，见 Variant）、正在跑的那首以 matched / no-match / failed 结束、重试计时器到点、放弃一首（还原那首时）、取消、关掉和打开
+// （对应“开关全关 / 有一项打开”），这些动作的所有交错。放弃一首只动那一首：它在跑的 abort，不在等、没有重试，别的歌照常。
+// 插队：插队的歌排在等着的最前面（后插的在前），有名额时先于没插队的开跑；只挪位置，失败次数和「放过一次」不从头算，正在跑的
+// （没 abort）和等重试的不动，关着时不理；熔断、退避、计数的账照旧（插进来的歌和入队的一样算进这一轮）。
 // 要保证的是：同一首同时最多一次在跑，同时在跑的不超过并发数；空着名额又有能跑的歌时一定开跑；关着或取消之后不再开跑新的，
 // 在跑的都被 abort（替身按约定 abort 之后不写库），等着的和重试计时器都清掉；no-match 不自己重试；failed 按次数退避重试，
 // 连续三次之后不再重试；被 abort 的那次结果作废、不算失败。熔断（模型里阈值取 2）：连续失败的不同的歌到阈值就暂停（同一首再失败
@@ -30,6 +32,23 @@ import { explore, type FormalAction } from './explorer';
 
 const SONGS = ['a', 'b', 'c'] as const;
 type Song = typeof SONGS[number];
+
+/**
+ * 哪些歌能做哪些动作。插队加进原来那一遍，状态数超过上限，走不完，所以分两遍：原来的一遍不插队；插队的一遍 a、b 入队，c 只插队
+ * （也能放弃），看插队的歌和没插队的歌谁先开跑、插队不重置次数、熔断和退避照旧。几首插队之间后插的在前由单测
+ * （test/unit/localLibrary/localMetadataFillQueuePriority.test.ts）查。
+ * 插队的只有没放弃的歌（localMetadataFill.ts 的 selectSongsToFill 先筛过），所以模型里失败满三次的歌不再插队。
+ */
+interface Variant {
+    name: string;
+    enqueue: readonly Song[];
+    prioritize: readonly Song[];
+    drop: readonly Song[];
+    /** 有没有关掉和打开。 */
+    toggle: boolean;
+}
+const PLAIN: Variant = { name: 'localMetadataFillQueue', enqueue: SONGS, prioritize: [], drop: SONGS, toggle: true };
+const WITH_PRIORITY: Variant = { name: 'localMetadataFillQueue（插队）', enqueue: ['a', 'b'], prioritize: ['c'], drop: ['c'], toggle: true };
 const CONCURRENCY = 2;
 const MAX_FAILURES = 3;
 const BREAKER_THRESHOLD = 2;
@@ -73,6 +92,11 @@ interface System {
     violations: string[];
     /** 这一步里开跑的歌。 */
     started: Song[];
+    /** 按规格记的插队的歌：还在等着的，后插的在前。这一步开始时（含这一步插的）是哪些。 */
+    urgent: Song[];
+    urgentBefore: Song[];
+    /** 这一步里插队的歌还能跑却在等，没插队的倒先开跑了。 */
+    outOfTurn: string | null;
     /** 这一步按规格该撤回的失败。 */
     expectForgiven?: Song[];
     drained?: boolean;
@@ -95,11 +119,13 @@ interface Observed {
     retry: string[];
     timers: number;
     failures: Record<Song, number>;
+    urgent: Song[];
     /** 不可枚举，不算进状态的指纹。 */
     started?: Song[];
     progress?: { completed: number; total: number };
     backoffReset?: boolean;
     endedNow?: boolean;
+    outOfTurn?: string | null;
 }
 
 const quiesce = () => new Promise<void>((resolve) => { setImmediate(resolve); });
@@ -118,6 +144,9 @@ const setup = (): System => {
         endedNow: false,
         violations: [],
         started: [],
+        urgent: [],
+        urgentBefore: [],
+        outOfTurn: null,
     } as unknown as System;
     system.queue = createLocalMetadataFillQueue({
         process: (songId, signal) => new Promise<LocalMetadataFillOutcome>((resolve) => {
@@ -154,8 +183,16 @@ const step = async (system: System, act: () => void) => {
     system.started = [];
     system.backoffReset = false;
     system.endedNow = false;
+    system.urgentBefore = [...system.urgent];
     act();
     await quiesce();
+    // 离开等着的（开跑、放弃、取消）就不再算插队的歌：之后再回来排队（熔断撤回、重试到点）排在后面。
+    const state = system.queue.getState();
+    system.urgent = system.urgent.filter(song => state.pendingSongIds.includes(song));
+    const urgentBefore = new Set([...system.urgentBefore, ...system.urgent]);
+    const jumped = system.started.filter(song => !urgentBefore.has(song));
+    const waiting = system.urgent.filter(song => !state.runningSongIds.includes(song));
+    system.outOfTurn = jumped.length > 0 && waiting.length > 0 ? `${jumped.join('、')} 开跑了，插队的 ${waiting.join('、')} 还在等` : null;
     // 无事可做：暂停立刻结束；上次熔断后没有回答就跑完的这一轮记作音源连不上。
     if (isIdle(system)) {
         system.paused = false;
@@ -179,6 +216,7 @@ const firePause = (system: System, timer: Timer) => {
 
 const resetLedger = (system: System) => {
     SONGS.forEach(song => { system.failures[song] = 0; });
+    system.urgent = [];
     system.streak = [];
     system.paused = false;
     system.forgivenOnce = [];
@@ -237,8 +275,8 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
 
 const isPauseTimer = (timer: { delayMs: number }) => timer.delayMs >= PAUSE_MS;
 
-const actions = (system: System): FormalAction<System>[] => {
-    const list: FormalAction<System>[] = SONGS.map(song => ({
+const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[] => {
+    const list: FormalAction<System>[] = variant.enqueue.map(song => ({
         label: `enqueue ${song}`,
         run: () => step(system, () => {
             if (system.queue.getState().enabled) {
@@ -253,6 +291,27 @@ const actions = (system: System): FormalAction<System>[] => {
                 system.forgivenOnce = system.forgivenOnce.filter(candidate => candidate !== song);
             }
             system.queue.enqueue([song]);
+        }),
+    }));
+    variant.prioritize.filter(song => system.failures[song] < MAX_FAILURES).forEach(song => list.push({
+        label: `prioritize ${song}`,
+        run: () => step(system, () => {
+            const state = system.queue.getState();
+            const live = system.runs.some(run => run.song === song && !run.signal.aborted);
+            if (state.enabled && !live && !state.retrySongIds.includes(song)) {
+                // 加进等着的才算这一轮的一首：空闲时是新的一轮（这一串和退避从头算）。失败次数和「放过一次」不动。
+                if (!state.pendingSongIds.includes(song)) {
+                    if (isIdle(system)) {
+                        system.streak = [];
+                        system.pauses = 0;
+                        system.backoffReset = true;
+                    }
+                    system.lastEnd = 'finished';
+                }
+                system.urgent = [song, ...system.urgent.filter(candidate => candidate !== song)];
+                system.urgentBefore = [...system.urgent];
+            }
+            system.queue.prioritize([song]);
         }),
     }));
     system.runs.forEach(run => {
@@ -276,7 +335,7 @@ const actions = (system: System): FormalAction<System>[] => {
         if (!isIdle(system)) system.lastEnd = 'stopped';
         resetLedger(system);
     };
-    SONGS.forEach(song => list.push({
+    variant.drop.forEach(song => list.push({
         label: `drop ${song}`,
         run: () => step(system, () => {
             system.failures[song] = 0;
@@ -285,17 +344,17 @@ const actions = (system: System): FormalAction<System>[] => {
             system.queue.drop([song]);
         }),
     }));
-    list.push(
-        { label: 'cancel', run: () => step(system, () => { reset(); system.queue.cancel(); }) },
-        {
+    list.push({ label: 'cancel', run: () => step(system, () => { reset(); system.queue.cancel(); }) });
+    if (variant.toggle) {
+        list.push({
             label: system.queue.getState().enabled ? 'disable' : 'enable',
             run: () => step(system, () => {
                 const enabled = system.queue.getState().enabled;
                 if (enabled) reset();
                 system.queue.setEnabled(!enabled);
             }),
-        },
-    );
+        });
+    }
     return list;
 };
 
@@ -324,11 +383,13 @@ const observe = (system: System): Observed => {
         retry: [...state.retrySongIds].sort(),
         timers: system.timers.filter(timer => !isPauseTimer(timer)).length,
         failures: { ...system.failures },
+        urgent: [...system.urgent],
     };
     Object.defineProperty(observed, 'started', { value: [...system.started], enumerable: false });
     Object.defineProperty(observed, 'progress', { value: { completed: progress.completed, total: progress.total }, enumerable: false });
     Object.defineProperty(observed, 'backoffReset', { value: system.backoffReset, enumerable: false });
     Object.defineProperty(observed, 'endedNow', { value: system.endedNow, enumerable: false });
+    Object.defineProperty(observed, 'outOfTurn', { value: system.outOfTurn, enumerable: false });
     return observed;
 };
 
@@ -393,13 +454,13 @@ describe('formal: local metadata fill queue', () => {
         vi.restoreAllMocks();
     });
 
-    it('runs each song once at a time, stops on cancel or disable, retries failures a bounded number of times, pauses on a run of failures, and settles', async () => {
+    const exploreFillQueue = async (variant: Variant) => {
         const result = await explore<System, Observed>({
-            name: 'localMetadataFillQueue',
+            name: variant.name,
             maxDepth: 40,
             maxStates: 150000,
             setup,
-            actions,
+            actions: actionsFor(variant),
             observe,
             invariants: {
                 '同一首同时最多一次在跑': ({ running }) => {
@@ -424,6 +485,11 @@ describe('formal: local metadata fill queue', () => {
                     const live = running.filter(run => !run.aborted);
                     return live.length > 0 ? `关着还有没 abort 的：${live.map(run => run.song).join('、')}` : null;
                 },
+                '插队的歌排在等着的最前面，后插的在前': ({ pending, urgent }) => (
+                    pending.slice(0, urgent.length).join() === urgent.join()
+                        ? null
+                        : `等着的是 ${pending.join('、') || '无'}，插队的 ${urgent.join('、')} 该排在最前面`
+                ),
                 '重试计时器只给失败不到三次的歌，且和替身计时器一一对应': ({ retry, timers, failures }) => {
                     if (retry.length !== timers) return `队列记着 ${retry.length} 个重试，替身计时器 ${timers} 个`;
                     const bad = retry.filter(song => failures[song as Song] < 1 || failures[song as Song] >= MAX_FAILURES);
@@ -444,6 +510,17 @@ describe('formal: local metadata fill queue', () => {
                 '只在开着时开跑': (before, _label, after) => (
                     (after.started?.length ?? 0) > 0 && !(before.enabled && after.enabled) ? `关着时开跑了 ${after.started!.join('、')}` : null
                 ),
+                '插队的歌先开跑：插队的还能跑却在等时，没插队的不开跑': (_before, _label, after) => after.outOfTurn ?? null,
+                '插队：关着、正在跑（没 abort）或等重试的不动，其余的排到最前面或开跑': (before, label, after) => {
+                    const song = /^prioritize ([abc])$/.exec(label)?.[1] as Song | undefined;
+                    if (!song) return null;
+                    const live = before.running.some(run => run.song === song && !run.aborted);
+                    if (!before.enabled || live || before.retry.includes(song)) {
+                        const moved = after.pending.join() !== before.pending.join() || (after.started?.length ?? 0) > 0;
+                        return moved ? `${label} 不该动等着的，却动了` : null;
+                    }
+                    return after.pending[0] === song || after.started?.includes(song) ? null : `${label} 之后它不在最前面也没开跑`;
+                },
                 '暂停时不开跑': (_before, _label, after) => (
                     (after.started?.length ?? 0) > 0 && after.paused ? `暂停着开跑了 ${after.started!.join('、')}` : null
                 ),
@@ -544,5 +621,13 @@ describe('formal: local metadata fill queue', () => {
             },
         });
         expect(result.exhausted).toBe(true);
+    };
+
+    it('runs each song once at a time, stops on cancel or disable, retries failures a bounded number of times, pauses on a run of failures, and settles', async () => {
+        await exploreFillQueue(PLAIN);
+    }, 600_000);
+
+    it('puts prioritized songs first without starving them, and keeps the rest of the rules', async () => {
+        await exploreFillQueue(WITH_PRIORITY);
     }, 600_000);
 });

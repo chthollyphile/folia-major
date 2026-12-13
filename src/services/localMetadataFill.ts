@@ -35,7 +35,8 @@ import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from './localMusicEv
 // The background metadata fill of local songs: one app-wide queue (localMetadataFillQueue.ts) that searches online for
 // the songs missing a field whose switch is on and fills only those gaps. Songs are queued when their file is new or
 // changed (after a scan has read its tags), when a switch is turned on, and by "match all missing"; never just because
-// the app was upgraded. A switch turned off puts that field back to the file's value wherever a match had set it.
+// the app was upgraded. The next songs to play are put at the front of the queue (prioritizeLocalMetadataFill). A
+// switch turned off puts that field back to the file's value wherever a match had set it.
 //
 // A run lets go of its slot once the match is written: the cover it switched the song to is downloaded in the cover
 // lane (localMetadataCoverDownloads.ts), unless more than COVER_BACKLOG covers already wait there, when the run holds
@@ -258,6 +259,24 @@ export const canFillMissingLocalMetadata = (): boolean => (
 export const fillAllMissingLocalMetadata = (): Promise<number> => {
     queue.lift();
     return enqueueLocalMetadataFill('all', { force: true, restart: true });
+};
+
+/**
+ * The songs about to play (the prefetch of the next two): those the background fill would take, by the same rules
+ * (a switched-on field missing, not given up after its failures, no earlier no-match), go to the front of its queue,
+ * in the order given. `isPlaying` is asked once the records are read: the song playing by then is left out, so a fill
+ * is not started for it mid-song. Returns how many songs were handed to the queue.
+ */
+export const prioritizeLocalMetadataFill = async (
+    songIds: readonly string[],
+    options: { isPlaying?: (songId: string) => boolean } = {},
+): Promise<number> => {
+    if (songIds.length === 0 || !isLocalMetadataAutoMatchEnabled()) return 0;
+    if (participants('metadata').ready.length === 0) return 0;
+    const ids = selectSongsToFill(await readSongsWithAssignments(songIds), {}, Date.now())
+        .filter(songId => !options.isPlaying?.(songId));
+    queue.prioritize(ids);
+    return ids.length;
 };
 
 /**

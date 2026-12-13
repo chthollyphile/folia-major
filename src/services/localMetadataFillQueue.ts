@@ -18,7 +18,8 @@ import { createFillRateMeter } from './localMetadataFillRate';
 // library, which always has something to take back, ends too: at most 5, 10, 20, 40, 60, 60 minutes); a fill that runs
 // out of songs with no answer since its last pause ends so as well, as does every song given up after `maxFailures`.
 // A fill never stays paused with nothing to do. The run in a row
-// and the backoff are counted within one fill (from idle to idle): a fill that ended lends neither to the next one. Knows
+// and the backoff are counted within one fill (from idle to idle): a fill that ended lends neither to the next one.
+// Songs put at the front (`prioritize`, the next songs to play) wait ahead of all others and go through the same rules. Knows
 // nothing of songs or the network: the run itself is `deps.process`. Model:
 // test/formal/localMetadataFillQueue.model.test.ts.
 
@@ -107,6 +108,14 @@ export interface LocalMetadataFillQueue {
      * afresh, the retries still waiting among them; with something running the count goes on.
      */
     enqueue: (songIds: readonly string[], options?: { restart?: boolean }) => void;
+    /**
+     * Puts these songs at the front of the waiting ones, in the order given, ahead of any put there before (the next
+     * songs to play, ahead of the library). Only the place changes: a song added is counted in the fill under way as
+     * `enqueue` counts it, its failures in a row are not started over (unlike a song queued again from outside), and a
+     * breaker pause still holds it. A song being searched, or waiting out its retry backoff, is left where it is.
+     * Ignored while disabled.
+     */
+    prioritize: (songIds: readonly string[]) => void;
     /** Off cancels everything (as cancel) and refuses new songs until on again. */
     setEnabled: (enabled: boolean) => void;
     cancel: () => void;
@@ -485,6 +494,31 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
                 retryTimers.forEach((_cancel, songId) => retriesCounted.add(songId));
                 total += retryTimers.size;
             }
+            pump();
+            emit();
+        },
+        prioritize: (songIds) => {
+            if (!enabled) return;
+            const front: string[] = [];
+            for (const songId of songIds) {
+                if (front.includes(songId) || retryTimers.has(songId)) continue;
+                // An aborted run still holds its song until it settles: that one is asked for again, as enqueue would.
+                const run = running.get(songId);
+                if (run && !run.signal.aborted) continue;
+                front.push(songId);
+            }
+            if (front.length === 0) return;
+            const added = front.filter(songId => !pending.has(songId));
+            if (added.length > 0) {
+                startRunIfIdle();
+                lastEnd = 'finished';
+                total += added.length;
+            }
+            // A Set keeps insertion order: the rest is put back behind them, once per call (a few songs per track change).
+            const rest = [...pending].filter(songId => !front.includes(songId));
+            pending.clear();
+            front.forEach(songId => pending.add(songId));
+            rest.forEach(songId => pending.add(songId));
             pump();
             emit();
         },
