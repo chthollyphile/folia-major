@@ -49,6 +49,17 @@ describe('lyricFallback transport · desktop', () => {
         expect(failure).toMatchObject({ kind, httpStatus });
     });
 
+    it('logs the relay\'s reason for a refusal of its own, without the address', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const send = createLyricFallbackTransport({
+            desktop: async () => ({ status: 403, bodyText: 'query parameter type out of the table\'s bounds', relay: 'refused' as const }),
+        });
+        await expect(send({ url: KUGOU_LYRIC })).rejects.toMatchObject({ kind: 'refused', message: expect.stringContaining('out of the table\'s bounds') });
+        const logged = String(warn.mock.calls[0][0]);
+        expect(logged).toContain('relay refused: query parameter type out of the table\'s bounds');
+        expect(logged).not.toContain('hash=ABC');
+    });
+
     it('reads a bridge that throws as not reached, and logs the host without the address', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const send = createLyricFallbackTransport({ desktop: () => Promise.reject(new Error('ipc gone')) });
