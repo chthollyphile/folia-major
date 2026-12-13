@@ -116,6 +116,14 @@ export async function searchQQSongs(keyword: string, page = 1, pageSize = 20): P
     return songs.map(normalizeQqSong);
 }
 
+// The song's length in whole seconds, as GetPlayLyricInfo's `interval`; within what the web relay takes for it
+// (shared/lyricProxyHosts.mjs), so a stored song with an odd duration still gets its lyrics asked for.
+const QQ_LYRIC_INTERVAL_MAX = 10_000_000;
+const intervalOf = (durationMs: number | undefined): number => {
+    const seconds = Math.floor((durationMs ?? 0) / 1000);
+    return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), QQ_LYRIC_INTERVAL_MAX) : 0;
+};
+
 /**
  * Fetches and decrypts a song's QQ Music lyrics: the raw QRC (word timing) or LRC, with the translation and the
  * romanization. Null where QQ has none, or the request failed (logged).
@@ -133,7 +141,7 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
         crypt: 1,
         ct: 19,
         cv: 2111,
-        interval: Math.floor((song.durationMs ?? 0) / 1000),
+        interval: intervalOf(song.durationMs),
         lrc_t: 0,
         qrc: 1,
         qrc_t: 0,
