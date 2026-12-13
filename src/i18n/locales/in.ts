@@ -4328,6 +4328,8 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
     "tuneFontCredit": "Lirik piksel memakai subset berbasis Fusion Pixel Font (gabungan Ark Pixel, Galmuri, dan BoutiqueBitmap9x9) dengan SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Halaman font",
     "tuneScene": "Adegan",

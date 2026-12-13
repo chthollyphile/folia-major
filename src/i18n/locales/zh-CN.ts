@@ -4328,6 +4328,8 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
     "tuneFontCredit": "像素歌词用的是基于 Fusion Pixel Font 的子集（合并了 Ark Pixel、Galmuri、BoutiqueBitmap9x9），按 SIL Open Font License 1.1 授权。",
     "tuneFontCreditLink": "字体主页",
     "tuneScene": "场景",

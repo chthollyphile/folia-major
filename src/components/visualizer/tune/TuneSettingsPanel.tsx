@@ -50,7 +50,7 @@ export default function TuneSettingsPanel({ t, tuning, onTuningChange }: Visuali
                         className="-mx-4"
                         value={tuning.character}
                         label={t('options.tuneCharacter')}
-                        columns={3}
+                        columns={4}
                         options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
                         picture={picture}
                         onChange={character => onTuningChange({ character })}

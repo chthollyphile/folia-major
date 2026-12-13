@@ -1,7 +1,7 @@
 import { defineVisualizerTuning, modChoice } from '../tuningDefinition';
 
 // A single choice owns both the actor and the scenery accents; the scene is picked by the song unless fixed.
-export const characters = ['original', 'chatgpt', 'claude', 'deepseek', 'gemini', 'folia'] as const;
+export const characters = ['original', 'chatgpt', 'claude', 'deepseek', 'gemini', 'folia', 'kimi', 'glm'] as const;
 export type Character = typeof characters[number];
 /** In the order of the runtime's scene numbers: flight 0, hills 1, room 2, snow 3. */
 export const scenes = ['flight', 'hills', 'room', 'snow'] as const;

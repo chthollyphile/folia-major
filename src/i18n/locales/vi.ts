@@ -4328,6 +4328,8 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
     "tuneFontCredit": "Lời bài hát dạng điểm ảnh dùng một tập con dựa trên phông Fusion Pixel Font (gộp từ Ark Pixel, Galmuri và BoutiqueBitmap9x9) theo giấy phép SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Trang phông chữ",
     "tuneScene": "Cảnh",

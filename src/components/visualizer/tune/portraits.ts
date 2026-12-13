@@ -11,6 +11,8 @@ const palettes: Record<Persona, Record<string, string>> = {
     claude: { h: '#f58440', a: '#ffda66', w: '#fff0d7', s: skin, k: ink },
     deepseek: { h: '#5076bd', a: '#65c5ef', w: white, s: skin, k: '#384d84' },
     folia: { h: '#d1dcf6', a: '#659fff', w: white, s: skin, k: '#383342' },
+    kimi: { h: '#d9d3f7', a: '#a0baf3', w: white, s: skin, k: '#292954', r: '#ff7064', y: '#ffe267', b: '#44dfbf' },
+    glm: { h: '#49455b', a: '#577ec5', w: white, s: skin, k: '#242331', b: '#aabbdb' },
     gemini: { h: '#8980de', a: '#73e2f3', w: white, s: skin, k: '#47317a', p: '#ef9ad5' },
 };
 
@@ -34,11 +36,16 @@ const outfits = {
     claude: ['.wwkkkkkww.', '.wwwkkkwww.', '..wkkwkkw..', '..kkwhwkk..', '.kkwwwwwkk.', '.kwwwwwwwk.'],
     deepseek: ['.kkwwkwwkk.', '.kkwkkkwkk.', '..kkwwwkk..', '..kwwwwwk..', '.kwwwwwwwk.', '.kkkkkkkkk.'],
     folia: ['.wwaawaaww.', '.wwaaaaaww.', '...wawaw...', '..waawaaw..', '..wwwwwww..', '.wwwwwwwww.'],
+    kimi: ['.wwkkwkkww.', '.wwwkkkwww.', '...kwawk...', '..kkkwkkk..', '.kkkwwwkkk.', 'kkkwwwwwkkk'],
+    glm: ['.wwkkwkkww.', '.wwwkkkwww.', '..kkkakkk..', '..kkkwkkk..', '.kkkwwwkkk.', '.kkwwwwwkk.'],
     gemini: ['.kkkwswkkk.', '.kkkwwwkkk.', '..kkkakkk..', '..kkahakk..', '.kkhhahhkk.', '.kwwwwwwwk.'],
 };
 
 const wings = ['.....aa', '...aaaa', '.aaaaaa', 'aaaaaa.', 'aa..a..', 'a......'];
 const foliaLocks = ['hhhhh', 'hhhhh', 'hhhhh', 'hhhhh', '.hhhh', '.hhhh', '..hh.'];
+const silverLocks = ['..hhh', '.hhhh', '.hahh', 'hhahh', 'haah.', '.aa..', '..a..'];
+const darkLocks = ['hhhh', 'hhhk', 'hhhk', 'hahk', 'hahk', 'ahh.', '.h..'];
+const tail = ['.....hh..', '...hhhhh.', '..hhhhhhh', 'hhhhhhhww', '.hhhhwww.', '....www..', '....w....'];
 const locks = ['..hhh', '.hhhh', 'hhhhh', 'hhhhh', 'h.hh.', '..h..'];
 
 // A raised hand drawn over the hair at the right shoulder: waving rocks it out and back on the beat, pointing
@@ -90,7 +97,11 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
     let hand: string[] | null = null;
     if (!fly) {
         for (const right of [false, true]) {
-            if (id === 'folia') {
+            if (id === 'kimi') {
+                stamp((right ? 29 : 14) + sway, chin - 2, silverLocks, right);
+            } else if (id === 'glm') {
+                stamp(right ? 29 : 15, chin - 2, darkLocks, right);
+            } else if (id === 'folia') {
                 stamp(right ? 28 : 15, chin - 2, foliaLocks, right);
             } else {
                 stamp((right ? 29 : 14) + sway, chin - 2, locks, right);
@@ -108,6 +119,7 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
                 ctx.fillRect((right ? 25 : 21) + spread, chin + 5, 2, 22 - chin - 5 - lift);
             }
         }
+        if (id === 'glm') stamp(29, chin - 1 + sway, tail);
         if (id === 'deepseek') stamp(28, chin + 1 + sway, ['..hh..hh', '...hhhh.', '....hh..', '...hh...', 'hhhh....']);
         if (id === 'gemini') stamp(28, chin + 2 + sway, ['......h', '.....hh', 'h..hhhh', 'hhhhhh.', '.hhhh..']);
         stamp(19, chin, outfits[id]);
@@ -138,6 +150,17 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
         stamp(17, top - 1, ['....ww.ww.....', '..wwwwwwwwww..', '.wwwhhhhhhhww.', 'wwhhhhhhhhhhww', 'whhhhhhhhhhhhw']);
         stamp(29, top + 2, ['a..a', 'aaaa', 'a..a']);
         for (const right of [false, true]) stamp(right ? 31 : 13, top + 7, ['..h', '.hh', 'www'], right);
+    } else if (id === 'kimi') {
+        stamp(17, top - 2, ['....ww.ww.....', '..wwwwwwwww...', '.wwaaaaaaaaww.', 'wwahhhhhhhhaww', 'wahhhhhhhhhhha']);
+        stamp(28, top + 3, ['kk..kk', 'kkwwkk', '.kkkk.', '.k..k.', 'k...kk']);
+        stamp(26, top - 1, ['...w......', '..wkw..rrr', '.wkkkw.yyy', 'wkkkkkwbbb', 'wwwwwww...']);
+        stamp(31, top + 5, ['a', 'a', 'a', 'ww', 'ww']);
+    } else if (id === 'glm') {
+        for (const right of [false, true]) {
+            stamp(right ? 29 : 12, top, ['....hhh', '..hhhhh', 'hhhhhhh', '.hwwwhh', '...wwhh'], right);
+        }
+        stamp(18, top - 2, ['...ww..ww...', '.wwwwwwwwww.', 'wwkkkkkkkkww', 'wkkkkkkkkkkw', 'wkbkkbbkkbkw', '.kkbbkkbbkk.', '..www..www..']);
+        stamp(30, top + 3, ['aw.', 'a.w', 'a..', 'a..', 'bb.', 'bw.', 'b..']);
     } else if (id === 'folia') {
         stamp(23, top - 3, ['hh.', '.hh', '.h.']);
         for (const right of [false, true]) {

@@ -6,6 +6,10 @@ import type { Character } from './tuning';
 // Two bitmap rows per terminal cell. Blue carries the accent strength, leaving lyrics monochrome.
 const music = ['..#######', '..#######', '..#.....#', '..#.....#', '..#.....#', '..#...###', '###...###', '###......'];
 const note = ['..##.', '..#.#', '..#..', '..#..', '###..', '###..'];
+const crescent = ['...####..', '..###....', '.###.....', '###......', '###......', '###.....#', '.###...##', '..######.', '...####..'];
+const prism = ['...#...', '..#.#..', '.#...#.', '#######'];
+const bell = ['....#....', '...###...', '..#...#..', '.#.....#.', '.#.....#.', '.#.....#.', '#.......#', '#########', '...###...'];
+const sleep = ['#####', '...#.', '..#..', '.#...', '#####'];
 const crystal = ['..#..', '.#.#.', '#...#', '#.#.#', '.#.#.', '..#..'];
 const knot = [
     '....###....', '...#...#...', '..####..##.', '.#....##..#', '#..##..#..#',
@@ -20,13 +24,18 @@ const pair = ['..#......', '.###.....', '#####....', '.###..#..', '..#..###.', '
 
 export const accents = {
     original: [1, 1, 1],
+    kimi: [0.77, 0.76, 1],
+    glm: [0.57, 0.75, 0.94],
     folia: [0.44, 0.7, 1],
     chatgpt: [0.82, 0.74, 1],
     claude: [1, 0.59, 0.29],
     deepseek: [0.36, 0.79, 1],
     gemini: [0.94, 0.53, 1],
 };
-const motifs = { folia: [music, note], chatgpt: [knot, crystal], claude: [book, flower], deepseek: [whale, bubble], gemini: [star, pair] };
+const motifs = {
+    folia: [music, note], chatgpt: [knot, crystal], claude: [book, flower], deepseek: [whale, bubble],
+    gemini: [star, pair], kimi: [crescent, prism], glm: [bell, sleep],
+};
 
 function stamp(g: Grid, x: number, y: number, art: string[], light: number) {
     for (let row = 0; row < art.length; row += 2) {
@@ -65,6 +74,8 @@ export function decorate(g: Grid, s: Stage, character: Character) {
         } else if (character === 'folia') {
             const bounce = Math.round(2 * Math.sin(t * 3 + i));
             stamp(g, x, Math.floor(g.rows * (0.56 + noise(i, 2) * 0.1)) + bounce, i % 3 ? note : music, pulse);
+        } else if (character === 'glm') {
+            stamp(g, x, y, sleep, Math.sin(rise * Math.PI) * 0.65);
         } else if (character === 'deepseek') {
             stamp(g, x, y, bubble, Math.sin(rise * Math.PI) * 0.65);
         } else {

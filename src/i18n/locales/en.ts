@@ -4328,6 +4328,8 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
     "tuneFontCredit": "The pixel lyrics use a subset based on Fusion Pixel Font (which merges Ark Pixel, Galmuri and BoutiqueBitmap9x9), under the SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Font homepage",
     "tuneScene": "Scene",
