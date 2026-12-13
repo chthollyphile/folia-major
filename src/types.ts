@@ -1430,8 +1430,9 @@ export interface StatusMessage {
   quote?: { text: string; code?: string };
   /** A count down to the action happening on its own (the skip to the next song): its line ("5 秒后跳到下一首"),
    *  the whole seconds left and the whole time, so the action button fills over it without stepping. Kept out
-   *  of `text` so the toast stays the same one while it counts. */
-  countdown?: { text: string; seconds: number; totalMs: number };
+   *  of `text` so the toast stays the same one while it counts. `isRunning`: whether its timer still runs;
+   *  only a running count keeps its place against a result said in its channel (sayStatusResult). */
+  countdown?: { text: string; seconds: number; totalMs: number; isRunning?: () => boolean };
   /** The online platform the message is about: its mark stands before the text, in place of the type's icon. */
   providerId?: OnlineProviderId;
   nonce?: number;

@@ -162,9 +162,9 @@ describe('transport failure reasons', () => {
         expect(useStatusMessageStore.getState().message).toEqual({ type: 'error', text: 'status.playbackError', channel: 'playback-load' });
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PAUSED);
     });
-    // A toast that stays (the countdown to the next song) is not covered by the transport's message.
+    // A toast that stays while its count runs (the countdown to the next song) is not covered by the transport's message.
     it('keeps a countdown toast when play on the failed deck is rejected again, also where the recovery failed', async () => {
-        const countdown = { type: 'error' as const, text: 'failure.noAudio', persistent: true, channel: 'playback-load' as const, countdown: { text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 } };
+        const countdown = { type: 'error' as const, text: 'failure.noAudio', persistent: true, channel: 'playback-load' as const, countdown: { text: 'failure.skipCountdown', seconds: 5, totalMs: 5000, isRunning: () => true } };
         useStatusMessageStore.getState().setMessage(countdown);
         const playError = new DOMException('The element has no supported sources.', 'NotSupportedError');
         const host = mount({ audioPlay: Promise.reject(playError) });

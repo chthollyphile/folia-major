@@ -297,12 +297,13 @@ export const withStatusLoadingResult = (message: StatusMessage): StatusMessage =
  * Says an operation's result (or what it waits on, such as a click to play) in its channel. The operation's
  * loader still waiting to show (`loading`; without it, every loader waiting in that channel) no longer shows,
  * so it cannot cover the result later, nor stay up once the result was closed. A loader shown there morphs
- * into the result. A countdown running there keeps its place: its cancel button and its timer go together.
+ * into the result. A countdown whose timer still runs there keeps its place: its cancel button and its timer
+ * go together. One that stopped does not keep a result off the screen.
  */
 export const sayStatusResult = (message: StatusMessage & { channel: StatusChannel }, loading?: StatusMessage | null): void => {
     if (loading) settlePending(loading);
     else settleWaitingStatusLoaders(message.channel);
-    updateStatusChannel(message.channel, shown => (shown?.countdown ? shown : asResultOf(shown, message)));
+    updateStatusChannel(message.channel, shown => (shown?.countdown?.isRunning?.() ? shown : asResultOf(shown, message)));
 };
 
 /**

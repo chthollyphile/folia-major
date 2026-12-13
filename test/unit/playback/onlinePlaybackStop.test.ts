@@ -806,13 +806,14 @@ describe('skipAfterPlaybackFailure', () => {
         loader.mockResolvedValue(unavailable('no-audio'));
         await controller().playSong(songs[0], songs);
         const first = message();
-        expect(first?.countdown).toEqual({ text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 });
+        expect(first?.countdown).toMatchObject({ text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 });
+        expect(first?.countdown?.isRunning?.()).toBe(true);
         const [atEnd, after] = vi.mocked(window.setTimeout).mock.calls[0] as unknown as [() => void, number];
         expect(after).toBe(5000);
 
         (vi.mocked(window.setInterval).mock.calls[0][0] as () => void)();
         const ticked = message();
-        expect(ticked?.countdown).toEqual({ text: 'failure.skipCountdown', seconds: 4, totalMs: 5000 });
+        expect(ticked?.countdown).toMatchObject({ text: 'failure.skipCountdown', seconds: 4, totalMs: 5000 });
         expect(ticked?.nonce).toBe(first?.nonce);
 
         // The next song that cannot be had either counts in a toast of its own, though it says the same.
@@ -826,14 +827,21 @@ describe('skipAfterPlaybackFailure', () => {
         controller().skipAfterPlaybackFailure();
         expect(window.setTimeout).toHaveBeenCalledOnce();
         expect(message()).toMatchObject({ type: 'error', text: 'status.playbackError', persistent: true, countdown: { text: 'failure.skipCountdown' } });
-        // That count is over, its card closed with it: a running countdown keeps its place (sayStatusResult).
-        useStatusMessageStore.setState({ message: null });
 
         controller({ skipsSoFar: 2 }).skipAfterPlaybackFailure();
         expect(window.setTimeout).toHaveBeenCalledOnce();
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.IDLE);
         expect(message()).toMatchObject({ type: 'error', text: 'status.playbackError' });
         expect(message()?.countdown).toBeUndefined();
+    });
+
+    it('says the last failure, not the count it stopped, when a song fails again while its count runs', () => {
+        controller().skipAfterPlaybackFailure();
+        expect(message()?.countdown).toBeDefined();
+        controller({ skipsSoFar: 2 }).skipAfterPlaybackFailure(unavailable('no-audio').failure);
+        expect(useStatusMessageStore.getState().entries).toHaveLength(1);
+        expect(message()?.countdown).toBeUndefined();
+        expect(message()).toMatchObject({ type: 'error' });
     });
 
     it('skips along the queue as it is when the skip comes, not as it was when the failure showed', async () => {

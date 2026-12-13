@@ -415,7 +415,12 @@ export function usePlaybackQueueController({
         return appendOnlineSongsToMainQueue(songs, options).affectedCount;
     }, [appendOnlineSongsToMainQueue]);
 
+    // The running count's own card, closed with its timers: a count that stopped never stays on screen.
+    const closeSkipCardRef = useRef<(() => void) | null>(null);
     const clearPendingUnavailableSkip = useCallback(() => {
+        const closeCard = closeSkipCardRef.current;
+        closeSkipCardRef.current = null;
+        closeCard?.();
         if (pendingUnavailableSkipTimerRef.current !== null) {
             window.clearTimeout(pendingUnavailableSkipTimerRef.current);
             pendingUnavailableSkipTimerRef.current = null;
@@ -482,16 +487,19 @@ export function usePlaybackQueueController({
 
         let remainingSeconds = Math.ceil(UNAVAILABLE_SKIP_CONFIRM_TIMEOUT_MS / 1000);
         const nonce = ++skipPromptCount;
-        // Only this count's own card closes: another that took its place meanwhile stays.
-        const closeOwnCard = () => updateStatusChannel('playback-load', current => (current === lastBuilt ? null : current));
+        // Only this count's own card closes: another that took its place meanwhile stays. Closed whenever
+        // its timers stop (clearPendingUnavailableSkip), so a later result is not kept off by a dead count.
+        let running = true;
+        const closeOwnCard = () => {
+            running = false;
+            updateStatusChannel('playback-load', current => (current === lastBuilt ? null : current));
+        };
         const skip = () => {
             clearPendingUnavailableSkip();
-            closeOwnCard();
             onSkip();
         };
         const cancel = () => {
             clearPendingUnavailableSkip();
-            closeOwnCard();
             onCancel?.();
         };
         // A loader still waiting in the channel would cover the countdown, its buttons with it.
@@ -501,7 +509,7 @@ export function usePlaybackQueueController({
             ...resultMessage,
             channel: 'playback-load',
             nonce,
-            countdown: { text: t('failure.skipCountdown', { seconds }), seconds, totalMs: UNAVAILABLE_SKIP_CONFIRM_TIMEOUT_MS },
+            countdown: { text: t('failure.skipCountdown', { seconds }), seconds, totalMs: UNAVAILABLE_SKIP_CONFIRM_TIMEOUT_MS, isRunning: () => running },
             persistent: true,
             actionLabel: t('status.skipUnavailableAction'),
             cancelLabel: t('status.cancel'),
@@ -511,6 +519,7 @@ export function usePlaybackQueueController({
 
         let lastBuilt = buildMessage(remainingSeconds);
         setStatusMsg(lastBuilt);
+        closeSkipCardRef.current = closeOwnCard;
         pendingUnavailableSkipTimerRef.current = window.setTimeout(skip, UNAVAILABLE_SKIP_CONFIRM_TIMEOUT_MS);
         pendingUnavailableSkipIntervalRef.current = window.setInterval(() => {
             remainingSeconds -= 1;

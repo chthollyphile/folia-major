@@ -217,7 +217,7 @@ describe('status message store', () => {
             vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
             return loading;
         };
-        const countdown = { type: 'error', text: 'unavailable', persistent: true, channel: 'playback-load', onCancel: () => {}, cancelLabel: 'Cancel', countdown: { text: '5', seconds: 5, totalMs: 5000 } } satisfies StatusMessage;
+        const countdown = { type: 'error', text: 'unavailable', persistent: true, channel: 'playback-load', onCancel: () => {}, cancelLabel: 'Cancel', countdown: { text: '5', seconds: 5, totalMs: 5000, isRunning: () => true } } satisfies StatusMessage;
 
         it('keeps the play\'s waiting loader from showing once its failure is said, even after the failure was closed', () => {
             const loading = beginStatusLoading('loading', { channel: 'playback-load' });
@@ -249,6 +249,31 @@ describe('status message store', () => {
             sayStatusResult({ type: 'error', text: 'playback error', channel: 'playback-load' });
             expect(entries()).toHaveLength(1);
             expect(newest()).toBe(countdown);
+        });
+
+        it('lets a countdown whose timer stopped give its place to the result', () => {
+            setStatusMessage({ ...countdown, countdown: { ...countdown.countdown, isRunning: () => false } });
+            sayStatusResult({ type: 'error', text: 'playback error', channel: 'playback-load' });
+            expect(entries()).toHaveLength(1);
+            expect(newest()).toMatchObject({ text: 'playback error' });
+            expect(newest()?.countdown).toBeUndefined();
+        });
+
+        it('settles only the loaders waiting in its own channel when it is not given one', () => {
+            beginStatusLoading('loading song', { channel: 'playback-load' });
+            beginStatusLoading('matching best lyrics', { channel: 'best-lyric-match' });
+            sayStatusResult({ type: 'info', text: 'click to play', channel: 'playback-load' });
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            expect(texts()).toEqual(['click to play', 'matching best lyrics']);
+        });
+
+        it('settles only the loader it is given, not another one waiting in the same channel', () => {
+            const own = beginStatusLoading('matching best lyrics', { channel: 'best-lyric-match' });
+            beginStatusLoading('matching again', { channel: 'best-lyric-match' });
+            sayStatusResult({ type: 'success', text: 'matched', channel: 'best-lyric-match' }, own);
+            vi.advanceTimersByTime(STATUS_LOADING_DELAY_MS);
+            expect(texts()).toEqual(['matching again']);
+            expect(newest()).toMatchObject({ activity: 'loading' });
         });
 
         it('keeps only the play\'s own "loaded" once it loads, not a stale failure that took its loader card', () => {
