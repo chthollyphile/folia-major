@@ -42,10 +42,11 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
     let weight = 0;
 
     function release(slot: Slot) {
+        // A destroyed sprite drops its texture reference, so take the textures first.
+        const pieces = [slot.sung.texture, slot.rest.texture];
         slot.sung.destroy();
         slot.rest.destroy();
-        slot.sung.texture.destroy(false);
-        slot.rest.texture.destroy(false);
+        for (const piece of pieces) piece.destroy(false);
         slot.base.destroy(true);
     }
 
@@ -54,7 +55,8 @@ export function lyricLayer(pixi: typeof Pixi, parent: Pixi.Container) {
         if (slot) return slot;
         const source = new pixi.CanvasSource({ resource: paintBanner(item, height, weight), scaleMode: 'nearest' });
         const base = new pixi.Texture({ source });
-        const piece = () => new pixi.Texture({ source, frame: new pixi.Rectangle(0, 0, source.width, source.height) });
+        // dynamic: a sprite only follows frame changes of a dynamic texture; otherwise it keeps the first UVs.
+        const piece = () => new pixi.Texture({ source, frame: new pixi.Rectangle(0, 0, source.width, source.height), dynamic: true });
         slot = { item, sung: new pixi.Sprite(piece()), rest: new pixi.Sprite(piece()), base, used: false };
         layer.addChild(slot.sung, slot.rest);
         slots.set(item, slot);

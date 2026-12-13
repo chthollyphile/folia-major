@@ -1,24 +1,40 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Group, PictureGrid } from '../../modal/settings/kit';
+import { Group, Link, PictureGrid } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { paintActor } from './actor';
 import { characters, type Character, type TuneTuning } from './tuning';
 
-// Draw the same resting pose as the stage without starting a Pixi instance per tile.
+// Each tile shows the resting pose cut from the 48 × 48 actor sheet, without a Pixi instance per tile. The crops
+// share the tile's 16 : 10 shape: one for the small original, one fitting every persona with its ears and halo.
+const CROPS = { original: [12, 24, 24, 15], persona: [4, 14, 40, 25] } as const;
+const FONT_URL = 'https://github.com/TakWolf/fusion-pixel-font';
+
 function Portrait({ character }: { character: Character }) {
     const canvas = useRef<HTMLCanvasElement>(null);
+    const [x, y, w, h] = CROPS[character === 'original' ? 'original' : 'persona'];
     useLayoutEffect(() => {
         const ctx = canvas.current?.getContext('2d');
         if (!ctx) return;
-        paintActor(ctx, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0 }, 0.5, character);
-    }, [character]);
-    return <canvas ref={canvas} width={48} height={48} className={`absolute left-1/2 ${character === 'original' ? 'top-[0%] h-[300%]' : 'top-[34%] h-[195%]'} max-w-none -translate-x-1/2 -translate-y-1/2 [image-rendering:pixelated]`} />;
+        const sheet = document.createElement('canvas');
+        sheet.width = 48;
+        sheet.height = 48;
+        const art = sheet.getContext('2d');
+        if (!art) return;
+        paintActor(art, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0 }, 0.5, character);
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.drawImage(sheet, x, y, w, h, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    }, [character, x, y, w, h]);
+    return <canvas ref={canvas} width={160} height={100} className="absolute inset-0 h-full w-full [image-rendering:pixelated]" />;
 }
 
 export default function TuneSettingsPanel({ t, tuning, onTuningChange }: VisualizerSettingsPanelProps<TuneTuning>) {
     const picture = React.useCallback((character: Character) => <Portrait character={character} />, []);
     return (
-        <Group def={{ id: 'vis-tune-character', titleKey: 'options.tuneCharacter' }}>
+        <Group
+            def={{ id: 'vis-tune-character', titleKey: 'options.tuneCharacter' }}
+            foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
+        >
             <PictureGrid
                 value={tuning.character}
                 label={t('options.tuneCharacter')}

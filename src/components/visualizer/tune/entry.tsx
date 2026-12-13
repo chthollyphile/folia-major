@@ -28,7 +28,7 @@ export default defineVisualizer({
     ),
     command: {
         title: 'Visualizer: Tune',
-        description: 'Switch to drifting pixel lyrics in animated ASCII scenes',
+        description: 'Switch to Tune: pixel lyrics drifting over ASCII scenes, with a little character listening along',
         keywords: ['tune', '调谐', 'ascii', 'pixel', 'lofi', '像素', '字符画', '电台'],
     },
     render: props => <Tune {...props} character={normalizeCharacter(tuning.read(props.visualizerTunings).character)} />,
