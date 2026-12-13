@@ -1,4 +1,5 @@
 import type { FoliumSourceSong } from '@folia/folium';
+import { QQ_MUSICU_CALLS } from './qqMusicuCalls';
 import { requestQqMusicu, type QqMusicuRequest } from './qqTransport';
 
 // sources/qq/core/qqArtistAliases.ts
@@ -11,6 +12,9 @@ type Mid = string;
 
 // 一个子请求最多带几个歌手 mid（实测 40 个照答）；再多分成几个子请求，仍是一次 musicu。
 const QQ_SINGER_MIDS_PER_REQUEST = 40;
+// 歌手 mid 的样子（字母数字）。别的 id 不问：网页中转按 shared/lyricProxyHosts.mjs 校验 singer_mids，一个不像 mid 的
+// 会让整次被拒，其余歌手也就没有答案。
+const QQ_SINGER_MID = /^[0-9A-Za-z]{1,32}$/;
 // foreign_name 列几个名字时的分隔。不按逗号、斜杠分：「Earth, Wind & Fire」「AC/DC」这类名字本身就带它们。
 const FOREIGN_NAME_SEPARATOR = /[、；;]/u;
 // 名字末尾括号里的，只在它像一个名字时才收。QQ 也拿这个括号写说明（「某人 (台湾男歌手)」这一类，用来区分同名的人），
@@ -22,8 +26,7 @@ const looksLikeName = (text: string): boolean => text.length <= BRACKET_NAME_MAX
 const TRAILING_BRACKET = /^(.*?)\s*[（(]([^（()）]+)[)）]\s*$/u;
 
 const singerRequest = (mids: Mid[]): QqMusicuRequest => ({
-    module: 'music.musichallSinger.SingerInfoInter',
-    method: 'GetSingerDetail',
+    ...QQ_MUSICU_CALLS.singerDetail,
     param: { singer_mids: mids, ex_singer: 1, wiki_singer: 0, group_singer: 0, pic: 0, photos: 0 },
 });
 
@@ -48,11 +51,11 @@ export const readQqSingerAliases = (singer: unknown): { mid: Mid; aliases: strin
 };
 
 /**
- * 这些歌的歌手在 QQ 资料里的别名，按歌手 mid（歌的 artists[].id）。没有 mid 的歌手不问；没有别名的不列。
+ * 这些歌的歌手在 QQ 资料里的别名，按歌手 mid（歌的 artists[].id）。没有 mid（或 id 不像 mid）的歌手不问；没有别名的不列。
  * 一次 musicu；整次被拒、子请求被拒时没有答案的歌手不列（宿主当作没有别名，过一会儿再问）。
  */
 export const getQqArtistAliases = async (songs: FoliumSourceSong[]): Promise<Record<string, string[]>> => {
-    const mids = [...new Set(songs.flatMap(song => (Array.isArray(song.artists) ? song.artists : [])).map(artist => artist.id).filter((id): id is string => typeof id === 'string' && id !== ''))];
+    const mids = [...new Set(songs.flatMap(song => (Array.isArray(song.artists) ? song.artists : [])).map(artist => artist.id).filter((id): id is string => typeof id === 'string' && QQ_SINGER_MID.test(id)))];
     if (mids.length === 0) return {};
     const groups: Mid[][] = [];
     for (let start = 0; start < mids.length; start += QQ_SINGER_MIDS_PER_REQUEST) groups.push(mids.slice(start, start + QQ_SINGER_MIDS_PER_REQUEST));

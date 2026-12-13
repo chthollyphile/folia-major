@@ -19,7 +19,8 @@ Folia 内置的酷狗音乐音源模组（Folium 2.0）。原来是 `src/service
   `ERR_CERT_COMMON_NAME_INVALID`；媒体跨域经 `api.media.allow`（`kugou.com` 与 `*.kugou.com`）。
 - **网页版怎么用**：网页版不加载模组，`src/services/onlineMusic/web/kugou.ts` 用 `core/` 的 `createSource` 和网页的 transport 自己
   注册（`src/services/onlineMusic/web/foliumWebSource.ts`）：请求发到 `VITE_KUGOU_API_BASE`，会话在页面存储里（和迁移前同一组键），
-  匿名搜索、旧播放信息接口和封面经歌词代理。
+  匿名搜索、旧播放信息接口和封面经歌词代理。歌词代理只放行 `shared/lyricProxyHosts.mjs` 列出的地址、参数和封面路径：改了这两个
+  请求的参数或封面出现新路径，要同时改那张表（`test/unit/services/lyricProxyRelays.test.ts` 用这里的代码拼请求核对）。
 - **VIP 地址**（只有桌面版）：`/song/url/new`（包的 `song_url_new`，酷狗的 `/v6/priv_url`）要 VIP 凭据 `vip_token`，扫码登录不给，由桥在主进程里用
   `login_token` 续期会话取得（同一账号、同一 token 才收；每次运行续一次，之后六小时一次，有没有拿到凭据都一样；酷狗拒绝续期时
   十分钟后再问，问不到或八秒没答时一分钟后再问）。已经存着凭据时边用边续期，不等；还没有凭据时播放等续期（最多八秒），没有凭据

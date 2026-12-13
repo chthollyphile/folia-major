@@ -98,7 +98,11 @@ describe('the desktop lyric fallback relay', () => {
             ok: true,
             status: 200,
             statusText: '',
-            headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' },
+            headers: {
+                'content-type': 'text/plain; charset=utf-8',
+                'x-content-type-options': 'nosniff',
+                'content-security-policy': "default-src 'none'; sandbox",
+            },
             bodyText: '{"candidates":[]}',
         });
         const [url, init] = fetchImpl.mock.calls[0];
