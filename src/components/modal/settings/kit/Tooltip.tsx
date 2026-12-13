@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { markHoverTooltipShown } from '../../../../stores/useHoverTooltipStore';
 import { useSettingsKitTheme } from './kitTheme';
 import { KIT_MOTION, kitTransition, useKitReducedMotion } from './motion';
 import { POPOVER_GUTTER, placePopover, type PopoverPlace } from './popoverPlace';
@@ -10,7 +11,8 @@ import { POPOVER_GUTTER, placePopover, type PopoverPlace } from './popoverPlace'
 // wraps, shown after the pointer has rested on the part and at once when the keyboard reaches it.
 // It draws outside the settings window, so it takes light or dark from the kit theme, and it is
 // placed against the screen: over the part, or under it where the screen ends too soon, and moved
-// in where it would pass the screen's edge.
+// in where it would pass the screen's edge. While it is up the ponder hint capsule steps aside (useHoverTooltipStore);
+// any key takes it down, so holding G to ponder shows the capsule's progress again.
 
 const MAX_WIDTH = 260;
 
@@ -56,19 +58,18 @@ export const Tooltip: React.FC<TooltipProps> = ({ text, className, children }) =
             )
             : null);
     }, [shown, text]);
-    // The part scrolling away under the label, or Escape, takes the label down.
+    // The part scrolling away under the label, or a key (Escape, or G held to ponder the part), takes the label down.
     useEffect(() => {
         if (!shown) {
             return;
         }
-        const hideOnEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') hide();
-        };
+        const unmark = markHoverTooltipShown();
         window.addEventListener('scroll', hide, true);
-        window.addEventListener('keydown', hideOnEscape, true);
+        window.addEventListener('keydown', hide, true);
         return () => {
+            unmark();
             window.removeEventListener('scroll', hide, true);
-            window.removeEventListener('keydown', hideOnEscape, true);
+            window.removeEventListener('keydown', hide, true);
         };
     }, [shown, hide]);
 
