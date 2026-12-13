@@ -12,6 +12,14 @@ import type { Character } from './tuning';
 // Positions come from the figure's sheet (actor.ts), so they follow any character, any size and the jump.
 
 const HEART = ['.#.#.', '#####', '#####', '.###.', '..#..'];
+/** Block art (two rows to a cell) for what must read against the scenery's characters. */
+const PLANE = ['##...', '.####', '##...', '.....'];
+const KITE = ['.#.', '###', '###', '.#.'];
+const TWINKLE = ['.#.', '###', '.#.', '...'];
+const DOT = ['...', '.#.'];
+/** A falling snowflake and a smaller one, as block art (decorations.stamp: two rows to a cell). */
+const FLAKE = ['#', '#'];
+const SPECK = ['#', '.'];
 /** Stars over the head for stargazing, as sheet offsets: x from the middle, y from the head's top. */
 const STARS = [-12, -10, 10, -14, 2, -20];
 
@@ -34,10 +42,11 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
         if (light >= FAINT) stamp(g, Math.round(x), Math.round(y), rows, light);
     };
     const head = headOnSheet(s, character, beat);
-    const [, top] = at(24, head.top);
-    const [right] = at(33, head.top);
-    const [mouthX, mouthY] = at(26, head.mouth);
     const persona = character !== 'original';
+    const [, top] = at(24, head.top);
+    // Past the hair on the right: the sprite is opaque, so anything drawn behind the head is hidden.
+    const edge = persona ? 37 : 31;
+    const [right] = at(edge, head.top);
     const [outX, outY] = at(33, head.top + (persona ? 13 : 3));
     const [upX, upY] = at(34, head.top + (persona ? 4 : -2));
     const c = d.clock;
@@ -46,20 +55,22 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
         case 'doze':
             for (let k = 0; k < 3; k++) {
                 const ph = (c * 0.45 + k / 3) % 1;
-                put(right + 1 + ph * 5, top - 1 - ph * 4, ph < 0.4 ? 'z' : 'Z', 0.85 * Math.sin(ph * Math.PI) * fade);
+                put(right + ph * 5, top - 1 - ph * 4, ph < 0.4 ? 'z' : 'Z', 0.85 * Math.sin(ph * Math.PI) * fade);
             }
             return;
         case 'hum':
             for (let k = 0; k < 2; k++) {
                 const ph = (c * 0.5 + k / 2) % 1;
-                art(right + 2 + ph * 6 + k * 3, top - 3 - ph * 4, note, 0.8 * Math.sin(ph * Math.PI) * fade);
+                art(right + 1 + ph * 6 + k * 3, top - 3 - ph * 4, note, 0.8 * Math.sin(ph * Math.PI) * fade);
             }
             return;
         case 'bubbles':
             for (let k = 0; k < 4; k++) {
                 const ph = (c * 0.6 + k / 4) % 1;
                 const char = ph < 0.3 ? 'o' : ph < 0.88 ? 'O' : '*';
-                put(mouthX + 1 + Math.sin(ph * 6 + k), mouthY - ph * 7, char, 0.75 * fade);
+                // Blown from the mouth out past the hair, rising as they go.
+                const [x, y] = at(edge + ph * 12 + Math.sin(ph * 6 + k), head.mouth - ph * 16);
+                put(x, y, char, 0.75 * fade);
             }
             return;
         case 'scratch':
@@ -72,8 +83,7 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
             const x = outX + u * g.cols * 0.3;
             const y = outY - 6 * Math.sin(u * Math.PI) + u * 3;
             const light = 0.9 * Math.min(1, (1 - u) * 4);
-            put(x, y, '>', light);
-            put(x - 1, y, '=', light * 0.8);
+            art(x - 2, y - 1, PLANE, light);
             return;
         }
         case 'butterfly': {
@@ -103,7 +113,7 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
         case 'stargaze':
             for (let k = 0; k < STARS.length; k += 2) {
                 const [x, y] = at(24 + STARS[k], head.top + STARS[k + 1]);
-                put(x, y, Math.floor(c * 3 + k) % 2 ? '*' : '+', (0.6 + 0.3 * Math.sin(c * 4 + k)) * fade);
+                art(x - 1, y, Math.floor(c * 2 + k) % 3 ? TWINKLE : DOT, (0.65 + 0.3 * Math.sin(c * 4 + k)) * fade);
             }
             return;
         case 'moonGaze':
@@ -112,18 +122,16 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
         case 'catchSnow':
             for (let k = 0; k < 5; k++) {
                 const ph = (c * 0.5 + k * 0.37) % 1;
-                put(outX + (k - 2) * 2 + Math.sin(c + k), outY - 8 + ph * 8, k % 2 ? '*' : '.', 0.8 * Math.sin(ph * Math.PI) * fade);
+                // Small blocks, not '*': the snow scene's own flakes and drifts are characters already.
+                art(outX + (k - 2) * 2 + Math.sin(c + k), outY - 8 + ph * 8, k % 2 ? FLAKE : SPECK, 0.9 * Math.sin(ph * Math.PI) * fade);
             }
             return;
         case 'kite': {
             const kx = upX + 12 + Math.sin(c * 1.2) * 2;
             const ky = upY - 8 + Math.sin(c * 1.7);
             const light = 0.9 * fade;
-            put(kx, ky, '/', light);
-            put(kx + 1, ky, '\\', light);
-            put(kx, ky + 1, '\\', light);
-            put(kx + 1, ky + 1, '/', light);
-            for (let i = 0; i < 3; i++) put(kx - 1 - i, ky + 2 + i * 0.6, (Math.floor(c * 4) + i) % 2 ? '~' : '-', light * 0.7);
+            art(kx - 1, ky - 1, KITE, light);
+            for (let i = 0; i < 3; i++) put(kx - 2 - i, ky + 2 + i * 0.6, (Math.floor(c * 4) + i) % 2 ? '~' : '-', light * 0.8);
             const steps = Math.max(2, Math.round(Math.hypot(kx - upX, ky - upY) / 2));
             for (let i = 1; i < steps; i++) put(upX + (kx - upX) * i / steps, upY + (ky + 1 - upY) * i / steps, '.', 0.5 * fade);
             return;
