@@ -76,6 +76,14 @@ export const backupSearchRequest = (keyword: string, page: number, pagesize: num
 
 // A catalogue id as the relay's table takes it: KuGou's are numbers. Another is left out rather than refused.
 const CATALOGUE_ID = /^\d{1,20}$/;
+// A lyric candidate's access key as the relay's table takes it.
+const ACCESS_KEY = /^[0-9A-Za-z]{1,64}$/;
+
+/**
+ * Whether a lyric search's candidate can be downloaded through the relay: its id a number and its access key letters
+ * and digits, the formats of the relay's table. Another would be refused on every try.
+ */
+export const isDownloadableCandidate = (id: string, accessKey: string): boolean => CATALOGUE_ID.test(id) && ACCESS_KEY.test(accessKey);
 
 /**
  * The lyric search for the song of `hash`: its best candidate only (`man: 'no'`), narrowed by the song's length and its
