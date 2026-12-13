@@ -23,6 +23,7 @@ const SCORE_WEIGHTS = {
 } as const;
 const AUTO_MATCH_COMPONENT_MISS_SCORE_CAP = 74;
 const TITLE_MATCH_MIN_SIMILARITY = 0.65;
+const ARTIST_MATCH_MIN_SIMILARITY = 0.5;
 const ALBUM_MATCH_MIN_SIMILARITY = 0.65;
 // What a known album that is not the song's counts for when the artist and the length match: half. A single, an album
 // and a best-of carry one recording, so another album says little against a song whose title, artist and length match.
@@ -52,7 +53,7 @@ export type MatchScoreDetails = {
     durationMatched: boolean | null;
     /**
      * The candidate's artist matched only under another name its source lists for that artist (MatchAliases.artists):
-     * taken only when both lengths are known and match.
+     * taken only when both lengths are known and match, within a second where the title too matches only by an alias.
      */
     artistAliasUsed: boolean;
     /**
@@ -519,6 +520,8 @@ function readSongSide(song: { title: string; artist: string; album?: string }): 
 // An alias is read only when its name says something: two letters or characters at least, once normalized; and only
 // the first few of an artist's (a record lists a handful; a long list is no one artist's names).
 const ALIAS_MIN_LENGTH = 2;
+// How far apart the lengths may be where the title and the artist both match only under other names.
+const BOTH_ALIASES_MAX_DURATION_DIFF_MS = 1000;
 const ALIASES_READ_PER_ARTIST = 8;
 const FEATURED_ARTIST = /^(?:feat|featuring|ft)\b/iu;
 const titleKey = (title: string): string => normalizeTitleForMatch(title).replace(/\s+/gu, '');
@@ -619,10 +622,17 @@ export function calculateMatchScoreDetails(
     const aliasedArtistSimilarity = aliasedArtistText
         ? calculateArtistSimilarity(songSide.artists, artistCreditForMatch(aliasedArtistText))
         : 0;
-    const artistAliasUsed = aliasedArtistSimilarity > writtenArtistSimilarity;
+    // Where the title and the artist both match only under other names, the lengths have to agree within a second
+    // (a catalog's translated title and an artist's other name together say less than either alone); the artist's
+    // other name is then not read.
+    const titleOnlyByAlias = titleAliasUsed && readTitleSimilarity < TITLE_MATCH_MIN_SIMILARITY;
+    const artistOnlyByAlias = writtenArtistSimilarity < ARTIST_MATCH_MIN_SIMILARITY && aliasedArtistSimilarity >= ARTIST_MATCH_MIN_SIMILARITY;
+    const bothByAliasTooFar = titleOnlyByAlias && artistOnlyByAlias
+        && Math.abs(targetDurationMs - searchDurationMs) > BOTH_ALIASES_MAX_DURATION_DIFF_MS;
+    const artistAliasUsed = !bothByAliasTooFar && aliasedArtistSimilarity > writtenArtistSimilarity;
     const artistSimilarity = artistAliasUsed ? aliasedArtistSimilarity : writtenArtistSimilarity;
     const artistScore = artistSimilarity * SCORE_WEIGHTS.artist;
-    const artistMatched = !hasTargetArtist || artistSimilarity >= 0.5;
+    const artistMatched = !hasTargetArtist || artistSimilarity >= ARTIST_MATCH_MIN_SIMILARITY;
 
     const hasTargetAlbum = Boolean(song.album?.trim());
     const hasSearchAlbum = Boolean(searchAlbum.trim());

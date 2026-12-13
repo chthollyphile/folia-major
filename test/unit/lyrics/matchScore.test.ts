@@ -607,6 +607,26 @@ describe('names a candidate goes by elsewhere', () => {
         expect(takenBoth(mainTheme, candidate(name, [[TENMON, '天门']], album, durationMs), known)).toMatchObject({ metadata: false, lyrics: false });
     });
 
+    // Where the title and the artist both match only under other names, the lengths have to agree within a second;
+    // one name written another way still takes the usual three seconds.
+    it.each([86_000, 90_000])('takes no Main Theme on two aliases when the lengths are 2 s apart (%i ms)', (durationMs) => {
+        const qq = candidate('メインテーマ (Main Theme)', [[TENMON, '天门']], kumo, durationMs);
+        expect(calculateMatchScoreDetails(mainTheme, qq, 'metadata', known).durationMatched).toBe(true);
+        expect(takenBoth(mainTheme, qq, known)).toMatchObject({ metadata: false, lyrics: false });
+    });
+
+    it.each([87_000, 88_000, 89_000])('takes the Main Theme on two aliases when the lengths are within 1 s (%i ms)', (durationMs) => {
+        const qq = candidate('メインテーマ (Main Theme)', [[TENMON, '天门']], kumo, durationMs);
+        expect(takenBoth(mainTheme, qq, known)).toMatchObject({ metadata: true, lyrics: true });
+    });
+
+    it('takes one name written another way when the lengths are 2 s apart', () => {
+        const byAlias = candidate('マリーゴールド (金盏花)', [[AIMYON, '爱缪']], 'マリーゴールド', 310_000);
+        expect(takenBoth(marigold, byAlias, known)).toMatchObject({ metadata: true, lyrics: true });
+        const byBracket = candidate('メインテーマ (Main Theme)', [['x', '天門']], kumo, 90_000);
+        expect(takenBoth({ ...mainTheme, artist: '天門' }, byBracket).metadata).toBe(true);
+    });
+
     // Two songs of one length whose bracketed titles happen to be alike, by artists of other names: not one song.
     it('takes no song of the same length whose bracketed title is alike, by an artist of another name', () => {
         const other = candidate('メインテーマ (Main Theme)', [['other', '某作曲家']], kumo, 88_000);
