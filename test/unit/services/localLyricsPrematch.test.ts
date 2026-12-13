@@ -8,11 +8,13 @@ import { patchLocalSongLyricMatch } from '@/services/localLibraryFieldPlanWrites
 import { getLocalLibraryCatalogSnapshot } from '@/services/localLibraryEntityRepository';
 import { getLocalSong } from '@/services/db';
 import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
+import type * as CrossSource from '@/services/onlineMusic/crossSource';
 
 // test/unit/services/localLyricsPrematch.test.ts
 // The lyric match of the next local song, made ahead of time by the same rules as when it plays, kept in memory only:
-// the play takes it and writes it as it writes its own; a failed one leaves the play to match as before; a play while
-// it is under way waits for it rather than asking again.
+// the play takes it and writes it as it writes its own; a failed one, or one that found nothing, leaves the play to
+// match as before; a play while it is under way waits for it rather than asking again. The play matches on the song's
+// latest record, and a match made for other sources is not taken.
 
 const lyricSettings = vi.hoisted(() => ({
     autoUseBestLyric: true,
@@ -26,6 +28,16 @@ vi.mock('@/services/localLibraryEntityRepository', () => ({
     getLocalLibraryCatalogSnapshot: vi.fn().mockResolvedValue({ entities: [], assignments: [] }),
 }));
 vi.mock('@/services/db', () => ({ getLocalSong: vi.fn() }));
+const lyricSources = vi.hoisted(() => ({ ready: null as string[] | null }));
+vi.mock('@/services/onlineMusic/crossSource', async (importOriginal) => {
+    const real = await importOriginal<typeof CrossSource>();
+    return {
+        ...real,
+        participants: ((feature, options) => (
+            feature === 'lyrics' && lyricSources.ready ? { ready: lyricSources.ready, skipped: [] } : real.participants(feature, options)
+        )) as typeof real.participants,
+    };
+});
 vi.mock('@/stores/useLyricSettingsStore', () => ({
     useLyricSettingsStore: { getState: () => lyricSettings },
 }));
@@ -61,6 +73,7 @@ describe('prematching a local song\'s lyrics', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         lyricSettings.localLyricsPriority = 'local';
         lyricSettings.autoUseBestLyric = true;
+        lyricSources.ready = null;
         useLocalLibrarySettingsStore.setState({ autoMatchLyrics: true });
         vi.mocked(getLocalLibraryCatalogSnapshot).mockResolvedValue({ entities: [], assignments: [] });
         vi.mocked(getLocalSong).mockImplementation(async () => song());
@@ -113,15 +126,63 @@ describe('prematching a local song\'s lyrics', () => {
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
     });
 
-    it('matches again at play when the song\'s tags changed after the prematch', async () => {
+    it('matches again at play when the song\'s tags changed after the prematch, even when the player holds the old record', async () => {
         vi.mocked(autoMatchBestLyric).mockResolvedValue(match());
         await prematchLocalSongLyrics('next-song');
         await flush();
 
-        await matchLocalSongLyrics(song({ title: 'Title the metadata fill found' }));
+        // The metadata fill wrote a title since; the player still holds the record from before.
+        vi.mocked(getLocalSong).mockResolvedValue(song({ title: 'Title the metadata fill found' }));
+        await matchLocalSongLyrics(song());
 
         expect(autoMatchBestLyric).toHaveBeenCalledTimes(2);
         expect(vi.mocked(autoMatchBestLyric).mock.calls[1][0]).toBe('Title the metadata fill found');
+    });
+
+    it('takes a match made on the latest record when the player holds an older one', async () => {
+        const found = match();
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(found);
+        vi.mocked(getLocalSong).mockResolvedValue(song({ title: 'Title the metadata fill found' }));
+        await prematchLocalSongLyrics('next-song');
+        await flush();
+
+        await expect(matchLocalSongLyrics(song())).resolves.toBe(found.lyrics);
+        expect(autoMatchBestLyric).toHaveBeenCalledOnce();
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[0][0]).toBe('Title the metadata fill found');
+    });
+
+    it('asks again at play when the prematch found nothing: a source may have been out of reach for a moment', async () => {
+        const found = match();
+        vi.mocked(autoMatchBestLyric).mockResolvedValueOnce(null).mockResolvedValueOnce(found);
+
+        await prematchLocalSongLyrics('next-song');
+        await flush();
+        expect(lyricPrematchView()).toEqual([]);
+        await expect(matchLocalSongLyrics(song())).resolves.toBe(found.lyrics);
+
+        expect(autoMatchBestLyric).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[1][3]).toMatchObject({ fallbackPriority: 'foreground' });
+    });
+
+    it('hands the play a prematch that found the song instrumental', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue({ isPureMusic: true, source: 'qq', id: 'mid-1' } as never);
+        await prematchLocalSongLyrics('next-song');
+        await flush();
+
+        await matchLocalSongLyrics(song());
+        expect(autoMatchBestLyric).toHaveBeenCalledOnce();
+        expect(patchLocalSongLyricMatch).toHaveBeenCalledWith('next-song', expect.objectContaining({ matchedIsPureMusic: true }), { skipIfMarkedPureMusic: true });
+    });
+
+    it('matches again at play when the sources taking part in lyric matching changed since the prematch', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(match());
+        lyricSources.ready = ['qq', 'kugou'];
+        await prematchLocalSongLyrics('next-song');
+        await flush();
+
+        lyricSources.ready = ['kugou'];
+        await matchLocalSongLyrics(song());
+        expect(autoMatchBestLyric).toHaveBeenCalledTimes(2);
     });
 
     it('does not prematch what the play would not match: own lyrics, the switch off, a song marked instrumental, lyrics matched before', async () => {

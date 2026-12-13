@@ -34,7 +34,7 @@ import { resolveExplicitFileTimedLyricFormat } from '../../../../utils/lyrics/fo
 import { applyUploadedLocalLyrics } from '../../../../utils/lyrics/localLyricsUpload';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { navidromeSongHasServerLyrics } from './navidromeBestLyricMatch';
-import { matchNavidromeSongLyricsOnPlay } from './navidromeLyricMatch';
+import { matchNavidromeSongLyricsOnPlay, navidromeSongMayAutoMatch, readNavidromeSongOwnLyrics } from './navidromeLyricMatch';
 import { createLocalSongRebuilder } from './localSongRebuild';
 import { refreshShownLocalSong } from './refreshShownLocalSong';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
@@ -967,22 +967,13 @@ export function useLibraryPlaybackController({
                 migrateMatchedLyricsCarrierRenderHints,
             );
 
-            let nextLyrics: LyricData | null = null;
             let coverUrl: string | undefined;
             let showedLoadingToast = false;
-            if (matchData) {
-                if (matchData.lyricsSource === 'online' && matchData.matchedLyrics) {
-                    nextLyrics = matchData.matchedLyrics;
-                }
-                if (matchData.useOnlineCover && matchData.matchedCoverUrl) {
-                    coverUrl = matchData.matchedCoverUrl;
-                }
+            if (matchData?.useOnlineCover && matchData.matchedCoverUrl) {
+                coverUrl = matchData.matchedCoverUrl;
             }
-
-            if (!nextLyrics) {
-                await hydrateNavidromeLyricPayload(config, navidromeSong);
-                nextLyrics = await resolvePreferredNavidromeLyrics(navidromeSong);
-            }
+            // Stored online lyrics, else the server's: the same judgment the next song's prematch makes.
+            let nextLyrics = await readNavidromeSongOwnLyrics(config, navidromeSong, matchData);
             // Before the search for lyrics elsewhere: it asks other services and tells the listener.
             if (givesUp()) return;
 
@@ -991,7 +982,7 @@ export function useLibraryPlaybackController({
             let matchedLyricsSource: SongResult['matchedLyricsSource'] | undefined;
             let matchedLyricsProviderPlatform: SongResult['matchedLyricsProviderPlatform'] | undefined;
 
-            if (!nextLyrics && !matchData?.noAutoMatch && !matchData?.matchedIsPureMusic) {
+            if (!nextLyrics && navidromeSongMayAutoMatch(matchData)) {
                 try {
                     if (!showedLoadingToast && !start.quiet) {
                         setStatusMsg({ type: 'info', activity: 'loading', text: t('status.loadingSong') || '' });

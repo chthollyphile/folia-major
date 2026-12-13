@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
 import type { NavidromeSong } from '@/types/navidrome';
 import { clearLyricPrematches, lyricPrematchView } from '@/services/lyricPrematch';
+import type * as NavidromeBestLyricMatch from '@/components/app/playback/start/navidromeBestLyricMatch';
 
 // test/unit/playback/navidromeLyricMatch.test.ts
 // A Navidrome song's lyric match when it plays (best lyric, else the first ready source's first hit) and the same
 // match made ahead of time for the next song: kept in memory, written only when the song plays, never made for a song
-// the server gave lyrics, one already matched online, or one excluded from matching.
+// the server gave lyrics (judged as the play judges), one already matched online, or one excluded from matching. Only
+// a hit is handed to the play, and only one made for the same inputs (tags, lyric settings, sources taking part).
 
 const mocks = vi.hoisted(() => ({
     autoMatchBestLyric: vi.fn(),
@@ -17,23 +19,35 @@ const mocks = vi.hoisted(() => ({
     hydrateNavidromeLyricPayload: vi.fn(),
     serverLyrics: null as { lines: unknown[]; isWordByWord: boolean } | null,
     lyricSettings: { autoUseBestLyric: true, preferredAlternativeLyricSource: 'amll' },
+    lyricSources: ['qq'] as string[],
 }));
 
 vi.mock('@/utils/lyrics/autoMatchBestLyric', () => ({ autoMatchBestLyric: mocks.autoMatchBestLyric }));
 vi.mock('@/components/app/playback/start/navidromeLyricFallback', () => ({ findNavidromeLyricFallback: mocks.findNavidromeLyricFallback }));
-vi.mock('@/components/app/playback/start/navidromeBestLyricMatch', () => ({
+// The real judgment of the server's lyrics (it reads them through the stand-in below); the match data is a stand-in.
+vi.mock('@/components/app/playback/start/navidromeBestLyricMatch', async importOriginal => ({
+    ...await importOriginal<typeof NavidromeBestLyricMatch>(),
     navidromeBestLyricMatchData: mocks.navidromeBestLyricMatchData,
-    navidromeSongHasServerLyrics: async () => Boolean(mocks.serverLyrics),
+}));
+vi.mock('@/services/onlineMusic/crossSource', () => ({
+    participants: () => ({ ready: mocks.lyricSources, skipped: [] }),
 }));
 vi.mock('@/services/db', () => ({
     getFromCacheWithMigration: mocks.getFromCacheWithMigration,
     saveToCache: mocks.saveToCache,
 }));
-vi.mock('@/utils/appNavidromeLyrics', () => ({ hydrateNavidromeLyricPayload: mocks.hydrateNavidromeLyricPayload }));
+vi.mock('@/utils/appNavidromeLyrics', () => ({
+    hydrateNavidromeLyricPayload: mocks.hydrateNavidromeLyricPayload,
+    resolvePreferredNavidromeLyrics: async () => mocks.serverLyrics,
+}));
 vi.mock('@/services/navidromeService', () => ({ getNavidromeConfig: () => ({ serverUrl: 'https://navi.test' }) }));
 vi.mock('@/stores/useLyricSettingsStore', () => ({ useLyricSettingsStore: { getState: () => mocks.lyricSettings } }));
 
-import { matchNavidromeSongLyricsOnPlay, prematchNavidromeSongLyrics } from '@/components/app/playback/start/navidromeLyricMatch';
+import {
+    matchNavidromeSongLyricsOnPlay,
+    prematchNavidromeSongLyrics,
+    readNavidromeSongOwnLyrics,
+} from '@/components/app/playback/start/navidromeLyricMatch';
 
 const lyrics = { lines: [{ fullText: 'Line', startTime: 0, endTime: 1, words: [] }], isWordByWord: true };
 
@@ -63,6 +77,8 @@ describe('Navidrome lyric match, at play and ahead of time', () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         mocks.serverLyrics = null;
         mocks.lyricSettings.autoUseBestLyric = true;
+        mocks.lyricSettings.preferredAlternativeLyricSource = 'amll';
+        mocks.lyricSources = ['qq'];
         mocks.getFromCacheWithMigration.mockResolvedValue(null);
         mocks.navidromeBestLyricMatchData.mockImplementation(async match => ({ matchedLyrics: match.lyrics, lyricsSource: 'online' }));
         mocks.findNavidromeLyricFallback.mockResolvedValue(null);
@@ -145,6 +161,52 @@ describe('Navidrome lyric match, at play and ahead of time', () => {
 
         expect(mocks.autoMatchBestLyric).not.toHaveBeenCalled();
         expect(mocks.findNavidromeLyricFallback).not.toHaveBeenCalled();
+        expect(lyricPrematchView()).toEqual([]);
+    });
+
+    it('asks again at play when the prematch found nothing: a source may have been out of reach for a moment', async () => {
+        mocks.autoMatchBestLyric.mockResolvedValueOnce(null).mockResolvedValueOnce(best);
+        const song = carrier();
+        await prematchNavidromeSongLyrics(unified(song));
+        await flush();
+        expect(lyricPrematchView()).toEqual([]);
+
+        await expect(matchNavidromeSongLyricsOnPlay(song)).resolves.toMatchObject({ isAutoMatched: true, lyrics });
+        expect(mocks.autoMatchBestLyric).toHaveBeenCalledTimes(2);
+        expect(mocks.autoMatchBestLyric.mock.calls[1][3]).toMatchObject({ fallbackPriority: 'foreground' });
+    });
+
+    it('matches again at play when the lyric settings or the sources taking part changed since the prematch', async () => {
+        mocks.autoMatchBestLyric.mockResolvedValue(best);
+        const changes: Array<() => void> = [
+            () => { mocks.lyricSettings.preferredAlternativeLyricSource = 'qq'; },
+            () => { mocks.lyricSettings.autoUseBestLyric = false; },
+            () => { mocks.lyricSources = ['kugou']; },
+        ];
+        for (const [index, change] of changes.entries()) {
+            mocks.lyricSettings.autoUseBestLyric = true;
+            mocks.lyricSettings.preferredAlternativeLyricSource = 'amll';
+            mocks.lyricSources = ['qq'];
+            mocks.autoMatchBestLyric.mockClear();
+            mocks.findNavidromeLyricFallback.mockClear();
+            const song = carrier(`n${index}`);
+            await prematchNavidromeSongLyrics(unified(song));
+            await flush();
+            change();
+            await matchNavidromeSongLyricsOnPlay(song);
+            expect(mocks.autoMatchBestLyric.mock.calls.length + mocks.findNavidromeLyricFallback.mock.calls.length).toBe(2);
+        }
+    });
+
+    it('judges the server\'s lyrics as the play does: any lyrics the server gave keep the match from being made', async () => {
+        // Lyrics the server gave with no line of text: the play shows them and matches nothing.
+        mocks.serverLyrics = { lines: [], isWordByWord: false };
+        const song = carrier('empty-lines');
+        await expect(readNavidromeSongOwnLyrics({ serverUrl: 'https://navi.test' } as never, song, null)).resolves.toBe(mocks.serverLyrics);
+
+        await prematchNavidromeSongLyrics(unified(song));
+        await flush();
+        expect(mocks.autoMatchBestLyric).not.toHaveBeenCalled();
         expect(lyricPrematchView()).toEqual([]);
     });
 });

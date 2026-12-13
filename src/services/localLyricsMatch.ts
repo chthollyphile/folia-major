@@ -95,7 +95,10 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
         ...(onlySource ? { onlySource } : {}),
     };
     return {
-        fingerprint: JSON.stringify([matchContext.title, matchContext.artist, matchContext.durationMs, options]),
+        // The sources taking part in lyric matching too: one turned on or off (or out of reach) asks others.
+        fingerprint: JSON.stringify([
+            matchContext.title, matchContext.artist, matchContext.durationMs, options, participants('lyrics').ready,
+        ]),
         metadataCandidate: matchContext.metadataCandidate,
         find: (priority) => {
             console.log(`[LocalMusic] Searching lyrics for: "${buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album)}"`);
@@ -109,9 +112,12 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
 
 // Matches lyrics for a local song, respecting the configured local/online priority and the lyric auto-match switch.
 // Resolves to the lyrics written, or null when none were (nothing found, nothing needed, or switched off). A match made
-// ahead of time for the same inputs is taken instead of asking again.
-export async function matchLocalSongLyrics(song: LocalSong): Promise<LyricData | null> {
+// ahead of time for the same inputs is taken instead of asking again. Matched on the song's latest record: the one the
+// player holds may predate a metadata fill, and the match made ahead of time was made on the latest.
+export async function matchLocalSongLyrics(givenSong: LocalSong): Promise<LyricData | null> {
     try {
+        // A record that cannot be read leaves the one given, as before.
+        const song = await getLocalSong(givenSong.id).catch(() => undefined) ?? givenSong;
         const prepared = await prepareLocalSongLyricMatch(song);
         if (!prepared) return null;
         const { metadataCandidate } = prepared;
@@ -151,7 +157,8 @@ export async function prematchLocalSongLyrics(songId: string): Promise<void> {
         if (!song || !localSongNeedsLyricMatch(song)) return;
         const prepared = await prepareLocalSongLyricMatch(song);
         if (!prepared) return;
-        startLyricPrematch(lyricMatchKey(song), prepared.fingerprint, () => prepared.find('prefetch'));
+        // Only a hit is kept for the play: nothing found may be a source out of reach for a moment, asked again at play.
+        startLyricPrematch(lyricMatchKey(song), prepared.fingerprint, () => prepared.find('prefetch'), found => found !== null);
     } catch (error) {
         console.warn('[LocalMusic] Preparing the next song\'s lyric match failed:', error);
     }

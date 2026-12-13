@@ -7,8 +7,10 @@ import type { SongResult } from '../types';
 // settings changed since is matched again. The play takes the match (`take`): one made for the same inputs, fresh and
 // not failed, is used as it is, or waited for while it is still under way, so the prematch and the play send one
 // request between them; otherwise the play runs its own, and a prematch asked for the song meanwhile joins that one.
-// A match is let go when its song is no longer next or playing (`retain`, at every prefetch pass), when it fails, or
-// after LYRIC_PREMATCH_TTL_MS. The rules of each kind of song live with its own match (localLyricsMatch.ts, and for
+// Only a hit made ahead of time is handed to the play (`isHit`): a prematch that found nothing may have met a source
+// out of reach for a moment, so the play asks again as it would have without it.
+// A match is let go when its song is no longer next or playing (`retain`, at every prefetch pass), when it fails or
+// finds nothing, or after LYRIC_PREMATCH_TTL_MS. The rules of each kind of song live with its own match (localLyricsMatch.ts, and for
 // Navidrome components/app/playback/start/navidromeLyricMatch.ts, which a service may not import: it hands its
 // prematch in here with setNavidromeLyricPrematcher). Model: test/formal/lyricPrematch.model.test.ts.
 
@@ -29,8 +31,11 @@ export interface LyricPrematchEntryView {
 }
 
 export interface LyricPrematchStore {
-    /** A match ahead of time; nothing new is asked when one for these inputs is under way or fresh, or a play holds the song. */
-    start: <T>(songKey: string, fingerprint: string, run: () => Promise<T>) => void;
+    /**
+     * A match ahead of time; nothing new is asked when one for these inputs is under way or fresh, or a play holds the
+     * song. `isHit` says whether what it found may be handed to the play (anything, unless given); what may not is let go.
+     */
+    start: <T>(songKey: string, fingerprint: string, run: () => Promise<T>, isHit?: (found: T) => boolean) => void;
     /** The play's match: the one made ahead of time for these inputs, else `run`'s. A failure of `run` is the play's. */
     take: <T>(songKey: string, fingerprint: string, run: () => Promise<T>) => Promise<T>;
     /** Lets go of every match made ahead of time but for these songs (the one playing and the next). */
@@ -43,9 +48,15 @@ interface Entry {
     fingerprint: string;
     startedAt: number;
     promise: Promise<unknown>;
+    /** 'rejected' also for a match ahead of time that found nothing the play may take. */
     state: 'pending' | 'fulfilled' | 'rejected';
     taken: boolean;
+    /** Begun by a play (its own match): whatever it finds is the play's answer. */
+    byPlay: boolean;
+    isHit: (found: unknown) => boolean;
 }
+
+const anything = () => true;
 
 export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: number }): LyricPrematchStore => {
     const ttlMs = deps.ttlMs ?? LYRIC_PREMATCH_TTL_MS;
@@ -57,17 +68,28 @@ export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: numb
         entry !== undefined && entry.fingerprint === fingerprint && entry.state !== 'rejected' && !isStale(entry)
     );
 
-    const begin = (songKey: string, fingerprint: string, run: () => Promise<unknown>, taken: boolean): Entry => {
+    const begin = (
+        songKey: string,
+        fingerprint: string,
+        run: () => Promise<unknown>,
+        byPlay: boolean,
+        isHit: (found: unknown) => boolean = anything,
+    ): Entry => {
         let promise: Promise<unknown>;
         try {
             promise = run();
         } catch (error) {
             promise = Promise.reject(error instanceof Error ? error : new Error(String(error)));
         }
-        const entry: Entry = { fingerprint, startedAt: deps.now(), promise, state: 'pending', taken };
+        const entry: Entry = { fingerprint, startedAt: deps.now(), promise, state: 'pending', taken: byPlay, byPlay, isHit };
         entries.set(songKey, entry);
         promise.then(
-            () => {
+            (found) => {
+                if (!entry.isHit(found)) {
+                    entry.state = 'rejected';
+                    if (entries.get(songKey) === entry) entries.delete(songKey);
+                    return;
+                }
                 entry.state = 'fulfilled';
                 // A play's match leaves memory once it ends: it has been used.
                 if (entry.taken && entries.get(songKey) === entry) entries.delete(songKey);
@@ -81,29 +103,32 @@ export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: numb
     };
 
     return {
-        start: (songKey, fingerprint, run) => {
+        start: (songKey, fingerprint, run, isHit) => {
             const existing = entries.get(songKey);
             // The song is playing and being matched for it: whatever its inputs, nothing is asked beside that.
             if (existing?.taken) return;
             if (usable(existing, fingerprint)) return;
-            begin(songKey, fingerprint, run, false);
+            begin(songKey, fingerprint, run, false, isHit as ((found: unknown) => boolean) | undefined);
         },
         take: async <T>(songKey: string, fingerprint: string, run: () => Promise<T>): Promise<T> => {
-            const join = async (entry: Entry): Promise<T> => {
+            const join = (entry: Entry): Promise<unknown> => {
                 entry.taken = true;
                 if (entry.state === 'fulfilled' && entries.get(songKey) === entry) entries.delete(songKey);
-                return await entry.promise as T;
+                return entry.promise;
             };
             const existing = entries.get(songKey);
             if (usable(existing, fingerprint)) {
                 try {
-                    return await join(existing);
+                    const found = await join(existing);
+                    // Another play's own match is this play's answer too, whatever it found.
+                    if (existing.byPlay || existing.isHit(found)) return found as T;
+                    // It found nothing: the play asks on its own, as it would have without it.
                 } catch {
                     // It failed: the play asks on its own, as it would have without it.
                 }
                 // Unless another play of the song has begun asking meanwhile: one request serves both.
                 const again = entries.get(songKey);
-                if (usable(again, fingerprint)) return await join(again);
+                if (usable(again, fingerprint) && again.byPlay) return await join(again) as T;
             }
             return await begin(songKey, fingerprint, run, true).promise as T;
         },

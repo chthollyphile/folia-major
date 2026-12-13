@@ -1,17 +1,18 @@
 import type { LyricData, SongResult } from '../../../../types';
-import { getNavidromeMatchCacheKey, type NavidromeMatchData, type NavidromeSong } from '../../../../types/navidrome';
+import { getNavidromeMatchCacheKey, type NavidromeConfig, type NavidromeMatchData, type NavidromeSong } from '../../../../types/navidrome';
 import type { LyricSourceFallbackPriority } from '../../../../utils/lyrics/lyricSources';
 import { autoMatchBestLyric } from '../../../../utils/lyrics/autoMatchBestLyric';
 import { migrateMatchedLyricsCarrierRenderHints } from '../../../../utils/lyrics/storageMigration';
-import { hydrateNavidromeLyricPayload } from '../../../../utils/appNavidromeLyrics';
+import { hydrateNavidromeLyricPayload, resolvePreferredNavidromeLyrics } from '../../../../utils/appNavidromeLyrics';
 import { resolveNavidromePlaybackCarrier } from '../../../../utils/appPlaybackGuards';
 import { getFromCacheWithMigration, saveToCache } from '../../../../services/db';
 import { getNavidromeConfig } from '../../../../services/navidromeService';
+import { participants } from '../../../../services/onlineMusic/crossSource';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { setNavidromeLyricPrematcher, startLyricPrematch, takeLyricMatch } from '../../../../services/lyricPrematch';
 import { useLyricSettingsStore } from '../../../../stores/useLyricSettingsStore';
 import { findNavidromeLyricFallback } from './navidromeLyricFallback';
-import { navidromeBestLyricMatchData, navidromeSongHasServerLyrics } from './navidromeBestLyricMatch';
+import { navidromeBestLyricMatchData } from './navidromeBestLyricMatch';
 
 // src/components/app/playback/start/navidromeLyricMatch.ts
 // A Navidrome song's automatic lyric match when it plays without lyrics of its own (none stored, none from the
@@ -58,11 +59,37 @@ const searchInputs = (navidromeSong: NavidromeSong) => {
 
 const lyricMatchKey = (navidromeSong: NavidromeSong) => `navidrome:${navidromeSong.navidromeData.id}`;
 
-// What the match reads: a match made ahead of time for other inputs (tags or lyric settings changed) is not taken.
-const fingerprintOf = (navidromeSong: NavidromeSong): string => {
+// What the match reads: a match made ahead of time for other inputs (tags, lyric settings, or the sources taking part
+// in lyric matching changed) is not taken.
+export const navidromeLyricMatchFingerprint = (navidromeSong: NavidromeSong): string => {
     const settings = useLyricSettingsStore.getState();
-    return JSON.stringify([searchInputs(navidromeSong), settings.autoUseBestLyric, settings.preferredAlternativeLyricSource]);
+    return JSON.stringify([
+        searchInputs(navidromeSong),
+        settings.autoUseBestLyric,
+        settings.preferredAlternativeLyricSource,
+        participants('lyrics').ready,
+    ]);
 };
+
+/**
+ * The lyrics a Navidrome song shows without a match: the online ones stored for it, else the server's (fetched onto
+ * the song now, kept there). The play and the match made ahead of time both ask this, so both judge alike whether
+ * the song has lyrics of its own.
+ */
+export const readNavidromeSongOwnLyrics = async (
+    config: NavidromeConfig,
+    navidromeSong: NavidromeSong,
+    matchData: NavidromeMatchData | null | undefined,
+): Promise<LyricData | null> => {
+    if (matchData?.lyricsSource === 'online' && matchData.matchedLyrics) return matchData.matchedLyrics;
+    await hydrateNavidromeLyricPayload(config, navidromeSong);
+    return await resolvePreferredNavidromeLyrics(navidromeSong);
+};
+
+/** Whether a song without lyrics of its own is matched automatically: not kept from it, not matched as instrumental. */
+export const navidromeSongMayAutoMatch = (matchData: NavidromeMatchData | null | undefined): boolean => (
+    !matchData?.noAutoMatch && !matchData?.matchedIsPureMusic
+);
 
 const findNavidromeSongLyricMatch = async (
     navidromeSong: NavidromeSong,
@@ -118,7 +145,7 @@ const findNavidromeSongLyricMatch = async (
 export const matchNavidromeSongLyricsOnPlay = async (navidromeSong: NavidromeSong): Promise<NavidromeLyricMatchOutcome> => {
     const found = await takeLyricMatch(
         lyricMatchKey(navidromeSong),
-        fingerprintOf(navidromeSong),
+        navidromeLyricMatchFingerprint(navidromeSong),
         () => findNavidromeSongLyricMatch(navidromeSong, 'foreground'),
     );
     if (found.kind === 'none') return { isAutoMatched: false, lyrics: null, autoMatchedLyrics: null };
@@ -140,8 +167,8 @@ export const matchNavidromeSongLyricsOnPlay = async (navidromeSong: NavidromeSon
 
 /**
  * Matches the next song's lyrics ahead of time, by the rules its play follows and at prefetch priority: only for a
- * song with no stored online lyrics, none from the server (asked for now, as the play asks: the answer stays on the
- * song) and not kept from matching or marked instrumental. Nothing is stored.
+ * song with no lyrics of its own (readNavidromeSongOwnLyrics, as the play asks: the server's answer stays on the song)
+ * and not kept from matching or marked instrumental. Nothing is stored; only a hit is kept for the play.
  */
 export const prematchNavidromeSongLyrics = async (song: SongResult): Promise<void> => {
     try {
@@ -152,14 +179,14 @@ export const prematchNavidromeSongLyrics = async (song: SongResult): Promise<voi
             getNavidromeMatchCacheKey(navidromeSong),
             migrateMatchedLyricsCarrierRenderHints,
         );
-        if (matchData?.lyricsSource === 'online' && matchData.matchedLyrics) return;
-        if (matchData?.noAutoMatch || matchData?.matchedIsPureMusic) return;
-        await hydrateNavidromeLyricPayload(config, navidromeSong);
-        if (await navidromeSongHasServerLyrics(navidromeSong)) return;
+        if (!navidromeSongMayAutoMatch(matchData)) return;
+        if (await readNavidromeSongOwnLyrics(config, navidromeSong, matchData)) return;
         startLyricPrematch(
             lyricMatchKey(navidromeSong),
-            fingerprintOf(navidromeSong),
+            navidromeLyricMatchFingerprint(navidromeSong),
             () => findNavidromeSongLyricMatch(navidromeSong, 'prefetch'),
+            // Nothing found may be a source out of reach for a moment: the play asks again.
+            found => found.kind !== 'none',
         );
     } catch (error) {
         console.warn('[NaviPlay] Preparing the next song\'s lyric match failed:', error);

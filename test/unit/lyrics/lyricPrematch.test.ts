@@ -65,6 +65,37 @@ describe('lyric prematch store', () => {
         expect(prematch).not.toHaveBeenCalled();
     });
 
+    it('hands the play only a hit: a prematch that found nothing leaves the play to ask again, before or while it waited', async () => {
+        const { store } = harness();
+        const isHit = (found: string | null) => found !== null;
+        store.start<string | null>('local:b', 'fp', async () => null, isHit);
+        await flush();
+        expect(store.view()).toEqual([]);
+        const own = vi.fn(async () => 'own');
+        await expect(store.take<string | null>('local:b', 'fp', own)).resolves.toBe('own');
+        expect(own).toHaveBeenCalledTimes(1);
+
+        const prematch = deferred<string | null>();
+        store.start('local:c', 'fp', () => prematch.promise, isHit);
+        const ownC = vi.fn(async () => 'own');
+        const taken = store.take<string | null>('local:c', 'fp', ownC);
+        prematch.resolve(null);
+        await expect(taken).resolves.toBe('own');
+        expect(ownC).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the play what its own match found, a miss included, and a second play joins it', async () => {
+        const { store } = harness();
+        const playing = deferred<string | null>();
+        const first = store.take<string | null>('local:b', 'fp', () => playing.promise);
+        const second = vi.fn(async () => 'second');
+        const joined = store.take<string | null>('local:b', 'fp', second);
+        playing.resolve(null);
+        await expect(first).resolves.toBeNull();
+        await expect(joined).resolves.toBeNull();
+        expect(second).not.toHaveBeenCalled();
+    });
+
     it('runs the play\'s own match when the prematch failed, before or while the play waited', async () => {
         const { store } = harness();
         store.start('local:b', 'fp', async () => { throw new Error('offline'); });
