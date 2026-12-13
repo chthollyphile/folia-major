@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { decorate } from '../../../src/components/visualizer/tune/decorations';
 import { characters } from '../../../src/components/visualizer/tune/tuning';
 import { Grid } from '../../../src/components/visualizer/tune/grid';
-import { clearLyrics, layoutLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft, wrapLine } from '../../../src/components/visualizer/tune/lyrics';
+import { clearLyrics, layoutLyrics, type LyricLayout, pixelFont, planLyrics, prepareLyrics, sungLeft, wrapLine } from '../../../src/components/visualizer/tune/lyrics';
 import { palette } from '../../../src/components/visualizer/tune/runtime';
 import { drawScene } from '../../../src/components/visualizer/tune/scenes';
 
@@ -117,11 +117,55 @@ describe('Tune', () => {
         expect(sungLeft(late, late.start + 0.3, cols, plan.speed)).toBeGreaterThan(fits);
     });
 
+    it('never hides, overlaps or jumps a banner, even when lines come faster than the lanes clear', () => {
+        for (const first of [7, 11, 23]) {
+        // A seeded song of short, dense CJK and Latin lines: the busy lanes make most lines enter late.
+            let seed = first;
+            const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+            let time = 1;
+            const lines = Array.from({ length: 40 }, (_, i) => {
+                const length = 2 + Math.floor(random() * (i % 7 ? 9 : 24));
+                const text = i % 3 ? '星'.repeat(length) : Array.from({ length }, () => 'ab').join(' ');
+                const start = time;
+                time += 1.2 + random() * 2.8;
+                return line(text, start, time - 0.1);
+            });
+            const song = prepareLyrics(lines, tallFont);
+            for (const cols of [60, 90, 213, 380]) {
+                const plan = planLyrics(song, new Grid(cols, 60), tallFont.height);
+                let previous = new Map<object, number>();
+                for (let now = 0; now < time + 4; now += 1 / 60) {
+                    let active = -1;
+                    for (const [i, l] of lines.entries()) if (l.startTime <= now) active = i;
+                    const layout = layoutLyrics(plan, cols, now, active);
+                    const rows = new Map<number, LyricLayout[]>();
+                    for (const entry of layout) rows.set(entry.item.y, [...rows.get(entry.item.y) ?? [], entry]);
+                    for (const row of rows.values()) {
+                        row.sort((a, b) => a.left - b.left);
+                        for (let i = 1; i < row.length; i++) expect(row[i].left, `${cols} cols at ${now.toFixed(2)} s`).toBeGreaterThanOrEqual(row[i - 1].left + row[i - 1].item.width);
+                    }
+                    // The line being sung is on screen while it is sung.
+                    const sung = plan.byIndex.get(active)?.filter(item => item.start <= now && now < item.end) ?? [];
+                    if (sung.length) expect(layout.some(entry => entry.item === sung[sung.length - 1]), `${first} ${cols} cols at ${now.toFixed(2)} s: ${sung.map(i => `${i.start}-${i.end} w${i.width} L${layout.find(e => e.item === i)?.left}`).join()}`).toBe(true);
+                    // Nothing jumps: no banner moves more than a glide allows in one frame. On a sliver of a screen a line cut
+                    // into parts sung for 0.16 s each can arrive before its lane has room; only there may a push be abrupt.
+                    const next = new Map<object, number>();
+                    for (const entry of layout) {
+                        const before = previous.get(entry.item);
+                        if (before !== undefined && cols >= 90) expect(Math.abs(entry.left - before), `${cols} cols at ${now.toFixed(2)} s`).toBeLessThan(cols * 0.08);
+                        next.set(entry.item, entry.left);
+                    }
+                    previous = next;
+                }
+            }
+        }
+    });
+
     it('clears a padded strip behind each banner', () => {
         const grid = new Grid(60, 20);
         grid.data.fill(9);
         const [prepared] = prepareLyrics([line('AA', 0)], font);
-        const banner = { ...prepared, spawn: 0, y: 5 };
+        const banner = { ...prepared, spawn: 0, y: 5, lane: 0, exit: 0 };
         clearLyrics(grid, [{ item: banner, left: 10.5, lit: 0, light: 1 }], 1, 2);
         const row = (y: number) => Array.from({ length: 60 }, (_, x) => grid.data[(y * 60 + x) * 4]);
         expect(row(5).map((v, x) => (v ? -1 : x)).filter(x => x >= 0)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);

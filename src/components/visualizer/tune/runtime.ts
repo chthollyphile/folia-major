@@ -11,7 +11,7 @@ import { display, type Palette } from './display';
 import fontUrl from './fonts/fusion-pixel-10px.fpx?url';
 import { Grid } from './grid';
 import { lyricLayer } from './lyricLayer';
-import { clearLyrics, layoutLyrics, pixelFont, planLyrics, prepareLyrics } from './lyrics';
+import { clearLyrics, type GlyphFallback, layoutLyrics, pixelFont, planLyrics, prepareLyrics } from './lyrics';
 import { drawScene } from './scenes';
 
 // The scenery redraws at a terminal's pace (SCENE_FPS) and moves in whole cells; the lyric banners are sprites
@@ -38,6 +38,33 @@ export function palette(theme: Theme): Palette {
     return { paper, ink, light: luma > 0.5 };
 }
 
+/**
+ * Characters the bitmap subset lacks, drawn by the page's sans-serif at the bitmap's size and cut to whole pixels:
+ * rougher than the pixel font, but legible where a box would not be.
+ */
+export function canvasGlyphs(): GlyphFallback {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return (char, rows, baseline) => {
+        if (!ctx || rows > 32) return null;
+        ctx.clearRect(0, 0, 32, 32);
+        ctx.font = `${baseline}px sans-serif`;
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(char, 0, baseline);
+        const width = Math.min(16, Math.max(1, Math.round(ctx.measureText(char).width)));
+        const { data } = ctx.getImageData(0, 0, 16, rows);
+        const masks = Array.from({ length: rows }, (_, y) => {
+            let mask = 0;
+            for (let x = 0; x < width; x++) if (data[(y * 16 + x) * 4 + 3] > 110) mask |= 0x8000 >>> x;
+            return mask;
+        });
+        return masks.some(Boolean) ? { width: width + 1, rows: masks } : null;
+    };
+}
+
 const hex = (rgb: number[]) => (Math.round(rgb[0] * 255) << 16) | (Math.round(rgb[1] * 255) << 8) | Math.round(rgb[2] * 255);
 
 export async function createRuntime(host: HTMLDivElement, song: Song, signal: AbortSignal, read: () => RuntimeProps) {
@@ -45,7 +72,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
         if (!response.ok) throw new Error(`Tune: font ${response.status}`);
         return response.arrayBuffer();
     })]);
-    const font = pixelFont(bytes);
+    const font = pixelFont(bytes, canvasGlyphs());
     const resolution = Math.min(2, window.devicePixelRatio || 1);
     const options = { backgroundAlpha: 0, antialias: false, useBackBuffer: false, powerPreference: 'high-performance', resolution, autoDensity: false } as const;
     const context = await makePixiContext(pixi, options, signal);
