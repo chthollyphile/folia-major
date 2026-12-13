@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { decorate } from '../../../src/components/visualizer/claudefm/decorations';
+import { characters } from '../../../src/components/visualizer/claudefm/tuning';
 import { Grid } from '../../../src/components/visualizer/claudefm/grid';
 import { drawLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft } from '../../../src/components/visualizer/claudefm/lyrics';
 import { drawScene } from '../../../src/components/visualizer/claudefm/scenes';
@@ -8,7 +10,7 @@ const bytes = new Uint8Array([70, 80, 88, 49, 2, 0, 0, 0, 1, 0, 0, 0, 65, 0, 0, 
 const font = pixelFont(bytes.buffer);
 const line = (fullText: string, startTime: number) => ({ fullText, startTime, endTime: startTime + 4, words: [] });
 
-describe('Claude FM', () => {
+describe('Tune', () => {
     it('packs paired rows and highlights repeated words at their own time after seeking', () => {
         const song = prepareLyrics([{ ...line('A  A', 1), words: [
             { text: 'A', startTime: 1, endTime: 2 },
@@ -53,6 +55,23 @@ describe('Claude FM', () => {
             grid.data.fill(0);
             drawLyrics(grid, plan, now, item.index);
             expect(grid.data[((item.y + 1) * grid.cols + x) * 4 + 1]).toBe(255);
+        }
+    });
+
+    it('switches distinct decorations in every scene without touching the lyric band', () => {
+        const grid = new Grid(120, 90);
+        for (let scene = 0; scene < 4; scene++) {
+            const marks = new Set<string>();
+            for (const character of characters) {
+                const actor = drawScene(grid, scene, 1);
+                const sky = grid.data.slice(0, 32 * grid.cols * 4);
+                decorate(grid, actor, character);
+                expect(grid.data.slice(0, sky.length)).toEqual(sky);
+                const marked = grid.data.filter((_, i) => i % 4 === 2);
+                expect(marked.some(Boolean)).toBe(character !== 'original');
+                marks.add(marked.join(','));
+            }
+            expect(marks.size).toBe(characters.length);
         }
     });
 

@@ -10,11 +10,12 @@ export class Grid {
         this.horizon = Math.floor(rows * 0.56);
     }
 
-    put(x: number, y: number, char: string, light: number) {
+    put(x: number, y: number, char: string, light: number, accent = 0) {
         if (x < 0 || x >= this.cols || y < 0 || y >= this.rows) return;
         const i = (y * this.cols + x) * 4;
         this.data[i] = char.charCodeAt(0);
         this.data[i + 1] = Math.min(255, Math.max(0, light * 255));
+        this.data[i + 2] = accent * 255;
         this.data[i + 3] = 255;
     }
 
@@ -31,6 +32,7 @@ export class Grid {
                 const i = (y * this.cols + x) * 4;
                 this.data[i] = previous.data[i];
                 this.data[i + 1] = previous.data[i + 1];
+                this.data[i + 2] = previous.data[i + 2];
                 this.data[i + 3] = previous.data[i + 3];
             }
         }

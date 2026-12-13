@@ -1,0 +1,129 @@
+import type { Character } from './tuning';
+import type { Stage } from './stage';
+
+// One square per terminal art pixel. The face, bangs and shoulders share a grid with the original props.
+type Persona = Exclude<Character, 'original'>;
+const skin = '#ffe3d3';
+const ink = '#27232b';
+const white = '#fff9f5';
+const palettes: Record<Persona, Record<string, string>> = {
+    chatgpt: { h: white, a: '#c8a8e6', w: white, s: skin, k: ink },
+    claude: { h: '#f58440', a: '#ffda66', w: '#fff0d7', s: skin, k: ink },
+    deepseek: { h: '#5076bd', a: '#65c5ef', w: white, s: skin, k: '#384d84' },
+    folia: { h: '#d1dcf6', a: '#659fff', w: white, s: skin, k: '#383342' },
+    gemini: { h: '#8980de', a: '#73e2f3', w: white, s: skin, k: '#47317a', p: '#ef9ad5' },
+};
+
+const head = [
+    '.....hhhhhh.....',
+    '...hhhhhhhhhh...',
+    '..hhhhhhhhhhhh..',
+    '.hhhhhhhhhhhhhh.',
+    '.hhhhhhhhhhhhhh.',
+    '.hhhhshhhhshhhh.',
+    '.hhhssshhssshhh.',
+    '.hhsssssssssshh.',
+    '.hhsssssssssshh.',
+    '.hhsssssssssshh.',
+    '.hhhsssssssshhh.',
+    '.hhhhsssssshhhh.',
+];
+
+const outfits = {
+    chatgpt: ['.aaawwwaaa.', '.aawwwwwaa.', '...awwwa...', '..wwawaww..', '..wwwwwww..', '.wwwwwwwww.'],
+    claude: ['.wwkkkkkww.', '.wwwkkkwww.', '..wkkwkkw..', '..kkwhwkk..', '.kkwwwwwkk.', '.kwwwwwwwk.'],
+    deepseek: ['.kkwwkwwkk.', '.kkwkkkwkk.', '..kkwwwkk..', '..kwwwwwk..', '.kwwwwwwwk.', '.kkkkkkkkk.'],
+    folia: ['.wwaawaaww.', '.wwaaaaaww.', '...wawaw...', '..waawaaw..', '..wwwwwww..', '.wwwwwwwww.'],
+    gemini: ['.kkkwswkkk.', '.kkkwwwkkk.', '..kkkakkk..', '..kkahakk..', '.kkhhahhkk.', '.kwwwwwwwk.'],
+};
+
+const wings = ['.....aa', '...aaaa', '.aaaaaa', 'aaaaaa.', 'aa..a..', 'a......'];
+const foliaLocks = ['hhhhh', 'hhhhh', 'hhhhh', 'hhhhh', '.hhhh', '.hhhh', '..hh.'];
+const locks = ['..hhh', '.hhhh', 'hhhhh', 'hhhhh', 'h.hh.', '..h..'];
+
+export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, step: number) {
+    const palette = palettes[id];
+    const stamp = (x: number, top: number, rows: string[], mirror = false) => {
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            for (let j = 0; j < row.length; j++) {
+                const color = palette[row[j]];
+                if (!color) continue;
+                ctx.fillStyle = color;
+                ctx.fillRect(x + (mirror ? row.length - j - 1 : j), top + i, 1, 1);
+            }
+        }
+    };
+    const { act, t, time } = s;
+    const fly = act === 'fly';
+    const listening = id === 'folia' && (fly || act === 'listen' || act === 'look');
+    const chin = y + (fly ? 5 : 3);
+    const top = chin - head.length;
+    const sway = Math.round(Math.sin(t * 2));
+    if (!fly) {
+        for (const right of [false, true]) {
+            if (id === 'folia') {
+                stamp(right ? 28 : 15, chin - 2, foliaLocks, right);
+            } else {
+                stamp((right ? 29 : 14) + sway, chin - 2, locks, right);
+            }
+            if (id === 'chatgpt') stamp(right ? 28 : 13, chin + 1, wings, right);
+            if (act !== 'type' && act !== 'warm') {
+                const lift = act === 'walk' && Number(right) === step ? 1 : 0;
+                ctx.fillStyle = white;
+                ctx.fillRect(right ? 25 : 21, chin + 5, 2, 22 - chin - 5 - lift);
+            }
+        }
+        if (id === 'deepseek') stamp(28, chin + 1 + sway, ['..hh..hh', '...hhhh.', '....hh..', '...hh...', 'hhhh....']);
+        if (id === 'gemini') stamp(28, chin + 2 + sway, ['......h', '.....hh', 'h..hhhh', 'hhhhhh.', '.hhhh..']);
+        stamp(19, chin, outfits[id]);
+        const typing = Math.floor(t * 9) % 2;
+        const left = act === 'type' ? typing : step;
+        const right = act === 'type' ? 1 - typing : act === 'listen' ? Number(time % 1 < 0.5) * 2 : 0;
+        if (!listening) {
+            const sleeve = id === 'deepseek' || id === 'gemini' ? 'kk' : 'ww';
+            stamp(19, chin + 1 - left, [sleeve, 'ss']);
+            stamp(28, chin + 1 - right, [sleeve, 'ss']);
+        }
+    }
+    stamp(16, top, head);
+    if (id === 'chatgpt') {
+        for (const right of [false, true]) {
+            stamp(right ? 27 : 17, top - 3, ['.hh.', 'hh..', 'hh..', 'hhh.', '.hhh'], right);
+            stamp(right ? 30 : 14, top + 7, ['sss', '.ss'], right);
+        }
+        stamp(22, top - 2, ['.hh', 'hh.']);
+        stamp(27, top + 2, ['.aaa.', 'aawwa', 'awawa', 'awwaa', '.aaa.', '..a..', '..a..']);
+    } else if (id === 'claude') {
+        stamp(29, top + 3, ['kkk.', 'kkk.', 'kkww', '.k.w', '...w']);
+        stamp(27, top, ['a.a.a', '.aaa.', 'aahaa', '.aaa.', 'a.a.a']);
+    } else if (id === 'deepseek') {
+        stamp(18, top - 3, ['..hhh.', '.h...h', '.h....', '..h...']);
+        stamp(17, top - 1, ['....ww.ww.....', '..wwwwwwwwww..', '.wwwhhhhhhhww.', 'wwhhhhhhhhhhww', 'whhhhhhhhhhhhw']);
+        stamp(29, top + 2, ['a..a', 'aaaa', 'a..a']);
+        for (const right of [false, true]) stamp(right ? 31 : 13, top + 7, ['..h', '.hh', 'www'], right);
+    } else if (id === 'folia') {
+        stamp(23, top - 3, ['hh.', '.hh', '.h.']);
+        for (const right of [false, true]) {
+            stamp(right ? 27 : 17, top - 2, ['w...', 'www.', 'wwww', '.www'], right);
+            stamp(right ? 29 : 14, top + 4, ['..hkh', '.hhkh', '.hkhh', '.hkkk', 'hhkkk', 'hhkkk', '.hkkh', '.hhhh'], right);
+            if (listening) stamp(right ? 27 : 16, top + 9, ['.s...', '.ss..', '..ss.', '...sw', '...ww'], right);
+        }
+        stamp(17, top, ['....hhhhhh....', '..kkkkkkkkkk..', '.kkhhhhhhhhkk.', 'kkhhhhhhhhhhkk', 'khhhhhhhhhhhhk']);
+        stamp(28, top + 3, ['aaa', 'a..', 'aaa', 'a..', 'a..']);
+        if (listening) {
+            stamp(20, top + 8, ['kkk..kkk']);
+            return;
+        }
+    } else {
+        for (const right of [false, true]) stamp(right ? 27 : 17, top - 2, ['ph..', 'pph.', 'ppph', 'pphh', 'phhh'], right);
+        stamp(22, top - 3, ['.hhh', 'hh..', 'h...']);
+        stamp(27, top + 2, ['..a..', '..a..', 'aaaaa', '..a..', '..a..']);
+        for (const right of [false, true]) stamp(right ? 30 : 15, top + 5, ['.hh', 'hhh', 'hhh', '.hh'], right);
+    }
+    const glance = act === 'look' ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir;
+    for (const right of [false, true]) {
+        ctx.fillStyle = id === 'gemini' ? (right ? '#f6bb10' : '#ca3889') : ink;
+        ctx.fillRect((right ? 26 : 21) + glance, top + (closed ? 9 : 7), closed ? 2 : 1, closed ? 1 : 3);
+    }
+}

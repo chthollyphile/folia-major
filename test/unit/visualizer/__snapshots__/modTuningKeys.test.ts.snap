@@ -84,6 +84,19 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "type": "number",
     },
   },
+  "claudefm": {
+    "character": {
+      "options": [
+        "original",
+        "chatgpt",
+        "claude",
+        "deepseek",
+        "gemini",
+        "folia",
+      ],
+      "type": "choice",
+    },
+  },
   "diorama": {
     "audioReactivity": {
       "max": 1.5,

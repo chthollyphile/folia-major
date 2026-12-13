@@ -57,6 +57,7 @@ describe('lyric style tunings travel in the bundle alone', () => {
 
     // A style whose fields are all named choices (no switch or number to nudge) gets a hand-picked change.
     const CHOICE_PATCHES: Record<string, Record<string, unknown>> = {
+        claudefm: { character: 'deepseek' },
         machi: { weather: 'snow' },
     };
 

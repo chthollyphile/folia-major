@@ -1,5 +1,7 @@
+import { accents } from './decorations';
 import { paintActor } from './actor';
 import type * as Pixi from 'pixi.js';
+import type { Character } from './tuning';
 import type { Grid } from './grid';
 import type { Stage } from './stage';
 
@@ -17,6 +19,8 @@ out vec4 finalColor;
 uniform sampler2D uCells;
 uniform sampler2D uAtlas;
 uniform vec4 uStyle;
+uniform vec3 uAccent;
+uniform float uPrism;
 uniform float uWeight;
 
 float block(float code, float y) {
@@ -26,21 +30,27 @@ float block(float code, float y) {
 void main() {
     vec2 p = vUV * uStyle.xy;
     vec2 local = fract(p);
-    vec2 cell = texture(uCells, (floor(p) + 0.5) / uStyle.xy).rg;
+    vec3 cell = texture(uCells, (floor(p) + 0.5) / uStyle.xy).rgb;
     float code = floor(cell.r * 255. + 0.5);
     float a = cell.g * (code > 252. ? block(code, local.y)
         : texture(uAtlas, vec2((code + local.x) / 128., local.y)).a);
     // Extend or trim just the right edge of each continuous bitmap stroke.
-    if (uWeight > 0. && local.x < uWeight && p.x >= 1.) {
-        vec2 prev = texture(uCells, (floor(p) + vec2(-0.5, 0.5)) / uStyle.xy).rg;
-        a = max(a, prev.g * block(floor(prev.r * 255. + 0.5), local.y));
-    } else if (code > 252. && uWeight < 0. && local.x > 1. + uWeight) {
-        float next = texture(uCells, (floor(p) + vec2(1.5, 0.5)) / uStyle.xy).r;
-        a *= block(floor(next * 255. + 0.5), local.y);
+    if (cell.b == 0. && uWeight > 0. && local.x < uWeight && p.x >= 1.) {
+        vec3 prev = texture(uCells, (floor(p) + vec2(-0.5, 0.5)) / uStyle.xy).rgb;
+        if (prev.b == 0.) a = max(a, prev.g * block(floor(prev.r * 255. + 0.5), local.y));
+    } else if (cell.b == 0. && code > 252. && uWeight < 0. && local.x > 1. + uWeight) {
+        vec3 next = texture(uCells, (floor(p) + vec2(1.5, 0.5)) / uStyle.xy).rgb;
+        a *= next.b == 0. ? block(floor(next.r * 255. + 0.5), local.y) : 0.;
     }
     float paper = mix(0.11, 0.94, uStyle.z);
     float text = mix(0.87, 0.10, uStyle.z);
-    finalColor = mix(vec4(vec3(paper), 1.) * (1. - uStyle.w), vec4(vec3(text), 1.), a);
+    vec3 accent = mix(uAccent, uAccent * 0.55, uStyle.z);
+    if (uPrism > 0.5 && cell.b > 0.) {
+        accent = mix(vec3(0.35, 0.88, 1.), vec3(1., 0.53, 0.93), smoothstep(0.56, 1., cell.b));
+        accent *= 1. - uStyle.z * 0.45;
+    }
+    vec3 ink = mix(vec3(text), accent, min(1., cell.b * 1.2));
+    finalColor = mix(vec4(vec3(paper), 1.) * (1. - uStyle.w), vec4(ink, 1.), a);
 }`;
 
 function sheet(width: number, height: number) {
@@ -63,7 +73,10 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
         resource: grid.data, width: grid.cols, height: grid.rows, format: 'rgba8unorm', scaleMode: 'nearest',
     });
     const style = new Float32Array([grid.cols, grid.rows, 0, 0]);
+    const accent = new Float32Array(3);
     const uniforms = new pixi.UniformGroup({
+        uPrism: { value: 0, type: 'f32' },
+        uAccent: { value: accent, type: 'vec3<f32>' },
         uStyle: { value: style, type: 'vec4<f32>' },
         uWeight: { value: (weight - 500) / 1000, type: 'f32' },
     });
@@ -72,25 +85,27 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
         indexBuffer: [0, 1, 2, 0, 2, 3],
     });
     const shader = new pixi.Shader({
-        glProgram: pixi.GlProgram.from({ vertex, fragment, name: 'claude-fm' }),
+        glProgram: pixi.GlProgram.from({ vertex, fragment, name: 'tune' }),
         resources: { uCells: cells, uAtlas: glyphs, uniforms },
     });
     const mesh = new pixi.Mesh({ geometry, shader });
-    const ctx = sheet(48, 32);
+    const ctx = sheet(48, 48);
     const texture = new pixi.Texture({ source: new pixi.CanvasSource({ resource: ctx.canvas, scaleMode: 'nearest' }) });
     const sprite = new pixi.Sprite(texture);
     app.stage.addChild(mesh, sprite);
     return {
-        draw(s: Stage, beat: number, daylight: boolean, transparent: boolean) {
+        draw(s: Stage, beat: number, daylight: boolean, transparent: boolean, character: Character) {
             style[2] = Number(daylight);
             style[3] = Number(transparent);
+            uniforms.uniforms.uPrism = Number(character === 'gemini');
+            accent.set(accents[character]);
             uniforms.update();
             cells.update();
-            const anchor = paintActor(ctx, s, beat);
+            const anchor = paintActor(ctx, s, beat, character);
             texture.source.update();
             const { width, height } = app.screen;
             sprite.scale.set(Math.min(width, height) / 115);
-            sprite.anchor.set(0.5, anchor / 32);
+            sprite.anchor.set(0.5, anchor / 48);
             sprite.position.set(Math.round(s.x * width / grid.cols), Math.round(s.y * height / grid.rows));
         },
         destroy() {

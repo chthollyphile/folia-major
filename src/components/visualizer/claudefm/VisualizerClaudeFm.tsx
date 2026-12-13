@@ -13,12 +13,13 @@ import { useVisualizerSongCommit } from '../songHandover';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
+import type { ClaudeFmTuning } from './tuning';
 import { createRuntime, type Song } from './runtime';
 
 // Keep the Pixi director mounted across song changes and use Folia's shared subtitle overlay.
 const EMPTY_LINES: Line[] = [];
 
-const VisualizerClaudeFm: React.FC<VisualizerSharedProps> = (props) => {
+const VisualizerClaudeFm: React.FC<VisualizerSharedProps & ClaudeFmTuning> = (props) => {
     const {
         currentTime,
         currentLineIndex,
@@ -71,7 +72,7 @@ const VisualizerClaudeFm: React.FC<VisualizerSharedProps> = (props) => {
 
     const runtimeRef = useVisualizerPixiHost<Awaited<ReturnType<typeof createRuntime>>, Song>({
         hostRef,
-        label: 'Claude FM',
+        label: 'Tune',
         rebuildKey: [],
         song,
         create: (host, initial, signal) => createRuntime(host, initial, signal, () => latest.current),
@@ -82,7 +83,7 @@ const VisualizerClaudeFm: React.FC<VisualizerSharedProps> = (props) => {
     useEffect(() => {
         runtimeRef.current?.refresh();
     }, [runtimeRef, paused, staticMode, theme, showText, lyricsFontScale, currentLineIndex,
-        props.isDaylight, transparent, currentTime]);
+        props.character, props.isDaylight, transparent, currentTime]);
 
     useEffect(() => currentTime.on('change', () => {
         if (paused) runtimeRef.current?.refresh();

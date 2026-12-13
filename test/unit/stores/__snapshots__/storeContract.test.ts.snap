@@ -20,6 +20,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "cappella_tuning",
   "claddagh_tuning",
   "classic_tuning",
+  "claudefm_tuning",
   "close_to_tray",
   "command_palette_pinned_commands_v1",
   "custom_shortcut_command",
