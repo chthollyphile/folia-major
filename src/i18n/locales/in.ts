@@ -4935,6 +4935,33 @@ export default {
         "description": "Setelah masuk, playlist pribadi buatan Anda kini dapat memuat lagu dengan paging sungguhan. Backend yang di-host sendiri harus memakai qq-music-api 3.1.2 atau lebih baru; backend lama beralih otomatis, dan playlist yang tidak dapat dibaca kini menjelaskan bahwa playlist itu tidak publik, alih-alih tampil kosong tanpa keterangan."
       }
     },
+    "v0_8_3": {
+      "intro": "Selamat datang di 0.8.3, Fresco Update—sebuah pembaruan besar. NetEase kini disediakan oleh mod sumber komunitas, dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
+      "communitySources": {
+        "title": "NetEase kini mod komunitas",
+        "description": "NetEase tidak lagi bawaan: kini disediakan oleh mod sumber komunitas yang bisa dipasang sekali klik dari pasar mod, yang kini juga bisa memasang dan memperbarui mod sumber yang dirilis di GitHub. Instalasi baru menyalakan mod komunitas. Sumber Qishui bawaan dihapus; pengguna lama bisa menyimpan versi arsip yang ditandatangani resmi."
+      },
+      "lyricFallback": {
+        "title": "Cadangan lirik anonim",
+        "description": "Saat sebuah platform belum dipasang atau belum siap, Folia mengambil lirik, info lagu, dan reff secara anonim dari API web QQ Music, KuGou, dan NetEase, ditandai “Anonim”. Nyalakan atau matikan di Pengaturan → Sumber. Pencocokan kini juga mengenali alias artis dan judul terjemahan dalam kurung."
+      },
+      "localLibrary": {
+        "title": "Pustaka lokal",
+        "description": "Lagu lokal mengikuti tag file, dan data online hanya melengkapi yang kosong. Halaman baru Pengaturan → Pustaka lokal berisi sakelar pelengkapan online, aturan abaikan, dan pemantauan folder. Ubah info lagu di halaman pemutar dan pulihkan dari file sekali klik; tab Lokal kini dikelompokkan dan bisa langsung mencocokkan lirik dan metadata."
+      },
+      "tune": {
+        "title": "Gaya lirik: Tune",
+        "description": "Lirik piksel melayang di adegan seni ASCII sementara karakter kecil ikut mendengarkan: bergerak mengikuti musik dan lirik, melakukan tingkah kecil ala hewan peliharaan desktop saat senggang, dan mengeluarkan properti saat kata kunci dinyanyikan. Ganti adegan sekali ketuk dari tab Kontrol; kata kunci lirik memakai warna tema."
+      },
+      "bravaisHome": {
+        "title": "Beranda Bravais",
+        "description": "Di jendela lebar, strip info di tengah beranda melebar menjadi dua kolom, punggung buku dan halaman daftar isi, dan alat halaman mendapat sakelar dinding terbatas. Playlist Folia punya mode hapus: tekan X di daftar atau di dinding untuk mengeluarkan lagu."
+      },
+      "moreDetails": {
+        "title": "Peningkatan lainnya",
+        "description": "Pemberitahuan kini muncul di kanan, dan pemberitahuan yang sama menggantikan yang sebelumnya alih-alih menumpuk. Ekspor dan impor semua pengaturan. Latar jelajah punya efek seni ASCII baru. Ekspor video dari sumber sample rate tinggi di Windows tidak lagi gagal."
+      }
+    },
     "v0_8_2": {
       "intro": "Selamat datang di 0.8.2, Severance Update SP2—perbaikan cepat kedua untuk 0.8.0. Sejak 0.8.1, folder lokal yang diimpor versi lama tidak bisa dibaca setelah aplikasi dibuka ulang, sehingga lagunya tidak bisa diputar dan impor ulang tidak tersimpan; kini Folia menampilkan folder-folder itu saat dibuka, dan memilih ulang setiap folder aslinya akan memulihkannya, dengan playlist, lirik yang dicocokkan, dan catatan tetap tersimpan. Berikut ini tetap isi Severance Update: Setiap sumber musik kini adalah mod yang bisa dinyalakan dan dimatikan, dan ada pasar mod, playlist Folia yang mencampur lagu dari sumber mana pun, Momen untuk menulis catatan pada lagu, serta mixer stem.",
       "sourceMods": {

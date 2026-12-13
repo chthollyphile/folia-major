@@ -4935,6 +4935,33 @@ export default {
         "description": "When signed in, your own private playlists now load their songs, with real paging. Self-hosted backends must run qq-music-api 3.1.2 or later; older backends fall back automatically, and a playlist that cannot be read now says it is not public instead of silently showing as empty."
       }
     },
+    "v0_8_3": {
+      "intro": "Welcome to 0.8.3, Fresco Update—a major update. NetEase now comes from a community source mod, and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
+      "communitySources": {
+        "title": "NetEase is a community mod",
+        "description": "NetEase is no longer built in: it comes from a community source mod you can install in one click from the mod market, which can now also install and update source mods released on GitHub. Fresh installs have community mods turned on. The built-in Qishui source is gone; existing users can keep the officially signed archived version."
+      },
+      "lyricFallback": {
+        "title": "Anonymous lyrics fallback",
+        "description": "When a platform is not installed or not ready yet, Folia fetches lyrics, song details and the chorus anonymously from the QQ Music, KuGou and NetEase web APIs, marked “Anonymous”. Turn it on or off in Settings → Sources. Matching now also knows artist aliases and translated titles in brackets."
+      },
+      "localLibrary": {
+        "title": "Local library",
+        "description": "Local songs follow your file tags, and online data only fills what is missing. The new Settings → Local library page has the online completion switch, ignore rules and folder watching. Edit a song’s details on the player page and restore them from the file in one click; the Local tab is grouped and can match lyrics and metadata directly."
+      },
+      "tune": {
+        "title": "Lyric style: Tune",
+        "description": "Pixel lyrics drift through an ASCII-art scene while a little character listens with you: it moves to the music and lyrics, does small desktop-pet things when idle, and brings out a prop when a keyword is sung. Switch scenes in one tap from the Controls tab; lyric keywords take the theme’s colors."
+      },
+      "bravaisHome": {
+        "title": "Bravais home",
+        "description": "On wide windows the info strip in the middle of the home page widens into two columns, a spine and a contents page, and the page tools gain a finite wall switch. Folia playlists have a remove mode: press X in the list or on the wall to take songs out."
+      },
+      "moreDetails": {
+        "title": "More improvements",
+        "description": "Notices now appear on the right, and a repeated notice replaces the last one instead of piling up. Export and import all your settings. The roaming background has a new ASCII-art effect. Exporting video from high-sample-rate sources on Windows no longer fails."
+      }
+    },
     "v0_8_2": {
       "intro": "Welcome to 0.8.2, Severance Update SP2—the second hotfix for 0.8.0. Since 0.8.1, local folders imported by earlier versions could not be read after a restart, so their songs would not play and importing them again did not stick; now Folia lists those folders at startup, and picking each original folder again restores it, keeping your playlists, matched lyrics and notes. What the Severance Update brought is still below: Every music source is now a mod you can switch on and off, and there is a mod market, Folia playlists that mix songs from any source, Moments for writing notes on songs, and a stem mixer.",
       "sourceMods": {

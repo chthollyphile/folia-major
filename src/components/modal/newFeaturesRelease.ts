@@ -1,4 +1,4 @@
-import { ListMusic, MessageSquareText, Puzzle, SlidersVertical, Sparkles, Store } from 'lucide-react';
+import { FolderCog, LifeBuoy, PanelsLeftBottom, Puzzle, Sparkles, Terminal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 // src/components/modal/newFeaturesRelease.ts
@@ -18,14 +18,14 @@ type NewFeaturesRelease = {
 
 // Defines the current release's cards; their localized text lives under i18nKey in every locale.
 export const NEW_FEATURES_RELEASE: NewFeaturesRelease = {
-    i18nKey: 'releaseNotes.v0_8_2',
-    majorUpdate: { codename: 'Severance', servicePack: 2 },
+    i18nKey: 'releaseNotes.v0_8_3',
+    majorUpdate: { codename: 'Fresco' },
     features: [
-        { id: 'sourceMods', icon: Puzzle },
-        { id: 'modMarket', icon: Store },
-        { id: 'foliaPlaylists', icon: ListMusic },
-        { id: 'moments', icon: MessageSquareText },
-        { id: 'stemMixer', icon: SlidersVertical },
+        { id: 'communitySources', icon: Puzzle },
+        { id: 'lyricFallback', icon: LifeBuoy },
+        { id: 'localLibrary', icon: FolderCog },
+        { id: 'tune', icon: Terminal },
+        { id: 'bravaisHome', icon: PanelsLeftBottom },
         { id: 'moreDetails', icon: Sparkles },
     ],
 };

@@ -4935,6 +4935,33 @@ export default {
         "description": "Sau khi đăng nhập, danh sách phát riêng tư của bạn nay có thể tải bài hát với phân trang thực tế. Máy chủ tự lưu trữ cần chạy qq-music-api 3.1.2 trở lên; phiên bản cũ hơn sẽ tự động quay về cơ chế dự phòng, và danh sách phát không đọc được sẽ báo rõ là danh sách không công khai thay vì hiển thị trống."
       }
     },
+    "v0_8_3": {
+      "intro": "Chào mừng bạn đến với 0.8.3, Fresco Update—một bản cập nhật lớn. NetEase giờ do một mod nguồn cộng đồng cung cấp, và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
+      "communitySources": {
+        "title": "NetEase thành mod cộng đồng",
+        "description": "NetEase không còn tích hợp sẵn: giờ do một mod nguồn cộng đồng cung cấp, cài bằng một lần bấm trong kho mod, và kho mod giờ cũng cài và cập nhật được mod nguồn phát hành trên GitHub. Bản cài mới bật sẵn mod cộng đồng. Nguồn Qishui tích hợp đã bị gỡ; người dùng cũ có thể giữ bản lưu trữ có chữ ký chính thức."
+      },
+      "lyricFallback": {
+        "title": "Dự phòng lời bài hát ẩn danh",
+        "description": "Khi một nền tảng chưa được cài hoặc chưa sẵn sàng, Folia lấy ẩn danh lời bài hát, thông tin bài và đoạn điệp khúc từ API web của QQ Music, KuGou và NetEase, có gắn nhãn “Ẩn danh”. Bật tắt trong Cài đặt → Nguồn. Việc khớp giờ cũng nhận ra tên khác của nghệ sĩ và tên dịch trong ngoặc."
+      },
+      "localLibrary": {
+        "title": "Thư viện nội bộ",
+        "description": "Bài hát nội bộ theo thẻ trong tệp, dữ liệu trực tuyến chỉ bổ sung phần còn thiếu. Trang mới Cài đặt → Thư viện nội bộ có công tắc bổ sung trực tuyến, quy tắc bỏ qua và theo dõi thư mục. Sửa thông tin bài ngay trên trang phát và khôi phục từ tệp bằng một lần bấm; thẻ Nội bộ được nhóm lại và khớp được lời bài hát lẫn siêu dữ liệu."
+      },
+      "tune": {
+        "title": "Kiểu lời bài hát: Tune",
+        "description": "Lời bài hát dạng pixel trôi trong một khung cảnh vẽ bằng ký tự, có một nhân vật nhỏ nghe cùng bạn: cử động theo nhạc và lời, làm vài động tác kiểu thú cưng màn hình khi rảnh, và lấy ra đạo cụ khi hát đến từ khóa. Đổi khung cảnh bằng một lần bấm ở thẻ Điều khiển; từ khóa trong lời mang màu của chủ đề."
+      },
+      "bravaisHome": {
+        "title": "Trang chủ Bravais",
+        "description": "Khi cửa sổ đủ rộng, dải thông tin giữa trang chủ mở rộng thành hai cột, gáy sách và trang mục lục, và công cụ của trang có thêm công tắc tường hữu hạn. Danh sách phát Folia có chế độ gỡ bài: nhấn X trong danh sách hoặc trên tường để bỏ bài ra."
+      },
+      "moreDetails": {
+        "title": "Thêm cải tiến khác",
+        "description": "Thông báo giờ hiện ở bên phải, thông báo giống nhau thay thế cái trước thay vì chồng lên. Xuất và nhập toàn bộ cài đặt. Nền dạo chơi có hiệu ứng vẽ bằng ký tự mới. Xuất video từ nguồn tần số lấy mẫu cao trên Windows không còn lỗi."
+      }
+    },
     "v0_8_2": {
       "intro": "Chào mừng bạn đến với 0.8.2, Severance Update SP2—bản sửa lỗi nhanh thứ hai cho 0.8.0. Từ 0.8.1, các thư mục cục bộ do phiên bản cũ nhập không đọc được sau khi mở lại ứng dụng, nên bài hát không phát được và nhập lại cũng không được lưu; giờ Folia liệt kê các thư mục đó khi khởi động, chọn lại đúng thư mục gốc là khôi phục được, danh sách phát, lời bài hát đã khớp và ghi chú đều được giữ nguyên. Dưới đây vẫn là nội dung của Severance Update: Mọi nguồn nhạc giờ đều là mod có thể bật tắt, cùng với kho mod, danh sách phát Folia trộn bài từ mọi nguồn, Khoảnh khắc để ghi chú cho bài hát, và bộ trộn stem.",
       "sourceMods": {
