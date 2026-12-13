@@ -97,7 +97,7 @@ windowrule {
 
 ### 后端 API
 
-网页版内置两家在线音源：酷狗和 QQ 音乐，各自要一个部署好的 API 服务（见下文的 `VITE_KUGOU_API_BASE`、`VITE_QQ_API_BASE`）。网易云不随 Folia 提供：桌面版经模组市场（Awesome-Folia）安装第三方音源模组接管；网页版要用网易云或别的平台，经外部网页音源模块接入，见 [`docs/folium/web-sources.md`](folium/web-sources.md)，Docker 部署见 [`deploy/docker/README.md`](../deploy/docker/README.md) 的「接入额外的音源后端」。
+网页版内置两家在线音源：酷狗和 QQ 音乐，各自要一个部署好的 API 服务（见下文的 `VITE_KUGOU_API_BASE`、`VITE_QQ_API_BASE`）。网易云不随 Folia 提供：桌面版经模组市场（Awesome-Folia）安装第三方音源模组接管；网页版要用网易云或别的平台，经外部网页音源模块接入，见 [`docs/folium/web-sources.md`](folium/web-sources.md)，Docker 部署见 [`deploy/docker/README.md`](../deploy/docker/README.md) 的「接入额外的音源后端」。网易云推荐用社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)（第三方维护）：它发桌面版模组包、网页模块 `web.mjs`，以及带网页模块的 Docker 镜像和现成的 compose 覆盖文件。
 
 QQ 音乐是可选音源，由 npm 包 `@yakult-green-tea/qq-music-api` 提供，有两种部署形态。一是常驻 Node 进程（Docker 容器、裸 Node，或 Electron 主进程内嵌），功能最完整，支持手机 QQ 扫码、微信扫码和 QQ 音乐 App 扫码；后端 3.3.2 起 Folia 只显示一张 QQ 音乐 App 扫码的二维码，手机 QQ、微信、QQ 音乐 App 都能扫。二是 serverless：从 3.0.0 起该包提供 `./serverless` 导出，本仓库已内置 Cloudflare Workers 与 Vercel 两个平台的入口，把 `VITE_QQ_API_BASE` 填成 `/api/qq` 并配好 `QQ_SESSION_SECRET` 即可，不需要单独部署 API 实例。serverless 形态默认支持微信扫码，3.3.3 起也支持手机 QQ 扫码（走 QQ 互联的网页登录，不用长连接），且 `/getMusicPlay` 必须先登录；Cloudflare 可选地绑定 Durable Object（`QQ_QR_CHANNEL` → `QqQrChannel`），手机 QQ 扫码改走长连接，3.3.2 起还多一个 QQ 音乐 App 扫码。完整部署步骤与排错方法见 [QQ 音乐部署指南](qq-music-deployment.md)；Docker 镜像、卷和常驻服务细节见 [`deploy/docker/qq-api/README.md`](../deploy/docker/qq-api/README.md)。Electron 版在主进程内直接启动该包，不需要单独部署。Folia 锁定 3.3.9，包含部分公开歌单 `0/4000` 的完整重读、会员取链备用方式与下架歌曲的替代版本查询。后端也提供独立的私人 FM 接口、每日推荐历史、歌曲不喜欢、探索页首页 feed 和听歌排行。旧版本各项功能所需的最低版本见 [QQ 音乐部署指南](qq-music-deployment.md)。
 
@@ -170,6 +170,7 @@ vercel env pull .env.local
 | `VITE_QQ_API_BASE` | QQ 音乐 API 实例地址；Cloudflare / Vercel 上可填 `/api/qq` 用本仓库内置的 serverless 入口；留空时 QQ 入口可见但不可用 | 否，默认留空 |
 | `QQ_SESSION_SECRET` | serverless 形态下加密登录态用的服务端密钥，**不加 `VITE_` 前缀**；未设置时 QQ 登录路由回 501，曲库路由仍可用 | 用 `/api/qq` 时需要 |
 | `QQ_SESSION_SECRET_PREVIOUS` | 轮换 `QQ_SESSION_SECRET` 时用来验证旧令牌，避免把所有人一次性登出 | 否 |
+| `FOLIA_LYRIC_FALLBACK_PLATFORMS` | 匿名歌词保底带哪几家：逗号隔开的 `netease`、`qq`、`kugou`，空是一家都不带；不设时网页构建（Vercel、Cloudflare）带 `qq,kugou`，桌面版和 Docker 带三家。构建时决定页面编进哪几家，运行时决定 `/api/lyric-proxy` 放行哪几家：Vercel 上一个项目变量两处都读到，Cloudflare 上构建变量和 Worker 变量要设成同一个值。见 [`docs/folium/web-sources.md`](folium/web-sources.md) 第 4 节 | 否 |
 | `VITE_FOLIA_WEB_SOURCES` | 网页版启动时加载的外部网页音源模块，JSON 数组 `[{"module":"…","apiBase":"…"}]`，见 [`docs/folium/web-sources.md`](folium/web-sources.md)；Electron 不使用此项 | 否，默认留空 |
 | `VITE_AI_PROVIDER` | AI 提供商，`google` 或 `openai` | 是 |
 | `GEMINI_API_KEY` | Gemini API Key | 使用 Gemini 时需要 |

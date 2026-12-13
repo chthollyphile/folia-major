@@ -152,6 +152,8 @@ Vercel 与 Cloudflare 上的 QQ 音乐不再需要额外部署一个常驻 API �
 
 自托管用户可以使用 [Docker Compose 全栈部署](deploy/docker/README.md)。本地音乐目录访问依赖可信 HTTPS 安全上下文，部署文档包含 NAS 反向代理和证书要求。
 
+Web 版和 Docker 堆栈自带的在线音源是酷狗和 QQ 音乐，网易云不再随 Folia 发布。要在自己部署的网页版里用网易云，推荐社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)（第三方维护）：Docker 用它的镜像和 compose 覆盖文件，见 [Docker 部署文档的「网易云」](deploy/docker/README.md#网易云)；Vercel、Cloudflare 等静态部署用 `VITE_FOLIA_WEB_SOURCES` 接它的网页模块，见 [外部网页音源模块](docs/folium/web-sources.md)。没接网易云时，歌词仍可经匿名歌词保底从各平台网页接口取到。
+
 ### 直接下载
 
 - **Windows / macOS / Linux**: 最新版本的安装包请前往 [Releases 页面](https://github.com/chthollyphile/folia-major/releases/latest) 下载。
