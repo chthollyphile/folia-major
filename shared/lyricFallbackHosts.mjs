@@ -7,13 +7,37 @@
 //
 // Each rule is one endpoint: an exact origin, an exact path (no path under it: a platform's gateway may decode an
 // encoded slash a URL parser keeps), its methods, the fixed headers sent with it, the headers the page may pass
-// (`pass`), and for a generic RPC entry the calls its JSON body may hold (`bodyCalls`, with `query: false`: no query
-// string, which such an entry may read a call from too) and the keys of its client description (`bodyComm`).
+// (`pass`), the query it takes (`query`, below), and for a generic RPC entry the calls its JSON body may hold
+// (`bodyCalls`) and the keys of its client description (`bodyComm`).
+//
+// `query` lists by name every parameter the endpoint takes from the fallback, each with what its value may be; a rule
+// without one takes no query string. A name not listed, or given twice, is refused, and a listed one must be there
+// unless `optional`. A value must meet every constraint its entry gives: one of `values`; an integer within
+// `int: [min, max]` (max left out: any), written as JavaScript writes it (no '+', no leading zero); matching `pattern`
+// as a whole (no `g` or `y` flag); at most `maxLength` characters (UTF-16 units, as the fallback cuts its keywords). The constraints are what the
+// fallback's requests send (packages/lyric-fallback/src/<id>/requests.ts) and no wider: a public relay must not become
+// an anonymous proxy for the rest of an endpoint (NetEase's search answers user and playlist searches by `type` too).
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const QQ_HEADERS = Object.freeze({ Referer: 'https://y.qq.com/', 'User-Agent': BROWSER_UA });
 const BROWSER_HEADERS = Object.freeze({ 'User-Agent': BROWSER_UA });
 const NETEASE_HEADERS = Object.freeze({ Referer: 'https://music.163.com/', 'User-Agent': BROWSER_UA });
+
+// A rule's `query` (above), frozen through.
+const query = params => Object.freeze(Object.fromEntries(Object.entries(params).map(([name, spec]) => [name, Object.freeze(
+    Object.fromEntries(Object.entries(spec).map(([key, value]) => [key, Array.isArray(value) ? Object.freeze([...value]) : value])),
+)])));
+const fixed = (...values) => ({ values });
+// A search keyword, at most what the fallback cuts its keywords to.
+const KEYWORD = { maxLength: 200 };
+// A song's numeric id, of NetEase's or KuGou's catalogue.
+const NUMERIC_ID = { pattern: /^\d{1,20}$/ };
+// A KuGou track hash as the fallback asks by it (packages/lyric-fallback/src/kugou/songs.ts).
+const KUGOU_HASH = { pattern: /^[0-9A-Z]{1,64}$/ };
+// An MD5 digest as KuGou's signed search sends it (its `mid`, its signature).
+const MD5_HEX = { pattern: /^[0-9a-f]{32}$/ };
+// A JSON list of one NetEase song id.
+const NETEASE_ID_LIST = { pattern: /^\[\d{1,20}\]$/ };
 
 export default Object.freeze({
     timeoutMs: 5000,
@@ -45,7 +69,7 @@ export default Object.freeze({
             methods: Object.freeze(['POST']),
             // The body goes on as the relay re-wrote it, JSON whatever the page said it was.
             headers: Object.freeze({ ...QQ_HEADERS, 'Content-Type': 'application/json' }),
-            query: false,
+            // No query string: such an entry may read a call from it too.
             bodyCalls: Object.freeze([
                 Object.freeze({ module: 'music.search.SearchCgiService', method: 'DoSearchForQQMusicLite' }),
                 Object.freeze({ module: 'music.musichallSong.PlayLyricInfo', method: 'GetPlayLyricInfo' }),
@@ -58,7 +82,9 @@ export default Object.freeze({
                 zero: Object.freeze(['udid', 'uid']),
             }),
         }),
-        // The signed search: its signature headers are the page's to make (the signature covers the query).
+        // The signed search: its signature headers are the page's to make (the signature covers the query). Its query is
+        // checked, not re-ordered: the signature is over the values as read, sorted by name, so the query as the relay
+        // writes it out again verifies as the page's did.
         Object.freeze({
             platform: 'kugou',
             origin: 'http://complexsearch.kugou.com',
@@ -66,19 +92,104 @@ export default Object.freeze({
             methods: Object.freeze(['GET']),
             headers: Object.freeze({ 'User-Agent': 'Android14-1070-11070-201-0-SearchSong-wifi', 'x-router': 'complexsearch.kugou.com' }),
             pass: Object.freeze(['KG-Rec', 'KG-RC', 'KG-CLIENTTIMEMS', 'mid']),
+            query: query({
+                sorttype: fixed('0'),
+                keyword: KEYWORD,
+                pagesize: { int: [1, 100] },
+                page: fixed('1'),
+                userid: fixed('0'),
+                appid: fixed('3116'),
+                token: fixed(''),
+                clienttime: { int: [0] },
+                iscorrection: fixed('1'),
+                uuid: fixed('-'),
+                mid: MD5_HEX,
+                dfid: fixed('-'),
+                clientver: fixed('11070'),
+                platform: fixed('AndroidFilter'),
+                signature: MD5_HEX,
+            }),
         }),
-        Object.freeze({ platform: 'kugou', origin: 'http://mobilecdn.kugou.com', paths: Object.freeze(['/api/v3/search/song']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
-        Object.freeze({ platform: 'kugou', origin: 'https://krcs.kugou.com', paths: Object.freeze(['/search']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
-        Object.freeze({ platform: 'kugou', origin: 'https://lyrics.kugou.com', paths: Object.freeze(['/download']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
-        Object.freeze({ platform: 'kugou', origin: 'https://expendablekmr.kugou.com', paths: Object.freeze(['/v1/audio_climax/audio']), methods: Object.freeze(['GET']), headers: BROWSER_HEADERS }),
+        Object.freeze({
+            platform: 'kugou',
+            origin: 'http://mobilecdn.kugou.com',
+            paths: Object.freeze(['/api/v3/search/song']),
+            methods: Object.freeze(['GET']),
+            headers: BROWSER_HEADERS,
+            query: query({ format: fixed('json'), keyword: KEYWORD, page: fixed('1'), pagesize: { int: [1, 100] }, showtype: fixed('1') }),
+        }),
+        Object.freeze({
+            platform: 'kugou',
+            origin: 'https://krcs.kugou.com',
+            paths: Object.freeze(['/search']),
+            methods: Object.freeze(['GET']),
+            headers: BROWSER_HEADERS,
+            query: query({
+                ver: fixed('1'),
+                man: fixed('no'),
+                client: fixed('mobi'),
+                hash: KUGOU_HASH,
+                duration: { int: [1], optional: true },
+                album_audio_id: { ...NUMERIC_ID, optional: true },
+            }),
+        }),
+        Object.freeze({
+            platform: 'kugou',
+            origin: 'https://lyrics.kugou.com',
+            paths: Object.freeze(['/download']),
+            methods: Object.freeze(['GET']),
+            headers: BROWSER_HEADERS,
+            query: query({
+                ver: fixed('1'),
+                client: fixed('pc'),
+                id: NUMERIC_ID,
+                accesskey: { pattern: /^[0-9A-Za-z]{1,64}$/ },
+                fmt: fixed('krc'),
+                charset: fixed('utf8'),
+            }),
+        }),
+        Object.freeze({
+            platform: 'kugou',
+            origin: 'https://expendablekmr.kugou.com',
+            paths: Object.freeze(['/v1/audio_climax/audio']),
+            methods: Object.freeze(['GET']),
+            headers: BROWSER_HEADERS,
+            // One hash, as a JSON list of one object.
+            query: query({ data: { pattern: /^\[\{"hash":"[0-9A-Z]{1,64}"\}\]$/ } }),
+        }),
         // NetEase's plain-text web API: the song search, a song's lyrics, details and chorus (no weapi / eapi). Not in
-        // the public web site's defaults: only the desktop and Docker carry it.
+        // the public web site's defaults: only the desktop and Docker carry it. The search only of songs (`type` 1).
         Object.freeze({
             platform: 'netease',
             origin: 'https://music.163.com',
-            paths: Object.freeze(['/api/cloudsearch/pc', '/api/song/lyric/v1', '/api/song/detail/', '/api/song/chorus']),
+            paths: Object.freeze(['/api/cloudsearch/pc']),
             methods: Object.freeze(['GET']),
             headers: NETEASE_HEADERS,
+            query: query({ s: KEYWORD, type: fixed('1'), limit: { int: [1, 100] }, offset: fixed('0') }),
+        }),
+        Object.freeze({
+            platform: 'netease',
+            origin: 'https://music.163.com',
+            paths: Object.freeze(['/api/song/lyric/v1']),
+            methods: Object.freeze(['GET']),
+            headers: NETEASE_HEADERS,
+            query: query({ id: NUMERIC_ID, lv: fixed('-1'), kv: fixed('-1'), tv: fixed('-1'), rv: fixed('-1'), yv: fixed('1') }),
+        }),
+        Object.freeze({
+            platform: 'netease',
+            origin: 'https://music.163.com',
+            paths: Object.freeze(['/api/song/detail/']),
+            methods: Object.freeze(['GET']),
+            headers: NETEASE_HEADERS,
+            query: query({ ids: NETEASE_ID_LIST }),
+        }),
+        Object.freeze({
+            platform: 'netease',
+            origin: 'https://music.163.com',
+            paths: Object.freeze(['/api/song/chorus']),
+            methods: Object.freeze(['GET']),
+            headers: NETEASE_HEADERS,
+            query: query({ ids: NETEASE_ID_LIST }),
         }),
     ]),
 });

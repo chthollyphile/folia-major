@@ -223,7 +223,8 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                         // (lyricMatchSources.ts). The two differ only for a title that matches as read
                                         // (without the singer or cover mark it names) on a song whose length is not known
                                         // to match: held to 74 here, it may show a lower score than a row below it.
-                                        const matchDetails = calculateMatchScoreDetails(songInfo, result, 'lyrics');
+                                        // Both are scored with the aliases the results were ranked with.
+                                        const matchDetails = calculateMatchScoreDetails(songInfo, result, 'lyrics', search.aliases);
                                         return (
                                             <div
                                                 key={resultKey}

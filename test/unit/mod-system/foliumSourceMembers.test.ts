@@ -134,6 +134,55 @@ describe('songs@1 counterparts through the adapter', () => {
     });
 });
 
+describe('lyrics@1 artist aliases through the adapter', () => {
+    const build = (lyrics: Record<string, unknown>) => {
+        const def = { ...everything(), capabilities: { 'lyrics@1': { getLyrics: async () => null, ...lyrics } } as FoliumSourceCapabilities };
+        const parts = readFoliumSourceParts('mod-a', def.capabilities, () => {});
+        return buildFoliumSourceProvider(
+            { modId: 'mod-a', hostId: 'folium.mod-a.all', text: createFoliumSourceTextBook('mod-a', 'folium.mod-a.all'), tells: new Set() },
+            def,
+            parts,
+        ) as OnlineMusicProvider;
+    };
+    const song = (id: string, ...artistIds: string[]) => ({
+        id, name: 'T', artists: artistIds.map((artistId) => ({ id: artistId, name: artistId })), album: { id: '', name: '' }, durationMs: 1000,
+    });
+
+    it('has no member for a source without getArtistAliases', () => {
+        expect(build({}).lyrics?.getArtistAliases).toBeUndefined();
+    });
+
+    it('hands the source its own songs, and keeps only names of the songs\' artists, as distinct text', async () => {
+        const seen: unknown[] = [];
+        const provider = build({
+            getArtistAliases: async (songs: Array<{ id: string; artists: Array<{ id: string }> }>) => {
+                seen.push(...songs);
+                return {
+                    a: [' あいみょん ', 'あいみょん', '', 3, null, 'x'.repeat(101)],
+                    b: 'not a list',
+                    c: ['not asked'],
+                    d: [],
+                    __proto__: ['x'],
+                };
+            },
+        });
+        const answer = await provider.lyrics!.getArtistAliases!([song('1', 'a', 'b'), song('2', 'd')]);
+        expect(seen).toMatchObject([{ id: '1', artists: [{ id: 'a' }, { id: 'b' }] }, { id: '2', artists: [{ id: 'd' }] }]);
+        expect(answer).toEqual({ a: ['あいみょん'] });
+    });
+
+    // The host reads eight names of an artist (matchScore.ts): the adapter keeps as many.
+    it('keeps at most eight names of an artist', async () => {
+        const provider = build({ getArtistAliases: async () => ({ a: Array.from({ length: 20 }, (_, index) => `name ${index}`) }) });
+        expect((await provider.lyrics!.getArtistAliases!([song('1', 'a')])).a).toHaveLength(8);
+    });
+
+    it.each(['nope', null, ['a']])('takes an answer that is not a record (%j) as none', async (value) => {
+        const provider = build({ getArtistAliases: async () => value });
+        await expect(provider.lyrics!.getArtistAliases!([song('1', 'a')])).resolves.toEqual({});
+    });
+});
+
 describe('every member of the internal contract has a place for a Folium 2.0 source', () => {
     it('the table places exactly the members the internal contract has', () => {
         let count = 0;
@@ -146,8 +195,9 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         // The member matrix's count (dev/folium/folium-2-member-matrix.md §1): 13 + 13 + 111 + 3 + 25, and the three
         // the host took in S6 for playback.surface after the matrix was made (routeOf, itemKinds, externalPlayback.mount).
         // And the two of songs@1 that name a counterpart of another source's song (counterpartSources, getCounterparts),
-        // and the words in place of the quality pick list (audioQualityNoticeKey, playback.audio@1.audioQualityNotice).
-        expect(count).toBe(165 + 3 + 2 + 1);
+        // and the words in place of the quality pick list (audioQualityNoticeKey, playback.audio@1.audioQualityNotice),
+        // and the other names a source lists for its artists, for the match (lyrics@1.getArtistAliases).
+        expect(count).toBe(165 + 3 + 2 + 1 + 1);
         // No sub-interface of the provider is left out of the table.
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))

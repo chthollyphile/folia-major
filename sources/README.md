@@ -23,4 +23,7 @@ Folia 的内置音源模组（Folium 2.0，方案 `dev/folium/folium-2-plan.md` 
   （「对应歌曲」，`docs/folium/sources.md` 第 3 节）：只做精确对应、只读、不联网，拿到的只有那首歌公开的 id 和元数据。
   例子是 `lxmusic`。别家要被问到，靠的是歌的 `id` / `publicId` 是平台公开的稳定标识：
   改这两个字段的含义前先看谁在按它换算（`sources/lxmusic/client/lxCounterparts.ts`）。
+- 一个音源的歌手名和本地文件、别家写法不同（另一种文字）时，可以在 `lyrics@1` 里写 `getArtistAliases`（「歌手别名」，
+  `docs/folium/sources.md` 第 3 节），给跨源配歌词、配信息用。别名只读平台给这位歌手登记的资料（原文名、外文名），
+  不读歌的简介、备注、歌词、专辑名这类自由文字：那里写的常是别的歌手（翻唱的「原唱」）。
 - 桌面上拿不到真账号时，`test/manual/fakeSourceNetwork/` 给一家写张路由表就能把它的网络换成假应答（验证管道，不验证真实接口）。

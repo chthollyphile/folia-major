@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LyricProviderSource, SongResult } from '../../../types';
 import { useLyricMatchSources } from '../../../hooks/useLyricMatchSources';
-import { searchLyricsByMatchSource, type LyricMatchSearchTarget } from '../../../utils/lyrics/lyricMatchSources';
+import { searchLyricMatchResults, type LyricMatchSearchTarget } from '../../../utils/lyrics/lyricMatchSources';
+import type { MatchAliases } from '../../../utils/lyrics/matchScore';
 import { getLyricSource } from '../../../utils/lyrics/lyricSources';
 import type { LyricMatchSource } from '../../../utils/lyrics/matchResult';
 import { buildLyricSearchQuery } from '../../../utils/lyrics/searchQuery';
@@ -45,6 +46,8 @@ export const useLyricMatchSearch = (
     const [source, setSource, sources] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<SongResult[]>([]);
+    // The aliases the results were ranked with (lyricMatchSources.ts): the window scores each row with them.
+    const [aliases, setAliases] = useState<MatchAliases | undefined>(undefined);
     const [isSearching, setIsSearching] = useState(false);
     const [selectedResult, setSelectedResult] = useState<SongResult | null>(null);
     const requestIdRef = useRef(0);
@@ -62,6 +65,7 @@ export const useLyricMatchSearch = (
                 requestIdRef.current += 1;
                 setIsSearching(false);
                 setResults([]);
+                setAliases(undefined);
                 setSelectedResult(null);
             }
             return;
@@ -70,14 +74,16 @@ export const useLyricMatchSearch = (
         const requestId = ++requestIdRef.current;
         setIsSearching(true);
         setResults([]);
+        setAliases(undefined);
         setSelectedResult(null);
 
         try {
-            const found = await searchLyricsByMatchSource(activeSource, text, songInfo);
+            const found = await searchLyricMatchResults(activeSource, text, songInfo);
             if (requestId !== requestIdRef.current) return;
 
-            setResults(found);
-            setSelectedResult(pickResult?.(found) ?? null);
+            setResults(found.songs);
+            setAliases(found.aliases);
+            setSelectedResult(pickResult?.(found.songs) ?? null);
         } catch (error) {
             console.error('[LyricMatch] Search failed:', error);
         } finally {
@@ -112,6 +118,7 @@ export const useLyricMatchSearch = (
         query,
         setQuery,
         results,
+        aliases,
         isSearching,
         selectedResult,
         setSelectedResult,

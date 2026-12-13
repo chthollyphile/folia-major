@@ -26,6 +26,7 @@ import {
 import { collectQqLoginDiagnostics } from './qqLoginDiagnostics';
 import { canRunQqSelfCheck, runQqSelfCheck } from './qqSelfCheck';
 import { getQqSongDetailById, getQqSongDetails, QQ_SONG_DETAILS_PER_REQUEST, requestQqSongDetail } from './qqSongDetail';
+import { getQqArtistAliases } from './qqArtistAliases';
 import { qqRecommendations, resetQqPersonalFmPage } from './qqRecommendations';
 import { clearQqGuessYouLikeCatalog } from './qqGuessYouLike';
 import { resetQqSearchFallbackMemory, searchQqCollections, searchQqSongs } from './qqSearch';
@@ -1108,6 +1109,7 @@ export const createQqSource = (): FoliumSourceDef => ({
             crossSource: { name: qqTextKey('name.lyrics') },
             getLyrics,
             getSearchAlias: song => getQqLyricSearchAlias(song),
+            getArtistAliases: songs => getQqArtistAliases(songs),
         },
         'auth@1': {
             getLoginTexts: () => ({
