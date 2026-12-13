@@ -59,7 +59,9 @@ docker compose ps
 
 酷狗、QQ 音乐和 Folia Web API 没有宿主机端口，不能绕过 gateway 直接访问。Sync Server 位于独立网络，不与 Web 内部服务互通。
 
-当前健康检查入口分别是 gateway 的 `/healthz`、`/api/healthz`、`/runtime-config.js`、`/kugou/`、`/qq/login/status`，以及 Sync Server 的 `/health`。本地镜像验证脚本 `scripts/smoke-test.sh` 会检查这些路径、`/api/segment-lyrics` 的可达性和网络隔离。
+堆栈自带的在线音源是酷狗和 QQ 音乐。网易云不在堆栈里，要用的话见下方[网易云](#网易云)。
+
+当前健康检查入口分别是 gateway 的 `/healthz`、`/api/healthz`、`/runtime-config.js`、`/kugou/`、`/qq/login/status`，以及 Sync Server 的 `/health`。本地镜像验证脚本 `scripts/smoke-test.sh` 会检查这些路径、`/api/segment-lyrics` 的可达性、`FOLIA_EXTRA_SOURCES` 生成的反代和 `webSources`、gateway 拒绝保留前缀，以及网络隔离。
 
 ## 环境变量
 
@@ -210,15 +212,49 @@ docker compose -f compose.yaml -f compose.demo.yaml up -d --wait
 ### 网易云
 
 网易云不再随 Folia 发布：这套堆栈里没有网易云的服务和镜像，gateway 也不再有 `/netease/`。要在网页版里用网易云，
-找一个提供 Folia 外部网页音源模块的网易云后端镜像（由第三方维护，不是 Folia 官方镜像），按上一节接进来：
+接一个提供 Folia 外部网页音源模块的网易云后端进来。
 
-1. 照上面的 `compose.demo.yaml` 写一个覆盖文件，把服务名、镜像和端口换成那个镜像的；
-2. `.env` 里写 `FOLIA_EXTRA_SOURCES=netease=http://<服务名>:<端口>`（前缀可以就叫 `netease`，网页版已经不带这个平台，不会冲突）；
-3. 以后每次 `pull`、`up` 都带上这个覆盖文件。
+推荐用社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)：它是第三方维护的（不是 Folia 官方项目，问题请到它的仓库反馈），
+同一个仓库同时发桌面版的模组包和 Docker 镜像 `ghcr.io/irtrdr/folium-netease-api`（网易云 API 服务，另在 `/_folia/web.mjs` 提供网页模块），
+还带一份现成的覆盖文件 `docker/compose.netease.yaml`，照上一节的约定写好了服务和 gateway 的配置：
 
-从带网易云的旧版本升级时，`compose.yaml` 里已经没有 `netease-api` 服务，旧容器会留着不再使用，用
-`docker compose up -d --remove-orphans` 一并清掉；`.env` 里的 `ENABLE_GENERAL_UNBLOCK` 已经没有用处，可以删掉。
-网页里网易云的登录状态能不能接着用，取决于你接进来的那个模块。
+```bash
+curl -fL \
+  https://raw.githubusercontent.com/irtrdr/folium-netease/main/docker/compose.netease.yaml \
+  -o compose.netease.yaml
+docker compose -f compose.yaml -f compose.netease.yaml pull
+docker compose -f compose.yaml -f compose.netease.yaml up -d --wait
+```
+
+- 以后每次 `pull`、`up` 都带上这个覆盖文件。
+- 它在 gateway 的 `environment` 里直接写了 `FOLIA_EXTRA_SOURCES: netease=http://netease-api:3000`，会盖掉 `.env` 里的值。
+  还接了别的音源后端时，把它们一起写进覆盖文件里的这一行（逗号隔开），不要只写在 `.env` 里。
+- 镜像版本由 `.env` 里的 `FOLIUM_NETEASE_VERSION` 决定，不写是 `latest`；要钉版本就写它 Release 的版本号。
+- 它把 `.env` 里的 `FOLIA_FORWARD_CLIENT_IP` 和 `ENABLE_GENERAL_UNBLOCK`（网易云 API 的通用解锁，默认 `false`）传给网易云容器，
+  含义和以前栈里自带网易云时一样。
+
+不用它、换别的网易云后端镜像时，按上一节自己写覆盖文件：服务名、镜像和端口换成那个镜像的，`FOLIA_EXTRA_SOURCES` 写
+`netease=http://<服务名>:<端口>`（前缀可以就叫 `netease`，网页版已经不带这个平台，不会冲突）。
+
+网页里网易云的登录状态能不能接着用，取决于你接进来的那个模块。桌面版不用这些：在模组市场安装网易云的社区音源模组即可。
+
+### 从带网易云的旧版本升级
+
+Docker 1.3.x 及更早的堆栈自带 `netease-api`。升级到不带它的版本时：
+
+1. **重新下载 `compose.yaml`**（命令同[快速启动](#快速启动)）。旧的 `compose.yaml` 还引用 `folia-netease-api` 镜像，
+   这个镜像已经不再发布新版本。
+2. `.env` 里加上 `FOLIA_EXTRA_SOURCES=`（可以对照新的 `.env.example`）；不打算接回网易云时，`ENABLE_GENERAL_UNBLOCK` 可以删掉，
+   用上面的 folium-netease 覆盖文件时它仍然有用。
+3. 要接回网易云，照上面下载覆盖文件；不接就跳过。
+4. 拉取并启动，同时清掉旧的 `netease-api` 容器（新的 `compose.yaml` 里已经没有这个服务）：
+
+   ```bash
+   docker compose pull
+   docker compose up -d --wait --remove-orphans
+   ```
+
+   用覆盖文件时两条命令都加上 `-f compose.yaml -f compose.netease.yaml`。
 
 ## 匿名歌词保底
 
