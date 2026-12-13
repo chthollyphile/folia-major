@@ -190,6 +190,15 @@ export const settingsCommands: CommandPaletteCommand[] = [
         ['platform lyrics', 'own lyrics', 'word timing', 'lyric source', '自带歌词', '逐字歌词', '歌词源', '平台歌词'],
         context => context.settings.toggleKeepProviderWordTiming(),
     ),
+    // 匿名保底的总开关：设置 → 音源页「匿名保底」一组的那个开关。
+    createToggleCommand(
+        'lyric-fallback-toggle',
+        'settings',
+        'Anonymous lyric fallback',
+        'Turn on or off fetching lyrics, song details and choruses anonymously for a platform whose source is not there',
+        ['anonymous fallback', 'lyric fallback', 'fallback lyrics', '匿名保底', '歌词保底', '匿名歌词'],
+        context => context.settings.toggleLyricFallback(),
+    ),
     createSettingsAnchorCommand('settings-local-lyric-format-order', 'Local lyric file format priority', 'Choose which format wins when a track has several lyric files', ['lyric format priority', 'lyric file order', 'lrc ttml priority', '本地歌词文件格式优先级', '歌词格式', '格式优先级', 'geciwenjiangeshi', 'gcgsyxj'], 'localLyricFormatOrder'),
     createSettingsCommand('settings-integration', 'Integration settings', 'Open Stage, Now Playing, and Navidrome settings', ['integration', 'stage', 'now playing', 'navidrome settings', '集成', '连接'], 'options', 'integration'),
     createSettingsAnchorCommand('settings-navidrome', 'Navidrome server', 'Jump to the Navidrome server connection', ['navidrome', 'subsonic', 'music server', '音乐服务器'], 'navidrome'),

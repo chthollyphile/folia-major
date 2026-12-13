@@ -12,7 +12,8 @@ import { setStatusMessage } from '../../../../stores/useStatusMessageStore';
 import { DEFAULT_LOCAL_LYRIC_FORMAT_ORDER, isSameLocalLyricFormatOrder, type LocalLyricFileFormat } from '../../../../utils/lyrics/localLyricFormatOrder';
 import { getLyricProviderPreferenceLabel } from '../../../../utils/lyrics/lyricSourceLabels';
 import { DEFAULT_PREFERRED_LYRIC_SOURCE, buildLyricSourceOrder } from '../../../../utils/lyrics/sourcePriority';
-import { Button, FoldedGroup, Group, OrderList, Reveal, Row, Select, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { Button, FoldedGroup, Group, OrderList, Reveal, Row, Select, Toggle, Tooltip, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { isLyricSourceAnonymous } from './sources/lyricFallbackStatus';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/LyricsPage.tsx
@@ -64,7 +65,7 @@ const LyricsPage: React.FC = () => {
         setFormatOrder: state.handleSetLocalLyricFormatOrder,
         setAutoAiSegmentation: state.handleToggleAutoAiLyricSegmentation,
     })));
-    const { ready: sources, skipped } = useCrossSourceParticipants('lyrics');
+    const { ready: sources, skipped, routes } = useCrossSourceParticipants('lyrics');
     // A choice that is not on offer now is not in force either: the matcher falls back the same way, to the
     // first source on offer in the default order. The stored choice is kept, and is in force again once its
     // source is back (Folium 2.0 plan §7.1).
@@ -141,6 +142,18 @@ const LyricsPage: React.FC = () => {
                         options={sources.map(source => ({ value: source, label: getLyricProviderPreferenceLabel(source) }))}
                         onChange={lyric.setPreferredSource}
                     />
+                    {/* The source in force answered by the host's anonymous fallback (not its mod): why its results may
+                        differ from a signed-in search. */}
+                    {isLyricSourceAnonymous(routes, shownSource) && (
+                        <Tooltip text={t('options.lyricSourceAnonymousTip')}>
+                            <span
+                                tabIndex={0}
+                                className="rounded bg-[var(--st-fill)] px-1.5 text-[11px] leading-[18px] text-[color:var(--st-t2)]"
+                            >
+                                {t('options.lyricSourceAnonymous')}
+                            </span>
+                        </Tooltip>
+                    )}
                 </Row>
                 <Row option={O.keepProviderWordTiming} note={t('options.keepProviderWordTimingDesc')}>
                     <Toggle checked={lyric.keepProviderWordTiming} onChange={lyric.setKeepProviderWordTiming} />
