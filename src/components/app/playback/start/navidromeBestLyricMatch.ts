@@ -51,6 +51,16 @@ export const navidromeBestLyricMatchData = async (
 /**
  * Whether the server gave the song lyrics (those already on the song, nothing fetched): a best-lyric match then takes
  * no original's lyrics on a cover's timing alone (AutoMatchBestLyricOptions.songHasLyrics).
+ *
+ * What it reads: the server's lyrics cached on this carrier object (`cachedStructuredLyrics`, `cachedPlainLyrics`),
+ * chosen as playback chooses them (resolvePreferredNavidromeLyrics), counted only when a line has text or a translation
+ * (hasRenderableLyrics). A match stored for the song (NavidromeMatchData) is not the song's own and is not read.
+ *
+ * Where it falls short: it answers for what was fetched onto this object, not for the server. A carrier whose lyrics
+ * were never fetched onto it (hydrateNavidromeLyricPayload: playback and the next song's prematch do it first, the
+ * manual best-lyric match does not), one rebuilt since without them, or one whose fetch failed answers false although
+ * the server may have lyrics. Navidrome has no instrumental flag, so an instrumental track answers false as well. A
+ * false only lets the cover's-timing last resort through; it never drops lyrics the song shows.
  */
 export const navidromeSongHasServerLyrics = async (
     navidromeSong: Pick<NavidromeSong, 'cachedStructuredLyrics' | 'cachedPlainLyrics'>,
