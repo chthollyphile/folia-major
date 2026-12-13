@@ -206,13 +206,11 @@ export const isLocalMetadataAutoMatchEnabled = (): boolean => {
 // first source that has one acceptsAutomaticMetadataCandidate takes. A source that is not there is passed over, logged
 // once. A source that fails hands on to the next, except the last, whose failure is the answer; none there at all is
 // no match. With every metadata switch off nothing is asked at all: that is the one place an automatic metadata search
-// starts, so the switches cannot be forgotten by a caller. `priority` is the place at the anonymous fallback's gate:
-// the background fill by default, 'prefetch' for a song about to play (put at the front of the fill).
+// starts, so the switches cannot be forgotten by a caller.
 export async function findAutomaticOnlineMetadataCandidate(
     song: LocalSong,
     signal?: AbortSignal,
     target: OnlineMetadataSearchTarget = buildLocalSongMetadataSearchTarget(song),
-    priority: LyricSourceFallbackPriority = 'background',
 ): Promise<OnlineMetadataCandidate | null> {
     if (!isLocalMetadataAutoMatchEnabled()) return null;
     const query = buildLyricSearchQuery(target.title, target.artist, target.album);
@@ -220,9 +218,12 @@ export async function findAutomaticOnlineMetadataCandidate(
     for (const [index, source] of sources.entries()) {
         const last = index === sources.length - 1;
         try {
-            // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
+            // At the background priority, the songs about to play too (they only come up earlier in the fill's own queue).
+            // Where a source is answered by the anonymous fallback, its gate (lyricFallback/gate.ts) starts such a call
+            // after playback's, and times it from its start; a foreground or prefetch call is timed from when it is made,
+            // its wait included, so behind a fill that keeps the gate busy it would time out and count as a failure.
             const candidates = await searchOnlineMetadata(source, query, target, {
-                limit: 10, signal, priority, aliasesOnlyWhenNoneTaken: true,
+                limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
             });
             const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
             if (accepted) return accepted;

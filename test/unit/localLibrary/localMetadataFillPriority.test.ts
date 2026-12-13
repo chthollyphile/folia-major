@@ -140,17 +140,38 @@ describe('putting the next songs at the front of the metadata fill', () => {
         expect(started()).toEqual([]);
     });
 
-    it('searches a song put at the front at prefetch priority, and the others at the background fill\'s', async () => {
-        await assignImportedSongs([fromFileName('l1'), fromFileName('l2'), fromFileName('l3'), fromFileName('l4'), fromFileName('next')]);
-        await enqueueLocalMetadataFill(['l1', 'l2', 'l3', 'l4']);
+    it('says the fill still has a song to do while it waits, is searched, or waits out a retry', async () => {
+        const { isLocalMetadataFillDueFor } = await import('../../../src/services/localMetadataFill');
+        await assignImportedSongs([fromFileName('l1'), fromFileName('l2'), fromFileName('l3'), fromFileName('l4'), fromFileName('l5')]);
+        await enqueueLocalMetadataFill(['l1', 'l2', 'l3', 'l4', 'l5']);
         await vi.waitFor(() => expect(started()).toHaveLength(4));
-        await prioritizeLocalMetadataFill(['next']);
-        searches.get('l1')!({ songId: 'l1', status: 'no-match' });
-        await vi.waitFor(() => expect(started()).toHaveLength(5));
+        expect(isLocalMetadataFillDueFor('l1')).toBe(true);
+        expect(isLocalMetadataFillDueFor('l5')).toBe(true);
 
-        const priorities = vi.mocked(fillLocalSongMetadataOnline).mock.calls.map(([song, options]) => [song.id, options?.priority]);
-        expect(priorities).toEqual([
-            ['l1', 'background'], ['l2', 'background'], ['l3', 'background'], ['l4', 'background'], ['next', 'prefetch'],
-        ]);
+        searches.get('l1')!({ songId: 'l1', status: 'failed' });
+        await vi.waitFor(() => expect(started()).toHaveLength(5));
+        expect(getLocalMetadataFillProgress().waitingRetry).toBe(1);
+        expect(isLocalMetadataFillDueFor('l1')).toBe(true);
+
+        searches.get('l2')!({ songId: 'l2', status: 'no-match' });
+        await vi.waitFor(() => expect(isLocalMetadataFillDueFor('l2')).toBe(false));
+        expect(isLocalMetadataFillDueFor('elsewhere')).toBe(false);
+    });
+
+    it('says a fill still to do may change the lyric match only when the title, artists or album are among its fields', async () => {
+        const { mayLocalMetadataFillChangeLyricMatch } = await import('../../../src/services/localMetadataFill');
+        await assignImportedSongs([fromFileName('named'), fromFileName('cover-only', {
+            title: 'Tag Title',
+            importedMetadata: { title: 'Tag Title', titleSource: 'embedded', artistNames: ['Tag'], artistSource: 'embedded', albumName: 'Album' },
+        })]);
+        await enqueueLocalMetadataFill(['named', 'cover-only']);
+        await vi.waitFor(() => expect(started()).toEqual(['named', 'cover-only']));
+
+        await expect(mayLocalMetadataFillChangeLyricMatch('named')).resolves.toBe(true);
+        await expect(mayLocalMetadataFillChangeLyricMatch('cover-only')).resolves.toBe(false);
+
+        searches.get('named')!({ songId: 'named', status: 'no-match' });
+        await vi.waitFor(() => expect(started()).toHaveLength(2));
+        await vi.waitFor(async () => expect(await mayLocalMetadataFillChangeLyricMatch('named')).toBe(false));
     });
 });

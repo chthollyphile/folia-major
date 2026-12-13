@@ -149,17 +149,6 @@ describe('local song field plan writes', () => {
         });
     });
 
-    it('searches at the background fill\'s priority unless a priority is given (a song about to play)', async () => {
-        await assignImportedSongs([fromFileName('next')]);
-        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(null);
-        const record = (await appDatabase.local_music.get('next'))!;
-
-        await fillLocalSongMetadataOnline(record);
-        await fillLocalSongMetadataOnline(record, { priority: 'prefetch' });
-
-        expect(vi.mocked(findAutomaticOnlineMetadataCandidate).mock.calls.map(call => call[3])).toEqual([undefined, 'prefetch']);
-    });
-
     it('fills what was only read off the file name, and what was missing', async () => {
         await assignImportedSongs([fromFileName('names')]);
 

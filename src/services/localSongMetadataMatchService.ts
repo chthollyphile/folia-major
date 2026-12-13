@@ -1,6 +1,5 @@
 import type { LocalSong } from '../types';
 import type { LocalLibraryAssignment, LocalSongMetadataMatchState } from '../types/localLibrary';
-import type { LyricSourceFallbackPriority } from '../utils/lyrics/lyricSources';
 import { cleanLocalLibraryName } from '../utils/localLibraryNames';
 import { isLocalSongExcludedFromAutoMatch, isManualAssignmentOrigin } from '../utils/localSongFieldPlan';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
@@ -141,12 +140,11 @@ const nextFailureState = (now: number) => (previous: LocalSongMetadataMatchState
  * field plan allows. Records 'no-match' or 'failed' on the song. 'skipped' (nothing recorded) when the song must not
  * be matched, every metadata switch is off, or no source can match a local song right now. Once `signal` is aborted
  * nothing more is written (each write checks it inside its transaction); the abort is thrown as an AbortError. Downloads
- * nothing: a cover to download comes back as `coverToCache`. `priority`: the search's place at the anonymous fallback's
- * gate (findAutomaticOnlineMetadataCandidate), the background fill's unless given.
+ * nothing: a cover to download comes back as `coverToCache`.
  */
 export const fillLocalSongMetadataOnline = async (
     song: LocalSong,
-    options: { signal?: AbortSignal; now?: () => number; priority?: LyricSourceFallbackPriority } = {},
+    options: { signal?: AbortSignal; now?: () => number } = {},
 ): Promise<LocalSongMetadataMatchUpdate> => {
     const now = options.now ?? Date.now;
     const { signal } = options;
@@ -156,7 +154,7 @@ export const fillLocalSongMetadataOnline = async (
     if (participants('metadata').ready.length === 0) return { songId: song.id, status: 'skipped' };
     try {
         const target = await buildLocalSongFillSearchTarget(song);
-        const candidate = await findAutomaticOnlineMetadataCandidate(song, signal, target, options.priority);
+        const candidate = await findAutomaticOnlineMetadataCandidate(song, signal, target);
         if (signal?.aborted) throw abortError();
         if (!isLocalMetadataAutoMatchEnabled()) return { songId: song.id, status: 'skipped' };
         if (!candidate) {
