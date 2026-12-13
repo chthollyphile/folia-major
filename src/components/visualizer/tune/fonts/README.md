@@ -10,3 +10,8 @@ Hangul, full-width forms). Layout, little endian: `b"FPX1"`, `u8 rows`, `u8 base
 `u16 0`, `u32 n`, then `n × u32` sorted code points, `n × u8` advances, `n × rows × u16` row
 bitmaps (bit 15 = leftmost pixel). The glyph data is unchanged; the font is not renamed or
 modified beyond subsetting.
+
+The blob is 777 KB (about 190 KB gzipped): 11,172 Hangul syllables, about 10,700 CJK ideographs, about
+1,700 other glyphs. It is a separate asset (`../runtime.ts` imports it with `?url`), read once when Tune
+first draws, not inlined into the JavaScript. It keeps every Hangul syllable on purpose: a subset to the
+common ones would turn rarer syllables in lyrics into boxes.

@@ -287,6 +287,17 @@ Visualizer 消费已解析的 `LyricData` / `Line` / `Word`，不负责解析 `.
 - `hanabiBeatFx.ts`：智能动感模式的两个效果。「随拍开花」按节拍表在夜空上半部每拍开一朵小烟花，小节第一拍提前升空、正好在拍上开大的，重音越强开得越大、没有节奏的小节不开；运行时把节拍表交给在画的场景，场景按拍的时刻把烟花放进那时所在的镜头（跟着上升、旋转）。「随拍推镜」把拍的包络套在整个场景层上（以画面中心推近、左右轻摆）。静态模式、仅显示歌词文字时都不放
 - 歌词字号由每个预设的文字区决定，通用字号设置只影响底部字幕
 
+### Tune
+
+调谐：字符画场景（星空飞行、山坡、小屋、雪地营火四个场景，按歌的种子挑一个，换歌时用扫描线溶解过去）里走着一个像素角色，歌词是像素字体拼成的横幅，从右往左漂过画面上方。快速定位：
+
+- `tune/VisualizerTune.tsx`：React shell / subtitle；`runtime.ts`：Pixi runtime（WebGL only，建一次、换歌就地交接）。两种帧率：场景和角色按 `SCENE_FPS`（30）重画、整格移动，是字符终端的质感；歌词横幅是 sprite，每个显示帧按小数格位置平移，跟随全局限帧。低帧率整格挪动的歌词看着晕，所以只有歌词走显示帧率。
+- `grid.ts`：一格一个 RGBA 像素的字符网格（R 字符码、G 亮度、B 强调色比例），`display.ts` 用一个全屏四边形 + 等宽字符图集把它画出来；纸色和墨色取主题的背景色和主色，纸色亮时强调色压暗。
+- `scenes.ts` + `landscape.ts`：四个场景；`stage.ts`：角色在世界里的站位脚本、镜头跟随、四帧步态（按走过的距离换帧，脚不打滑；角色和镜头都按整格走，免得角色随镜头前滑后弹）。
+- `actor.ts` + `portraits.ts`：48 × 48 的角色像素画（原版和五个拟人角色），每个场景帧画一次再贴成 sprite；`decorations.ts`：拟人角色各自的场景装饰（强调色）。设置面板（`TuneSettingsPanel.tsx`）的头像也用 `paintActor` 画，不起 Pixi。
+- `lyrics.ts`：像素字体（`fonts/` 里的 FPX 位图，`pixelFont` 只解码用到的字）→ 横幅。宽过画面的一句在空格或 CJK 字间折成几条（`wrapLine`，不在收尾标点前折）；`planLyrics` 给每条排车道和出场时间（同一车道不追尾），能放下的一条开唱时整条在画面里，车道排得晚的开唱后 0.6 秒内平滑追进来；歌有和声行时（共享的 `VisualizerHarmonyOverlay`）车道从和声行下面开始。`layoutLyrics` 是纯时间函数，拖进度也对；`clearLyrics` 在网格里清出横幅底下的一条，`lyricLayer.ts` 画横幅 sprite。
+- 字体：Fusion Pixel Font 10px（合并 Ark Pixel、Galmuri、BoutiqueBitmap9x9），SIL OFL 1.1，许可证全文在 `public/licenses/tune/`（随产物发出），转换说明在 `tune/fonts/README.md`。字体文件是单独的资源，切到调谐时才读。
+
 ### Machi
 
 町景（实验）：three.js 程序化生成的街角微缩模型（约 12m×12m 底座，正交斜俯视），歌词是场景里的招牌、屏幕。底座与路面薄板共用 `engine/geometry/plinth.ts`。设置里选场景（便利店街角、加油站停车场、城寨酒吧）、时间、天气，三项都可以“自动”。不挂共享背景（`background: false`），天空自己画。快速定位：
