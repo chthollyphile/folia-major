@@ -1466,6 +1466,7 @@ export function useLibraryPlaybackController({
                     metadataCandidate: matchContext.metadataCandidate,
                     songHasLyrics: Boolean((localData.hasLocalLyrics && localData.localLyricsContent)
                         || (localData.hasEmbeddedLyrics && localData.embeddedLyricsContent)),
+                    retryWithoutAlbum: true,
                 });
 
                 if (!bestMatch) {
@@ -1513,6 +1514,7 @@ export function useLibraryPlaybackController({
                     album: albumName,
                     preferredSource: settingsLyricSettings.preferredAlternativeLyricSource,
                     songHasLyrics: await navidromeSongHasServerLyrics(navidromeSong),
+                    retryWithoutAlbum: true,
                 });
 
                 if (!bestMatch) {

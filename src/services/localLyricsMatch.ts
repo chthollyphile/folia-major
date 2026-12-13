@@ -92,6 +92,8 @@ const prepareLocalSongLyricMatch = async (song: LocalSong): Promise<PreparedLoca
         metadataCandidate: matchContext.metadataCandidate,
         exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
         songHasLyrics: hasOwnLyrics(song),
+        // The album is the file's own tag: a source that finds nothing with it is searched again without it.
+        retryWithoutAlbum: true,
         ...(onlySource ? { onlySource } : {}),
     };
     return {

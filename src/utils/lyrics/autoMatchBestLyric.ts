@@ -68,6 +68,14 @@ export interface AutoMatchBestLyricOptions {
      * `providerCandidate` count without it.
      */
     songHasLyrics?: boolean;
+    /**
+     * A platform source whose search with the album answers with no song taken is searched once more without it, in
+     * the round under the given title and artist only; the songs are still scored against the album. Off when left
+     * out. Local and Navidrome songs pass it: their album is the file's own tag, which a platform may not list (a long
+     * soundtrack title). An online song's album is its platform's own, so searching again would seldom find more and
+     * could hold its start back by up to one search timeout per source.
+     */
+    retryWithoutAlbum?: boolean;
     /** Another name the artist may be listed under; asked for only when the given one finds nothing. */
     alternateArtist?: () => Promise<string | null>;
     /**
@@ -262,8 +270,7 @@ const TIMED_OUT = Symbol('timed out');
  * Source priority follows the configured preference, while word-by-word lyrics outrank line-by-line lyrics.
  * A match is considered perfect if duration difference is <= 3s and title is matched.
  * Returns the parsed lyrics and matching details, or null if no reliable match is found.
- * `searchesWithoutAlbum`: a platform source whose search with the album answers with no song taken is searched once
- * more without it (the songs still scored against the album); only the round under the given title and artist does.
+ * `searchesWithoutAlbum`: options.retryWithoutAlbum, for the round under the given title and artist only.
  */
 async function matchUnderArtist(
     title: string,
@@ -721,7 +728,7 @@ export async function autoMatchBestLyric(
     participants('lyrics', { report: true });
     const run: AutoMatchRun = { amllDbSearched: false };
     // Only this first round, under the given title and artist, searches a source again without the album.
-    const match = await matchUnderArtist(title, artist, durationMs, options, run, true);
+    const match = await matchUnderArtist(title, artist, durationMs, options, run, options.retryWithoutAlbum === true);
     // The song's own word timing is not final while the source asked first may still list the
     // song under its original name (a title in Latin letters, say).
     const ownWordsAfterAsking = match !== null && !match.isPureMusic

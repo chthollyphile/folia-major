@@ -830,6 +830,14 @@ describe('autoMatchBestLyric', () => {
             expect(await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000)).toBeNull();
         });
 
+        // Searched again without the album, the original found with it is the one kept for the cover's timing.
+        it('keeps the original found with the album for the cover\'s timing over one found without it', async () => {
+            searchQQLyricsMock.mockImplementation(async query => [qqEntry(query.includes('Covers') ? 'with-album' : 'without-album', 'Lemon', '米津玄師', 'Lemon')]);
+            expect(await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000, { album: 'Covers', retryWithoutAlbum: true }))
+                .toMatchObject({ source: 'qq', qqMid: 'with-album', coverTimingOnly: true });
+            expect(searchQQLyricsMock.mock.calls.map(call => call[0])).toEqual(['Lemon (Cover) - Ado - Covers', 'Lemon (Cover) - Ado']);
+        });
+
         it('takes the cover singer\'s own lyrics over the original\'s', async () => {
             searchQQLyricsMock.mockResolvedValue([qqEntry('original', 'Lemon', '米津玄師', 'Lemon'), qqEntry('cover', 'Lemon', 'Ado', 'Covers')]);
             const result = await autoMatchBestLyric('Lemon (Cover)', 'Ado', 200000, { album: 'Covers' });
@@ -981,8 +989,7 @@ describe('autoMatchBestLyric', () => {
             delete lyricsOfQq().getArtistAliases;
             searchQQLyricsMock.mockResolvedValue([marigold('lyr-aimyon-2')]);
             expect(await autoMatchBestLyric('マリーゴールド', 'あいみょん', 308000, { album: 'マリーゴールド' })).toBeNull();
-            // With the album, and without it once none was taken.
-            expect(searchQQLyricsMock).toHaveBeenCalledTimes(2);
+            expect(searchQQLyricsMock).toHaveBeenCalledTimes(1);
             expect(fetchQQLyricsMock).not.toHaveBeenCalled();
         });
 
@@ -995,9 +1002,9 @@ describe('autoMatchBestLyric', () => {
         });
     });
 
-    // A source whose search with the album answers with no song taken is searched once more without it, in the first
-    // round only (the given title and artist). The song is still scored against its album; a failed or timed-out
-    // search is not made again.
+    // With `retryWithoutAlbum` (local and Navidrome songs), a source whose search with the album answers with no song
+    // taken is searched once more without it, in the first round only (the given title and artist). The song is still
+    // scored against its album; a failed or timed-out search is not made again. Without it (online songs) one search.
     describe('searching again without the album', () => {
         const ALBUM = 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack';
         // The album is cut to 48 characters in the query (searchQuery.ts).
@@ -1033,17 +1040,29 @@ describe('autoMatchBestLyric', () => {
         });
 
         it('takes メインテーマ (Main Theme) by 天门 found without the album (#1395)', async () => {
-            const result = await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM });
+            const result = await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true });
             expect(result).toMatchObject({ source: 'qq', id: ostTheme.id, qqMid: ostTheme.qqMid });
             expect(qqQueries()).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
             // The search without the album asks the aliases as the first one would have.
             expect(aliases).toHaveBeenCalledTimes(1);
         });
 
+        it('searches once without the option, as for an online song', async () => {
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM })).toBeNull();
+            expect(qqQueries()).toEqual([WITH_ALBUM]);
+        });
+
+        it('searches again for the song picked in the metadata dialog when only it is wanted', async () => {
+            const metadataCandidate = { source: 'qq' as const, songId: ostTheme.id };
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true, metadataCandidate, exactMatchOnly: true }))
+                .toMatchObject({ source: 'qq', id: ostTheme.id });
+            expect(qqQueries()).toEqual([WITH_ALBUM, WITHOUT_ALBUM]);
+        });
+
         it('does not search again when the search with the album fails', async () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             searchQQLyricsMock.mockRejectedValue(new Error('network'));
-            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM })).toBeNull();
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true })).toBeNull();
             expect(qqQueries()).toEqual([WITH_ALBUM]);
             warn.mockRestore();
         });
@@ -1053,7 +1072,7 @@ describe('autoMatchBestLyric', () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             try {
                 searchQQLyricsMock.mockImplementation(query => (query.includes('Kumo') ? new Promise(() => {}) : Promise.resolve([otherTheme, ostTheme])));
-                const pending = autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM });
+                const pending = autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true });
                 await vi.advanceTimersByTimeAsync(20_000);
                 await expect(pending).resolves.toBeNull();
                 expect(qqQueries()).toEqual([WITH_ALBUM]);
@@ -1066,13 +1085,13 @@ describe('autoMatchBestLyric', () => {
         it('does not search again when the search with the album finds a song taken', async () => {
             const asWritten = qqOf('Main Theme', 'TENMON', ALBUM, 88000);
             searchQQLyricsMock.mockResolvedValue([asWritten]);
-            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM })).toMatchObject({ source: 'qq', id: asWritten.id });
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true })).toMatchObject({ source: 'qq', id: asWritten.id });
             expect(qqQueries()).toEqual([WITH_ALBUM]);
         });
 
         it('searches once for a song with no album', async () => {
             searchQQLyricsMock.mockResolvedValue([]);
-            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000)).toBeNull();
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { retryWithoutAlbum: true })).toBeNull();
             expect(qqQueries()).toEqual([WITHOUT_ALBUM]);
         });
 
@@ -1080,7 +1099,7 @@ describe('autoMatchBestLyric', () => {
             searchQQLyricsMock.mockResolvedValue([]);
             const searchAlias = vi.fn(async () => ({ song: {} as SongResult, title: 'メインテーマ', artist: '天門' }));
             const alternateArtist = vi.fn(async () => 'てんもん');
-            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, searchAlias, alternateArtist })).toBeNull();
+            expect(await autoMatchBestLyric('Main Theme', 'TENMON', 88000, { album: ALBUM, retryWithoutAlbum: true, searchAlias, alternateArtist })).toBeNull();
             expect(qqQueries()).toEqual([
                 WITH_ALBUM,
                 WITHOUT_ALBUM,
