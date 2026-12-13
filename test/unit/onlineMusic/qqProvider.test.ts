@@ -49,6 +49,7 @@ import {
 import { toHostUser } from '@/mods/folium/registries/sourceDtos';
 import { answerQqBackend, hostQqCollection as normalizeQqCollection, hostQqSong as normalizeQqSong, lazyQq } from '../helpers/qqSource';
 import { describeQqFailure } from '../../../sources/qq/core/qqFailure';
+import { getQqArtistAliases } from '../../../sources/qq/core/qqArtistAliases';
 import { QQ_API_BASE_MISSING, QQ_ONLINE_REQUEST_LIMIT_MS } from '../../../sources/qq/core/qqTransport';
 import { autoRetryDelaysMs, onlineFailureOf } from '@/services/onlineMusic/failure/onlineFailureCase';
 import { OnlineProviderError } from '@/types/onlineMusic';
@@ -436,9 +437,41 @@ describe('qqProvider', () => {
         });
 
         it('splits a foreign name that lists several, and leaves out the singer\'s own name', async () => {
-            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('002JptyK0sIn6P', '宇多田光', '宇多田ヒカル、Utada Hikaru／宇多田光')] } } });
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('002JptyK0sIn6P', '宇多田光', '宇多田ヒカル、Utada Hikaru；宇多田光')] } } });
             await expect(qqProvider.lyrics!.getArtistAliases!([songBy('002JptyK0sIn6P', '宇多田光')]))
                 .resolves.toEqual({ '002JptyK0sIn6P': ['宇多田ヒカル', 'Utada Hikaru'] });
+        });
+
+        it('keeps a foreign name with a slash in it whole', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('acdc', 'AC/DC乐队', 'AC/DC')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('acdc', 'AC/DC乐队')])).resolves.toEqual({ acdc: ['AC/DC'] });
+        });
+
+        it('reads the name in brackets after the singer\'s name when the foreign name is empty', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('003ThDIz2eiWUl', '曹英沃 (조영욱)', '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('003ThDIz2eiWUl', '曹英沃')])).resolves.toEqual({ '003ThDIz2eiWUl': ['조영욱'] });
+        });
+
+        it.each(['台湾男歌手', '日本女歌手', '乐队', '組合', '原唱'])('reads no bracket that describes the singer (%s)', async (note) => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${note})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({});
+        });
+
+        it('lists only the singers it was asked for', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'), singer('not-asked', '别人', 'Someone')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({ '001YpeWE18tFes': ['あいみょん'] });
+        });
+
+        // The source's own answer, before the host's adapter (which keeps only the songs' artists anyway).
+        it('answers, by itself, only for the singers it asked about', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'), singer('not-asked', '别人', 'Someone')] } } });
+            const song = normalizeQqSongDto({ ...SEARCH_ITEM, singer: [{ id: 1, mid: '001YpeWE18tFes', name: '爱缪' }] });
+            await expect(getQqArtistAliases([song])).resolves.toEqual({ '001YpeWE18tFes': ['あいみょん'] });
+        });
+
+        it('reads nothing of a refused request that still carries data', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 500001, data: SINGER_DETAIL } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({});
         });
 
         it('asks nothing for singers with no mid', async () => {
