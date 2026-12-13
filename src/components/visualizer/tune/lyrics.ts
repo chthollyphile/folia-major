@@ -70,7 +70,7 @@ type Prepared = ReturnType<typeof prepareLyrics>[number];
 const space = /\s/u;
 // Closing marks stay with the character before them, opening marks with the one after.
 const closing = /[，。、！？：；,.!?:;)\]}）】」』》〉…~〜ーっッ]/u;
-const opening = /[(\[{（【「『《〈]/u;
+const opening = /[([{（【「『《〈]/u;
 const wide = (char: string) => (char.codePointAt(0) ?? 0) >= 0x2e80;
 
 function breakable(letters: Letter[], i: number) {
@@ -191,8 +191,8 @@ function sungCount(item: Banner, now: number) {
 export function layoutLyrics(plan: LyricPlan, cols: number, now: number, active: number): LyricLayout[] {
     // The banner being sung is the last part of the active line whose singing has started.
     const parts = plan.byIndex.get(active) ?? [];
-    let current = parts[0];
-    for (const part of parts) if (part.start <= now) current = part;
+    let current: Banner | undefined;
+    for (const part of parts) if (!current || part.start <= now) current = part;
     const layout: LyricLayout[] = [];
     const focus = current ? sungLeft(current, now, cols, plan.speed) : 0;
     if (current) layout.push({ item: current, left: focus, lit: sungCount(current, now), light: 0.5 });
