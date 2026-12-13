@@ -125,7 +125,7 @@ export const visualizerCommands: CommandPaletteCommand[] = [
         execute: (_input, context) => {
             const { t } = context.shared;
             const behind = context.visualizer.cycleNebbiaBehind();
-            context.shared.setStatusMsg({ type: 'success', text: `${t('options.nebbiaBehind', 'Outside the window')}: ${t(`options.nebbiaBehind_${behind}`, behind)}` });
+            context.shared.setStatusMsg({ type: 'success', text: `${t('options.nebbiaBehind', 'Outside the window')}: ${t(`options.nebbiaBehind_${behind}`, behind)}`, channel: 'setting:nebbia_tuning:behind' });
             return true;
         },
     }),
@@ -140,7 +140,7 @@ export const visualizerCommands: CommandPaletteCommand[] = [
         execute: (_input, context) => {
             const { t } = context.shared;
             const glass = context.visualizer.cycleNebbiaGlass();
-            context.shared.setStatusMsg({ type: 'success', text: `${t('options.nebbiaGlass', 'Front glass')}: ${t(`options.nebbiaGlass_${glass}`, glass)}` });
+            context.shared.setStatusMsg({ type: 'success', text: `${t('options.nebbiaGlass', 'Front glass')}: ${t(`options.nebbiaGlass_${glass}`, glass)}`, channel: 'setting:nebbia_tuning:glass' });
             return true;
         },
     }),

@@ -272,6 +272,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'minimizeToTray' : 'minimizeToTaskbar')),
+            channel: `setting:${MINIMIZE_TO_TRAY_STORAGE_KEY}`,
         });
     },
     handleToggleCloseToTray: (enable) => {
@@ -283,6 +284,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'closeToTray' : 'closeToQuit')),
+            channel: `setting:${CLOSE_TO_TRAY_STORAGE_KEY}`,
         });
     },
     handleToggleVoiceInputPause: (enable) => {
@@ -294,6 +296,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'voiceInputPauseOn' : 'voiceInputPauseOff')),
+            channel: `setting:${VOICE_INPUT_PAUSE_STORAGE_KEY}`,
         });
     },
     // The main process owns the authoritative value: it decides whether any mod
@@ -324,6 +327,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'preventDisplaySleepOn' : 'preventDisplaySleepOff')),
+            channel: `setting:${PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK_STORAGE_KEY}`,
         });
     },
     handleToggleHideTaskbarIcon: (enable) => {
@@ -335,6 +339,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'taskbarHidden' : 'taskbarRestored')),
+            channel: `setting:${HIDE_TASKBAR_ICON_STORAGE_KEY}`,
         });
     },
     handleToggleHideRemoteControlTaskbarIcon: (enable) => {
@@ -415,6 +420,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'wallpaperModeOn' : 'wallpaperModeOff')),
+            channel: `setting:${WALLPAPER_MODE_STORAGE_KEY}`,
         });
     },
     // macOS-only: explicit override for the position-aware Dock auto-hide. The main process applies
@@ -428,6 +434,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'macWallpaperAutohideDockOn' : 'macWallpaperAutohideDockOff')),
+            channel: `setting:${WALLPAPER_MAC_AUTOHIDE_DOCK_STORAGE_KEY}`,
         });
     },
     handleToggleOpenPlayerOnLaunch: (enable) => {
@@ -436,6 +443,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'openPlayerOnLaunch' : 'openHomeOnLaunch')),
+            channel: `setting:${OPEN_PLAYER_ON_LAUNCH_STORAGE_KEY}`,
         });
     },
     // The main process owns the value: it adds the Chromium switch before the next launch's GPU process starts.
@@ -451,6 +459,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.gpuPreferenceChanged'),
+            channel: `setting:${GPU_PREFERENCE_STORAGE_KEY}`,
         });
     },
     // The main process owns the value: it switches the window's throttling and tells the renderer.
@@ -463,6 +472,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'backgroundThrottlingOn' : 'backgroundThrottlingOff')),
+            channel: `setting:${BACKGROUND_THROTTLING_STORAGE_KEY}`,
         });
     },
     handleToggleUiZoom: (enable) => {
@@ -494,6 +504,7 @@ function applyUiZoom(
         text: enabled
             ? i18n.t('notifications.uiZoomChanged', { percent: step })
             : i18n.t('notifications.uiZoomOff'),
+        channel: `setting:${UI_ZOOM_STEP_STORAGE_KEY}`,
     });
 }
 

@@ -137,6 +137,7 @@ export const useVisualizerSettingsStore = create<VisualizerSettingsState>((set, 
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (disable ? 'vignetteOff' : 'vignetteOn')),
+            channel: 'setting:disable_visualizer_vignette',
         });
     },
     handleToggleDisableVisualizerGeometricBackground: (disable) => {
@@ -145,6 +146,7 @@ export const useVisualizerSettingsStore = create<VisualizerSettingsState>((set, 
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (disable ? 'geometricBgHidden' : 'geometricBgShown')),
+            channel: 'setting:disable_visualizer_geometric_background',
         });
     },
     handleSetBackgroundOpacity: (opacity) => {

@@ -535,6 +535,7 @@ export function useThemeController({
             type: 'info',
             text: t('notifications.themeTitle'),
             subtitle: t('notifications.' + (enabled ? 'customThemePreferredOn' : 'customThemePreferredOff')),
+            channel: `setting:${CUSTOM_THEME_PREFERRED_KEY}`,
         });
     };
 
@@ -544,6 +545,7 @@ export function useThemeController({
             type: 'info',
             text: t('notifications.themeTitle'),
             subtitle: t('notifications.' + (enabled ? 'autoSwitchThemeOn' : 'autoSwitchThemeOff')),
+            channel: 'setting:theme_auto_switch_enabled',
         });
     };
 
@@ -553,6 +555,7 @@ export function useThemeController({
             type: 'info',
             text: t('notifications.themeTitle'),
             subtitle: t('notifications.' + (enabled ? 'autoGenerateThemeOn' : 'autoGenerateThemeOff')),
+            channel: 'setting:theme_auto_generate_enabled',
         });
     };
 
@@ -562,6 +565,7 @@ export function useThemeController({
             type: 'info',
             text: t('notifications.themeTitle'),
             subtitle: t(source === 'cover' ? 'notifications.themeSourceCover' : 'notifications.themeSourceAi'),
+            channel: 'setting:theme_generation_source',
         });
     };
 

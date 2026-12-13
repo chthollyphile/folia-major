@@ -402,6 +402,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (behavior === 'next' ? 'queueInsertNext' : 'queueAppend')),
+            channel: 'setting:queue_add_behavior',
         });
     },
     handleToggleAutoPlayOnLaunch: (enable) => {
@@ -410,6 +411,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'autoPlayOnLaunchOn' : 'autoPlayOnLaunchOff')),
+            channel: `setting:${AUTO_PLAY_ON_LAUNCH_KEY}`,
         });
     },
     handleToggleTranscodeFallback: (enable) => {
