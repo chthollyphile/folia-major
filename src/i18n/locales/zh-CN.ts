@@ -703,7 +703,16 @@ export default {
     "noPlaylists": "没有可以加入的歌单",
     "actionFailed": "没有成功",
     "actionStale": "这一项已经不在原处，请再试一次",
-    "actionUnsupported": "这个集合不支持这个操作"
+    "actionUnsupported": "这个集合不支持这个操作",
+    "deleteMode": "移除歌曲",
+    "deleteModeTitle": "移除模式",
+    "deleteModeHint": "按 × 把歌移出这张歌单，文件和曲库不受影响",
+    "deleteModeCount": "已移出 {{count}} 首，退出移除模式时保存",
+    "deleteModeUndo": "撤销",
+    "deleteModeRedo": "重做",
+    "deleteModeDone": "完成",
+    "deleteModeRemoveItem": "把「{{title}}」移出歌单",
+    "deleteModeSaved": "已从歌单移出 {{count}} 首"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "未登录",
