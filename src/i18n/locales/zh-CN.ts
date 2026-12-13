@@ -4328,7 +4328,7 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
-    "tuneFontCredit": "歌词的像素字体是 Fusion Pixel Font（合并了 Ark Pixel、Galmuri、BoutiqueBitmap9x9），按 SIL Open Font License 1.1 授权，许可证全文随应用附在 licenses/tune 目录。",
+    "tuneFontCredit": "像素歌词用的是基于 Fusion Pixel Font 的子集（合并了 Ark Pixel、Galmuri、BoutiqueBitmap9x9），按 SIL Open Font License 1.1 授权。",
     "tuneFontCreditLink": "字体主页",
     "metaphorCameraSection": "镜头",
     "metaphorCutPace": "切换快慢",

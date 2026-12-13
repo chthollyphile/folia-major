@@ -4328,7 +4328,7 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
-    "tuneFontCredit": "Lời bài hát dùng phông Fusion Pixel Font (gộp từ Ark Pixel, Galmuri và BoutiqueBitmap9x9) theo giấy phép SIL Open Font License 1.1; toàn văn giấy phép đi kèm ứng dụng trong licenses/tune.",
+    "tuneFontCredit": "Lời bài hát dạng điểm ảnh dùng một tập con dựa trên phông Fusion Pixel Font (gộp từ Ark Pixel, Galmuri và BoutiqueBitmap9x9) theo giấy phép SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Trang phông chữ",
     "metaphorCameraSection": "Máy quay",
     "metaphorCutPace": "Nhịp cắt cảnh",

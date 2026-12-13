@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Group, Link, PictureGrid } from '../../modal/settings/kit';
+import { Group, Link, PictureGrid, Row } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { paintActor } from './actor';
 import { characters, type Character, type TuneTuning } from './tuning';
@@ -35,13 +35,18 @@ export default function TuneSettingsPanel({ t, tuning, onTuningChange }: Visuali
             def={{ id: 'vis-tune-character', titleKey: 'options.tuneCharacter' }}
             foot={<>{t('options.tuneFontCredit')} <Link href={FONT_URL}>{t('options.tuneFontCreditLink')}</Link></>}
         >
-            <PictureGrid
-                value={tuning.character}
-                label={t('options.tuneCharacter')}
-                columns={3}
-                options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
-                picture={picture}
-                onChange={character => onTuningChange({ character })}
+            <Row
+                below={(
+                    <PictureGrid
+                        className="-mx-4"
+                        value={tuning.character}
+                        label={t('options.tuneCharacter')}
+                        columns={3}
+                        options={characters.map(value => ({ value, label: t(`options.tuneName_${value}`) }))}
+                        picture={picture}
+                        onChange={character => onTuningChange({ character })}
+                    />
+                )}
             />
         </Group>
     );

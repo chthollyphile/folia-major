@@ -41,13 +41,21 @@ export function palette(theme: Theme): Palette {
 const hex = (rgb: number[]) => (Math.round(rgb[0] * 255) << 16) | (Math.round(rgb[1] * 255) << 8) | Math.round(rgb[2] * 255);
 
 export async function createRuntime(host: HTMLDivElement, song: Song, signal: AbortSignal, read: () => RuntimeProps) {
-    const [pixi, bytes] = await Promise.all([loadPixi(), fetch(fontUrl, { signal }).then(response => response.arrayBuffer())]);
+    const [pixi, bytes] = await Promise.all([loadPixi(), fetch(fontUrl, { signal }).then((response) => {
+        if (!response.ok) throw new Error(`Tune: font ${response.status}`);
+        return response.arrayBuffer();
+    })]);
     const font = pixelFont(bytes);
     const resolution = Math.min(2, window.devicePixelRatio || 1);
     const options = { backgroundAlpha: 0, antialias: false, useBackBuffer: false, powerPreference: 'high-performance', resolution, autoDensity: false } as const;
     const context = await makePixiContext(pixi, options, signal);
     const app = new pixi.Application();
     await app.init({ ...context, ...options, preference: 'webgl', autoStart: false, sharedTicker: false });
+    if (app.renderer.name !== 'webgl') {
+        // The grid shader is GLSL only: without WebGL the host falls back to plain text.
+        app.destroy({ removeView: true });
+        throw new Error('Tune requires WebGL');
+    }
     const canvas = app.canvas;
     canvas.style.cssText = 'width:100%;height:100%;display:block';
     let elapsed = 0;
@@ -116,16 +124,30 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
         const rows = Math.max(1, Math.round(h / (2 * cell)));
         const top = Math.ceil(props.reserveTop / (h / rows));
         const next = [cols, rows, weight, top].join('/');
-        if (w !== app.screen.width || h !== app.screen.height) app.renderer.resize(w, h);
+        const density = Math.min(2, window.devicePixelRatio || 1);
+        if (w !== app.screen.width || h !== app.screen.height || density !== app.renderer.resolution) {
+            app.renderer.resize(w, h, density);
+        }
         if (key !== next) {
+            // Build the new set first: if anything throws, the old one stays whole and keeps drawing.
+            const nextGrid = new Grid(cols, rows);
+            const nextPlan = planLyrics(prepared, nextGrid, font.height, top);
+            const nextView = display(pixi, app, nextGrid, weight);
+            let nextLyrics: ReturnType<typeof lyricLayer>;
+            try {
+                nextLyrics = lyricLayer(pixi, nextView.front);
+                nextLyrics.setWeight((weight - 500) / 1000);
+            } catch (error) {
+                nextView.destroy();
+                throw error;
+            }
             lyrics?.destroy();
             view?.destroy();
-            grid = new Grid(cols, rows);
+            grid = nextGrid;
             back = new Grid(cols, rows);
-            plan = planLyrics(prepared, grid, font.height, top);
-            view = display(pixi, app, grid, weight);
-            lyrics = lyricLayer(pixi, view.front);
-            lyrics.setWeight((weight - 500) / 1000);
+            plan = nextPlan;
+            view = nextView;
+            lyrics = nextLyrics;
             key = next;
         }
         frame(true);
@@ -135,13 +157,20 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
     }
 
     const observer = new ResizeObserver(refresh);
+    let destroyed = false;
     const destroy = () => {
+        if (destroyed) return;
+        destroyed = true;
         observer.disconnect();
         app.stop();
         app.ticker.remove(tick);
-        lyrics?.destroy();
-        view?.destroy();
-        app.destroy({ removeView: true }, { children: true });
+        try {
+            lyrics?.destroy();
+            view?.destroy();
+        } finally {
+            // Whatever the layers did, the WebGL context and the canvas go.
+            app.destroy({ removeView: true }, { children: true });
+        }
     };
     try {
         signal.throwIfAborted();

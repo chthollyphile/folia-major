@@ -4328,7 +4328,7 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
-    "tuneFontCredit": "Lirik memakai Fusion Pixel Font (gabungan Ark Pixel, Galmuri, dan BoutiqueBitmap9x9) dengan SIL Open Font License 1.1; teks lisensi lengkapnya disertakan di aplikasi pada licenses/tune.",
+    "tuneFontCredit": "Lirik piksel memakai subset berbasis Fusion Pixel Font (gabungan Ark Pixel, Galmuri, dan BoutiqueBitmap9x9) dengan SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Halaman font",
     "metaphorCameraSection": "Kamera",
     "metaphorCutPace": "Tempo potongan",

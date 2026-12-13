@@ -9,8 +9,11 @@ type Letter = { char: string; offset: number; glyph: Glyph; startTime: number };
 
 export function pixelFont(bytes: ArrayBuffer) {
     const view = new DataView(bytes);
-    const rows = view.getUint8(4);
-    const count = view.getUint32(8, true);
+    const magic = bytes.byteLength >= 12 ? String.fromCharCode(...new Uint8Array(bytes, 0, 4)) : '';
+    const rows = magic ? view.getUint8(4) : 0;
+    const count = magic ? view.getUint32(8, true) : 0;
+    // A page served in place of the font (a gateway's index.html for a stale hashed name) must not be read as glyphs.
+    if (magic !== 'FPX1' || bytes.byteLength < 12 + count * (5 + rows * 2)) throw new Error('Tune: not a pixel font');
     const cache = new Map<number, Glyph>();
     return {
         height: Math.ceil(rows / 2),
@@ -26,7 +29,8 @@ export function pixelFont(bytes: ArrayBuffer) {
                 else hi = mid;
             }
             const found = lo < count && view.getUint32(12 + lo * 4, true) === code;
-            const width = found ? view.getUint8(12 + count * 4 + lo) : /\s/u.test(char) ? 4 : 10;
+            // Marks and format characters the font lacks (zero-width space, joiners, variation selectors) take no room.
+            const width = found ? view.getUint8(12 + count * 4 + lo) : /[\p{M}\p{Cf}]/u.test(char) ? 0 : /\s/u.test(char) ? 4 : 10;
             const pixels: Pixel[] = [];
             const bits = (y: number) => {
                 if (y >= rows) return 0;
@@ -82,11 +86,12 @@ function breakable(letters: Letter[], i: number) {
 
 // A line wider than the screen becomes several banners of similar width, broken at spaces or between CJK characters.
 export function wrapLine(line: Prepared, max: number): Prepared[] {
-    if (line.width <= max || line.letters.length < 2) return [line];
-    const parts = Math.ceil(line.width / max);
+    if (line.width <= max || line.letters.length < 2 || max < 1) return [line];
+    // A sliver of a screen cannot cut more parts than there are glyphs.
+    const parts = Math.min(Math.ceil(line.width / max), line.letters.length);
     const cuts: number[] = [];
     let from = 0;
-    for (let part = 1; part < parts; part++) {
+    for (let part = 1; part < parts && from < line.letters.length - 1; part++) {
         const ideal = line.width * part / parts;
         let best = -1;
         for (let i = from + 1; i < line.letters.length; i++) {
@@ -147,13 +152,15 @@ export function planLyrics(song: ReturnType<typeof prepareLyrics>, grid: Grid, h
         const y = first + lane * pitch + Math.max(0, Math.floor((pitch - height) / 2));
         return { ...line, spawn, y, crowded };
     });
-    const items = planned.filter(item => !item.crowded).map(item => ({
-        ...item,
-        // A line that had to accelerate must not jump back to the right when singing ends.
-        exit: sungLeft(item, item.end, cols, speed),
-    }));
+    const items: (typeof planned[number] & { exit: number })[] = [];
+    // The same objects in both: the lyric layer keeps a banner's texture by identity, across the sung and idle states.
     const byIndex = new Map<number, typeof planned>();
-    for (const item of planned) byIndex.set(item.index, [...byIndex.get(item.index) ?? [], item]);
+    for (const line of planned) {
+        // A line that had to accelerate must not jump back to the right when singing ends.
+        const item = line.crowded ? line : { ...line, exit: sungLeft(line, line.end, cols, speed) };
+        if (item !== line) items.push(item as typeof items[number]);
+        byIndex.set(item.index, [...byIndex.get(item.index) ?? [], item]);
+    }
     return { items, byIndex, speed, height };
 }
 

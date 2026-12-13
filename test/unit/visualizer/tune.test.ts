@@ -19,6 +19,11 @@ describe('Tune', () => {
         expect(font.glyph('A')).toEqual({ width: 3, pixels: [[0, 0, '\u00fd'], [1, 0, '\u00fe'], [2, 0, '\u00ff']] });
     });
 
+    it('refuses a page served in place of the font', () => {
+        expect(() => pixelFont(new TextEncoder().encode('<!doctype html><html></html>').buffer)).toThrow();
+        expect(() => pixelFont(bytes.buffer.slice(0, 20))).toThrow();
+    });
+
     it('lights repeated words at their own time after seeking', () => {
         const song = prepareLyrics([{ ...line('A  A', 1), words: [
             { text: 'A', startTime: 1, endTime: 2 },
@@ -48,6 +53,20 @@ describe('Tune', () => {
         const [prepared] = prepareLyrics([line('星星星星，星星星星', 0)], tallFont);
         const parts = wrapLine(prepared, 60);
         expect(parts.map(part => part.letters.map(letter => letter.char).join(''))).toEqual(['星星星星，', '星星星星']);
+    });
+
+    it('plans a sliver of a screen without hanging or losing glyphs', () => {
+        const song = prepareLyrics([line('aaaa bbbb cccc dddd', 0, 8), line('星星星星，星星星星', 8)], tallFont);
+        for (let cols = 1; cols <= 16; cols++) {
+            const plan = planLyrics(song, new Grid(cols, 180), tallFont.height);
+            const kept = [...plan.byIndex.values()].flat().map(part => part.letters.length).reduce((a, b) => a + b, 0);
+            expect(kept).toBeGreaterThan(0);
+        }
+    });
+
+    it('gives zero-width marks and joiners no room', () => {
+        const [prepared] = prepareLyrics([line('a\u200Bb\uFE0F', 0)], tallFont);
+        expect(prepared.width).toBe(20);
     });
 
     it('keeps banners apart on each lane and below the reserved top', () => {

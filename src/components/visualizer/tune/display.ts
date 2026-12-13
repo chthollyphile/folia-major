@@ -122,6 +122,7 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
             sprite.position.set(Math.round(s.x * width / grid.cols), Math.round(s.y * height / grid.rows));
         },
         destroy() {
+            if (mesh.destroyed) return;
             front.destroy({ children: true });
             sprite.destroy();
             texture.destroy(true);

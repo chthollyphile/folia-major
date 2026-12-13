@@ -4328,7 +4328,7 @@ export default {
     "tuneName_deepseek": "DeepSeek",
     "tuneName_gemini": "Gemini",
     "tuneName_folia": "Folia",
-    "tuneFontCredit": "The lyrics use Fusion Pixel Font (which merges Ark Pixel, Galmuri and BoutiqueBitmap9x9) under the SIL Open Font License 1.1; the full license texts ship with the app in licenses/tune.",
+    "tuneFontCredit": "The pixel lyrics use a subset based on Fusion Pixel Font (which merges Ark Pixel, Galmuri and BoutiqueBitmap9x9), under the SIL Open Font License 1.1.",
     "tuneFontCreditLink": "Font homepage",
     "metaphorCameraSection": "Camera",
     "metaphorCutPace": "Cutting pace",
