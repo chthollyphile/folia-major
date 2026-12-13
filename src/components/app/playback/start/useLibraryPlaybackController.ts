@@ -1161,10 +1161,6 @@ export function useLibraryPlaybackController({
         userId,
     ]);
 
-    const onMatchNavidromeSong = useCallback(async () => {
-        setStatusMsg({ type: 'info', text: t('navidrome.fetchingLyrics')});
-    }, [setStatusMsg, t]);
-
     const handleUpdateLocalLyrics = useCallback(async (content: string, isTranslation: boolean, fileName?: string) => {
         if (!isLocalPlaybackSong(currentSong)) return;
 
@@ -1782,7 +1778,6 @@ export function useLibraryPlaybackController({
         handleLocalQueueAdd,
         onPlayLocalSong,
         onPlayNavidromeSong,
-        onMatchNavidromeSong,
         handleUpdateLocalLyrics,
         handleChangeLyricsSource,
         handleImportOnlineLyrics,
