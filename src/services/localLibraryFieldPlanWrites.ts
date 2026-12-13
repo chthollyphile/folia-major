@@ -318,21 +318,23 @@ const coverPictureChange = (before: LocalSong, after: LocalSong): LocalSongCover
 
 /**
  * Records the outcome of an automatic search that found nothing or failed, worked out from the state stored now (a
- * failure counts on from the last one); the song's fields are not touched. Nothing is written once `signal` is aborted,
+ * failure counts on from the last one; undefined forgets the state); the song's fields are not touched. Nothing is written once `signal` is aborted,
  * nor for a record whose tags are not read (yet): what was searched for was not what its tags say.
  */
-export const recordLocalSongMetadataMatchState = async (
+export const recordLocalSongMetadataMatchState = (
     songId: string,
-    next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState,
+    next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState | undefined,
     options: { signal?: AbortSignal } = {},
-): Promise<void> => {
-    await appDatabase.transaction('rw', [appDatabase.local_music], async () => {
-        if (options.signal?.aborted) return;
+): Promise<boolean> => (
+    // Whether it wrote: false when aborted, or when the song is gone or not ready for a field plan.
+    appDatabase.transaction('rw', [appDatabase.local_music], async () => {
+        if (options.signal?.aborted) return false;
         const song = await appDatabase.local_music.get(songId);
-        if (!song || options.signal?.aborted || !isLocalSongReadyForFieldPlan(song)) return;
+        if (!song || options.signal?.aborted || !isLocalSongReadyForFieldPlan(song)) return false;
         await appDatabase.local_music.put(sanitizeLocalSongForStorage({ ...song, metadataMatchState: next(song.metadataMatchState) }));
-    });
-};
+        return true;
+    })
+);
 
 /** The fields a lyric match writes. Nothing else of the song is touched by it. */
 export type LocalSongLyricPatch = Partial<Pick<

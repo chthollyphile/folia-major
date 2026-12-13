@@ -23,6 +23,7 @@ import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation, setLocalFolderIgnored } from './localLibraryFolderIgnore';
 import { LOCAL_MUSIC_UPDATED_EVENT, notifyLocalMusicUpdated } from './localMusicEvents';
 import { handleLocalSongFilesChanged } from './localMetadataFill';
+import { autoMatchedCoverLane } from './localMetadataCoverDownloads';
 
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
@@ -1512,6 +1513,7 @@ async function importFolderContents(
         );
 
         if (diffPlan.removedSongs.length > 0) {
+            autoMatchedCoverLane.drop(diffPlan.removedSongs.map(song => song.id));
             for (const song of diffPlan.removedSongs) {
                 fileHandleMap.delete(song.id);
                 await dbDeleteLocalSong(song.id);
@@ -1555,6 +1557,8 @@ async function importFolderContents(
 export async function deleteLocalSong(id: string): Promise<void> {
     // Remove fileHandle from memory
     fileHandleMap.delete(id);
+    // A matched cover still downloading for the song must not write a picture for a song that is gone.
+    autoMatchedCoverLane.drop([id]);
     await Promise.all([
         dbDeleteLocalSong(id),
         removeCachedCover(`cover_local_${id}`),
@@ -1818,6 +1822,7 @@ export async function deleteSongsByIds(songIds: string[]): Promise<void> {
         localCoverAssetRequestMap.delete(id);
         songsWithoutEmbeddedCover.delete(id);
     });
+    autoMatchedCoverLane.drop(uniqueSongIds);
     await Promise.all([
         dbDeleteLocalSongs(uniqueSongIds),
         ...uniqueSongIds.map(id => removeCachedCover(`cover_local_${id}`)),
@@ -2132,6 +2137,7 @@ async function deleteFolderContents(folderName: string): Promise<void> {
         localCoverAssetRequestMap.delete(id);
         songsWithoutEmbeddedCover.delete(id);
     });
+    autoMatchedCoverLane.drop(songIdsToDelete);
     await Promise.all([
         dbDeleteLocalSongs(songIdsToDelete),
         ...songIdsToDelete.map(id => removeCachedCover(`cover_local_${id}`)),
