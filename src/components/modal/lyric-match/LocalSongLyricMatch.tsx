@@ -71,14 +71,15 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
     // What the window searches for at first and scores against: the song as it is shown.
     const songInfo = useMemo(() => localSongLyricMatchInfo(song, shown ?? undefined), [song, shown]);
 
-    // Searching by hand lets the song's automatic lyric search go again, if it stopped after misses in a row.
+    // Searching by hand, or any search of the window finding a candidate, lets the song's automatic lyric search go
+    // again, if it stopped after misses in a row.
     const songId = song.id;
-    const onSearchByHand = useCallback(() => {
+    const letSearchGo = useCallback(() => {
         void forgetLocalSongLyricSearchMisses([songId]).catch((error: unknown) => {
             console.warn('[LyricMatch] Letting the song\'s lyric search go again failed:', error);
         });
     }, [songId]);
-    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead, onSearchByHand });
+    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead, onSearchByHand: letSearchGo, onFound: letSearchGo });
     const { source, selectedResult } = search;
 
     // A chosen result turns the lyrics switch to the match.

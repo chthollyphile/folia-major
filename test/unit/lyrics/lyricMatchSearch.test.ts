@@ -273,6 +273,43 @@ describe('the search of the lyric match window', () => {
         expect(shown()).toEqual({ results: [], chosen: null, searching: false });
     });
 
+    it('tells of every search that found a candidate (its own first, another tab, the box), and of none that found nothing', async () => {
+        const onFound = vi.fn();
+        await draw(named, { onFound });
+        // The window's own first search, still under way: nothing yet.
+        expect(onFound).not.toHaveBeenCalled();
+        await does(() => lastAsked().answer([]));
+        expect(onFound).not.toHaveBeenCalled();
+
+        await does(() => search.setSource('kugou'));
+        await does(() => lastAsked().answer([result('k')]));
+        expect(onFound).toHaveBeenCalledOnce();
+
+        await searchFor('typed words');
+        await does(() => lastAsked().answer([result('t')]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+
+        await searchFor('nothing like it');
+        await does(() => lastAsked().answer([]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+
+        // An answer a later search overtook is not this one's.
+        await searchFor('first');
+        const overtaken = lastAsked();
+        await searchFor('second');
+        await does(() => overtaken.answer([result('x')]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+        await does(() => lastAsked().answer([result('y')]));
+        expect(onFound).toHaveBeenCalledTimes(3);
+    });
+
+    it('tells of a candidate found by the window\'s own first search', async () => {
+        const onFound = vi.fn();
+        await draw(named, { onFound });
+        await does(() => lastAsked().answer([result('a')]));
+        expect(onFound).toHaveBeenCalledOnce();
+    });
+
     it('tells of a search by hand (the box submitted), not of the window\'s own first search nor of another tab', async () => {
         const onSearchByHand = vi.fn();
         await draw(named, { onSearchByHand });

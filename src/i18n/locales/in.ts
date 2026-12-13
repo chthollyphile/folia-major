@@ -5570,7 +5570,7 @@ export default {
     "lyricOriginManual": "Dicocokkan manual",
     "lyricOriginMod": "Dari mod",
     "lyricOriginSearchStopped": "Tak ditemukan · cari otomatis berhenti",
-    "lyricOriginSearchStoppedHint": "Lirik lagu ini tidak ditemukan dua kali berturut-turut, jadi tidak lagi dicari online saat diputar. Cari atau pilih lirik di “Cocokkan lirik”, atau jalankan “Cocokkan otomatis lirik terbaik”, untuk melanjutkan; mengubah judul, artis, atau file, atau sumber baru, juga melanjutkannya.",
+    "lyricOriginSearchStoppedHint": "Lirik lagu ini tidak ditemukan dua kali berturut-turut, jadi tidak lagi dicari online saat diputar. Cari atau pilih lirik di “Cocokkan lirik”, atau jalankan “Cocokkan otomatis lirik terbaik”, untuk melanjutkan; mengubah judul, artis, atau file, atau sumber baru, juga melanjutkannya, begitu pula menyalakan “Gunakan Lirik Terbaik Otomatis”.",
     "restoreToFileMetadata": "Pulihkan metadata file",
     "restoreToFileMetadataHint": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap",
     "restoreToFileMetadataNothing": "Pencocokan otomatis tidak mengubah apa pun pada lagu ini",

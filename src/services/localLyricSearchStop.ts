@@ -97,7 +97,8 @@ export const hasStoppingLyricSearchMisses = (song: Pick<LocalSong, 'lyricSearchM
 /**
  * The misses after one more for `ask` at `now`: counted on from those stored for the same search, else from one.
  * Undefined when it does not count: the last counted miss of the same search was less than
- * LOCAL_LYRIC_SEARCH_MISS_GAP_MS before.
+ * LOCAL_LYRIC_SEARCH_MISS_GAP_MS before. One stamped later than now (the clock was turned back) holds nothing back:
+ * the miss counts, stamped now.
  */
 export const nextLyricSearchMisses = (
     song: Pick<LocalSong, 'lyricSearchMisses'>,

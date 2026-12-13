@@ -23,7 +23,7 @@ const env = vi.hoisted(() => ({
     saveLocal: vi.fn(),
     saveLocalNoMatch: vi.fn(),
     /** The options the piece gave the search the last time it drew. */
-    searchOptions: null as null | { onSearchByHand?: () => void },
+    searchOptions: null as null | { onSearchByHand?: () => void; onFound?: () => void },
     forgetMisses: vi.fn(async () => []),
 }));
 
@@ -187,6 +187,16 @@ describe('the three kinds of lyric match window, between the window and the save
         expect(env.forgetMisses).not.toHaveBeenCalled();
         await act(async () => {
             env.searchOptions?.onSearchByHand?.();
+        });
+        expect(env.forgetMisses.mock.calls).toEqual([[['l1']]]);
+    });
+
+    it('a local file: a search of the window that finds a candidate lets the song\'s stopped automatic lyric search go again', async () => {
+        env.forgetMisses.mockClear();
+        await draw(LocalSongLyricMatch, localSong);
+        expect(env.forgetMisses).not.toHaveBeenCalled();
+        await act(async () => {
+            env.searchOptions?.onFound?.();
         });
         expect(env.forgetMisses.mock.calls).toEqual([[['l1']]]);
     });

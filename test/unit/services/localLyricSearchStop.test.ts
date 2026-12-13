@@ -94,7 +94,11 @@ const heldAnswer = () => {
             resolve(outcome === 'found' ? found() : null);
         };
     }));
-    return { settle: (outcome: AutoMatchOutcome) => settle(outcome) };
+    return {
+        settle: (outcome: AutoMatchOutcome) => settle(outcome),
+        /** Waits until the match has begun (its caller read the record and asked). */
+        begun: () => vi.waitFor(() => expect(settle).toBeTypeOf('function')),
+    };
 };
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -233,7 +237,7 @@ describe('the stop on a local song\'s automatic lyric search', () => {
         await appDatabase.local_music.put(record({ lyricSearchMisses: undefined }));
         const held = heldAnswer();
         const played = play();
-        await flush();
+        await held.begun();
         await forgetLocalSongLyricSearchMisses([SONG_ID]);
         held.settle('none');
         await played;
@@ -329,11 +333,35 @@ describe('the stop on a local song\'s automatic lyric search', () => {
         expect((await stored()).lyricSearchMisses).toMatchObject({ count: 1, bestLyric: true });
     });
 
+    it('stays stopped when "best lyric" is turned off: that asks less, not more', async () => {
+        vi.mocked(autoMatchBestLyric).mockImplementation(answer('none'));
+        await play();
+        await play();
+        expect((await stored()).lyricSearchMisses).toMatchObject({ count: 2, sources: ['qq'], bestLyric: true });
+
+        lyricSettings.autoUseBestLyric = false;
+        expect(await isLocalSongLyricSearchStopped(await stored())).toBe(true);
+        await play();
+        expect(autoMatchBestLyric).toHaveBeenCalledTimes(2);
+        expect((await stored()).lyricSearchMisses).toMatchObject({ count: 2, bestLyric: true });
+    });
+
+    it('counts a miss as usual when the last one is stamped later than now (the clock turned back), and stamps it now', async () => {
+        vi.mocked(autoMatchBestLyric).mockImplementation(answer('none'));
+        await play();
+        const first = (await stored()).lyricSearchMisses!;
+        // The clock is turned back an hour: the stored miss is from "the future".
+        clock.now = first.at! - 60 * 60 * 1000;
+        await playNow();
+        expect((await stored()).lyricSearchMisses).toMatchObject({ count: 2, at: clock.now });
+        expect(await isLocalSongLyricSearchStopped(await stored())).toBe(true);
+    });
+
     it('counts no miss of a search begun before a choice in the match window', async () => {
         await appDatabase.local_music.put(record({ lyricSearchMisses: undefined }));
         const held = heldAnswer();
         const played = play();
-        await flush();
+        await held.begun();
         // A choice that writes no lyrics (the cover only): only the clear's epoch keeps the miss from counting.
         await applyLocalSongMatchSelection({ songId: SONG_ID, metadata: 'keep', cover: 'keep', lyrics: 'keep' });
         held.settle('none');
@@ -345,10 +373,10 @@ describe('the stop on a local song\'s automatic lyric search', () => {
         vi.mocked(autoMatchBestLyric).mockImplementation(answer('none'));
         const held = heldAnswer();
         await prematchLocalSongLyrics(SONG_ID);
-        await flush();
+        await held.begun();
         await forgetLocalSongLyricSearchMisses([SONG_ID]);
         held.settle('none');
-        await flush();
+        await vi.waitFor(() => expect(lyricPrematchView().find(view => view.songKey === `local:${SONG_ID}`)?.state).toBe('fulfilled'));
         await playNow();
         // Its own search, not the prematch's from before: that one counts nothing, its own counts one.
         expect(autoMatchBestLyric).toHaveBeenCalledTimes(2);
@@ -375,7 +403,7 @@ describe('the stop on a local song\'s automatic lyric search', () => {
     it('counts no miss when an answer was written while the search ran (a pick in the match window)', async () => {
         const held = heldAnswer();
         const played = play();
-        await flush();
+        await held.begun();
         await appDatabase.local_music.put({ ...await stored(), matchedLyrics: lyrics, hasManualLyricSelection: true });
         held.settle('none');
         await played;

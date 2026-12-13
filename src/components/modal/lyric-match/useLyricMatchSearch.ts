@@ -35,6 +35,12 @@ export interface LyricMatchSearchOptions {
      * then.
      */
     onSearchByHand?: () => void;
+    /**
+     * Called when a search finds at least one candidate, whichever made it (the window's own, another tab, the box).
+     * Something was found for the song: a local song's stopped automatic lyric search goes again, as a hit lets it
+     * go. A search that finds nothing calls nothing.
+     */
+    onFound?: () => void;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -55,7 +61,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange, ready = true, onSearchByHand }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true, onSearchByHand, onFound }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -94,6 +100,7 @@ export const useLyricMatchSearch = (
         try {
             const found = await searchLyricMatchResults(activeSource, text, songInfo);
             if (requestId !== requestIdRef.current) return;
+            if (found.songs.length > 0) onFound?.();
 
             setResults(found.songs);
             setAliases(found.aliases);

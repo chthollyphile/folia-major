@@ -120,6 +120,8 @@ const LocalTab: React.FC<LocalTabProps> = ({
     // Whether the song's lyric search is stopped depends on the sources it would ask: one that joins lets it go again.
     // Read again when they come or go (a fallback turned on or off shows on the next read).
     const lyricSearchSources = useCrossSourceParticipants('lyrics').ready.join();
+    // "Best lyric" turned on lets it go too.
+    const autoUseBestLyric = useLyricSettingsStore(state => state.autoUseBestLyric);
     const localSongId = currentSong.localRef?.songId;
     const isLocalSong = isLocalPlaybackSong(currentSong);
     const editableLocalSongId = getEditableLocalSongId(currentSong);
@@ -182,7 +184,7 @@ const LocalTab: React.FC<LocalTabProps> = ({
         return () => { active = false; };
     // A lyric source change keeps the same song id; the controller refreshes the current-song snapshot after persisting
     // it, and that is read again here too.
-    }, [localSongId, currentSong, revision, lyricSearchSources]);
+    }, [localSongId, currentSong, revision, lyricSearchSources, autoUseBestLyric]);
 
     const lyricSources = useMemo(() => (
         localData ? listLocalLyricSources(localData).map(key => ({ key, label: lyricSourceLabel(localData, key, t) })) : []
