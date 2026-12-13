@@ -22,10 +22,13 @@ export interface LyricProxyEnv {
   FOLIA_LYRIC_FALLBACK_PLATFORMS?: string;
 }
 
+// A Response with any body, even an empty one, cannot have one of these statuses: it throws.
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
 const answerWith = (answer: LyricRelayAnswer): Response => {
   const headers = new Headers(LYRIC_RELAY_CORS_HEADERS);
   Object.entries(lyricRelayResponseHeaders(answer)).forEach(([name, value]) => headers.set(name, value));
-  return new Response(answer.body, { status: answer.status, headers });
+  return new Response(NULL_BODY_STATUSES.has(answer.status) ? null : answer.body, { status: answer.status, headers });
 };
 
 export async function handleLyricProxy(request: Request, env: LyricProxyEnv = {}): Promise<Response> {
