@@ -4,8 +4,8 @@ import { lyricFallbackQuery, lyricRelayOwnAnswer, relayLyricRequestByRule } from
 // shared/lyricProxyRelay.mjs
 // The lyric relay's unmarked use (no `use=fallback`): the web build's own sources and its cover cache, by the table of
 // shared/lyricProxyHosts.mjs. Every web relay (api-ts/lyric-proxy.ts and its build in api/ for Vercel and the Docker
-// backend, worker/lyric-proxy.ts, the dev server's in vite.config.ts) calls relayLyricProxyRequest; what it guarantees is
-// at the top of shared/lyricRelay.mjs, which makes the request.
+// backend, worker/lyric-proxy.ts, the dev server's in dev/lyricRelay/devLyricProxyPlugin.mjs) calls relayLyricProxyRequest;
+// what it guarantees is at the top of shared/lyricRelay.mjs, which makes the request.
 
 /** The table as it is in shared/lyricProxyHosts.mjs. */
 export const LYRIC_PROXY_TABLE = table;

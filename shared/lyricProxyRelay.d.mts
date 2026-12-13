@@ -1,5 +1,5 @@
 // shared/lyricProxyRelay.d.mts
-// The types of shared/lyricProxyRelay.mjs, for the TypeScript relays that import it (api-ts/, worker/, vite.config.ts).
+// The types of shared/lyricProxyRelay.mjs, for the TypeScript relays that import it (api-ts/, worker/).
 import type { LyricRelayAnswer, LyricRelayLimits, LyricRelayRule } from './lyricRelay.mjs';
 
 export interface LyricProxyTable extends LyricRelayLimits {

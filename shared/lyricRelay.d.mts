@@ -1,5 +1,6 @@
 // shared/lyricRelay.d.mts
-// The types of shared/lyricRelay.mjs, for the TypeScript relays that import it (api-ts/, worker/, vite.config.ts).
+// The types of shared/lyricRelay.mjs, for the TypeScript that imports it: the relays (api-ts/, worker/) and
+// vite.config.ts (for the platform list; its dev relay is dev/lyricRelay/devLyricProxyPlugin.mjs).
 // shared/lyricProxyRelay.d.mts types the relay's unmarked use on top of these.
 
 /** What a query parameter's value may be (shared/lyricFallbackHosts.mjs, `query`): every constraint given holds. */

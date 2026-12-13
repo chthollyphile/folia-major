@@ -3,8 +3,8 @@ import table from './lyricFallbackHosts.mjs';
 // shared/lyricRelay.mjs
 // The rules of the app's lyric relay (/api/lyric-proxy on the web, IPC lyric-proxy-fetch on the desktop) that every side
 // shares: api-ts/lyric-proxy.ts (Vercel, and the Docker backend through api/), worker/lyric-proxy.ts (Cloudflare), the dev
-// server's relay (vite.config.ts) and the desktop's (electron/lyricFallbackRelay.cjs) all call this file, so they let the
-// same requests through and send the same headers on.
+// server's relay (dev/lyricRelay/devLyricProxyPlugin.mjs) and the desktop's (electron/lyricFallbackRelay.cjs) all call this
+// file, so they let the same requests through and send the same headers on.
 //
 // The relay has two uses:
 // - the host's anonymous lyric fallback (src/services/lyricFallback/transport.ts), marked `use=fallback` on the web
