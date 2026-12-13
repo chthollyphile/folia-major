@@ -6,6 +6,7 @@ import { getLocalLibraryAssignment } from '../../../services/localLibraryEntityR
 import { restoreAutoMatchedMetadata } from '../../../services/localMetadataFill';
 import {
     LOCAL_MUSIC_UPDATED_EVENT,
+    LOCAL_SONG_MATCH_STORED_EVENT,
     LOCAL_SONGS_PATCHED_EVENT,
     notifyLocalSongsPatched,
     type LocalSongsPatchedDetail,
@@ -111,7 +112,8 @@ export const checkCurrentLocalSongRestorable = async (): Promise<void> => {
 
 /**
  * Keeps the store's answer for the playing song: read when another song plays, when the library changed
- * (LOCAL_MUSIC_UPDATED_EVENT) and when this song's record was patched (LOCAL_SONGS_PATCHED_EVENT). Started once by
+ * (LOCAL_MUSIC_UPDATED_EVENT), when this song's record was patched (LOCAL_SONGS_PATCHED_EVENT) and when the
+ * background fill stored a match for it that changed nothing shown (LOCAL_SONG_MATCH_STORED_EVENT). Started once by
  * LocalSongEditHost, which is mounted with the app's dialogs; returns the stop.
  */
 export const watchCurrentLocalSongRestorable = (): (() => void) => {
@@ -128,11 +130,13 @@ export const watchCurrentLocalSongRestorable = (): (() => void) => {
     };
     window.addEventListener(LOCAL_MUSIC_UPDATED_EVENT, check);
     window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, checkIfPlaying);
+    window.addEventListener(LOCAL_SONG_MATCH_STORED_EVENT, checkIfPlaying);
     check();
     return () => {
         unsubscribe();
         window.removeEventListener(LOCAL_MUSIC_UPDATED_EVENT, check);
         window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, checkIfPlaying);
+        window.removeEventListener(LOCAL_SONG_MATCH_STORED_EVENT, checkIfPlaying);
     };
 };
 

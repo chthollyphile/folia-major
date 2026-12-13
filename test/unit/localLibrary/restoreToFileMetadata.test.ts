@@ -2,7 +2,12 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDatabase } from '../../../src/services/appDatabase';
 import { applyManualMetadata, assignImportedSongs } from '../../../src/services/localLibraryCatalogService';
-import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
+import {
+    enqueueLocalMetadataFill,
+    getLocalMetadataFillProgress,
+    resetLocalMetadataFill,
+    restoreAutoMatchedMetadata,
+} from '../../../src/services/localMetadataFill';
 import { fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 import { fetchCoverBlob, removeCachedCover, storeLocalSongOnlineCover } from '../../../src/services/coverCache';
@@ -17,9 +22,11 @@ import {
     restoreCurrentLocalSongToFileMetadata,
     restoreLocalSongToFileMetadata,
     useLocalSongRestorableStore,
+    watchCurrentLocalSongRestorable,
 } from '../../../src/components/app/local-song-edit/localSongEdit';
 import type { LocalSong, SongResult } from '../../../src/types';
 import type * as OnlineMetadataSearch from '../../../src/services/onlineMetadataSearchService';
+import type * as LocalMusicEvents from '../../../src/services/localMusicEvents';
 
 // test/unit/localLibrary/restoreToFileMetadata.test.ts
 // The player's "restore to the file's metadata" for one local song, against a real (fake-indexeddb) library: what it
@@ -30,7 +37,13 @@ vi.mock('../../../src/services/onlineMetadataSearchService', async (importOrigin
     ...await importOriginal<typeof OnlineMetadataSearch>(),
     findAutomaticOnlineMetadataCandidate: vi.fn(),
 }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+// The views' notices are counted, not sent; the notice of a stored match that changed nothing shown is the real one, which
+// the restore button's watch listens to.
+vi.mock('../../../src/services/localMusicEvents', async (importOriginal) => ({
+    ...await importOriginal<typeof LocalMusicEvents>(),
+    notifyLocalMusicUpdated: vi.fn(),
+    notifyLocalSongsPatched: vi.fn(),
+}));
 vi.mock('../../../src/services/coverCache', () => ({
     cacheLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
     fetchCoverBlob: vi.fn(),
@@ -242,6 +255,35 @@ describe('restore to the file metadata', () => {
         expect(await restorable('auto')).toBe(false);
         expect(notifyLocalSongsPatched).toHaveBeenCalledWith(['auto']);
         expect(lastStatus()?.type).toBe('success');
+    });
+
+    // The background fill stores a match that only confirms the tags: nothing shown changed, so the views are not told,
+    // but the playing song's restore button now has a match to forget and hears of it.
+    it('offers the restore for the playing song once the background fill stored a match that changed nothing shown', async () => {
+        await assignImportedSongs([tagged('quiet', {
+            importedMetadata: { title: 'Tag Title', titleSource: 'embedded', artistNames: ['Tag Artist'], artistSource: 'embedded' },
+        })]);
+        setCurrentSong(localPlaying('quiet'));
+        vi.stubGlobal('window', new EventTarget()); // this file runs without a DOM: the window's events are all the watch needs
+        const stop = watchCurrentLocalSongRestorable();
+        try {
+            await vi.waitFor(() => expect(useLocalSongRestorableStore.getState()).toEqual({ songId: 'quiet', canRestore: false }));
+            vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue({
+                ...candidate, title: 'Tag Title', artists: [{ name: 'Tag Artist' }], album: undefined, coverUrl: undefined,
+            });
+
+            await expect(enqueueLocalMetadataFill(['quiet'])).resolves.toBe(1);
+            await vi.waitFor(() => expect(getLocalMetadataFillProgress().active).toBe(false));
+
+            expect(await appDatabase.local_music.get('quiet')).toMatchObject({
+                title: 'Tag Title', onlineMetadata: { matchMode: 'strict' }, metadataMatchState: { result: 'matched' },
+            });
+            expect(notifyLocalSongsPatched).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(useLocalSongRestorableStore.getState()).toEqual({ songId: 'quiet', canRestore: true }));
+        } finally {
+            stop();
+            vi.unstubAllGlobals();
+        }
     });
 
     // A match that only confirmed what the tags say leaves nothing shown to take back; the restore still forgets it.

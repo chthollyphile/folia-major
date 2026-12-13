@@ -12,8 +12,20 @@ export interface LocalSongsPatchedDetail {
     songIds: string[];
 }
 
+/**
+ * An automatic match was stored for these songs without changing anything shown (it only confirmed it): the views
+ * have nothing to swap in, but what a restore would do for the song changed (it would forget the match). Same detail
+ * as LOCAL_SONGS_PATCHED_EVENT.
+ */
+export const LOCAL_SONG_MATCH_STORED_EVENT = 'folia-local-song-match-stored';
+
 export const notifyLocalMusicUpdated = (): void => {
     window.dispatchEvent(new CustomEvent(LOCAL_MUSIC_UPDATED_EVENT));
+};
+
+export const notifyLocalSongMatchStored = (songIds: readonly string[]): void => {
+    if (songIds.length === 0) return;
+    window.dispatchEvent(new CustomEvent<LocalSongsPatchedDetail>(LOCAL_SONG_MATCH_STORED_EVENT, { detail: { songIds: [...songIds] } }));
 };
 
 export const notifyLocalSongsPatched = (songIds: readonly string[]): void => {

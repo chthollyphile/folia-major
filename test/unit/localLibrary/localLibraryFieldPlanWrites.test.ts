@@ -27,7 +27,7 @@ vi.mock('../../../src/services/onlineMetadataSearchService', async (importOrigin
     ...await importOriginal<typeof OnlineMetadataSearch>(),
     findAutomaticOnlineMetadataCandidate: vi.fn(),
 }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({
     cacheLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
     fetchCoverBlob: vi.fn(),

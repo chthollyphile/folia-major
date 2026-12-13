@@ -30,7 +30,7 @@ import {
     type LocalMetadataFillProgress,
     type LocalMetadataFillResult,
 } from './localMetadataFillQueue';
-import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from './localMusicEvents';
+import { notifyLocalMusicUpdated, notifyLocalSongMatchStored, notifyLocalSongsPatched } from './localMusicEvents';
 
 // src/services/localMetadataFill.ts
 // The background metadata fill of local songs: one app-wide queue (localMetadataFillQueue.ts) that searches online for
@@ -135,8 +135,12 @@ const runFill = async (songId: string, signal: AbortSignal, forced: boolean): Pr
     const update = await fillLocalSongMetadataOnline(song, { signal });
     if (signal.aborted) return 'skipped';
     if (update.status === 'failed') return { outcome: 'failed', stored: update.failureRecorded === true };
-    // A match that only confirms what is shown changes nothing the views show.
-    if ((update.status === 'matched' || update.status === 'matched-cover-failed') && update.changed) notePatchedSong(songId);
+    // A match that only confirms what is shown changes nothing the views show; only whether a restore has something
+    // to do (forget that match) changed, which the playing song's restore button hears of by itself.
+    if (update.status === 'matched' || update.status === 'matched-cover-failed') {
+        if (update.changed) notePatchedSong(songId);
+        else notifyLocalSongMatchStored([songId]);
+    }
     // Checked just above, in the same task: a cancel or restore before this point already aborted the signal.
     if (update.coverToCache) {
         autoMatchedCoverLane.submit(songId, update.coverToCache, {

@@ -27,7 +27,7 @@ import type * as FieldPlanWrites from '../../../src/services/localLibraryFieldPl
 vi.mock('../../../src/services/onlineMusic/crossSource', () => ({ participants: () => ({ ready: ['qq'], skipped: [] }) }));
 vi.mock('../../../src/services/localSongMetadataMatchService', () => ({ fillLocalSongMetadataOnline: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({ removeCachedCover: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 vi.mock('../../../src/services/localLibraryFieldPlanWrites', async (importOriginal) => {
     const real = await importOriginal<typeof FieldPlanWrites>();
     return { ...real, restoreAutoMatchedFieldPlans: vi.fn(real.restoreAutoMatchedFieldPlans) };

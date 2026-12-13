@@ -19,7 +19,7 @@ import type { LocalSong } from '../../../src/types';
 // against a real (fake-indexeddb) library: the stored online match is forgotten whichever way it was taken, so its
 // identity no longer drives the lyric match and the home grid no longer falls back to its cover. The lyric match stays.
 
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({
     cacheLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
     fetchCoverBlob: vi.fn(),

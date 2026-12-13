@@ -261,7 +261,7 @@ vi.mock('../../src/services/localLibraryEntityRepository', () => ({
     resolveEntityRedirect: async () => undefined,
 }));
 vi.mock('../../src/services/localSongMatchSelectionService', () => ({ applyLocalSongMatchSelection: vi.fn() }));
-vi.mock('../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: () => {}, notifyLocalSongsPatched: () => {} }));
+vi.mock('../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: () => {}, notifyLocalSongsPatched: () => {}, notifyLocalSongMatchStored: () => {} }));
 
 interface System {
     fill: typeof LocalMetadataFill;
