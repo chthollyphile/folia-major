@@ -5,6 +5,7 @@ import type { Grid } from './grid';
 // Decode only glyphs used by this song. Each pair of bitmap rows becomes one terminal row.
 type Pixel = [number, number, string];
 type Glyph = { width: number; pixels: Pixel[] };
+type Letter = { char: string; offset: number; glyph: Glyph; startTime: number };
 
 export function pixelFont(bytes: ArrayBuffer) {
     const view = new DataView(bytes);
@@ -53,89 +54,169 @@ export function prepareLyrics(lines: Line[], font: ReturnType<typeof pixelFont>)
     return lines.flatMap((line, index) => {
         if (/^[.…。\s]*$/u.test(line.fullText)) return [];
         let width = 0;
-        const letters = buildLineGraphemeTimeline(line).flatMap(({ char, startTime }) =>
+        const letters: Letter[] = buildLineGraphemeTimeline(line).flatMap(({ char, startTime }) =>
             Array.from(char, c => {
                 const glyph = font.glyph(c);
                 const offset = width;
                 width += glyph.width;
-                return { offset, glyph, startTime };
+                return { char: c, offset, glyph, startTime };
             }));
         return [{ index, start: line.startTime, end: line.endTime, width, letters }];
     });
 }
 
+type Prepared = ReturnType<typeof prepareLyrics>[number];
+
+const space = /\s/u;
+// Closing marks stay with the character before them, opening marks with the one after.
+const closing = /[，。、！？：；,.!?:;)\]}）】」』》〉…~〜ーっッ]/u;
+const opening = /[(\[{（【「『《〈]/u;
+const wide = (char: string) => (char.codePointAt(0) ?? 0) >= 0x2e80;
+
+function breakable(letters: Letter[], i: number) {
+    const before = letters[i - 1].char;
+    const after = letters[i].char;
+    if (space.test(after) || closing.test(after) || opening.test(before)) return false;
+    return space.test(before) || wide(before) || wide(after);
+}
+
+// A line wider than the screen becomes several banners of similar width, broken at spaces or between CJK characters.
+export function wrapLine(line: Prepared, max: number): Prepared[] {
+    if (line.width <= max || line.letters.length < 2) return [line];
+    const parts = Math.ceil(line.width / max);
+    const cuts: number[] = [];
+    let from = 0;
+    for (let part = 1; part < parts; part++) {
+        const ideal = line.width * part / parts;
+        let best = -1;
+        for (let i = from + 1; i < line.letters.length; i++) {
+            const offset = line.letters[i].offset;
+            if (offset - line.letters[from].offset > max) break;
+            if (breakable(line.letters, i) && (best < 0 || Math.abs(offset - ideal) < Math.abs(line.letters[best].offset - ideal))) best = i;
+        }
+        if (best < 0) {
+            // No break opportunity fits: cut at the last glyph that does.
+            best = from + 1;
+            while (best + 1 < line.letters.length && line.letters[best + 1].offset - line.letters[from].offset <= max) best++;
+        }
+        cuts.push(best);
+        from = best;
+    }
+    const bounds = [0, ...cuts, line.letters.length];
+    return bounds.slice(1).flatMap((end, k) => {
+        let start = bounds[k];
+        while (start < end && space.test(line.letters[start].char)) start++;
+        let stop = end;
+        while (stop > start && space.test(line.letters[stop - 1].char)) stop--;
+        if (start === stop) return [];
+        const left = line.letters[start].offset;
+        const letters = line.letters.slice(start, stop).map(letter => ({ ...letter, offset: letter.offset - left }));
+        const last = letters[letters.length - 1];
+        return [{
+            index: line.index,
+            start: k ? letters[0].startTime : line.start,
+            end: end < line.letters.length ? line.letters[end].startTime : line.end,
+            width: last.offset + last.glyph.width,
+            letters,
+        }];
+    });
+}
+
 // All lanes share a velocity, so reserving space at the right edge prevents later collisions.
-export function planLyrics(song: ReturnType<typeof prepareLyrics>, grid: Grid, height: number) {
+// `top` is the first row lyrics may use (below the harmony line when one is shown).
+export function planLyrics(song: ReturnType<typeof prepareLyrics>, grid: Grid, height: number, top = 0) {
     const { cols, rows } = grid;
-    const band = Math.floor(rows * 0.29);
+    const margin = marginOf(cols);
+    const first = Math.max(Math.ceil(rows * 0.06), top);
+    const band = Math.max(0, Math.floor(rows * 0.35) - first);
     const lanes = Math.max(1, Math.min(3, Math.floor((band + 2) / (height + 2))));
-    const pitch = Math.floor(band / lanes);
+    const pitch = Math.max(height + 1, Math.floor(band / lanes));
     const available = Array<number>(lanes).fill(-Infinity);
-    const total = song.reduce((sum, line) => sum + line.width + 8, 0);
-    const span = song.length ? song[song.length - 1].start - song[0].start + 8 : 8;
+    const banners = song.flatMap(line => wrapLine(line, cols - 2 * margin));
+    const total = banners.reduce((sum, line) => sum + line.width + 8, 0);
+    const span = banners.length ? banners[banners.length - 1].start - banners[0].start + 8 : 8;
     const speed = Math.min(cols * 3 / 13, Math.max(cols / 13, total * 1.15 / span / lanes));
-    const banners = song.map(line => {
-        const desired = line.start - 0.3 * cols / speed;
+    const planned = banners.map(line => {
+        // Enter early enough that a banner which fits is whole on screen when its singing starts.
+        const lead = Math.max(0.3 * cols, Math.min(line.width + margin, cols));
+        const desired = line.start - lead / speed;
         const lane = available.indexOf(Math.min(...available));
         const crowded = available[lane] > desired + 1.2;
         const spawn = crowded ? desired : Math.max(desired, available[lane]);
         if (!crowded) available[lane] = spawn + (line.width + 8) / speed;
-        const y = Math.ceil(rows * 0.06) + lane * pitch + Math.max(0, Math.floor((pitch - height) / 2));
+        const y = first + lane * pitch + Math.max(0, Math.floor((pitch - height) / 2));
         return { ...line, spawn, y, crowded };
     });
-    const items = banners.filter(item => !item.crowded).map(item => ({
+    const items = planned.filter(item => !item.crowded).map(item => ({
         ...item,
         // A line that had to accelerate must not jump back to the right when singing ends.
         exit: sungLeft(item, item.end, cols, speed),
     }));
-    const byIndex = new Map(banners.map(item => [item.index, item]));
+    const byIndex = new Map<number, typeof planned>();
+    for (const item of planned) byIndex.set(item.index, [...byIndex.get(item.index) ?? [], item]);
     return { items, byIndex, speed, height };
 }
 
-type Banner = ReturnType<typeof prepareLyrics>[number] & { spawn: number; y: number };
+export type Banner = Prepared & { spawn: number; y: number };
+export type LyricPlan = ReturnType<typeof planLyrics>;
+/** Where a banner sits at one moment: left edge in (fractional) cells, glyphs already sung (-1 when not the sung line). */
+export type LyricLayout = { item: Banner; left: number; lit: number; light: number };
+
+const CATCH_UP = 0.6;
+const marginOf = (cols: number) => Math.max(2, Math.round(cols * 0.04));
 
 // Keep the sung glyph on screen even when a narrow viewport cannot fit the whole line.
 export function sungLeft(item: Banner, now: number, cols: number, speed: number) {
-    const drift = cols - (now - item.spawn) * speed;
+    // A banner that a busy lane let in late glides left over CATCH_UP seconds once singing starts, until it fits.
+    const margin = marginOf(cols);
+    const late = Math.max(0, cols - (item.start - item.spawn) * speed - Math.max(margin, cols - item.width - margin));
+    const k = Math.min(1, Math.max(0, (now - item.start) / CATCH_UP));
+    const drift = cols - (now - item.spawn) * speed - late * k * k * (3 - 2 * k);
     const duration = Math.max(0.001, item.end - item.start);
     const progress = Math.min(1, Math.max(0, (now - item.start) / (duration * 0.9)));
     const lead = cols * 0.7;
     const target = lead - Math.max(0, item.width - cols * 0.3) * progress;
-    let cursor = 0;
-    while (cursor + 1 < item.letters.length && item.letters[cursor + 1].startTime <= now) cursor++;
-    const letter = item.letters[cursor];
+    const letter = item.letters[sungCount(item, now) - 1] ?? item.letters[0];
     const right = cols - letter.offset - letter.glyph.width;
-    return Math.floor(Math.max(-letter.offset, Math.min(drift, target, right)));
+    return Math.max(-letter.offset, Math.min(drift, target, right));
 }
 
-export function drawLyrics(grid: Grid, plan: ReturnType<typeof planLyrics>, now: number, active: number) {
-    const current = plan.byIndex.get(active);
-    const focus = current ? sungLeft(current, now, grid.cols, plan.speed) : 0;
-    // When all lanes are occupied the sung line takes precedence over overlapping previews.
-    if (current) paint(current, focus);
-    for (const item of plan.items) {
-        if (item.index === active) continue;
-        const left = now >= item.end
-            ? Math.floor(item.exit - (now - item.end) * plan.speed)
-            : Math.floor(grid.cols - (now - item.spawn) * plan.speed);
-        if (left >= grid.cols || left + item.width < 0) continue;
-        if (current && item.y === current.y && left < focus + current.width + 2 && left + item.width + 2 > focus) continue;
-        paint(item, left);
-    }
+function sungCount(item: Banner, now: number) {
+    let count = 0;
+    while (count < item.letters.length && item.letters[count].startTime <= now) count++;
+    return count;
+}
 
-    function paint(item: Banner, left: number) {
-        // Clear the narrow strip behind this banner before inking it.
-        for (let row = item.y - 1; row < item.y + plan.height + 1; row++) {
-            const start = row * grid.cols + Math.max(0, left - 1);
-            const end = row * grid.cols + Math.min(grid.cols, left + item.width + 1);
-            grid.data.fill(0, start * 4, end * 4);
-        }
-        for (const letter of item.letters) {
-            const x = left + letter.offset;
-            if (x >= grid.cols) break;
-            if (x + letter.glyph.width < 0) continue;
-            const light = item.index !== active ? 0.3 : letter.startTime <= now ? 1 : 0.5;
-            for (const [dx, dy, block] of letter.glyph.pixels) grid.put(x + dx, item.y + dy, block, light);
+/** The banners on screen at `now`, the sung one first: it wins over previews that would overlap it. */
+export function layoutLyrics(plan: LyricPlan, cols: number, now: number, active: number): LyricLayout[] {
+    // The banner being sung is the last part of the active line whose singing has started.
+    const parts = plan.byIndex.get(active) ?? [];
+    let current = parts[0];
+    for (const part of parts) if (part.start <= now) current = part;
+    const layout: LyricLayout[] = [];
+    const focus = current ? sungLeft(current, now, cols, plan.speed) : 0;
+    if (current) layout.push({ item: current, left: focus, lit: sungCount(current, now), light: 0.5 });
+    for (const item of plan.items) {
+        if (item.index === current?.index && item.start === current.start) continue;
+        const left = now >= item.end
+            ? item.exit - (now - item.end) * plan.speed
+            : cols - (now - item.spawn) * plan.speed;
+        if (left >= cols || left + item.width < 0) continue;
+        if (current && item.y === current.y && left < focus + current.width + 2 && left + item.width + 2 > focus) continue;
+        const sung = item.index === active;
+        layout.push({ item, left, lit: sung ? sungCount(item, now) : -1, light: sung ? 0.5 : 0.3 });
+    }
+    return layout;
+}
+
+/** Clears the strip behind each banner, `pad` cells wider on each side, so the scenery never shows through a glyph. */
+export function clearLyrics(grid: Grid, layout: LyricLayout[], height: number, pad: number) {
+    for (const { item, left } of layout) {
+        for (let row = item.y - 1; row < item.y + height + 1; row++) {
+            if (row < 0 || row >= grid.rows) continue;
+            const start = row * grid.cols + Math.max(0, Math.floor(left) - pad);
+            const end = row * grid.cols + Math.min(grid.cols, Math.ceil(left + item.width) + pad);
+            if (end > start) grid.data.fill(0, start * 4, end * 4);
         }
     }
 }

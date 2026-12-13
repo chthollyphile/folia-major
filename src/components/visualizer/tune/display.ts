@@ -19,6 +19,8 @@ out vec4 finalColor;
 uniform sampler2D uCells;
 uniform sampler2D uAtlas;
 uniform vec4 uStyle;
+uniform vec3 uPaper;
+uniform vec3 uInk;
 uniform vec3 uAccent;
 uniform float uPrism;
 uniform float uWeight;
@@ -42,15 +44,14 @@ void main() {
         vec3 next = texture(uCells, (floor(p) + vec2(1.5, 0.5)) / uStyle.xy).rgb;
         a *= next.b == 0. ? block(floor(next.r * 255. + 0.5), local.y) : 0.;
     }
-    float paper = mix(0.11, 0.94, uStyle.z);
-    float text = mix(0.87, 0.10, uStyle.z);
+    // Paper and ink are the theme's background and primary colours; accents darken on light paper.
     vec3 accent = mix(uAccent, uAccent * 0.55, uStyle.z);
     if (uPrism > 0.5 && cell.b > 0.) {
         accent = mix(vec3(0.35, 0.88, 1.), vec3(1., 0.53, 0.93), smoothstep(0.56, 1., cell.b));
         accent *= 1. - uStyle.z * 0.45;
     }
-    vec3 ink = mix(vec3(text), accent, min(1., cell.b * 1.2));
-    finalColor = mix(vec4(vec3(paper), 1.) * (1. - uStyle.w), vec4(ink, 1.), a);
+    vec3 ink = mix(uInk, accent, min(1., cell.b * 1.2));
+    finalColor = mix(vec4(uPaper, 1.) * (1. - uStyle.w), vec4(ink, 1.), a);
 }`;
 
 function sheet(width: number, height: number) {
@@ -61,6 +62,8 @@ function sheet(width: number, height: number) {
     if (!ctx) throw new Error('Canvas 2D unavailable');
     return ctx;
 }
+
+export type Palette = { paper: number[]; ink: number[]; light: boolean };
 
 export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, weight: number) {
     const atlas = sheet(128 * 12, 24);
@@ -73,9 +76,13 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
         resource: grid.data, width: grid.cols, height: grid.rows, format: 'rgba8unorm', scaleMode: 'nearest',
     });
     const style = new Float32Array([grid.cols, grid.rows, 0, 0]);
+    const paper = new Float32Array(3);
+    const ink = new Float32Array(3);
     const accent = new Float32Array(3);
     const uniforms = new pixi.UniformGroup({
         uPrism: { value: 0, type: 'f32' },
+        uPaper: { value: paper, type: 'vec3<f32>' },
+        uInk: { value: ink, type: 'vec3<f32>' },
         uAccent: { value: accent, type: 'vec3<f32>' },
         uStyle: { value: style, type: 'vec4<f32>' },
         uWeight: { value: (weight - 500) / 1000, type: 'f32' },
@@ -92,11 +99,17 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
     const ctx = sheet(48, 48);
     const texture = new pixi.Texture({ source: new pixi.CanvasSource({ resource: ctx.canvas, scaleMode: 'nearest' }) });
     const sprite = new pixi.Sprite(texture);
-    app.stage.addChild(mesh, sprite);
+    const front = new pixi.Container();
+    app.stage.addChild(mesh, sprite, front);
     return {
-        draw(s: Stage, beat: number, daylight: boolean, transparent: boolean, character: Character) {
-            style[2] = Number(daylight);
+        /** Lyric sprites go here, above the scenery and the actor. */
+        front,
+        /** Uploads the grid and repaints the actor: once per scene frame. */
+        draw(s: Stage, beat: number, colors: Palette, transparent: boolean, character: Character) {
+            style[2] = Number(colors.light);
             style[3] = Number(transparent);
+            paper.set(colors.paper);
+            ink.set(colors.ink);
             uniforms.uniforms.uPrism = Number(character === 'gemini');
             accent.set(accents[character]);
             uniforms.update();
@@ -109,6 +122,7 @@ export function display(pixi: typeof Pixi, app: Pixi.Application, grid: Grid, we
             sprite.position.set(Math.round(s.x * width / grid.cols), Math.round(s.y * height / grid.rows));
         },
         destroy() {
+            front.destroy({ children: true });
             sprite.destroy();
             texture.destroy(true);
             mesh.destroy();

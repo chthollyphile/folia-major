@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVideoLayerSettingsStore } from '../../../stores/useVideoLayerSettingsStore';
 import { isMainAppSurface } from '../../../utils/appSurface';
@@ -7,14 +7,16 @@ import type { Line } from '../../../types';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { getLineRenderEndTime } from '../../../utils/lyrics/renderHints';
 import type { VisualizerSharedProps } from '../definition';
+import { getLyricsBackgroundVocals } from '../harmonyRuntime';
 import { useVisualizerPixiHost } from '../pixi/pixiRuntimeHost';
 import { useVisualizerRuntime } from '../runtime';
 import { useVisualizerSongCommit } from '../songHandover';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
+import { HarmonyTopContext } from '../VisualizerHarmonyOverlay';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import type { TuneTuning } from './tuning';
-import { createRuntime, type Song } from './runtime';
+import { createRuntime, type RuntimeProps, type Song } from './runtime';
 
 // Keep the Pixi director mounted across song changes and use Folia's shared subtitle overlay.
 const EMPTY_LINES: Line[] = [];
@@ -49,8 +51,14 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
         && Boolean(state.localFileUrl ?? state.videoLayerUrl));
     const transparent = !props.isPreviewMode && (!!props.background?.transparent
         || (!staticMode && (surface || (isMainAppSurface && video))));
-    const latest = useRef({ ...props, transparent });
-    latest.current = { ...props, transparent };
+    // The shared harmony line sits over the top of the stage; banners start below it in songs that have one.
+    const harmonyTop = useContext(HarmonyTopContext);
+    const hasHarmony = useMemo(() => getLyricsBackgroundVocals(lines).length > 0, [lines]);
+    const reserveTop = showText && props.showHarmonySubtitle !== false && hasHarmony
+        ? harmonyTop + 64 * (subtitleFontScale ?? 1)
+        : 0;
+    const latest = useRef<RuntimeProps>({ ...props, transparent, reserveTop });
+    latest.current = { ...props, transparent, reserveTop };
 
     const committedSong = useVisualizerSongCommit({ seed, lines, currentTime, readyGraceMs: 3000 });
     // The incoming clock can reset before its lyrics arrive. Never replay the previous song's opening.
@@ -83,7 +91,7 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
     useEffect(() => {
         runtimeRef.current?.refresh();
     }, [runtimeRef, paused, staticMode, theme, showText, lyricsFontScale, currentLineIndex,
-        props.character, props.isDaylight, transparent, currentTime]);
+        props.character, props.isDaylight, transparent, currentTime, reserveTop]);
 
     useEffect(() => currentTime.on('change', () => {
         if (paused) runtimeRef.current?.refresh();

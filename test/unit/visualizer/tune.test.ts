@@ -2,60 +2,104 @@ import { describe, expect, it } from 'vitest';
 import { decorate } from '../../../src/components/visualizer/tune/decorations';
 import { characters } from '../../../src/components/visualizer/tune/tuning';
 import { Grid } from '../../../src/components/visualizer/tune/grid';
-import { drawLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft } from '../../../src/components/visualizer/tune/lyrics';
+import { clearLyrics, layoutLyrics, pixelFont, planLyrics, prepareLyrics, sungLeft, wrapLine } from '../../../src/components/visualizer/tune/lyrics';
+import { palette } from '../../../src/components/visualizer/tune/runtime';
 import { drawScene } from '../../../src/components/visualizer/tune/scenes';
 
 // Minimal FPX with a two-pixel-high glyph: upper, lower and solid blocks.
 const bytes = new Uint8Array([70, 80, 88, 49, 2, 0, 0, 0, 1, 0, 0, 0, 65, 0, 0, 0, 3, 0, 160, 0, 96]);
 const font = pixelFont(bytes.buffer);
-const line = (fullText: string, startTime: number) => ({ fullText, startTime, endTime: startTime + 4, words: [] });
+// No glyphs: every character is a 10-wide placeholder box (4 for spaces) seven rows high.
+const tallFont = pixelFont(new Uint8Array([70, 80, 88, 49, 14, 11, 0, 0, 0, 0, 0, 0]).buffer);
+const line = (fullText: string, startTime: number, endTime = startTime + 4) => ({ fullText, startTime, endTime, words: [] });
 
 describe('Tune', () => {
-    it('packs paired rows and highlights repeated words at their own time after seeking', () => {
+    it('packs paired bitmap rows into half blocks', () => {
+        expect(font.height).toBe(1);
+        expect(font.glyph('A')).toEqual({ width: 3, pixels: [[0, 0, '\u00fd'], [1, 0, '\u00fe'], [2, 0, '\u00ff']] });
+    });
+
+    it('lights repeated words at their own time after seeking', () => {
         const song = prepareLyrics([{ ...line('A  A', 1), words: [
             { text: 'A', startTime: 1, endTime: 2 },
             { text: 'A', startTime: 3, endTime: 4 },
         ] }], font);
-        const grid = new Grid(120, 60);
-        const plan = planLyrics(song, grid, font.height);
-        const blocks = (time: number) => {
-            grid.data.fill(0);
-            drawLyrics(grid, plan, time, 0);
-            return Array.from(grid.data).filter((_, i) => i % 4 < 2 && grid.data[i - i % 4] > 252);
-        };
-        expect(blocks(3)).toEqual([253, 255, 254, 255, 255, 255, 253, 255, 254, 255, 255, 255]);
-        expect(blocks(2)).toEqual([253, 255, 254, 255, 255, 255, 253, 127, 254, 127, 255, 127]);
+        const plan = planLyrics(song, new Grid(120, 60), font.height);
+        const lit = (time: number) => layoutLyrics(plan, 120, time, 0)[0].lit;
+        expect(lit(3.1)).toBe(4);
+        expect(lit(2)).toBeLessThan(4);
+        expect(lit(2)).toBeGreaterThanOrEqual(1);
+        expect(layoutLyrics(plan, 120, 2, -1)[0].lit).toBe(-1);
         expect(song[0].width).toBe(14);
     });
 
-    it('keeps punctuation and long CJK lines separated on each lane', () => {
-        const lines = [line('…', 0), ...Array.from({ length: 16 }, (_, i) => line('星，星。'.repeat(6), i * 4))];
-        const plan = planLyrics(prepareLyrics(lines, font), new Grid(120, 128), 7);
+    it('wraps a line wider than the screen at spaces, keeping each part inside', () => {
+        const [prepared] = prepareLyrics([line('aaaa bbbb cccc dddd', 0, 8)], tallFont);
+        const parts = wrapLine(prepared, 100);
+        expect(parts.map(part => part.letters.map(letter => letter.char).join(''))).toEqual(['aaaa bbbb', 'cccc dddd']);
+        for (const part of parts) expect(part.width).toBeLessThanOrEqual(100);
+        expect(parts[0].start).toBe(0);
+        expect(parts[1].start).toBe(parts[0].end);
+        expect(parts[1].end).toBe(8);
+        expect(parts[1].letters[0].offset).toBe(0);
+    });
+
+    it('wraps CJK between characters but never before closing punctuation', () => {
+        const [prepared] = prepareLyrics([line('星星星星，星星星星', 0)], tallFont);
+        const parts = wrapLine(prepared, 60);
+        expect(parts.map(part => part.letters.map(letter => letter.char).join(''))).toEqual(['星星星星，', '星星星星']);
+    });
+
+    it('keeps banners apart on each lane and below the reserved top', () => {
+        const lines = [line('…', 0), ...Array.from({ length: 16 }, (_, i) => line('星，星。'.repeat(2), i * 4))];
+        const grid = new Grid(120, 128);
+        const plan = planLyrics(prepareLyrics(lines, tallFont), grid, tallFont.height);
         expect(plan.items[0].index).toBe(1);
-        expect(plan.items[0].letters).toHaveLength(24);
         const ends = new Map<number, number>();
         for (const item of plan.items) {
             expect(item.spawn).toBeGreaterThanOrEqual(ends.get(item.y) ?? -Infinity);
             ends.set(item.y, item.spawn + item.width / plan.speed);
         }
         expect(ends.size).toBe(3);
+        const lowered = planLyrics(prepareLyrics(lines, tallFont), grid, tallFont.height, 20);
+        for (const item of lowered.items) expect(item.y).toBeGreaterThanOrEqual(20);
     });
 
-    it('keeps the last glyph visible before the end, including a line without a free lane', () => {
-        const grid = new Grid(120, 60);
-        const tallFont = pixelFont(new Uint8Array([70, 80, 88, 49, 14, 11, 0, 0, 0, 0, 0, 0]).buffer);
-        const song = prepareLyrics([0, 1, 2].map(i => line('星'.repeat(24), i)), tallFont);
-        const plan = planLyrics(song, grid, 7);
-        expect(plan.items).toHaveLength(2);
-        for (const item of plan.byIndex.values()) {
-            const now = item.end - 0.01;
-            const x = sungLeft(item, now, grid.cols, plan.speed) + item.width - 10;
-            expect(x).toBeGreaterThanOrEqual(0);
-            expect(x + 10).toBeLessThanOrEqual(grid.cols);
-            grid.data.fill(0);
-            drawLyrics(grid, plan, now, item.index);
-            expect(grid.data[((item.y + 1) * grid.cols + x) * 4 + 1]).toBe(255);
+    it('keeps the sung glyph on screen and brings a late banner fully in once singing starts', () => {
+        const cols = 120;
+        const song = prepareLyrics([0, 1, 2].map(i => line('星'.repeat(9), i)), tallFont);
+        const plan = planLyrics(song, new Grid(cols, 60), tallFont.height);
+        for (const parts of plan.byIndex.values()) {
+            for (const item of parts) {
+                const now = item.end - 0.01;
+                const last = item.letters[item.letters.length - 1];
+                const x = sungLeft(item, now, cols, plan.speed) + last.offset;
+                expect(x).toBeGreaterThanOrEqual(0);
+                expect(x + last.glyph.width).toBeLessThanOrEqual(cols);
+            }
         }
+        const late = { ...plan.items[0], spawn: plan.items[0].start - 0.01 };
+        const fits = sungLeft(late, late.start + 0.6, cols, plan.speed);
+        expect(fits + late.width).toBeLessThanOrEqual(cols);
+        expect(sungLeft(late, late.start + 0.3, cols, plan.speed)).toBeGreaterThan(fits);
+    });
+
+    it('clears a padded strip behind each banner', () => {
+        const grid = new Grid(60, 20);
+        grid.data.fill(9);
+        const [prepared] = prepareLyrics([line('AA', 0)], font);
+        const banner = { ...prepared, spawn: 0, y: 5 };
+        clearLyrics(grid, [{ item: banner, left: 10.5, lit: 0, light: 1 }], 1, 2);
+        const row = (y: number) => Array.from({ length: 60 }, (_, x) => grid.data[(y * 60 + x) * 4]);
+        expect(row(5).map((v, x) => (v ? -1 : x)).filter(x => x >= 0)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+        expect(row(4).filter(v => !v)).toHaveLength(11);
+        expect(row(7).every(Boolean)).toBe(true);
+    });
+
+    it('takes paper and ink from the theme and darkens accents only on light paper', () => {
+        const dark = palette({ name: '', backgroundColor: '#000000', primaryColor: '#ffffff', accentColor: '#fff', secondaryColor: '#888', fontStyle: 'sans', animationIntensity: 'normal' });
+        expect(dark).toEqual({ paper: [0, 0, 0], ink: [1, 1, 1], light: false });
+        expect(palette({ ...{ name: '', primaryColor: '#000', accentColor: '#000', secondaryColor: '#000', fontStyle: 'sans', animationIntensity: 'normal' }, backgroundColor: '#f5f5f4' }).light).toBe(true);
     });
 
     it('switches distinct decorations in every scene without touching the lyric band', () => {
