@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import i18n from '../i18n/config';
 import { getStoredBoolean, setStoredBoolean } from './storagePrimitives';
+import { setStatusMessage } from './useStatusMessageStore';
 
 // src/stores/useLyricFallbackSettingsStore.ts
 // 匿名歌词与信息保底的总开关（src/services/lyricFallback/）：没装某个平台、或平台没就绪时，由宿主匿名去平台网页接口取歌词、
@@ -14,7 +16,10 @@ export const LYRIC_FALLBACK_ENABLED_KEY = 'lyric_fallback_enabled';
 
 export type LyricFallbackSettingsState = {
     enabled: boolean;
+    /** Sets it quietly (the fallback's own switch, fallbackSwitch.ts). */
     setEnabled: (enabled: boolean) => void;
+    /** What the listener's controls call (the settings toggle, the command palette): sets it and says so. */
+    handleToggleEnabled: (enabled: boolean) => void;
     toggleEnabled: () => void;
 };
 
@@ -25,5 +30,9 @@ export const useLyricFallbackSettingsStore = create<LyricFallbackSettingsState>(
         set({ enabled });
         setStoredBoolean(LYRIC_FALLBACK_ENABLED_KEY, enabled);
     },
-    toggleEnabled: () => get().setEnabled(!get().enabled),
+    handleToggleEnabled: (enabled) => {
+        get().setEnabled(enabled);
+        setStatusMessage({ type: 'info', text: i18n.t(enabled ? 'notifications.lyricFallbackOn' : 'notifications.lyricFallbackOff') });
+    },
+    toggleEnabled: () => get().handleToggleEnabled(!get().enabled),
 }));

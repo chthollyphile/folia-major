@@ -1,14 +1,14 @@
 import React, { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LYRIC_FALLBACK_PLATFORMS } from '../../../../../../shared/lyricRelay.mjs';
 import { useCrossSourceParticipants } from '../../../../../hooks/useCrossSourceParticipants';
-import { getLyricFallbackGate, lyricFallbackBuildPlatforms } from '../../../../../services/lyricFallback/policy';
+import { getLyricFallbackGate, lyricFallbackBuildPlatforms, lyricFallbackKnownPlatforms } from '../../../../../services/lyricFallback/policy';
 import { participants } from '../../../../../services/onlineMusic/crossSource';
 import { sourceSwitchedOff } from '../../../../../services/onlineMusic/sourceReadiness';
 import { getSourceStatesVersion, subscribeSourceStates } from '../../../../../services/onlineMusic/sourceStates';
 import { useLyricFallbackSettingsStore } from '../../../../../stores/useLyricFallbackSettingsStore';
 import { PlatformMark } from '../../../../login/PlatformMark';
-import { Group, Reveal, Row, Status, Toggle, option, type SettingsGroupDef } from '../../kit';
+import { Group, Reveal, Row, Status, option, type SettingsGroupDef } from '../../kit';
+import { LyricFallbackToggleRow } from './LyricFallbackToggleRow';
 import { lyricFallbackPlatformStatus, type LyricFallbackPlatformStatus } from './lyricFallbackStatus';
 
 // src/components/modal/settings/pages/sources/LyricFallbackGroup.tsx
@@ -48,7 +48,7 @@ const useLyricFallbackStatuses = (): Array<{ id: string; status: LyricFallbackPl
     const gate = getLyricFallbackGate();
     const lyricRoutes = participants('lyrics').routes;
     const metadataRoutes = participants('metadata').routes;
-    return LYRIC_FALLBACK_PLATFORMS.map(id => ({
+    return lyricFallbackKnownPlatforms().map(id => ({
         id,
         status: lyricFallbackPlatformStatus({
             carried: carried.includes(id),
@@ -62,7 +62,6 @@ const useLyricFallbackStatuses = (): Array<{ id: string; status: LyricFallbackPl
 export const LyricFallbackGroup: React.FC = () => {
     const { t, i18n } = useTranslation();
     const enabled = useLyricFallbackSettingsStore(state => state.enabled);
-    const setEnabled = useLyricFallbackSettingsStore(state => state.setEnabled);
     const statuses = useLyricFallbackStatuses();
 
     const statusText = (status: LyricFallbackPlatformStatus): string => {
@@ -73,9 +72,7 @@ export const LyricFallbackGroup: React.FC = () => {
 
     return (
         <Group def={LYRIC_FALLBACK}>
-            <Row option={O.enabled} hint={t('sourcesSettings.fallbackHint')}>
-                <Toggle checked={enabled} onChange={setEnabled} />
-            </Row>
+            <LyricFallbackToggleRow option={O.enabled} />
             <Reveal when={enabled}>
                 {statuses.map(({ id, status }) => {
                     const name = t(`lyricProvider.${id}`);

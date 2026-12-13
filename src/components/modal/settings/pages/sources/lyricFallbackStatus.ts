@@ -13,7 +13,7 @@ export type LyricFallbackPlatformStatus =
     | { kind: 'fallback' }
     /** The listener switched the platform off: nothing asks it, the fallback neither. */
     | { kind: 'switched-off' }
-    /** The fallback's breaker has paused it until `until` (ms since the epoch), the platform having limited it. */
+    /** The fallback's breaker has paused it until `until` (ms since the epoch): the platform limited it, or was not reached. */
     | { kind: 'paused'; until: number }
     /** This build does not carry the platform's fallback (FOLIA_LYRIC_FALLBACK_PLATFORMS). */
     | { kind: 'not-in-build' }
@@ -36,16 +36,12 @@ export interface LyricFallbackPlatformInputs {
  * the line says whether anything is asked anonymously. A pause shows only where the source does not answer for it.
  */
 export const lyricFallbackPlatformStatus = ({ carried, switchedOff, routes, pausedUntil }: LyricFallbackPlatformInputs): LyricFallbackPlatformStatus => {
-    if (!carried) return { kind: 'not-in-build' };
     if (switchedOff) return { kind: 'switched-off' };
+    // A build without the platform's fallback has nothing to say of it while its source answers.
+    if (!carried) return routes.includes('source') ? { kind: 'source' } : { kind: 'not-in-build' };
     if (routes.includes('fallback')) return { kind: 'fallback' };
     const sourceAnswersAll = routes.length > 0 && routes.every(route => route === 'source');
     if (pausedUntil !== null && !sourceAnswersAll) return { kind: 'paused', until: pausedUntil };
     if (routes.includes('source')) return { kind: 'source' };
     return { kind: 'waiting' };
 };
-
-/** Whether the lyric source `sourceId` is answered by the fallback now: the 歌词 page marks it 「匿名」. */
-export const isLyricSourceAnonymous = (routes: Readonly<Record<string, CrossSourceRoute>>, sourceId: string): boolean => (
-    routes[sourceId] === 'fallback'
-);

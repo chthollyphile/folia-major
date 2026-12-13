@@ -3,7 +3,7 @@ import type { useLyricFallbackSettingsStore as StoreHook } from '@/stores/useLyr
 
 // test/unit/stores/lyricFallbackSettingsStore.test.ts
 // 匿名保底的总开关：默认开、按已发布的键存取、坏值读成关（与旧的读法一致）、经 fallbackSwitch.ts 让保底的路由听到改动，
-// 以及它在全部设置文件里的去向（bundle，歌词一组，布尔值）和读写。store 在 import 时读存储，所以每个用例重新 import 一份。
+// 以及它在全部设置文件里的去向（bundle，歌词一组，布尔值）和读写；用户自己拨的（设置里的开关、命令面板）要有提示。store 在 import 时读存储，所以每个用例重新 import 一份。
 
 const KEY = 'lyric_fallback_enabled';
 
@@ -80,5 +80,24 @@ describe('lyric_fallback_enabled in the settings bundle', () => {
         expect(readStoredSetting(KEY, 'boolean')).toBe(false);
         expect(encodeStoredSetting(KEY, true)).toBe('true');
         expect(encodeStoredSetting(KEY, 'yes')).toBeNull();
+    });
+
+    it('says so when the listener turns it on or off (the settings toggle, the command palette), and not when set quietly', async () => {
+        const store = await loadStore();
+        const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+        const i18n = (await import('@/i18n/config')).default;
+        const said = () => useStatusMessageStore.getState().message;
+
+        store.getState().setEnabled(false);
+        expect(said()).toBeNull();
+
+        store.getState().toggleEnabled();
+        expect(store.getState().enabled).toBe(true);
+        expect(said()).toMatchObject({ type: 'info', text: i18n.t('notifications.lyricFallbackOn') });
+
+        store.getState().handleToggleEnabled(false);
+        expect(storage.get(KEY)).toBe('false');
+        expect(said()).toMatchObject({ type: 'info', text: i18n.t('notifications.lyricFallbackOff') });
+        expect(i18n.t('notifications.lyricFallbackOff')).not.toBe('notifications.lyricFallbackOff');
     });
 });

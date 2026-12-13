@@ -2,14 +2,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CommandPaletteContext } from '@/components/command-palette/types';
 import {
-    isLyricSourceAnonymous,
     lyricFallbackPlatformStatus,
     type LyricFallbackPlatformInputs,
 } from '@/components/modal/settings/pages/sources/lyricFallbackStatus';
 
 // test/unit/settings/lyricFallbackStatus.test.ts
 // 设置 → 音源「匿名保底」一组每个平台那一行（由音源提供 / 保底在用 / 你停用了这个平台 / 暂停到 hh:mm / 这个版本不带，
-// 外加还没定的「还没开始」）怎么从路由和闸门得出；歌词页「匿名」小标记什么时候出现；命令面板的总开关命令。
+// 外加还没定的「还没开始」）怎么从路由和闸门得出；命令面板的总开关命令。「匿名」小标记见 test/unit/settings/anonymousSourceTag.test.ts。
 
 const UNTIL = Date.UTC(2026, 11, 13, 7, 45);
 
@@ -22,8 +21,10 @@ const statusOf = (patch: Partial<LyricFallbackPlatformInputs> = {}) => lyricFall
 });
 
 describe('the 匿名保底 line of a platform', () => {
-    it('says the build does not carry it, whatever else holds', () => {
-        expect(statusOf({ carried: false, switchedOff: true, routes: ['fallback', 'fallback'], pausedUntil: UNTIL })).toEqual({ kind: 'not-in-build' });
+    it('says the build does not carry it, unless its source answers', () => {
+        expect(statusOf({ carried: false, pausedUntil: UNTIL })).toEqual({ kind: 'not-in-build' });
+        expect(statusOf({ carried: false, routes: ['source', null] })).toEqual({ kind: 'source' });
+        expect(statusOf({ carried: false, switchedOff: true })).toEqual({ kind: 'switched-off' });
     });
 
     it('says the listener switched it off before anything the routing says', () => {
@@ -57,15 +58,6 @@ describe('the 匿名保底 line of a platform', () => {
     });
 });
 
-describe('the 匿名 mark of the 歌词 page', () => {
-    it('marks the source in force only while the fallback answers for it', () => {
-        const routes = Object.assign(Object.create(null) as Record<string, 'source' | 'fallback'>, { a: 'fallback', b: 'source' });
-        expect(isLyricSourceAnonymous(routes, 'a')).toBe(true);
-        expect(isLyricSourceAnonymous(routes, 'b')).toBe(false);
-        expect(isLyricSourceAnonymous(routes, 'c')).toBe(false);
-    });
-});
-
 describe('the lyric-fallback-toggle command', () => {
     it('is registered as a settings command with Chinese and English words, no execute key, and flips the switch', async () => {
         const { settingsCommands } = await import('@/components/command-palette/commands/settingsCommands');
@@ -80,4 +72,23 @@ describe('the lyric-fallback-toggle command', () => {
         expect(await command?.execute('', context)).toBe(true);
         expect(toggleLyricFallback).toHaveBeenCalledOnce();
     }, 30000);
+});
+
+describe('where the master switch is in the settings', () => {
+    it('is in the 匿名保底 group of 音源 on the desktop, and in the 歌词 page\'s source group on the web', async () => {
+        const { OPTIONS: SOURCES } = await import('@/components/modal/settings/pages/SourcesPage');
+        const { OPTIONS: LYRICS } = await import('@/components/modal/settings/pages/LyricsPage');
+        const desktop = SOURCES.find(option => option.id === 'lyricFallbackEnabled');
+        const web = LYRICS.find(option => option.id === 'lyricFallbackEnabledWeb');
+        expect(desktop?.group.electronOnly).toBe(true);
+        expect(web?.labelKey).toBe('sourcesSettings.fallbackToggle');
+        expect(web?.available?.()).toBe(true);
+        const host = window as unknown as { electron?: unknown };
+        host.electron = {};
+        try {
+            expect(web?.available?.()).toBe(false);
+        } finally {
+            delete host.electron;
+        }
+    });
 });

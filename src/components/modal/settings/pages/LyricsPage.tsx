@@ -12,8 +12,9 @@ import { setStatusMessage } from '../../../../stores/useStatusMessageStore';
 import { DEFAULT_LOCAL_LYRIC_FORMAT_ORDER, isSameLocalLyricFormatOrder, type LocalLyricFileFormat } from '../../../../utils/lyrics/localLyricFormatOrder';
 import { getLyricProviderPreferenceLabel } from '../../../../utils/lyrics/lyricSourceLabels';
 import { DEFAULT_PREFERRED_LYRIC_SOURCE, buildLyricSourceOrder } from '../../../../utils/lyrics/sourcePriority';
-import { Button, FoldedGroup, Group, OrderList, Reveal, Row, Select, Toggle, Tooltip, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
-import { isLyricSourceAnonymous } from './sources/lyricFallbackStatus';
+import { Button, FoldedGroup, Group, OrderList, Reveal, Row, Select, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { AnonymousSourceTag } from '../../../shared/AnonymousSourceTag';
+import { LyricFallbackToggleRow } from './sources/LyricFallbackToggleRow';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/LyricsPage.tsx
@@ -30,6 +31,8 @@ const O = {
     autoBest: option(SOURCE, 'autoUseBestLyric', 'options.autoUseBestLyric'),
     matchPriority: option(SOURCE, 'lyricMatchPriority', 'settings.lyricMatchPriority'),
     keepProviderWordTiming: option(SOURCE, 'keepProviderWordTiming', 'options.keepProviderWordTiming'),
+    // The fallback's master switch is in Settings → Sources on the desktop; the web has no such page, so it is here.
+    lyricFallback: option(SOURCE, 'lyricFallbackEnabledWeb', 'sourcesSettings.fallbackToggle', { available: () => !isDesktopApp() }),
     globalOffset: option(ADJUST, 'globalLyricTimelineOffset', 'options.globalLyricTimelineOffset'),
     filter: option(ADJUST, 'lyricFilterRegex', 'options.lyricFilterRegex'),
     autoAiSegmentation: option(WORDS, 'autoAiLyricSegmentation', 'options.autoAiLyricSegmentation'),
@@ -48,6 +51,8 @@ const CROSS_SOURCE_SKIP_REASON_KEYS: Readonly<Record<CrossSourceSkipReason, stri
 };
 
 export const OPTIONS: SettingsOptionDef[] = Object.values(O);
+
+const isDesktopApp = (): boolean => typeof window !== 'undefined' && Boolean(window.electron);
 
 const LyricsPage: React.FC = () => {
     const { t } = useTranslation();
@@ -144,20 +149,12 @@ const LyricsPage: React.FC = () => {
                     />
                     {/* The source in force answered by the host's anonymous fallback (not its mod): why its results may
                         differ from a signed-in search. */}
-                    {isLyricSourceAnonymous(routes, shownSource) && (
-                        <Tooltip text={t('options.lyricSourceAnonymousTip')}>
-                            <span
-                                tabIndex={0}
-                                className="rounded bg-[var(--st-fill)] px-1.5 text-[11px] leading-[18px] text-[color:var(--st-t2)]"
-                            >
-                                {t('options.lyricSourceAnonymous')}
-                            </span>
-                        </Tooltip>
-                    )}
+                    <AnonymousSourceTag routes={routes} sourceId={shownSource} className="bg-[var(--st-fill)] text-[color:var(--st-t2)]" />
                 </Row>
                 <Row option={O.keepProviderWordTiming} note={t('options.keepProviderWordTimingDesc')}>
                     <Toggle checked={lyric.keepProviderWordTiming} onChange={lyric.setKeepProviderWordTiming} />
                 </Row>
+                {!isDesktopApp() && <LyricFallbackToggleRow option={O.lyricFallback} />}
             </Group>
 
             <Group def={ADJUST}>
