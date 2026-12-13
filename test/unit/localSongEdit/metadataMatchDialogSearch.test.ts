@@ -10,10 +10,10 @@ import type { LocalSong, SongResult } from '@/types';
 
 // test/unit/localSongEdit/metadataMatchDialogSearch.test.ts
 // The metadata match window searches once as it opens, with the search text it starts from and against what the song
-// shows (or without it, when that cannot be read), and again when another source's tab is chosen, as the lyric match
-// window does; the source before's answer is dropped when it comes late. Typing in the box searches nothing until it is
-// sent; choosing the tab already shown searches nothing and keeps the results. Once a search has ended, an empty list
-// says whether it found nothing or failed, not "search".
+// shows (or without it, when that cannot be read), and again when it moves to another source: its tab chosen, or the
+// source shown gone away. Moving drops what the source before found, and its answer when it comes late. Typing in the
+// box searches nothing until it is sent; choosing the tab already shown searches nothing and keeps the results. Once a
+// search has ended, an empty list says whether it found nothing or failed, not "search".
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,6 +153,26 @@ describe('the metadata match window searches by itself', () => {
         expect(shownTitles()).toEqual(['Song from KuGou']);
 
         await act(async () => { answerQq([candidate('qq', 'Late song from QQ')]); });
+        await settle();
+        expect(shownTitles()).toEqual(['Song from KuGou']);
+    });
+
+    it('clears the results and searches the next source when the one shown goes away', async () => {
+        let answerKugou: (value: OnlineMetadataCandidate[]) => void = () => {};
+        vi.mocked(searchOnlineMetadata).mockImplementation(source => (source === 'qq'
+            ? Promise.resolve([candidate('qq', 'Song from QQ')])
+            : new Promise((resolve) => { answerKugou = resolve; })));
+        await showRead();
+        expect(shownTitles()).toEqual(['Song from QQ']);
+
+        state.ready = ['kugou'];
+        render();
+        await settle();
+        // The KuGou search is under way: what QQ found is not left standing as if it were KuGou's.
+        expect(searches().at(-1)?.source).toBe('kugou');
+        expect(shownTitles()).toEqual([]);
+
+        await act(async () => { answerKugou([candidate('kugou', 'Song from KuGou')]); });
         await settle();
         expect(shownTitles()).toEqual(['Song from KuGou']);
     });

@@ -125,11 +125,18 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
             if (requestId === requestIdRef.current) setSearching(false);
         }
     }, [query, source, target]);
-    // Opening the window, and moving to another source's tab, search that source at once with the text in the box, as
-    // the lyric match window does. Once per source: typing in the box searches nothing until it is sent.
+    // Opening the window, and moving to another source (its tab chosen, or the one shown gone away), search that source
+    // at once with the text in the box, as the lyric match window does. Once per source: typing in the box searches
+    // nothing until it is sent. What the source before found goes first, and its search still under way is dropped.
     const searchedSourceRef = useRef<OnlineMetadataSource | null>(null);
     useEffect(() => {
         if (!source || !shownRead || searchedSourceRef.current === source) return;
+        if (searchedSourceRef.current !== null) {
+            requestIdRef.current += 1;
+            setResults([]);
+            setSelected(null);
+            setSearchOutcome('none');
+        }
         searchedSourceRef.current = source;
         void search();
     }, [source, shownRead, search]);
@@ -227,11 +234,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                         {sources.map(item => (
                             <span key={item} className="inline-flex items-center gap-1">
                                 <button type="button" onClick={() => {
-                                    if (item === source) return;
-                                    setSource(item);
-                                    setResults([]);
-                                    setSelected(null);
-                                    setSearchOutcome('none');
+                                    if (item !== source) setSource(item);
                                 }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
                                     {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
                                 </button>
