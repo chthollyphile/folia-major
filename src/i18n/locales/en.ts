@@ -3149,7 +3149,7 @@ export default {
     "localLibraryRestoreAllDesc": "Puts back what automatic matching set in titles, artists, albums and covers; your own edits stay",
     "localLibraryRestoreAllAction": "Restore",
     "localLibraryRestoreAllRunning": "Restoring…",
-    "localLibraryRestoreAllConfirm": "Every title, artist and album automatic matching set goes back to the file's tags, and online covers switched in automatically go back to the local cover. Your own edits are left alone; the online matches automatic matching stored are cleared too, while matches you picked yourself are kept. Nothing is filled in again right away: only once you click \"Match all missing\" or a file changes are the gaps in the files filled again. This cannot be undone.",
+    "localLibraryRestoreAllConfirm": "Every title, artist and album automatic matching set goes back to the file's tags, and online covers switched in automatically go back to the local cover. Your own edits are left alone; the online matches stored by automatic matching are cleared too, while matches you picked yourself are kept. Nothing is filled in again right away: only once you click \"Match all missing\" or a file changes are the gaps in the files filled again. This cannot be undone.",
     "localLibraryRestoreAllDone": "Restored {{count}} songs",
     "localLibraryRestoreAllNothing": "No song was changed by automatic matching",
     "localLibraryRestoreAllFailed": "Restore failed",
