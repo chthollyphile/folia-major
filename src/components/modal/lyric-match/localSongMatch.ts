@@ -30,8 +30,10 @@ export type LocalSongMatchChoice = {
 /**
  * What the lyric match window searches for at first and scores the results against: the song as it is shown, as the
  * metadata match window takes it (buildLocalSongMetadataSearchTarget). `shown` is what its assignment says; without
- * it (not read yet, or failed to) the file's artists and album stand in. Never the stored online match as a whole:
- * it stays stored after 「不使用在线数据」, and a strict match may leave the file's artist shown.
+ * it (not read yet, or failed to) the file's artists and album stand in. Never the stored online match as a whole: a
+ * strict match may leave the file's artist shown, and a record from before 「不使用在线数据」 forgot the match
+ * (forgetOnlineMatch) may still hold one next to the file's values. Since then 「不使用在线数据」 forgets it, and the
+ * song shows, and is searched by, the file's values.
  */
 export const localSongLyricMatchInfo = (
     song: LocalSong,
@@ -103,7 +105,8 @@ export const saveLocalSongMatch = async ({ song, source, selectedResult, choice,
     });
 };
 
-// "No match": the file's own metadata, cover and lyrics, and no automatic matching again.
+// "No match": the file's own metadata, cover and lyrics, and no automatic matching again. The stored online match is
+// forgotten: its identity would otherwise still drive the lyric match and lend the song its cover in the views.
 export const saveLocalSongNoMatch = (songId: string): Promise<ApplyLocalSongMatchSelectionResult> => (
     applyLocalSongMatchSelection({
         songId,
@@ -111,6 +114,7 @@ export const saveLocalSongNoMatch = (songId: string): Promise<ApplyLocalSongMatc
         cover: 'embedded',
         lyrics: 'automatic',
         setNoAutoMatch: true,
+        forgetOnlineMatch: true,
     })
 );
 

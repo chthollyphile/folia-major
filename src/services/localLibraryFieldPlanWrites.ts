@@ -10,7 +10,9 @@ import {
     LOCAL_SONG_PLANNED_FIELDS,
     buildLocalSongFieldTargets,
     completeTargetsFromFile,
+    forgetOnlineMatch,
     getChangedFieldTargets,
+    hasAutoMatchToForget,
     isLocalSongExcludedFromAutoMatch,
     isLocalSongReadyForFieldPlan,
     keepFillingTargets,
@@ -183,12 +185,20 @@ const decideTargets = (
     return assignment ? targets : completeTargetsFromFile(song, targets);
 };
 
+interface FieldPlanWriteOptions {
+    mode: LocalSongFieldPlanWriteMode;
+    /** The restore of every field: automatic matches are forgotten too, in the same transaction (hasAutoMatchToForget). */
+    forgetAutoMatchesAt?: number;
+    /** Called with each batch's songs right before its transaction is opened, in the same task. */
+    beforeBatch?: (songIds: readonly string[]) => void;
+}
+
 /** Plans and writes one batch of songs in one transaction. */
 const writeFieldPlanBatch = (
     songIds: readonly string[],
     settings: LocalSongFieldPlanSettings,
     fields: readonly LocalSongPlannedField[],
-    mode: LocalSongFieldPlanWriteMode,
+    options: FieldPlanWriteOptions,
 ): Promise<LocalSongFieldPlanWriteResult> => appDatabase.transaction('rw', PLAN_TABLES(), async () => {
     const [songs, assignments] = await Promise.all([
         appDatabase.local_music.bulkGet([...songIds]),
@@ -197,17 +207,43 @@ const writeFieldPlanBatch = (
     const items = songs.flatMap((song, position) => {
         if (!song || !isLocalSongReadyForFieldPlan(song)) return [];
         const assignment = assignments[position];
-        return [{ song, assignment, targets: decideTargets(song, assignment, settings, fields, mode) }];
+        return [{ song, assignment, targets: decideTargets(song, assignment, settings, fields, options.mode) }];
     });
     const needs = collectEntityNeeds(items);
     const lookup = fieldPlanEntityNeedsReads(needs) ? await prefetchFieldPlanEntityLookup(needs) : emptyFieldPlanEntityLookup();
     const context: FieldWriteContext = { lookup, onlineChanged: false };
-    const writes = items.map(({ song, assignment, targets }) => ({
-        songId: song.id,
-        ...applyFieldTargets(song, assignment, targets, context),
-    }));
+    const forgetAt = options.forgetAutoMatchesAt;
+    const writes = items.map(({ song, assignment, targets }) => {
+        const write = applyFieldTargets(song, assignment, targets, context);
+        const written = write.song ?? song;
+        return forgetAt !== undefined && hasAutoMatchToForget(written, write.assignment ?? assignment)
+            ? { songId: song.id, ...write, song: forgetOnlineMatch(written, forgetAt) }
+            : { songId: song.id, ...write };
+    });
     return await persistFieldWrites(writes, lookup.created);
 });
+
+/** Library-wide, in batches of FIELD_PLAN_BATCH_SIZE songs, one transaction each. */
+const writeFieldPlans = async (
+    songIds: readonly string[] | 'all',
+    settings: LocalSongFieldPlanSettings,
+    fields: readonly LocalSongPlannedField[],
+    options: FieldPlanWriteOptions,
+): Promise<LocalSongFieldPlanWriteResult> => {
+    const ids = songIds === 'all'
+        ? await appDatabase.local_music.toCollection().primaryKeys()
+        : Array.from(new Set(songIds));
+    const result: LocalSongFieldPlanWriteResult = { changedSongIds: [], coverChanges: [] };
+    for (let offset = 0; offset < ids.length; offset += FIELD_PLAN_BATCH_SIZE) {
+        if (offset > 0) await yieldToMainThread();
+        const batchIds = ids.slice(offset, offset + FIELD_PLAN_BATCH_SIZE);
+        options.beforeBatch?.(batchIds);
+        const batch = await writeFieldPlanBatch(batchIds, settings, fields, options);
+        result.changedSongIds.push(...batch.changedSongIds);
+        result.coverChanges.push(...batch.coverChanges);
+    }
+    return result;
+};
 
 /**
  * Re-plans the given fields of the given songs under the given switches and writes what differs. Used when a switch
@@ -219,30 +255,28 @@ export const reconcileLocalSongFieldPlans = async (
     settings: LocalSongFieldPlanSettings,
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
     options: { mode?: LocalSongFieldPlanWriteMode } = {},
-): Promise<LocalSongFieldPlanWriteResult> => {
-    const ids = songIds === 'all'
-        ? await appDatabase.local_music.toCollection().primaryKeys()
-        : Array.from(new Set(songIds));
-    const result: LocalSongFieldPlanWriteResult = { changedSongIds: [], coverChanges: [] };
-    for (let offset = 0; offset < ids.length; offset += FIELD_PLAN_BATCH_SIZE) {
-        if (offset > 0) await yieldToMainThread();
-        const batch = await writeFieldPlanBatch(ids.slice(offset, offset + FIELD_PLAN_BATCH_SIZE), settings, fields, options.mode ?? 'full');
-        result.changedSongIds.push(...batch.changedSongIds);
-        result.coverChanges.push(...batch.coverChanges);
-    }
-    return result;
-};
+): Promise<LocalSongFieldPlanWriteResult> => writeFieldPlans(songIds, settings, fields, { mode: options.mode ?? 'full' });
 
 /**
  * Puts the file's own values back where an automatic match had set them: artist and album assignments and titles of
  * origin 'auto-match', and a cover switched to the online one automatically. Manual changes stay; noAutoMatch is not
- * set and the stored online match is kept. A field whose file value is only the file name may be filled again later,
- * but only when the user starts a fill (a switch turned on, "match all missing") or the file changes.
+ * set. Restoring every field (no `fields`, or all four) also forgets the stored match automatic matching took, in the
+ * same transaction (hasAutoMatchToForget, forgetOnlineMatch): a switch turned on later has no match to fill from, and
+ * the song, marked 'restored', is not searched again on its own. It is searched again only when the user asks
+ * ("match all missing") or the file changes. A match picked by hand stays. Such a song counts as changed even when no
+ * shown field did. Restoring only some fields forgets nothing: the others still show the match.
+ * `beforeBatch` is called with each batch's songs right before its transaction opens, in the same task (the fill lets
+ * go of them there: a run that started reading one before then cannot write after).
  */
 export const restoreAutoMatchedFieldPlans = async (
     songIds: readonly string[] | 'all',
     fields: readonly LocalSongPlannedField[] = LOCAL_SONG_PLANNED_FIELDS,
-): Promise<LocalSongFieldPlanWriteResult> => reconcileLocalSongFieldPlans(songIds, LOCAL_SONG_FIELD_PLAN_ALL_OFF, fields);
+    options: { beforeBatch?: (songIds: readonly string[]) => void } = {},
+): Promise<LocalSongFieldPlanWriteResult> => writeFieldPlans(songIds, LOCAL_SONG_FIELD_PLAN_ALL_OFF, fields, {
+    mode: 'full',
+    beforeBatch: options.beforeBatch,
+    forgetAutoMatchesAt: LOCAL_SONG_PLANNED_FIELDS.every(field => fields.includes(field)) ? Date.now() : undefined,
+});
 
 export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt' | 'fileSignature'>;
 

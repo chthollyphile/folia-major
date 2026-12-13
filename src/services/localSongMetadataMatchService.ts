@@ -70,7 +70,8 @@ export const applyOnlineMetadataCandidate = async (
     return { coverAttempted: result.coverAttempted, coverCached: result.coverCached };
 };
 
-// Restores the complete imported snapshot and keeps future automatic matching from replacing it.
+// Restores the complete imported snapshot, forgets the stored online match and keeps future automatic matching from
+// replacing it ("don't use online data", the same as saveLocalSongNoMatch).
 export const useImportedSnapshotForLocalSong = async (songId: string): Promise<void> => {
     await applyLocalSongMatchSelection({
         songId,
@@ -78,6 +79,7 @@ export const useImportedSnapshotForLocalSong = async (songId: string): Promise<v
         cover: 'embedded',
         lyrics: 'automatic',
         setNoAutoMatch: true,
+        forgetOnlineMatch: true,
     });
 };
 

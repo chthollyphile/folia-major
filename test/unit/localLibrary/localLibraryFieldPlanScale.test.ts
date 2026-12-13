@@ -79,10 +79,20 @@ describe('library-wide field-plan writes at scale', () => {
         vi.mocked(buildLocalLibraryIndex).mockClear();
 
         const filled = await reconcileLocalSongFieldPlans('all', ALL_ON, undefined, { mode: 'fill' });
+        const transactions = vi.spyOn(appDatabase, 'transaction');
+        const songWrites = vi.spyOn(appDatabase.local_music, 'bulkPut');
         const restored = await restoreAutoMatchedFieldPlans('all');
 
         expect(filled.changedSongIds).toHaveLength(SONGS);
         expect(restored.changedSongIds).toHaveLength(SONGS);
+        // Still in batches: one transaction and one write of the songs each, the forgotten matches in the same write.
+        const batches = Math.ceil(SONGS / FIELD_PLAN_BATCH_SIZE);
+        expect(transactions).toHaveBeenCalledTimes(batches);
+        expect(songWrites).toHaveBeenCalledTimes(batches);
+        expect(songWrites.mock.calls.map(([songs]) => songs.length)).toEqual([FIELD_PLAN_BATCH_SIZE, FIELD_PLAN_BATCH_SIZE, 13]);
+        const songs = await appDatabase.local_music.toArray();
+        expect(songs.filter(song => song.onlineMetadata !== undefined)).toHaveLength(0);
+        expect(songs.filter(song => song.metadataMatchState?.result === 'restored')).toHaveLength(SONGS);
         expect(readAllEntities).not.toHaveBeenCalled();
         expect(buildLocalLibraryIndex).not.toHaveBeenCalled();
 

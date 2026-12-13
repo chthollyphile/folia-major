@@ -8,7 +8,7 @@ import { getLocalSong } from '@/services/db';
 import { notifyLocalMusicUpdated, notifyLocalSongsPatched } from '@/services/localMusicEvents';
 import { setCurrentSong } from '@/stores/usePlaybackStore';
 import type { LocalSong, SongResult } from '@/types';
-import { getAutoMatchedFieldsToRestore, type LocalSongPlannedField } from '@/utils/localSongFieldPlan';
+import { isLocalSongRestorableToFile, type LocalSongPlannedField } from '@/utils/localSongFieldPlan';
 import type * as LocalSongFieldPlan from '@/utils/localSongFieldPlan';
 
 // test/unit/localSongEdit/restoreFileMetadataButton.test.ts
@@ -22,7 +22,7 @@ vi.mock('@/services/localLibraryEntityRepository', () => ({ getLocalLibraryAssig
 vi.mock('@/services/localMetadataFill', () => ({ restoreAutoMatchedMetadata: vi.fn(async () => []) }));
 vi.mock('@/utils/localSongFieldPlan', async (importOriginal) => ({
     ...await importOriginal<typeof LocalSongFieldPlan>(),
-    getAutoMatchedFieldsToRestore: vi.fn(),
+    isLocalSongRestorableToFile: vi.fn(),
 }));
 
 const playing = (songId: string): SongResult => ({
@@ -60,7 +60,7 @@ beforeEach(() => {
     held.clear();
     vi.mocked(getLocalSong).mockReset();
     vi.mocked(getLocalSong).mockImplementation(async songId => ({ id: songId } as LocalSong));
-    vi.mocked(getAutoMatchedFieldsToRestore).mockImplementation(song => restorable.get(song.id) ?? []);
+    vi.mocked(isLocalSongRestorableToFile).mockImplementation(song => (restorable.get(song.id) ?? []).length > 0);
     useLocalSongRestorableStore.setState({ songId: null, canRestore: null });
     setCurrentSong(null);
 });

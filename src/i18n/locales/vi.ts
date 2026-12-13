@@ -3149,7 +3149,7 @@ export default {
     "localLibraryRestoreAllDesc": "Trả lại tên, nghệ sĩ, album và ảnh bìa do khớp tự động đặt; chỉnh sửa của bạn được giữ",
     "localLibraryRestoreAllAction": "Khôi phục",
     "localLibraryRestoreAllRunning": "Đang khôi phục…",
-    "localLibraryRestoreAllConfirm": "Mọi tên bài, nghệ sĩ và album do khớp tự động đặt sẽ trở về thẻ trong tệp, ảnh bìa trực tuyến được tự động thay sẽ trở về ảnh bìa nội bộ. Chỉnh sửa của bạn không bị động đến và kết quả khớp trực tuyến đã lưu vẫn được giữ. Không bổ sung lại ngay: chỉ khi bạn bấm \"Khớp tất cả mục thiếu\" hoặc tệp thay đổi thì phần thiếu trong tệp mới được bổ sung lại. Không thể hoàn tác.",
+    "localLibraryRestoreAllConfirm": "Mọi tên bài, nghệ sĩ và album do khớp tự động đặt sẽ trở về thẻ trong tệp, ảnh bìa trực tuyến được tự động thay sẽ trở về ảnh bìa nội bộ. Chỉnh sửa của bạn không bị động đến; kết quả khớp trực tuyến do khớp tự động lưu cũng bị xóa, còn kết quả bạn tự chọn vẫn được giữ. Không bổ sung lại ngay: chỉ khi bạn bấm \"Khớp tất cả mục thiếu\" hoặc tệp thay đổi thì phần thiếu trong tệp mới được bổ sung lại. Không thể hoàn tác.",
     "localLibraryRestoreAllDone": "Đã khôi phục {{count}} bài",
     "localLibraryRestoreAllNothing": "Không có bài nào bị khớp tự động thay đổi",
     "localLibraryRestoreAllFailed": "Khôi phục thất bại",

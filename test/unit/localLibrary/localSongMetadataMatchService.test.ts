@@ -202,7 +202,7 @@ describe('localSongMetadataMatchService', () => {
         }));
     });
 
-    it('restores local info and disables future automatic matching', async () => {
+    it('restores local info, forgets the stored match and disables future automatic matching', async () => {
         await useImportedSnapshotForLocalSong('local-info');
         expect(applyLocalSongMatchSelection).toHaveBeenCalledWith({
             songId: 'local-info',
@@ -210,6 +210,7 @@ describe('localSongMetadataMatchService', () => {
             cover: 'embedded',
             lyrics: 'automatic',
             setNoAutoMatch: true,
+            forgetOnlineMatch: true,
         });
     });
 
