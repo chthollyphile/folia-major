@@ -11,6 +11,7 @@ import { Button, Group, Row, option, type SettingsGroupDef, type SettingsOptionD
 import { manifestSourceName, shownSourceUsage, type SourceNotice, type SourceRowModel } from './sources/sourcesModel';
 import { SourceStateDots } from './sources/SourceStateDots';
 import { UnheldExternalSourceRow } from './sources/UnheldExternalSourceRow';
+import { LYRIC_FALLBACK_OPTIONS, LyricFallbackGroup } from './sources/LyricFallbackGroup';
 import { useSourcesSettings } from './sources/useSourcesSettings';
 import { useSettingsPage } from './settingsPageContext';
 import type { ModSourceUsageResult } from '../../../../mods/types';
@@ -18,7 +19,8 @@ import type { ModSourceUsageResult } from '../../../../mods/types';
 // src/components/modal/settings/pages/SourcesPage.tsx
 // The 音源 page (desktop app only, Folium 2.0 plan §5.3): every online source with its state — enabled, used only
 // for matching, or disabled — and, for a source mod, "clear data"; then what the loader says about takeovers and
-// overrides (plan §5.1), and the way to install a source mod. The platforms the host still registers itself (not
+// overrides (plan §5.1), the anonymous lyric fallback that stands in for a platform not there (LyricFallbackGroup), and
+// the way to install a source mod. The platforms the host still registers itself (not
 // moved to source mods yet) say what switching them cannot do. A source Folia no longer ships that nothing holds ends
 // the list, with the install of its recommended mod. Nothing here needs the mod system's master switch.
 
@@ -38,7 +40,7 @@ const O = {
     navidrome: option(OTHER, 'sourceNavidrome', 'sourcesSettings.navidromeLabel'),
 };
 
-export const OPTIONS: SettingsOptionDef[] = Object.values(O);
+export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...LYRIC_FALLBACK_OPTIONS];
 
 const TIER_KEYS: Readonly<Record<SourceRowModel['tier'], string>> = {
     host: 'sourcesSettings.tierHost',
@@ -174,6 +176,8 @@ const SourcesPage: React.FC = () => {
             {/* Drawn once the list is in: a landing on these groups (the login window's 「安装音源模组」) waits for them to
                 register, so they must not register above a list that is still empty and about to push them down. */}
             {ready && (<>
+                <LyricFallbackGroup />
+
                 <Group def={INSTALL}>
                     <Row option={O.installZip} hint={t('sourcesSettings.installZipHint')}>
                         <Button icon={FileArchive} disabled={pending.has('install-zip')} onClick={() => void installZip()}>

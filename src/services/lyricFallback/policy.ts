@@ -39,6 +39,14 @@ export const lyricFallbackBuildPlatforms = (): readonly string[] => (
     typeof __LYRIC_FALLBACK_PLATFORMS__ === 'undefined' ? [] : __LYRIC_FALLBACK_PLATFORMS__
 );
 
+/**
+ * Every platform the fallback knows, carried by this build or not (the settings list the ones it does not carry as such);
+ * this build's own where the build did not say (tests).
+ */
+export const lyricFallbackKnownPlatforms = (): readonly string[] => (
+    typeof __LYRIC_FALLBACK_KNOWN_PLATFORMS__ === 'undefined' ? lyricFallbackBuildPlatforms() : __LYRIC_FALLBACK_KNOWN_PLATFORMS__
+);
+
 const refuse = (id: string) => Promise.reject(new LyricFallbackGateError('off', `${id}: the fallback is off`));
 
 export const createLyricFallbackPolicy = (inputs: LyricFallbackPolicyInputs): LyricSourceFallbackPolicy => {

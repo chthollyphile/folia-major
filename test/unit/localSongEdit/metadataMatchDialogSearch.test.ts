@@ -18,7 +18,7 @@ import type { LocalSong } from '@/types';
 const shown = vi.hoisted(() => ({ resolve: null as ((value: unknown) => void) | null }));
 
 vi.mock('@/hooks/useCrossSourceParticipants', () => ({
-    useCrossSourceParticipants: () => ({ ready: ['qq', 'kugou'] }),
+    useCrossSourceParticipants: () => ({ ready: ['qq', 'kugou'], routes: {} }),
 }));
 vi.mock('@/services/localSongShownMetadata', () => ({
     loadLocalSongShownMetadata: () => new Promise((resolve) => { shown.resolve = resolve; }),

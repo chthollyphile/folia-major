@@ -16,6 +16,7 @@ import { canFillMissingLocalMetadata, fillAllMissingLocalMetadata } from '../../
 import { useLocalLibraryRestoreRequestStore } from '../../modal/settings/pages/localLibrary/useLocalLibraryRestoreRequestStore';
 import { isPlaybackReportOffered, isPlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../services/onlineMusic/playbackReportGate';
 import { useLyricSettingsStore } from '../../../stores/useLyricSettingsStore';
+import { useLyricFallbackSettingsStore } from '../../../stores/useLyricFallbackSettingsStore';
 import { useGridViewSettingsStore } from '../../../stores/useGridViewSettingsStore';
 import { useLatticeSettingsStore } from '../../../stores/useLatticeSettingsStore';
 import { useMotionSettingsStore } from '../../../stores/useMotionSettingsStore';
@@ -260,6 +261,7 @@ export const buildSettingsCommandContext = (
             const lyric = useLyricSettingsStore.getState();
             lyric.handleToggleKeepProviderWordTiming(!lyric.keepProviderWordTiming);
         },
+        toggleLyricFallback: () => useLyricFallbackSettingsStore.getState().toggleEnabled(),
         voiceInputPauseSupported: deps.voiceInputPauseSupported,
         modSystemEnabled: desktop.modSystemEnabled,
         toggleCommunityMods: () => {
