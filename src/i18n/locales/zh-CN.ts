@@ -3149,7 +3149,7 @@ export default {
     "localLibraryRestoreAllDesc": "自动匹配改写的歌名、歌手、专辑和封面改回文件里的；手动改过的保留",
     "localLibraryRestoreAllAction": "还原",
     "localLibraryRestoreAllRunning": "正在还原…",
-    "localLibraryRestoreAllConfirm": "曲库里所有被自动匹配改写的歌名、歌手和专辑都改回文件标签里的值，自动换成的在线封面改回本地封面。手动改过的不动，存着的在线匹配结果也保留。还原后不会马上重新补全：等你下次点「为缺失项匹配全部」或文件有变化，才会再补文件里缺的项。这一步不能撤销。",
+    "localLibraryRestoreAllConfirm": "曲库里所有被自动匹配改写的歌名、歌手和专辑都改回文件标签里的值，自动换成的在线封面改回本地封面。手动改过的不动；自动匹配存下的在线匹配结果一并清掉，手动选的匹配保留。还原后不会马上重新补全：等你下次点「为缺失项匹配全部」或文件有变化，才会再补文件里缺的项。这一步不能撤销。",
     "localLibraryRestoreAllDone": "已还原 {{count}} 首歌",
     "localLibraryRestoreAllNothing": "没有被自动匹配改写过的歌",
     "localLibraryRestoreAllFailed": "还原失败",

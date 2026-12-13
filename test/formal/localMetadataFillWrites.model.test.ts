@@ -4,6 +4,7 @@ import type { autoMatchedCoverLane as CoverLane } from '../../src/services/local
 import type { useLocalLibrarySettingsStore as SettingsStore } from '../../src/stores/useLocalLibrarySettingsStore';
 import type { LocalSong } from '../../src/types';
 import { EMBEDDED_METADATA_VERSION } from '../../src/utils/localSongMetadata';
+import { forgetOnlineMatch } from '../../src/utils/localSongFieldPlan';
 import { explore, type FormalAction } from './explorer';
 
 // test/formal/localMetadataFillWrites.model.test.ts
@@ -13,7 +14,9 @@ import { explore, type FormalAction } from './explorer';
 // 在跑的那次搜索有结果 / 没结果 / 出错、封面下载完成 / 失败、封面写进缓存（写缓存挂起到这个动作才写）、还原一首、还原全部、
 // 取消、四个元数据开关全关和再打开、只关 / 只开封面开关、a 的文件变了（文件自带的封面胜出，在线封面关掉），这些动作的所有交错。
 // 每次搜索的结果带一张自己的封面（URL 按那次运行编号），同一首匹配两次就是先后两张封面。
+// 还原（这里都是全字段还原）忘掉存着的自动匹配并记成 'restored'；还原过的歌可以不带 force 地入队（“全关后再打开”也是不带 force 的入队）。
 // 要保证的是：还原、取消、全关之后，在那之前开始的那次不再写库（字段、匹配状态）、它的封面不再开始下载、不再写封面缓存；
+// 还原过的歌，还原前开始的那次写不进匹配，不带 force 的入队也不再碰它（只有带 force 的入队，即用户要求或文件变了，才再搜它）；
 // 全关时不再发搜索和封面下载；决定写缓存的那一刻库里显示着这张；封面缓存里有某首的在线封面时，库里这首一定还显示着这张
 // （useOnlineCover 且 URL 相同），同一首先后两张封面时缓存里只会是后一张；库里不再显示的封面，还在下的、还在写缓存的都已 abort
 // （只关封面开关、文件变了也一样）；每次写库都带着那次运行的 signal。
@@ -34,6 +37,8 @@ let SONGS: Song[] = ['a', 'b'];
 
 interface Run {
     song: Song;
+    /** 第几次搜索（从 0 数）：和这首歌最近一次还原时已开始的搜索数比，看它是不是还原前开始的。 */
+    index: number;
     signal: AbortSignal;
     /** 这次搜到的结果带的封面。 */
     coverUrl: string;
@@ -66,6 +71,8 @@ const world = vi.hoisted(() => ({
     /** 封面缓存：歌 → 缓存里那张图的 URL。 */
     cache: {} as Record<string, string>,
     runs: [] as Run[],
+    /** 歌 → 它最近一次还原时已经开始了几次搜索：编号小于它的那些是还原前开始的。 */
+    restoredAfterRuns: {} as Record<string, number>,
     searches: [] as Array<{ run: Run; resolve: (found: boolean) => void; reject: () => void }>,
     downloads: [] as Download[],
     /** 还没写完的封面缓存（写在了结的那一刻）；holdStores 关着时一调用就写完。 */
@@ -83,14 +90,19 @@ const shownCoverOf = (song: string): string | undefined => (
     world.songs[song]?.useOnlineCover ? world.songs[song].onlineMetadata?.coverUrl : undefined
 );
 
-/** 替身写库的入口：没带 signal 记一笔违规；signal 已 abort 不写（真函数在事务里这样做）；写了的话，那次要是已被叫停也记违规。 */
+/**
+ * 替身写库的入口：没带 signal 记一笔违规；signal 已 abort 不写（真函数在事务里这样做）；写了的话，那次要是已被叫停、
+ * 或是在这首最近一次还原之前开始的，也记违规。
+ */
 const guardWrite = (what: string, songId: string, signal: AbortSignal | undefined): boolean => {
     if (!signal) {
         world.violations.push(`${what} ${songId} 没带 signal`);
         return true;
     }
     if (signal.aborted) return false;
-    if (runOf(signal)?.stopped) world.violations.push(`${what} ${songId}：那次已被叫停，signal 却没 abort`);
+    const run = runOf(signal);
+    if (run?.stopped) world.violations.push(`${what} ${songId}：那次已被叫停，signal 却没 abort`);
+    if (run && run.index < (world.restoredAfterRuns[songId] ?? 0)) world.violations.push(`${what} ${songId}：还原前开始的那次写进了库`);
     return true;
 };
 
@@ -149,7 +161,15 @@ vi.mock('../../src/services/localLibraryFieldPlanWrites', () => {
                 ? turnCoversOff(songIds)
                 : { changedSongIds: [], coverChanges: [] }
         ),
-        restoreAutoMatchedFieldPlans: async (songIds: readonly string[] | 'all') => turnCoversOff(songIds),
+        // 全字段还原：自动匹配换上的封面关掉，存着的自动匹配忘掉并记成 'restored'（真函数的 forgetOnlineMatch），
+        // 只忘掉了匹配的歌也算改了。
+        restoreAutoMatchedFieldPlans: async (songIds: readonly string[] | 'all') => {
+            const result = turnCoversOff(songIds);
+            const ids = songIds === 'all' ? Object.keys(world.songs) : songIds;
+            const forgotten = ids.filter(id => world.songs[id]?.onlineMetadata?.matchMode === 'strict');
+            forgotten.forEach(id => { world.songs[id] = forgetOnlineMatch(world.songs[id], 1); });
+            return { ...result, changedSongIds: [...new Set([...result.changedSongIds, ...forgotten])] };
+        },
     };
 });
 
@@ -157,7 +177,8 @@ vi.mock('../../src/services/onlineMetadataSearchService', () => ({
     isLocalMetadataAutoMatchEnabled: () => world.enabled,
     findAutomaticOnlineMetadataCandidate: (song: LocalSong, signal: AbortSignal) => new Promise((resolve, reject) => {
         world.requests += 1;
-        const run = { song: song.id as Song, signal, coverUrl: `https://cover.test/${song.id}/${world.runs.length}`, stopped: false };
+        const index = world.runs.length;
+        const run = { song: song.id as Song, index, signal, coverUrl: `https://cover.test/${song.id}/${index}`, stopped: false };
         world.runs.push(run);
         world.searches.push({
             run,
@@ -241,6 +262,8 @@ interface Observed {
     violations: string[];
     /** 不可枚举：这一步发出的请求数。 */
     requests?: number;
+    /** 不可枚举：补缺此刻还要做的歌（在等、在搜或等重试），isLocalMetadataFillDueFor 说的。 */
+    due?: string[];
 }
 
 const quiesce = () => new Promise<void>((resolve) => { setImmediate(resolve); });
@@ -272,6 +295,12 @@ const stopRuns = (songs: readonly Song[]) => {
     world.runs.forEach(run => { if (songs.includes(run.song) && !run.signal.aborted) run.stopped = true; });
 };
 
+/** 还原这几首：这一刻之前开始的搜索从此写不进它们。 */
+const noteRestore = (songs: readonly Song[]) => {
+    stopRuns(songs);
+    songs.forEach(song => { world.restoredAfterRuns[song] = world.runs.length; });
+};
+
 const ALL_METADATA = (on: boolean) => ({ autoMatchTitle: on, autoMatchArtists: on, autoMatchAlbum: on, autoMatchCover: on });
 
 const actions = (system: System): FormalAction<System>[] => {
@@ -289,6 +318,13 @@ const actions = (system: System): FormalAction<System>[] => {
             label: `enqueue ${song}`,
             run: () => step(() => system.fill.enqueueLocalMetadataFill([song], { force: true })),
         }));
+    // 不带 force 的入队（打开开关、播放前的插队都是这样问的）只对还原过的歌有新东西可看：别的歌它和 enqueue 一样排进去。
+    if (variant === 'stops') SONGS.forEach(song => {
+        if (world.songs[song].metadataMatchState?.result === 'restored') list.push({
+            label: `enqueue ${song} unforced`,
+            run: () => step(() => system.fill.enqueueLocalMetadataFill([song])),
+        });
+    });
     world.searches.forEach(search => {
         const take = () => { world.searches = world.searches.filter(candidate => candidate !== search); };
         list.push(
@@ -323,11 +359,11 @@ const actions = (system: System): FormalAction<System>[] => {
     }
     SONGS.forEach(song => list.push({
         label: `restore ${song}`,
-        run: () => step(() => { stopRuns([song]); return system.fill.restoreAutoMatchedMetadata([song]); }),
+        run: () => step(() => { noteRestore([song]); return system.fill.restoreAutoMatchedMetadata([song]); }),
     }));
     if (variant === 'stops') list.push({
         label: 'restore all',
-        run: () => step(() => { stopRuns(SONGS); return system.fill.restoreAutoMatchedMetadata('all'); }),
+        run: () => step(() => { noteRestore(SONGS); return system.fill.restoreAutoMatchedMetadata('all'); }),
     });
     list.push({ label: 'cancel', run: () => step(() => { stopRuns(SONGS); system.fill.cancelLocalMetadataFill(); }) });
     if (variant === 'stops') list.push(
@@ -380,6 +416,7 @@ const observe = (system: System): Observed => {
         violations: [...world.violations],
     };
     Object.defineProperty(observed, 'requests', { value: world.requests, enumerable: false });
+    Object.defineProperty(observed, 'due', { value: SONGS.filter(song => system.fill.isLocalMetadataFillDueFor(song)), enumerable: false });
     return observed;
 };
 
@@ -398,6 +435,7 @@ const exploreWrites = async (which: Variant) => {
             world.songs = { a: songRecord('a'), b: songRecord('b') };
             world.cache = {};
             world.runs = [];
+            world.restoredAfterRuns = {};
             world.searches = [];
             world.downloads = [];
             world.requests = 0;
@@ -438,6 +476,13 @@ const exploreWrites = async (which: Variant) => {
             '还原、取消、全关、关封面这一步本身不发请求': (_before, label, after) => (
                 /^(restore|cancel|all off|cover off)/.test(label) && (after.requests ?? 0) > 0 ? `${label} 这一步发了请求` : null
             ),
+            '还原过的歌，不带 force 的入队不再碰它': (before, label, after) => {
+                if (!/unforced$|^on again$/.test(label)) return null;
+                const touched = before.songs.filter(song => (
+                    song.state === 'restored' && !before.due?.includes(song.id) && after.due?.includes(song.id)
+                ));
+                return touched.length > 0 ? `${label} 把还原过的 ${touched.map(song => song.id).join('、')} 排进了补缺` : null;
+            },
         },
     });
     expect(result.exhausted).toBe(true);

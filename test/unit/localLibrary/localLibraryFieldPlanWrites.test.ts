@@ -215,11 +215,15 @@ describe('local song field plan writes', () => {
         expect(await shown('hand')).toMatchObject({ album: 'Hand Album', albumOrigin: 'manual', artists: ['Hand Artist'] });
     });
 
-    it('restores only what automatic matching set', async () => {
-        await assignImportedSongs([fromFileName('auto'), fromFileName('hand')]);
+    it('restores only what automatic matching set, and forgets the matches it took but not one picked by hand', async () => {
+        await assignImportedSongs([fromFileName('auto'), fromFileName('hand'), fromFileName('picked')]);
         await fill('auto');
         await fill('hand');
         await applyManualMetadata('hand', ['Hand Artist'], 'Hand Album');
+        await applyOnlineMetadataCandidate((await appDatabase.local_music.get('picked'))!, candidate({ songId: 'picked' }), {
+            useOnlineMetadata: true, useOnlineCover: true,
+        });
+        const picked = await appDatabase.local_music.get('picked');
 
         await expect(restoreAutoMatchedMetadata('all')).resolves.toEqual(expect.arrayContaining(['auto', 'hand']));
 
@@ -234,8 +238,55 @@ describe('local song field plan writes', () => {
         });
         const restored = await appDatabase.local_music.get('auto');
         expect(restored?.noAutoMatch).toBeUndefined();
-        expect(restored?.onlineMetadata).toMatchObject({ songId: 'mid' });
+        expect(restored?.onlineMetadata).toBeUndefined();
+        expect(restored?.metadataMatchState).toMatchObject({ result: 'restored' });
+        // A strict match behind manual fields is forgotten as well: the manual fields stand on their own.
+        expect((await appDatabase.local_music.get('hand'))?.onlineMetadata).toBeUndefined();
+        // A match picked in a dialog: its fields and cover are the user's, they and the match stay.
+        expect(await appDatabase.local_music.get('picked')).toEqual(picked);
         expect(removeCachedCover).toHaveBeenCalledWith('cover_local_auto');
+    });
+
+    // A loose match of an earlier version goes too; a migrated one only while the song does not show its cover (that
+    // cover counts as picked by hand and the match holds its address).
+    it('forgets a loose match, and a migrated one unless the song shows its cover', async () => {
+        const stored = (matchMode: 'auto' | 'legacy', useOnlineCover: boolean) => tagged(`${matchMode}-${String(useOnlineCover)}`, {
+            useOnlineCover,
+            onlineMetadata: { ...ONLINE, matchMode, matchedAt: 1 },
+            metadataMatchState: { attemptedAt: 1, result: 'matched' },
+        });
+        await assignImportedSongs([stored('auto', false), stored('legacy', false), stored('legacy', true)]);
+
+        await expect(restoreAutoMatchedMetadata('all')).resolves.toEqual(expect.arrayContaining(['auto-false', 'legacy-false']));
+
+        expect((await appDatabase.local_music.get('auto-false'))).toMatchObject({ metadataMatchState: { result: 'restored' } });
+        expect((await appDatabase.local_music.get('auto-false'))?.onlineMetadata).toBeUndefined();
+        expect((await appDatabase.local_music.get('legacy-false'))?.onlineMetadata).toBeUndefined();
+        expect(await appDatabase.local_music.get('legacy-true')).toMatchObject({
+            useOnlineCover: true,
+            onlineMetadata: { matchMode: 'legacy' },
+            metadataMatchState: { result: 'matched' },
+        });
+    });
+
+    // A switch turned off and on again after a restore must not fill from the match the restore was meant to undo.
+    it('puts no online value back when a switch is turned off and on again after a restore', async () => {
+        await assignImportedSongs([fromFileName('toggled')]);
+        await fill('toggled');
+        await restoreAutoMatchedMetadata('all');
+        const restored = await shown('toggled');
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockClear();
+
+        useLocalLibrarySettingsStore.getState().setAutoMatchSetting('autoMatchArtists', false);
+        useLocalLibrarySettingsStore.getState().setAutoMatchSetting('autoMatchArtists', true);
+        useLocalLibrarySettingsStore.setState({ autoMatchTitle: false, autoMatchAlbum: false, autoMatchCover: false });
+        useLocalLibrarySettingsStore.setState(ALL_ON);
+        // Waits for the switch work, the queueing of a switch turned on included.
+        await resetLocalMetadataFill();
+
+        expect(await shown('toggled')).toEqual(restored);
+        expect(restored).toMatchObject({ title: 'Name Title', artists: ['Name Artist'], artistOrigin: 'import', useOnlineCover: false });
+        expect(findAutomaticOnlineMetadataCandidate).not.toHaveBeenCalled();
     });
 
     it('restores only the fields asked for', async () => {
@@ -246,6 +297,11 @@ describe('local song field plan writes', () => {
 
         expect(await shown('auto')).toMatchObject({
             title: 'Online Title', artists: ['Name Artist'], artistOrigin: 'import', album: 'Online Album', useOnlineCover: true,
+        });
+        // The fields not restored still show the match: it is kept.
+        expect(await appDatabase.local_music.get('auto')).toMatchObject({
+            onlineMetadata: { songId: 'mid', matchMode: 'strict' },
+            metadataMatchState: { result: 'matched' },
         });
     });
 

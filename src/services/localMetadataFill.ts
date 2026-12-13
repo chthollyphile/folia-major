@@ -180,10 +180,13 @@ const handleActivity = () => {
 const unsubscribeQueueActivity = queue.subscribe(handleActivity);
 const unsubscribeCoverActivity = autoMatchedCoverLane.subscribe(handleActivity);
 
-/** Whether an automatic run may search this song again, given how its last one ended. */
+/**
+ * Whether an automatic run may search this song again, given how its last one ended. A song restored to its file's
+ * metadata waits, like a 'no-match', for the user to ask (force); a result this build does not know counts as a failure.
+ */
 const mayRetryAutomatically = (state: LocalSongMetadataMatchState | undefined, now: number): boolean => {
     if (!state || state.result === 'matched') return true;
-    if (state.result === 'no-match') return false;
+    if (state.result === 'no-match' || state.result === 'restored') return false;
     const failures = state.failures ?? 1;
     if (failures >= LOCAL_METADATA_FILL_MAX_FAILURES) return false;
     return now - state.attemptedAt >= LOCAL_METADATA_FILL_RETRY_BASE_MS * 2 ** (failures - 1);
@@ -263,12 +266,12 @@ export const fillAllMissingLocalMetadata = (): Promise<number> => {
 };
 
 /**
- * The songs about to play (the prefetch of the next two): those the background fill would take, by the same rules
- * (a switched-on field missing, not given up after its failures, no earlier no-match), go to the front of its queue,
- * in the order given; the songs put there before and not among them go back behind the others. `isPlaying` is asked
- * once the records are read: the song playing by then is left out, so a fill is not started for it mid-song. `signal`
- * is the asking pass's: once aborted (a newer pass took over) nothing is handed to the queue, so an older list read
- * last does not replace the newer one. Returns how many songs were handed to the queue.
+ * The songs about to play (the prefetch of the next two): those the background fill would take, by the same rules (a
+ * switched-on field missing, not given up after its failures, no earlier no-match, not restored), go to the front of
+ * its queue, in the order given; the songs put there before and not among them go back behind the others. `isPlaying`
+ * is asked once the records are read: the song playing by then is left out, so a fill is not started for it mid-song.
+ * `signal` is the asking pass's: once aborted (a newer pass took over) nothing is handed to the queue, so an older list
+ * read last does not replace the newer one. Returns how many songs were handed to the queue.
  */
 export const prioritizeLocalMetadataFill = async (
     songIds: readonly string[],
@@ -336,9 +339,12 @@ export const handleLocalSongFilesChanged = async (songIds: readonly string[]): P
 
 /**
  * Puts the file's own metadata back over what automatic matching set: 'auto-match' artists, albums and titles, and a
- * cover switched to the online one automatically. Manual edits stay, noAutoMatch is not set and the stored online
- * match is kept (unlike useImportedSnapshotForLocalSong, which also turns automatic matching off for the song).
- * `fields` limits it to some of title, artists, album and cover. Returns the songs that changed.
+ * cover switched to the online one automatically. With every field (no `fields`) it also forgets the stored match
+ * automatic matching took and marks the song 'restored', so neither a switch turned on nor the background fill puts
+ * the online values back; "match all missing" and a changed file still search it. Manual edits and a match picked by
+ * hand stay, and noAutoMatch is not set (unlike useImportedSnapshotForLocalSong, which also turns automatic matching
+ * off for the song). `fields` limits it to some of title, artists, album and cover, and then forgets no match.
+ * Returns the songs that changed, those whose only change was the forgotten match included.
  * Lives here rather than in localLibraryCatalogService.ts because it clears the per-song cover cache, and the cover
  * cache module depends on db.ts, which depends on the catalog service.
  */

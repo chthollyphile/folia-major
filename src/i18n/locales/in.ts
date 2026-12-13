@@ -3149,7 +3149,7 @@ export default {
     "localLibraryRestoreAllDesc": "Mengembalikan judul, artis, album, dan sampul yang diatur pencocokan otomatis; suntingan Anda tetap",
     "localLibraryRestoreAllAction": "Pulihkan",
     "localLibraryRestoreAllRunning": "Memulihkan…",
-    "localLibraryRestoreAllConfirm": "Setiap judul, artis, dan album yang diatur pencocokan otomatis kembali ke tag file, dan sampul online yang dipasang otomatis kembali ke sampul lokal. Suntingan Anda tidak disentuh dan hasil pencocokan online yang tersimpan tetap ada. Tidak ada yang langsung diisi ulang: kekosongan di file baru diisi lagi setelah Anda mengklik \"Cocokkan semua yang kosong\" atau file berubah. Ini tidak bisa dibatalkan.",
+    "localLibraryRestoreAllConfirm": "Setiap judul, artis, dan album yang diatur pencocokan otomatis kembali ke tag file, dan sampul online yang dipasang otomatis kembali ke sampul lokal. Suntingan Anda tidak disentuh; hasil pencocokan online yang disimpan pencocokan otomatis ikut dihapus, sedangkan pencocokan yang Anda pilih sendiri tetap ada. Tidak ada yang langsung diisi ulang: kekosongan di file baru diisi lagi setelah Anda mengklik \"Cocokkan semua yang kosong\" atau file berubah. Ini tidak bisa dibatalkan.",
     "localLibraryRestoreAllDone": "{{count}} lagu dipulihkan",
     "localLibraryRestoreAllNothing": "Tidak ada lagu yang diubah pencocokan otomatis",
     "localLibraryRestoreAllFailed": "Gagal memulihkan",

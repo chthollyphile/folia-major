@@ -53,11 +53,14 @@ export interface LocalSongAutoMatchSettings {
 
 /**
  * The last automatic metadata search for a song (services/localMetadataFill.ts). A 'no-match' is not retried
- * on its own; a 'failed' one is, with backoff, up to three times (`failures` counts them).
+ * on its own; a 'failed' one is, with backoff, up to three times (`failures` counts them). 'restored': the stored
+ * match was forgotten (a restore to the file's metadata, or "don't use online data"); not searched again on its own,
+ * like a 'no-match'. A build that knows only the first three reads it as a failure, retried with backoff; it does not
+ * throw on it.
  */
 export interface LocalSongMetadataMatchState {
   attemptedAt: number;
-  result: 'matched' | 'no-match' | 'failed';
+  result: 'matched' | 'no-match' | 'failed' | 'restored';
   failures?: number;
 }
 

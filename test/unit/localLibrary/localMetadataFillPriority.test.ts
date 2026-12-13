@@ -7,7 +7,9 @@ import {
     getLocalMetadataFillProgress,
     prioritizeLocalMetadataFill,
     resetLocalMetadataFill,
+    restoreAutoMatchedMetadata,
 } from '../../../src/services/localMetadataFill';
+import { applyAutoMatchedOnlineMetadata } from '../../../src/services/localLibraryFieldPlanWrites';
 import { fillLocalSongMetadataOnline, type LocalSongMetadataMatchUpdate } from '../../../src/services/localSongMetadataMatchService';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
 import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
@@ -15,7 +17,7 @@ import type { LocalSong } from '../../../src/types';
 
 // test/unit/localLibrary/localMetadataFillPriority.test.ts
 // The songs about to play are put at the front of the background metadata fill: only those the background fill would
-// take (a switched-on field missing, not given up, not a no-match), never the one playing.
+// take (a switched-on field missing, not given up, not a no-match, not restored), never the one playing.
 
 const sources = vi.hoisted(() => ({ ready: ['qq'] as string[] }));
 vi.mock('../../../src/services/onlineMusic/crossSource', () => ({
@@ -101,23 +103,36 @@ describe('putting the next songs at the front of the metadata fill', () => {
         expect(getLocalMetadataFillProgress().total).toBe(7);
     });
 
-    it('takes only songs the background fill would: a field missing, not given up, not a no-match, not the one playing', async () => {
+    it('takes only songs the background fill would: a field missing, not given up, not a no-match, not restored, not the one playing', async () => {
         await assignImportedSongs([
             fromFileName('missing'),
             tagged('complete'),
             fromFileName('given-up', { metadataMatchState: { attemptedAt: 1, result: 'failed', failures: 3 } }),
             fromFileName('missed', { metadataMatchState: { attemptedAt: 1, result: 'no-match' } }),
+            fromFileName('restored', { metadataMatchState: { attemptedAt: 1, result: 'restored' } }),
             fromFileName('own-data', { noAutoMatch: true }),
             fromFileName('playing'),
         ]);
 
         const queued = await prioritizeLocalMetadataFill(
-            ['complete', 'given-up', 'missed', 'own-data', 'playing', 'missing', 'gone'],
+            ['complete', 'given-up', 'missed', 'restored', 'own-data', 'playing', 'missing', 'gone'],
             { isPlaying: songId => songId === 'playing' },
         );
 
         expect(queued).toBe(1);
         await vi.waitFor(() => expect(started()).toEqual(['missing']));
+    });
+
+    // A song restored to its file's metadata misses the fields the forgotten match filled, and still is not taken.
+    it('skips a song restored to its file metadata', async () => {
+        await assignImportedSongs([fromFileName('restored')]);
+        await applyAutoMatchedOnlineMetadata('restored', {
+            source: 'qq', songId: 'mid', title: 'Online Title', artists: [{ name: 'Online Artist' }], album: { name: 'Online Album' },
+        }, ALL_ON);
+        await restoreAutoMatchedMetadata(['restored']);
+
+        await expect(prioritizeLocalMetadataFill(['restored'])).resolves.toBe(0);
+        expect(started()).toEqual([]);
     });
 
     it('asks again whether the song is playing once the records are read', async () => {

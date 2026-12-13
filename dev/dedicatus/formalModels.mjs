@@ -71,7 +71,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/services/localMetadataFill.ts',
         model: 'test/formal/localMetadataFillWrites.model.test.ts',
-        invariants: '还原、取消、全关之后，之前开始的那次不再写库、它的封面不再开始下载、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal，封面那一路一起放弃）；每次写库和下载都带着 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着，同一首先后两张封面只留后一张；决定写缓存的那一刻库里显示着这张；库里不再显示的封面（还原、取消、全关、只关封面开关、文件变了），还在下的、还在写缓存的都已 abort',
+        invariants: '还原、取消、全关之后，之前开始的那次不再写库、它的封面不再开始下载、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal，封面那一路一起放弃）；还原忘掉存着的自动匹配并记成 restored，还原前开始的那次写不进匹配，不带 force 的入队（打开开关就这样入队）不再碰还原过的歌；每次写库和下载都带着 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着，同一首先后两张封面只留后一张；决定写缓存的那一刻库里显示着这张；库里不再显示的封面（还原、取消、全关、只关封面开关、文件变了），还在下的、还在写缓存的都已 abort',
     },
     {
         module: 'src/services/localMetadataCoverLane.ts',
