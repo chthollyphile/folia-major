@@ -59,25 +59,22 @@
   },
   "api-ts/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 86
+      "count": 46
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 14
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 23
+      "count": 8
     },
     "@typescript-eslint/no-unsafe-return": {
-      "count": 6
+      "count": 3
     }
   },
   "api-ts/qq.ts": {
@@ -12546,18 +12543,9 @@
   },
   "vite.config.ts": {
     "@stylistic/indent": {
-      "count": 286
-    },
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 3
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
+      "count": 213
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
@@ -12619,7 +12607,7 @@
   },
   "worker/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 78
+      "count": 34
     }
   },
   "worker/qq.ts": {

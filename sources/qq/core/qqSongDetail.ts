@@ -1,6 +1,7 @@
 import type { FoliumSourceSong } from '@folia/folium';
 import { qqError } from './qqEnv';
 import { normalizeQqSong } from './qqNormalize';
+import { QQ_MUSICU_CALLS } from './qqMusicuCalls';
 import { requestQq, requestQqMusicu, type QqMusicuAnswer, type QqMusicuRequest } from './qqTransport';
 
 // sources/qq/core/qqSongDetail.ts
@@ -34,13 +35,17 @@ export const qqSongIdOf = (id: MediaId): number | null => {
 // 留 5 个余量。25 让 folium.omni 的 50 个键正好两个请求。
 export const QQ_SONG_DETAILS_PER_REQUEST = 25;
 
+// songmid 的样子：字母数字（如 0039MnYb0qxYhV）。别的串既不是 songid 也不是 songmid，QQ 只会答空壳；不去问它，直接当没有：
+// 网页中转按 shared/lyricProxyHosts.mjs 校验每个子请求，一个不像 id 的值会让同一组 25 首整次被拒。
+const QQ_SONG_MID = /^[0-9A-Za-z]{1,64}$/;
+const isAskableId = (id: MediaId): boolean => qqSongIdOf(id) !== null || QQ_SONG_MID.test(String(id).trim());
+
 // 和后端 `/getSongInfo` 发的是同一个子请求，只是 song_id 是 JSON 数字：QQ 对字符串的 song_id 回 404 空壳，
 // 上游 3.3.3 正是把 songid 当字符串交过去的。不是数字 songid 的按 song_mid 查。
 const detailRequest = (id: MediaId): QqMusicuRequest => {
     const songId = qqSongIdOf(id);
     return {
-        module: 'music.pf_song_detail_svr',
-        method: 'get_song_detail_yqq',
+        ...QQ_MUSICU_CALLS.songDetail,
         param: songId !== null ? { song_type: 0, song_id: songId } : { song_type: 0, song_mid: String(id).trim() },
     };
 };
@@ -69,14 +74,18 @@ const songOfAnswer = (id: MediaId, answer: QqMusicuAnswer | undefined): FoliumSo
  * 两种口径又是同一个 QQ 请求，不必为它另发后端请求。
  * QQ_SONG_DETAILS_PER_REQUEST 个一组，一组一次请求，一组接一组发、不并发，按入参顺序交回。经 omni 时
  * （`songDetailsPerRequest`）一次只会收到一组，只发一个请求；切组只为没有经 omni 的调用者。任何一组被拒、任何一个
- * 子请求被拒，整次 reject，不回一串 null。不去重（folium.omni 那一层已经按来源分组去重）。
+ * 子请求被拒，整次 reject，不回一串 null。不去重（folium.omni 那一层已经按来源分组去重）。既不是 songid 也不像 songmid 的
+ * id 不问，答 null（isAskableId）。
  */
 export const getQqSongDetails = async (ids: MediaId[]): Promise<(FoliumSourceSong | null)[]> => {
     const songs: (FoliumSourceSong | null)[] = [];
     for (let start = 0; start < ids.length; start += QQ_SONG_DETAILS_PER_REQUEST) {
         const group = ids.slice(start, start + QQ_SONG_DETAILS_PER_REQUEST);
-        const answers = await requestQqMusicu(Object.fromEntries(group.map((id, index) => [`q${index}`, detailRequest(id)])));
-        group.forEach((id, index) => songs.push(songOfAnswer(id, answers[`q${index}`])));
+        const asked = group.map((id, index) => ({ id, key: `q${index}` })).filter(({ id }) => isAskableId(id));
+        const answers = asked.length > 0
+            ? await requestQqMusicu(Object.fromEntries(asked.map(({ id, key }) => [key, detailRequest(id)])))
+            : {};
+        group.forEach((id, index) => songs.push(isAskableId(id) ? songOfAnswer(id, answers[`q${index}`]) : null));
     }
     return songs;
 };

@@ -1,43 +1,7 @@
-import { URL } from 'url';
-import { LYRIC_FALLBACK_RELAY_USE, isLyricRelayCredentialHeader, lyricFallbackRelayOwnAnswer, lyricFallbackRelayPlatforms, lyricFallbackResponseHeaders, relayLyricFallbackRequest, } from '../shared/lyricRelay.mjs';
-// 当前文件：Vercel 歌词请求代理函数的 TypeScript 源文件（Docker 的 backend 跑它编出的 api/lyric-proxy.js）。
-// 匿名保底的请求（`use=fallback`）按 shared/lyricRelay.mjs 的放行表走；其余请求按下面的主机名单，转发时丢掉凭据头。
-// 带哪几家保底由运行时的 FOLIA_LYRIC_FALLBACK_PLATFORMS 定；没设时按 APP_RELEASE_CHANNEL：Docker 的 backend 镜像设了 docker
-// （deploy/docker/images/backend.Dockerfile），是自托管的那几家，其余（Vercel）是公共网页站的那几家（shared/lyricFallbackHosts.mjs 的 defaults）。
-const CORS_HEADERS = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
-    'Access-Control-Allow-Headers': [
-        'X-CSRF-Token',
-        'X-Requested-With',
-        'Accept',
-        'Accept-Version',
-        'Content-Length',
-        'Content-MD5',
-        'Content-Type',
-        'Date',
-        'X-Api-Version',
-        'KG-Rec',
-        'KG-RC',
-        'KG-CLIENTTIMEMS',
-        'mid',
-        'x-router',
-    ].join(', '),
-};
-const IGNORED_FORWARD_HEADERS = [
-    'host',
-    'connection',
-    'content-length',
-    'origin',
-    'referer',
-];
-function isAllowedLyricProxyHost(hostname) {
-    return hostname === 'qq.com' || hostname.endsWith('.qq.com') ||
-        hostname === 'y.gtimg.cn' ||
-        hostname === 'kugou.com' || hostname.endsWith('.kugou.com');
-}
+import { LYRIC_FALLBACK_RELAY_USE, LYRIC_RELAY_CORS_HEADERS, lyricFallbackRelayPlatforms, lyricRelayOwnAnswer, lyricRelayResponseHeaders, relayLyricFallbackRequest, } from '../shared/lyricRelay.mjs';
+import { relayLyricProxyRequest } from '../shared/lyricProxyRelay.mjs';
 // The text of a request body as Express (Docker) or Vercel handed it. A body parsed from JSON is written back as JSON;
-// one parsed from anything else (a form) is not the fallback's: refused rather than re-serialised into something else.
+// one parsed from anything else (a form) is no caller's: refused rather than re-serialised into something else.
 function requestBodyText(body, contentType) {
     if (body === undefined || body === null)
         return {};
@@ -55,88 +19,39 @@ const headerOf = (req, name) => {
     const value = req.headers[name.toLowerCase()];
     return Array.isArray(value) ? value.join(', ') : value;
 };
-// A request of the lyric fallback (shared/lyricRelay.mjs).
-async function relayFallback(req, res, targetUrl) {
+// One request through the relay: the fallback's table when it is marked so, else the relay's own (shared/).
+async function relay(req, res, targetUrl, fallback) {
     const method = (req.method ?? 'GET').toUpperCase();
     const hasBody = method !== 'GET' && method !== 'HEAD';
     const body = hasBody ? requestBodyText(req.body, headerOf(req, 'content-type') ?? '') : {};
-    const answer = body === null
-        ? lyricFallbackRelayOwnAnswer('refused', 415, 'body type not taken')
-        : await relayLyricFallbackRequest({
-            targetUrl,
-            method,
-            readHeader: (name) => headerOf(req, name),
-            body: body.text,
-            platforms: lyricFallbackRelayPlatforms(process.env),
+    const readHeader = (name) => headerOf(req, name);
+    let answer;
+    if (body === null)
+        answer = lyricRelayOwnAnswer('refused', 415, 'body type not taken');
+    else if (fallback) {
+        answer = await relayLyricFallbackRequest({
+            targetUrl, method, readHeader, body: body.text, platforms: lyricFallbackRelayPlatforms(process.env),
         });
+    }
+    else
+        answer = await relayLyricProxyRequest({ targetUrl, method, readHeader, body: body.text });
     if (answer.relay)
-        console.warn(`[lyric-proxy] fallback ${answer.relay}: ${answer.reason}`);
-    Object.entries(lyricFallbackResponseHeaders(answer)).forEach(([name, value]) => res.setHeader(name, value));
+        console.warn(`[lyric-proxy] ${fallback ? 'fallback ' : ''}${answer.relay}: ${answer.reason}`);
+    Object.entries(lyricRelayResponseHeaders(answer)).forEach(([name, value]) => res.setHeader(name, value));
     return res.status(answer.status).send(Buffer.from(answer.body));
 }
 export default async function handler(req, res) {
-    // Allow CORS for the proxy
-    Object.entries(CORS_HEADERS).forEach(([key, value]) => {
+    Object.entries(LYRIC_RELAY_CORS_HEADERS).forEach(([key, value]) => {
         res.setHeader(key, value);
     });
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
     }
-    const { url: targetUrlStr } = req.query;
-    if (!targetUrlStr) {
-        return res.status(400).json({ error: 'Missing url parameter' });
+    const { url: targetUrl } = req.query;
+    if (!targetUrl || typeof targetUrl !== 'string') {
+        const answer = lyricRelayOwnAnswer('refused', 400, 'missing url parameter');
+        Object.entries(lyricRelayResponseHeaders(answer)).forEach(([name, value]) => res.setHeader(name, value));
+        return res.status(answer.status).send(Buffer.from(answer.body));
     }
-    if (isFallbackUse(req)) {
-        return relayFallback(req, res, String(targetUrlStr));
-    }
-    try {
-        const targetUrl = new URL(targetUrlStr);
-        const hostname = targetUrl.hostname;
-        // Security check: only allow proxying to known lyric provider domains
-        const isAllowed = isAllowedLyricProxyHost(hostname);
-        if (!isAllowed) {
-            return res.status(403).json({ error: 'Forbidden: Domain not allowed' });
-        }
-        // Filter headers to forward
-        const headers = {};
-        for (const key of Object.keys(req.headers)) {
-            if (!IGNORED_FORWARD_HEADERS.includes(key.toLowerCase()) && !isLyricRelayCredentialHeader(key)) {
-                headers[key] = req.headers[key];
-            }
-        }
-        if (hostname === 'u.y.qq.com') {
-            headers.Cookie = 'tmeLoginType=-1;';
-            headers['User-Agent'] = 'okhttp/3.14.9';
-        }
-        // Forward the method and body (if present and method is not GET/HEAD)
-        const hasBody = ['POST', 'PUT', 'PATCH'].includes(req.method);
-        const fetchOptions = {
-            method: req.method,
-            headers,
-        };
-        if (hasBody) {
-            if (typeof req.body === 'object') {
-                fetchOptions.body = JSON.stringify(req.body);
-            }
-            else {
-                fetchOptions.body = req.body;
-            }
-        }
-        const response = await fetch(targetUrl.toString(), fetchOptions);
-        const contentType = response.headers.get('content-type') || '';
-        // Forward response headers
-        res.setHeader('Content-Type', contentType);
-        if (contentType.includes('application/json')) {
-            const json = await response.json();
-            return res.status(response.status).json(json);
-        }
-        else {
-            const buffer = await response.arrayBuffer();
-            return res.status(response.status).send(Buffer.from(buffer));
-        }
-    }
-    catch (error) {
-        console.error('Proxy request failed:', error);
-        return res.status(500).json({ error: 'Proxy request failed', details: String(error) });
-    }
+    return relay(req, res, targetUrl, isFallbackUse(req));
 }

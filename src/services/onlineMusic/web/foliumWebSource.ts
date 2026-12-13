@@ -38,7 +38,8 @@ import { registerCoverUrlRule } from '../../../utils/coverUrl';
 //
 // `proxiedCoverHosts`: the picture hosts that send no CORS headers, whose covers the web build fetches through the lyric
 // proxy (coverCache.ts). A source's covers@1 cannot say that (it has no such member): the helper adds a cover rule
-// that says only that.
+// that says only that. The relay hands back only the covers its table lists (shared/lyricProxyHosts.mjs: host and path
+// prefix); a host added here goes there too.
 
 /** A source mod's manifest as the web build reads it (sources/<id>/mod.json). */
 export interface WebSourceManifest {
