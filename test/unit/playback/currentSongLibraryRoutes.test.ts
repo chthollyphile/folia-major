@@ -90,6 +90,12 @@ vi.mock('@/services/localMusicService', () => ({
     },
 }));
 vi.mock('@/services/localLyricsMatch', () => ({
+    // The play's own check, as the real one answers here (local lyrics first, nothing matched before), with the
+    // songs that may be matched at all named by the gate.
+    localSongNeedsLyricMatch: (song: LocalSong) => (
+        !song.markedPureMusic && !song.hasLocalLyrics && !song.hasEmbeddedLyrics
+        && !song.matchedLyrics && !song.matchedIsPureMusic && env.matchGate.has(song.id)
+    ),
     matchLocalSongLyrics: async (song: { id: string }) => { env.note(`wait match ${song.id}`); await env.matchGate.get(song.id); },
 }));
 vi.mock('@/utils/lyrics/localSongMatchContext', async importOriginal => ({

@@ -1,0 +1,148 @@
+import type { SongResult } from '../types';
+
+// src/services/lyricPrematch.ts
+// Lyric matches made ahead of time for the next library song (local, Navidrome), kept in memory only: nothing is
+// written until the song plays. Each is keyed by the song (its playback key) and the inputs it was made for (a
+// fingerprint: the title, artist, album, length and the lyric settings the match read), so a song whose tags or
+// settings changed since is matched again. The play takes the match (`take`): one made for the same inputs, fresh and
+// not failed, is used as it is, or waited for while it is still under way, so the prematch and the play send one
+// request between them; otherwise the play runs its own, and a prematch asked for the song meanwhile joins that one.
+// A match is let go when its song is no longer next or playing (`retain`, at every prefetch pass), when it fails, or
+// after LYRIC_PREMATCH_TTL_MS. The rules of each kind of song live with its own match (localLyricsMatch.ts, and for
+// Navidrome components/app/playback/start/navidromeLyricMatch.ts, which a service may not import: it hands its
+// prematch in here with setNavidromeLyricPrematcher). Model: test/formal/lyricPrematch.model.test.ts.
+
+/**
+ * How long a match made ahead of time is used. Longer than a long track, during which the next one waits its turn;
+ * short enough that a match a source has since corrected is not kept for a session.
+ */
+export const LYRIC_PREMATCH_TTL_MS = 30 * 60_000;
+
+/** One match in memory, as `view` shows it. */
+export interface LyricPrematchEntryView {
+    songKey: string;
+    fingerprint: string;
+    state: 'pending' | 'fulfilled' | 'rejected';
+    /** A play is waiting for it: no prefetch pass lets it go, and it leaves memory once it ends. */
+    taken: boolean;
+    stale: boolean;
+}
+
+export interface LyricPrematchStore {
+    /** A match ahead of time; nothing new is asked when one for these inputs is under way or fresh, or a play holds the song. */
+    start: <T>(songKey: string, fingerprint: string, run: () => Promise<T>) => void;
+    /** The play's match: the one made ahead of time for these inputs, else `run`'s. A failure of `run` is the play's. */
+    take: <T>(songKey: string, fingerprint: string, run: () => Promise<T>) => Promise<T>;
+    /** Lets go of every match made ahead of time but for these songs (the one playing and the next). */
+    retain: (songKeys: Iterable<string>) => void;
+    clear: () => void;
+    view: () => LyricPrematchEntryView[];
+}
+
+interface Entry {
+    fingerprint: string;
+    startedAt: number;
+    promise: Promise<unknown>;
+    state: 'pending' | 'fulfilled' | 'rejected';
+    taken: boolean;
+}
+
+export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: number }): LyricPrematchStore => {
+    const ttlMs = deps.ttlMs ?? LYRIC_PREMATCH_TTL_MS;
+    const entries = new Map<string, Entry>();
+
+    // A match under way is never stale: waiting for it costs less than asking again.
+    const isStale = (entry: Entry) => entry.state === 'fulfilled' && deps.now() - entry.startedAt >= ttlMs;
+    const usable = (entry: Entry | undefined, fingerprint: string): entry is Entry => (
+        entry !== undefined && entry.fingerprint === fingerprint && entry.state !== 'rejected' && !isStale(entry)
+    );
+
+    const begin = (songKey: string, fingerprint: string, run: () => Promise<unknown>, taken: boolean): Entry => {
+        let promise: Promise<unknown>;
+        try {
+            promise = run();
+        } catch (error) {
+            promise = Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+        const entry: Entry = { fingerprint, startedAt: deps.now(), promise, state: 'pending', taken };
+        entries.set(songKey, entry);
+        promise.then(
+            () => {
+                entry.state = 'fulfilled';
+                // A play's match leaves memory once it ends: it has been used.
+                if (entry.taken && entries.get(songKey) === entry) entries.delete(songKey);
+            },
+            () => {
+                entry.state = 'rejected';
+                if (entries.get(songKey) === entry) entries.delete(songKey);
+            },
+        );
+        return entry;
+    };
+
+    return {
+        start: (songKey, fingerprint, run) => {
+            const existing = entries.get(songKey);
+            // The song is playing and being matched for it: whatever its inputs, nothing is asked beside that.
+            if (existing?.taken) return;
+            if (usable(existing, fingerprint)) return;
+            begin(songKey, fingerprint, run, false);
+        },
+        take: async <T>(songKey: string, fingerprint: string, run: () => Promise<T>): Promise<T> => {
+            const join = async (entry: Entry): Promise<T> => {
+                entry.taken = true;
+                if (entry.state === 'fulfilled' && entries.get(songKey) === entry) entries.delete(songKey);
+                return await entry.promise as T;
+            };
+            const existing = entries.get(songKey);
+            if (usable(existing, fingerprint)) {
+                try {
+                    return await join(existing);
+                } catch {
+                    // It failed: the play asks on its own, as it would have without it.
+                }
+                // Unless another play of the song has begun asking meanwhile: one request serves both.
+                const again = entries.get(songKey);
+                if (usable(again, fingerprint)) return await join(again);
+            }
+            return await begin(songKey, fingerprint, run, true).promise as T;
+        },
+        retain: (songKeys) => {
+            const kept = new Set(songKeys);
+            entries.forEach((entry, songKey) => {
+                if (!entry.taken && !kept.has(songKey)) entries.delete(songKey);
+            });
+        },
+        clear: () => entries.clear(),
+        view: () => [...entries].map(([songKey, entry]) => ({
+            songKey,
+            fingerprint: entry.fingerprint,
+            state: entry.state,
+            taken: entry.taken,
+            stale: isStale(entry),
+        })),
+    };
+};
+
+const store = createLyricPrematchStore({ now: () => Date.now() });
+
+export const startLyricPrematch = store.start;
+export const takeLyricMatch = store.take;
+export const retainLyricPrematches = store.retain;
+export const clearLyricPrematches = store.clear;
+export const lyricPrematchView = store.view;
+
+let navidromePrematcher: ((song: SongResult) => void) | null = null;
+
+/** Installed by the Navidrome lyric match (see the file header); returns the function that takes it out again. */
+export const setNavidromeLyricPrematcher = (prematcher: (song: SongResult) => void): (() => void) => {
+    navidromePrematcher = prematcher;
+    return () => {
+        if (navidromePrematcher === prematcher) navidromePrematcher = null;
+    };
+};
+
+/** Matches a Navidrome song's lyrics ahead of time, when the Navidrome lyric match has installed itself. */
+export const requestNavidromeLyricPrematch = (song: SongResult): void => {
+    navidromePrematcher?.(song);
+};
