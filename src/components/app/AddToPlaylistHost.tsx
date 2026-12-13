@@ -352,7 +352,7 @@ export const AddToPlaylistHost: React.FC<AddToPlaylistHostProps> = ({
                             for (const song of targetSongs) {
                                 if (omni.canLikeSong(song)) await omni.likeSong(song, true);
                             }
-                            setStatusMessage({ type: 'success', text: t('status.liked') });
+                            setStatusMessage({ type: 'success', text: t('status.liked'), channel: 'like' });
                             return;
                         }
 
@@ -365,7 +365,7 @@ export const AddToPlaylistHost: React.FC<AddToPlaylistHostProps> = ({
 
                         if (isNavidrome && isLikedRow) {
                             await starNavidromeSongs(targetSongs);
-                            setStatusMessage({ type: 'success', text: t('status.liked') });
+                            setStatusMessage({ type: 'success', text: t('status.liked'), channel: 'like' });
                             return;
                         }
 

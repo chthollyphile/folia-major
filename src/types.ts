@@ -1407,6 +1407,8 @@ export type StatusChannel =
   /** Songs added to, inserted into, removed from or cleared out of the queue. */
   | 'queue-edit'
   | 'sleep-timer'
+  /** Liking the song (or taking the like back), and its failure. */
+  | 'like'
   /** One setting's switch, by its storage key: flipping it back and forth keeps one card. */
   | `setting:${string}`;
 

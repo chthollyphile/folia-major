@@ -94,7 +94,7 @@ const tuningFields = (
         [settingsResetterKey]: () => {
             hold(storage.reset ? storage.reset(held(), defaults) : defaults);
             if (storage.resetNotice) {
-                setStatusMessage({ type: 'info', text: i18n.t(storage.resetNotice) });
+                setStatusMessage({ type: 'info', text: i18n.t(storage.resetNotice), channel: `setting:${settingsKey}` });
             }
         },
         ...storage.actions?.({ held, hold }),

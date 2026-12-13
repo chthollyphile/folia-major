@@ -314,7 +314,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
         const now = typeof result.enabled === 'boolean' ? result.enabled : get().modCommunityEnabled;
         set({ modCommunityEnabled: now });
         if (!result.ok && result.error !== 'community-declined') {
-            setStatusMessage({ type: 'error', text: i18n.t('mods.errors.community-unavailable') });
+            setStatusMessage({ type: 'error', text: i18n.t('mods.errors.community-unavailable'), channel: 'setting:MOD_COMMUNITY_ENABLED' });
         }
         return now;
     },

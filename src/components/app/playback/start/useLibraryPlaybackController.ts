@@ -1636,7 +1636,7 @@ export function useLibraryPlaybackController({
         if (!currentSong) return;
 
         if (isStagePlaybackSong(currentSong)) {
-            setStatusMsg({ type: 'info', text: t('status.stageLikeUnavailable') || '' });
+            setStatusMsg({ type: 'info', text: t('status.stageLikeUnavailable') || '', channel: 'like' });
             return;
         }
 
@@ -1645,10 +1645,10 @@ export function useLibraryPlaybackController({
             // 进还是出由服务在事务里定：这里的那份歌单要等重读，连按两下时按它算会两下都算成「放进」。
             try {
                 const nextLiked = await toggleLocalSongFavorite(localSong);
-                setStatusMsg({ type: 'success', text: nextLiked ? t('status.liked') : (t('status.unliked') || '') });
+                setStatusMsg({ type: 'success', text: nextLiked ? t('status.liked') : (t('status.unliked') || ''), channel: 'like' });
             } catch (error) {
                 console.error('Failed to update local favorite playlist', error);
-                setStatusMsg({ type: 'error', text: t('status.likeFailed') });
+                setStatusMsg({ type: 'error', text: t('status.likeFailed'), channel: 'like' });
             }
             return;
         }
@@ -1659,7 +1659,7 @@ export function useLibraryPlaybackController({
 
             const config = getNavidromeConfig();
             if (!config) {
-                setStatusMsg({ type: 'error', text: t('navidrome.notConfigured') || '' });
+                setStatusMsg({ type: 'error', text: t('navidrome.notConfigured') || '', channel: 'like' });
                 return;
             }
 
@@ -1686,6 +1686,7 @@ export function useLibraryPlaybackController({
             setStatusMsg({
                 type: 'success',
                 text: press.wanted ? t('status.liked') : (t('status.unliked') || ''),
+                channel: 'like',
             });
             if (!press.joined) {
                 void press.settled.then(outcome => {
@@ -1697,7 +1698,7 @@ export function useLibraryPlaybackController({
                     const held = outcome.confirmed ?? starredBefore;
                     showStarred(held);
                     console.warn(`[Like] navidrome:${songId} put back: it shows ${held ? 'liked' : 'not liked'} again, which is what Navidrome holds`);
-                    setStatusMsg({ type: 'error', text: t('status.likeFailed') || '' });
+                    setStatusMsg({ type: 'error', text: t('status.likeFailed') || '', channel: 'like' });
                 });
             }
             return;
@@ -1705,17 +1706,17 @@ export function useLibraryPlaybackController({
 
         const sourceRef = getPlaybackSourceRef(currentSong);
         if (sourceRef.kind !== 'online') {
-            setStatusMsg({ type: 'error', text: t('status.likeFailed') });
+            setStatusMsg({ type: 'error', text: t('status.likeFailed'), channel: 'like' });
             return;
         }
         // 这个音源没有账号收藏能力：红心记在 Folia 的「我喜欢的音乐」里（规格 §7）。
         if (likesGoToFolia(currentSong)) {
             try {
                 const nextLiked = await toggleFoliaSongFavorite(currentSong);
-                setStatusMsg({ type: 'success', text: nextLiked ? t('status.liked') : (t('status.unliked') || '') });
+                setStatusMsg({ type: 'success', text: nextLiked ? t('status.liked') : (t('status.unliked') || ''), channel: 'like' });
             } catch (error) {
                 console.error('[Like] Failed to update the Folia favorite playlist', error);
-                setStatusMsg({ type: 'error', text: t('status.likeFailed') });
+                setStatusMsg({ type: 'error', text: t('status.likeFailed'), channel: 'like' });
             }
             return;
         }
@@ -1724,6 +1725,7 @@ export function useLibraryPlaybackController({
                 type: 'info',
                 text: t('status.providerLikeUnavailable')
                     .replace('{{provider}}', omni.getProviderLabel(sourceRef.providerId)),
+                channel: 'like',
             });
             return;
         }
@@ -1733,16 +1735,16 @@ export function useLibraryPlaybackController({
             // run may have been begun elsewhere, by the liked list's own removal), and the first
             // to hear of a failure says it: one failure, one message.
             const press = omni.pressSongLike(currentSong);
-            setStatusMsg({ type: 'success', text: press.wanted ? t('status.liked') : t('status.unliked') || 'Removed from Liked' });
+            setStatusMsg({ type: 'success', text: press.wanted ? t('status.liked') : t('status.unliked') || 'Removed from Liked', channel: 'like' });
             void press.settled.then(outcome => {
                 if (outcome.ok || failedLikeRunsSaid.has(press.settled)) return;
                 failedLikeRunsSaid.add(press.settled);
                 console.error('Like failed', outcome.error);
-                setStatusMsg({ type: 'error', text: onlineMutationFailureText(outcome.error, t('status.likeFailed'), t) });
+                setStatusMsg({ type: 'error', text: onlineMutationFailureText(outcome.error, t('status.likeFailed'), t), channel: 'like' });
             });
         } catch (error) {
             console.error('Like failed', error);
-            setStatusMsg({ type: 'error', text: onlineMutationFailureText(error, t('status.likeFailed'), t) });
+            setStatusMsg({ type: 'error', text: onlineMutationFailureText(error, t('status.likeFailed'), t), channel: 'like' });
         }
     }, [
         currentSong,
