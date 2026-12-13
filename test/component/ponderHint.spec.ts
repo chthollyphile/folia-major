@@ -104,6 +104,17 @@ test.describe('和悬停说明一起', () => {
         await expect(page.locator(CAPSULE)).toBeVisible();
         await page.keyboard.up('g');
     });
+
+    test('说明还没出来时先按住 G，说明就不再出来，不打断按住 G', async ({ page }) => {
+        const anchor = page.locator('[data-probe-tooltip-anchor]');
+        const box = (await anchor.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.keyboard.down('g');
+        // 说明的悬停延迟是 400ms：过了它还不该出来。
+        await page.waitForTimeout(700);
+        await expect(page.getByRole('tooltip')).toHaveCount(0);
+        await page.keyboard.up('g');
+    });
 });
 
 test.describe('长按 G', () => {
