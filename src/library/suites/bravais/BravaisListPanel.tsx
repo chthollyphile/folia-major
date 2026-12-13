@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronLeft, ListPlus, Redo2, Undo2, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronLeft, ListPlus, ListX, Redo2, Undo2, X } from 'lucide-react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { useTranslation } from 'react-i18next';
 import type { BravaisItem, BravaisLayer } from './bravaisLayer';
@@ -17,7 +17,7 @@ import BravaisSeamPlayScope from './BravaisSeamPlayScope';
 // （歌曲直接展开聚焦卡）；双击播放；悬停墙上的磁贴，这一行高亮并滚到可见。面板是导航状态：返回（‹、Esc、浏览器后退）
 // 先关它；面包屑多一级「列表」。
 // 删除模式（useBravaisDeleteMode）：标题下面多一条模式栏（已移出几首 · 撤销 · 重做 · 完成），每行末尾一个 X，
-// 底部的播放全部 / 入队收起（草稿里移出的歌还在歌单里，不该被它们带进队列）。
+// 底部的播放全部 / 入队收起（草稿里移出的歌还在歌单里，不该被它们带进队列）。没开着时底部靠右有「移除歌曲」入口。
 
 export const BRAVAIS_LIST_ROW_HEIGHT = 44;
 
@@ -188,6 +188,12 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
                 {seam.onEnqueueScope && (
                     <button type="button" className="bravais-chrome-button" data-bravais-seam-action="enqueue-scope" onClick={seam.onEnqueueScope}>
                         <ListPlus aria-hidden />{seam.scopeLabels?.enqueue ?? t('libraryBravais.enqueueAll')}
+                    </button>
+                )}
+                {entries?.enterDeleteMode && (
+                    <button type="button" className="bravais-chrome-button bravais-delete-enter" data-bravais-seam-action="delete-mode"
+                        disabled={entries.enterDeleteMode.disabled} onClick={entries.enterDeleteMode.enter}>
+                        <ListX aria-hidden />{entries.enterDeleteMode.label}
                     </button>
                 )}
             </div>}

@@ -529,6 +529,8 @@
 .bravais-delete-bar .bravais-seam-icon:disabled:hover { border-color: transparent; background: transparent; }
 .bravais-seam .bravais-delete-bar .bravais-delete-done { flex: none; min-height: 32px; margin-left: 4px; padding: 0 12px; font-weight: 700; white-space: nowrap; }
 .bravais-delete-bar .bravais-delete-done svg { width: 15px; height: 15px; }
+.bravais-seam-actions .bravais-delete-enter { margin-left: auto; }
+.bravais-seam-actions .bravais-delete-enter:not(:disabled):hover { color: color-mix(in srgb, #f87171 80%, var(--text-primary, #fff)); }
 
 .bravais-list-row.is-deleting { grid-template-columns: 4ch minmax(0, 1fr) auto 28px; }
 

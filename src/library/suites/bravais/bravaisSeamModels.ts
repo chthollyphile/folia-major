@@ -235,6 +235,8 @@ export type BravaisLayerEntries = {
     exitViewMode?: () => void;
     /** 集合页的删除模式开着：Esc 在面板之前退出它（并写入）。 */
     deleteMode?: BravaisDeleteMode;
+    /** 列表面板底部「移除歌曲」的入口（删除模式可用且没开着时才有；与缝「⋯」里的那一项同一个开关）。 */
+    enterDeleteMode?: { label: string; disabled: boolean; enter: () => void };
 };
 
 /** B8 歌手页在缝里的信息块（设计稿 §10.4「缝承载 ArtistGridView 的信息」）：都是已翻译的展示文字。 */

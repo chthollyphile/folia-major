@@ -396,7 +396,12 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
         hasForm: Boolean(formState),
         cancelForm: forms.cancel,
         deleteMode: deleteModel,
-    }), [declares, deleteModel, formState, forms.cancel, input.query, isDaily, sortInput.direction, sortInput.field, sortInput.supported, t]);
+        enterDeleteMode: deleteModeOffered && !deleteModeActive ? {
+            label: t('libraryBravaisCollection.deleteMode'),
+            disabled: pending || view.displayTracks.length === 0,
+            enter: () => latest.current.deleteMode?.toggle(),
+        } : undefined,
+    }), [declares, deleteModeActive, deleteModeOffered, deleteModel, formState, forms.cancel, input.query, isDaily, pending, sortInput.direction, sortInput.field, sortInput.supported, t, view.displayTracks.length]);
 
     return { seamCollection, filter, wall, entries, matchLabel };
 };
