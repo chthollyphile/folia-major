@@ -4,7 +4,8 @@ import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
 import type { LyricSourceFallbackPriority } from '../utils/lyrics/lyricSources';
 import { participants } from './onlineMusic/crossSource';
-import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails } from '../utils/lyrics/matchScore';
+import { AUTO_MATCH_MIN_SCORE, calculateMatchScoreDetails, type MatchAliases } from '../utils/lyrics/matchScore';
+import { getMatchArtistAliases, isNearAliasCandidate } from '../utils/lyrics/matchAliases';
 import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
 import { metadataIdentityOf } from '../utils/lyrics/metadataIdentity';
 import { getLocalSongAutoMatchSettings } from '../stores/useLocalLibrarySettingsStore';
@@ -72,8 +73,9 @@ export const normalizeOnlineMetadataCandidate = (
     source: OnlineMetadataSource,
     result: SongResult,
     target: OnlineMetadataSearchTarget,
+    aliases?: MatchAliases,
 ): OnlineMetadataCandidate => {
-    const details = calculateMatchScoreDetails(target, result);
+    const details = calculateMatchScoreDetails(target, result, 'metadata', aliases);
     const albumName = getMatchResultAlbumName(result).trim();
     const albumId = getMatchResultAlbumId(result);
     return {
@@ -138,7 +140,19 @@ export async function searchOnlineMetadata(
     source: OnlineMetadataSource,
     query: string,
     target: OnlineMetadataSearchTarget,
-    options: { limit?: number; signal?: AbortSignal; priority?: LyricSourceFallbackPriority } = {},
+    options: {
+        limit?: number;
+        signal?: AbortSignal;
+        priority?: LyricSourceFallbackPriority;
+        /**
+         * True: no aliases are asked when a candidate taken as written (acceptsAutomaticMetadataCandidate) cannot be
+         * beaten: it scores 100, or its artists are the song's as written. Otherwise a candidate by the artist under
+         * another name may score higher than one taken as written (a duet with the artist, as against the original).
+         * The automatic fill passes it, so a library filled in the background does not ask once more for nearly every
+         * song; the match window does not, and ranks every candidate.
+         */
+        aliasesOnlyWhenNoneTaken?: boolean;
+    } = {},
 ): Promise<OnlineMetadataCandidate[]> {
     const safeQuery = query.trim();
     if (!safeQuery) return [];
@@ -147,8 +161,19 @@ export async function searchOnlineMetadata(
     const access = getLyricSourceAccess(source, 'metadata', options.priority);
     const results = await waitForProvider(access.search(safeQuery, limit, target), options.signal);
     throwIfAborted(options.signal);
-    return results
-        .map(result => normalizeOnlineMetadataCandidate(source, result, target))
+    const candidates = results.map(result => normalizeOnlineMetadataCandidate(source, result, target));
+    // Candidates whose title and length match while the artist does not are scored again with the other names the
+    // source lists for their artists (matchAliases.ts): for the automatic match and the match window alike.
+    const takenBeyondAliases = Boolean(options.aliasesOnlyWhenNoneTaken) && candidates.some(candidate => (
+        acceptsAutomaticMetadataCandidate(target, candidate)
+        && (candidate.score >= 100 || calculateMatchScoreDetails(target, candidate.raw, 'metadata').artistSimilarity === 1)
+    ));
+    const near = target.artist.trim() && !takenBeyondAliases ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
+    const aliases = near.length > 0
+        ? await getMatchArtistAliases(source, access, near, { signal: options.signal })
+        : undefined;
+    throwIfAborted(options.signal);
+    return (aliases ? results.map(result => normalizeOnlineMetadataCandidate(source, result, target, aliases)) : candidates)
         .sort((left, right) => right.score - left.score)
         .slice(0, limit);
 }
@@ -194,7 +219,9 @@ export async function findAutomaticOnlineMetadataCandidate(
         const last = index === sources.length - 1;
         try {
             // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
-            const candidates = await searchOnlineMetadata(source, query, target, { limit: 10, signal, priority: 'background' });
+            const candidates = await searchOnlineMetadata(source, query, target, {
+                limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
+            });
             const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
             if (accepted) return accepted;
         } catch (error) {

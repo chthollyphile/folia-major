@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 1 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -3718,6 +3718,16 @@ export interface FoliumSourceLyrics {
     getSearchAlias?(song: FoliumSourceSong): Promise<FoliumSourceLyricAlias | null>;
     /** Another name the song's artist goes by elsewhere; null where there is none. */
     getAlternateArtistName?(song: FoliumSourceSong): Promise<string | null>;
+    /**
+     * Folium 2.2. With `crossSource`: the other names the artists of these songs go by (an artist's name in its own language,
+     * where the source writes it in another), by artist id (the `id` of the songs' `artists`). Only what the source
+     * lists in the artist's own record: never names read from a song's description, its lyrics or its album (a
+     * cover's "original by" names another artist). The host asks it in one call, for the few songs of a search
+     * whose title and length match a song being matched but whose artist does not, and keeps the answer a while;
+     * a name counts only as the song's artist written the same, and only when the lengths match. Leave out the
+     * artists with none; an artist id the songs do not have is not read. A host before 2.2 does not ask it.
+     */
+    getArtistAliases?(songs: FoliumSourceSong[]): Promise<Record<string, string[]>>;
     /**
      * With `crossSource`: the id to fetch a song's lyrics by when only its id is known (a song picked for a local
      * song before), or null when `id` cannot be one of the source's songs. With it, such a song is fetched by its id

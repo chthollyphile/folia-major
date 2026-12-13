@@ -111,6 +111,11 @@ export interface LyricSourceAccess {
     sharesChorusRanges?: boolean;
     /** True when its fetch has marked the chorus already, from the ranges lent to it or from its own text. */
     marksChorusOnFetch?: boolean;
+    /**
+     * Set when the source lists other names of its artists (lyrics@1.getArtistAliases): those of the artists of
+     * `songs`, by artist id. Asked through matchAliases.ts only.
+     */
+    artistAliases?(songs: SongResult[]): Promise<Record<string, string[]>>;
 }
 
 /*
