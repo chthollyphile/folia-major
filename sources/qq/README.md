@@ -24,7 +24,8 @@ Folia 内置的 QQ 音乐音源模组（Folium 2.0）。原来是 `src/services/
   `/api/qq`；没配置时这个音源列为没配好。
 - **不经后端的请求**：匿名搜歌与歌词（`core/qqLyricProvider.ts`）、按数字 songid 查歌和批量查歌（`core/qqTransport.ts` 的
   `requestQqMusicu`）直接向 QQ 的 musicu 发匿名请求。桌面端由 main 入口发（rpc `musicu`：只发这一个固定地址，不带会话，经
-  `api.net.fetch`），网页版经前端同源的 `/api/lyric-proxy`。
+  `api.net.fetch`），网页版经前端同源的 `/api/lyric-proxy`。网页中转只放行 `shared/lyricProxyHosts.mjs` 列出的 musicu 子请求和
+  参数范围：网页版多发一种子请求、改了参数，要同时改那张表（`test/unit/services/lyricProxyRelays.test.ts` 用这里的代码拼请求核对）。
 - **我们改了什么**：不改包。`api-ts/qq.ts` 和 `worker/qq.ts` 只把宿主的路径还原成包认识的路径。部署细节（Vercel、Cloudflare、
   Docker、裸 Node 四种）在 [`docs/qq-music-deployment.md`](../../docs/qq-music-deployment.md)。
 - **上游变了怎么跟**：
