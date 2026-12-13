@@ -30,6 +30,9 @@ import type { useBravaisMutationNotice } from './useBravaisMutationNotice';
 
 type Notice = ReturnType<typeof useBravaisMutationNotice>;
 
+/** 两次按 X 至少隔这么久：挡住双击的第二下，不挡有意的连点。 */
+const REMOVE_REPEAT_GUARD_MS = 250;
+
 export const useBravaisDeleteMode = ({
     layerKey,
     enabled,
@@ -52,8 +55,10 @@ export const useBravaisDeleteMode = ({
     // 退出可能发生在卸载的清理里：读写都经 ref，卸载后只改 ref、不再 setState。
     const sessionRef = useRef(session);
     const mountedRef = useRef(true);
-    /** 进入时信息条是收起出屏的（进入时恢复了它，退出时收回去）。 */
+    /** 进入时信息条是收起出屏的（进入时恢复了它，退出时收回去；模式里用户自己改过等级就不动）。 */
     const seamWasHiddenRef = useRef(false);
+    /** 上一次按 X 的时刻：双击的第二下（行、磁贴会复用，第二下落在下一首上）与按住键的自动重复不算。 */
+    const lastRemoveAtRef = useRef(-Infinity);
     const latest = useRef({ mutations, trackByKey, notice, t, layerKey });
     latest.current = { mutations, trackByKey, notice, t, layerKey };
 
@@ -106,7 +111,12 @@ export const useBravaisDeleteMode = ({
         apply(enterDeleteSession(sessionRef.current, panelWasOpen));
     }, [apply, enabled]);
 
-    const remove = useCallback((key: string) => apply(removeInDeleteSession(sessionRef.current, key)), [apply]);
+    const remove = useCallback((key: string) => {
+        const now = performance.now();
+        if (now - lastRemoveAtRef.current < REMOVE_REPEAT_GUARD_MS) return;
+        lastRemoveAtRef.current = now;
+        apply(removeInDeleteSession(sessionRef.current, key));
+    }, [apply]);
     const undo = useCallback(() => apply(undoDeleteSession(sessionRef.current)), [apply]);
     const redo = useCallback(() => apply(redoDeleteSession(sessionRef.current)), [apply]);
     const toggle = useCallback(() => (sessionRef.current.active ? exit() : enter()), [enter, exit]);
@@ -116,6 +126,14 @@ export const useBravaisDeleteMode = ({
     useEffect(() => {
         if (session.active && (!enabled || !isActive || panelFor !== layerKey)) exit();
     }, [enabled, exit, isActive, layerKey, panelFor, session.active]);
+
+    // 模式里信息条等级被改过（收起、展开、换书脊）：那是用户自己的选择，退出时不再收回去。
+    useEffect(() => {
+        if (!session.active) return;
+        return useBravaisSeamStore.subscribe((state, previous) => {
+            if (state.level !== previous.level) seamWasHiddenRef.current = false;
+        });
+    }, [session.active]);
 
     useEffect(() => {
         mountedRef.current = true;

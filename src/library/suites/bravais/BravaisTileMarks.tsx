@@ -43,8 +43,6 @@ const BravaisTileMarks: React.FC<BravaisTileMarksProps> = ({ item, onToggleHidde
     const removeLabel = t('libraryBravaisCollection.deleteModeRemoveItem', { title: item.title });
     const remove = (event: MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
-        // 双击的第二下不算：这张磁贴移出后会翻成下一首，第二下会把它也移出。
-        if (event.detail > 1) return;
         onRemove?.();
     };
     const hidden = Boolean(item.hidden);

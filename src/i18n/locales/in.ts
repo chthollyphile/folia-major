@@ -705,7 +705,7 @@ export default {
     "actionStale": "Item itu sudah berpindah; coba lagi",
     "actionUnsupported": "Koleksi ini tidak mendukung itu",
     "deleteMode": "Keluarkan lagu",
-    "deleteModeTitle": "Mode keluarkan",
+    "deleteModeTitle": "Mengeluarkan lagu",
     "deleteModeHint": "Tekan × untuk mengeluarkan lagu dari playlist ini; file dan pustaka tetap",
     "deleteModeCount": "{{count}} dikeluarkan · disimpan saat keluar dari mode ini",
     "deleteModeUndo": "Urungkan",

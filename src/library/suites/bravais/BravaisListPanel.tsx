@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronLeft, ListPlus, ListX, Redo2, Undo2, X } from 'lucide-react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { useTranslation } from 'react-i18next';
@@ -75,8 +75,6 @@ const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions, de
                     title={removeLabel}
                     onClick={(event) => {
                         event.stopPropagation();
-                        // 双击的第二下不算：行按下标复用，这个按钮此刻已经是下一首的 X。
-                        if (event.detail > 1) return;
                         deleteMode.remove(item.key);
                     }}
                     onDoubleClick={event => event.stopPropagation()}
@@ -112,6 +110,14 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
     }, []);
 
     const deleteMode = entries?.deleteMode;
+    // 用键盘按底部的「移除歌曲」进入：那个按钮随即卸掉，焦点交给模式栏的「完成」，不掉到 body 上。
+    const focusDoneRef = useRef(false);
+    const doneRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!deleteMode || !focusDoneRef.current) return;
+        focusDoneRef.current = false;
+        doneRef.current?.focus();
+    }, [deleteMode]);
     const rowProps = useMemo<RowProps>(() => ({
         items,
         highlightKey,
@@ -150,7 +156,7 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
                         onClick={deleteMode.redo} aria-label={deleteMode.redoLabel} title={deleteMode.redoLabel}>
                         <Redo2 aria-hidden />
                     </button>
-                    <button type="button" className="bravais-chrome-button bravais-delete-done" data-bravais-delete-action="done" onClick={deleteMode.exit}>
+                    <button ref={doneRef} type="button" className="bravais-chrome-button bravais-delete-done" data-bravais-delete-action="done" onClick={deleteMode.exit}>
                         <Check aria-hidden />{deleteMode.doneLabel}
                     </button>
                 </div>
@@ -194,7 +200,11 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
                 )}
                 {entries?.enterDeleteMode && (
                     <button type="button" className="bravais-chrome-button bravais-delete-enter" data-bravais-seam-action="delete-mode"
-                        disabled={entries.enterDeleteMode.disabled} onClick={entries.enterDeleteMode.enter}>
+                        disabled={entries.enterDeleteMode.disabled}
+                        onClick={(event) => {
+                            focusDoneRef.current = event.detail === 0;
+                            entries.enterDeleteMode?.enter();
+                        }}>
                         <ListX aria-hidden />{entries.enterDeleteMode.label}
                     </button>
                 )}
