@@ -15,6 +15,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "auto_use_best_lyric",
   "background_opacity",
   "background_throttling",
+  "bit_tuning",
   "cadenza_tuning",
   "cadenze_tuning",
   "cappella_tuning",
