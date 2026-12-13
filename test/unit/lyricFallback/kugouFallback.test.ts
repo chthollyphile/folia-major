@@ -267,6 +267,22 @@ describe('the KuGou fallback', () => {
         expect((await ruleless.lyrics({ id: HASH, title: '晴天', artists: [] }))?.isPureMusic).toBeUndefined();
     });
 
+    it('answers none for a candidate the relay would not let the download of through, without asking it', async () => {
+        const [candidate] = candidatesAnswer.candidates;
+        for (const odd of [{ id: '27494x371' }, { id: '1'.repeat(21) }, { accesskey: '0123-4567' }, { accesskey: 'A'.repeat(65) }]) {
+            const { kugou, requests } = fakeKugou({ ...LYRIC_ANSWERS, [LYRIC_SEARCH]: { ...candidatesAnswer, candidates: [{ ...candidate, ...odd }] } });
+            await expect(kugou.lyrics({ id: HASH, title: '晴天', artists: [] })).resolves.toBeNull();
+            expect(requests.map(request => addressOf(request.url))).toEqual([LYRIC_SEARCH]);
+        }
+    });
+
+    it('leaves out of the lyric search a catalogue id that is not a number, and a length under a millisecond', async () => {
+        const { kugou, requests } = fakeKugou({ [LYRIC_SEARCH]: candidatesNone });
+        await kugou.lyrics({ id: HASH, title: '晴天', artists: [], durationMs: 0.4, data: { albumAudioId: '1 or 1' } });
+        expect(queryOf(requests[0])).toEqual({ ver: '1', man: 'no', client: 'mobi', hash: HASH });
+        expect(throughRelay(requests[0]).ok).toBe(true);
+    });
+
     it('answers none where KuGou has no lyric, or the song has no hash to ask by', async () => {
         const none = fakeKugou({ [LYRIC_SEARCH]: candidatesNone });
         await expect(none.kugou.lyrics({ id: HASH, title: '晴天', artists: [] })).resolves.toBeNull();
