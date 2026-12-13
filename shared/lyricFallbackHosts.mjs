@@ -13,8 +13,8 @@
 // `query` lists by name every parameter the endpoint takes from the fallback, each with what its value may be; a rule
 // without one takes no query string. A name not listed, or given twice, is refused, and a listed one must be there
 // unless `optional`. A value must meet every constraint its entry gives: one of `values`; an integer within
-// `int: [min, max]` (max left out: any), written as JavaScript writes it (no '+', no leading zero); matching `pattern`;
-// at most `maxLength` characters (UTF-16 units, as the fallback cuts its keywords). The constraints are what the
+// `int: [min, max]` (max left out: any), written as JavaScript writes it (no '+', no leading zero); matching `pattern`
+// as a whole (no `g` or `y` flag); at most `maxLength` characters (UTF-16 units, as the fallback cuts its keywords). The constraints are what the
 // fallback's requests send (packages/lyric-fallback/src/<id>/requests.ts) and no wider: a public relay must not become
 // an anonymous proxy for the rest of an endpoint (NetEase's search answers user and playlist searches by `type` too).
 
@@ -96,7 +96,7 @@ export default Object.freeze({
                 sorttype: fixed('0'),
                 keyword: KEYWORD,
                 pagesize: { int: [1, 100] },
-                page: { int: [1, 100] },
+                page: fixed('1'),
                 userid: fixed('0'),
                 appid: fixed('3116'),
                 token: fixed(''),
@@ -116,7 +116,7 @@ export default Object.freeze({
             paths: Object.freeze(['/api/v3/search/song']),
             methods: Object.freeze(['GET']),
             headers: BROWSER_HEADERS,
-            query: query({ format: fixed('json'), keyword: KEYWORD, page: { int: [1, 100] }, pagesize: { int: [1, 100] }, showtype: fixed('1') }),
+            query: query({ format: fixed('json'), keyword: KEYWORD, page: fixed('1'), pagesize: { int: [1, 100] }, showtype: fixed('1') }),
         }),
         Object.freeze({
             platform: 'kugou',
@@ -165,7 +165,7 @@ export default Object.freeze({
             paths: Object.freeze(['/api/cloudsearch/pc']),
             methods: Object.freeze(['GET']),
             headers: NETEASE_HEADERS,
-            query: query({ s: KEYWORD, type: fixed('1'), limit: { int: [1, 100] }, offset: { int: [0] } }),
+            query: query({ s: KEYWORD, type: fixed('1'), limit: { int: [1, 100] }, offset: fixed('0') }),
         }),
         Object.freeze({
             platform: 'netease',

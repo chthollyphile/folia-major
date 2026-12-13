@@ -7,6 +7,7 @@ import {
     LYRIC_RELAY_TABLE,
     findLyricFallbackRule,
     lyricFallbackBody,
+    lyricFallbackQuery,
     lyricFallbackRelayPlatforms,
     relayLyricFallbackRequest,
 } from '../../../shared/lyricRelay.mjs';
@@ -147,6 +148,7 @@ describe('the fallback table', () => {
         ['GET', COMPLEX_SEARCH, true],
         ['GET', COMPLEX_SEARCH.replace('&clientver=11070', '&clientver=11070&clientver=1'), false],
         ['GET', COMPLEX_SEARCH.replace('&appid=3116', '&appid=1005'), false],
+        ['GET', COMPLEX_SEARCH.replace('&page=1', '&page=2'), false],
         ['GET', COMPLEX_SEARCH.replace(/&signature=[0-9a-f]+/, '&signature=x'), false],
         ['GET', `${COMPLEX_SEARCH}&callback=x`, false],
         ['GET', 'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=ABC', false],
@@ -157,6 +159,7 @@ describe('the fallback table', () => {
         ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC&album_audio_id=1%20or%201', false],
         ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=x&page=1&pagesize=10&showtype=1', true],
         ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=jsonp&keyword=x&page=1&pagesize=10&showtype=1', false],
+        ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=x&page=2&pagesize=10&showtype=1', false],
         ['GET', 'https://lyrics.kugou.com/download?ver=1&client=pc&id=1&accesskey=ABC&fmt=krc&charset=utf8', true],
         ['GET', 'https://lyrics.kugou.com/download?ver=1&client=pc&id=1&accesskey=ABC&fmt=lrc&charset=utf8', false],
         ['GET', `https://expendablekmr.kugou.com/v1/audio_climax/audio?data=${encodeURIComponent('[{"hash":"ABC"}]')}`, true],
@@ -179,6 +182,7 @@ describe('the fallback table', () => {
         ['GET', searchOf('s=x&type=1&limit=101&offset=0'), false],
         ['GET', searchOf('s=x&type=1&limit=03&offset=0'), false],
         ['GET', searchOf('s=x&type=1&limit=3&offset=-1'), false],
+        ['GET', searchOf('s=x&type=1&limit=3&offset=30'), false],
         ['GET', searchOf(`s=${'字'.repeat(200)}&type=1&limit=3&offset=0`), true],
         ['GET', searchOf(`s=${'字'.repeat(201)}&type=1&limit=3&offset=0`), false],
         ['GET', 'https://music.163.com/api/song/detail/?ids=%5B186016%2C1%5D', false],
@@ -259,14 +263,27 @@ describe('the fallback table', () => {
         expect(findLyricFallbackRule(KRC_SEARCH, 'GET', ['kugou'])).not.toBeNull();
     });
 
-    it('bounds every query parameter a rule takes: a known constraint at least, a pattern over the whole value', () => {
+    it('bounds every query parameter a rule takes: a known constraint at least, a pattern without a position kept', () => {
         for (const rule of LYRIC_RELAY_TABLE.rules) {
             for (const [name, spec] of Object.entries(rule.query ?? {})) {
                 expect(Object.keys(spec).filter(key => !['values', 'int', 'pattern', 'maxLength', 'optional'].includes(key)), name).toEqual([]);
                 expect(Boolean(spec.values || spec.int || spec.pattern || spec.maxLength !== undefined), name).toBe(true);
-                if (spec.pattern) expect(spec.pattern.source, name).toMatch(/^\^.*\$$/);
+                if (spec.pattern) expect([spec.pattern.global, spec.pattern.sticky], name).toEqual([false, false]);
             }
         }
+    });
+
+    it('matches a pattern against the whole value, however it is anchored, and refuses one with g or y', () => {
+        const passes = (pattern: RegExp, value: string) => lyricFallbackQuery(
+            { platform: 'x', origin: 'https://x.example', paths: ['/'], methods: ['GET'], query: { a: { pattern } } },
+            new URL(`https://x.example/?a=${encodeURIComponent(value)}`),
+        ).ok;
+        expect(passes(/\d+/, '123')).toBe(true);
+        expect(passes(/\d+/, '123x')).toBe(false);
+        expect(passes(/\d+/, 'x123')).toBe(false);
+        expect(passes(/^\d+|x/, '1x')).toBe(false);
+        expect(passes(/\d+/g, '123')).toBe(false);
+        expect(passes(/\d+/y, '123')).toBe(false);
     });
 
     it('names in every rule a platform the table knows, an origin and upper-case methods', () => {

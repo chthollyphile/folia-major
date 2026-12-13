@@ -107,7 +107,12 @@ const meets = (spec, value) => {
         const [min, max = Number.MAX_SAFE_INTEGER] = spec.int;
         if (!Number.isSafeInteger(number) || String(number) !== value || number < min || number > max) return false;
     }
-    if (spec.pattern && !spec.pattern.test(value)) return false;
+    if (spec.pattern) {
+        // The whole value, however the pattern is anchored; a `g` or `y` pattern keeps a position between calls: refused.
+        if (spec.pattern.global || spec.pattern.sticky) return false;
+        const match = spec.pattern.exec(value);
+        if (!match || match.index !== 0 || match[0] !== value) return false;
+    }
     return spec.maxLength === undefined || value.length <= spec.maxLength;
 };
 
