@@ -200,7 +200,8 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     const resolvedSeamTarget = layer
         ? resolveSeamTarget({
             ...seamInputFor(layer, { level: seamLevel, panelFor, filterOpen: isFilterOpen && owned, searchOpen: isSearchOpen }),
-            viewportWidth: view?.width ?? 0,
+            // 与 seamInputFor 同一个退路：视口还没量到时按窗口宽，免得首帧先画窄缝、量到后再翻成宽版。
+            viewportWidth: view?.width ?? window.innerWidth,
             horizontal: seamHorizontal,
         })
         : { width: 0, variant: 'none' as const };
