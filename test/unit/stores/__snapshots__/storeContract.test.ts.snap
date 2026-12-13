@@ -238,6 +238,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "tempera_tuning",
   "tilt_tuning",
   "transparent_player_background",
+  "tune_tuning",
   "ui_zoom_enabled",
   "ui_zoom_step",
   "url_background_list",
