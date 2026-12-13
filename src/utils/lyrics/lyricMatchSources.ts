@@ -5,7 +5,7 @@ import { calculateMatchScore, calculateMatchScoreDetails } from './matchScore';
 import { getMatchArtistAliases, isNearAliasCandidate } from './matchAliases';
 import { fetchAmllDbLyrics, getAmllDbMusicIds, searchAmllDbSongs } from './providers/amllDbProvider';
 import { buildAmllDbSearchQueries, toAmllDbSongResults } from './amllDbCandidates';
-import { applyChorusRangesByTime } from './chorusEffects';
+import { applyChorusRangesByTime, type ChorusRange } from './chorusEffects';
 import { hasRenderableLyrics } from './validity';
 import {
     getLyricSourceFallback,
@@ -45,6 +45,9 @@ export const isLyricMatchSourceOffered = (source: LyricProviderSource): boolean 
 // platform's to give.
 const AMLL_DB_PLATFORM_SOURCES: Record<AmllDbPlatform, LyricProviderSource> = { ncm: 'netease', qq: 'qq' };
 
+/** The lyric source of the online platform AMLL DB keeps a lyric under, by AMLL DB's name for it. */
+export const amllDbPlatformSource = (platform: AmllDbPlatform): LyricProviderSource => AMLL_DB_PLATFORM_SOURCES[platform];
+
 /*
  * A call of a source that a fallback stands by for is told to the fallback's policy as it ends (noteSourceOutcome), for
  * the source's breaker: a source that keeps failing is paused and its fallback stands in for a while (crossSource.ts).
@@ -83,16 +86,11 @@ const watchedSourceAccess = (source: LyricProviderSource, access: LyricSourceAcc
     ...withArtistAliases(access.artistAliases?.bind(access), ask => (songs: SongResult[]) => watched(source, () => ask(songs))),
 });
 
-/**
- * The chorus ranges of the song `songId` as the platform AMLL DB kept it under has them: from its source, or from the
- * fallback where the lyric match is routed there (crossSource.ts); none while the platform takes no part.
- */
-export const getAmllDbPlatformChorusRanges = async (
-    platform: AmllDbPlatform,
+const askAmllDbPlatformChorusRanges = async (
+    source: LyricProviderSource,
     songId: number | string,
-    priority: LyricSourceFallbackPriority = 'foreground',
-) => {
-    const source = AMLL_DB_PLATFORM_SOURCES[platform];
+    priority: LyricSourceFallbackPriority,
+): Promise<ChorusRange[]> => {
     const route = participantRoute('lyrics', source);
     if (route === 'fallback') return await getLyricSourceFallbackAccess(source, priority)?.getChorusRanges(songId) ?? [];
     if (route === null) return [];
@@ -101,6 +99,26 @@ export const getAmllDbPlatformChorusRanges = async (
     return getLyricSourceFallback(source)
         ? await watched(source, async () => await lyrics.getChorusRanges?.(songId) ?? [])
         : await lyrics.getChorusRanges(songId);
+};
+
+/**
+ * The chorus ranges of the song `songId` as the platform AMLL DB kept it under has them: from its source, or from the
+ * fallback where the lyric match is routed there (crossSource.ts); none while the platform takes no part, and none where
+ * asking failed. A failure is only logged: the AMLL DB lyric it would decorate is in hand and goes on without a chorus
+ * (the gate and the source's breaker have counted the failure already).
+ */
+export const getAmllDbPlatformChorusRanges = async (
+    platform: AmllDbPlatform,
+    songId: number | string,
+    priority: LyricSourceFallbackPriority = 'foreground',
+): Promise<ChorusRange[]> => {
+    const source = AMLL_DB_PLATFORM_SOURCES[platform];
+    try {
+        return await askAmllDbPlatformChorusRanges(source, songId, priority);
+    } catch (error) {
+        console.warn(`[lyricMatchSources] AMLL DB ${platform}/${songId}: its platform's chorus ranges were not had`, error);
+        return [];
+    }
 };
 
 const sortByMatchScore = (songs: SongResult[], target: LyricMatchSearchTarget) => (
