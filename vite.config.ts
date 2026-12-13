@@ -17,6 +17,14 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const claudeFolder = path.join(__dirname, '.claude');
+
+// The watcher hands its ignore functions native paths, with either separator; path.relative
+// compares them case-insensitively on Windows.
+function isInClaudeFolder(file: string): boolean {
+  const relative = path.relative(claudeFolder, path.resolve(__dirname, file));
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`);
+}
 
 export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig> {
   let commitHash = '';
@@ -156,9 +164,12 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
         // .claude holds the git worktrees of parallel sessions, each a full checkout of the repo:
         // watched, they cost one handle per file (hundreds of thousands on Windows), and setting
         // those up starves the dev server for minutes before it answers the first page.
+        // Only the .claude folder next to this config is left out: a session's dev server runs from
+        // its own worktree under <repo>/.claude/worktrees/, so a glob such as **/.claude/** matches
+        // every file it serves and hot reload never fires. The other worktrees are not under its root.
         // dist-mods/ is the build output of the source mods (dev/sources/build.mjs --watch rewrites it); the app's
         // main process reloads it, the page never imports it.
-        ignored: ['**/release/**', '**/models/**', '**/.claude/**', '**/dist-mods/**'],
+        ignored: ['**/release/**', '**/models/**', '**/dist-mods/**', isInClaudeFolder],
       },
     },
     plugins: [
