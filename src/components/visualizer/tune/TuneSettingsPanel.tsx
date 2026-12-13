@@ -24,7 +24,7 @@ function Portrait({ character }: { character: Character }) {
         sheet.height = 48;
         const art = sheet.getContext('2d');
         if (!art) return;
-        paintActor(art, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0, pose: REST }, 0.5, character);
+        paintActor(art, { act: 'look', t: 1, time: 0, dir: 0, gait: 0, scene: 1, world: 0, x: 0, y: 0, cam: 0, left: 0, spot: 0, pose: REST, trick: null }, 0.5, character);
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
         ctx.drawImage(sheet, x, y, w, h, 0, 0, ctx.canvas.width, ctx.canvas.height);

@@ -1,6 +1,7 @@
 import { type Grid, noise, terrain } from './grid';
 import { landscape } from './landscape';
 import type { Pose } from './mood';
+import type { Doing } from './pet';
 import { stage, type Stage } from './stage';
 
 // One frame of a scene into the grid: the sky and the room or landscape behind the character.
@@ -41,7 +42,9 @@ function room(g: Grid, s: Stage) {
     g.art(desk + 10, f - 5, ['\\|/', 'vYv', '\\_/']);
     g.art(desk - 7, f - 12, ['+-------------+', '| [] ~~  *  []|', '|  ~~~  []  ~ |', '+-------------+']);
     const deck = at(0.53) + 8;
-    g.art(deck, f, ['  ___________  ', ' |  ( ' + '|/-\\'[Math.floor(t * 6) % 4] + ' )  o | ', ' |===========| ', ' |  [_] [_]  | ', ' |___________| ']);
+    // Fiddled with by the character at the listen stop beside it (the tinker doing), the record spins fast.
+    const spin = s.trick?.id === 'tinker' && Math.abs(s.spot - 0.53) < 0.01 ? 24 : 6;
+    g.art(deck, f, ['  ___________  ', ' |  ( ' + '|/-\\'[Math.floor(t * spin) % 4] + ' )  o | ', ' |===========| ', ' |  [_] [_]  | ', ' |___________| ']);
     for (const x of [deck - 5, deck + 16]) g.art(x, f, ['.--.', '|()|', '|  |', '|()|', '\'--\'']);
     g.art(deck + 2, f - 9, ['+---------+', '|  .-"-.  |', '| ( (@) ) |', '|  \'-.-\'  |', '+---------+']);
     const k = at(0.75);
@@ -53,8 +56,8 @@ function room(g: Grid, s: Stage) {
     g.art(at(0.91) + 14, f, [' ___ ', '/___\\', '  |  ', '  |  ', '  |  ', '  |  ', '  |  ', ' _|_ ']);
 }
 
-export function drawScene(g: Grid, scene: number, t: number, walk = t, pose?: Pose) {
-    const s = stage(g, scene, t, walk, pose);
+export function drawScene(g: Grid, scene: number, t: number, walk = t, pose?: Pose, trick: Doing | null = null) {
+    const s = stage(g, scene, t, walk, pose, trick);
     g.data.fill(0);
     if (scene === 2) room(g, s);
     else {

@@ -1,3 +1,4 @@
+import type { Body } from './actor';
 import type { Character } from './tuning';
 import type { Stage } from './stage';
 
@@ -55,26 +56,52 @@ const raised = {
     wave1: ['.....ss', '.....ss', '....ss.', '...cc..', '..cc...', '.cc....', 'cc.....', 'c......'],
     point: ['.......ss', '......ss.', '.....ss..', '....cc...', '...cc....', '..cc.....', '.cc......', 'cc.......'],
 };
+// The little doings' arms (tricks.ts), drawn over the head like the raised ones. Rows run top down; `c` the sleeve.
+const toMouth = ['ss..', 'ss..', '.cc.', '..cc'];
+const toEye = ['ss..', 'ss..', '.c..', '.cc.', '..c.', '..cc', '...c'];
+const toHead = ['ss.', 'ss.', ...Array<string>(11).fill('.c.'), 'cc.'];
+const held = ['ss....ss', 'ss....ss'];
+const together = ['.ssss.', 'ssssss'];
+const outward = ['cccss', '...ss'];
+const downward = ['cc...', '.cc..', '..ss.', '..ss.'];
 
-export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, gait: number) {
-    const sitting = s.pose.low === 2 && (s.act === 'listen' || s.act === 'look');
-    if (!sitting) {
-        paintFigure(ctx, id, s, y, closed, gait, false);
-        return;
+type Arm = { x: number; y: number; art: string[]; mirror?: boolean };
+
+/** The arms that leave the body for a pose, which down arms they replace, and where the doing's right hand is. */
+function armsFor(arms: string, side: number, chin: number, top: number) {
+    const one = (x: number, y: number, art: string[], hand: readonly [number, number]) =>
+        ({ list: [{ x, y, art }] as Arm[], left: true, right: false, hand });
+    switch (arms) {
+        case 'wave': return one(30, chin - 8, side ? raised.wave1 : raised.wave0, [33 + side * 2, chin - 8]);
+        case 'point': return one(30, chin - 8, raised.point, [37, chin - 8]);
+        case 'up': return { list: [{ x: 30, y: chin - 8, art: raised.wave0 }, { x: 13, y: chin - 8, art: raised.wave0, mirror: true }], left: false, right: false, hand: [33, chin - 8] as const };
+        case 'mouth': return one(25, chin - 2, toMouth, [25, chin - 2]);
+        case 'eyes': return { list: [{ x: 26, y: chin - 5 + side, art: toEye }, { x: 18, y: chin - 4 - side, art: toEye, mirror: true }], left: false, right: false, hand: [26, chin - 5] as const };
+        case 'head': return one(29 + side, top - 1, toHead, [29 + side, top - 1]);
+        case 'hold': return { list: [{ x: 20, y: chin + 2, art: held }], left: false, right: false, hand: [26, chin + 2] as const };
+        case 'chest': return { list: [{ x: 21, y: chin + 1, art: together }], left: false, right: false, hand: [24, chin + 1] as const };
+        case 'out': return one(28, chin + 1, outward, [31, chin + 1]);
+        case 'low': return one(28, chin + 1, downward, [30, chin + 3]);
+        default: return { list: [] as Arm[], left: true, right: true, hand: [28, chin + 1] as const };
     }
+}
+
+export function paintPersona(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, gait: number): Body {
+    const sitting = s.pose.low === 2 && (s.act === 'listen' || s.act === 'look');
+    if (!sitting) return paintFigure(ctx, id, s, y, closed, gait, false);
     // Sitting on the ground: a pixel lower than crouching, with whatever would sink under the ground cut away.
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, -64, 48, 64 + 22);
     ctx.clip();
     try {
-        paintFigure(ctx, id, s, y + 1, closed, gait, true);
+        return paintFigure(ctx, id, s, y + 1, closed, gait, true);
     } finally {
         ctx.restore();
     }
 }
 
-function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, gait: number, sitting: boolean) {
+function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: number, closed: boolean, gait: number, sitting: boolean): Body {
     const palette = palettes[id];
     const stamp = (x: number, top: number, rows: string[], mirror = false) => {
         for (let i = 0; i < rows.length; i++) {
@@ -94,7 +121,9 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
     const chin = y + (fly ? 5 : 3);
     const top = chin - head.length;
     const sway = Math.round(Math.sin(t * 2));
-    let hand: string[] | null = null;
+    const sleeve = id === 'deepseek' || id === 'gemini' ? 'kk' : 'ww';
+    const arms = armsFor(fly ? 'down' : pose.arms, pose.side, chin, top);
+    const body = (): Body => ({ top, eyes: top + 7, mouth: top + 10, ground: 22, hand: arms.hand, held: [24, chin + 2] });
     if (!fly) {
         for (const right of [false, true]) {
             if (id === 'kimi') {
@@ -108,9 +137,10 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
             }
             if (id === 'chatgpt') stamp(right ? 28 : 13, chin + 1, wings, right);
             if (sitting) {
-                // Sitting: the feet stick out to the sides instead of standing under the robe.
+                // Sitting: the feet stick out to the sides instead of standing under the robe; one swings up and out.
                 ctx.fillStyle = white;
-                ctx.fillRect(right ? 28 : 17, 21, 3, 1);
+                if (pose.kick === (right ? 1 : -1)) ctx.fillRect(right ? 29 : 16, 20, 3, 1);
+                else ctx.fillRect(right ? 28 : 17, 21, 3, 1);
             } else if (act !== 'type' && act !== 'warm') {
                 // Feet apart on the contact frames; on a passing frame one foot lifts beside the other.
                 const lift = Number(gait === (right ? 3 : 1));
@@ -128,10 +158,8 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
         const left = act === 'type' ? typing : Number(gait === 3);
         const right = act === 'type' ? 1 - typing : Number(gait === 1);
         if (!listening) {
-            const sleeve = id === 'deepseek' || id === 'gemini' ? 'kk' : 'ww';
-            stamp(19, chin + 1 - left, [sleeve, 'ss']);
-            if (pose.arms === 'down') stamp(28, chin + 1 - right, [sleeve, 'ss']);
-            else hand = (pose.arms === 'point' ? raised.point : pose.side ? raised.wave1 : raised.wave0).map(row => row.replaceAll('c', sleeve[0]));
+            if (arms.left) stamp(19, chin + 1 - left, [sleeve, 'ss']);
+            if (arms.right) stamp(28, chin + 1 - right, [sleeve, 'ss']);
         }
     }
     stamp(16, top, head);
@@ -172,7 +200,7 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
         stamp(28, top + 3, ['aaa', 'a..', 'aaa', 'a..', 'a..']);
         if (listening) {
             stamp(20, top + 8, ['kkk..kkk']);
-            return;
+            return body();
         }
     } else {
         for (const right of [false, true]) stamp(right ? 27 : 17, top - 2, ['ph..', 'pph.', 'ppph', 'pphh', 'phhh'], right);
@@ -180,11 +208,16 @@ function paintFigure(ctx: CanvasRenderingContext2D, id: Persona, s: Stage, y: nu
         stamp(27, top + 2, ['..a..', '..a..', 'aaaaa', '..a..', '..a..']);
         for (const right of [false, true]) stamp(right ? 30 : 15, top + 5, ['.hh', 'hhh', 'hhh', '.hh'], right);
     }
-    if (hand) stamp(30, chin - hand.length, hand);
-    const glance = act === 'look' && !pose.up ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir;
-    const up = Number(pose.up);
+    for (const arm of arms.list) stamp(arm.x, arm.y, arm.art.map(row => row.replaceAll('c', sleeve[0])), arm.mirror);
+    const glance = pose.gaze ?? (act === 'look' && !pose.up ? [0, -1, 0, 1][Math.floor(time / 1.2) % 4] : s.dir);
+    const up = pose.up ? 1 : pose.eyes === 'down' ? -1 : 0;
     for (const right of [false, true]) {
         ctx.fillStyle = id === 'gemini' ? (right ? '#f6bb10' : '#ca3889') : ink;
         ctx.fillRect((right ? 26 : 21) + glance, top + (closed ? 9 : 7) - up, closed ? 2 : 1, closed ? 1 : 3);
     }
+    if (pose.mouth) {
+        ctx.fillStyle = ink;
+        ctx.fillRect(23, top + 10, 2, 2);
+    }
+    return body();
 }

@@ -5,8 +5,8 @@ import type { Character } from './tuning';
 // Each persona's scenery accents (props, sparkles) drawn into the grid in its accent colour.
 // Two bitmap rows per terminal cell. Blue carries the accent strength, leaving lyrics monochrome.
 const music = ['..#######', '..#######', '..#.....#', '..#.....#', '..#.....#', '..#...###', '###...###', '###......'];
-const note = ['..##.', '..#.#', '..#..', '..#..', '###..', '###..'];
-const crescent = ['...####..', '..###....', '.###.....', '###......', '###......', '###.....#', '.###...##', '..######.', '...####..'];
+export const note = ['..##.', '..#.#', '..#..', '..#..', '###..', '###..'];
+export const crescent = ['...####..', '..###....', '.###.....', '###......', '###......', '###.....#', '.###...##', '..######.', '...####..'];
 const prism = ['...#...', '..#.#..', '.#...#.', '#######'];
 const bell = ['....#....', '...###...', '..#...#..', '.#.....#.', '.#.....#.', '.#.....#.', '#.......#', '#########', '...###...'];
 const sleep = ['#####', '...#.', '..#..', '.#...', '#####'];
@@ -19,7 +19,7 @@ const flower = ['....#....', '.#..#..#.', '..#...#..', '....#....', '##.###.##',
 const book = ['.###...###.', '#...#.#...#', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '.####.####.', '.....#.....'];
 const whale = ['...#.#........', '..#.#.#.......', '....#.........', '...#####...#.#', '.########..###', '###.######..#.', '###########.#.', '.##.....####..', '..#####.......'];
 const bubble = ['.##.', '#..#', '#..#', '.##.'];
-const star = ['....#....', '....#....', '...###...', '..#####..', '#########', '..#####..', '...###...', '....#....', '....#....'];
+export const star = ['....#....', '....#....', '...###...', '..#####..', '#########', '..#####..', '...###...', '....#....', '....#....'];
 const pair = ['..#......', '.###.....', '#####....', '.###..#..', '..#..###.', '......#..'];
 
 export const accents = {
@@ -37,7 +37,8 @@ const motifs = {
     gemini: [star, pair], kimi: [crescent, prism], glm: [bell, sleep],
 };
 
-function stamp(g: Grid, x: number, y: number, art: string[], light: number) {
+/** Block art into the grid, two bitmap rows per cell, in the accent colour fading down the art. */
+export function stamp(g: Grid, x: number, y: number, art: string[], light: number) {
     for (let row = 0; row < art.length; row += 2) {
         for (let col = 0; col < art[row].length; col++) {
             const block = Number(art[row][col] === '#') + 2 * Number(art[row + 1]?.[col] === '#');
