@@ -5568,6 +5568,7 @@ export default {
     "lyricOriginEmbedded": "Tertanam di file",
     "lyricOriginOnline": "Dicocokkan otomatis",
     "lyricOriginManual": "Dicocokkan manual",
+    "lyricOriginMod": "Dari mod",
     "restoreToFileMetadata": "Pulihkan metadata file",
     "restoreToFileMetadataHint": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap",
     "restoreToFileMetadataNothing": "Pencocokan otomatis tidak mengubah apa pun pada lagu ini",

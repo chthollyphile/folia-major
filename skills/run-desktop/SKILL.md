@@ -28,6 +28,15 @@ npm ci --ignore-scripts
 node node_modules/electron/install.js
 ```
 
+构建内置音源模组：
+
+```bash
+npm run sources:build
+```
+
+驱动不构建音源。开发版的内置音源从 `dist-mods/` 加载（见 `dev/sources/README.md`），`dist-mods/` 是构建产物、不进 git：
+第一次跑、或者 `sources/`、`packages/folium-source-kit/` 有改动之后不先跑这一步，QQ 等内置音源加载不出来或者跑的是旧代码。
+
 ## 运行（agent 路径）
 
 后台启动驱动（Bash 用 `run_in_background`），等输出出现 `driver ready on 127.0.0.1:9230`，
@@ -108,7 +117,7 @@ node skills/run-desktop/driver.mjs quit
 - **全新 profile 有两道首启门槛**：思索模式引导、「资料库用哪种界面？」选择弹窗。后者会盖在设置面板上。
   驱动启动时写入 `folia_last_seen_ponder_onboarding_version` 和 `library_suite_prompt_seen`
   （与 `test/component/fixtures.ts` 相同）后 reload；直接 `eval` 改这些键要再 `reload` 才生效。
-- **全新 profile 在答完开箱引导的「你用哪些平台听歌？」之前不运行任何音源模组**（Folium 2.0 方案 §5.3：没勾的不能先联网）：
+- **全新 profile 要在开箱引导里勾上要测的音源。** 在答完「你用哪些平台听歌？」之前不运行任何音源模组（Folium 2.0 方案 §5.3：没勾的不能先联网）：
   这时 `window.electron.mods.getSourceStates()` 里音源行都是 `loaded: false`，注册表里没有这些平台。要测在线音源，先在
   引导里勾上要用的几家（或一个不勾走完：网易云、QQ 只用于匹配，其余停用），再到「设置 → 音源」开。跳过引导的
   `?skipStartup` 不会替你回答这一页；这时在「设置 → 音源」切任意一家就算答过，其余没切过的按启用运行。

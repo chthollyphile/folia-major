@@ -74,9 +74,10 @@ export const resolveShownLocalSongFieldSources = (
 /**
  * Where the lyrics in use come from: a lyric file beside the song ('file'), one the listener imported in the panel
  * ('upload'), the file's own tags ('embedded'), an online lyric matched automatically ('online') or picked by hand
- * ('manual'), an instrumental mark ('pure-music'), or nothing.
+ * ('manual'), an instrumental mark ('pure-music'), a mod that supplied lyrics after the load ended with none ('mod'),
+ * or nothing.
  */
-export type LocalLyricOrigin = 'file' | 'upload' | 'embedded' | 'online' | 'manual' | 'pure-music' | 'none';
+export type LocalLyricOrigin = 'file' | 'upload' | 'embedded' | 'online' | 'manual' | 'pure-music' | 'mod' | 'none';
 
 /** The lyric sources a local song has, in the order the tab offers them. */
 export const listLocalLyricSources = (song: LocalSong): ActiveLocalLyricsSource[] => [
@@ -89,12 +90,17 @@ export const listLocalLyricSources = (song: LocalSong): ActiveLocalLyricsSource[
  * Where the lyrics of the song come from, given the source the player loaded (null before it has, or when it found
  * none). Without one, the player's own choice (selectLocalSongLyricsSource) is asked: before loading it names the source
  * that will be used, and when a source the song is set to has gone it names none, as the player then shows none.
+ * `suppliedByMod`: the lyrics on screen are what a mod supplied once the load had ended with none
+ * (hostExtensionHooks.isSuppliedForNoLyrics). They can come after the load, and the source the player loaded (none, or
+ * an online one without lines) does not say so.
  */
 export const resolveLocalLyricOrigin = (
     song: LocalSong,
     active: ActiveLocalLyricsSource | null,
     priority: LocalLyricsPriority,
+    suppliedByMod = false,
 ): LocalLyricOrigin => {
+    if (suppliedByMod) return 'mod';
     const inUse = active ?? selectLocalSongLyricsSource(song, priority);
     if (inUse === 'local') return song.localLyricsOrigin === 'upload' ? 'upload' : 'file';
     if (inUse === 'embedded') return 'embedded';
