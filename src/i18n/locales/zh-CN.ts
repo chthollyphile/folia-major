@@ -5941,7 +5941,6 @@ export default {
     "favoritesDesc": "已标星歌曲",
     "addToQueue": "加入播放队列",
     "createPlaylist": "新建歌单",
-    "fetchingLyrics": "正在匹配歌词...",
     "lyricsFromNetease": "歌词来自网易云音乐",
     "saveSettings": "保存设置",
     "clearSettings": "清除设置",

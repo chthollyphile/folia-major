@@ -8,6 +8,7 @@ import { usePlayerOverlayObstacle } from '../../../hooks/usePlayerOverlayLayout'
 import { dismissToast } from '../../../stores/useStatusMessageStore';
 import type { AppStatusToast } from './buildAppDialogsModel';
 import { LoadingBars } from '../../shared/LoadingBars';
+import { onAccentColor, useSettingsKitTheme } from '../../modal/settings/kit/kitTheme';
 import './statusToast.css';
 
 // src/components/app/dialogs/StatusToast.tsx
@@ -24,9 +25,28 @@ const OPEN_AFTER_MS = 120;
 const CLOSE_AFTER_MS = 300;
 const EASE_OUT = [0.2, 0.8, 0.2, 1] as const;
 const EASE_IN = [0.4, 0, 1, 1] as const;
-// The icon tile's own outline in its 40-unit box, run clockwise from the top centre: the stroke's
-// centre line sits 1 unit inside the tile's 11px corners, so the ring stays concentric with them.
-const RING_PATH = 'M20 1H29A10 10 0 0 1 39 11V29A10 10 0 0 1 29 39H11A10 10 0 0 1 1 29V11A10 10 0 0 1 11 1Z';
+// The icon tile's size and corner, in px; statusToast.css sizes the tile from the same numbers.
+const TILE_SIZE = 40;
+const TILE_RADIUS = 11;
+// The ring runs this far outside the tile, so it reads on the card rather than on the tile's colour.
+const RING_GAP = 4;
+const RING_BOX = TILE_SIZE + RING_GAP * 2;
+
+/**
+ * A rounded square's outline in a `size`-unit box, run clockwise from the top centre. Its centre line
+ * sits `inset` inside the edge, with the corner shrunk by as much, so a stroke of twice that width
+ * stays concentric with the box's own corners.
+ */
+const ringPath = (size: number, radius: number, inset: number): string => {
+    const r = radius - inset;
+    const a = inset;
+    const b = size - inset;
+    const m = size / 2;
+    return `M${m} ${a}H${b - r}A${r} ${r} 0 0 1 ${b} ${a + r}V${b - r}A${r} ${r} 0 0 1 ${b - r} ${b}`
+        + `H${a + r}A${r} ${r} 0 0 1 ${a} ${b - r}V${a + r}A${r} ${r} 0 0 1 ${a + r} ${a}Z`;
+};
+// The tile's outline grown by the gap: concentric with the tile's corners.
+const RING_PATH = ringPath(RING_BOX, TILE_RADIUS + RING_GAP, 1);
 
 /**
  * Counts one toast's display time on its own clock. Resting pauses it and resumes with the time
@@ -34,11 +54,14 @@ const RING_PATH = 'M20 1H29A10 10 0 0 1 39 11V29A10 10 0 0 1 29 39H11A10 10 0 0 
  * The ring drawn round the icon tile is the same clock: its CSS animation is paused/resumed
  * alongside the timer, so the ring always shows the time actually left rather than running on while
  * the toast is held.
- * The pause/resume pair is kept in a ref so the effect owns one clock for the toast's whole life.
+ * The pause/resume pair is kept in a ref so the effect owns one clock for the toast's whole life; a card
+ * replaced in place (a new revision) starts its clock over.
  */
-const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined) => {
+const useToastTime = (key: string, ms: number | undefined, persistent: boolean | undefined, revision: number) => {
     const control = useRef<{ pause: () => void; resume: () => void } | null>(null);
     const ringRef = useRef<SVGPathElement | null>(null);
+    // Whether the pointer or the focus rests on the card: a card replaced meanwhile starts its time over, held.
+    const restingRef = useRef(false);
     useEffect(() => {
         if (persistent || !ms) return;
         let left = ms;
@@ -62,13 +85,14 @@ const useToastTime = (key: string, ms: number | undefined, persistent: boolean |
             hold(false);
         };
         control.current = { pause, resume };
-        resume();
+        if (restingRef.current) hold(true);
+        else resume();
         return () => {
             pause();
             control.current = null;
         };
-    }, [key, ms, persistent]);
-    return { control, ringRef };
+    }, [key, ms, persistent, revision]);
+    return { control, ringRef, restingRef };
 };
 
 export const StatusToast: React.FC<{
@@ -79,8 +103,17 @@ export const StatusToast: React.FC<{
     const { t } = useTranslation();
     const { ref: toastLayoutRef, invalidate: invalidateLayout } = usePlayerOverlayObstacle('status-toast', 'notification');
     const displayMs = toast.durationMs ?? 3000;
-    const { control: clock, ringRef } = useToastTime(toast.toastKey, displayMs, toast.persistent);
+    const { control: clock, ringRef, restingRef } = useToastTime(toast.toastKey, displayMs, toast.persistent, toast.toastRevision ?? 0);
     const { subtitle, quote, countdown, isDaylight } = toast;
+    // The stack is drawn in the body, outside the shell's colour variables: the theme comes in here,
+    // and the card is made of the theme's own background, text and accent.
+    const { theme } = useSettingsKitTheme();
+    const themeVars = theme ? {
+        '--toast-theme-bg': theme.backgroundColor,
+        '--toast-theme-ink': theme.primaryColor,
+        '--toast-accent': theme.accentColor,
+        '--toast-on-accent': onAccentColor(theme.accentColor),
+    } as React.CSSProperties : undefined;
 
     // Once dismissed the card is only playing its exit animation: freeze its ring where it was.
     useEffect(() => {
@@ -105,6 +138,7 @@ export const StatusToast: React.FC<{
     }, []);
     const rest = (on: boolean) => {
         if (!isPresent) return;
+        restingRef.current = on;
         if (on) clock.current?.pause(); else clock.current?.resume();
         if (openTimer.current !== null) window.clearTimeout(openTimer.current);
         openTimer.current = opens ? window.setTimeout(() => setOpen(on), on ? OPEN_AFTER_MS : CLOSE_AFTER_MS) : null;
@@ -124,10 +158,14 @@ export const StatusToast: React.FC<{
         <motion.div
             ref={toastLayoutRef}
             onUpdate={invalidateLayout}
-            initial={calm ? { opacity: 0 } : { opacity: 0, x: 16 }}
+            // The others slide to their new places when one comes or goes, instead of jumping there.
+            layout={calm ? false : 'position'}
+            style={themeVars}
+            initial={calm ? { opacity: 0 } : { opacity: 0, x: 24 }}
             animate={calm ? { opacity: 1, transition: { duration: 0.15 } }
-                : { opacity: 1, x: 0, transition: { duration: 0.28, ease: EASE_OUT } }}
-            exit={calm ? { opacity: 0, transition: { duration: 0.15 } } : { opacity: 0, x: 8, transition: { duration: 0.2, ease: EASE_IN } }}
+                : { opacity: 1, x: 0, transition: { duration: 0.34, ease: EASE_OUT } }}
+            exit={calm ? { opacity: 0, transition: { duration: 0.15 } } : { opacity: 0, x: 24, transition: { duration: 0.2, ease: EASE_IN } }}
+            transition={{ layout: { duration: 0.3, ease: EASE_OUT } }}
             className={`status-toast${toast.activity ? ' has-activity' : ''}${isDaylight ? ' is-daylight' : ''}${cancel || action ? ' has-buttons' : ''}${open ? ' is-open' : ''}${calm ? ' is-calm' : ''}${isPresent ? '' : ' is-leaving'}`}
             role={toast.activity ? 'status' : undefined}
             aria-live={toast.activity ? 'polite' : undefined}
@@ -150,11 +188,12 @@ export const StatusToast: React.FC<{
                                 : toast.type === 'success'
                                     ? <Check size={19} strokeWidth={3} className="status-toast-glyph" />
                                     : <Sparkles size={18} className="status-toast-glyph" />}
-                    {/* Keyed on the duration: the clock restarts when it changes, so the ring starts over with it. */}
+                    {/* Keyed on the duration and the revision: the clock restarts when either changes, so the ring starts over with it. */}
                     {!toast.persistent && (
-                        <svg className="status-toast-ring" viewBox="0 0 40 40" aria-hidden>
+                        <svg className="status-toast-ring" viewBox={`0 0 ${RING_BOX} ${RING_BOX}`} aria-hidden>
+                            <path className="status-toast-ring-track" d={RING_PATH} />
                             <path
-                                key={displayMs}
+                                key={`${displayMs}:${toast.toastRevision ?? 0}`}
                                 ref={ringRef}
                                 className="status-toast-ring-progress"
                                 d={RING_PATH}

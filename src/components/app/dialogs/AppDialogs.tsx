@@ -33,7 +33,7 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
     return (
         <>
             {createPortal(
-                <div className="status-toast-stack pointer-events-none fixed right-4 top-[80px] z-[210] flex flex-col items-end gap-2">
+                <div className="status-toast-stack pointer-events-none fixed right-4 md:right-8 top-[56px] z-[210] flex flex-col items-end gap-2">
                     <AnimatePresence>
                         {shown.map(toast => (
                             <StatusToast key={toast.toastKey} toast={toast} />

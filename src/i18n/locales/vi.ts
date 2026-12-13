@@ -5943,7 +5943,6 @@ export default {
     "favoritesDesc": "Bài hát gắn sao",
     "addToQueue": "Thêm vào hàng đợi",
     "createPlaylist": "Tạo danh sách phát",
-    "fetchingLyrics": "Đang khớp lời bài hát...",
     "lyricsFromNetease": "Lời bài hát từ NetEase",
     "saveSettings": "Lưu cài đặt",
     "clearSettings": "Xóa cài đặt",

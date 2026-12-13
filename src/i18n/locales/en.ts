@@ -5943,7 +5943,6 @@ export default {
     "favoritesDesc": "Starred songs",
     "addToQueue": "Add to Queue",
     "createPlaylist": "Create Playlist",
-    "fetchingLyrics": "Matching lyrics...",
     "lyricsFromNetease": "Lyrics from Netease",
     "saveSettings": "Save Settings",
     "clearSettings": "Clear Settings",

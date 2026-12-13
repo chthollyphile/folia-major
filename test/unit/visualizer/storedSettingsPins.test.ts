@@ -470,7 +470,8 @@ describe('what is written', () => {
             expect([key, app.notice()]).toEqual([key, null]);
             (app.state()[reset] as () => void)();
             const noticeKey = RESET_NOTICES[key];
-            expect([key, app.notice()]).toEqual([key, noticeKey ? { type: 'info', text: app.t(noticeKey) } : null]);
+            // In the unit's own setting channel, so resetting it again replaces the notice instead of stacking another.
+            expect([key, app.notice()]).toEqual([key, noticeKey ? { type: 'info', text: app.t(noticeKey), channel: expect.stringMatching(/^setting:./) } : null]);
             // The notice is a sentence of the locale files, not its own key.
             if (noticeKey) expect(app.t(noticeKey)).not.toBe(noticeKey);
         }

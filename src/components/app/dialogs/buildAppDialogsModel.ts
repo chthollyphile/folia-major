@@ -16,6 +16,8 @@ type ConfirmDialogProps = React.ComponentProps<typeof ConfirmDialog>;
 export type AppStatusToast = StatusMessage & {
     isDaylight: boolean;
     toastKey: string;
+    /** How many times the card was replaced in place: its display time starts over with each. */
+    toastRevision?: number;
 };
 
 export type AppDialogsModel = {
@@ -78,6 +80,7 @@ export const buildAppDialogsModel = ({
         ...entry.message,
         isDaylight,
         toastKey: entry.key,
+        toastRevision: entry.revision,
     })),
     // The window for matching lyrics by hand is one; the playing song's kind says how it is filled.
     lyricMatchDialog: !isLyricMatchOpen || !currentSong
