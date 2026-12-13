@@ -15,6 +15,7 @@ import { DurationMatchBadge } from '../DurationMatchBadge';
 import { LyricPreviewPanel } from './LyricPreviewPanel';
 import type { LyricMatchSearch } from './useLyricMatchSearch';
 import { LoadingBars } from '../../shared/LoadingBars';
+import { AnonymousSourceTag } from '../../shared/AnonymousSourceTag';
 
 // src/components/modal/lyric-match/LyricMatchWindow.tsx
 // The window for matching lyrics to a song by hand: source tabs, a search box, the results, and
@@ -82,7 +83,7 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
     const { t } = useTranslation();
     const [isSaving, setIsSaving] = useState(false);
     const isMouseDownOnOverlayRef = useRef(false);
-    const { songInfo, source, sources, query, results, isSearching, selectedResult } = search;
+    const { songInfo, source, sources, routes, query, results, isSearching, selectedResult } = search;
 
     // Dynamic theme classes
     const bgClass = isDaylight ? 'bg-white/90 border-white/20' : 'bg-zinc-900/95 border-white/10';
@@ -162,14 +163,20 @@ export const LyricMatchWindow: React.FC<LyricMatchWindowProps> = ({
                                             : 'border-blue-400 text-blue-300 font-semibold'
                                         : 'border-transparent text-zinc-400 hover:text-zinc-200';
                                     return (
-                                        <button
-                                            key={id}
-                                            type="button"
-                                            onClick={() => search.setSource(id)}
-                                            className={`pb-2 border-b-2 text-sm transition-all px-1 cursor-pointer ${activeTabClass}`}
-                                        >
-                                            {getLyricMatchSourceLabel(id)}
-                                        </button>
+                                        <span key={id} className="inline-flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => search.setSource(id)}
+                                                className={`pb-2 border-b-2 text-sm transition-all px-1 cursor-pointer ${activeTabClass}`}
+                                            >
+                                                {getLyricMatchSourceLabel(id)}
+                                            </button>
+                                            <AnonymousSourceTag
+                                                routes={routes}
+                                                sourceId={id}
+                                                className={`mb-2 ${isDaylight ? 'bg-black/5 text-zinc-500' : 'bg-white/10 text-zinc-400'}`}
+                                            />
+                                        </span>
                                     );
                                 })}
                             </div>

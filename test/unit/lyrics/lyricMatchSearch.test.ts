@@ -18,9 +18,11 @@ const env = vi.hoisted(() => ({
     asked: [] as Asked[],
     // In the lyric registry's order, as the real hook offers them (AMLL DB first while no source mod takes NetEase over).
     sources: ['amll', 'qq', 'kugou'] as string[],
+    // How each is answered: QQ Music by the anonymous fallback here.
+    routes: { amll: 'source', qq: 'fallback', kugou: 'source' } as Record<string, 'source' | 'fallback'>,
 }));
 
-vi.mock('@/hooks/useLyricMatchSources', () => ({ useLyricMatchSources: () => env.sources }));
+vi.mock('@/hooks/useLyricMatchSources', () => ({ useLyricMatchSources: () => ({ sources: env.sources, routes: env.routes }) }));
 vi.mock('@/utils/lyrics/lyricMatchSources', () => ({
     // As the real one: AMLL DB is not searched by typed words.
     sourceSupportsManualSearch: (source: string) => source !== 'amll',
@@ -31,6 +33,7 @@ vi.mock('@/utils/lyrics/lyricMatchSources', () => ({
 
 const { useLyricMatchSearch } = await import('@/components/modal/lyric-match/useLyricMatchSearch');
 const { buildLyricSearchQuery } = await import('@/utils/lyrics/searchQuery');
+const { isLyricSourceAnonymous } = await import('@/components/shared/anonymousSource');
 type Search = ReturnType<typeof useLyricMatchSearch>;
 type Options = Parameters<typeof useLyricMatchSearch>[2];
 
@@ -89,6 +92,12 @@ describe('the search of the lyric match window', () => {
 
         await does(() => lastAsked().answer([result('a'), result('b')]));
         expect(shown()).toEqual({ results: ['a', 'b'], chosen: null, searching: false });
+    });
+
+    it('hands the window how each tab is answered, so the one the fallback answers is marked 匿名', async () => {
+        await draw(named);
+        expect(search.sources).toEqual(['amll', 'qq', 'kugou']);
+        expect(search.sources.filter(id => isLyricSourceAnonymous(search.routes, id))).toEqual(['qq']);
     });
 
     it('chooses what the kind of song picks when a search answers', async () => {
