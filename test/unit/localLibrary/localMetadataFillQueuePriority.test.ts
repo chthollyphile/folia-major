@@ -329,4 +329,21 @@ describe('local metadata fill queue: a song from the front the breaker sends bac
         await finish('b', 'failed');
         expect(queue.getState().pendingSongIds).toEqual(['e', 'f', 'a', 'x', 'b']);
     });
+
+    it('goes back to an ordinary place when it was taken off the front while it ran', async () => {
+        const { queue, finish, runs } = harness(3, { breakerThreshold: 3, breakerPauseMs: 60_000 });
+        queue.enqueue(['a', 'b', 'c', 'd', 'e', 'f']);
+        queue.prioritize(['x']);
+        await finish('a', 'failed');
+        expect(runs.map(run => run.songId)).toEqual(['b', 'c', 'x']);
+        // The listener moved on: x is no longer among the next songs.
+        queue.prioritize(['y']);
+        await finish('x', 'failed');
+        await finish('b', 'failed');
+
+        expect(queue.getState().paused).toBe(true);
+        // y took x's place when x ended; x waits behind the others, as a song taken off the front.
+        expect(runs.map(run => run.songId)).toEqual(['c', 'y']);
+        expect(queue.getState().pendingSongIds).toEqual(['d', 'e', 'f', 'a', 'x', 'b']);
+    });
 });

@@ -118,8 +118,8 @@ export interface LocalMetadataFillQueue {
      * Ignored while disabled, and while idle after a fill that was stopped or ended out of reach (`lastEnd` not
      * 'finished'): changing songs does not start again what the listener stopped or the sources could not answer.
      * The list is the whole front: a song put there before and not named now (no longer among the next songs) goes back
-     * behind the others, as `unprioritize` does. A song whose run started from the front and that the breaker sends
-     * back to wait (its failure taken back) goes back to the front.
+     * behind the others, as `unprioritize` does, its run too if it runs. A song whose run started from the front and
+     * that the breaker sends back to wait (its failure taken back) goes back to the front.
      */
     prioritize: (songIds: readonly string[]) => void;
     /**
@@ -558,9 +558,12 @@ export const createLocalMetadataFillQueue = (deps: LocalMetadataFillQueueDeps): 
         },
         prioritize: (songIds) => {
             if (!enabled) return;
-            // The front is these songs now: the ones put there before and not named go back behind the others.
+            // The front is these songs now: the ones put there before and not named go back behind the others, and a
+            // run started from there no longer counts as one (as once its song plays): sent back by the breaker, it
+            // waits in an ordinary place.
             const named = new Set(songIds);
             const retired = takeOffFront([...prioritized].filter(songId => !named.has(songId)));
+            [...startedPrioritized].filter(songId => !named.has(songId)).forEach(songId => startedPrioritized.delete(songId));
             // Idle after a fill the listener stopped, or one the sources could not answer: not started again from here.
             // Runs aborted and still winding down are no fill under way.
             const underWay = pending.size > 0 || retryTimers.size > 0

@@ -335,7 +335,11 @@ const prematchLibraryLyrics = (song: SongResult, fillPlaced: Promise<void>): voi
  * there while it was next and still waits, goes back behind the others: it is no longer ahead of anything; so do the
  * songs put there before that are no longer among the next ones. Resolves once the songs are placed (never rejects).
  */
-const prioritizeNextLocalMetadata = async (currentSong: SongResult, nextSongs: readonly SongResult[]): Promise<void> => {
+const prioritizeNextLocalMetadata = async (
+    currentSong: SongResult,
+    nextSongs: readonly SongResult[],
+    signal: AbortSignal,
+): Promise<void> => {
     const currentKey = getPlaybackSongKey(currentSong);
     const currentRef = getPlaybackSourceRef(currentSong);
     const songIds = nextSongs.flatMap((song) => {
@@ -354,7 +358,8 @@ const prioritizeNextLocalMetadata = async (currentSong: SongResult, nextSongs: r
     try {
         const fill = await import('./localMetadataFill');
         if (currentRef.kind === 'local') fill.unprioritizeLocalMetadataFill([currentRef.mediaId]);
-        await fill.prioritizeLocalMetadataFill(songIds, { isPlaying });
+        // A newer pass (signal aborted) places its own list: this one is dropped, even once the records are read.
+        await fill.prioritizeLocalMetadataFill(songIds, { isPlaying, signal });
     } catch (error: unknown) {
         console.warn('[Prefetch] Putting the next songs first in the metadata fill failed:', error);
     }
@@ -700,7 +705,7 @@ export const prefetchNearbySongs = async (
             nextSongs.unshift(nextSong);
         }
     }
-    const fillPlaced = prioritizeNextLocalMetadata(currentSong, nextSongs.slice(0, PREFETCH_COUNT_NEXT));
+    const fillPlaced = prioritizeNextLocalMetadata(currentSong, nextSongs.slice(0, PREFETCH_COUNT_NEXT), signal);
     // The next song's lyrics are matched as it comes up in the chain below (the first in it), not the others'.
     const lyricPrematchKey = nextSong && getPlaybackSongKey(nextSong) !== getPlaybackSongKey(currentSong)
         ? getPlaybackSongKey(nextSong)

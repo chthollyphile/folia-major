@@ -207,4 +207,17 @@ describe('prefetching around library songs', () => {
         // The front is emptied of songs no longer next.
         expect(prioritized()).toEqual([[]]);
     });
+
+    it('tells the fill when the pass that asked it was superseded, so an older list read last is dropped', async () => {
+        const first = [local('a'), local('b')];
+        await prefetch(first[0], first);
+        const { signal } = vi.mocked(prioritizeLocalMetadataFill).mock.calls[0][1]!;
+        expect(signal?.aborted).toBe(false);
+
+        const second = [local('b'), local('c')];
+        await prefetch(second[0], second);
+
+        expect(signal?.aborted).toBe(true);
+        expect(vi.mocked(prioritizeLocalMetadataFill).mock.calls[1][1]!.signal?.aborted).toBe(false);
+    });
 });

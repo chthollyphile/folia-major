@@ -266,13 +266,16 @@ export const fillAllMissingLocalMetadata = (): Promise<number> => {
  * The songs about to play (the prefetch of the next two): those the background fill would take, by the same rules
  * (a switched-on field missing, not given up after its failures, no earlier no-match), go to the front of its queue,
  * in the order given; the songs put there before and not among them go back behind the others. `isPlaying` is asked
- * once the records are read: the song playing by then is left out, so a fill is not started for it mid-song. Returns
- * how many songs were handed to the queue.
+ * once the records are read: the song playing by then is left out, so a fill is not started for it mid-song. `signal`
+ * is the asking pass's: once aborted (a newer pass took over) nothing is handed to the queue, so an older list read
+ * last does not replace the newer one. Returns how many songs were handed to the queue.
  */
 export const prioritizeLocalMetadataFill = async (
     songIds: readonly string[],
-    options: { isPlaying?: (songId: string) => boolean } = {},
+    options: { isPlaying?: (songId: string) => boolean; signal?: AbortSignal } = {},
 ): Promise<number> => {
+    // A newer pass has its own list: this one, older, would undo it.
+    if (options.signal?.aborted) return 0;
     // None of the next songs to fill: the songs put there before leave the front all the same.
     if (songIds.length === 0) {
         queue.prioritize([]);
@@ -280,8 +283,10 @@ export const prioritizeLocalMetadataFill = async (
     }
     if (!isLocalMetadataAutoMatchEnabled()) return 0;
     if (participants('metadata').ready.length === 0) return 0;
-    const ids = selectSongsToFill(await readSongsWithAssignments(songIds), {}, Date.now())
-        .filter(songId => !options.isPlaying?.(songId));
+    const read = await readSongsWithAssignments(songIds);
+    // Superseded while the records were read: a newer pass may have placed its list already.
+    if (options.signal?.aborted) return 0;
+    const ids = selectSongsToFill(read, {}, Date.now()).filter(songId => !options.isPlaying?.(songId));
     queue.prioritize(ids);
     return ids.length;
 };
@@ -303,7 +308,9 @@ export const isLocalMetadataFillDueFor = (songId: string): boolean => {
 /**
  * Whether the fill may still change what a lyric match of this song reads: it still has the song to do and, on its
  * latest record, one of the fields it would fill is the title, the artists or the album. A song missing only its cover
- * is matched the same before and after.
+ * is matched the same before and after, with one exception taken as it is: a fill that finds the song writes the
+ * identity it matched (source and song id), which is in the match's fingerprint, so the match made ahead of time for
+ * such a song is not used by its play, which matches again.
  */
 export const mayLocalMetadataFillChangeLyricMatch = async (songId: string): Promise<boolean> => {
     if (!isLocalMetadataFillDueFor(songId)) return false;

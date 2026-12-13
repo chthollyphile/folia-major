@@ -174,4 +174,30 @@ describe('putting the next songs at the front of the metadata fill', () => {
         await vi.waitFor(() => expect(started()).toHaveLength(2));
         await vi.waitFor(async () => expect(await mayLocalMetadataFillChangeLyricMatch('named')).toBe(false));
     });
+
+    it('sends the songs put at the front before behind the others when none of the next songs is to fill', async () => {
+        const library = ['l1', 'l2', 'l3', 'l4', 'l5'];
+        await assignImportedSongs([...library.map(id => fromFileName(id)), fromFileName('n1')]);
+        await enqueueLocalMetadataFill(library);
+        await vi.waitFor(() => expect(started()).toHaveLength(4));
+        await prioritizeLocalMetadataFill(['n1']);
+
+        await expect(prioritizeLocalMetadataFill([])).resolves.toBe(0);
+        searches.get('l1')!({ songId: 'l1', status: 'no-match' });
+
+        await vi.waitFor(() => expect(started()).toHaveLength(5));
+        expect(started()[4]).toBe('l5');
+    });
+
+    it('hands nothing to the queue for a pass superseded while the records were read', async () => {
+        await assignImportedSongs([fromFileName('stale')]);
+        const pass = new AbortController();
+        const placing = prioritizeLocalMetadataFill(['stale'], { signal: pass.signal });
+        // A newer pass takes over while this one reads the records.
+        pass.abort();
+
+        await expect(placing).resolves.toBe(0);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(started()).not.toContain('stale');
+    });
 });

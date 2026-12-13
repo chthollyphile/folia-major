@@ -104,7 +104,7 @@ interface System {
     outOfTurn: string | null;
     /**
      * 按规格记的：最近一次从插队的位置开跑、还没有回答（matched / no-match）的歌。熔断撤回它的失败（或暂停里失败）时回到最前面；
-     * 从普通位置再开跑、开始播放（unprioritize）、放弃、取消、关掉、这一轮结束时忘掉。
+     * 从普通位置再开跑、开始播放（unprioritize）、不在插队名单里了、放弃、取消、关掉、这一轮结束时忘掉。
      */
     startedUrgent: Song[];
     /** 这一步按规格该撤回的失败。 */
@@ -327,8 +327,10 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
     variant.prioritize.filter(song => system.failures[song] < MAX_FAILURES).forEach(song => list.push({
         label: `prioritize ${song}`,
         run: () => step(system, () => {
-            // 名单就是整个插队的位置：之前插队、这次不在名单里的回到普通位置（插队的只有 c，这里不会有）。
+            // 名单就是整个插队的位置：之前插队、这次不在名单里的回到普通位置，在跑的也不再算插队开跑的（插队的只有 c，
+            // 这里不会有）。
             system.urgent = system.urgent.filter(candidate => candidate === song);
+            system.startedUrgent = system.startedUrgent.filter(candidate => candidate === song);
             system.urgentBefore = [...system.urgent];
             const state = system.queue.getState();
             const live = system.runs.some(run => run.song === song && !run.signal.aborted);
@@ -361,13 +363,15 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
             system.queue.unprioritize([song]);
         }),
     }));
-    // 下一首里没有要补的本地歌：插队名单是空的，之前插队还在等的都回到普通位置（排到最后）。在跑的那次照旧算插队开跑的。
+    // 下一首里没有要补的本地歌：插队名单是空的，之前插队还在等的都回到普通位置（排到最后），在跑的那次也不再算插队开跑的
+    // （和开始播放一样，熔断撤回时回普通位置）。
     if (variant.prioritize.length > 0) {
         list.push({
             label: 'prioritize none',
             run: () => step(system, () => {
                 system.urgent = [];
                 system.urgentBefore = [];
+                system.startedUrgent = [];
                 system.queue.prioritize([]);
             }),
         });
