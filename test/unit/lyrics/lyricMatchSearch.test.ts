@@ -118,6 +118,10 @@ describe('the search of the lyric match window', () => {
 
         await draw(named, { ready: true });
         expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'kugou', text: OWN_TEXT }]);
+
+        // The tab it started on was never searched, so going back there searches it.
+        await does(() => search.setSource('qq'));
+        expect(env.asked.map(({ source }) => source)).toEqual(['kugou', 'qq']);
     });
 
     it('hands the window how each tab is answered, so the one the fallback answers is marked 匿名', async () => {
