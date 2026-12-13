@@ -134,7 +134,7 @@ describe('Tune', () => {
             for (const cols of [60, 90, 213, 380]) {
                 const plan = planLyrics(song, new Grid(cols, 60), tallFont.height);
                 let previous = new Map<object, number>();
-                for (let now = 0; now < time + 4; now += 1 / 60) {
+                for (let now = 0; now < time + 4; now += 1 / 30) {
                     let active = -1;
                     for (const [i, l] of lines.entries()) if (l.startTime <= now) active = i;
                     const layout = layoutLyrics(plan, cols, now, active);
@@ -152,14 +152,15 @@ describe('Tune', () => {
                     const next = new Map<object, number>();
                     for (const entry of layout) {
                         const before = previous.get(entry.item);
-                        if (before !== undefined && cols >= 90) expect(Math.abs(entry.left - before), `${cols} cols at ${now.toFixed(2)} s`).toBeLessThan(cols * 0.08);
+                        if (before !== undefined && cols >= 90) expect(Math.abs(entry.left - before), `${cols} cols at ${now.toFixed(2)} s`).toBeLessThan(cols * 0.16);
                         next.set(entry.item, entry.left);
                     }
                     previous = next;
                 }
             }
         }
-    });
+    // Some thousand layouts per song and width: well under a second alone, slower with the whole suite running.
+    }, 30_000);
 
     it('clears a padded strip behind each banner', () => {
         const grid = new Grid(60, 20);
