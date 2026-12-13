@@ -11,6 +11,7 @@ import { Button, Group, Row, option, type SettingsGroupDef, type SettingsOptionD
 import { manifestSourceName, shownSourceUsage, type SourceNotice, type SourceRowModel } from './sources/sourcesModel';
 import { SourceStateDots } from './sources/SourceStateDots';
 import { UnheldExternalSourceRow } from './sources/UnheldExternalSourceRow';
+import { requestModsQuery, SOURCE_MODS_QUERY } from '../../../external-sources/externalSourceInstall';
 import { LYRIC_FALLBACK_OPTIONS, LyricFallbackGroup } from './sources/LyricFallbackGroup';
 import { useSourcesSettings } from './sources/useSourcesSettings';
 import { useSettingsPage } from './settingsPageContext';
@@ -185,7 +186,11 @@ const SourcesPage: React.FC = () => {
                         </Button>
                     </Row>
                     <Row option={O.install} hint={t('sourcesSettings.installHint')}>
-                        <Button onClick={onOpenModsWindow}>
+                        {/* Opens on the source mods, as the 「找模组」 button of an unheld source does. */}
+                        <Button onClick={() => {
+                            requestModsQuery(SOURCE_MODS_QUERY);
+                            onOpenModsWindow();
+                        }}>
                             {t('sourcesSettings.installButton')}
                         </Button>
                     </Row>
