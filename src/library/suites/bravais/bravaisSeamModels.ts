@@ -191,6 +191,27 @@ export type BravaisListSort = {
     toggleDirection: () => void;
 };
 
+/**
+ * 集合页的删除模式（useBravaisDeleteMode）：只在模式开着时有。文案都是已翻译的；canUndo / canRedo 决定按钮可不可按。
+ * 列表行与磁贴上的 X 调 remove（条目 key），面板上的「完成」调 exit（整批写入）。
+ */
+export type BravaisDeleteMode = {
+    title: string;
+    /** 「已移出 N 首」，还没移出时是一句提示。 */
+    status: string;
+    doneLabel: string;
+    undoLabel: string;
+    redoLabel: string;
+    /** X 的可访问名（带歌名）。 */
+    removeLabel: (title: string) => string;
+    canUndo: boolean;
+    canRedo: boolean;
+    remove: (key: string) => void;
+    undo: () => void;
+    redo: () => void;
+    exit: () => void;
+};
+
 /** 聚焦卡「⋯」里的一项。 */
 export type BravaisEntryMenuItem = { id: string; label: string; danger?: boolean };
 
@@ -212,6 +233,8 @@ export type BravaisLayerEntries = {
     /** B9 首页：管理隐藏视图开着（视图模式，不是导航）：Esc 在面板之后、过滤词之前退出它。 */
     hasViewMode?: boolean;
     exitViewMode?: () => void;
+    /** 集合页的删除模式开着：Esc 在面板之前退出它（并写入）。 */
+    deleteMode?: BravaisDeleteMode;
 };
 
 /** B8 歌手页在缝里的信息块（设计稿 §10.4「缝承载 ArtistGridView 的信息」）：都是已翻译的展示文字。 */

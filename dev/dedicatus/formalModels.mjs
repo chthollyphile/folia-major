@@ -120,6 +120,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/tuneMood.model.test.ts',
         invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，坐着手放下，跳起不超过 0.45 s；有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不挥手；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
     },
+    {
+        module: 'src/library/suites/bravais/bravaisDeleteSession.ts',
+        model: 'test/formal/bravaisDeleteSession.model.test.ts',
+        invariants: '同一首不会同时在草稿和写入中的批里、也不会进两批；模式关着时没有草稿；草稿退出前都还在歌单里（能撤销）；退出和成功的写入回来时屏幕上的歌不变（不闪回），失败的那批重新出现；已藏起的再按 X 不改状态；写入都回来、模式关着时什么都不藏',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

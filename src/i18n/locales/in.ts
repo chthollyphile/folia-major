@@ -703,7 +703,16 @@ export default {
     "noPlaylists": "Tidak ada playlist yang bisa ditambahi",
     "actionFailed": "Tidak berhasil",
     "actionStale": "Item itu sudah berpindah; coba lagi",
-    "actionUnsupported": "Koleksi ini tidak mendukung itu"
+    "actionUnsupported": "Koleksi ini tidak mendukung itu",
+    "deleteMode": "Hapus lagu",
+    "deleteModeTitle": "Mode hapus",
+    "deleteModeHint": "Tekan × untuk mengeluarkan lagu dari playlist ini; file dan pustaka tetap",
+    "deleteModeCount": "{{count}} dikeluarkan · disimpan saat keluar dari mode ini",
+    "deleteModeUndo": "Urungkan",
+    "deleteModeRedo": "Ulangi",
+    "deleteModeDone": "Selesai",
+    "deleteModeRemoveItem": "Keluarkan “{{title}}” dari playlist",
+    "deleteModeSaved": "{{count}} lagu dikeluarkan dari playlist"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Belum masuk",

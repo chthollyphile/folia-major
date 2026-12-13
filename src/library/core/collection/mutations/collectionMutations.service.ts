@@ -375,16 +375,17 @@ export const createCollectionMutationController = (
     type RemovePlaylistSongs<T> = (playlistId: string, items: T[]) => Promise<void> | void;
 
     const removeLocal = async (
-        entry: LibraryEntryRef,
+        entries: readonly LibraryEntryRef[],
         playlistId: string,
         removePlaylistSongs: RemovePlaylistSongs<string>,
     ): Promise<LibraryMutationResult> => {
-        const entryKey = foliaPlaylistEntryKeyOf(entry.track);
-        await removePlaylistSongs(playlistId, [entryKey]);
+        const entryKeys = entries.map(entry => foliaPlaylistEntryKeyOf(entry.track));
+        await removePlaylistSongs(playlistId, entryKeys);
         // 歌单按条目 key 删（一张歌单里同一个 key 只有一条），资源也删掉同 key 的条目。
         // 本地集合的资源会随曲库刷新换新，所以提交给此刻的那一个。
+        const removed = new Set(entryKeys);
         try {
-            await inputs.resource?.removeTracks(track => foliaPlaylistEntryKeyOf(track) === entryKey);
+            await inputs.resource?.removeTracks(track => removed.has(foliaPlaylistEntryKeyOf(track)));
         } catch (error) {
             console.warn('[LibraryUi] Failed to commit local playlist removal:', error);
         }
@@ -459,7 +460,7 @@ export const createCollectionMutationController = (
             run = () => removeDaily(entry);
         } else if (kind === 'local-playlist' && descriptor.source === 'local' && descriptor.playlistId && removeLocalSongs) {
             const playlistId = descriptor.playlistId;
-            run = () => removeLocal(entry, playlistId, removeLocalSongs);
+            run = () => removeLocal([entry], playlistId, removeLocalSongs);
         } else if (kind === 'navidrome-playlist' && removeNavidromeSongs) {
             // 发请求前先在资源当前的曲目里解出原始下标：不用界面上的显示下标。
             const rawIndex = resolveRawIndex(inputs.resource?.getSnapshot().tracks ?? [], entry.entryKey);
@@ -481,6 +482,35 @@ export const createCollectionMutationController = (
             return failed(error);
         } finally {
             pendingRemovals.delete(entry.entryKey);
+            emit();
+        }
+    };
+
+    // 一次移除好几条（Bravais 删除模式退出时把草稿一起写入）：只有 Folia 歌单支持，一次写、一次刷新。
+    // 任何一条正在删、或这几条里有重复的，整批返回 busy，什么都不写。
+    const removeEntries = async (entries: readonly LibraryEntryRef[]): Promise<LibraryMutationResult> => {
+        if (disposed) return fail('stale');
+        if (entries.length === 0) return OK;
+        const { descriptor, port } = inputs;
+        const kind = resolveEntryRemovalKind(resolveBranches(), port);
+        const removeLocalSongs = port.local?.removePlaylistSongs;
+        if (kind !== 'local-playlist' || descriptor.source !== 'local' || !descriptor.playlistId || !removeLocalSongs) return fail('unsupported');
+        const scopes = entries.map(entry => removalScope(kind, entry));
+        const pendingScopes = new Set(pendingRemovals.values());
+        if (new Set(scopes).size !== scopes.length
+            || entries.some((entry, index) => pendingRemovals.has(entry.entryKey) || pendingScopes.has(scopes[index]))) {
+            return fail('busy');
+        }
+        const playlistId = descriptor.playlistId;
+        entries.forEach((entry, index) => pendingRemovals.set(entry.entryKey, scopes[index]));
+        emit();
+        try {
+            return await removeLocal(entries, playlistId, removeLocalSongs);
+        } catch (error) {
+            console.error('[LibraryUi] Failed to remove collection entries:', error);
+            return failed(error);
+        } finally {
+            entries.forEach(entry => pendingRemovals.delete(entry.entryKey));
             emit();
         }
     };
@@ -731,6 +761,7 @@ export const createCollectionMutationController = (
             prefetch();
         },
         removeEntry,
+        removeEntries,
         toggleSubscribe,
         rename,
         deleteCollection,

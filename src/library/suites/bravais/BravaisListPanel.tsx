@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo } from 'react';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronLeft, ListPlus } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, ChevronLeft, ListPlus, Redo2, Undo2, X } from 'lucide-react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
 import { useTranslation } from 'react-i18next';
 import type { BravaisItem, BravaisLayer } from './bravaisLayer';
+import type { BravaisDeleteMode } from './bravaisSeamModels';
 import { BravaisSeamStatusLine } from './BravaisSeamCollection';
 import BravaisSeamFilterField from './BravaisSeamFilterField';
 import { setBravaisLinkedKey, useBravaisUiStore } from './bravaisUiStore';
@@ -15,6 +16,8 @@ import BravaisSeamPlayScope from './BravaisSeamPlayScope';
 // 列表 ↔ 墙双向联动：悬停一行，墙上这一项的所有可见副本高亮（is-linked）；单击一行，相机飞到离缝最近的那一份并聚焦它
 // （歌曲直接展开聚焦卡）；双击播放；悬停墙上的磁贴，这一行高亮并滚到可见。面板是导航状态：返回（‹、Esc、浏览器后退）
 // 先关它；面包屑多一级「列表」。
+// 删除模式（useBravaisDeleteMode）：标题下面多一条模式栏（已移出几首 · 撤销 · 重做 · 完成），每行末尾一个 X，
+// 底部的播放全部 / 入队收起（草稿里移出的歌还在歌单里，不该被它们带进队列）。
 
 export const BRAVAIS_LIST_ROW_HEIGHT = 44;
 
@@ -31,9 +34,10 @@ type RowProps = {
     highlightKey: string | null;
     nowPlayingKey: string | null;
     actions: BravaisPanelActions;
+    deleteMode: BravaisDeleteMode | undefined;
 };
 
-const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions }: RowComponentProps<RowProps>): React.ReactElement | null => {
+const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions, deleteMode }: RowComponentProps<RowProps>): React.ReactElement | null => {
     const item = items[index];
     if (!item) return null;
     const classes = [
@@ -41,7 +45,9 @@ const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions }: 
         item.key === highlightKey ? 'is-linked' : '',
         item.key === nowPlayingKey ? 'is-current' : '',
         item.unavailable ? 'is-unavailable' : '',
+        deleteMode ? 'is-deleting' : '',
     ].filter(Boolean).join(' ');
+    const removeLabel = deleteMode?.removeLabel(item.title);
     return (
         <div
             style={style}
@@ -60,6 +66,22 @@ const ListRow = ({ index, style, items, highlightKey, nowPlayingKey, actions }: 
                 {item.subtitle && <small title={item.subtitleHint}>{item.subtitle}</small>}
             </span>
             {item.durationLabel && <span className="bravais-list-time">{item.durationLabel}</span>}
+            {deleteMode && (
+                <button
+                    type="button"
+                    className="bravais-list-remove"
+                    data-bravais-list-remove={item.key}
+                    aria-label={removeLabel}
+                    title={removeLabel}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        deleteMode.remove(item.key);
+                    }}
+                    onDoubleClick={event => event.stopPropagation()}
+                >
+                    <X aria-hidden />
+                </button>
+            )}
         </div>
     );
 };
@@ -87,12 +109,14 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
         useBravaisUiStore.setState({ wallHoverKey: null });
     }, []);
 
+    const deleteMode = entries?.deleteMode;
     const rowProps = useMemo<RowProps>(() => ({
         items,
         highlightKey,
         nowPlayingKey: layer.nowPlayingKey,
         actions,
-    }), [actions, highlightKey, items, layer.nowPlayingKey]);
+        deleteMode,
+    }), [actions, deleteMode, highlightKey, items, layer.nowPlayingKey]);
     const sort = entries?.sort;
 
     return (
@@ -110,6 +134,25 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
             {layer.seam.filter && <BravaisSeamFilterField filter={layer.seam.filter} variant="panel" />}
             <h2 className="bravais-panel-title" data-bravais-seam-title>{seam.title}</h2>
             <div className="bravais-seam-meta">{seam.meta}</div>
+            {deleteMode && (
+                <div className="bravais-delete-bar" data-bravais-delete-mode role="group" aria-label={deleteMode.title}>
+                    <div className="bravais-delete-bar-text">
+                        <strong>{deleteMode.title}</strong>
+                        <small aria-live="polite">{deleteMode.status}</small>
+                    </div>
+                    <button type="button" className="bravais-seam-icon" data-bravais-delete-action="undo" disabled={!deleteMode.canUndo}
+                        onClick={deleteMode.undo} aria-label={deleteMode.undoLabel} title={deleteMode.undoLabel}>
+                        <Undo2 aria-hidden />
+                    </button>
+                    <button type="button" className="bravais-seam-icon" data-bravais-delete-action="redo" disabled={!deleteMode.canRedo}
+                        onClick={deleteMode.redo} aria-label={deleteMode.redoLabel} title={deleteMode.redoLabel}>
+                        <Redo2 aria-hidden />
+                    </button>
+                    <button type="button" className="bravais-chrome-button bravais-delete-done" data-bravais-delete-action="done" onClick={deleteMode.exit}>
+                        <Check aria-hidden />{deleteMode.doneLabel}
+                    </button>
+                </div>
+            )}
             {sort && (
                 <div className="bravais-panel-tools" data-bravais-list-sort>
                     <select
@@ -140,14 +183,14 @@ const BravaisListPanel: React.FC<{ layer: BravaisLayer; depth: number; actions: 
                     />
                 ) : collection?.status && <BravaisSeamStatusLine status={collection.status} />}
             </div>
-            <div className="bravais-seam-actions">
+            {!deleteMode && <div className="bravais-seam-actions">
                 <BravaisSeamPlayScope seam={seam} buttonClassName="bravais-chrome-button" />
                 {seam.onEnqueueScope && (
                     <button type="button" className="bravais-chrome-button" data-bravais-seam-action="enqueue-scope" onClick={seam.onEnqueueScope}>
                         <ListPlus aria-hidden />{seam.scopeLabels?.enqueue ?? t('libraryBravais.enqueueAll')}
                     </button>
                 )}
-            </div>
+            </div>}
         </div>
     );
 };

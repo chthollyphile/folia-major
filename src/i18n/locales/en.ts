@@ -703,7 +703,16 @@ export default {
     "noPlaylists": "No playlists you can add to",
     "actionFailed": "That didn't work",
     "actionStale": "That item has moved; try again",
-    "actionUnsupported": "This collection does not support that"
+    "actionUnsupported": "This collection does not support that",
+    "deleteMode": "Remove songs",
+    "deleteModeTitle": "Removing songs",
+    "deleteModeHint": "Press × to take a song out of this playlist; files and library stay",
+    "deleteModeCount": "{{count}} taken out · saved when you leave this mode",
+    "deleteModeUndo": "Undo",
+    "deleteModeRedo": "Redo",
+    "deleteModeDone": "Done",
+    "deleteModeRemoveItem": "Remove “{{title}}” from playlist",
+    "deleteModeSaved": "Removed {{count}} from the playlist"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Not signed in",

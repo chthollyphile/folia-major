@@ -703,7 +703,16 @@ export default {
     "noPlaylists": "Không có danh sách phát để thêm vào",
     "actionFailed": "Không thành công",
     "actionStale": "Mục này đã di chuyển; thử lại",
-    "actionUnsupported": "Bộ sưu tập này không hỗ trợ thao tác này"
+    "actionUnsupported": "Bộ sưu tập này không hỗ trợ thao tác này",
+    "deleteMode": "Xóa bài hát",
+    "deleteModeTitle": "Chế độ xóa",
+    "deleteModeHint": "Nhấn × để bỏ bài khỏi danh sách phát này; tệp và thư viện vẫn giữ nguyên",
+    "deleteModeCount": "Đã bỏ {{count}} bài · lưu khi thoát chế độ này",
+    "deleteModeUndo": "Hoàn tác",
+    "deleteModeRedo": "Làm lại",
+    "deleteModeDone": "Xong",
+    "deleteModeRemoveItem": "Bỏ “{{title}}” khỏi danh sách phát",
+    "deleteModeSaved": "Đã bỏ {{count}} bài khỏi danh sách phát"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Chưa đăng nhập",
