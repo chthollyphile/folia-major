@@ -337,6 +337,35 @@ describe('onlineMetadataSearchService', () => {
             expect(candidate).toMatchObject({ score: 74, artistMatched: false });
         });
 
+        // The automatic fill asks nothing more once a candidate is taken as written; the match window still asks.
+        it('asks no aliases for the automatic fill when a candidate is taken as written', async () => {
+            const asWritten = qqOf('マリーゴールド', 'aimyon-jp-6', 'あいみょん', 'マリーゴールド', 308000);
+            const near = qqOf('マリーゴールド (金盏花)', 'aimyon-6', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([near, asWritten]));
+            const aliases = answerAliases(async () => ({ 'aimyon-6': ['あいみょん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toMatchObject({ songId: asWritten.id });
+            expect(aliases).not.toHaveBeenCalled();
+            await searchOnlineMetadata('qq', 'q', { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308000 });
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
+        it('stops at once when cancelled while the aliases are asked, without waiting for them', async () => {
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-7', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([qq]));
+            let asked!: () => void;
+            const askedNow = new Promise<void>(resolve => { asked = resolve; });
+            answerAliases(() => {
+                asked();
+                return new Promise(() => {});
+            });
+            const controller = new AbortController();
+            const pending = findAutomaticOnlineMetadataCandidate(marigold, controller.signal).then(() => 'answered', (error: Error) => error.name);
+            await askedNow;
+            controller.abort();
+            const waited = new Promise(resolve => setTimeout(resolve, 200, 'still waiting'));
+            await expect(Promise.race([pending, waited])).resolves.toBe('AbortError');
+        });
+
         it('scores as written when the aliases fail, and does not fail the search', async () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-4', '爱缪', 'マリーゴールド', 308000);

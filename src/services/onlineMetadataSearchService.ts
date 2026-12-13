@@ -140,7 +140,17 @@ export async function searchOnlineMetadata(
     source: OnlineMetadataSource,
     query: string,
     target: OnlineMetadataSearchTarget,
-    options: { limit?: number; signal?: AbortSignal; priority?: LyricSourceFallbackPriority } = {},
+    options: {
+        limit?: number;
+        signal?: AbortSignal;
+        priority?: LyricSourceFallbackPriority;
+        /**
+         * True: no aliases are asked when a candidate is taken as written (acceptsAutomaticMetadataCandidate). The automatic
+         * fill passes it, so a library filled in the background does not ask once more for nearly every song; the match
+         * window does not, and ranks every candidate.
+         */
+        aliasesOnlyWhenNoneTaken?: boolean;
+    } = {},
 ): Promise<OnlineMetadataCandidate[]> {
     const safeQuery = query.trim();
     if (!safeQuery) return [];
@@ -152,7 +162,9 @@ export async function searchOnlineMetadata(
     const candidates = results.map(result => normalizeOnlineMetadataCandidate(source, result, target));
     // Candidates whose title and length match while the artist does not are scored again with the other names the
     // source lists for their artists (matchAliases.ts): for the automatic match and the match window alike.
-    const near = target.artist.trim() ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
+    const noneTaken = !options.aliasesOnlyWhenNoneTaken
+        || !candidates.some(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+    const near = target.artist.trim() && noneTaken ? candidates.filter(isNearAliasCandidate).map(candidate => candidate.raw) : [];
     const aliases = near.length > 0
         ? await getMatchArtistAliases(source, access, near, { signal: options.signal })
         : undefined;
@@ -203,7 +215,9 @@ export async function findAutomaticOnlineMetadataCandidate(
         const last = index === sources.length - 1;
         try {
             // The automatic match fills a library in the background: the anonymous fallback asks it after playback's.
-            const candidates = await searchOnlineMetadata(source, query, target, { limit: 10, signal, priority: 'background' });
+            const candidates = await searchOnlineMetadata(source, query, target, {
+                limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
+            });
             const accepted = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
             if (accepted) return accepted;
         } catch (error) {
