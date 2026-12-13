@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileAudio, Loader2, Piano, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
@@ -61,12 +61,14 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
     // What the song shows and where it comes from (its assignment); until read, its title's origin stands in.
     const [shown, setShown] = useState<LocalSongShownMetadata | null>(null);
+    // Read, or failed to: the search that opens the window waits for it, as the scores are counted against it.
+    const [shownRead, setShownRead] = useState(false);
     useEffect(() => {
         let current = true;
         loadLocalSongShownMetadata(song).then(
             next => { if (current) setShown(next); },
             (error: unknown) => console.warn('[LocalMusic] Failed to read what the song shows:', error),
-        );
+        ).finally(() => { if (current) setShownRead(true); });
         return () => { current = false; };
     }, [song]);
     const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
@@ -95,7 +97,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         ? selected.coverUrl
         : coverSwitch === false ? localCoverUrl : currentCoverUrl;
 
-    const search = async () => {
+    const search = useCallback(async () => {
         const safeQuery = query.trim();
         // No source can match a local song now (none of them is there): nothing to ask.
         if (!safeQuery || !source) return;
@@ -111,7 +113,15 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         } finally {
             if (requestId === requestIdRef.current) setSearching(false);
         }
-    };
+    }, [query, source, target]);
+    // Opening the window, and moving to another source's tab, search that source at once with the text in the box, as
+    // the lyric match window does. Once per source: typing in the box searches nothing until it is sent.
+    const searchedSourceRef = useRef<OnlineMetadataSource | null>(null);
+    useEffect(() => {
+        if (!source || !shownRead || searchedSourceRef.current === source) return;
+        searchedSourceRef.current = source;
+        void search();
+    }, [source, shownRead, search]);
     const apply = async () => {
         if (!selected) return;
         const replacesProtectedArtist = selected.artists.length > 0 && ['manual', 'split'].includes(assignment?.artistOrigin || '');
@@ -202,7 +212,12 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                 <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
                     <div className="flex gap-2">
                         {sources.map(item => (
-                            <button key={item} type="button" onClick={() => { setSource(item); setResults([]); setSelected(null); }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
+                            <button key={item} type="button" onClick={() => {
+                                if (item === source) return;
+                                setSource(item);
+                                setResults([]);
+                                setSelected(null);
+                            }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
                                 {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
                             </button>
                         ))}
