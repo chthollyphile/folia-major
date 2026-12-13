@@ -87,7 +87,8 @@ export const saveLocalSongMatch = async ({ song, source, selectedResult, choice,
     });
 };
 
-// "No match": the file's own metadata, cover and lyrics, and no automatic matching again.
+// "No match": the file's own metadata, cover and lyrics, and no automatic matching again. The stored online match is
+// forgotten: its identity would otherwise still drive the lyric match and lend the song its cover in the views.
 export const saveLocalSongNoMatch = (songId: string): Promise<ApplyLocalSongMatchSelectionResult> => (
     applyLocalSongMatchSelection({
         songId,
@@ -95,6 +96,7 @@ export const saveLocalSongNoMatch = (songId: string): Promise<ApplyLocalSongMatc
         cover: 'embedded',
         lyrics: 'automatic',
         setNoAutoMatch: true,
+        forgetOnlineMatch: true,
     })
 );
 

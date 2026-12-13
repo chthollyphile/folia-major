@@ -29,6 +29,11 @@ export interface ApplyLocalSongMatchSelectionInput {
   lyrics: LocalSongLyricsSelection;
   onlineLyrics?: LocalSongOnlineLyricsSelection;
   setNoAutoMatch?: boolean;
+  /**
+   * With metadata 'imported': "don't use online data". The stored online match is forgotten too, whichever way it was
+   * taken (restoreImportedMetadata).
+   */
+  forgetOnlineMatch?: boolean;
   /** true = 标记为纯音乐（不再自动匹配歌词），false = 取消标记；不传则不动。优先于 lyrics 的选择。 */
   setPureMusicMark?: boolean;
   lyricsFailed?: boolean;
@@ -160,7 +165,7 @@ export const applyLocalSongMatchSelection = async (
   if (input.metadata === 'online' && input.candidate) {
     await applyMatchedMetadata(input.songId, candidateMetadata, { songPatch, keepShownCover });
   } else if (input.metadata === 'imported') {
-    await restoreImportedMetadata(input.songId, songPatch);
+    await restoreImportedMetadata(input.songId, songPatch, { forgetOnlineMatch: input.forgetOnlineMatch });
   } else {
     await applyMatchedMetadata(input.songId, candidateMetadata, { lyricsOnly: true, songPatch, keepShownCover });
   }
