@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LyricProviderSource, SongResult } from '../../../types';
-import { useLyricMatchSources } from '../../../hooks/useLyricMatchSources';
-import { searchLyricsByMatchSource, type LyricMatchSearchTarget } from '../../../utils/lyrics/lyricMatchSources';
+import { useLyricMatchSources, type LyricMatchSources } from '../../../hooks/useLyricMatchSources';
+import { searchLyricMatchResults, type LyricMatchSearchTarget } from '../../../utils/lyrics/lyricMatchSources';
+import type { MatchAliases } from '../../../utils/lyrics/matchScore';
 import { getLyricSource } from '../../../utils/lyrics/lyricSources';
 import type { LyricMatchSource } from '../../../utils/lyrics/matchResult';
 import { buildLyricSearchQuery } from '../../../utils/lyrics/searchQuery';
@@ -29,12 +30,14 @@ const AMLL_SOURCE: LyricProviderSource = 'amll';
 
 // The source the window is on, with the sources it offers. Until one is chosen it is on the first platform on
 // offer (a registered source that can match now), else the first source on offer, else AMLL DB. An account can be
-// signed out under the open window: its tab goes, and the window is then on that default again.
-const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProviderSource) => void, LyricProviderSource[]] => {
+// signed out under the open window: its tab goes, and the window is then on that default again. With them, how
+// each is answered (its tab marked 「匿名」 when the anonymous fallback answers it).
+const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProviderSource) => void, LyricMatchSources] => {
     const offered = useLyricMatchSources();
     const [chosen, setChosen] = useState<LyricProviderSource | null>(null);
-    const fallback = offered.find(id => getLyricSource(id)?.platform) ?? offered.at(0) ?? AMLL_SOURCE;
-    return [chosen !== null && offered.includes(chosen) ? chosen : fallback, setChosen, offered];
+    const { sources } = offered;
+    const fallback = sources.find(id => getLyricSource(id)?.platform) ?? sources.at(0) ?? AMLL_SOURCE;
+    return [chosen !== null && sources.includes(chosen) ? chosen : fallback, setChosen, offered];
 };
 
 export const useLyricMatchSearch = (
@@ -42,9 +45,11 @@ export const useLyricMatchSearch = (
     songInfo: LyricMatchSongInfo,
     { pickResult, resetsQueryOnSourceChange }: LyricMatchSearchOptions = {},
 ) => {
-    const [source, setSource, sources] = useLyricMatchSourceChoice();
+    const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<SongResult[]>([]);
+    // The aliases the results were ranked with (lyricMatchSources.ts): the window scores each row with them.
+    const [aliases, setAliases] = useState<MatchAliases | undefined>(undefined);
     const [isSearching, setIsSearching] = useState(false);
     const [selectedResult, setSelectedResult] = useState<SongResult | null>(null);
     const requestIdRef = useRef(0);
@@ -62,6 +67,7 @@ export const useLyricMatchSearch = (
                 requestIdRef.current += 1;
                 setIsSearching(false);
                 setResults([]);
+                setAliases(undefined);
                 setSelectedResult(null);
             }
             return;
@@ -70,14 +76,16 @@ export const useLyricMatchSearch = (
         const requestId = ++requestIdRef.current;
         setIsSearching(true);
         setResults([]);
+        setAliases(undefined);
         setSelectedResult(null);
 
         try {
-            const found = await searchLyricsByMatchSource(activeSource, text, songInfo);
+            const found = await searchLyricMatchResults(activeSource, text, songInfo);
             if (requestId !== requestIdRef.current) return;
 
-            setResults(found);
-            setSelectedResult(pickResult?.(found) ?? null);
+            setResults(found.songs);
+            setAliases(found.aliases);
+            setSelectedResult(pickResult?.(found.songs) ?? null);
         } catch (error) {
             console.error('[LyricMatch] Search failed:', error);
         } finally {
@@ -109,9 +117,12 @@ export const useLyricMatchSearch = (
         source,
         setSource,
         sources,
+        /** How each source on offer is answered: by its platform's source, or by the anonymous fallback. */
+        routes,
         query,
         setQuery,
         results,
+        aliases,
         isSearching,
         selectedResult,
         setSelectedResult,

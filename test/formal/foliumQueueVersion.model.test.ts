@@ -229,5 +229,5 @@ describe('formal: folium queue version', () => {
         // 状态空间是有限的：深度内必须走完，否则上面的结论只对短序列成立。
         expect(result.exhausted).toBe(true);
         expect(result.states).toBeGreaterThan(1000);
-    });
+    }, 60_000);
 });

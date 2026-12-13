@@ -77,7 +77,8 @@
     "contributors:generate": "npx all-contributors-cli generate",
     "models:fetch": "node build/fetchModels.mjs",
     "steam-audio:fetch": "node build/fetchSteamAudio.mjs",
-    "manual:ai-probe": "node test/manual/ai_probe.mjs"
+    "manual:ai-probe": "node test/manual/ai_probe.mjs",
+    "manual:lyric-fallback-probe": "node test/manual/lyricFallbackProbe.mjs"
   },
   "build": {
     "extends": "file:build/bundledSources.mjs",

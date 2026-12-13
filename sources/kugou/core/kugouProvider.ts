@@ -215,10 +215,10 @@ const normalizeTimestamp = (value: unknown): number | undefined => {
     return Number.isFinite(parsed) ? parsed : undefined;
 };
 
-// How names are compared to drop a duplicated artist prefix: the host's lyric-search rule (src/utils/lyrics/
-// searchQuery.ts normalizeSongTitleForLyricSearch, matchScore.ts normalizeLyricMatchText): lower case, punctuation,
-// symbols and spaces dropped (the prefix joins artists with 、 where the field is joined with ", "). Its romaji and
-// simplified-Chinese steps are left out: a title that repeats the artist field word for word does not need them.
+// How names are compared to drop a duplicated artist prefix: the whole artist field, lower case, punctuation, symbols
+// and spaces dropped (the prefix joins artists with 、 where the field is joined with ", "). A rule of its own, narrower
+// than the host's title reading (src/utils/lyrics/matchScore.ts readSongTitle): no romaji or simplified-Chinese steps,
+// as a title that repeats the artist field word for word does not need them.
 const normalizeArtistIdentity = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');
 
 // Removes a duplicated "artist - title" prefix when the provider already supplies artists separately.

@@ -426,6 +426,8 @@ export type CommandPaletteSettingsContext = {
     /** 自动 AI 分词: segment songs with no saved split by themselves (issue #960). */
     toggleAutoAiLyricSegmentation: () => void;
     toggleKeepProviderWordTiming: () => void;
+    /** 匿名歌词与信息保底的总开关（useLyricFallbackSettingsStore）。 */
+    toggleLyricFallback: () => void;
     voiceInputPauseSupported: boolean;
     /** The mod system's master switch (on by default since Folium 2.0); gates the `mods` command. */
     modSystemEnabled: boolean;

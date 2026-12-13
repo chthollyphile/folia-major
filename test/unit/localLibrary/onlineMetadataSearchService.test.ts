@@ -1,5 +1,5 @@
 // @builtin-sources
-import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
@@ -108,6 +108,94 @@ describe('onlineMetadataSearchService', () => {
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
     });
 
+    // 文件标题把演唱者和翻唱标记写进去了（「Henceforth / 結城さくな(Cover)」），歌手是频道式写法：采纳翻唱者自己的那一版，不采纳原唱。
+    describe('a cover whose title names the singer', () => {
+        const cover: typeof song = {
+            ...song,
+            title: 'Henceforth / 結城さくな(Cover)',
+            importedMetadata: { title: 'Henceforth / 結城さくな(Cover)', titleSource: 'filename', artistNames: ['Sakuna Ch. 結城さくな'], albumName: '' },
+            duration: 240000,
+        };
+        const qqResult = (mid: string, artists: string[], album = '') => ({
+            ...qqSong,
+            id: mid,
+            qqMid: mid,
+            name: 'Henceforth',
+            durationMs: 240500,
+            artists: artists.map((name, index) => ({ id: index + 1, name })),
+            album: { id: 8, name: album },
+        });
+
+        it('takes the singer\'s own recording, searched by the cleaned title', async () => {
+            searchQq.mockResolvedValue(results([
+                qqResult('kizuna', ['Kizuna AI']),
+                qqResult('sakuna', ['結城さくな']),
+                qqResult('orangestar', ['Orangestar', 'IA'], 'Henceforth'),
+            ]));
+            await expect(findAutomaticOnlineMetadataCandidate(cover)).resolves.toMatchObject({ source: 'qq', songId: 'sakuna' });
+            expect(searchQq).toHaveBeenCalledWith('Henceforth (Cover) - Sakuna Ch. 結城さくな', 10, 0);
+        });
+
+        // #1391、#1395 的同类：标题带演唱者后缀，在线只有同名、同专辑名但歌手不同的歌 → 不采纳。
+        it('takes no same-title song by another singer from an album of the same name', async () => {
+            const named: typeof song = {
+                ...song,
+                title: 'Target Song / Target Artist',
+                importedMetadata: { ...song.importedMetadata, title: 'Target Song / Target Artist' },
+            };
+            searchQq.mockResolvedValue(results([{ ...qqSong, artists: [{ id: 1, name: 'Someone Else' }], album: { id: 2, name: 'Target Album' } }]));
+            await expect(findAutomaticOnlineMetadataCandidate(named)).resolves.toBeNull();
+        });
+
+        // 元数据只取演唱者本人的录音：标题点名了演唱者时，原唱同名、同专辑名、时长也对上也不采纳（歌词路径另算）。
+        it.each([
+            ['夜に駆ける / 結城さくな', ['Sakuna Ch. 結城さくな'], '夜に駆ける', 'YOASOBI'],
+            ['打上花火 / DAOKO', ['DAOKO'], '打上花火', '米津玄師'],
+            ['Lemon / Ado', ['米津玄師', 'Ado'], 'Lemon', '米津玄師'],
+        ])('takes no original recording for %s', async (title, artistNames, album, originalSinger) => {
+            const named: typeof song = { ...song, title, importedMetadata: { ...song.importedMetadata, title, artistNames, albumName: album }, duration: 240000 };
+            searchQq.mockResolvedValue(results([{ ...qqResult('original', [originalSinger], album), name: title.split(' / ')[0] }]));
+            await expect(findAutomaticOnlineMetadataCandidate(named)).resolves.toBeNull();
+        });
+
+        it('takes no recording by the original singers', async () => {
+            searchQq.mockResolvedValue(results([qqResult('kizuna', ['Kizuna AI']), qqResult('orangestar', ['Orangestar', 'IA'], 'Henceforth')]));
+            await expect(findAutomaticOnlineMetadataCandidate(cover)).resolves.toBeNull();
+        });
+    });
+
+    // #1415：本地「I wish」（来栖りん，3:12，标题没有翻唱标记），在线只有别人的翻唱：时长差在三秒内也不采纳。
+    it.each([
+        ['I wish (Covered by 椎名真昼)', '椎名真昼(CV.石見舞菜香)'],
+        ['I wish', '椎名真昼（石見舞菜香）'],
+    ])('takes no %s by %s for I wish by 来栖りん', async (name, singer) => {
+        const iWish: typeof song = {
+            ...song,
+            title: 'I wish',
+            importedMetadata: { title: 'I wish', titleSource: 'filename', artistNames: ['来栖りん'], albumName: '' },
+            duration: 192000,
+        };
+        for (const durationMs of [192000, 194000]) {
+            searchQq.mockResolvedValue(results([{ ...qqSong, name, durationMs, artists: [{ id: 1, name: singer }], album: { id: 2, name: '夏祭り' } }]));
+            await expect(findAutomaticOnlineMetadataCandidate(iWish)).resolves.toBeNull();
+        }
+    });
+
+    // #1395：OST 里的「Main Theme」（TENMON，5 秒的假文件），在线只有别的歌手、专辑名相近的同名歌：时长对不对得上都不采纳。
+    it.each([5000, 180000])('takes no Main Theme by another artist from a similar album (%i ms)', async (durationMs) => {
+        const mainTheme: typeof song = {
+            ...song,
+            title: 'Main Theme',
+            importedMetadata: { title: 'Main Theme', titleSource: 'filename', artistNames: ['TENMON'], albumName: 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack' },
+            duration: 5000,
+        };
+        searchQq.mockResolvedValue(results([
+            { ...qqSong, name: 'Main Theme', durationMs, artists: [{ id: 1, name: 'RADWIMPS' }], album: { id: 2, name: 'Kumo no Mukou Original Soundtrack Complete Edition' } },
+            { ...qqSong, name: 'Main Theme', durationMs, artists: [{ id: 1, name: '天門' }], album: { id: 2, name: 'Hoshi wo Ou Kodomo Original Soundtrack' } },
+        ]));
+        await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+    });
+
     it('takes no candidate whose length differs by more than three seconds', async () => {
         searchQq.mockResolvedValue(results([{ ...qqSong, durationMs: 204500 }]));
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
@@ -153,5 +241,164 @@ describe('onlineMetadataSearchService', () => {
         controller.abort();
         await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
         resolveRequest(results([]));
+    });
+
+    // Other names of a candidate's singer, as QQ lists them for the singer (lyrics@1.getArtistAliases): asked only for
+    // the candidates that would be taken but for the singer's name. Each case has artist ids of its own: the host keeps
+    // what it was told for a while.
+    describe('singers QQ writes another way', () => {
+        type ArtistAliases = (songs: UnifiedSong[]) => Promise<Record<string, string[]>>;
+        const lyricsOfQq = () => getOnlineMusicProvider('qq')!.lyrics as unknown as Record<string, unknown>;
+        let original: unknown;
+        let hadMember = false;
+        beforeEach(() => {
+            hadMember = 'getArtistAliases' in lyricsOfQq();
+            original = lyricsOfQq().getArtistAliases;
+        });
+        afterEach(() => {
+            if (hadMember) lyricsOfQq().getArtistAliases = original;
+            else delete lyricsOfQq().getArtistAliases;
+        });
+        const answerAliases = (impl: ArtistAliases) => {
+            const mock = vi.fn(impl);
+            lyricsOfQq().getArtistAliases = mock;
+            return mock;
+        };
+        const localSong = (title: string, artist: string, album: string, duration: number): typeof song => ({
+            ...song,
+            title,
+            fileName: `${title}.flac`,
+            importedMetadata: { title, titleSource: 'filename' as const, artistNames: [artist], albumName: album },
+            duration,
+        });
+        const qqOf = (name: string, artistId: string, artistName: string, album: string, durationMs: number): UnifiedSong => ({
+            ...qqSong, id: `qq-${artistId}-${durationMs}`, qqMid: `qq-${artistId}-${durationMs}`, name, durationMs,
+            artists: [{ id: artistId, name: artistName }], album: { id: 8, name: album },
+        });
+        const marigold = localSong('マリーゴールド', 'あいみょん', 'マリーゴールド', 308000);
+
+        it('takes マリーゴールド by 爱缪 for the file by あいみょん', async () => {
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-1', '爱缪', 'マリーゴールド', 308000);
+            const live = qqOf('マリーゴールド (Live)', 'aimyon-1', '爱缪', 'Live', 147000);
+            searchQq.mockResolvedValue(results([live, qq]));
+            const aliases = answerAliases(async () => ({ 'aimyon-1': ['あいみょん'] }));
+
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toMatchObject({ source: 'qq', songId: qq.id, artistMatched: true });
+            // One request, for the one candidate that needs it: the live take differs in length.
+            expect(aliases).toHaveBeenCalledTimes(1);
+            expect(aliases.mock.calls[0][0].map(item => item.id)).toEqual([qq.id]);
+            expect(searchKugou).not.toHaveBeenCalled();
+        });
+
+        // #1395 with the real track's length: the title in the candidate's brackets, the singer as "てんもん".
+        it('takes the OST\'s メインテーマ by 天门 for Main Theme by TENMON (#1395)', async () => {
+            const mainTheme = localSong('Main Theme', 'TENMON', 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack', 88000);
+            const qq = qqOf('メインテーマ (Main Theme)', 'tenmon-1', '天门', '劇場映画「雲のむこう、約束の場所 」SoundTracks', 88000);
+            searchQq.mockResolvedValue(results([qqOf('MainTheme', 'tenmon-1', '天门', '「彼女と彼女の猫」-Soundtracks', 83000), qq]));
+            answerAliases(async () => ({ 'tenmon-1': ['てんもん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toMatchObject({ source: 'qq', songId: qq.id });
+        });
+
+        it('asks nothing when no candidate is near: the 5 s file of #1395', async () => {
+            const mainTheme = localSong('Main Theme', 'TENMON', 'Kumo no Mukou, Yakusoku no Basho Original Soundtrack', 5000);
+            searchQq.mockResolvedValue(results([qqOf('メインテーマ (Main Theme)', 'tenmon-2', '天门', '劇場映画', 88000)]));
+            const aliases = answerAliases(async () => ({ 'tenmon-2': ['てんもん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(mainTheme)).resolves.toBeNull();
+            expect(aliases).not.toHaveBeenCalled();
+        });
+
+        it('asks nothing when the candidate matches as written', async () => {
+            searchQq.mockResolvedValue(results([qqSong]));
+            const aliases = answerAliases(async () => ({}));
+            await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toMatchObject({ source: 'qq' });
+            expect(aliases).not.toHaveBeenCalled();
+        });
+
+        it('re-ranks the candidates of the match dialog', async () => {
+            const near = qqOf('マリーゴールド (金盏花)', 'aimyon-2', '爱缪', 'マリーゴールド', 308000);
+            const other = qqOf('マリーゴールド', 'other-2', 'Someone', 'Other', 300000);
+            searchQq.mockResolvedValue(results([other, near]));
+            answerAliases(async () => ({ 'aimyon-2': ['あいみょん'] }));
+            const candidates = await searchOnlineMetadata('qq', 'マリーゴールド あいみょん', {
+                title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308000,
+            });
+            expect(candidates[0]).toMatchObject({ songId: near.id, score: 100, artistMatched: true });
+        });
+
+        // A source that gives no aliases (a mod made before the member): scores and requests as before.
+        it('scores and asks as before for a source without the member', async () => {
+            delete lyricsOfQq().getArtistAliases;
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-3', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([qq]));
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toBeNull();
+            expect(searchQq).toHaveBeenCalledTimes(1);
+            expect(searchKugou).toHaveBeenCalledTimes(1);
+            const [candidate] = await searchOnlineMetadata('qq', 'q', { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308000 });
+            expect(candidate).toMatchObject({ score: 74, artistMatched: false });
+        });
+
+        // The automatic fill asks nothing more once a candidate is taken as written; the match window still asks.
+        it('asks no aliases for the automatic fill when a candidate is taken as written', async () => {
+            const asWritten = qqOf('マリーゴールド', 'aimyon-jp-6', 'あいみょん', 'マリーゴールド', 308000);
+            const near = qqOf('マリーゴールド (金盏花)', 'aimyon-6', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([near, asWritten]));
+            const aliases = answerAliases(async () => ({ 'aimyon-6': ['あいみょん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toMatchObject({ songId: asWritten.id });
+            expect(aliases).not.toHaveBeenCalled();
+            await searchOnlineMetadata('qq', 'q', { title: 'マリーゴールド', artist: 'あいみょん', album: 'マリーゴールド', durationMs: 308000 });
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
+        // A candidate taken as written, but not by the artist alone: the original by 爱缪 scores higher with the alias.
+        it('still asks the aliases when the candidate taken as written is not by the artist alone', async () => {
+            const collab: UnifiedSong = {
+                ...qqOf('マリーゴールド', 'someone', '某人', 'マリーゴールド', 307000),
+                artists: [{ id: 'someone', name: '某人' }, { id: 'aimyon-jp-8', name: 'あいみょん' }],
+            };
+            const original = qqOf('マリーゴールド (金盏花)', 'aimyon-8', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([collab, original]));
+            const aliases = answerAliases(async () => ({ 'aimyon-8': ['あいみょん'] }));
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toMatchObject({ songId: original.id, score: 100 });
+            expect(aliases).toHaveBeenCalledTimes(1);
+        });
+
+        it('stops at once when cancelled while the aliases are asked, without waiting for them', async () => {
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-7', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([qq]));
+            let asked!: () => void;
+            const askedNow = new Promise<void>(resolve => { asked = resolve; });
+            answerAliases(() => {
+                asked();
+                return new Promise(() => {});
+            });
+            const controller = new AbortController();
+            const pending = findAutomaticOnlineMetadataCandidate(marigold, controller.signal).then(() => 'answered', (error: Error) => error.name);
+            await askedNow;
+            controller.abort();
+            const waited = new Promise(resolve => setTimeout(resolve, 200, 'still waiting'));
+            await expect(Promise.race([pending, waited])).resolves.toBe('AbortError');
+        });
+
+        it('scores as written when the aliases fail, and does not fail the search', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-4', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([qq]));
+            answerAliases(async () => { throw new Error('offline'); });
+            await expect(findAutomaticOnlineMetadataCandidate(marigold)).resolves.toBeNull();
+            expect(searchKugou).toHaveBeenCalledTimes(1);
+            warn.mockRestore();
+        });
+
+        it('stops waiting for the aliases when cancelled', async () => {
+            const qq = qqOf('マリーゴールド (金盏花)', 'aimyon-5', '爱缪', 'マリーゴールド', 308000);
+            searchQq.mockResolvedValue(results([qq]));
+            const controller = new AbortController();
+            answerAliases(() => {
+                controller.abort();
+                return new Promise(() => {});
+            });
+            await expect(findAutomaticOnlineMetadataCandidate(marigold, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+            expect(searchKugou).not.toHaveBeenCalled();
+        });
     });
 });

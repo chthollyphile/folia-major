@@ -35,6 +35,7 @@ import {
     saveToCache,
 } from '@/services/db';
 import { removeCachedCover } from '@/services/coverCache';
+import { autoMatchedCoverLane } from '@/services/localMetadataCoverDownloads';
 import { removeDeletedLocalSongsFromFoliaPlaylists } from '@/services/foliaPlaylist/foliaPlaylistService';
 import { useLyricSettingsStore } from '@/stores/useLyricSettingsStore';
 import { useStatusMessageStore } from '@/stores/useStatusMessageStore';
@@ -854,6 +855,21 @@ describe('localMusicService', () => {
         expect(removeCachedCover).toHaveBeenCalledWith('cover_local_local-track-01');
     });
 
+    // 删掉的歌：还在下的自动匹配封面一并放掉，不给已经不在的歌写缓存。
+    it('lets go of the matched covers still downloading for the songs it deletes', async () => {
+        const drop = vi.spyOn(autoMatchedCoverLane, 'drop');
+        vi.mocked(getLocalSongs).mockResolvedValue([createSong({ id: 'song-1' }), createSong({ id: 'song-2' })]);
+
+        await deleteLocalMusicSong('local-track-01');
+        await deleteSongsByIds(['song-1']);
+        await deleteFolderSongs('Music/Disc 1');
+
+        expect(drop).toHaveBeenCalledWith(['local-track-01']);
+        expect(drop).toHaveBeenCalledWith(['song-1']);
+        expect(drop).toHaveBeenCalledWith(['song-1', 'song-2']);
+        drop.mockRestore();
+    });
+
     it('removes every external cover cache when deleting a folder tree', async () => {
         vi.mocked(getLocalSongs).mockResolvedValue([
             createSong({ id: 'song-1' }),
@@ -1162,9 +1178,13 @@ describe('localMusicService', () => {
                 new FakeDirectoryHandle('Disc 1', [new FakeFileHandle('Track 01.mp3')], 'library-root:disc-1'),
                 new FakeDirectoryHandle('Disc 2', [], 'library-root:disc-2'),
             ], 'library-root'));
+            const drop = vi.spyOn(autoMatchedCoverLane, 'drop');
 
             const result = await resyncFolder('Music');
 
+            // Its matched cover still downloading is let go of as well.
+            expect(drop).toHaveBeenCalledWith([gone.id]);
+            drop.mockRestore();
             expect(vi.mocked(deleteLocalSong).mock.calls.map(call => call[0])).toEqual([gone.id]);
             expect(removeDeletedLocalSongsFromFoliaPlaylists).toHaveBeenCalledWith([gone.id]);
             expect(result?.map(song => song.filePath)).toEqual(['Music/Disc 1/Track 01.mp3']);

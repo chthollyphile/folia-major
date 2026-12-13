@@ -111,6 +111,11 @@ export interface LyricSourceAccess {
     sharesChorusRanges?: boolean;
     /** True when its fetch has marked the chorus already, from the ranges lent to it or from its own text. */
     marksChorusOnFetch?: boolean;
+    /**
+     * Set when the source lists other names of its artists (lyrics@1.getArtistAliases): those of the artists of
+     * `songs`, by artist id. Asked through matchAliases.ts only.
+     */
+    artistAliases?(songs: SongResult[]): Promise<Record<string, string[]>>;
 }
 
 /*
@@ -244,9 +249,16 @@ export const getLyricSourceFallback = (id: string): LyricSource | undefined => f
  */
 export type LyricSourceFallbackPriority = 'foreground' | 'prefetch' | 'background';
 
+/** A fallback's access while the policy in force has no gate: every call refused, nothing sent; its key as registered. */
+const refusedFallbackAccess = (id: string, access: LyricSourceFallbackAccess): LyricSourceFallbackAccess => {
+    const refuse = () => Promise.reject(new Error(`[lyricSources] the fallback of ${id} has no gate in force: nothing is sent`));
+    return { search: refuse, fetch: refuse, songKey: song => access.songKey(song), getChorusRanges: refuse, getSongDetail: refuse };
+};
+
 /**
- * How the fallback of `id` is reached, for a call of `priority`: through the policy in force where it has a gate
- * (`reach`), so that every call of a fallback goes through it; undefined where none is registered.
+ * How the fallback of `id` is reached, for a call of `priority`: through the policy in force's gate (`reach`), so that
+ * every call of a fallback goes through it; refused, call by call, where the policy has none (the closed one before the
+ * feature installs its own among them); undefined where none is registered.
  */
 export const getLyricSourceFallbackAccess = (
     id: string,
@@ -254,7 +266,7 @@ export const getLyricSourceFallbackAccess = (
 ): LyricSourceFallbackAccess | undefined => {
     const access = fallbacksById.get(id)?.access;
     if (!access) return undefined;
-    return fallbackPolicy.reach ? fallbackPolicy.reach(id, access, priority) : access;
+    return fallbackPolicy.reach ? fallbackPolicy.reach(id, access, priority) : refusedFallbackAccess(id, access);
 };
 
 /** The registered fallbacks' entries, in rank order. */
@@ -278,7 +290,7 @@ export type LyricSourceCallOutcome = { ok: true } | { ok: false; error: unknown 
 export interface LyricSourceFallbackPolicy {
     availability(id: string): LyricSourceFallbackAvailability;
     sourcePaused?(id: string): boolean;
-    /** The access a call of the fallback of `id` goes through (the feature's gate); the registered one where left out. */
+    /** The access a call of the fallback of `id` goes through (the feature's gate). Left out, every call is refused. */
     reach?(id: string, access: LyricSourceFallbackAccess, priority: LyricSourceFallbackPriority): LyricSourceFallbackAccess;
     /** Told how each call of the source of `id` ended while a fallback stands by for it (lyricMatchSources.ts), for its breaker. */
     noteSourceOutcome?(id: string, outcome: LyricSourceCallOutcome): void;

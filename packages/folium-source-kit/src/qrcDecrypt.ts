@@ -1,4 +1,4 @@
-// sources/qq/core/qrcDecrypt.ts
+// packages/folium-source-kit/src/qrcDecrypt.ts
 
 /**
  * QQ Music QRC lyric decryption module.
@@ -347,7 +347,7 @@ async function decompressDeflate(bytes: Uint8Array): Promise<string> {
     if (chunks.length === 0) {
       throw error;
     }
-    console.warn('DecompressionStream warning (ignored):', error);
+    console.warn('[qrcDecrypt] DecompressionStream warning (ignored):', error);
   } finally {
     reader.releaseLock();
   }

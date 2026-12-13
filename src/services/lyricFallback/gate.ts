@@ -12,7 +12,9 @@ import type {
 //
 // - Calls: one call is one member of the fallback's access (a search, a lyric, a detail, a chorus), however many requests
 //   it makes. At most `concurrency` run at once, starts are `spacingMs` apart and at most `perWindow` in any `windowMs`.
-//   Waiting calls start by priority (foreground, then prefetch, then background), in the order they came within one.
+//   These limits count calls, not HTTP requests: a platform's lyric call can make several in a row (a search for its
+//   candidate, the download, the chorus beside it), which go out as one call's and are not spaced. Waiting calls start
+//   by priority (foreground, then prefetch, then background), in the order they came within one.
 // - The same call (platform, member, arguments) while one is waiting or running joins it: one request, and the joined
 //   call's priority raises the waiting one's. A finished call's answer is kept in memory for a while (CACHE below), so
 //   asking again sends nothing; a failure is not kept.
@@ -22,12 +24,12 @@ import type {
 //   one waits for it; a running one keeps its place until its request ends (the relay has a time limit of its own, so it
 //   does): the count of calls at once is the count of requests out.
 // - The fallback's breaker: a call that fails as rate-limited (HTTP 429 / 403, a platform's risk code), or the third
-//   network failure in a row, opens it for `pauseMs`: nothing is sent, the waiting calls are answered 'paused', and the
-//   policy says 'paused' (crossSource.ts then leaves the fallback out). When the pause ends it is half-open: one call (the
-//   probe) is let through alone; an answer closes the breaker, a failure as above opens it again, any other failure
-//   (a broken answer) leaves it half-open for the next call to probe. A call that started before a change of the breaker
-//   does not count towards the next state, nor does one the policy refused at its start (nothing was sent), which gives
-//   its place in the rate limit back too.
+//   network failure in a row (not reached, or a 5xx or redirect: transport.ts), opens it for `pauseMs`: nothing is
+//   sent, the waiting calls are answered 'paused', and the policy says 'paused' (crossSource.ts then leaves the fallback
+//   out). When the pause ends it is half-open: one call (the probe) is let through alone; an answer closes the breaker,
+//   a failure as above opens it again, any other failure (a broken answer) leaves it half-open for the next call to
+//   probe. A call that started before a change of the breaker does not count towards the next state, nor does one the
+//   policy refused at its start (nothing was sent), which gives its place in the rate limit back too.
 // - The source's breaker (the source mod the fallback stands by for, lyricMatchSources.ts tells its outcomes): two
 //   failures in a row of network, invalid-response or rate-limited kind pause the source for `sourcePauseMs`, and its
 //   fallback stands in; any other outcome ends the run. The pause only ends by its time: then the source is asked again

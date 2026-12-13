@@ -59,25 +59,22 @@
   },
   "api-ts/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 86
+      "count": 46
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 14
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 23
+      "count": 8
     },
     "@typescript-eslint/no-unsafe-return": {
-      "count": 6
+      "count": 3
     }
   },
   "api-ts/qq.ts": {
@@ -1129,6 +1126,23 @@
       "count": 1
     }
   },
+  "packages/folium-source-kit/src/qrcDecrypt.ts": {
+    "@stylistic/indent": {
+      "count": 210
+    },
+    "@typescript-eslint/no-non-null-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
   "packaging/ffmpeg/fetch-ffmpeg.mjs": {
     "@stylistic/indent": {
       "count": 129
@@ -1692,26 +1706,6 @@
       "count": 1
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/qq/core/qrcDecrypt.ts": {
-    "@stylistic/indent": {
-      "count": 210
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "dedicatus/log-module-prefix": {
       "count": 1
     }
   },
@@ -2650,7 +2644,7 @@
   },
   "src/components/app/playback/start/useLibraryPlaybackController.ts": {
     "@stylistic/indent": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-deprecated": {
       "count": 6
@@ -2659,13 +2653,13 @@
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unnecessary-type-arguments": {
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 8
@@ -10820,7 +10814,7 @@
       "count": 1
     },
     "no-useless-escape": {
-      "count": 9
+      "count": 8
     }
   },
   "src/utils/lyrics/navidromeStructuredLyrics.ts": {
@@ -11913,9 +11907,6 @@
   "test/unit/lyrics/decryption.test.ts": {
     "@stylistic/indent": {
       "count": 32
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/unit/lyrics/lyricMatchByHand.test.ts": {
@@ -12552,18 +12543,9 @@
   },
   "vite.config.ts": {
     "@stylistic/indent": {
-      "count": 286
-    },
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 3
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
+      "count": 213
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
@@ -12625,7 +12607,7 @@
   },
   "worker/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 78
+      "count": 34
     }
   },
   "worker/qq.ts": {

@@ -48,6 +48,7 @@ describe('lyricSources · the fallback layer', () => {
         // No source mod in this file: AMLL DB alone.
         expect(ids()).toEqual(['amll']);
         const access = fakeAccess();
+        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
         undo.push(registerLyricSourceFallback(fallbackEntry('netease'), access));
         undo.push(registerLyricSourceFallback(fallbackEntry('kugou'), fakeAccess()));
         // netease first, kugou after amll: BUILT_IN_ORDER, whoever registers it.
@@ -101,12 +102,31 @@ describe('lyricSources · the fallback layer', () => {
     });
 
     it('a second fallback of the id replaces the first, whose remover then does nothing', () => {
+        undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
         const first = registerLyricSourceFallback(fallbackEntry('qq'), fakeAccess());
         const secondAccess = fakeAccess();
         undo.push(registerLyricSourceFallback({ ...fallbackEntry('qq'), labelKey: 'second' }, secondAccess));
         first();
         expect(getLyricSourceFallbackAccess('qq')).toBe(secondAccess);
         expect(getLyricSourceFallback('qq')?.labelKey).toBe('second');
+    });
+
+    it.each([
+        ['before any policy is installed', null],
+        ['under a policy with no gate', { availability: () => 'on' as const }],
+    ])('refuses every call of a fallback %s, sending nothing, its key as registered', async (_name, policy) => {
+        if (policy) undo.push(setLyricSourceFallbackPolicy(policy));
+        const access = fakeAccess();
+        undo.push(registerLyricSourceFallback(fallbackEntry('qq'), access));
+        const reached = getLyricSourceFallbackAccess('qq');
+        expect(reached).not.toBe(access);
+        await expect(reached?.search('Song', 10)).rejects.toThrow('no gate');
+        await expect(reached?.fetch({ id: 7 } as never, { chorusRanges: [] })).rejects.toThrow('no gate');
+        await expect(reached?.getChorusRanges(7)).rejects.toThrow('no gate');
+        await expect(reached?.getSongDetail(7)).rejects.toThrow('no gate');
+        expect(reached?.songKey({ id: 7 } as never)).toBe('7');
+        expect(access.search).not.toHaveBeenCalled();
+        expect(access.fetch).not.toHaveBeenCalled();
     });
 
     it('bumps the version and tells its listeners when a fallback comes or goes, and when the policy changes', () => {

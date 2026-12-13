@@ -7,17 +7,20 @@ import {
     LYRIC_RELAY_TABLE,
     findLyricFallbackRule,
     lyricFallbackBody,
+    lyricFallbackQuery,
     lyricFallbackRelayPlatforms,
     relayLyricFallbackRequest,
 } from '../../../shared/lyricRelay.mjs';
-import { resolveLyricFallbackPlatforms } from '../../../dev/build/lyricFallbackPlatforms.mjs';
+import { lyricFallbackPlatformsModuleCode, resolveLyricFallbackPlatforms } from '../../../dev/build/lyricFallbackPlatforms.mjs';
+import { signedSearchRequest } from '../../../packages/lyric-fallback/src/kugou/requests';
 
 // test/unit/services/lyricFallbackRelay.test.ts
 // The lyric relay's fallback use (shared/lyricRelay.mjs, the table shared/lyricFallbackHosts.mjs) as each web relay runs
 // it: Vercel's source in api-ts/, the file built from it in api/ (Vercel and the Docker backend), Cloudflare's in worker/.
 // They let the same requests through, send only the table's headers on, and drop the page's credentials in either use.
-// The dev server's relay (vite.config.ts) calls the same shared function and is not loaded here; the desktop's has its
-// own test (test/unit/electron/lyricFallbackRelay.test.ts). A fake fetch records what would leave; nothing does.
+// The dev server's relay (dev/lyricRelay/devLyricProxyPlugin.mjs) calls the same shared function and is loaded in
+// test/unit/services/lyricProxyRelays.test.ts (the unmarked use); the desktop's has its own test
+// (test/unit/electron/lyricFallbackRelay.test.ts). A fake fetch records what would leave; nothing does.
 
 const MUSICU = 'https://u.y.qq.com/cgi-bin/musicu.fcg';
 const call = (module: string, method: string) => ({ module, method, param: {} });
@@ -27,8 +30,11 @@ const musicuBody = (...calls: Array<ReturnType<typeof call>>) => JSON.stringify(
 });
 const QQ_SEARCH = musicuBody(call('music.search.SearchCgiService', 'DoSearchForQQMusicLite'));
 const QQ_VKEY = musicuBody(call('music.vkey.GetVkey', 'UrlGetVkey'));
-const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=abc';
-const COMPLEX_SEARCH = 'http://complexsearch.kugou.com/v2/search/song?keyword=x';
+const KRC_SEARCH = 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC';
+const COMPLEX_SEARCH = signedSearchRequest('晴天', 1, 10, 1_700_000_000_000).url;
+const NETEASE_LYRIC = 'https://music.163.com/api/song/lyric/v1?id=186016&lv=-1&kv=-1&tv=-1&rv=-1&yv=1';
+const NETEASE_SEARCH = 'https://music.163.com/api/cloudsearch/pc';
+const searchOf = (query: string) => `${NETEASE_SEARCH}?${query}`;
 
 type Recorded = { url: string; init: RequestInit };
 
@@ -141,9 +147,60 @@ describe('the fallback table', () => {
         ['GET', 'https://krcs.kugou.com/searchx', false],
         ['GET', 'https://krcs.kugou.com/search/more', false],
         ['GET', COMPLEX_SEARCH, true],
+        ['GET', COMPLEX_SEARCH.replace('&clientver=11070', '&clientver=11070&clientver=1'), false],
+        ['GET', COMPLEX_SEARCH.replace('&appid=3116', '&appid=1005'), false],
+        ['GET', COMPLEX_SEARCH.replace('&page=1', '&page=2'), false],
+        ['GET', COMPLEX_SEARCH.replace(/&signature=[0-9a-f]+/, '&signature=x'), false],
+        ['GET', `${COMPLEX_SEARCH}&callback=x`, false],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=ABC', false],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=abc', false],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi', false],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC&duration=269000&album_audio_id=32100650', true],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC&duration=0', false],
+        ['GET', 'https://krcs.kugou.com/search?ver=1&man=no&client=mobi&hash=ABC&album_audio_id=1%20or%201', false],
+        ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=x&page=1&pagesize=10&showtype=1', true],
+        ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=jsonp&keyword=x&page=1&pagesize=10&showtype=1', false],
+        ['GET', 'http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=x&page=2&pagesize=10&showtype=1', false],
+        ['GET', 'https://lyrics.kugou.com/download?ver=1&client=pc&id=1&accesskey=ABC&fmt=krc&charset=utf8', true],
+        ['GET', 'https://lyrics.kugou.com/download?ver=1&client=pc&id=1&accesskey=ABC&fmt=lrc&charset=utf8', false],
+        ['GET', `https://expendablekmr.kugou.com/v1/audio_climax/audio?data=${encodeURIComponent('[{"hash":"ABC"}]')}`, true],
+        ['GET', `https://expendablekmr.kugou.com/v1/audio_climax/audio?data=${encodeURIComponent('[{"hash":"ABC"},{"hash":"DEF"}]')}`, false],
         ['GET', 'https://complexsearch.kugou.com/v2/search/song', false],
         ['GET', 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=abc', false],
         ['GET', 'https://y.gtimg.cn/music/photo_new/T002R300x300M000x.jpg', false],
+        ['GET', NETEASE_LYRIC, true],
+        ['GET', searchOf('s=x&type=1&limit=3&offset=0'), true],
+        ['GET', 'https://music.163.com/api/song/detail/?ids=%5B186016%5D', true],
+        ['GET', 'https://music.163.com/api/song/chorus?ids=%5B186016%5D', true],
+        // NetEase's search only of songs, as the fallback asks it: no user, playlist or video search through a public relay.
+        ['GET', searchOf('s=x&type=1002&limit=3&offset=0'), false],
+        ['GET', searchOf('s=x&type=1000&limit=3&offset=0'), false],
+        ['GET', searchOf('s=x&type=1&type=1002&limit=3&offset=0'), false],
+        ['GET', searchOf('s=x&%74ype=1002&limit=3&offset=0'), false],
+        ['GET', searchOf('s=x&limit=3&offset=0'), false],
+        ['GET', searchOf('s=x&type=1&limit=3&offset=0&csrf_token=1'), false],
+        ['GET', searchOf('s=x&type=1&limit=0&offset=0'), false],
+        ['GET', searchOf('s=x&type=1&limit=101&offset=0'), false],
+        ['GET', searchOf('s=x&type=1&limit=03&offset=0'), false],
+        ['GET', searchOf('s=x&type=1&limit=3&offset=-1'), false],
+        ['GET', searchOf('s=x&type=1&limit=3&offset=30'), false],
+        ['GET', searchOf(`s=${'字'.repeat(200)}&type=1&limit=3&offset=0`), true],
+        ['GET', searchOf(`s=${'字'.repeat(201)}&type=1&limit=3&offset=0`), false],
+        ['GET', 'https://music.163.com/api/song/detail/?ids=%5B186016%2C1%5D', false],
+        ['GET', `https://music.163.com/api/song/detail/?ids=%5B${'1'.repeat(21)}%5D`, false],
+        ['GET', 'https://music.163.com/api/song/chorus?ids=186016', false],
+        ['GET', 'https://music.163.com/api/song/lyric/v1?id=abc&lv=-1&kv=-1&tv=-1&rv=-1&yv=1', false],
+        ['GET', 'https://music.163.com/api/song/lyric/v1?id=1e3&lv=-1&kv=-1&tv=-1&rv=-1&yv=1', false],
+        ['GET', 'https://music.163.com/api/song/lyric/v1?id=186016&lv=0&kv=-1&tv=-1&rv=-1&yv=1', false],
+        ['GET', 'https://music.163.com/api/song/lyric/v1?id=186016', false],
+        ['POST', NETEASE_LYRIC, false],
+        ['GET', 'http://music.163.com/api/song/lyric/v1?id=1', false],
+        ['GET', 'https://interface.music.163.com/api/song/lyric/v1?id=1', false],
+        ['GET', 'https://music.163.com/api/song/detail?ids=%5B1%5D', false],
+        ['GET', 'https://music.163.com/api/song/lyric?id=1', false],
+        ['GET', 'https://music.163.com/api/song/enhance/player/url?ids=%5B1%5D', false],
+        ['GET', 'https://music.163.com/weapi/cloudsearch/get/web', false],
+        ['GET', 'https://music.163.com/api/search/get/web?s=x', false],
         // An escape in the path, which a gateway may decode into another path: none passes, whatever it spells.
         ['POST', 'https://u.y.qq.com/cgi-bin/musicu.fcg/..%2f..%2fapp/x', false],
         ['GET', 'https://lyrics.kugou.com/download/..%2F..%2Fsecret', false],
@@ -207,6 +264,29 @@ describe('the fallback table', () => {
         expect(findLyricFallbackRule(KRC_SEARCH, 'GET', ['kugou'])).not.toBeNull();
     });
 
+    it('bounds every query parameter a rule takes: a known constraint at least, a pattern without a position kept', () => {
+        for (const rule of LYRIC_RELAY_TABLE.rules) {
+            for (const [name, spec] of Object.entries(rule.query ?? {})) {
+                expect(Object.keys(spec).filter(key => !['values', 'int', 'pattern', 'maxLength', 'optional'].includes(key)), name).toEqual([]);
+                expect(Boolean(spec.values || spec.int || spec.pattern || spec.maxLength !== undefined), name).toBe(true);
+                if (spec.pattern) expect([spec.pattern.global, spec.pattern.sticky], name).toEqual([false, false]);
+            }
+        }
+    });
+
+    it('matches a pattern against the whole value, however it is anchored, and refuses one with g or y', () => {
+        const passes = (pattern: RegExp, value: string) => lyricFallbackQuery(
+            { platform: 'x', origin: 'https://x.example', paths: ['/'], methods: ['GET'], query: { a: { pattern } } },
+            new URL(`https://x.example/?a=${encodeURIComponent(value)}`),
+        ).ok;
+        expect(passes(/\d+/, '123')).toBe(true);
+        expect(passes(/\d+/, '123x')).toBe(false);
+        expect(passes(/\d+/, 'x123')).toBe(false);
+        expect(passes(/^\d+|x/, '1x')).toBe(false);
+        expect(passes(/\d+/g, '123')).toBe(false);
+        expect(passes(/\d+/y, '123')).toBe(false);
+    });
+
     it('names in every rule a platform the table knows, an origin and upper-case methods', () => {
         for (const rule of LYRIC_RELAY_TABLE.rules) {
             expect(LYRIC_RELAY_TABLE.platforms).toContain(rule.platform);
@@ -251,10 +331,35 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.answerHeaders).not.toHaveProperty('set-cookie');
     });
 
-    it('sends the address as parsed, not the text the page gave', async () => {
-        const answer = await relay({ method: 'GET', target: 'HTTPS://KRCS.KUGOU.COM:443/search?hash=a b', headers: {}, use: 'fallback' });
+    // A page on another origin reads the relay's outcome only where it is exposed.
+    it('exposes its own outcome header, on an answer of the platform\'s and on a refusal', async () => {
+        const passed = await relay({ method: 'GET', target: KRC_SEARCH, headers: {}, use: 'fallback' });
+        const refused = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {}, use: 'fallback' });
 
-        expect(answer.fetchedUrl).toBe('https://krcs.kugou.com/search?hash=a%20b');
+        expect(passed.answerHeaders['access-control-expose-headers']).toBe('X-Folia-Relay');
+        expect([refused.relay, refused.answerHeaders['access-control-expose-headers']]).toEqual(['refused', 'X-Folia-Relay']);
+    });
+
+    it('sends the address as parsed, its query written out again from the values read, not the text the page gave', async () => {
+        const answer = await relay({ method: 'GET', target: 'HTTPS://KRCS.KUGOU.COM:443/search?v%65r=1&man=n%6F&client=mobi&hash=ABC#x', headers: {}, use: 'fallback' });
+
+        expect(answer.fetchedUrl).toBe(KRC_SEARCH);
+    });
+
+    it('sends a signed search\'s query as the page made it, its signature with it', async () => {
+        const answer = await relay({ method: 'GET', target: COMPLEX_SEARCH, headers: {}, use: 'fallback' });
+
+        expect([answer.status, answer.fetchedUrl]).toEqual([200, COMPLEX_SEARCH]);
+    });
+
+    it.each([
+        `${COMPLEX_SEARCH}&callback=x`,
+        'https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&hash=ABC',
+        `https://expendablekmr.kugou.com/v1/audio_climax/audio?data=${encodeURIComponent('[{"hash":"ABC"},{"hash":"DEF"}]')}`,
+    ])('refuses %s, a query outside the table, without fetching', async (target) => {
+        const answer = await relay({ method: 'GET', target, headers: {}, use: 'fallback' });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
     });
 
     it('refuses a musicu call the table does not list (a play address\'s vkey), without fetching', async () => {
@@ -286,13 +391,62 @@ describe.each(RELAYS)('the relay %s', (_file, relay) => {
         expect(answer.fetched).toBe(0);
     });
 
+    it('refuses NetEase on the public web site (the default where nothing says otherwise), without fetching', async () => {
+        const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {}, use: 'fallback' });
+
+        expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
+    });
+
+    it('refuses NetEase unmarked too: its host is not on the relay\'s own list', async () => {
+        const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: {} });
+
+        expect(answer.status).toBe(403);
+        expect(answer.fetched).toBe(0);
+    });
+
     it('drops the page\'s credentials from a request that is not the fallback\'s too', async () => {
-        const answer = await relay({ method: 'GET', target: 'https://c.y.qq.com/some/path', headers: PAGE_HEADERS });
+        const answer = await relay({ method: 'GET', target: 'https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=ABC', headers: PAGE_HEADERS });
 
         expect(answer.status).toBe(200);
         expect(answer.sentHeaders).not.toHaveProperty('cookie');
         expect(answer.sentHeaders).not.toHaveProperty('authorization');
         expect(answer.sentHeaders).not.toHaveProperty('x-vercel-protection-bypass');
+    });
+});
+
+describe.each(RELAYS.slice(0, 2))('the relay %s in the Docker backend', (_file, relay) => {
+    it('lets NetEase through with the table\'s headers only (a browser\'s User-Agent, NetEase\'s Referer)', async () => {
+        vi.stubEnv('APP_RELEASE_CHANNEL', 'docker');
+        try {
+            const answer = await relay({ method: 'GET', target: NETEASE_LYRIC, headers: PAGE_HEADERS, use: 'fallback' });
+
+            expect([answer.status, answer.relay, answer.fetchedUrl]).toEqual([200, null, NETEASE_LYRIC]);
+            expect(answer.sentHeaders).toEqual({
+                referer: 'https://music.163.com/',
+                'user-agent': LYRIC_RELAY_TABLE.rules.find(rule => rule.platform === 'netease')?.headers?.['User-Agent'],
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
+    // A self-hosted relay is public: it must not answer NetEase's user, playlist or video searches, nor any address the
+    // fallback does not make.
+    it.each([
+        searchOf('s=x&type=1002&limit=10&offset=0'),
+        searchOf('s=x&type=1&limit=10&offset=0&csrf_token=1'),
+        searchOf(`s=${'x'.repeat(201)}&type=1&limit=10&offset=0`),
+        `https://music.163.com/api/song/detail/?ids=${encodeURIComponent(`[${Array.from({ length: 1000 }, (_, index) => index + 1).join(',')}]`)}`,
+        'https://music.163.com/api/song/lyric/v1?id=abc&lv=-1&kv=-1&tv=-1&rv=-1&yv=1',
+    ])('refuses %s, a NetEase query outside the table, without fetching', async (target) => {
+        vi.stubEnv('APP_RELEASE_CHANNEL', 'docker');
+        try {
+            const answer = await relay({ method: 'GET', target, headers: {}, use: 'fallback' });
+
+            expect([answer.status, answer.relay, answer.fetched]).toEqual([403, 'refused', 0]);
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });
 
@@ -405,6 +559,14 @@ describe('FOLIA_LYRIC_FALLBACK_PLATFORMS', () => {
         expect(resolveLyricFallbackPlatforms({ APP_RELEASE_CHANNEL: 'docker' })).toEqual(LYRIC_RELAY_TABLE.defaults.docker);
         expect(resolveLyricFallbackPlatforms({})).toEqual(LYRIC_RELAY_TABLE.defaults.web);
         expect(LYRIC_RELAY_TABLE.defaults.web).not.toContain('netease');
+    });
+
+    it('bundles none of NetEase\'s fallback in the public web site\'s build, and it in the desktop\'s and Docker\'s', () => {
+        const bundled = (env: Record<string, string>) => lyricFallbackPlatformsModuleCode(resolveLyricFallbackPlatforms(env));
+        expect(bundled({})).not.toMatch(/\/netease\//);
+        expect(bundled({})).toMatch(/\/qq\/index\.ts/);
+        expect(bundled({ ELECTRON: 'true' })).toMatch(/\/netease\/index\.ts/);
+        expect(bundled({ APP_RELEASE_CHANNEL: 'docker' })).toMatch(/\/netease\/index\.ts/);
     });
 
     it('lets a relay through by its own environment: the variable where set, else where it runs', () => {
