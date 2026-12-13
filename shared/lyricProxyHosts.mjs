@@ -111,7 +111,7 @@ export default Object.freeze({
                     param: params({
                         song_type: is(0),
                         song_id: int(1, 2_147_483_647, OPTIONAL),
-                        song_mid: text({ maxLength: 64, ...OPTIONAL }),
+                        song_mid: text({ pattern: /^[0-9A-Za-z]{1,64}$/, ...OPTIONAL }),
                     }),
                 }),
                 Object.freeze({
