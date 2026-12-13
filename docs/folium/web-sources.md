@@ -80,7 +80,7 @@ export function createSource(env) { /* 交回 FoliumSourceDef 或它的数组 */
 
 网易云可以用社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)（第三方维护）：它的 Docker 镜像按上面 Docker 的约定在
 `/_folia/web.mjs` 提供模块，仓库里有现成的 compose 覆盖文件；静态站点要自己把它 Release 里的 `web.mjs` 放到页面能 `import()` 的地址
-（GitHub Release 的附件是按下载文件发出的，不能直接当模块地址），`apiBase` 指向一个网易云 API 服务。
+（GitHub Release 的附件是按下载文件发出的，不能直接当模块地址），`apiBase` 指向一个网易云 API 服务：已有的 NeteaseCloudMusicApi Enhanced（api-enhanced）部署可以直接用，没有的话用它的镜像。
 
 ### 为什么没有让用户自己填地址的入口
 
