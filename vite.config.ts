@@ -194,6 +194,15 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
               cacheName: 'folia-lucide-icons',
               expiration: { maxEntries: 400 },
             },
+          }, {
+            // Tune's pixel font (~780 KB) is only fetched when that style is used, so it is cached then rather than
+            // precached for everyone; content-hashed like the icons, so a cached copy serves offline as-is.
+            urlPattern: /\/assets\/[^/]+\.fpx$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'folia-tune-font',
+              expiration: { maxEntries: 4 },
+            },
           }],
           // API navigations must reach the deployment platform instead of the SPA shell. Opening a
           // local cover in its own tab is a navigation too, and the cover route already answers it.

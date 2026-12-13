@@ -997,5 +997,18 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "type": "number",
     },
   },
+  "tune": {
+    "character": {
+      "options": [
+        "original",
+        "chatgpt",
+        "claude",
+        "deepseek",
+        "gemini",
+        "folia",
+      ],
+      "type": "choice",
+    },
+  },
 }
 `;
