@@ -3,6 +3,8 @@
 // 什么样的模块要登记：有两个以上阶段的状态机、自己排队或调度的模块、靠计数或令牌判断“还是不是刚才那一次”的异步模块，
 // 也就是“动作的先后顺序会改变结果”的代码。这类代码的毛病出在作者没想到的交错上，单测只走想到的几条顺序。
 // 新写或大改这样的模块时，在同一个 PR 里加模型并登记在这里；`invariants` 写模型保证了什么，审查时对着看够不够。
+// 日常改动跑 `npm run test:formal:changed`（`module` 改了对应模型一定跑，补上 vi.mock、createRequire 这类模块图看不到的依赖），
+// 提交 PR 前或改了共用部分跑全量 `npm run test:formal`；CI 跑全量。
 
 /** @typedef {{ module: string, model: string, invariants: string }} FormalModelEntry */
 
