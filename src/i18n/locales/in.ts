@@ -2644,6 +2644,7 @@ export default {
     "listenCount_other": "Diputar {{count}} kali"
   },
   "lyricProvider": {
+    "netease": "NetEase Cloud Music",
     "amll": "AMLLDB",
     "qq": "QQ Music",
     "kugou": "Kugou Music"

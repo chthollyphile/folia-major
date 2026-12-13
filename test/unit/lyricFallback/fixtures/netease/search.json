@@ -1,0 +1,428 @@
+{
+  "result": {
+    "searchQcReminder": null,
+    "songs": [
+      {
+        "no": 1,
+        "rt": "",
+        "copyright": 1,
+        "fee": 8,
+        "privilege": {
+          "flag": 4,
+          "code": 0,
+          "dlLevel": "none",
+          "subp": 1,
+          "fl": 0,
+          "fee": 0,
+          "dl": 0,
+          "plLevel": "none",
+          "maxBrLevel": "lossless",
+          "rightSource": 0,
+          "maxbr": 999000,
+          "id": 186016,
+          "sp": 7,
+          "payed": 0,
+          "rscl": 0,
+          "st": -100,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeType": 0
+            },
+            {
+              "rate": 192000,
+              "chargeType": 0
+            },
+            {
+              "rate": 320000,
+              "chargeType": 0
+            },
+            {
+              "rate": 999000,
+              "chargeType": 1
+            }
+          ],
+          "freeTrialPrivilege": {
+            "userConsumable": false,
+            "resConsumable": false,
+            "cannotListenReason": 1
+          },
+          "downloadMaxbr": 999000,
+          "downloadMaxBrLevel": "lossless",
+          "cp": 1,
+          "preSell": false,
+          "playMaxBrLevel": "lossless",
+          "cs": false,
+          "toast": false,
+          "playMaxbr": 999000,
+          "flLevel": "none",
+          "pl": 0
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 100,
+        "dt": 269000,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "resourceState": true,
+        "id": 186016,
+        "sq": {
+          "br": 906943,
+          "fid": 0,
+          "size": 31630403,
+          "vd": -26086,
+          "sr": 44100
+        },
+        "st": 0,
+        "cd": "01",
+        "publishTime": 1733068800000,
+        "cf": "",
+        "originCoverType": 2,
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 11161644,
+          "vd": -26091,
+          "sr": 44100
+        },
+        "mv": 0,
+        "al": {
+          "id": 18905,
+          "name": "叶惠美",
+          "picUrl": "http://p2.music.126.net/ZGffiDQZrGj5s_hnR1CNbg==/109951165566379710.jpg",
+          "tns": [],
+          "pic_str": "109951165566379710",
+          "pic": 109951165566379710
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 4464684,
+          "vd": -22069,
+          "sr": 44100
+        },
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 6697004,
+          "vd": -23585,
+          "sr": 44100
+        },
+        "version": 6,
+        "cp": 743010,
+        "alia": [
+          "Sunny Day"
+        ],
+        "djId": 0,
+        "single": 0,
+        "ar": [
+          {
+            "id": 6452,
+            "name": "周杰伦",
+            "tns": [],
+            "alias": []
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 40,
+        "name": "晴天",
+        "mark": 17179877376
+      },
+      {
+        "no": 1,
+        "rt": "",
+        "copyright": 1,
+        "fee": 8,
+        "hr": {
+          "br": 1394128,
+          "fid": 0,
+          "size": 47185529,
+          "vd": 91241,
+          "sr": 48000
+        },
+        "privilege": {
+          "flag": 260,
+          "code": 0,
+          "dlLevel": "none",
+          "subp": 1,
+          "fl": 0,
+          "fee": 0,
+          "dl": 0,
+          "plLevel": "none",
+          "maxBrLevel": "hires",
+          "rightSource": 0,
+          "maxbr": 999000,
+          "id": 2668397359,
+          "sp": 7,
+          "payed": 0,
+          "rscl": 0,
+          "st": -100,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeType": 0
+            },
+            {
+              "rate": 192000,
+              "chargeType": 0
+            },
+            {
+              "rate": 320000,
+              "chargeType": 0
+            },
+            {
+              "rate": 999000,
+              "chargeType": 1
+            },
+            {
+              "rate": 1999000,
+              "chargeType": 1
+            }
+          ],
+          "freeTrialPrivilege": {
+            "userConsumable": false,
+            "resConsumable": false,
+            "cannotListenReason": 1
+          },
+          "downloadMaxbr": 999000,
+          "downloadMaxBrLevel": "hires",
+          "cp": 1,
+          "preSell": false,
+          "playMaxBrLevel": "hires",
+          "cs": false,
+          "toast": false,
+          "playMaxbr": 999000,
+          "flLevel": "none",
+          "pl": 0
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 100,
+        "dt": 270738,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "resourceState": true,
+        "id": 2668397359,
+        "sq": {
+          "br": 646443,
+          "fid": 0,
+          "size": 21882106,
+          "vd": 91241,
+          "sr": 48000
+        },
+        "st": 0,
+        "cd": "01",
+        "publishTime": 1738684800000,
+        "cf": "",
+        "originCoverType": 2,
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 10831725,
+          "vd": 91239,
+          "sr": 48000
+        },
+        "mv": 0,
+        "al": {
+          "picUrl": "http://p1.music.126.net/-NVLOT5vt9I91LRiZV1TCQ==/109951170413587092.jpg",
+          "name": "晴天",
+          "tns": [],
+          "pic_str": "109951170413587092",
+          "id": 260499608,
+          "pic": 109951170413587090
+        },
+        "originSongSimpleData": {
+          "artists": [
+            {
+              "name": "周杰伦",
+              "id": 6452
+            }
+          ],
+          "name": "晴天",
+          "songId": 186016,
+          "albumMeta": {
+            "name": "叶惠美",
+            "id": 18905
+          }
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 4332717,
+          "vd": 95615,
+          "sr": 48000
+        },
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 6499053,
+          "vd": 93870,
+          "sr": 48000
+        },
+        "version": 5,
+        "cp": 679014,
+        "alia": [],
+        "djId": 0,
+        "single": 0,
+        "ar": [
+          {
+            "name": "RyaVocal",
+            "tns": [],
+            "alias": [],
+            "id": 0
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 39,
+        "name": "晴天 (原唱 周杰伦)",
+        "mark": 17716748288
+      },
+      {
+        "no": 1,
+        "rt": "",
+        "copyright": 1,
+        "fee": 8,
+        "privilege": {
+          "flag": 5,
+          "code": 0,
+          "dlLevel": "none",
+          "subp": 1,
+          "fl": 0,
+          "fee": 0,
+          "dl": 0,
+          "plLevel": "none",
+          "maxBrLevel": "lossless",
+          "rightSource": 0,
+          "maxbr": 999000,
+          "id": 2653714443,
+          "sp": 7,
+          "payed": 0,
+          "rscl": 0,
+          "st": -100,
+          "chargeInfoList": [
+            {
+              "rate": 128000,
+              "chargeType": 0
+            },
+            {
+              "rate": 192000,
+              "chargeType": 0
+            },
+            {
+              "rate": 320000,
+              "chargeType": 0
+            },
+            {
+              "rate": 999000,
+              "chargeType": 1
+            }
+          ],
+          "freeTrialPrivilege": {
+            "userConsumable": false,
+            "resConsumable": false,
+            "cannotListenReason": 1
+          },
+          "downloadMaxbr": 999000,
+          "downloadMaxBrLevel": "lossless",
+          "cp": 1,
+          "preSell": false,
+          "playMaxBrLevel": "lossless",
+          "cs": false,
+          "toast": false,
+          "playMaxbr": 999000,
+          "flLevel": "none",
+          "pl": 0
+        },
+        "mst": 9,
+        "pst": 0,
+        "pop": 100,
+        "dt": 268750,
+        "rtype": 0,
+        "s_id": 0,
+        "rtUrls": [],
+        "resourceState": true,
+        "id": 2653714443,
+        "sq": {
+          "br": 1061180,
+          "fid": 0,
+          "size": 35649024,
+          "vd": -71386,
+          "sr": 44100
+        },
+        "st": 0,
+        "cd": "01",
+        "publishTime": 1733328000000,
+        "cf": "",
+        "originCoverType": 2,
+        "h": {
+          "br": 320000,
+          "fid": 0,
+          "size": 10753089,
+          "vd": -71334,
+          "sr": 44100
+        },
+        "mv": 0,
+        "al": {
+          "picUrl": "http://p1.music.126.net/umcqPPGdBpDVT8jHzHydJg==/109951173212027336.jpg",
+          "name": "晴天 (女声版)",
+          "tns": [],
+          "pic_str": "109951173212027336",
+          "id": 256036533,
+          "pic": 109951173212027330
+        },
+        "originSongSimpleData": {
+          "artists": [
+            {
+              "name": "周杰伦",
+              "id": 6452
+            }
+          ],
+          "name": "晴天",
+          "songId": 186016,
+          "albumMeta": {
+            "name": "叶惠美",
+            "id": 18905
+          }
+        },
+        "l": {
+          "br": 128000,
+          "fid": 0,
+          "size": 4301262,
+          "vd": -67229,
+          "sr": 44100
+        },
+        "m": {
+          "br": 192000,
+          "fid": 0,
+          "size": 6451871,
+          "vd": -68807,
+          "sr": 44100
+        },
+        "version": 9,
+        "cp": 743010,
+        "alia": [],
+        "djId": 0,
+        "single": 0,
+        "ar": [
+          {
+            "name": "GYBeat",
+            "tns": [],
+            "alias": [],
+            "id": 50759987
+          }
+        ],
+        "ftype": 0,
+        "t": 0,
+        "v": 43,
+        "name": "晴天 (女声版))",
+        "mark": 17179877504
+      }
+    ],
+    "songCount": 337
+  },
+  "code": 200
+}

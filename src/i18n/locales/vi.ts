@@ -2644,6 +2644,7 @@ export default {
     "listenCount_other": "Đã nghe {{count}} lần"
   },
   "lyricProvider": {
+    "netease": "NetEase Cloud Music",
     "amll": "AMLLDB",
     "qq": "QQ Music",
     "kugou": "Kugou Music",
