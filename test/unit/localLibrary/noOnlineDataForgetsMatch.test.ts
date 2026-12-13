@@ -7,7 +7,8 @@ import { applyAutoMatchedOnlineMetadata } from '../../../src/services/localLibra
 import { enqueueLocalMetadataFill, resetLocalMetadataFill } from '../../../src/services/localMetadataFill';
 import { applyOnlineMetadataCandidate, useImportedSnapshotForLocalSong } from '../../../src/services/localSongMetadataMatchService';
 import type { OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
-import { saveLocalSongNoMatch } from '../../../src/components/modal/lyric-match/localSongMatch';
+import { localSongLyricMatchInfo, saveLocalSongNoMatch } from '../../../src/components/modal/lyric-match/localSongMatch';
+import { loadLocalSongShownMetadata } from '../../../src/services/localSongShownMetadata';
 import { getLocalCoverUrl } from '../../../src/library/core/home/localHomeModel';
 import { useLocalLibrarySettingsStore } from '../../../src/stores/useLocalLibrarySettingsStore';
 import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
@@ -17,7 +18,8 @@ import type { LocalSong } from '../../../src/types';
 // test/unit/localLibrary/noOnlineDataForgetsMatch.test.ts
 // "Don't use online data" (the lyric window's saveLocalSongNoMatch, the metadata dialog's useImportedSnapshotForLocalSong)
 // against a real (fake-indexeddb) library: the stored online match is forgotten whichever way it was taken, so its
-// identity no longer drives the lyric match and the home grid no longer falls back to its cover. The lyric match stays.
+// identity no longer drives the lyric match and the home grid no longer falls back to its cover. The lyric match stays,
+// and the lyric match window, opened again, searches the file's values (localSongLyricMatchInfo, as the window reads it).
 
 vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({
@@ -107,6 +109,8 @@ describe('"don\'t use online data"', () => {
         const matched = await read('song');
         expect(matched.onlineMetadata?.coverUrl).toBe(COVER);
         expect(shouldRunLocalSongAutomaticMatch({ ...matched, noAutoMatch: true })).toBe(true);
+        // Before, the window searched what the match had put in place of the file's names.
+        expect(localSongLyricMatchInfo(matched, await loadLocalSongShownMetadata(matched)).title).not.toBe('Name Title');
 
         await noOnlineData('song');
 
@@ -121,6 +125,10 @@ describe('"don\'t use online data"', () => {
         expect(shouldRunLocalSongAutomaticMatch(song)).toBe(false);
         // The home grid has no online cover to fall back to: the song has no picture of its own.
         expect(getLocalCoverUrl([song], () => null)).toBeUndefined();
+        // The lyric match window searches what the file says, not what the match had.
+        expect(localSongLyricMatchInfo(song, await loadLocalSongShownMetadata(song))).toEqual({
+            title: 'Name Title', artist: 'Name Artist', album: '', durationMs: 200000,
+        });
         // Nor is it searched again ("match all missing" included: the user asked for the file's own data).
         await expect(enqueueLocalMetadataFill('all', { force: true })).resolves.toBe(0);
     });

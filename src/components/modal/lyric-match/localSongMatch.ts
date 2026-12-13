@@ -30,8 +30,10 @@ export type LocalSongMatchChoice = {
 /**
  * What the lyric match window searches for at first and scores the results against: the song as it is shown, as the
  * metadata match window takes it (buildLocalSongMetadataSearchTarget). `shown` is what its assignment says; without
- * it (not read yet, or failed to) the file's artists and album stand in. Never the stored online match as a whole:
- * it stays stored after 「不使用在线数据」, and a strict match may leave the file's artist shown.
+ * it (not read yet, or failed to) the file's artists and album stand in. Never the stored online match as a whole: a
+ * strict match may leave the file's artist shown, and a record from before 「不使用在线数据」 forgot the match
+ * (forgetOnlineMatch) may still hold one next to the file's values. Since then 「不使用在线数据」 forgets it, and the
+ * song shows, and is searched by, the file's values.
  */
 export const localSongLyricMatchInfo = (
     song: LocalSong,
