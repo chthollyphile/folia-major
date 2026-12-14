@@ -95,6 +95,7 @@ const {
   resolveReleaseChannel,
 } = require('./updateChannels.cjs');
 const { discoverUpdateVersion, settleWithin } = require('./updateCheckMirrors.cjs');
+const { readNetRequestText } = require('./netRequestText.cjs');
 const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
 const { removeAudioCacheFileOfSize } = require('./audioCacheRemove.cjs');
@@ -4374,20 +4375,21 @@ async function checkForUpdates({ manual = false } = {}) {
 }
 
 // Reads one update metadata file through its own session, so refreshing proxy state cannot interrupt
-// playback, provider requests or other live connections on the default one.
-async function readUpdateMetadataText(url, signal) {
-  const ses = session.fromPartition('folia-update-check');
-  const response = await ses.fetch(url, {
+// playback, provider requests or other live connections on the default one. Through net.request, not
+// session.fetch: a mirror answering a status outside 200-599 would make Electron's fetch throw out of reach
+// of any catch and take the main process down (netRequestText.cjs).
+function readUpdateMetadataText(url, signal) {
+  return readNetRequestText({
+    net: electronNet,
+    session: session.fromPartition('folia-update-check'),
+    url,
     headers: {
       Accept: 'text/yaml, text/plain',
       'User-Agent': `Folia/${app.getVersion()}`,
     },
     signal,
+    maxBytes: 256 * 1024,
   });
-  if (!response.ok) {
-    throw new Error(`Update metadata request to ${new URL(url).host} failed: ${response.status} ${response.statusText}`);
-  }
-  return response.text();
 }
 
 // Finds the newest version without the updater: from GitHub, then from the public proxies when GitHub
