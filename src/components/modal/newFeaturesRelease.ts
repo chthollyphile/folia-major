@@ -18,8 +18,8 @@ type NewFeaturesRelease = {
 
 // Defines the current release's cards; their localized text lives under i18nKey in every locale.
 export const NEW_FEATURES_RELEASE: NewFeaturesRelease = {
-    i18nKey: 'releaseNotes.v0_8_3',
-    majorUpdate: { codename: 'Fresco' },
+    i18nKey: 'releaseNotes.v0_8_4',
+    majorUpdate: { codename: 'Fresco', servicePack: 1 },
     features: [
         { id: 'communitySources', icon: Puzzle },
         { id: 'lyricFallback', icon: LifeBuoy },
