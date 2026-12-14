@@ -13,6 +13,7 @@ import {
 } from '../../dev/probes/accountBehavior/accountFixtureRules';
 import type { AccountCall, AccountCallOp, AccountQrState, AccountSelfCheckScript } from '../../dev/probes/accountBehavior/probeApi';
 import '../../dev/probes/accountBehavior/probeApi';
+import { BRAVAIS_NARROW_SEAM_VIEWPORT } from './bravaisHomeNav';
 
 // test/component/accountBehavior.spec.ts
 // 在线账户的行为回归闸门（Library v2 账户重构 A0 起每一步都跑）：扫码登录、选平台、切换、登出。
@@ -839,6 +840,8 @@ test.describe('[switch] grid and TUI share the login window', () => {
 });
 
 test.describe('[bravais] the seam account entry opens the shared login window', () => {
+    // 按首页窄缝写的：视口钉在宽信息条的阈值以下（宽信息条的腰封见 bravaisHomeWide.spec.ts）。
+    test.use({ viewport: BRAVAIS_NARROW_SEAM_VIEWPORT });
     test.beforeEach(async ({ page, mount }) => {
         await mountAccount(mount, page, 'grid');
         await page.evaluate(() => window.__accountProbe!.setSuite('bravais'));
@@ -860,6 +863,33 @@ test.describe('[bravais] the seam account entry opens the shared login window', 
         await bravaisConnect(page).click();
         await expect(loginWindowPlatforms(page)).toBeVisible();
         // 不替用的人选平台：没有哪一行被选中，也没有开始登录。
+        await expect(loginWindowPlatforms(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(0);
+        expect(await countCalls(page, 'create')).toBe(0);
+    });
+});
+
+// 宽信息条（视口 ≥ 1100px，默认 1440）：没登录时入口是横跨书背与目录页的腰封（「连接在线平台」+ 平台 · 未登录），
+// 在线与 Folia 页签都有；点了一样打开登录窗口、不替用的人选平台。
+test.describe('[bravais] the wide seam shows the connect obi when signed out', () => {
+    test.beforeEach(async ({ page, mount }) => {
+        await mountAccount(mount, page, 'grid');
+        await page.evaluate(() => window.__accountProbe!.setSuite('bravais'));
+        await expect(bravaisStage(page)).toHaveAttribute('data-bravais-layer', /^home:/);
+    });
+
+    test('[bravais] signed out, the wide seam carries the obi that opens the login window', async ({ page }) => {
+        await setActive(page, ACCOUNT_GAMMA);
+        const obi = page.locator('[data-bravais-home-wide] .bravais-wide-obi');
+        await expect(obi).toHaveAttribute('data-bravais-account', 'guest');
+        await expect(bravaisConnect(page)).toHaveAccessibleName(/^Connect a streaming service · .+ · Not signed in$/);
+        await expect(bravaisConnect(page)).toContainText('Connect a streaming service');
+        // 横跨两栏：和整条信息条一样宽。
+        const seamBox = (await page.locator('[data-library-stage="bravais"] [data-bravais-seam]').boundingBox())!;
+        const obiBox = (await obi.boundingBox())!;
+        expect(Math.abs(obiBox.width - seamBox.width)).toBeLessThanOrEqual(1);
+
+        await bravaisConnect(page).click();
+        await expect(loginWindowPlatforms(page)).toBeVisible();
         await expect(loginWindowPlatforms(page).locator('[role="option"][aria-selected="true"]')).toHaveCount(0);
         expect(await countCalls(page, 'create')).toBe(0);
     });

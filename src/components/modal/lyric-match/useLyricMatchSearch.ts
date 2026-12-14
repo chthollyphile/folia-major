@@ -23,6 +23,24 @@ export interface LyricMatchSearchOptions {
      * the person typed is searched on the new source too.
      */
     resetsQueryOnSourceChange?: boolean;
+    /**
+     * False: the song's own search is not made yet (a local file waits for what it shows, the search text and the
+     * scores being made of it); the window shows it searching, with nothing found. It is made once this turns true.
+     * True when left out.
+     */
+    ready?: boolean;
+    /**
+     * Called when the person searches by hand: submits the search box. Not for the window's own first search nor for
+     * turning to another source tab, which only look. A local song lets its stopped automatic lyric search go again
+     * then.
+     */
+    onSearchByHand?: () => void;
+    /**
+     * Called when a search finds at least one candidate, whichever made it (the window's own, another tab, the box).
+     * Something was found for the song: a local song's stopped automatic lyric search goes again, as a hit lets it
+     * go. A search that finds nothing calls nothing.
+     */
+    onFound?: () => void;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -43,7 +61,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true, onSearchByHand, onFound }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -82,6 +100,7 @@ export const useLyricMatchSearch = (
         try {
             const found = await searchLyricMatchResults(activeSource, text, songInfo);
             if (requestId !== requestIdRef.current) return;
+            if (found.songs.length > 0) onFound?.();
 
             setResults(found.songs);
             setAliases(found.aliases);
@@ -95,14 +114,25 @@ export const useLyricMatchSearch = (
         }
     };
 
-    // A song starts from its own search text.
+    // A song starts from its own search text, once it is ready. Until then it waits: what the song before found, and
+    // its search still under way, are not this one's (saving one would store it on this song).
     useEffect(() => {
         setQuery(songQuery);
-        void runSearch(songQuery, source, true);
-    }, [song]);
+        if (ready) {
+            searchedSourceRef.current = source;
+            void runSearch(songQuery, source, true);
+            return;
+        }
+        requestIdRef.current += 1;
+        setResults([]);
+        setAliases(undefined);
+        setSelectedResult(null);
+        setIsSearching(true);
+    }, [song, ready]);
 
+    // Another source while the song is not ready yet searches nothing: the song's own search, once ready, is on it.
     useEffect(() => {
-        if (searchedSourceRef.current === source) return;
+        if (searchedSourceRef.current === source || !ready) return;
         searchedSourceRef.current = source;
         if (resetsQueryOnSourceChange) {
             setQuery(songQuery);
@@ -127,7 +157,10 @@ export const useLyricMatchSearch = (
         selectedResult,
         setSelectedResult,
         /** Searches the text in the box on the source the window is on. */
-        submit: () => runSearch(query, source),
+        submit: () => {
+            onSearchByHand?.();
+            return runSearch(query, source);
+        },
     };
 };
 

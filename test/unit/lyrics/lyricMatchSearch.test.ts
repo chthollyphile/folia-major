@@ -96,6 +96,34 @@ describe('the search of the lyric match window', () => {
         expect(shown()).toEqual({ results: ['a', 'b'], chosen: null, searching: false });
     });
 
+    // A local file waits for what it shows: its search text and scores are made of it.
+    it('searches nothing until the song is ready, then its own text once', async () => {
+        await draw(named, { ready: false });
+        expect(env.asked).toHaveLength(0);
+        await draw(named, { ready: false });
+        expect(env.asked).toHaveLength(0);
+
+        await draw(named, { ready: true });
+        expect(search.query).toBe(OWN_TEXT);
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'qq', text: OWN_TEXT }]);
+        await draw(named, { ready: true });
+        expect(env.asked).toHaveLength(1);
+    });
+
+    it('searches nothing on another tab before the song is ready, then its own text there once', async () => {
+        await draw(named, { ready: false });
+        await does(() => search.setSource('kugou'));
+        expect(env.asked).toHaveLength(0);
+        expect(shown()).toEqual({ results: [], chosen: null, searching: true });
+
+        await draw(named, { ready: true });
+        expect(env.asked.map(({ source, text }) => ({ source, text }))).toEqual([{ source: 'kugou', text: OWN_TEXT }]);
+
+        // The tab it started on was never searched, so going back there searches it.
+        await does(() => search.setSource('qq'));
+        expect(env.asked.map(({ source }) => source)).toEqual(['kugou', 'qq']);
+    });
+
     it('hands the window how each tab is answered, so the one the fallback answers is marked 匿名', async () => {
         await draw(named);
         expect(search.sources).toEqual(['amll', 'qq', 'kugou']);
@@ -243,5 +271,57 @@ describe('the search of the lyric match window', () => {
 
         expect(env.asked).toHaveLength(1);
         expect(shown()).toEqual({ results: [], chosen: null, searching: false });
+    });
+
+    it('tells of every search that found a candidate (its own first, another tab, the box), and of none that found nothing', async () => {
+        const onFound = vi.fn();
+        await draw(named, { onFound });
+        // The window's own first search, still under way: nothing yet.
+        expect(onFound).not.toHaveBeenCalled();
+        await does(() => lastAsked().answer([]));
+        expect(onFound).not.toHaveBeenCalled();
+
+        await does(() => search.setSource('kugou'));
+        await does(() => lastAsked().answer([result('k')]));
+        expect(onFound).toHaveBeenCalledOnce();
+
+        await searchFor('typed words');
+        await does(() => lastAsked().answer([result('t')]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+
+        await searchFor('nothing like it');
+        await does(() => lastAsked().answer([]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+
+        // An answer a later search overtook is not this one's.
+        await searchFor('first');
+        const overtaken = lastAsked();
+        await searchFor('second');
+        await does(() => overtaken.answer([result('x')]));
+        expect(onFound).toHaveBeenCalledTimes(2);
+        await does(() => lastAsked().answer([result('y')]));
+        expect(onFound).toHaveBeenCalledTimes(3);
+    });
+
+    it('tells of a candidate found by the window\'s own first search', async () => {
+        const onFound = vi.fn();
+        await draw(named, { onFound });
+        await does(() => lastAsked().answer([result('a')]));
+        expect(onFound).toHaveBeenCalledOnce();
+    });
+
+    it('tells of a search by hand (the box submitted), not of the window\'s own first search nor of another tab', async () => {
+        const onSearchByHand = vi.fn();
+        await draw(named, { onSearchByHand });
+        expect(env.asked).toHaveLength(1);
+        expect(onSearchByHand).not.toHaveBeenCalled();
+
+        // Another tab only looks: it searches there, and tells nothing.
+        await does(() => search.setSource('kugou'));
+        expect(env.asked).toHaveLength(2);
+        expect(onSearchByHand).not.toHaveBeenCalled();
+
+        await searchFor('typed words');
+        expect(onSearchByHand).toHaveBeenCalledOnce();
     });
 });

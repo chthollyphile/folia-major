@@ -53,6 +53,7 @@ export const useVisualizerModeStepper = (modes: VisualizerMode[]) => {
                 subtitle: t('notifications.visualizerSwitched', {
                     mode: stateVisualizer.randomVisualizerModePerSong ? t('ui.visualizerRandom') : getVisualizerModeLabel(stateVisualizer.visualizerMode, key => t(key)),
                 }),
+                channel: 'visualizer-mode',
             });
         }, STEP_NOTIFY_DELAY_MS);
     }, [cancelScheduledNotify, t]);

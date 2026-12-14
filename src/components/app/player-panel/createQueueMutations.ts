@@ -56,7 +56,7 @@ export const createQueueMutations = ({
             setStatusMsg({
                 type: 'success',
                 text: queueAddBehavior === 'next' ? t('status.insertedToNext') : t('status.queueUpdated'),
-                nonce: Date.now(),
+                channel: 'queue-edit',
                 durationMs: 1200,
             });
         }
@@ -117,7 +117,7 @@ export const createQueueMutations = ({
         setStatusMsg({
             type: 'success',
             text: t(statusKey).replace('{{count}}', String(result.affectedCount)),
-            nonce: Date.now(),
+            channel: 'queue-edit',
             durationMs: 1600,
         });
         return true;

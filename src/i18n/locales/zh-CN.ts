@@ -593,6 +593,7 @@ export default {
     "settings": "设置",
     "more": "更多",
     "pageTools": "本页工具",
+    "finiteWall": "有限墙模式",
     "scanProgress": "扫描 {{percent}}%",
     "connect": "连接在线平台",
     "noMatch": "没有匹配的条目",
@@ -703,7 +704,16 @@ export default {
     "noPlaylists": "没有可以加入的歌单",
     "actionFailed": "没有成功",
     "actionStale": "这一项已经不在原处，请再试一次",
-    "actionUnsupported": "这个集合不支持这个操作"
+    "actionUnsupported": "这个集合不支持这个操作",
+    "deleteMode": "移除歌曲",
+    "deleteModeTitle": "移除模式",
+    "deleteModeHint": "按 × 把歌移出这张歌单，文件和曲库不受影响",
+    "deleteModeCount": "已移出 {{count}} 首，退出移除模式时保存",
+    "deleteModeUndo": "撤销",
+    "deleteModeRedo": "重做",
+    "deleteModeDone": "完成",
+    "deleteModeRemoveItem": "把「{{title}}」移出歌单",
+    "deleteModeSaved": "已从歌单移出 {{count}} 首"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "未登录",
@@ -795,6 +805,7 @@ export default {
     "temperaReset": "凝彩参数已重置",
     "lumiereReset": "绘光参数已重置",
     "nebbiaReset": "雾笺参数已重置",
+    "tuneReset": "调谐参数已重置",
     "metaphorReset": "隐喻参数已重置",
     "hanabiReset": "花火参数已重置",
     "machiReset": "町景参数已重置",
@@ -1400,6 +1411,7 @@ export default {
       "visualizer-picker": { "title": "选择可视化", "description": "浏览歌词动画模式，点击即可切换" },
       "background-picker": { "title": "选择背景", "description": "浏览背景布局，点击即可切换" },
       "visualizer-still": { "title": "可视化：静止", "description": "切换到低占用的静态可视化" },
+      "visualizer-tune": { "title": "切换到可视化：调谐", "description": "切换到调谐：字符画场景里漂过的像素歌词，有个小角色陪你听" },
       "settings-scene": { "title": "场景设置", "description": "打开场景窗口" },
       "scene-cinema": { "title": "场景：影厅", "description": "播放页变成影厅，你的歌词样式和背景放在荧幕上" },
       "scene-exit": { "title": "退出场景", "description": "播放页回到歌词样式和背景" },
@@ -1544,6 +1556,7 @@ export default {
     "visualizerTemporary": "临时工作台",
     "visualizerMode": "模式",
     "visualizerStill": "静止",
+    "visualizerTune": "调谐",
     "visualizerClassic": "流光",
     "visualizerCadenze": "心象",
     "visualizerPartita": "云阶",
@@ -3138,7 +3151,7 @@ export default {
     "localLibraryFillNever": "这次启动后还没有在后台补全过",
     "localLibraryFillCancel": "停止",
     "localLibraryFillMissing": "为缺失项匹配全部",
-    "localLibraryFillMissingDesc": "曲库里缺歌名、歌手、专辑或封面（开关开着的）的歌都排进后台，以前没找到的也再找一次",
+    "localLibraryFillMissingDesc": "曲库里缺歌名、歌手、专辑或封面（开关开着的）的歌都排进后台，以前没找到的也再找一次；已经停止自动搜歌词的歌，播放时也会重新搜",
     "localLibraryFillMissingAction": "开始匹配",
     "localLibraryFillMissingSwitchesOff": "歌名、歌手、专辑、封面都关着，没有要补的项",
     "localLibraryFillMissingNoSource": "现在没有能匹配本地歌的音源",
@@ -3149,7 +3162,7 @@ export default {
     "localLibraryRestoreAllDesc": "自动匹配改写的歌名、歌手、专辑和封面改回文件里的；手动改过的保留",
     "localLibraryRestoreAllAction": "还原",
     "localLibraryRestoreAllRunning": "正在还原…",
-    "localLibraryRestoreAllConfirm": "曲库里所有被自动匹配改写的歌名、歌手和专辑都改回文件标签里的值，自动换成的在线封面改回本地封面。手动改过的不动，存着的在线匹配结果也保留。还原后不会马上重新补全：等你下次点「为缺失项匹配全部」或文件有变化，才会再补文件里缺的项。这一步不能撤销。",
+    "localLibraryRestoreAllConfirm": "曲库里所有被自动匹配改写的歌名、歌手和专辑都改回文件标签里的值，自动换成的在线封面改回本地封面。手动改过的不动；自动匹配存下的在线匹配结果一并清掉，手动选的匹配保留。还原后不会马上重新补全：等你下次点「为缺失项匹配全部」或文件有变化，才会再补文件里缺的项。这一步不能撤销。",
     "localLibraryRestoreAllDone": "已还原 {{count}} 首歌",
     "localLibraryRestoreAllNothing": "没有被自动匹配改写过的歌",
     "localLibraryRestoreAllFailed": "还原失败",
@@ -4318,6 +4331,29 @@ export default {
     "lyricAntialiasOff": "关",
     "lyricRenderSection": "渲染",
     "metaphorFontSizeAutoNotice": "隐喻的歌词字号由每个镜头的机位决定；通用字体尺寸设置在此模式下只影响底部字幕。",
+    "tuneCharacter": "角色与场景装饰",
+    "tuneName_original": "原版",
+    "tuneName_chatgpt": "ChatGPT",
+    "tuneName_claude": "Claude",
+    "tuneName_deepseek": "DeepSeek",
+    "tuneName_gemini": "Gemini",
+    "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
+    "tuneFontCredit": "像素歌词用的是基于 Fusion Pixel Font 的子集（合并了 Ark Pixel、Galmuri、BoutiqueBitmap9x9），按 SIL Open Font License 1.1 授权。",
+    "tuneFontCreditLink": "字体主页",
+    "tuneScene": "场景",
+    "tuneSceneNext": "切换场景",
+    "tuneSceneHint": "「自动」按歌曲挑场景；选定一个以后每首歌都用它。",
+    "tuneKeywordColors": "关键字着色",
+    "tuneKeywordColorsHint": "主题里的关键字在歌词横幅上各用自己的颜色；关掉后和别的字一样是墨色。",
+    "tuneScene_auto": "自动",
+    "tuneScene_flight": "飞行",
+    "tuneScene_hills": "山丘",
+    "tuneScene_room": "屋里",
+    "tuneScene_snow": "雪地",
+    "beatEffect_tuneActorBeat": "角色随拍",
+    "beatEffect_tuneActorBeatDesc": "跟着 beat_this 识别的节拍：小角色每拍点头或踏步，高能段在重拍上跳起来，拿着吉他时按拍扫弦。关掉以后改按低音的起音估拍子。",
     "metaphorCameraSection": "镜头",
     "metaphorCutPace": "切换快慢",
     "metaphorCutPaceHint": "一句歌词里切几个镜头：越大切得越勤。切点落在词开唱的时刻上。",
@@ -4897,6 +4933,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "QQ 音乐不公开歌单",
         "description": "登录后，自己创建的不公开歌单也能读取歌曲，并支持真正的分页加载。自建后端需要升级到 qq-music-api 3.1.2 或更新版本；旧后端会自动回退，读不到时会明确提示「不是公开歌单」，不再静默显示为空。"
+      }
+    },
+    "v0_8_4": {
+      "intro": "欢迎来到 0.8.4「Fresco Update SP1」：修复了一些网络环境下启动十秒左右就闪退的问题（连不上 GitHub、更新检查改问镜像时触发）。还没看过 0.8.3 的话，下面是这次重大更新的内容：网易云改由社区音源模组提供，没装的平台也能匿名取到歌词；本地曲库以文件标签为准、在线只补缺；新增歌词样式「调谐」；Bravais 首页信息条在宽窗口里变成两栏。",
+      "communitySources": {
+        "title": "网易云成了社区模组",
+        "description": "网易云不再内置，改由社区音源模组提供，在模组市场一键安装，市场还能直接安装和更新 GitHub 上发布的音源模组。全新安装默认打开社区模组。内置的汽水音源已移除，老用户可以保留官方签名的存档版。"
+      },
+      "lyricFallback": {
+        "title": "匿名歌词保底",
+        "description": "没装某个平台或平台还没就绪时，从 QQ 音乐、酷狗、网易云的网页接口匿名取歌词、歌曲信息和副歌，结果标「匿名」。在「设置 → 音源」开关。匹配也认得歌手别名和标题里的译名了。"
+      },
+      "localLibrary": {
+        "title": "本地曲库",
+        "description": "本地歌以文件标签为准，在线数据只补缺。新增「设置 → 本地曲库」：在线补全开关、忽略规则、文件夹监视。播放页可以编辑歌曲信息、一键还原成文件里的，本地页签按对象分组，能直接匹配歌词和元数据。"
+      },
+      "tune": {
+        "title": "歌词样式：调谐",
+        "description": "字符画场景里漂着像素歌词，有个小角色陪你听：随音乐和歌词做动作，闲着时做些桌宠小动作，唱到关键字会拿出道具。控制页签里能一键切换场景，歌词关键字按主题配色。"
+      },
+      "bravaisHome": {
+        "title": "Bravais 首页",
+        "description": "窗口够宽时，首页中间的信息条加宽成「书背 + 目录页」两栏，本页工具里多了有限墙模式开关。Folia 歌单有了移除模式，列表和墙上都能按 X 把歌移出。"
+      },
+      "moreDetails": {
+        "title": "更多改进",
+        "description": "修复部分网络下启动后闪退：更新检查、模组市场和音源的请求碰到服务器回异常状态码时，只算这次请求失败，不再让应用退出。提示改到右侧，同类提示原地替换、不再刷屏。可以导出和导入全部设置。漫游背景新增字符画效果。修复 Windows 上高采样率音源导出视频失败。"
+      }
+    },
+    "v0_8_3": {
+      "intro": "欢迎来到 0.8.3「Fresco Update」：这是一次重大更新。网易云改由社区音源模组提供，没装的平台也能匿名取到歌词；本地曲库以文件标签为准、在线只补缺；新增歌词样式「调谐」；Bravais 首页信息条在宽窗口里变成两栏。",
+      "communitySources": {
+        "title": "网易云成了社区模组",
+        "description": "网易云不再内置，改由社区音源模组提供，在模组市场一键安装，市场还能直接安装和更新 GitHub 上发布的音源模组。全新安装默认打开社区模组。内置的汽水音源已移除，老用户可以保留官方签名的存档版。"
+      },
+      "lyricFallback": {
+        "title": "匿名歌词保底",
+        "description": "没装某个平台或平台还没就绪时，从 QQ 音乐、酷狗、网易云的网页接口匿名取歌词、歌曲信息和副歌，结果标「匿名」。在「设置 → 音源」开关。匹配也认得歌手别名和标题里的译名了。"
+      },
+      "localLibrary": {
+        "title": "本地曲库",
+        "description": "本地歌以文件标签为准，在线数据只补缺。新增「设置 → 本地曲库」：在线补全开关、忽略规则、文件夹监视。播放页可以编辑歌曲信息、一键还原成文件里的，本地页签按对象分组，能直接匹配歌词和元数据。"
+      },
+      "tune": {
+        "title": "歌词样式：调谐",
+        "description": "字符画场景里漂着像素歌词，有个小角色陪你听：随音乐和歌词做动作，闲着时做些桌宠小动作，唱到关键字会拿出道具。控制页签里能一键切换场景，歌词关键字按主题配色。"
+      },
+      "bravaisHome": {
+        "title": "Bravais 首页",
+        "description": "窗口够宽时，首页中间的信息条加宽成「书背 + 目录页」两栏，本页工具里多了有限墙模式开关。Folia 歌单有了移除模式，列表和墙上都能按 X 把歌移出。"
+      },
+      "moreDetails": {
+        "title": "更多改进",
+        "description": "提示改到右侧，同类提示原地替换、不再刷屏。可以导出和导入全部设置。漫游背景新增字符画效果。修复 Windows 上高采样率音源导出视频失败。"
       }
     },
     "v0_8_2": {
@@ -5569,6 +5659,8 @@ export default {
     "lyricOriginOnline": "自动匹配",
     "lyricOriginManual": "手动匹配",
     "lyricOriginMod": "模组提供",
+    "lyricOriginSearchStopped": "未找到 · 已停止自动搜索",
+    "lyricOriginSearchStoppedHint": "连续两次没有搜到这首歌的歌词，播放时不再自动联网搜索。在「匹配歌词」里点搜索或选定歌词、或运行「自动匹配最佳歌词」后恢复；改了歌名、歌手、换了文件或多开了音源也会恢复；打开「自动使用最佳歌词」也会恢复。",
     "restoreToFileMetadata": "还原为文件元数据",
     "restoreToFileMetadataHint": "把被自动匹配改掉的标题、歌手、专辑和封面换回文件里的；手动改过的不动",
     "restoreToFileMetadataNothing": "这首歌没有被自动匹配改过的信息",
@@ -5941,7 +6033,6 @@ export default {
     "favoritesDesc": "已标星歌曲",
     "addToQueue": "加入播放队列",
     "createPlaylist": "新建歌单",
-    "fetchingLyrics": "正在匹配歌词...",
     "lyricsFromNetease": "歌词来自网易云音乐",
     "saveSettings": "保存设置",
     "clearSettings": "清除设置",
@@ -6588,7 +6679,7 @@ export default {
       "seen": "已看过"
     },
     "summaries": {
-      "bravais_seam": "墙中间那道缝：三档开合、首页的页签与工具格、过滤和搜索的区别。",
+      "bravais_seam": "墙中间那道缝：三档开合、首页的书背与目录页、过滤和搜索的区别。",
       "queue_shuffle": "Folia 没有随机播放模式，而是打乱队列；以及打乱队列的四个入口。",
       "audio_equalizer": "十段均衡和效果链；拖动推子会改写自定义槽。",
       "vis_playground": "预览上的三块隐藏点击区。",
@@ -6724,13 +6815,17 @@ export default {
         "hoverRow": "悬停的一行",
         "linkedTile": "墙上同一首",
         "homePage": "首页",
-        "homeSeam": "首页窄缝",
+        "homeSeam": "首页信息条",
+        "homeSpine": "书背",
+        "homeContents": "目录页",
         "tabs": "一级页签",
         "tabLocal": "本地",
         "sections": "二级切换",
         "shortcuts": "直达入口",
+        "pageTools": "本页工具",
         "account": "账户入口",
-        "tools": "工具格",
+        "obi": "腰封",
+        "tools": "app 工具",
         "searchTool": "搜索在线平台",
         "homeMore": "⋯",
         "menuPopup": "⋯ 菜单",
@@ -7242,8 +7337,8 @@ export default {
     "scenes": {
       "bravaisSeamLevels": "三档：完整、书脊、折叠",
       "bravaisSeamCollection": "集合与歌手页的信息条",
-      "bravaisSeamHomeNavigation": "首页：页签、二级切换与直达",
-      "bravaisSeamHomeDock": "账户入口与工具格",
+      "bravaisSeamHomeNavigation": "首页：书背与目录页",
+      "bravaisSeamHomeDock": "账户入口与 app 工具",
       "bravaisSeamFilter": "过滤当前页，和搜索不是一回事",
       "bravaisSeamTools": "右下角的墙面工具",
       "queueShuffleNoMode": "没有随机模式，只有打乱队列",
@@ -7408,14 +7503,17 @@ export default {
         "collectionAbout": "大标题下面是这一层的说明：歌单简介、专辑介绍。歌手页这一块是头像、名字和简介，排得像书勒口上的作者简介。正文长了会截断，点一下展开。",
         "collectionActions": "播放全部、加入队列，行尾的星标是收藏（能收藏的集合才有）。歌手页上这两颗只管热门歌曲。",
         "collectionList": "「列表」把信息条加宽成歌曲列表，面包屑多出一级「列表」。悬停一行，墙上同一首的磁贴跟着亮起；单击转到它，双击播放。返回先关列表。",
-        "homeTabs": "首页的信息条是一道窄缝：最上面是「书库」和折叠，下面竖排着一级页签——Folia、当前的在线音源、本地、Navidrome。在线音源那一个显示的是当前音源的名字，换音源在账户那里换。",
+        "homeBook": "窗口够宽（1100px 以上）时，首页的信息条像一本摊开的书：左边一条书背，放页签、账户和 app 工具；右边一页目录，放这一页的分区、直达和本页工具。窗口窄了，它退回一道 120px 的窄缝，东西大多还在，多数只剩图标。",
+        "homeTabs": "书背最上面是「书库」和折叠，下面竖排着一级页签，写的是全名：Folia、当前的在线音源、本地、Navidrome，选中的那个是一块实底。在线音源那一个显示的是当前音源的名字，换音源在账户那里换。",
         "homeFlip": "换页签时整条信息条翻一次，墙也整面换成那一页的内容。键盘上 F6 / Shift + F6 轮换页签。",
-        "homeSections": "选中一组之后，下面多一列二级切换：在线音源的歌单、推荐、探索、专辑，本地和 Navidrome 的文件夹、专辑、艺术家、歌单……只有选中的那项竖着写出名字，其余只留图标，悬停看全名。",
-        "homeShortcuts": "下面那几列竖排小字是直达入口：我喜欢的音乐、私人 FM、全部歌曲……点它和点墙上那张卡一样，私人 FM 直接开播。地方不够时，它们挪进「⋯」。",
-        "dockAccount": "工具格正上方是账户入口：登录了是头像和昵称，没登录时是「连接在线平台」。点它打开登录窗口，换平台、登录、退出都在里面。",
-        "dockTools": "最底下四格：搜索在线平台、设置、队列拼贴（进入 Lattice）和「⋯」。",
-        "dockMenu": "其余的都在「⋯」里：这一页签的项在前（过滤当前页、目录、管理隐藏、导入……），分隔线之后是「回到播放页」这类去处。",
-        "dockStage": "开着舞台模式时，工具格最上面多一整行「舞台」，点它打开舞台播放器。",
+        "homeSections": "目录页顶上是页名，下面像书的目录一样一行一项列出这一页的分区：在线音源的歌单、推荐、探索、专辑，本地和 Navidrome 的文件夹、专辑、艺术家……每行是序号、全名和图标，选中的那行是强调色。",
+        "homeShortcuts": "「直达」下面是直达入口：我喜欢的音乐、私人 FM、全部歌曲……图标加名字一项一行。点它和点墙上那张卡一样，私人 FM 直接开播。",
+        "homePageTools": "目录页最底下是「本页工具」：这一页有「过滤当前页」「有限墙模式」的话，它们排在最前，后面是这一页签自己的动作——本地是目录、导入文件夹、刷新，Folia 是新建歌单、导入歌单这些。最多四项成行，排不下的在「⋯」里。",
+        "dockAccount": "登录之后，账户入口是书背下部那颗头像，下面一道短线和工具隔开。点它打开登录窗口，换平台、登录、退出都在里面。",
+        "dockTools": "头像下面竖着一列 app 工具：搜索在线平台、设置、队列拼贴（进入 Lattice）和「⋯」。",
+        "dockMenu": "「⋯」从书背往目录页上弹出：没排进本页工具的项在前（比如「管理隐藏」），分隔线之后是「回到播放页」这类去处。",
+        "dockStage": "开着舞台模式时，工具列最上面多一颗「舞台」，点它打开舞台播放器。",
+        "dockObi": "还没登录时，头像换成一条横跨书背和目录页的腰封：「连接在线平台」，下面一行写着当前平台和「未登录」。点它打开同一个登录窗口；在线音源和 Folia 页签上都有它，登录之后它收起，换回书背上的头像。",
         "filterType": "想在这面墙里找东西，直接在墙上打字：信息条里冒出一道过滤输入位，墙收成以信息条为中心、只剩匹配项的一小片。",
         "filterKeys": "过滤不联网，只收窄眼前这面墙。Esc 有词先清空，再按一次结束输入；↓ 或 Enter 把焦点交给墙上第一张。",
         "filterSearch": "放大镜才是搜索在线平台（首页上也可以按 /）：整条信息条换成带框的搜索框，提交之后去搜索页看结果。",

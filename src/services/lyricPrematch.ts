@@ -7,8 +7,10 @@ import type { SongResult } from '../types';
 // settings changed since is matched again. The play takes the match (`take`): one made for the same inputs, fresh and
 // not failed, is used as it is, or waited for while it is still under way, so the prematch and the play send one
 // request between them; otherwise the play runs its own, and a prematch asked for the song meanwhile joins that one.
-// Only a hit made ahead of time is handed to the play (`isHit`): a prematch that found nothing may have met a source
-// out of reach for a moment, so the play asks again as it would have without it.
+// Only what the song's own rules call an answer is handed to the play (`isHit`, given with each prematch): a hit, and
+// for a local song also a search that found nothing with every source answering (localLyricsMatch.ts, which counts
+// that miss at the play). Anything else (nothing found with a source out of reach for a moment) is not: the play asks
+// again as it would have without it.
 // A match is let go when its song is no longer next or playing (`retain`, at every prefetch pass), when it fails or
 // finds nothing, or after LYRIC_PREMATCH_TTL_MS. The rules of each kind of song live with its own match (localLyricsMatch.ts, and for
 // Navidrome components/app/playback/start/navidromeLyricMatch.ts, which a service may not import: it hands its
@@ -120,8 +122,8 @@ export const createLyricPrematchStore = (deps: { now: () => number; ttlMs?: numb
             if (usable(existing, fingerprint)) {
                 try {
                     const found = await join(existing);
-                    // A prematch's hit; another play's own match takes whatever it found (begin: a play's isHit is
-                    // `anything`), so it is this play's answer too.
+                    // A prematch's answer (its isHit); another play's own match takes whatever it found (begin: a
+                    // play's isHit is `anything`), so it is this play's answer too.
                     if (existing.isHit(found)) return found as T;
                     // It found nothing: the play asks on its own, as it would have without it.
                 } catch {

@@ -33,7 +33,7 @@ vi.mock('@/stores/usePlaybackStore', () => ({
     ),
     setPlayerState: storeMock.setPlayerState,
 }));
-vi.mock('@/stores/useStatusMessageStore', () => ({ setStatusMessage: vi.fn() }));
+vi.mock('@/stores/useStatusMessageStore', () => ({ setStatusMessage: vi.fn(), sayStatusResult: vi.fn() }));
 vi.mock('@/stores/motionSignals', () => ({ currentTime: { set: vi.fn(), get: () => 0 } }));
 
 const { usePlaybackTransportController } = await import('@/components/app/playback/bridges/usePlaybackTransportController');

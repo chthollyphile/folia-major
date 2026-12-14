@@ -3,6 +3,8 @@
 // 什么样的模块要登记：有两个以上阶段的状态机、自己排队或调度的模块、靠计数或令牌判断“还是不是刚才那一次”的异步模块，
 // 也就是“动作的先后顺序会改变结果”的代码。这类代码的毛病出在作者没想到的交错上，单测只走想到的几条顺序。
 // 新写或大改这样的模块时，在同一个 PR 里加模型并登记在这里；`invariants` 写模型保证了什么，审查时对着看够不够。
+// 日常改动跑 `npm run test:formal:changed`（`module` 改了对应模型一定跑，补上 vi.mock、createRequire 这类模块图看不到的依赖），
+// 提交 PR 前或改了共用部分跑全量 `npm run test:formal`；CI 跑全量。
 
 /** @typedef {{ module: string, model: string, invariants: string }} FormalModelEntry */
 
@@ -71,7 +73,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/services/localMetadataFill.ts',
         model: 'test/formal/localMetadataFillWrites.model.test.ts',
-        invariants: '还原、取消、全关之后，之前开始的那次不再写库、它的封面不再开始下载、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal，封面那一路一起放弃）；每次写库和下载都带着 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着，同一首先后两张封面只留后一张；决定写缓存的那一刻库里显示着这张；库里不再显示的封面（还原、取消、全关、只关封面开关、文件变了），还在下的、还在写缓存的都已 abort',
+        invariants: '还原、取消、全关之后，之前开始的那次不再写库、它的封面不再开始下载、不再写封面缓存（在跑的都已 abort，写库在事务里看 signal，封面那一路一起放弃）；还原忘掉存着的自动匹配并记成 restored，还原前开始的那次写不进匹配；还原过的歌在读库晚于还原的带 force 入队或文件变化之前补缺不再碰它，入队（带不带 force 都一样）读在还原前、排进在还原后也一样；每次写库和下载都带着 signal；全关时不发搜索和封面下载；封面缓存里有的在线封面，库里这首一定还显示着，同一首先后两张封面只留后一张；决定写缓存的那一刻库里显示着这张；库里不再显示的封面（还原、取消、全关、只关封面开关、文件变了），还在下的、还在写缓存的都已 abort',
     },
     {
         module: 'src/services/localMetadataCoverLane.ts',
@@ -97,6 +99,36 @@ export const FORMAL_MODELS = [
         module: 'src/components/app/local-song-edit/localSongEdit.ts',
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
         invariants: '可还原的答案总记在正在放的歌名下；有答案时它来自回来时仍是最后一次的读，旧读晚回来不覆盖；读都回来后答案就是最后一次读的',
+    },
+    {
+        module: 'src/stores/useStatusMessageStore.ts',
+        model: 'test/formal/statusMessageStore.model.test.ts',
+        invariants: 'key 不重复，最多 5 张，每个频道最多一张；了结过的加载器不以 loading 留在栈里、也不晚些冒出来；取消只拿掉自己那张；完成、失败把自己那张原地变成结果、key 不变，不论它压在第几层；都了结、计时器放完后没有常驻的 loading 卡；只看栈顶、频道不去重这两种回退模型都抓得到',
+    },
+    {
+        module: 'src/services/localLyricSearchStop.ts',
+        model: 'test/formal/localLyricSearchStop.model.test.ts',
+        invariants: '没联系上或抛错的搜索不计数也不清零；每一步计数最多加一；没有播放在等的预匹配不写库；有播放在等（自己发的、加入预匹配的、或从内存取走预匹配的）的干净没搜到按规则计数：同一组输入且来源没多出来时接着计，离上次计数不到 30 分钟不计也不清零，否则从一开始；计数到上限且来源没多出来时播放和预匹配都不再发搜索，来源多出来就又会搜；没停又没有可取的预匹配时播放发一个搜索；没联系上或抛错的预匹配不留给播放；解除之后计数为零，解除前开始的搜索在解除后不计数，播放拿到解除前的预匹配的没搜到时自己再问；命中后不留计数；放着不管（都没搜到或都没联系上）时每次播放都了结；分两个模型走尽（解除和改名、来源增减），时间用离散的「过 30 分钟」动作推进；变异（没联系上也计数、去掉停止判断、去掉解除代数、预匹配留下没联系上的、预匹配不留干净没搜到的、命中不清计数、去掉 30 分钟间隔、不看来源集合、少了来源也重计、解除前的预匹配照样算数、来源按准备时而不是开搜时记）都抓得到；去掉同一次搜索去重抓不到，因为两次计数同一时刻发生，被 30 分钟间隔挡住',
+    },
+    {
+        module: 'src/services/localLyricsMatch.ts',
+        model: 'test/formal/localLyricSearchStop.model.test.ts',
+        invariants: '同上：播放匹配和预匹配按解除代数、问了哪些来源和已记过的搜索判断这次没搜到算不算数',
+    },
+    {
+        module: 'src/components/visualizer/tune/mood.ts',
+        model: 'test/formal/tuneMood.model.test.ts',
+        invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，坐着手放下，跳起不超过 0.45 s；有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不挥手；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
+    },
+    {
+        module: 'src/library/suites/bravais/bravaisDeleteSession.ts',
+        model: 'test/formal/bravaisDeleteSession.model.test.ts',
+        invariants: '同一首不会同时在草稿和写入中的批里、也不会进两批；模式关着时没有草稿；草稿退出前都还在歌单里（能撤销）；退出和成功的写入回来时屏幕上的歌不变（不闪回），失败的那批重新出现；已藏起的再按 X 不改状态；写入都回来、模式关着时什么都不藏',
+    },
+    {
+        module: 'src/components/visualizer/tune/pet.ts',
+        model: 'test/formal/tunePet.model.test.ts',
+        invariants: '调谐小角色的桌宠小动作：同时最多一个；要的身体这个停留点不允许、平缓主题下不可保留、音乐的动作进行中时都在 0.3 s 的收尾里；音乐的动作进行中不开始新的；不超过自己的长度；闲置的不在冷却里、不是最近三个之一（别的都做不了时只避开上一个）；开始时长度放得进停留点剩下的时间；关键字道具只在唱着那一行时开始，两次之间至少 25 s、同一个至少 90 s；静态模式什么都没有；坐着、暂停、拖进度、只剩几秒的停留点都走过；站着的空停留点上 20 s 内会做点什么，平缓主题的飞机上 150 s 至少做五个；变异（去掉最近三个、去掉冷却、忙时照样开始、忙时不收尾、关键字两种间隔、关键字等过了那一行、不看停留点、平缓不筛、长度不裁、只剩最近三个时不放宽、静态模式不记冷却）都抓得到',
     },
     {
         module: 'src/services/automix/profileService.ts',

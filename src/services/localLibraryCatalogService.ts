@@ -11,6 +11,7 @@ import {
   getImportedArtistNames,
   splitLocalLibraryArtistNames,
 } from '../utils/localLibraryNames';
+import { forgetOnlineMatch } from '../utils/localSongFieldPlan';
 import { appDatabase } from './appDatabase';
 import { createLocalLibraryAssignment, resolveEntityNames } from './localLibraryCatalogInternals';
 import { assignImportedSongs } from './localLibraryImportCatalog';
@@ -145,21 +146,29 @@ export const applyManualMetadata = async (
   );
 };
 
+/**
+ * Sets every shown name of the song (title, artists, album) back to the file's, manual ones too, with `songPatch`
+ * applied. `forgetOnlineMatch`: "don't use online data", which also forgets the stored online match whatever picked
+ * it (forgetOnlineMatch in utils/localSongFieldPlan.ts), so no lyric match is made from that identity, and no view
+ * falls back to its cover.
+ */
 export const restoreImportedMetadata = async (
   songId: string,
   songPatch: Partial<LocalSong> = {},
+  options: { forgetOnlineMatch?: boolean } = {},
 ): Promise<LocalSong | undefined> => appDatabase.transaction(
   'rw',
   [appDatabase.local_music, appDatabase.local_library_entities, appDatabase.local_library_assignments],
   async () => {
     const song = await appDatabase.local_music.get(songId);
     if (!song) return undefined;
-    const restored: LocalSong = {
+    const patched: LocalSong = {
       ...song,
       ...songPatch,
       title: song.importedMetadata.title,
       titleOrigin: 'import',
     };
+    const restored = options.forgetOnlineMatch && patched.onlineMetadata ? forgetOnlineMatch(patched, Date.now()) : patched;
     const entities = await appDatabase.local_library_entities.toArray();
     const current = await appDatabase.local_library_assignments.get(songId);
     const artistEntityIds = resolveEntityNames(

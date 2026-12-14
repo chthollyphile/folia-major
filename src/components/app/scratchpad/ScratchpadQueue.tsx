@@ -132,8 +132,8 @@ const ScratchpadQueue: React.FC<ScratchpadQueueProps> = ({ queue, expanded, onCo
         setStatusMessage({
             type: 'success',
             text: translate(BATCH_STATUS_KEYS[action], { count: result.affectedCount }),
-            nonce: Date.now(),
             durationMs: 1600,
+            channel: 'queue-edit',
         });
     }, [isLocked]);
 

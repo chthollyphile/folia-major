@@ -32,7 +32,7 @@ export const useLyricFallbackSettingsStore = create<LyricFallbackSettingsState>(
     },
     handleToggleEnabled: (enabled) => {
         get().setEnabled(enabled);
-        setStatusMessage({ type: 'info', text: i18n.t(enabled ? 'notifications.lyricFallbackOn' : 'notifications.lyricFallbackOff') });
+        setStatusMessage({ type: 'info', text: i18n.t(enabled ? 'notifications.lyricFallbackOn' : 'notifications.lyricFallbackOff'), channel: `setting:${LYRIC_FALLBACK_ENABLED_KEY}` });
     },
     toggleEnabled: () => get().handleToggleEnabled(!get().enabled),
 }));

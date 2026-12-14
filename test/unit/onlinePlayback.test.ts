@@ -501,6 +501,19 @@ describe('online QQ lyric candidate plumbing', () => {
         expect(otherArtistNameMock).toHaveBeenCalledExactlyOnceWith(ytmSong);
     });
 
+    // Only local and Navidrome songs search again without the album: an online song's album is its platform's own,
+    // and searching again could hold the song's start by up to one search timeout per source.
+    it('does not ask auto-match to search again without the album', async () => {
+        const ytmSong: SongResult = { ...song, sourceRef: { kind: 'online', providerId: 'ytm', mediaId: 'online-song' } };
+        lyricsMock.mockResolvedValue({ lyrics: null, isPureMusic: false });
+        autoMatchMock.mockResolvedValue(null);
+
+        await loadOnlineSongLyrics(ytmSong, null, null, { isCurrent: () => true, onLyrics: vi.fn(), onDone: vi.fn() });
+
+        expect(autoMatchMock).toHaveBeenCalledOnce();
+        expect(autoMatchMock.mock.calls[0][3].retryWithoutAlbum).not.toBe(true);
+    });
+
     it('reports done before the auto-match search finishes, so audio never waits on it', async () => {
         // onDone is what releases playback. Auto-match asks every provider for a BETTER lyric file
         // and takes seconds when it finds none - an instrumental interlude matches nothing

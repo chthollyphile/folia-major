@@ -50,6 +50,8 @@ export type BravaisItem = {
     /** B9 首页：歌单类卡片可隐藏（右上角眼睛按钮）；hidden 是它此刻在隐藏表里（管理隐藏视图里显示）。 */
     hideable?: boolean;
     hidden?: boolean;
+    /** 集合页的删除模式：右上角常驻 X（移出这张歌单）；点磁贴不展开聚焦卡。 */
+    removable?: boolean;
     /** B9 首页：批量模式里被选中（带勾、不灰）。 */
     selected?: boolean;
     /** B9 首页：灰度 + 半透明（批量模式里没选中的、管理隐藏视图里已隐藏的）。 */

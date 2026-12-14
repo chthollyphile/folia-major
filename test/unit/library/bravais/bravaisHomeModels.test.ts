@@ -15,7 +15,9 @@ import {
     toHomeEntry,
 } from '@/library/suites/bravais/bravaisHomeProjection';
 import { resolveBravaisHomeKey } from '@/library/suites/bravais/bravaisHomeKeys';
-import { resolveSeamTarget } from '@/library/suites/bravais/bravaisSeamTarget';
+import { resolveSeamAxis, resolveSeamTarget, resolveVariantWidth } from '@/library/suites/bravais/bravaisSeamTarget';
+import { splitWidePageActions } from '@/library/suites/bravais/BravaisSeamHomeWide';
+import type { BravaisHomeSeam, BravaisHomeTool } from '@/library/suites/bravais/bravaisHomeModels';
 import { resolveEscapeStep, type BravaisKeyInput } from '@/library/suites/bravais/bravaisKeyboardModel';
 import {
     planWallWave,
@@ -403,12 +405,43 @@ describe('planWallWave', () => {
 describe('home seam target', () => {
     it('widens the narrow home seam into the search box, folded excepted, and opens the directory panel', () => {
         const base = { surface: 'home' as const, level: 'full' as const, viewportWidth: 1440 };
-        expect(resolveSeamTarget(base)).toEqual({ width: 120, variant: 'home' });
+        expect(resolveSeamTarget(base)).toEqual({ width: 272, variant: 'home-wide' });
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1060 })).toEqual({ width: 120, variant: 'home' });
         expect(resolveSeamTarget({ ...base, searchOpen: true })).toEqual({ width: 300, variant: 'search' });
         expect(resolveSeamTarget({ ...base, level: 'spine', searchOpen: true })).toEqual({ width: 300, variant: 'search' });
         expect(resolveSeamTarget({ ...base, level: 'hidden', searchOpen: true })).toEqual({ width: 0, variant: 'none' });
         expect(resolveSeamTarget({ ...base, panelOpen: true, searchOpen: true })).toEqual({ width: 420, variant: 'panel' });
         expect(resolveSeamTarget({ ...base, surface: 'collection', searchOpen: true })).toEqual({ width: 300, variant: 'full' });
+    });
+
+    it('uses the wide home seam (spine + contents page) from a 1100px viewport, vertical seams only', () => {
+        const base = { surface: 'home' as const, level: 'full' as const };
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1099 })).toEqual({ width: 120, variant: 'home' });
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1100 })).toEqual({ width: 272, variant: 'home-wide' });
+        // 书脊、折叠、横向的缝、集合层都没有宽版。
+        expect(resolveSeamTarget({ ...base, level: 'spine', viewportWidth: 1440 })).toEqual({ width: 64, variant: 'home-spine' });
+        expect(resolveSeamTarget({ ...base, level: 'hidden', viewportWidth: 1440 })).toEqual({ width: 0, variant: 'none' });
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1440, horizontal: true })).toEqual({ width: 72, variant: 'home' });
+        expect(resolveSeamTarget({ surface: 'collection', level: 'full', viewportWidth: 1440 })).toEqual({ width: 300, variant: 'full' });
+        // 过滤框的临时展开在首页仍是首页那一套（宽版）。
+        expect(resolveSeamTarget({ ...base, level: 'spine', filterOpen: true, viewportWidth: 1440 })).toEqual({ width: 272, variant: 'home-wide' });
+        expect(resolveVariantWidth('home-wide', 1440)).toBe(272);
+        expect(resolveSeamAxis('home-wide', false)).toBe('x');
+    });
+
+    it('puts filter and finite wall first in the wide page tools, four more rows, the rest in the menu', () => {
+        const tool = (id: BravaisHomeTool['id']): BravaisHomeTool => ({ id, label: id, run: () => undefined });
+        const item = (id: string, priority?: number) => ({ id, label: id, run: () => undefined, priority });
+        const home = {
+            tools: [tool('search'), tool('filter'), tool('finite-wall'), tool('directory'), tool('manage-hidden'), tool('settings'), tool('queue'), tool('player')],
+            menu: [item('import-folder', 2), item('refresh', 3), item('import-playlist', 4), item('no-priority')],
+            menuLabel: 'more',
+            pageToolsLabel: 'page',
+        } as unknown as BravaisHomeSeam;
+        const { promoted, remaining } = splitWidePageActions(home);
+        expect(promoted.map(action => action.id)).toEqual(['filter', 'finite-wall', 'directory', 'import-folder', 'refresh', 'import-playlist']);
+        expect(remaining.tools.map(entry => entry.id)).toEqual(['search', 'settings', 'queue', 'manage-hidden', 'player']);
+        expect(remaining.menu?.map(entry => entry.id)).toEqual(['no-priority']);
     });
 
     it('opens the search box with a slash', () => {

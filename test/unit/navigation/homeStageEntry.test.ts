@@ -62,7 +62,6 @@ const createBaseParams = () => {
         onMatchSong: vi.fn(),
         onPlayNavidromeSong: vi.fn(),
         onAddNavidromeSongsToQueue: vi.fn(),
-        onMatchNavidromeSong: vi.fn(),
         navidromeFocusedAlbumIndex: 0,
         setNavidromeFocusedAlbumIndex: vi.fn(),
         stageSource: 'stage-api' as const,

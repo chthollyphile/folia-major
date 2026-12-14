@@ -304,7 +304,7 @@ describe('a local file', () => {
         expect(mocks.applyLocalSongMatchSelection).toHaveBeenCalledTimes(2);
     });
 
-    it('stores "no match" as the file\'s own data and no automatic matching', async () => {
+    it('stores "no match" as the file\'s own data, forgets the stored match and no automatic matching', async () => {
         await saveLocalSongNoMatch('local-1');
 
         expect(mocks.applyLocalSongMatchSelection.mock.calls).toEqual([[{
@@ -313,6 +313,7 @@ describe('a local file', () => {
             cover: 'embedded',
             lyrics: 'automatic',
             setNoAutoMatch: true,
+            forgetOnlineMatch: true,
         }]]);
     });
 

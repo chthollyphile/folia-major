@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { SongResult } from '../../../types';
 import type { LibraryActionId, LibraryCollectionSurfaceProps } from '../../core/suite/suite.contract';
 import { collectionKey } from '../../core/collection/collectionIdentity';
-import { buildCoreSurfaceParams, buildGridSurfaceState, runGridSurfaceAction } from '../../core/collection/collectionSurface';
+import { NO_RENDERER_SURFACE_ACTIONS, buildCoreSurfaceParams, buildGridSurfaceState, runGridSurfaceAction } from '../../core/collection/collectionSurface';
 import { resolveDeclaredMutationActions } from '../../core/suite/librarySuites';
 import { resolveTrackAlbumLink, resolveTrackArtistLinks } from '../../core/shared/trackLinks';
 import { useCollectionResourceState } from '../../core/collection/resource/useCollectionResourceState';
@@ -27,6 +27,7 @@ import { useBravaisCollectionSeam } from './useBravaisCollectionSeam';
 import { useBravaisLayerRegistration } from './useBravaisLayerRegistration';
 import { useBravaisPopTo } from './useBravaisPopTo';
 import { useBravaisMutationNotice } from './useBravaisMutationNotice';
+import { useBravaisDeleteMode } from './useBravaisDeleteMode';
 import { useBravaisPlaybackMarks } from './useBravaisPlaybackMarks';
 import { useBravaisSessionFocus } from './useBravaisSessionFocus';
 import { projectBravaisSeamAlbum } from './bravaisAlbumModel';
@@ -39,6 +40,7 @@ import { assignAlbumCoverArt } from './bravaisAlbumWall';
 // 双模式（设计稿 §4）：没有过滤时层是无限拼贴（全部条目），过滤时退化为有限拼贴（只放匹配项，严格 rank），清空后翻回
 // 无限拼贴、起点偏移保留——这两种层只差 mode / items / wall.filterKey，stage 按它们翻牌。缝里的集合块、列表面板、
 // 表单态与结果提示的投影在 useBravaisCollectionSeam，过滤在 useBravaisCollectionFilter。
+// Folia 歌单的删除模式（useBravaisDeleteMode）也是有限拼贴：草稿里移出的条目从墙和列表上藏起，其余的带上 X。
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
@@ -83,31 +85,6 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         collectionName: mutationSnapshot.renamedTo ?? collection.name,
     });
 
-    // 命令面板：与网格、TUI 同一个构建函数，按 entry 的声明过滤；bravais 没有网格的三个局部动作（见 entry）。
-    const surfaceParams = buildCoreSurfaceParams({
-        declaredActions,
-        supportsLocalTrackSorting,
-        canReloadOnlineCollection: actions.capabilities.reload.enabled,
-        filteredTrackCount: view.contextTracks.length,
-        isFilterActive: view.isFilterActive,
-        sortField,
-        sortDirection,
-        playFiltered: actions.playScope,
-        shufflePlayFiltered: declaredActions.actions.includes('shuffle-scope') ? actions.shuffleScope : undefined,
-        enqueueFiltered: actions.enqueueScope,
-        collectFiltered: actions.capabilities.collect ? actions.collectScope : undefined,
-        setSortField,
-        setSortDirection,
-        reloadOnlineCollection: actions.reload,
-        mutationSnapshot,
-        mutations,
-    });
-    useGridSurfaceRegistration({
-        isInteractive: isActive,
-        getState: () => buildGridSurfaceState(surfaceParams),
-        run: action => runGridSurfaceAction(action, surfaceParams),
-    });
-
     // 入口：suite 声明了、控制器也说这个集合支持（声明 ∩ 能力）。
     const offered = useMemo(
         () => new Set<LibraryActionId>(mutations ? resolveDeclaredMutationActions(declaredActions, mutationSnapshot.capabilities) : []),
@@ -127,7 +104,7 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
     const albumCoverUrl = collection.type === 'album' ? snapshot?.detail?.coverUrl || wallCoverUrl || undefined : undefined;
     const isAlbum = collection.type === 'album';
     const isFoliaPlaylist = collection.source === 'local' && collection.type === 'playlist' && Boolean(collection.playlistId);
-    const allItems = useMemo(() => {
+    const projectedItems = useMemo(() => {
         const listenCountLabel = (count: number) => t('listeningRank.listenCount', { count });
         // Folia 聚合歌单混着各个来源：每首的副标题带上来源。
         const describe = isFoliaPlaylist ? (track: SongResult) => describeBravaisSourcedTrack(track, t) : describeBravaisTrack;
@@ -135,14 +112,6 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         return isAlbum ? assignAlbumCoverArt(projected, albumCoverUrl) : projected;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- view.playableTracks 跟着音源登记表换新：来源停用、启用后副标题与灰显重算
     }, [albumCoverUrl, isAlbum, isFoliaPlaylist, t, unknownArtist, view.displayTracks, view.entryKeyAt, view.playableTracks]);
-    // 过滤时只放匹配项（序号徽标保留它在整张列表里的位置）。
-    const items = useMemo<readonly BravaisItem[]>(() => {
-        if (!view.matchIndexes) return allItems;
-        const byKey = new Map(allItems.map(item => [item.key, item]));
-        return view.matchIndexes
-            .map(index => byKey.get(view.entryKeyAt(index) ?? ''))
-            .filter((item): item is BravaisItem => Boolean(item));
-    }, [allItems, view]);
     const trackByKey = useMemo(() => {
         const map = new Map<string, SongResult>();
         view.displayTracks.forEach((track, index) => {
@@ -151,6 +120,63 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         });
         return map;
     }, [view]);
+    // 删除模式：进入 = 打开列表面板 + 有限拼贴；草稿里的条目藏起来，退出时整批写进歌单。
+    const notice = useBravaisMutationNotice();
+    const deleteModeEnabled = isFoliaPlaylist && Boolean(mutations) && offers('remove-entry');
+    const deleteMode = useBravaisDeleteMode({
+        layerKey: sessionKey,
+        enabled: deleteModeEnabled,
+        isActive,
+        mutations,
+        trackByKey,
+        notice,
+    });
+    const deleteHidden = deleteMode.hidden;
+    const deleting = deleteMode.active;
+    const allItems = useMemo<readonly BravaisItem[]>(() => {
+        if (!deleting && deleteHidden.size === 0) return projectedItems;
+        const kept = deleteHidden.size > 0 ? projectedItems.filter(item => !deleteHidden.has(item.key)) : projectedItems;
+        return deleting ? kept.map(item => ({ ...item, removable: true })) : kept;
+    }, [deleteHidden, deleting, projectedItems]);
+    // 命令面板：与网格、TUI 同一个构建函数，按 entry 的声明过滤；网格的三个局部动作里 bravais 只声明编辑模式（= 删除模式，见 entry）。
+    const surfaceParams = buildCoreSurfaceParams({
+        declaredActions,
+        supportsLocalTrackSorting,
+        canReloadOnlineCollection: actions.capabilities.reload.enabled,
+        filteredTrackCount: view.contextTracks.length,
+        isFilterActive: view.isFilterActive,
+        sortField,
+        sortDirection,
+        playFiltered: actions.playScope,
+        shufflePlayFiltered: declaredActions.actions.includes('shuffle-scope') ? actions.shuffleScope : undefined,
+        enqueueFiltered: actions.enqueueScope,
+        collectFiltered: actions.capabilities.collect ? actions.collectScope : undefined,
+        setSortField,
+        setSortDirection,
+        reloadOnlineCollection: actions.reload,
+        mutationSnapshot,
+        mutations,
+    }, {
+        ...NO_RENDERER_SURFACE_ACTIONS,
+        // 命令面板的「切换编辑模式」就是删除模式。
+        canEditPlaylist: deleteModeEnabled,
+        isEditMode: deleteMode.active,
+        toggleEditMode: deleteMode.toggle,
+    });
+    useGridSurfaceRegistration({
+        isInteractive: isActive,
+        getState: () => buildGridSurfaceState(surfaceParams),
+        run: action => runGridSurfaceAction(action, surfaceParams),
+    });
+
+    // 过滤时只放匹配项（序号徽标保留它在整张列表里的位置）。
+    const items = useMemo<readonly BravaisItem[]>(() => {
+        if (!view.matchIndexes) return allItems;
+        const byKey = new Map(allItems.map(item => [item.key, item]));
+        return view.matchIndexes
+            .map(index => byKey.get(view.entryKeyAt(index) ?? ''))
+            .filter((item): item is BravaisItem => Boolean(item));
+    }, [allItems, view]);
     const nowPlayingKey = useMemo(() => findNowPlayingKey(items, playbackKey), [items, playbackKey]);
     const queuedKeys = useMemo(
         () => (queuedPlaybackKeys.size ? collectQueuedKeys(items, queuedPlaybackKeys) : NO_KEYS),
@@ -159,7 +185,6 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
 
     // 表单态与结果提示。
     const displayTitle = mutationSnapshot.renamedTo ?? collection.name;
-    const notice = useBravaisMutationNotice();
     const latest = useRef({ trackByKey, actions, view, onOpenAlbum, onOpenArtist, onBack, onDone, declaredActions, focus, filter });
     latest.current = { trackByKey, actions, view, onOpenAlbum, onOpenArtist, onBack, onDone, declaredActions, focus, filter };
     const tracksFor = useCallback((scope: BravaisPlaylistScope): SongResult[] => {
@@ -201,6 +226,7 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         trackByKey,
         forms,
         notice,
+        deleteMode: deleteModeEnabled ? { active: deleting, toggle: deleteMode.toggle, model: deleteMode.model } : undefined,
     });
 
     // 回调身份稳定：执行时读最新的映射、动作与导航（层描述因此只在数据变化时换身份）。
@@ -332,7 +358,7 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         key: sessionKey,
         sessionKey,
         surface: 'collection',
-        mode: view.isFilterActive ? 'finite' : 'infinite',
+        mode: view.isFilterActive || deleting ? 'finite' : 'infinite',
         items,
         seam,
         isInteractive: isActive,
@@ -356,7 +382,7 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         wall,
         entries,
         locate,
-    }), [callbacks, entries, focus.initialKey, isActive, items, locate, popTo, nowPlayingKey, queuedKeys, seam, sessionKey, view.isFilterActive, wall]);
+    }), [callbacks, deleting, entries, focus.initialKey, isActive, items, locate, popTo, nowPlayingKey, queuedKeys, seam, sessionKey, view.isFilterActive, wall]);
     useBravaisLayerRegistration('top', layer, isPresent);
 
     // 不可见的锚点：铺满但不接指针，画面全在 stage 里。Ponder 的页面标记（bravais-wall）要有尺寸才参与解析。
@@ -366,7 +392,7 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
             data-library-surface="collection"
             data-ponder-page-scope="bravais-wall"
             data-bravais-layer={sessionKey}
-            data-bravais-mode={view.isFilterActive ? 'finite' : 'infinite'}
+            data-bravais-mode={view.isFilterActive || deleting ? 'finite' : 'infinite'}
             aria-hidden
             className="pointer-events-none fixed inset-0"
         />

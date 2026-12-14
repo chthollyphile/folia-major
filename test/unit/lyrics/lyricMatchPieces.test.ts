@@ -22,6 +22,9 @@ const env = vi.hoisted(() => ({
     saveNavidromeNoMatch: vi.fn(),
     saveLocal: vi.fn(),
     saveLocalNoMatch: vi.fn(),
+    /** The options the piece gave the search the last time it drew. */
+    searchOptions: null as null | { onSearchByHand?: () => void; onFound?: () => void },
+    forgetMisses: vi.fn(async () => []),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -34,7 +37,13 @@ vi.mock('@/components/modal/lyric-match/LyricMatchWindow', () => ({
         return null;
     },
 }));
-vi.mock('@/components/modal/lyric-match/useLyricMatchSearch', () => ({ useLyricMatchSearch: () => env.search }));
+vi.mock('@/components/modal/lyric-match/useLyricMatchSearch', () => ({
+    useLyricMatchSearch: (_song: unknown, _info: unknown, options: typeof env.searchOptions) => {
+        env.searchOptions = options;
+        return env.search;
+    },
+}));
+vi.mock('@/services/localLyricSearchStop', () => ({ forgetLocalSongLyricSearchMisses: env.forgetMisses }));
 vi.mock('@/components/shared/useConfirmDialog', () => ({ useConfirmDialog: () => ({ ask: async () => true, dialog: null }) }));
 vi.mock('@/services/onlineMusic/songMetadata', () => ({
     getProviderSongMetadata: () => ({ artists: [], album: null, durationMs: 1000, coverUrl: null, aliases: [], translatedNames: [] }),
@@ -52,6 +61,7 @@ vi.mock('@/components/modal/lyric-match/navidromeSongMatch', () => ({
 }));
 vi.mock('@/components/modal/lyric-match/localSongMatch', () => ({
     getLocalSongMatchFailureKey: (applied: { failed?: string }) => applied.failed ?? null,
+    localSongLyricMatchInfo: () => ({ title: 'L', artist: '', album: '', durationMs: 100 }),
     saveLocalSongMatch: env.saveLocal,
     saveLocalSongNoMatch: env.saveLocalNoMatch,
 }));
@@ -169,6 +179,26 @@ describe('the three kinds of lyric match window, between the window and the save
         expect(second.choice.useOnlineCover).toBeUndefined();
         expect(second.choice.useOnlineMetadata).toBeUndefined();
         expect(onMatch.mock.calls).toEqual([[undefined], [undefined]]);
+    });
+
+    it('a local file: a search by hand in the window lets the song\'s stopped automatic lyric search go again', async () => {
+        env.forgetMisses.mockClear();
+        await draw(LocalSongLyricMatch, localSong);
+        expect(env.forgetMisses).not.toHaveBeenCalled();
+        await act(async () => {
+            env.searchOptions?.onSearchByHand?.();
+        });
+        expect(env.forgetMisses.mock.calls).toEqual([[['l1']]]);
+    });
+
+    it('a local file: a search of the window that finds a candidate lets the song\'s stopped automatic lyric search go again', async () => {
+        env.forgetMisses.mockClear();
+        await draw(LocalSongLyricMatch, localSong);
+        expect(env.forgetMisses).not.toHaveBeenCalled();
+        await act(async () => {
+            env.searchOptions?.onFound?.();
+        });
+        expect(env.forgetMisses.mock.calls).toEqual([[['l1']]]);
     });
 
     it('a local file: no hand-over after a "no" to the question, and what could not be applied goes with the hand-over', async () => {
