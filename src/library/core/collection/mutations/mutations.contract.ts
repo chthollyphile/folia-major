@@ -140,6 +140,11 @@ export interface CollectionMutationController {
     /** 宿主同步最新输入；能力随之重算，有变化才通知。 */
     update(inputs: Partial<CollectionMutationInputs>): void;
     removeEntry(entry: LibraryEntryRef): Promise<LibraryMutationResult>;
+    /**
+     * 一次移除好几条，一次写入（能力同 removeEntry）。现在只有 Folia 歌单支持，别的集合返回 unsupported；
+     * 其中任何一条正在删时整批返回 busy，什么都不写。
+     */
+    removeEntries(entries: readonly LibraryEntryRef[]): Promise<LibraryMutationResult>;
     toggleSubscribe(): Promise<LibraryMutationResult>;
     /** 名字去掉首尾空白；空或与当前显示的名字（renamedTo ?? 描述的名字）相同时什么都不做并返回 ok。 */
     rename(name: string): Promise<LibraryMutationResult>;

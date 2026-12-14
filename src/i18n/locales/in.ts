@@ -593,6 +593,7 @@ export default {
     "settings": "Pengaturan",
     "more": "Lainnya",
     "pageTools": "Alat halaman",
+    "finiteWall": "Dinding terbatas",
     "scanProgress": "Memindai {{percent}}%",
     "connect": "Hubungkan layanan streaming",
     "noMatch": "Tidak ada yang cocok di halaman ini",
@@ -703,7 +704,16 @@ export default {
     "noPlaylists": "Tidak ada playlist yang bisa ditambahi",
     "actionFailed": "Tidak berhasil",
     "actionStale": "Item itu sudah berpindah; coba lagi",
-    "actionUnsupported": "Koleksi ini tidak mendukung itu"
+    "actionUnsupported": "Koleksi ini tidak mendukung itu",
+    "deleteMode": "Keluarkan lagu",
+    "deleteModeTitle": "Mengeluarkan lagu",
+    "deleteModeHint": "Tekan × untuk mengeluarkan lagu dari playlist ini; file dan pustaka tetap",
+    "deleteModeCount": "{{count}} dikeluarkan · disimpan saat keluar dari mode ini",
+    "deleteModeUndo": "Urungkan",
+    "deleteModeRedo": "Ulangi",
+    "deleteModeDone": "Selesai",
+    "deleteModeRemoveItem": "Keluarkan “{{title}}” dari playlist",
+    "deleteModeSaved": "{{count}} lagu dikeluarkan dari playlist"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Belum masuk",
@@ -795,6 +805,7 @@ export default {
     "temperaReset": "Setelan Tempera direset",
     "lumiereReset": "Setelan Lumiere direset",
     "nebbiaReset": "Setelan Nebbia direset",
+    "tuneReset": "Setelan Tune direset",
     "metaphorReset": "Setelan Metaphor direset",
     "hanabiReset": "Setelan Hanabi direset",
     "machiReset": "Setelan Machi direset",
@@ -1400,6 +1411,7 @@ export default {
       "visualizer-picker": { "title": "Pilih visualizer", "description": "Telusuri mode animasi lirik lalu klik untuk beralih" },
       "background-picker": { "title": "Pilih latar", "description": "Telusuri tata letak latar lalu klik untuk beralih" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Alihkan ke visualizer statis yang hemat sumber daya" },
+      "visualizer-tune": { "title": "Visualizer: Tune", "description": "Beralih ke Tune: lirik piksel melayang di atas pemandangan ASCII, ditemani karakter kecil yang ikut mendengarkan" },
       "settings-scene": { "title": "Pengaturan adegan", "description": "Buka jendela adegan" },
       "scene-cinema": { "title": "Adegan: Bioskop", "description": "Ubah halaman pemutar menjadi bioskop, gaya lirik dan latar Anda di layarnya" },
       "scene-exit": { "title": "Keluar dari adegan", "description": "Kembali ke gaya lirik dan latar di halaman pemutar" },
@@ -1544,6 +1556,7 @@ export default {
     "visualizerTemporary": "Bengkel Sementara",
     "visualizerMode": "Mode",
     "visualizerStill": "Diam",
+    "visualizerTune": "Tune",
     "visualizerClassic": "Luminous",
     "visualizerCadenze": "Mindscape",
     "visualizerPartita": "Partita",
@@ -3140,7 +3153,7 @@ export default {
     "localLibraryFillNever": "Belum ada pengisian latar belakang sejak aplikasi dimulai",
     "localLibraryFillCancel": "Hentikan",
     "localLibraryFillMissing": "Cocokkan semua yang kosong",
-    "localLibraryFillMissingDesc": "Mengantrekan setiap lagu yang kehilangan judul, artis, album, atau sampul yang sakelarnya aktif, termasuk yang sebelumnya tidak ditemukan",
+    "localLibraryFillMissingDesc": "Mengantrekan setiap lagu yang kehilangan judul, artis, album, atau sampul yang sakelarnya aktif, termasuk yang sebelumnya tidak ditemukan; lagu yang pencarian lirik otomatisnya berhenti akan dicari lagi saat diputar",
     "localLibraryFillMissingAction": "Mulai",
     "localLibraryFillMissingSwitchesOff": "Judul, artis, album, dan sampul semuanya mati: tidak ada yang diisi",
     "localLibraryFillMissingNoSource": "Saat ini tidak ada sumber yang bisa mencocokkan lagu lokal",
@@ -3151,7 +3164,7 @@ export default {
     "localLibraryRestoreAllDesc": "Mengembalikan judul, artis, album, dan sampul yang diatur pencocokan otomatis; suntingan Anda tetap",
     "localLibraryRestoreAllAction": "Pulihkan",
     "localLibraryRestoreAllRunning": "Memulihkan…",
-    "localLibraryRestoreAllConfirm": "Setiap judul, artis, dan album yang diatur pencocokan otomatis kembali ke tag file, dan sampul online yang dipasang otomatis kembali ke sampul lokal. Suntingan Anda tidak disentuh dan hasil pencocokan online yang tersimpan tetap ada. Tidak ada yang langsung diisi ulang: kekosongan di file baru diisi lagi setelah Anda mengklik \"Cocokkan semua yang kosong\" atau file berubah. Ini tidak bisa dibatalkan.",
+    "localLibraryRestoreAllConfirm": "Setiap judul, artis, dan album yang diatur pencocokan otomatis kembali ke tag file, dan sampul online yang dipasang otomatis kembali ke sampul lokal. Suntingan Anda tidak disentuh; hasil pencocokan online yang disimpan pencocokan otomatis ikut dihapus, sedangkan pencocokan yang Anda pilih sendiri tetap ada. Tidak ada yang langsung diisi ulang: kekosongan di file baru diisi lagi setelah Anda mengklik \"Cocokkan semua yang kosong\" atau file berubah. Ini tidak bisa dibatalkan.",
     "localLibraryRestoreAllDone": "{{count}} lagu dipulihkan",
     "localLibraryRestoreAllNothing": "Tidak ada lagu yang diubah pencocokan otomatis",
     "localLibraryRestoreAllFailed": "Gagal memulihkan",
@@ -4326,6 +4339,29 @@ export default {
     "lyricAntialiasOff": "Mati",
     "lyricRenderSection": "Rendering",
     "metaphorFontSizeAutoNotice": "Metaphor menentukan ukuran lirik dari kamera tiap adegan; setelan ukuran font umum hanya memengaruhi subtitle bawah dalam mode ini.",
+    "tuneCharacter": "Karakter dan dekorasi",
+    "tuneName_original": "Asli",
+    "tuneName_chatgpt": "ChatGPT",
+    "tuneName_claude": "Claude",
+    "tuneName_deepseek": "DeepSeek",
+    "tuneName_gemini": "Gemini",
+    "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
+    "tuneFontCredit": "Lirik piksel memakai subset berbasis Fusion Pixel Font (gabungan Ark Pixel, Galmuri, dan BoutiqueBitmap9x9) dengan SIL Open Font License 1.1.",
+    "tuneFontCreditLink": "Halaman font",
+    "tuneScene": "Adegan",
+    "tuneSceneNext": "Ganti adegan",
+    "tuneSceneHint": "Otomatis memilih adegan per lagu; pilih satu untuk dipakai di semua lagu.",
+    "tuneKeywordColors": "Warna Kata Kunci",
+    "tuneKeywordColorsHint": "Kata kunci tema memakai warnanya masing-masing di spanduk lirik; jika dimatikan, warnanya tinta seperti kata lain.",
+    "tuneScene_auto": "Otomatis",
+    "tuneScene_flight": "Terbang",
+    "tuneScene_hills": "Bukit",
+    "tuneScene_room": "Kamar",
+    "tuneScene_snow": "Salju",
+    "beatEffect_tuneActorBeat": "Joget Ketukan",
+    "beatEffect_tuneActorBeatDesc": "Mengikuti ketukan yang ditemukan beat_this: karakter mengangguk atau menghentak tiap ketukan, melompat pada ketukan berat di bagian yang ramai, dan memetik gitar sesuai irama. Jika mati, ketukan ditebak dari serangan bass.",
     "metaphorCameraSection": "Kamera",
     "metaphorCutPace": "Tempo potongan",
     "metaphorCutPaceHint": "Berapa banyak adegan dalam satu baris: makin tinggi makin sering berpindah. Potongan jatuh tepat saat sebuah kata mulai dinyanyikan.",
@@ -4905,6 +4941,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Playlist Pribadi QQ Music",
         "description": "Setelah masuk, playlist pribadi buatan Anda kini dapat memuat lagu dengan paging sungguhan. Backend yang di-host sendiri harus memakai qq-music-api 3.1.2 atau lebih baru; backend lama beralih otomatis, dan playlist yang tidak dapat dibaca kini menjelaskan bahwa playlist itu tidak publik, alih-alih tampil kosong tanpa keterangan."
+      }
+    },
+    "v0_8_4": {
+      "intro": "Selamat datang di 0.8.4, Fresco Update SP1. Versi ini memperbaiki aplikasi yang tertutup sekitar sepuluh detik setelah dibuka di beberapa jaringan (saat GitHub tidak bisa dijangkau dan pemeriksaan pembaruan beralih ke mirror). Jika Anda melewatkan 0.8.3, inilah isi pembaruan besarnya: NetEase kini disediakan oleh mod sumber komunitas, dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
+      "communitySources": {
+        "title": "NetEase kini mod komunitas",
+        "description": "NetEase tidak lagi bawaan: kini disediakan oleh mod sumber komunitas yang bisa dipasang sekali klik dari pasar mod, yang kini juga bisa memasang dan memperbarui mod sumber yang dirilis di GitHub. Instalasi baru menyalakan mod komunitas. Sumber Qishui bawaan dihapus; pengguna lama bisa menyimpan versi arsip yang ditandatangani resmi."
+      },
+      "lyricFallback": {
+        "title": "Cadangan lirik anonim",
+        "description": "Saat sebuah platform belum dipasang atau belum siap, Folia mengambil lirik, info lagu, dan reff secara anonim dari API web QQ Music, KuGou, dan NetEase, ditandai “Anonim”. Nyalakan atau matikan di Pengaturan → Sumber. Pencocokan kini juga mengenali alias artis dan judul terjemahan dalam kurung."
+      },
+      "localLibrary": {
+        "title": "Pustaka lokal",
+        "description": "Lagu lokal mengikuti tag file, dan data online hanya melengkapi yang kosong. Halaman baru Pengaturan → Pustaka lokal berisi sakelar pelengkapan online, aturan abaikan, dan pemantauan folder. Ubah info lagu di halaman pemutar dan pulihkan dari file sekali klik; tab Lokal kini dikelompokkan dan bisa langsung mencocokkan lirik dan metadata."
+      },
+      "tune": {
+        "title": "Gaya lirik: Tune",
+        "description": "Lirik piksel melayang di adegan seni ASCII sementara karakter kecil ikut mendengarkan: bergerak mengikuti musik dan lirik, melakukan tingkah kecil ala hewan peliharaan desktop saat senggang, dan mengeluarkan properti saat kata kunci dinyanyikan. Ganti adegan sekali ketuk dari tab Kontrol; kata kunci lirik memakai warna tema."
+      },
+      "bravaisHome": {
+        "title": "Beranda Bravais",
+        "description": "Di jendela lebar, strip info di tengah beranda melebar menjadi dua kolom, punggung buku dan halaman daftar isi, dan alat halaman mendapat sakelar dinding terbatas. Playlist Folia punya mode hapus: tekan X di daftar atau di dinding untuk mengeluarkan lagu."
+      },
+      "moreDetails": {
+        "title": "Peningkatan lainnya",
+        "description": "Memperbaiki aplikasi yang tertutup tak lama setelah dibuka di beberapa jaringan: jika server menjawab pemeriksaan pembaruan, pasar mod, atau sumber dengan status tidak valid, kini hanya permintaan itu yang gagal, bukan aplikasinya. Pemberitahuan kini muncul di kanan, dan pemberitahuan yang sama menggantikan yang sebelumnya alih-alih menumpuk. Ekspor dan impor semua pengaturan. Latar jelajah punya efek seni ASCII baru. Ekspor video dari sumber sample rate tinggi di Windows tidak lagi gagal."
+      }
+    },
+    "v0_8_3": {
+      "intro": "Selamat datang di 0.8.3, Fresco Update—sebuah pembaruan besar. NetEase kini disediakan oleh mod sumber komunitas, dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
+      "communitySources": {
+        "title": "NetEase kini mod komunitas",
+        "description": "NetEase tidak lagi bawaan: kini disediakan oleh mod sumber komunitas yang bisa dipasang sekali klik dari pasar mod, yang kini juga bisa memasang dan memperbarui mod sumber yang dirilis di GitHub. Instalasi baru menyalakan mod komunitas. Sumber Qishui bawaan dihapus; pengguna lama bisa menyimpan versi arsip yang ditandatangani resmi."
+      },
+      "lyricFallback": {
+        "title": "Cadangan lirik anonim",
+        "description": "Saat sebuah platform belum dipasang atau belum siap, Folia mengambil lirik, info lagu, dan reff secara anonim dari API web QQ Music, KuGou, dan NetEase, ditandai “Anonim”. Nyalakan atau matikan di Pengaturan → Sumber. Pencocokan kini juga mengenali alias artis dan judul terjemahan dalam kurung."
+      },
+      "localLibrary": {
+        "title": "Pustaka lokal",
+        "description": "Lagu lokal mengikuti tag file, dan data online hanya melengkapi yang kosong. Halaman baru Pengaturan → Pustaka lokal berisi sakelar pelengkapan online, aturan abaikan, dan pemantauan folder. Ubah info lagu di halaman pemutar dan pulihkan dari file sekali klik; tab Lokal kini dikelompokkan dan bisa langsung mencocokkan lirik dan metadata."
+      },
+      "tune": {
+        "title": "Gaya lirik: Tune",
+        "description": "Lirik piksel melayang di adegan seni ASCII sementara karakter kecil ikut mendengarkan: bergerak mengikuti musik dan lirik, melakukan tingkah kecil ala hewan peliharaan desktop saat senggang, dan mengeluarkan properti saat kata kunci dinyanyikan. Ganti adegan sekali ketuk dari tab Kontrol; kata kunci lirik memakai warna tema."
+      },
+      "bravaisHome": {
+        "title": "Beranda Bravais",
+        "description": "Di jendela lebar, strip info di tengah beranda melebar menjadi dua kolom, punggung buku dan halaman daftar isi, dan alat halaman mendapat sakelar dinding terbatas. Playlist Folia punya mode hapus: tekan X di daftar atau di dinding untuk mengeluarkan lagu."
+      },
+      "moreDetails": {
+        "title": "Peningkatan lainnya",
+        "description": "Pemberitahuan kini muncul di kanan, dan pemberitahuan yang sama menggantikan yang sebelumnya alih-alih menumpuk. Ekspor dan impor semua pengaturan. Latar jelajah punya efek seni ASCII baru. Ekspor video dari sumber sample rate tinggi di Windows tidak lagi gagal."
       }
     },
     "v0_8_2": {
@@ -5577,6 +5667,8 @@ export default {
     "lyricOriginOnline": "Dicocokkan otomatis",
     "lyricOriginManual": "Dicocokkan manual",
     "lyricOriginMod": "Dari mod",
+    "lyricOriginSearchStopped": "Tak ditemukan · cari otomatis berhenti",
+    "lyricOriginSearchStoppedHint": "Lirik lagu ini tidak ditemukan dua kali berturut-turut, jadi tidak lagi dicari online saat diputar. Cari atau pilih lirik di “Cocokkan lirik”, atau jalankan “Cocokkan otomatis lirik terbaik”, untuk melanjutkan; mengubah judul, artis, atau file, atau sumber baru, juga melanjutkannya, begitu pula menyalakan “Gunakan Lirik Terbaik Otomatis”.",
     "restoreToFileMetadata": "Pulihkan metadata file",
     "restoreToFileMetadataHint": "Kembalikan judul, artis, album, dan sampul dari file jika diubah oleh pencocokan otomatis; suntingan manual tetap",
     "restoreToFileMetadataNothing": "Pencocokan otomatis tidak mengubah apa pun pada lagu ini",
@@ -5949,7 +6041,6 @@ export default {
     "favoritesDesc": "Lagu yang diberi bintang",
     "addToQueue": "Tambahkan ke Antrean",
     "createPlaylist": "Buat Playlist",
-    "fetchingLyrics": "Mencocokkan lirik...",
     "lyricsFromNetease": "Lirik dari Netease",
     "saveSettings": "Simpan Pengaturan",
     "clearSettings": "Bersihkan Pengaturan",
@@ -6596,7 +6687,7 @@ export default {
       "seen": "Sudah ditonton"
     },
     "summaries": {
-      "bravais_seam": "Celah di tengah dinding: tiga lebarnya, tab dan alat di beranda, serta beda menyaring dan mencari.",
+      "bravais_seam": "Celah di tengah dinding: tiga lebarnya, punggung dan halaman daftar isi di beranda, serta beda menyaring dan mencari.",
       "queue_shuffle": "Folia tidak punya mode acak; yang ada adalah mengacak antrean. Ini empat cara melakukannya.",
       "audio_equalizer": "Sepuluh pita dan satu rantai efek \u2014 dan satu tarikan menimpa slot kustom.",
       "vis_playground": "Ada tiga area klik tak terlihat di atas pratinjau.",
@@ -6733,12 +6824,16 @@ export default {
         "linkedTile": "Lagu yang sama di dinding",
         "homePage": "Beranda",
         "homeSeam": "Strip beranda",
+        "homeSpine": "Punggung",
+        "homeContents": "Halaman daftar isi",
         "tabs": "Tab",
         "tabLocal": "Lokal",
         "sections": "Bagian",
         "shortcuts": "Pintasan",
+        "pageTools": "Alat halaman",
         "account": "Akun",
-        "tools": "Kisi alat",
+        "obi": "Pita masuk",
+        "tools": "Alat aplikasi",
         "searchTool": "Cari di platform online",
         "homeMore": "⋯",
         "menuPopup": "Menu ⋯",
@@ -7250,8 +7345,8 @@ export default {
     "scenes": {
       "bravaisSeamLevels": "Tiga lebar: penuh, punggung, terlipat",
       "bravaisSeamCollection": "Strip di halaman koleksi dan artis",
-      "bravaisSeamHomeNavigation": "Beranda: tab, bagian, dan pintasan",
-      "bravaisSeamHomeDock": "Akun dan kisi alat",
+      "bravaisSeamHomeNavigation": "Beranda: punggung dan halaman daftar isi",
+      "bravaisSeamHomeDock": "Akun dan alat aplikasi",
       "bravaisSeamFilter": "Menyaring halaman ini bukan mencari",
       "bravaisSeamTools": "Alat dinding di pojok",
       "queueShuffleNoMode": "Tanpa mode acak, hanya acak antrean",
@@ -7416,14 +7511,17 @@ export default {
         "collectionAbout": "Di bawah judul besar ada deskripsi tingkat ini: keterangan playlist atau catatan album. Di halaman artis isinya foto, nama, dan biografi, ditata seperti catatan penulis di sampul buku. Teks panjang dipotong; klik untuk membentangkan.",
         "collectionActions": "Putar semua, tambah ke antrean, dan bintang di ujung baris untuk memfavoritkan (hanya untuk koleksi yang bisa difavoritkan). Di halaman artis, kedua tombol ini hanya untuk lagu populer.",
         "collectionList": "“Daftar” melebarkan strip jadi daftar lagu, dan remah roti bertambah satu tingkat “Daftar”. Arahkan ke satu baris dan semua salinan lagu itu di dinding ikut menyala; klik untuk menuju ke sana, klik dua kali untuk memutar. Kembali menutup daftar lebih dulu.",
-        "homeTabs": "Di beranda, strip info adalah celah sempit: “Pustaka” dan tombol lipat di atas, lalu tab tingkat pertama yang ditulis vertikal: Folia, sumber online saat ini, Lokal, Navidrome. Tab online memakai nama sumber saat ini; ganti sumber lewat akun.",
+        "homeBook": "Kalau jendela cukup lebar (1100px atau lebih), strip beranda terbuka seperti buku: punggung di kiri berisi tab, akun, dan alat aplikasi; halaman daftar isi di kanan berisi bagian, pintasan, dan alat halaman tab ini. Di jendela yang lebih sempit ia kembali menjadi celah 120px dengan sebagian besar isi yang sama, kebanyakan berupa ikon.",
+        "homeTabs": "Di puncak punggung ada “Pustaka” dan tombol lipat, lalu tab tingkat pertama yang ditulis vertikal dengan nama lengkap: Folia, sumber online saat ini, Lokal, Navidrome; yang terpilih berupa blok terisi. Tab online memakai nama sumber saat ini; ganti sumber lewat akun.",
         "homeFlip": "Berpindah tab membalik seluruh strip sekali, dan seluruh dinding berganti ke isi tab itu. Di keyboard, F6 / Shift + F6 berganti tab.",
-        "homeSections": "Setiap grup punya satu kolom tab tingkat kedua di bawahnya: playlist, radio, jelajah, dan album untuk sumber online; folder, album, artis, playlist… untuk Lokal dan Navidrome. Hanya yang terpilih yang menuliskan namanya; sisanya ikon, arahkan untuk nama lengkap.",
-        "homeShortcuts": "Kata-kata vertikal kecil di bawahnya adalah pintasan: Lagu Disukai, FM Pribadi, Semua Lagu… Mengklik satu sama dengan mengklik kartunya di dinding; FM Pribadi langsung diputar. Kalau tempatnya tidak cukup, pintasan pindah ke “⋯”.",
-        "dockAccount": "Tepat di atas kisi alat ada pintu masuk akun: avatar dan nama saat masuk, “Hubungkan layanan streaming” saat belum. Tekan untuk membuka jendela masuk; ganti platform, masuk, dan keluar ada di sana.",
-        "dockTools": "Empat di paling bawah: cari di platform online, pengaturan, kolase antrean (masuk ke Lattice), dan “⋯”.",
-        "dockMenu": "Sisanya ada di “⋯”: butir tab ini lebih dulu (saring halaman ini, direktori, kelola yang disembunyikan, impor…), lalu setelah pemisah tujuan seperti “Kembali ke pemutar”.",
-        "dockStage": "Saat mode panggung aktif, baris “Panggung” selebar penuh muncul di atas kisi alat; ia membuka pemutar panggung.",
+        "homeSections": "Halaman daftar isi dibuka dengan nama tab, lalu mendaftar bagiannya satu per baris seperti daftar isi buku: playlist, radio, jelajah, dan album untuk sumber online; folder, album, artis… untuk Lokal dan Navidrome. Tiap baris berisi nomor, nama lengkap, dan ikon; yang terpilih berwarna aksen.",
+        "homeShortcuts": "Di bawah “Langsung ke” ada pintasan: Lagu Disukai, FM Pribadi, Semua Lagu…, satu per baris dengan ikon dan nama. Mengklik satu sama dengan mengklik kartunya di dinding; FM Pribadi langsung diputar.",
+        "homePageTools": "Di dasar halaman daftar isi ada “Alat halaman”: “Saring halaman ini” dan “Dinding terbatas” paling depan kalau halaman ini punya, lalu aksi milik tab ini — direktori, impor folder, dan segarkan untuk Lokal; playlist baru, impor playlist, dan sebagainya untuk Folia. Paling banyak empat mendapat baris sendiri; sisanya ada di “⋯”.",
+        "dockAccount": "Setelah masuk, pintu masuk akun adalah avatar di bagian bawah punggung, dengan garis pendek yang memisahkannya dari alat. Tekan untuk membuka jendela masuk; ganti platform, masuk, dan keluar ada di sana.",
+        "dockTools": "Di bawah avatar ada satu kolom alat aplikasi: cari di platform online, pengaturan, kolase antrean (masuk ke Lattice), dan “⋯”.",
+        "dockMenu": "“⋯” muncul dari punggung ke atas halaman daftar isi: butir yang tidak masuk alat halaman lebih dulu (misalnya “Kelola yang disembunyikan”), lalu setelah pemisah tujuan seperti “Kembali ke pemutar”.",
+        "dockStage": "Saat mode panggung aktif, ikon “Panggung” muncul di puncak kolom alat; ia membuka pemutar panggung.",
+        "dockObi": "Selama belum masuk, avatar diganti pita yang melintang di punggung dan halaman daftar isi: “Hubungkan layanan streaming”, dengan platform saat ini dan “belum masuk” di bawahnya. Pita itu membuka jendela masuk yang sama, muncul di tab sumber online dan Folia, dan kembali menjadi avatar setelah Anda masuk.",
         "filterType": "Untuk menemukan sesuatu di dinding ini, cukup ketik di dinding: kolom saring muncul di strip, dan dinding menyusut hanya ke yang cocok, tertata di sekitar strip.",
         "filterKeys": "Menyaring tidak pernah online; ia hanya mempersempit dinding di depanmu. Esc mengosongkan teks dulu, lalu mengakhiri pengetikan; ↓ atau Enter memberi fokus ke ubin pertama di dinding.",
         "filterSearch": "Kaca pembesar itulah pencarian online (di beranda bisa juga tekan /): seluruh strip berubah jadi kotak pencarian berbingkai, dan mengirimnya membawamu ke halaman pencarian.",

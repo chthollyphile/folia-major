@@ -6,6 +6,7 @@ import { getLocalLibraryAssignment } from '../../../services/localLibraryEntityR
 import { restoreAutoMatchedMetadata } from '../../../services/localMetadataFill';
 import {
     LOCAL_MUSIC_UPDATED_EVENT,
+    LOCAL_SONG_MATCH_STORED_EVENT,
     LOCAL_SONGS_PATCHED_EVENT,
     notifyLocalSongsPatched,
     type LocalSongsPatchedDetail,
@@ -13,7 +14,7 @@ import {
 import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { setStatusMessage } from '../../../stores/useStatusMessageStore';
 import { isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
-import { getAutoMatchedFieldsToRestore, type LocalSongPlannedField } from '../../../utils/localSongFieldPlan';
+import { isLocalSongRestorableToFile } from '../../../utils/localSongFieldPlan';
 
 // src/components/app/local-song-edit/localSongEdit.ts
 // Editing the playing local song's metadata from the player: the match window opened for it (the cover tab's pencils,
@@ -58,10 +59,13 @@ export const openCurrentLocalSongEditor = (): boolean => {
     return true;
 };
 
-/** The fields of this song a restore would take back, read from its latest record and assignment. */
-export const readAutoMatchedFieldsToRestore = async (songId: string): Promise<LocalSongPlannedField[]> => {
+/**
+ * Whether a restore would change this song, read from its latest record and assignment: a field to take back, or only
+ * a stored automatic match to forget (isLocalSongRestorableToFile).
+ */
+export const readLocalSongRestorable = async (songId: string): Promise<boolean> => {
     const [song, assignment] = await Promise.all([getLocalSong(songId), getLocalLibraryAssignment(songId)]);
-    return song ? getAutoMatchedFieldsToRestore(song, assignment) : [];
+    return song ? isLocalSongRestorableToFile(song, assignment) : false;
 };
 
 type LocalSongRestorableState = {
@@ -99,8 +103,8 @@ export const checkCurrentLocalSongRestorable = async (): Promise<void> => {
     }
     if (!songId) return;
     try {
-        const fields = await readAutoMatchedFieldsToRestore(songId);
-        if (check === restorableChecksBegun) useLocalSongRestorableStore.setState({ songId, canRestore: fields.length > 0 });
+        const canRestore = await readLocalSongRestorable(songId);
+        if (check === restorableChecksBegun) useLocalSongRestorableStore.setState({ songId, canRestore });
     } catch (error) {
         console.warn('[LocalSongEdit] Reading what can be restored failed:', error);
     }
@@ -108,7 +112,8 @@ export const checkCurrentLocalSongRestorable = async (): Promise<void> => {
 
 /**
  * Keeps the store's answer for the playing song: read when another song plays, when the library changed
- * (LOCAL_MUSIC_UPDATED_EVENT) and when this song's record was patched (LOCAL_SONGS_PATCHED_EVENT). Started once by
+ * (LOCAL_MUSIC_UPDATED_EVENT), when this song's record was patched (LOCAL_SONGS_PATCHED_EVENT) and when the
+ * background fill stored a match for it that changed nothing shown (LOCAL_SONG_MATCH_STORED_EVENT). Started once by
  * LocalSongEditHost, which is mounted with the app's dialogs; returns the stop.
  */
 export const watchCurrentLocalSongRestorable = (): (() => void) => {
@@ -125,24 +130,28 @@ export const watchCurrentLocalSongRestorable = (): (() => void) => {
     };
     window.addEventListener(LOCAL_MUSIC_UPDATED_EVENT, check);
     window.addEventListener(LOCAL_SONGS_PATCHED_EVENT, checkIfPlaying);
+    window.addEventListener(LOCAL_SONG_MATCH_STORED_EVENT, checkIfPlaying);
     check();
     return () => {
         unsubscribe();
         window.removeEventListener(LOCAL_MUSIC_UPDATED_EVENT, check);
         window.removeEventListener(LOCAL_SONGS_PATCHED_EVENT, checkIfPlaying);
+        window.removeEventListener(LOCAL_SONG_MATCH_STORED_EVENT, checkIfPlaying);
     };
 };
 
 export type RestoreToFileMetadataResult = 'restored' | 'nothing' | 'failed';
 
 /**
- * Puts the file's own metadata back over what automatic matching set for this song (restoreAutoMatchedMetadata:
- * manual edits stay, the song may be matched again later) and says how it went in a status message. With nothing to
- * take back it writes nothing: the restore would also drop the song from the background fill queue for no reason.
+ * Puts the file's own metadata back over what automatic matching set for this song and forgets the match it took
+ * (restoreAutoMatchedMetadata: manual edits stay, the song is matched again only when the user asks or the file
+ * changes), and says how it went in a status message. A song whose only change is the forgotten match counts as
+ * restored. With nothing to do it writes nothing: the restore would also drop the song from the background fill queue
+ * for no reason.
  */
 export const restoreLocalSongToFileMetadata = async (songId: string): Promise<RestoreToFileMetadataResult> => {
     try {
-        const changed = (await readAutoMatchedFieldsToRestore(songId)).length > 0
+        const changed = await readLocalSongRestorable(songId)
             ? await restoreAutoMatchedMetadata([songId])
             : [];
         if (changed.length === 0) {

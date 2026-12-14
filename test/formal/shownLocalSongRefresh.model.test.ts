@@ -99,11 +99,12 @@ vi.mock('../../src/services/localLibraryEntityRepository', () => ({ getLocalLibr
 vi.mock('../../src/services/localMetadataFill', () => ({ restoreAutoMatchedMetadata: async () => [] }));
 vi.mock('../../src/stores/useStatusMessageStore', () => ({ setStatusMessage: () => {} }));
 vi.mock('../../src/i18n/config', () => ({ default: { t: (key: string) => key } }));
+// The whole judgement (a field to take back, or only an automatic match to forget) is one call on the record read.
 vi.mock('../../src/utils/localSongFieldPlan', () => ({
-    getAutoMatchedFieldsToRestore: (song: { id: string; call: number }) => {
+    isLocalSongRestorableToFile: (song: { id: string; call: number }) => {
         const answer = library.restorable[song.id] ?? false;
         library.answers[song.call] = answer;
-        return answer ? ['title'] : [];
+        return answer;
     },
 }));
 

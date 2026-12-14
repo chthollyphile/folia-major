@@ -97,7 +97,14 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             className="pointer-events-none absolute inset-0"
         >
             {tab === 'folia' ? (
-                <BravaisHomeFolia {...common} meta={tabLabel('folia')} playlists={props.localPlaylists} localSongs={props.localSongs} />
+                <BravaisHomeFolia
+                    {...common}
+                    meta={tabLabel('folia')}
+                    playlists={props.localPlaylists}
+                    localSongs={props.localSongs}
+                    online={online}
+                    account={account}
+                />
             ) : isOnlineHomeTab(tab) && chrome.noSources ? (
                 <BravaisHomeNoSources chrome={chrome} isInteractive={isInteractive} meta={groups.find(group => group.key === 'online')?.label ?? ''} layerKey={`home:${tab}`} />
             ) : tab === 'explore' ? (

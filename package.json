@@ -8,7 +8,7 @@
     "email": "chthollyphile@users.noreply.github.com"
   },
   "private": true,
-  "version": "0.8.2",
+  "version": "0.8.4",
   "license": "AGPL-3.0",
   "type": "module",
   "main": "electron/main.cjs",
@@ -50,6 +50,7 @@
     "test:unit": "vitest run -c vitest.config.ts",
     "test:unit:watch": "vitest -c vitest.config.ts",
     "test:formal": "vitest run -c vitest.config.ts test/formal",
+    "test:formal:changed": "node dev/formal/changedModels.mjs",
     "test:ui": "playwright test",
     "test:component": "playwright test --project=components",
     "test:ui:update": "playwright test --update-snapshots",

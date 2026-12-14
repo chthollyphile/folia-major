@@ -593,6 +593,7 @@ export default {
     "settings": "Settings",
     "more": "More",
     "pageTools": "Page tools",
+    "finiteWall": "Finite wall",
     "scanProgress": "Scanning {{percent}}%",
     "connect": "Connect a streaming service",
     "noMatch": "Nothing on this page matches",
@@ -703,7 +704,16 @@ export default {
     "noPlaylists": "No playlists you can add to",
     "actionFailed": "That didn't work",
     "actionStale": "That item has moved; try again",
-    "actionUnsupported": "This collection does not support that"
+    "actionUnsupported": "This collection does not support that",
+    "deleteMode": "Remove songs",
+    "deleteModeTitle": "Removing songs",
+    "deleteModeHint": "Press × to take a song out of this playlist; files and library stay",
+    "deleteModeCount": "{{count}} taken out · saved when you leave this mode",
+    "deleteModeUndo": "Undo",
+    "deleteModeRedo": "Redo",
+    "deleteModeDone": "Done",
+    "deleteModeRemoveItem": "Remove “{{title}}” from playlist",
+    "deleteModeSaved": "Removed {{count}} from the playlist"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Not signed in",
@@ -795,6 +805,7 @@ export default {
     "temperaReset": "Tempera tuning reset",
     "lumiereReset": "Lumiere tuning reset",
     "nebbiaReset": "Nebbia tuning reset",
+    "tuneReset": "Tune tuning reset",
     "metaphorReset": "Metaphor tuning reset",
     "hanabiReset": "Hanabi tuning reset",
     "machiReset": "Machi tuning reset",
@@ -1400,6 +1411,7 @@ export default {
       "visualizer-picker": { "title": "Pick a visualizer", "description": "Browse lyric animation modes and click one to switch" },
       "background-picker": { "title": "Pick a background", "description": "Browse background layouts and click one to switch" },
       "visualizer-still": { "title": "Visualizer: Still", "description": "Switch to the static low-resource visualizer" },
+      "visualizer-tune": { "title": "Visualizer: Tune", "description": "Switch to Tune: pixel lyrics drifting over ASCII scenes, with a little character listening along" },
       "settings-scene": { "title": "Scene settings", "description": "Open the scene window" },
       "scene-cinema": { "title": "Scene: Cinema", "description": "Turn the player page into the cinema hall, your lyric style and background on its screen" },
       "scene-exit": { "title": "Leave the scene", "description": "Back to the lyric style and background on the player page" },
@@ -1544,6 +1556,7 @@ export default {
     "visualizerTemporary": "Temporary Workbench",
     "visualizerMode": "Mode",
     "visualizerStill": "Still",
+    "visualizerTune": "Tune",
     "visualizerClassic": "Luminous",
     "visualizerCadenze": "Mindscape",
     "visualizerPartita": "Partita",
@@ -3140,7 +3153,7 @@ export default {
     "localLibraryFillNever": "No background fill since the app started",
     "localLibraryFillCancel": "Stop",
     "localLibraryFillMissing": "Match all missing",
-    "localLibraryFillMissingDesc": "Queues every song missing a title, artist, album or cover whose switch is on, including ones not found before",
+    "localLibraryFillMissingDesc": "Queues every song missing a title, artist, album or cover whose switch is on, including ones not found before; songs whose automatic lyric search stopped are searched again when they play",
     "localLibraryFillMissingAction": "Start",
     "localLibraryFillMissingSwitchesOff": "Title, artists, album and cover are all off: nothing to fill",
     "localLibraryFillMissingNoSource": "No source can match local songs right now",
@@ -3151,7 +3164,7 @@ export default {
     "localLibraryRestoreAllDesc": "Puts back what automatic matching set in titles, artists, albums and covers; your own edits stay",
     "localLibraryRestoreAllAction": "Restore",
     "localLibraryRestoreAllRunning": "Restoring…",
-    "localLibraryRestoreAllConfirm": "Every title, artist and album automatic matching set goes back to the file's tags, and online covers switched in automatically go back to the local cover. Your own edits are left alone and the stored online matches are kept. Nothing is filled in again right away: only once you click \"Match all missing\" or a file changes are the gaps in the files filled again. This cannot be undone.",
+    "localLibraryRestoreAllConfirm": "Every title, artist and album automatic matching set goes back to the file's tags, and online covers switched in automatically go back to the local cover. Your own edits are left alone; the online matches stored by automatic matching are cleared too, while matches you picked yourself are kept. Nothing is filled in again right away: only once you click \"Match all missing\" or a file changes are the gaps in the files filled again. This cannot be undone.",
     "localLibraryRestoreAllDone": "Restored {{count}} songs",
     "localLibraryRestoreAllNothing": "No song was changed by automatic matching",
     "localLibraryRestoreAllFailed": "Restore failed",
@@ -4326,6 +4339,29 @@ export default {
     "lyricAntialiasOff": "Off",
     "lyricRenderSection": "Rendering",
     "metaphorFontSizeAutoNotice": "Metaphor sizes its lyrics by each shot's camera; the general font size setting only affects the bottom subtitle in this mode.",
+    "tuneCharacter": "Character and scenery",
+    "tuneName_original": "Original",
+    "tuneName_chatgpt": "ChatGPT",
+    "tuneName_claude": "Claude",
+    "tuneName_deepseek": "DeepSeek",
+    "tuneName_gemini": "Gemini",
+    "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
+    "tuneFontCredit": "The pixel lyrics use a subset based on Fusion Pixel Font (which merges Ark Pixel, Galmuri and BoutiqueBitmap9x9), under the SIL Open Font License 1.1.",
+    "tuneFontCreditLink": "Font homepage",
+    "tuneScene": "Scene",
+    "tuneSceneNext": "Switch scene",
+    "tuneSceneHint": "Auto picks a scene for each song; pick one to keep it for every song.",
+    "tuneKeywordColors": "Keyword Colors",
+    "tuneKeywordColorsHint": "The theme's keywords take their own colors on the lyric banners; off, they are ink like every other word.",
+    "tuneScene_auto": "Auto",
+    "tuneScene_flight": "Flight",
+    "tuneScene_hills": "Hills",
+    "tuneScene_room": "Room",
+    "tuneScene_snow": "Snow",
+    "beatEffect_tuneActorBeat": "Beat Dance",
+    "beatEffect_tuneActorBeatDesc": "Follows the beats beat_this finds: the character nods or steps on each beat, jumps on the downbeats of loud passages and strums the guitar in time. Off, it guesses the beat from bass onsets instead.",
     "metaphorCameraSection": "Camera",
     "metaphorCutPace": "Cutting pace",
     "metaphorCutPaceHint": "How many shots a line is cut into: higher cuts more often. Cuts land where a word starts.",
@@ -4905,6 +4941,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Private QQ Music Playlists",
         "description": "When signed in, your own private playlists now load their songs, with real paging. Self-hosted backends must run qq-music-api 3.1.2 or later; older backends fall back automatically, and a playlist that cannot be read now says it is not public instead of silently showing as empty."
+      }
+    },
+    "v0_8_4": {
+      "intro": "Welcome to 0.8.4, Fresco Update SP1. It fixes the app closing about ten seconds after start on some networks (when GitHub could not be reached and the update check asked the mirrors). If you skipped 0.8.3, here is what the major update brought: NetEase now comes from a community source mod, and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
+      "communitySources": {
+        "title": "NetEase is a community mod",
+        "description": "NetEase is no longer built in: it comes from a community source mod you can install in one click from the mod market, which can now also install and update source mods released on GitHub. Fresh installs have community mods turned on. The built-in Qishui source is gone; existing users can keep the officially signed archived version."
+      },
+      "lyricFallback": {
+        "title": "Anonymous lyrics fallback",
+        "description": "When a platform is not installed or not ready yet, Folia fetches lyrics, song details and the chorus anonymously from the QQ Music, KuGou and NetEase web APIs, marked “Anonymous”. Turn it on or off in Settings → Sources. Matching now also knows artist aliases and translated titles in brackets."
+      },
+      "localLibrary": {
+        "title": "Local library",
+        "description": "Local songs follow your file tags, and online data only fills what is missing. The new Settings → Local library page has the online completion switch, ignore rules and folder watching. Edit a song’s details on the player page and restore them from the file in one click; the Local tab is grouped and can match lyrics and metadata directly."
+      },
+      "tune": {
+        "title": "Lyric style: Tune",
+        "description": "Pixel lyrics drift through an ASCII-art scene while a little character listens with you: it moves to the music and lyrics, does small desktop-pet things when idle, and brings out a prop when a keyword is sung. Switch scenes in one tap from the Controls tab; lyric keywords take the theme’s colors."
+      },
+      "bravaisHome": {
+        "title": "Bravais home",
+        "description": "On wide windows the info strip in the middle of the home page widens into two columns, a spine and a contents page, and the page tools gain a finite wall switch. Folia playlists have a remove mode: press X in the list or on the wall to take songs out."
+      },
+      "moreDetails": {
+        "title": "More improvements",
+        "description": "Fixed the app closing shortly after start on some networks: when a server answers the update check, the mod market or a source with an invalid status, only that request fails now, not the app. Notices now appear on the right, and a repeated notice replaces the last one instead of piling up. Export and import all your settings. The roaming background has a new ASCII-art effect. Exporting video from high-sample-rate sources on Windows no longer fails."
+      }
+    },
+    "v0_8_3": {
+      "intro": "Welcome to 0.8.3, Fresco Update—a major update. NetEase now comes from a community source mod, and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
+      "communitySources": {
+        "title": "NetEase is a community mod",
+        "description": "NetEase is no longer built in: it comes from a community source mod you can install in one click from the mod market, which can now also install and update source mods released on GitHub. Fresh installs have community mods turned on. The built-in Qishui source is gone; existing users can keep the officially signed archived version."
+      },
+      "lyricFallback": {
+        "title": "Anonymous lyrics fallback",
+        "description": "When a platform is not installed or not ready yet, Folia fetches lyrics, song details and the chorus anonymously from the QQ Music, KuGou and NetEase web APIs, marked “Anonymous”. Turn it on or off in Settings → Sources. Matching now also knows artist aliases and translated titles in brackets."
+      },
+      "localLibrary": {
+        "title": "Local library",
+        "description": "Local songs follow your file tags, and online data only fills what is missing. The new Settings → Local library page has the online completion switch, ignore rules and folder watching. Edit a song’s details on the player page and restore them from the file in one click; the Local tab is grouped and can match lyrics and metadata directly."
+      },
+      "tune": {
+        "title": "Lyric style: Tune",
+        "description": "Pixel lyrics drift through an ASCII-art scene while a little character listens with you: it moves to the music and lyrics, does small desktop-pet things when idle, and brings out a prop when a keyword is sung. Switch scenes in one tap from the Controls tab; lyric keywords take the theme’s colors."
+      },
+      "bravaisHome": {
+        "title": "Bravais home",
+        "description": "On wide windows the info strip in the middle of the home page widens into two columns, a spine and a contents page, and the page tools gain a finite wall switch. Folia playlists have a remove mode: press X in the list or on the wall to take songs out."
+      },
+      "moreDetails": {
+        "title": "More improvements",
+        "description": "Notices now appear on the right, and a repeated notice replaces the last one instead of piling up. Export and import all your settings. The roaming background has a new ASCII-art effect. Exporting video from high-sample-rate sources on Windows no longer fails."
       }
     },
     "v0_8_2": {
@@ -5577,6 +5667,8 @@ export default {
     "lyricOriginOnline": "Auto-matched",
     "lyricOriginManual": "Matched by you",
     "lyricOriginMod": "From a mod",
+    "lyricOriginSearchStopped": "Not found · auto-search stopped",
+    "lyricOriginSearchStoppedHint": "No lyrics were found for this song twice in a row, so they are no longer searched online when it plays. Search or pick lyrics in “Match lyrics”, or run “Auto-match best lyrics”, to resume; a changed title, artist or file, or a new source, resumes it too, as does turning on “Auto Use Best Lyric”.",
     "restoreToFileMetadata": "Restore file metadata",
     "restoreToFileMetadataHint": "Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay",
     "restoreToFileMetadataNothing": "Automatic matching changed nothing of this song",
@@ -5951,7 +6043,6 @@ export default {
     "favoritesDesc": "Starred songs",
     "addToQueue": "Add to Queue",
     "createPlaylist": "Create Playlist",
-    "fetchingLyrics": "Matching lyrics...",
     "lyricsFromNetease": "Lyrics from Netease",
     "saveSettings": "Save Settings",
     "clearSettings": "Clear Settings",
@@ -6598,7 +6689,7 @@ export default {
       "seen": "Already watched"
     },
     "summaries": {
-      "bravais_seam": "The gap down the middle of the wall: its three widths, the home tabs and tools, and filtering vs. searching.",
+      "bravais_seam": "The gap down the middle of the wall: its three widths, the home spine and contents page, and filtering vs. searching.",
       "queue_shuffle": "Folia has no shuffle mode; it shuffles the queue instead. Here are the four ways to do it.",
       "audio_equalizer": "Ten bands and an effect chain \u2014 and one drag rewrites a custom slot.",
       "vis_playground": "Three invisible click regions sit on the preview.",
@@ -6735,12 +6826,16 @@ export default {
         "linkedTile": "Same song on the wall",
         "homePage": "Home",
         "homeSeam": "Home strip",
+        "homeSpine": "Spine",
+        "homeContents": "Contents page",
         "tabs": "Tabs",
         "tabLocal": "Local",
         "sections": "Sections",
         "shortcuts": "Shortcuts",
+        "pageTools": "Page tools",
         "account": "Account entry",
-        "tools": "Tool grid",
+        "obi": "Sign-in band",
+        "tools": "App tools",
         "searchTool": "Search online platforms",
         "homeMore": "⋯",
         "menuPopup": "⋯ menu",
@@ -7252,8 +7347,8 @@ export default {
     "scenes": {
       "bravaisSeamLevels": "Three widths: full, spine, folded",
       "bravaisSeamCollection": "The strip on collection and artist pages",
-      "bravaisSeamHomeNavigation": "Home: tabs, sections and shortcuts",
-      "bravaisSeamHomeDock": "Account entry and tool grid",
+      "bravaisSeamHomeNavigation": "Home: the spine and the contents page",
+      "bravaisSeamHomeDock": "Account entry and app tools",
       "bravaisSeamFilter": "Filtering this page is not searching",
       "bravaisSeamTools": "The wall tools in the corner",
       "queueShuffleNoMode": "No shuffle mode, just a queue shuffle",
@@ -7418,14 +7513,17 @@ export default {
         "collectionAbout": "Under the big title is this level’s description: the playlist blurb or album notes. On artist pages it holds the photo, name and bio, set like the author note on a book flap. Long text is clipped; click it to expand.",
         "collectionActions": "Play all, add to queue, and the star at the end of the row to favourite it (only where the collection can be favourited). On artist pages these two act on the top songs.",
         "collectionList": "“List” widens the strip into a song list, and the breadcrumbs gain a “List” level. Hover a row and every copy of that song on the wall lights up; click to go to it, double-click to play. Back closes the list first.",
-        "homeTabs": "On the home page the info strip is a narrow gap: “Library” and the fold button at the top, then the first-level tabs written vertically: Folia, the current online source, Local, Navidrome. The online one carries the current source's name; switch sources from the account.",
+        "homeBook": "When the window is wide enough (1100px or more), the home strip opens like a book: a spine on the left holds the tabs, the account and the app tools; a contents page on the right holds this tab’s sections, shortcuts and page tools. In a narrower window it falls back to a 120px gap with most of the same things, mostly as icons.",
+        "homeTabs": "At the top of the spine are “Library” and the fold button, then the first-level tabs written vertically with their full names: Folia, the current online source, Local, Navidrome; the selected one is a filled block. The online one carries the current source's name; switch sources from the account.",
         "homeFlip": "Switching tabs flips the whole strip once, and the whole wall changes to that tab. On the keyboard, F6 / Shift + F6 cycle through the tabs.",
-        "homeSections": "Each group gets a column of second-level tabs below: playlists, radio, explore and albums for the online source; folders, albums, artists, playlists… for Local and Navidrome. Only the selected one spells out its name; the rest are icons, hover for the full name.",
-        "homeShortcuts": "The small vertical words below are shortcuts: Liked Songs, Personal FM, All Songs… Clicking one is the same as clicking its card on the wall; Personal FM starts playing straight away. When space runs out they move into “⋯”.",
-        "dockAccount": "Right above the tool grid is the account entry: your avatar and name when signed in, “Connect a streaming service” when not. Press it to open the sign-in window, where you switch platforms, sign in and sign out.",
-        "dockTools": "The bottom four: search online platforms, settings, the queue collage (into Lattice), and “⋯”.",
-        "dockMenu": "Everything else lives in “⋯”: this tab’s items first (filter this page, directory, manage hidden, import…), then after a divider the places to go, like “Back to the player”.",
-        "dockStage": "With stage mode on, a full-width “Stage” row appears at the top of the tool grid; it opens the stage player.",
+        "homeSections": "The contents page opens with the tab’s name, then lists its sections one per line, like a table of contents: playlists, radio, explore and albums for the online source; folders, albums, artists… for Local and Navidrome. Each line has a number, the full name and an icon; the selected one is in the accent colour.",
+        "homeShortcuts": "Under “Jump to” are the shortcuts: Liked Songs, Personal FM, All Songs…, one per line with an icon and a name. Clicking one is the same as clicking its card on the wall; Personal FM starts playing straight away.",
+        "homePageTools": "At the bottom of the contents page are the “Page tools”: “Filter this page” and “Finite wall” come first when the page has them, then this tab’s own actions — directory, import folder and refresh for Local; new playlist, import playlist and so on for Folia. Up to four get a line of their own; the rest are in “⋯”.",
+        "dockAccount": "Once you are signed in, the account entry is the avatar low on the spine, with a short line between it and the tools. Press it to open the sign-in window, where you switch platforms, sign in and sign out.",
+        "dockTools": "Below the avatar runs a column of app tools: search online platforms, settings, the queue collage (into Lattice), and “⋯”.",
+        "dockMenu": "“⋯” pops up from the spine over the contents page: items that did not fit in the page tools come first (such as “Manage hidden”), then after a divider the places to go, like “Back to the player”.",
+        "dockStage": "With stage mode on, a “Stage” icon appears at the top of the tool column; it opens the stage player.",
+        "dockObi": "Until you sign in, the avatar is replaced by a band across the spine and the contents page: “Connect a streaming service”, with the current platform and “not signed in” below it. It opens the same sign-in window, shows on the online source and Folia tabs, and turns back into the avatar once you are signed in.",
         "filterType": "To find something on this wall, just type on the wall: a filter field appears in the strip, and the wall shrinks to only the matches, laid out around the strip.",
         "filterKeys": "Filtering never goes online; it only narrows the wall in front of you. Esc clears the text first, then ends typing; ↓ or Enter hands focus to the first tile on the wall.",
         "filterSearch": "The magnifier is the online search (on the home page you can also press /): the whole strip turns into a boxed search field, and submitting takes you to the search page.",

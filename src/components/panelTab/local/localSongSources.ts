@@ -53,9 +53,10 @@ const coverSource = (song: LocalSong): LocalSongFieldSource => {
         // Picked in the match dialog, or shown since before the v8 migration: the field plan keeps both as manual.
         return matchMode === 'manual' || matchMode === 'legacy' ? 'manual' : 'online';
     }
-    // The file's own cover kept in the match window is a choice made by hand. "Don't use online data" leaves matchMode
-    // 'manual' behind too, but sets the song to the file's own tags (noAutoMatch): its cover then reads as the file's,
-    // as its title, artists and album do.
+    // The file's own cover kept in the match window is a choice made by hand. "Don't use online data" forgets the
+    // stored match and sets the song to the file's own tags (noAutoMatch), so its cover reads as the file's, as its
+    // title, artists and album do; records it wrote before it forgot the match still hold matchMode 'manual' next to
+    // noAutoMatch, and read the same.
     if (hasLocalCoverForPlan(song)) return matchMode === 'manual' && !song.noAutoMatch ? 'manual' : 'import';
     return 'empty';
 };
@@ -75,9 +76,10 @@ export const resolveShownLocalSongFieldSources = (
  * Where the lyrics in use come from: a lyric file beside the song ('file'), one the listener imported in the panel
  * ('upload'), the file's own tags ('embedded'), an online lyric matched automatically ('online') or picked by hand
  * ('manual'), an instrumental mark ('pure-music'), a mod that supplied lyrics after the load ended with none ('mod'),
- * or nothing.
+ * or nothing: none found and the automatic search stopped after misses in a row ('stopped',
+ * services/localLyricSearchStop.ts), or simply none.
  */
-export type LocalLyricOrigin = 'file' | 'upload' | 'embedded' | 'online' | 'manual' | 'pure-music' | 'mod' | 'none';
+export type LocalLyricOrigin = 'file' | 'upload' | 'embedded' | 'online' | 'manual' | 'pure-music' | 'mod' | 'stopped' | 'none';
 
 /** The lyric sources a local song has, in the order the tab offers them. */
 export const listLocalLyricSources = (song: LocalSong): ActiveLocalLyricsSource[] => [
@@ -92,22 +94,25 @@ export const listLocalLyricSources = (song: LocalSong): ActiveLocalLyricsSource[
  * that will be used, and when a source the song is set to has gone it names none, as the player then shows none.
  * `suppliedByMod`: the lyrics on screen are what a mod supplied once the load had ended with none
  * (hostExtensionHooks.isSuppliedForNoLyrics). They can come after the load, and the source the player loaded (none, or
- * an online one without lines) does not say so.
+ * an online one without lines) does not say so. `searchStopped`: the song's automatic lyric search is stopped for what
+ * it would search now (localLyricsMatch.isLocalSongLyricSearchStopped); it names a song with no lyrics.
  */
 export const resolveLocalLyricOrigin = (
     song: LocalSong,
     active: ActiveLocalLyricsSource | null,
     priority: LocalLyricsPriority,
     suppliedByMod = false,
+    searchStopped = false,
 ): LocalLyricOrigin => {
     if (suppliedByMod) return 'mod';
+    const none: LocalLyricOrigin = searchStopped ? 'stopped' : 'none';
     const inUse = active ?? selectLocalSongLyricsSource(song, priority);
     if (inUse === 'local') return song.localLyricsOrigin === 'upload' ? 'upload' : 'file';
     if (inUse === 'embedded') return 'embedded';
     if (inUse === 'online') {
         if ((song.matchedLyrics?.lines.length ?? 0) > 0) return song.hasManualLyricSelection ? 'manual' : 'online';
         // The online source without lines: the song was marked, or found online, to be instrumental.
-        return song.markedPureMusic || song.matchedIsPureMusic ? 'pure-music' : 'none';
+        return song.markedPureMusic || song.matchedIsPureMusic ? 'pure-music' : none;
     }
-    return song.markedPureMusic ? 'pure-music' : 'none';
+    return song.markedPureMusic ? 'pure-music' : none;
 };

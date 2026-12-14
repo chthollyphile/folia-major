@@ -175,7 +175,7 @@ const { usePlaybackStore } = await import('@/stores/usePlaybackStore');
 const { askForSong, dropPlaysInFlight, makeSongCurrent, startPlay } = await import('@/components/app/playback/currentSong');
 const { currentTime } = await import('@/stores/motionSignals');
 const { PlayerState } = await import('@/types');
-const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+const { useStatusMessageStore, STATUS_LOADING_DELAY_MS } = await import('@/stores/useStatusMessageStore');
 const { retireBlobUrl } = await import('@/services/playbackBlobUrls');
 const { clearPlaybackRepresentationsForTests, registerPlaybackRepresentation } = await import('@/services/playbackRecovery/representationRegistry');
 const { buildLocalSourceRevision } = await import('@/services/playbackRecovery/sourceRevision');
@@ -1278,6 +1278,8 @@ describe('the lyric match of a local file at its play and the record shown', () 
         env.matchGate.set('l1', new Promise(() => {}));
         await library.onPlayLocalSong(lyricless(localOne));
         await settle();
-        expect(useStatusMessageStore.getState().message).toMatchObject({ type: 'info', text: 'status.matchingLyrics' });
+        // A loader of the song's own card, shown only once the match has run a while.
+        await new Promise(resolve => setTimeout(resolve, STATUS_LOADING_DELAY_MS + 20));
+        expect(useStatusMessageStore.getState().message).toMatchObject({ type: 'info', activity: 'loading', text: 'status.matchingLyrics', channel: 'playback-load' });
     });
 });

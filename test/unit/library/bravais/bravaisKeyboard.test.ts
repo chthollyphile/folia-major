@@ -61,6 +61,13 @@ describe('resolveEscapeStep', () => {
         // 首页没有 onBack：最后一级什么都不做（不吞掉 Esc）。
         expect(resolveEscapeStep({ hasFocusCard: false, hasKeyboardFocus: false, canGoBack: false })).toBeNull();
     });
+
+    it('leaves delete mode after the keyboard focus and before the panel', () => {
+        const deleting = { hasFocusCard: false, hasKeyboardFocus: true, hasDeleteMode: true, hasPanel: true, canGoBack: true };
+        expect(resolveEscapeStep(deleting)).toBe('keyboard-focus');
+        expect(resolveEscapeStep({ ...deleting, hasKeyboardFocus: false })).toBe('delete-mode');
+        expect(resolveEscapeStep({ ...deleting, hasKeyboardFocus: false, hasDeleteMode: false })).toBe('panel');
+    });
 });
 
 describe('findAdjacentSlot', () => {

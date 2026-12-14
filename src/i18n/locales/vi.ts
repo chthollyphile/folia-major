@@ -593,6 +593,7 @@ export default {
     "settings": "Cài đặt",
     "more": "Thêm",
     "pageTools": "Công cụ trang",
+    "finiteWall": "Tường hữu hạn",
     "scanProgress": "Đang quét {{percent}}%",
     "connect": "Kết nối dịch vụ trực tuyến",
     "noMatch": "Không có mục phù hợp",
@@ -703,7 +704,16 @@ export default {
     "noPlaylists": "Không có danh sách phát để thêm vào",
     "actionFailed": "Không thành công",
     "actionStale": "Mục này đã di chuyển; thử lại",
-    "actionUnsupported": "Bộ sưu tập này không hỗ trợ thao tác này"
+    "actionUnsupported": "Bộ sưu tập này không hỗ trợ thao tác này",
+    "deleteMode": "Gỡ bài hát",
+    "deleteModeTitle": "Đang gỡ bài hát",
+    "deleteModeHint": "Nhấn × để bỏ bài khỏi danh sách phát này; tệp và thư viện vẫn giữ nguyên",
+    "deleteModeCount": "Đã bỏ {{count}} bài · lưu khi thoát chế độ này",
+    "deleteModeUndo": "Hoàn tác",
+    "deleteModeRedo": "Làm lại",
+    "deleteModeDone": "Xong",
+    "deleteModeRemoveItem": "Bỏ “{{title}}” khỏi danh sách phát",
+    "deleteModeSaved": "Đã bỏ {{count}} bài khỏi danh sách phát"
   },
   "libraryBravaisAccount": {
     "notSignedIn": "Chưa đăng nhập",
@@ -795,6 +805,7 @@ export default {
     "temperaReset": "Đã đặt lại thông số Tempera",
     "lumiereReset": "Đã đặt lại thông số Lumiere",
     "nebbiaReset": "Đã đặt lại thông số Nebbia",
+    "tuneReset": "Đã đặt lại thông số Tune",
     "metaphorReset": "Đã đặt lại thông số Metaphor",
     "hanabiReset": "Đã đặt lại thông số Hanabi",
     "machiReset": "Đã đặt lại thông số Machi",
@@ -1400,6 +1411,7 @@ export default {
       "visualizer-picker": { "title": "Chọn hiệu ứng thị giác", "description": "Duyệt chế độ hoạt họa lời và nhấp để chuyển" },
       "background-picker": { "title": "Chọn nền", "description": "Duyệt bố cục nền và nhấp để chuyển" },
       "visualizer-still": { "title": "Hiệu ứng thị giác: Still", "description": "Chuyển sang hiệu ứng tĩnh tiết kiệm tài nguyên" },
+      "visualizer-tune": { "title": "Hiệu ứng thị giác: Tune", "description": "Chuyển sang Tune: lời bài hát pixel trôi trên khung cảnh ASCII, có một nhân vật nhỏ nghe cùng bạn" },
       "settings-scene": { "title": "Cài đặt cảnh", "description": "Mở cửa sổ cảnh" },
       "scene-cinema": { "title": "Cảnh: Rạp chiếu phim", "description": "Biến trang phát nhạc thành rạp chiếu phim, kiểu lời bài hát và nền của bạn hiện trên màn chiếu" },
       "scene-exit": { "title": "Rời cảnh", "description": "Quay lại kiểu lời bài hát và nền trên trang phát nhạc" },
@@ -1544,6 +1556,7 @@ export default {
     "visualizerTemporary": "Bàn làm việc tạm thời",
     "visualizerMode": "Chế độ",
     "visualizerStill": "Still",
+    "visualizerTune": "Tune",
     "visualizerClassic": "Classic",
     "visualizerCadenze": "Cadenza",
     "visualizerPartita": "Partita",
@@ -3140,7 +3153,7 @@ export default {
     "localLibraryFillNever": "Chưa bổ sung ở nền kể từ khi mở ứng dụng",
     "localLibraryFillCancel": "Dừng",
     "localLibraryFillMissing": "Khớp tất cả mục thiếu",
-    "localLibraryFillMissingDesc": "Xếp hàng mọi bài thiếu tên, nghệ sĩ, album hoặc ảnh bìa có công tắc đang bật, kể cả bài trước đó không tìm thấy",
+    "localLibraryFillMissingDesc": "Xếp hàng mọi bài thiếu tên, nghệ sĩ, album hoặc ảnh bìa có công tắc đang bật, kể cả bài trước đó không tìm thấy; bài đã dừng tự động tìm lời sẽ được tìm lại khi phát",
     "localLibraryFillMissingAction": "Bắt đầu",
     "localLibraryFillMissingSwitchesOff": "Tên, nghệ sĩ, album và ảnh bìa đều tắt: không có gì để bổ sung",
     "localLibraryFillMissingNoSource": "Hiện không có nguồn nào khớp được bài hát nội bộ",
@@ -3151,7 +3164,7 @@ export default {
     "localLibraryRestoreAllDesc": "Trả lại tên, nghệ sĩ, album và ảnh bìa do khớp tự động đặt; chỉnh sửa của bạn được giữ",
     "localLibraryRestoreAllAction": "Khôi phục",
     "localLibraryRestoreAllRunning": "Đang khôi phục…",
-    "localLibraryRestoreAllConfirm": "Mọi tên bài, nghệ sĩ và album do khớp tự động đặt sẽ trở về thẻ trong tệp, ảnh bìa trực tuyến được tự động thay sẽ trở về ảnh bìa nội bộ. Chỉnh sửa của bạn không bị động đến và kết quả khớp trực tuyến đã lưu vẫn được giữ. Không bổ sung lại ngay: chỉ khi bạn bấm \"Khớp tất cả mục thiếu\" hoặc tệp thay đổi thì phần thiếu trong tệp mới được bổ sung lại. Không thể hoàn tác.",
+    "localLibraryRestoreAllConfirm": "Mọi tên bài, nghệ sĩ và album do khớp tự động đặt sẽ trở về thẻ trong tệp, ảnh bìa trực tuyến được tự động thay sẽ trở về ảnh bìa nội bộ. Chỉnh sửa của bạn không bị động đến; kết quả khớp trực tuyến do khớp tự động lưu cũng bị xóa, còn kết quả bạn tự chọn vẫn được giữ. Không bổ sung lại ngay: chỉ khi bạn bấm \"Khớp tất cả mục thiếu\" hoặc tệp thay đổi thì phần thiếu trong tệp mới được bổ sung lại. Không thể hoàn tác.",
     "localLibraryRestoreAllDone": "Đã khôi phục {{count}} bài",
     "localLibraryRestoreAllNothing": "Không có bài nào bị khớp tự động thay đổi",
     "localLibraryRestoreAllFailed": "Khôi phục thất bại",
@@ -4326,6 +4339,29 @@ export default {
     "lyricAntialiasOff": "Tắt",
     "lyricRenderSection": "Kết xuất",
     "metaphorFontSizeAutoNotice": "Metaphor tự định cỡ chữ lời bài hát theo máy quay của từng cảnh; cài đặt cỡ chữ chung chỉ ảnh hưởng đến phụ đề phía dưới ở chế độ này.",
+    "tuneCharacter": "Nhân vật và trang trí",
+    "tuneName_original": "Gốc",
+    "tuneName_chatgpt": "ChatGPT",
+    "tuneName_claude": "Claude",
+    "tuneName_deepseek": "DeepSeek",
+    "tuneName_gemini": "Gemini",
+    "tuneName_folia": "Folia",
+    "tuneName_kimi": "Kimi",
+    "tuneName_glm": "GLM",
+    "tuneFontCredit": "Lời bài hát dạng điểm ảnh dùng một tập con dựa trên phông Fusion Pixel Font (gộp từ Ark Pixel, Galmuri và BoutiqueBitmap9x9) theo giấy phép SIL Open Font License 1.1.",
+    "tuneFontCreditLink": "Trang phông chữ",
+    "tuneScene": "Cảnh",
+    "tuneSceneNext": "Đổi cảnh",
+    "tuneSceneHint": "Tự động chọn cảnh theo từng bài; chọn một cảnh để giữ nó cho mọi bài.",
+    "tuneKeywordColors": "Tô màu từ khóa",
+    "tuneKeywordColorsHint": "Mỗi từ khóa của giao diện dùng màu riêng trên băng lời bài hát; khi tắt, chúng có màu mực như các từ khác.",
+    "tuneScene_auto": "Tự động",
+    "tuneScene_flight": "Bay",
+    "tuneScene_hills": "Đồi",
+    "tuneScene_room": "Trong phòng",
+    "tuneScene_snow": "Tuyết",
+    "beatEffect_tuneActorBeat": "Nhảy theo nhịp",
+    "beatEffect_tuneActorBeatDesc": "Theo nhịp do beat_this nhận ra: nhân vật gật đầu hoặc dậm chân mỗi nhịp, nhảy lên ở phách mạnh của đoạn sôi động và gảy đàn đúng nhịp. Khi tắt, nhịp được đoán từ tiếng bass.",
     "metaphorCameraSection": "Máy quay",
     "metaphorCutPace": "Nhịp cắt cảnh",
     "metaphorCutPaceHint": "Một câu hát được cắt thành bao nhiêu cảnh: càng cao càng cắt nhiều. Điểm cắt rơi đúng lúc một từ bắt đầu được hát.",
@@ -4905,6 +4941,60 @@ export default {
       "qqPrivatePlaylists": {
         "title": "Danh sách phát QQ Music riêng tư",
         "description": "Sau khi đăng nhập, danh sách phát riêng tư của bạn nay có thể tải bài hát với phân trang thực tế. Máy chủ tự lưu trữ cần chạy qq-music-api 3.1.2 trở lên; phiên bản cũ hơn sẽ tự động quay về cơ chế dự phòng, và danh sách phát không đọc được sẽ báo rõ là danh sách không công khai thay vì hiển thị trống."
+      }
+    },
+    "v0_8_4": {
+      "intro": "Chào mừng bạn đến với 0.8.4, Fresco Update SP1. Bản này sửa lỗi ứng dụng tự thoát khoảng mười giây sau khi mở trên một số mạng (khi không kết nối được GitHub và việc kiểm tra cập nhật chuyển sang các máy chủ gương). Nếu bạn bỏ qua 0.8.3, đây là nội dung của bản cập nhật lớn: NetEase giờ do một mod nguồn cộng đồng cung cấp, và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
+      "communitySources": {
+        "title": "NetEase thành mod cộng đồng",
+        "description": "NetEase không còn tích hợp sẵn: giờ do một mod nguồn cộng đồng cung cấp, cài bằng một lần bấm trong kho mod, và kho mod giờ cũng cài và cập nhật được mod nguồn phát hành trên GitHub. Bản cài mới bật sẵn mod cộng đồng. Nguồn Qishui tích hợp đã bị gỡ; người dùng cũ có thể giữ bản lưu trữ có chữ ký chính thức."
+      },
+      "lyricFallback": {
+        "title": "Dự phòng lời bài hát ẩn danh",
+        "description": "Khi một nền tảng chưa được cài hoặc chưa sẵn sàng, Folia lấy ẩn danh lời bài hát, thông tin bài và đoạn điệp khúc từ API web của QQ Music, KuGou và NetEase, có gắn nhãn “Ẩn danh”. Bật tắt trong Cài đặt → Nguồn. Việc khớp giờ cũng nhận ra tên khác của nghệ sĩ và tên dịch trong ngoặc."
+      },
+      "localLibrary": {
+        "title": "Thư viện nội bộ",
+        "description": "Bài hát nội bộ theo thẻ trong tệp, dữ liệu trực tuyến chỉ bổ sung phần còn thiếu. Trang mới Cài đặt → Thư viện nội bộ có công tắc bổ sung trực tuyến, quy tắc bỏ qua và theo dõi thư mục. Sửa thông tin bài ngay trên trang phát và khôi phục từ tệp bằng một lần bấm; thẻ Nội bộ được nhóm lại và khớp được lời bài hát lẫn siêu dữ liệu."
+      },
+      "tune": {
+        "title": "Kiểu lời bài hát: Tune",
+        "description": "Lời bài hát dạng pixel trôi trong một khung cảnh vẽ bằng ký tự, có một nhân vật nhỏ nghe cùng bạn: cử động theo nhạc và lời, làm vài động tác kiểu thú cưng màn hình khi rảnh, và lấy ra đạo cụ khi hát đến từ khóa. Đổi khung cảnh bằng một lần bấm ở thẻ Điều khiển; từ khóa trong lời mang màu của chủ đề."
+      },
+      "bravaisHome": {
+        "title": "Trang chủ Bravais",
+        "description": "Khi cửa sổ đủ rộng, dải thông tin giữa trang chủ mở rộng thành hai cột, gáy sách và trang mục lục, và công cụ của trang có thêm công tắc tường hữu hạn. Danh sách phát Folia có chế độ gỡ bài: nhấn X trong danh sách hoặc trên tường để bỏ bài ra."
+      },
+      "moreDetails": {
+        "title": "Thêm cải tiến khác",
+        "description": "Sửa lỗi ứng dụng tự thoát ngay sau khi mở trên một số mạng: khi máy chủ trả về mã trạng thái bất thường cho việc kiểm tra cập nhật, chợ mod hoặc nguồn nhạc, giờ chỉ yêu cầu đó thất bại chứ không làm ứng dụng thoát. Thông báo giờ hiện ở bên phải, thông báo giống nhau thay thế cái trước thay vì chồng lên. Xuất và nhập toàn bộ cài đặt. Nền dạo chơi có hiệu ứng vẽ bằng ký tự mới. Xuất video từ nguồn tần số lấy mẫu cao trên Windows không còn lỗi."
+      }
+    },
+    "v0_8_3": {
+      "intro": "Chào mừng bạn đến với 0.8.3, Fresco Update—một bản cập nhật lớn. NetEase giờ do một mod nguồn cộng đồng cung cấp, và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
+      "communitySources": {
+        "title": "NetEase thành mod cộng đồng",
+        "description": "NetEase không còn tích hợp sẵn: giờ do một mod nguồn cộng đồng cung cấp, cài bằng một lần bấm trong kho mod, và kho mod giờ cũng cài và cập nhật được mod nguồn phát hành trên GitHub. Bản cài mới bật sẵn mod cộng đồng. Nguồn Qishui tích hợp đã bị gỡ; người dùng cũ có thể giữ bản lưu trữ có chữ ký chính thức."
+      },
+      "lyricFallback": {
+        "title": "Dự phòng lời bài hát ẩn danh",
+        "description": "Khi một nền tảng chưa được cài hoặc chưa sẵn sàng, Folia lấy ẩn danh lời bài hát, thông tin bài và đoạn điệp khúc từ API web của QQ Music, KuGou và NetEase, có gắn nhãn “Ẩn danh”. Bật tắt trong Cài đặt → Nguồn. Việc khớp giờ cũng nhận ra tên khác của nghệ sĩ và tên dịch trong ngoặc."
+      },
+      "localLibrary": {
+        "title": "Thư viện nội bộ",
+        "description": "Bài hát nội bộ theo thẻ trong tệp, dữ liệu trực tuyến chỉ bổ sung phần còn thiếu. Trang mới Cài đặt → Thư viện nội bộ có công tắc bổ sung trực tuyến, quy tắc bỏ qua và theo dõi thư mục. Sửa thông tin bài ngay trên trang phát và khôi phục từ tệp bằng một lần bấm; thẻ Nội bộ được nhóm lại và khớp được lời bài hát lẫn siêu dữ liệu."
+      },
+      "tune": {
+        "title": "Kiểu lời bài hát: Tune",
+        "description": "Lời bài hát dạng pixel trôi trong một khung cảnh vẽ bằng ký tự, có một nhân vật nhỏ nghe cùng bạn: cử động theo nhạc và lời, làm vài động tác kiểu thú cưng màn hình khi rảnh, và lấy ra đạo cụ khi hát đến từ khóa. Đổi khung cảnh bằng một lần bấm ở thẻ Điều khiển; từ khóa trong lời mang màu của chủ đề."
+      },
+      "bravaisHome": {
+        "title": "Trang chủ Bravais",
+        "description": "Khi cửa sổ đủ rộng, dải thông tin giữa trang chủ mở rộng thành hai cột, gáy sách và trang mục lục, và công cụ của trang có thêm công tắc tường hữu hạn. Danh sách phát Folia có chế độ gỡ bài: nhấn X trong danh sách hoặc trên tường để bỏ bài ra."
+      },
+      "moreDetails": {
+        "title": "Thêm cải tiến khác",
+        "description": "Thông báo giờ hiện ở bên phải, thông báo giống nhau thay thế cái trước thay vì chồng lên. Xuất và nhập toàn bộ cài đặt. Nền dạo chơi có hiệu ứng vẽ bằng ký tự mới. Xuất video từ nguồn tần số lấy mẫu cao trên Windows không còn lỗi."
       }
     },
     "v0_8_2": {
@@ -5577,6 +5667,8 @@ export default {
     "lyricOriginOnline": "Tự động khớp",
     "lyricOriginManual": "Bạn tự khớp",
     "lyricOriginMod": "Từ mod",
+    "lyricOriginSearchStopped": "Không tìm thấy · đã dừng tự động tìm",
+    "lyricOriginSearchStoppedHint": "Hai lần liên tiếp không tìm thấy lời cho bài này, nên sẽ không tự tìm trực tuyến khi phát nữa. Tìm hoặc chọn lời trong “Khớp lời bài hát”, hoặc chạy “Tự động khớp lời bài hát tốt nhất”, để tiếp tục; đổi tên bài, nghệ sĩ, tệp hoặc thêm nguồn mới cũng sẽ tiếp tục, bật “Tự chọn lời bài hát tốt nhất” cũng vậy.",
     "restoreToFileMetadata": "Khôi phục siêu dữ liệu tệp",
     "restoreToFileMetadataHint": "Đưa tiêu đề, nghệ sĩ, album và ảnh bìa về giá trị trong tệp nếu đã bị tự khớp thay đổi; chỉnh sửa thủ công được giữ nguyên",
     "restoreToFileMetadataNothing": "Tự khớp chưa thay đổi gì của bài hát này",
@@ -5951,7 +6043,6 @@ export default {
     "favoritesDesc": "Bài hát gắn sao",
     "addToQueue": "Thêm vào hàng đợi",
     "createPlaylist": "Tạo danh sách phát",
-    "fetchingLyrics": "Đang khớp lời bài hát...",
     "lyricsFromNetease": "Lời bài hát từ NetEase",
     "saveSettings": "Lưu cài đặt",
     "clearSettings": "Xóa cài đặt",
@@ -6598,7 +6689,7 @@ export default {
       "seen": "Đã xem"
     },
     "summaries": {
-      "bravais_seam": "Thanh thông tin Bravais: ba nấc độ rộng, thẻ trang chủ & công cụ, lọc và tìm kiếm.",
+      "bravais_seam": "Thanh thông tin Bravais: ba nấc độ rộng, gáy sách & trang mục lục ở trang chủ, lọc và tìm kiếm.",
       "queue_shuffle": "Folia không có chế độ xáo trộn mà xáo trộn hàng đợi. Bốn cách để thao tác.",
       "audio_equalizer": "Mười dải tần và chuỗi hiệu ứng — kéo thanh trượt sẽ ghi đè ô tùy chỉnh.",
       "vis_playground": "Ba vùng nhấp chuột ẩn trên màn hình xem trước.",
@@ -6735,12 +6826,16 @@ export default {
         "linkedTile": "Cùng bài hát trên không gian album",
         "homePage": "Trang chủ",
         "homeSeam": "Thanh trang chủ",
+        "homeSpine": "Gáy sách",
+        "homeContents": "Trang mục lục",
         "tabs": "Tab chính",
         "tabLocal": "Nội bộ",
         "sections": "Phân mục",
         "shortcuts": "Lối tắt",
+        "pageTools": "Công cụ trang",
         "account": "Mục tài khoản",
-        "tools": "Lưới công cụ",
+        "obi": "Dải đăng nhập",
+        "tools": "Công cụ ứng dụng",
         "searchTool": "Tìm trên nền tảng trực tuyến",
         "homeMore": "⋯",
         "menuPopup": "Menu ⋯",
@@ -7252,8 +7347,8 @@ export default {
     "scenes": {
       "bravaisSeamLevels": "Ba kích cỡ: đầy đủ, cột hẹp, thu gọn",
       "bravaisSeamCollection": "Thanh thông tin trên trang bộ sưu tập và nghệ sĩ",
-      "bravaisSeamHomeNavigation": "Trang chủ: tab, phân mục và lối tắt",
-      "bravaisSeamHomeDock": "Lối vào tài khoản và lưới công cụ",
+      "bravaisSeamHomeNavigation": "Trang chủ: gáy sách và trang mục lục",
+      "bravaisSeamHomeDock": "Lối vào tài khoản và công cụ ứng dụng",
       "bravaisSeamFilter": "Lọc trang này không phải là tìm kiếm",
       "bravaisSeamTools": "Công cụ giao diện ở góc",
       "queueShuffleNoMode": "Không có chế độ xáo trộn, chỉ xáo trộn hàng đợi",
@@ -7418,14 +7513,17 @@ export default {
         "collectionAbout": "Dưới tiêu đề lớn là mô tả của cấp này: giới thiệu danh sách hoặc ghi chú album. Trên trang nghệ sĩ có ảnh, tên và tiểu sử, trình bày như tập giới thiệu. Đoạn văn dài sẽ bị cắt bớt; nhấp để mở rộng.",
         "collectionActions": "Phát tất cả, thêm vào hàng đợi, và biểu tượng sao ở cuối hàng để yêu thích (chỉ với bộ sưu tập hỗ trợ yêu thích). Trên trang nghệ sĩ, hai mục này tác động lên bài hát nổi bật.",
         "collectionList": "“Danh sách” mở rộng thanh thành danh sách bài hát, và thanh điều hướng thêm cấp “Danh sách”. Rê chuột vào một hàng để làm sáng mọi bản sao của bài hát đó trên không gian album; nhấp để chuyển tới, nhấp đúp để phát. Quay lại sẽ đóng danh sách trước.",
-        "homeTabs": "Tại trang chủ, thanh thông tin là một dải hẹp: “Thư viện” cùng nút thu gọn ở trên cùng, bên dưới là các thẻ cấp một viết dọc: Folia, nguồn trực tuyến hiện tại, Nội bộ, Navidrome. Thẻ trực tuyến mang tên của nguồn hiện tại; đổi nguồn ở phần tài khoản.",
+        "homeBook": "Khi cửa sổ đủ rộng (từ 1100px trở lên), thanh thông tin trang chủ mở ra như một cuốn sách: gáy sách bên trái chứa các thẻ, tài khoản và công cụ ứng dụng; trang mục lục bên phải chứa phân mục, lối tắt và công cụ của trang này. Ở cửa sổ hẹp hơn, nó trở về dải hẹp 120px với hầu hết các mục như cũ, phần lớn chỉ còn biểu tượng.",
+        "homeTabs": "Trên cùng của gáy sách là “Thư viện” và nút thu gọn, bên dưới là các thẻ cấp một viết dọc với tên đầy đủ: Folia, nguồn trực tuyến hiện tại, Nội bộ, Navidrome; thẻ đang chọn là một khối nền đặc. Thẻ trực tuyến mang tên của nguồn hiện tại; đổi nguồn ở phần tài khoản.",
         "homeFlip": "Chuyển thẻ sẽ lật toàn bộ thanh thông tin và đổi toàn bộ không gian sang thẻ đó. Trên bàn phím, dùng F6 / Shift + F6 để chuyển qua lại giữa các thẻ.",
-        "homeSections": "Mỗi nhóm có thêm một cột thẻ cấp hai bên dưới: danh sách phát, radio, khám phá và album của nguồn trực tuyến; thư mục, album, nghệ sĩ, danh sách phát… của Nội bộ và Navidrome. Chỉ mục được chọn mới hiện tên; các mục còn lại là biểu tượng, rê chuột để xem tên đầy đủ.",
-        "homeShortcuts": "Các chữ dọc nhỏ bên dưới là lối tắt: Bài hát yêu thích, FM cá nhân, Tất cả bài hát… Nhấp vào tương tự như nhấp thẻ trong không gian album; FM cá nhân sẽ phát ngay lập tức. Khi hết chỗ, chúng được chuyển vào “⋯”.",
-        "dockAccount": "Ngay phía trên lưới công cụ là lối vào tài khoản: ảnh đại diện và tên khi đã đăng nhập, hoặc “Kết nối dịch vụ phát nhạc” khi chưa đăng nhập.",
-        "dockTools": "Bốn ô dưới cùng: tìm kiếm nền tảng trực tuyến, cài đặt, hàng đợi poster (vào Lattice) và “⋯”.",
-        "dockMenu": "Mọi thứ khác nằm trong “⋯”: ưu tiên mục của thẻ hiện tại (lọc trang này, thư mục, quản lý ẩn, nhập…), sau vạch phân cách là các điều hướng như “Quay lại trình phát”.",
-        "dockStage": "Khi bật chế độ sân khấu, một hàng “Sân khấu” rộng tối đa xuất hiện trên đỉnh lưới công cụ; nhấp vào để mở trình phát sân khấu.",
+        "homeSections": "Trang mục lục mở đầu bằng tên thẻ, rồi liệt kê các phân mục mỗi dòng một mục như mục lục sách: danh sách phát, radio, khám phá và album của nguồn trực tuyến; thư mục, album, nghệ sĩ… của Nội bộ và Navidrome. Mỗi dòng gồm số thứ tự, tên đầy đủ và biểu tượng; dòng đang chọn có màu nhấn.",
+        "homeShortcuts": "Dưới “Đi tới” là các lối tắt: Bài hát yêu thích, FM cá nhân, Tất cả bài hát…, mỗi dòng một biểu tượng và tên. Nhấp vào tương tự như nhấp thẻ trong không gian album; FM cá nhân sẽ phát ngay lập tức.",
+        "homePageTools": "Cuối trang mục lục là “Công cụ trang”: “Lọc trang này” và “Tường hữu hạn” đứng đầu nếu trang có, sau đó là thao tác riêng của thẻ — thư mục, nhập thư mục, làm mới cho Nội bộ; tạo danh sách phát, nhập danh sách phát… cho Folia. Tối đa bốn mục có dòng riêng; phần còn lại nằm trong “⋯”.",
+        "dockAccount": "Khi đã đăng nhập, lối vào tài khoản là ảnh đại diện ở phần dưới gáy sách, ngăn cách với các công cụ bằng một vạch ngắn. Nhấp vào để mở cửa sổ đăng nhập; đổi nền tảng, đăng nhập và đăng xuất đều ở đó.",
+        "dockTools": "Bên dưới ảnh đại diện là một cột công cụ ứng dụng: tìm kiếm nền tảng trực tuyến, cài đặt, hàng đợi poster (vào Lattice) và “⋯”.",
+        "dockMenu": "“⋯” bật lên từ gáy sách, phủ lên trang mục lục: các mục không vừa trong công cụ trang đứng trước (ví dụ “Quản lý mục ẩn”), sau vạch phân cách là các điều hướng như “Về trình phát”.",
+        "dockStage": "Khi bật chế độ sân khấu, biểu tượng “Sân khấu” xuất hiện trên đỉnh cột công cụ; nhấp vào để mở trình phát sân khấu.",
+        "dockObi": "Khi chưa đăng nhập, ảnh đại diện được thay bằng một dải vắt ngang gáy sách và trang mục lục: “Kết nối dịch vụ trực tuyến”, bên dưới là nền tảng hiện tại và “chưa đăng nhập”. Dải này mở cùng cửa sổ đăng nhập, xuất hiện ở thẻ nguồn trực tuyến và thẻ Folia, và trở lại thành ảnh đại diện sau khi bạn đăng nhập.",
         "filterType": "Để tìm nội dung trong thư viện, chỉ cần gõ trực tiếp: ô lọc sẽ hiện trong thanh thông tin, không gian thu hẹp lại chỉ còn các kết quả khớp xếp quanh thanh.",
         "filterKeys": "Bộ lọc không dùng mạng; chỉ thu hẹp nội dung trong không gian hiển thị. Phím Esc xóa chữ trước, nhấn lần nữa để thoát gõ; ↓ hoặc Enter chuyển tiêu điểm sang ô đầu tiên.",
         "filterSearch": "Biểu tượng kính lúp để tìm kiếm trực tuyến (trên trang chủ có thể nhấn /): toàn bộ thanh thông tin chuyển thành khung tìm kiếm, nhấn gửi để tới trang kết quả.",

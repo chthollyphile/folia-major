@@ -29,6 +29,18 @@ export interface LyricMatchSearchOptions {
      * True when left out.
      */
     ready?: boolean;
+    /**
+     * Called when the person searches by hand: submits the search box. Not for the window's own first search nor for
+     * turning to another source tab, which only look. A local song lets its stopped automatic lyric search go again
+     * then.
+     */
+    onSearchByHand?: () => void;
+    /**
+     * Called when a search finds at least one candidate, whichever made it (the window's own, another tab, the box).
+     * Something was found for the song: a local song's stopped automatic lyric search goes again, as a hit lets it
+     * go. A search that finds nothing calls nothing.
+     */
+    onFound?: () => void;
 }
 
 // AMLL DB, the host's own source: the window opens on it only when no platform can match.
@@ -49,7 +61,7 @@ const useLyricMatchSourceChoice = (): [LyricProviderSource, (source: LyricProvid
 export const useLyricMatchSearch = (
     song: unknown,
     songInfo: LyricMatchSongInfo,
-    { pickResult, resetsQueryOnSourceChange, ready = true }: LyricMatchSearchOptions = {},
+    { pickResult, resetsQueryOnSourceChange, ready = true, onSearchByHand, onFound }: LyricMatchSearchOptions = {},
 ) => {
     const [source, setSource, { sources, routes }] = useLyricMatchSourceChoice();
     const [query, setQuery] = useState('');
@@ -88,6 +100,7 @@ export const useLyricMatchSearch = (
         try {
             const found = await searchLyricMatchResults(activeSource, text, songInfo);
             if (requestId !== requestIdRef.current) return;
+            if (found.songs.length > 0) onFound?.();
 
             setResults(found.songs);
             setAliases(found.aliases);
@@ -144,7 +157,10 @@ export const useLyricMatchSearch = (
         selectedResult,
         setSelectedResult,
         /** Searches the text in the box on the source the window is on. */
-        submit: () => runSearch(query, source),
+        submit: () => {
+            onSearchByHand?.();
+            return runSearch(query, source);
+        },
     };
 };
 
