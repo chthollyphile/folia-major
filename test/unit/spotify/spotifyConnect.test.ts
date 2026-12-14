@@ -1,0 +1,367 @@
+import { createRequire } from 'node:module';
+import { describe, expect, it, vi } from 'vitest';
+import type { FoliumClientApi, FoliumEventMap, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
+import { startSpotifyConnect } from '../../../sources/spotify/client/spotifyConnect';
+
+// test/unit/spotify/spotifyConnect.test.ts — unit tests for the Spotify Connect main protocol
+// module (sources/spotify/main/connect.cjs) and client playback bridge (spotifyConnect.ts).
+
+const require = createRequire(import.meta.url);
+const {
+    DEVICE_NAME,
+    MAX_VOLUME,
+    buildPutStateBody,
+    createSpotifyConnect,
+    normalizeReport,
+    parseDealerCommand,
+} = require('../../../sources/spotify/main/connect.cjs') as {
+    DEVICE_NAME: string;
+    MAX_VOLUME: number;
+    normalizeReport: (raw: unknown) => Record<string, unknown> | null;
+    parseDealerCommand: (msg: unknown) => Record<string, unknown> | null;
+    buildPutStateBody: (args: Record<string, unknown>) => Record<string, unknown>;
+    createSpotifyConnect: (options: Record<string, unknown>) => {
+        start(): void;
+        stop(): void;
+        dispose(): void;
+        report(raw: unknown): void;
+        status(): { phase: string; connected: boolean; active: boolean };
+    };
+};
+
+const TRACK_A = '4cOdK2wGLETKBW3PvgPWqT';
+const TRACK_B = '7qiZfU4dY1lWllzX7mPBI3';
+const TRACK_C = '0VjIjW4GlUZAMYd2vXMi3b';
+
+class FakeSocket {
+    static OPEN = 1;
+    readyState = 1;
+    sent: string[] = [];
+    closed = false;
+    handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+
+    constructor(public readonly url: string) {
+        FakeSocket.instances.push(this);
+    }
+
+    static instances: FakeSocket[] = [];
+
+    on(event: string, handler: (...args: unknown[]) => void) {
+        const list = this.handlers.get(event) ?? [];
+        list.push(handler);
+        this.handlers.set(event, list);
+    }
+
+    send(data: string) {
+        this.sent.push(data);
+    }
+
+    close() {
+        this.closed = true;
+        this.readyState = 3;
+    }
+
+    emit(event: string, ...args: unknown[]) {
+        for (const handler of this.handlers.get(event) ?? []) handler(...args);
+    }
+}
+
+const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+};
+
+describe('Spotify Connect main module (connect.cjs)', () => {
+    it('parses dealer player and volume commands accurately', () => {
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k1',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'pause' } },
+        })).toEqual({ type: 'pause' });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k2',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'seek_to', value: 42_500 } },
+        })).toEqual({ type: 'seek', positionMs: 42_500 });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k3',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    options: { skip_to: { track_uri: `spotify:track:${TRACK_A}` }, seek_to: 1200 },
+                },
+            },
+        })).toEqual({ type: 'play', trackId: TRACK_A, positionMs: 1200 });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k4',
+            message_ident: 'hm://connect-state/v1/connect/volume',
+            payload: { volume: Math.round(MAX_VOLUME / 2) },
+        })).toEqual({ type: 'volume', volume: expect.closeTo(0.5, 2) });
+
+        expect(parseDealerCommand({ type: 'message' })).toBeNull();
+    });
+
+    it('builds connect-state payload with Folia device info and neighbor tracks', () => {
+        const state = normalizeReport({
+            active: true,
+            trackId: TRACK_A,
+            title: 'Song A',
+            artist: 'Artist A',
+            album: 'Album A',
+            isPlaying: true,
+            positionMs: 12_000,
+            durationMs: 180_000,
+            volume: 0.5,
+            loopMode: 'one',
+            prevTrackIds: [TRACK_B],
+            nextTrackIds: [TRACK_C, 'invalid-id'],
+        });
+        const body = buildPutStateBody({
+            deviceId: 'a'.repeat(40),
+            state,
+            reason: 'PLAYER_STATE_CHANGED',
+            nowMs: 1_700_000_000_000,
+            sessionId: 'sess1',
+            playbackId: 'play1',
+        }) as unknown as {
+            is_active: boolean;
+            device: {
+                device_info: { name: string; volume: number };
+                player_state: {
+                    track: { uri: string };
+                    is_paused: boolean;
+                    prev_tracks: Array<{ uri: string }>;
+                    next_tracks: Array<{ uri: string }>;
+                    options: { shuffling_context: boolean; repeating_track: boolean; repeating_context: boolean };
+                };
+            };
+        };
+
+        expect(body.is_active).toBe(true);
+        expect(body.device.device_info.name).toBe(DEVICE_NAME);
+        expect(body.device.device_info.volume).toBe(Math.round(0.5 * MAX_VOLUME));
+        expect(body.device.player_state.track.uri).toBe(`spotify:track:${TRACK_A}`);
+        expect(body.device.player_state.is_paused).toBe(false);
+        expect(body.device.player_state.prev_tracks.map(t => t.uri)).toEqual([`spotify:track:${TRACK_B}`]);
+        expect(body.device.player_state.next_tracks.map(t => t.uri)).toEqual([`spotify:track:${TRACK_C}`]);
+        expect(body.device.player_state.options).toEqual({
+            shuffling_context: false,
+            repeating_track: true,
+            repeating_context: false,
+        });
+    });
+
+    it('registers device on dealer connection id, publishes reports, acks and forwards remote commands', async () => {
+        FakeSocket.instances = [];
+        const fetchMock = vi.fn<(url: string, init?: { body?: string }) => Promise<Response>>(async () => new Response('{}', { status: 200 }));
+        const onCommand = vi.fn();
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'secret-token-value',
+            deviceId: () => 'd'.repeat(40),
+            fetch: fetchMock,
+            onCommand,
+            WebSocketClass: FakeSocket,
+            now: () => 100_000,
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        expect(FakeSocket.instances).toHaveLength(1);
+        const ws = FakeSocket.instances[0];
+        expect(ws.url).toContain('wss://dealer.spotify.com/?access_token=secret-token-value');
+
+        ws.emit('message', JSON.stringify({
+            type: 'message',
+            headers: { 'Spotify-Connection-Id': 'conn-123' },
+        }));
+        await flushMicrotasks();
+
+        expect(connect.status()).toEqual({ phase: 'ready', connected: true, active: false });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][0]).toBe(`https://spclient.wg.spotify.com/connect-state/v1/devices/hobs_${'d'.repeat(40)}`);
+
+        connect.report({
+            active: true,
+            trackId: TRACK_A,
+            title: 'Song A',
+            artist: 'Artist A',
+            album: 'Album A',
+            isPlaying: true,
+            positionMs: 5000,
+            durationMs: 200_000,
+            volume: 0.8,
+            loopMode: 'off',
+            prevTrackIds: [],
+            nextTrackIds: [TRACK_B],
+        });
+        await flushMicrotasks();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const putBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body ?? '{}'));
+        expect(putBody.put_state_reason).toBe('PLAYER_STATE_CHANGED');
+        expect(putBody.is_active).toBe(true);
+
+        ws.emit('message', JSON.stringify({
+            type: 'request',
+            key: 'req-42',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'skip_next' } },
+        }));
+        expect(ws.sent.map(line => JSON.parse(line))).toContainEqual({
+            type: 'reply',
+            key: 'req-42',
+            payload: { success: true },
+        });
+        expect(onCommand).toHaveBeenCalledWith({ type: 'next' });
+
+        connect.dispose();
+        expect(ws.closed).toBe(true);
+        expect(connect.status().phase).toBe('stopped');
+    });
+});
+
+describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
+    const makeSong = (id: string, source: string, ref: string): FoliumSong => ({
+        id,
+        title: `Title ${id}`,
+        artist: 'Artist',
+        album: 'Album',
+        source,
+        ref,
+    });
+
+    const createFakeFolium = (initial: {
+        song: FoliumSong | null;
+        state: 'playing' | 'paused' | 'stopped';
+        queue: FoliumQueueItem[];
+        currentIndex: number;
+        loopMode?: FoliumLoopMode;
+    }) => {
+        const eventListeners = new Map<string, Array<(payload: unknown) => void>>();
+        const rpcListeners = new Map<string, Array<(payload: unknown) => void>>();
+        const playback = {
+            getState: vi.fn(() => ({
+                song: initial.song,
+                state: initial.state,
+                position: 10,
+                duration: 200,
+                liked: false,
+                canLike: true,
+            })),
+            getVolume: vi.fn(() => ({ volume: 0.75, muted: false })),
+            getLoopMode: vi.fn(() => initial.loopMode ?? 'off'),
+            getQueue: vi.fn(() => ({
+                items: initial.queue,
+                length: initial.queue.length,
+                currentIndex: initial.currentIndex,
+                kind: 'queue' as const,
+                version: 'v1',
+            })),
+            play: vi.fn(),
+            pause: vi.fn(),
+            seek: vi.fn(),
+            next: vi.fn(),
+            previous: vi.fn(),
+            setVolume: vi.fn(),
+            setMuted: vi.fn(),
+            setLoopMode: vi.fn(),
+            shuffleQueue: vi.fn(() => true),
+            playQueueItem: vi.fn(async () => true),
+            playSong: vi.fn(async () => true),
+        };
+        const omni = {
+            resolveSongs: vi.fn(async (keys: ReadonlyArray<{ source: string; id: string }>) => keys.map(key => ({
+                status: 'found' as const,
+                song: makeSong(key.id, key.source, `ref:${key.id}`),
+            }))),
+        };
+        const folium = {
+            env: { context: 'main' as const },
+            account: { getState: vi.fn(() => ({ providerId: 'spotify', status: 'signed-in' as const })) },
+            playback,
+            omni,
+            events: {
+                on: <K extends keyof FoliumEventMap>(type: K, handler: (event: FoliumEventMap[K]) => void) => {
+                    const list = eventListeners.get(type) ?? [];
+                    list.push(handler as (payload: unknown) => void);
+                    eventListeners.set(type, list);
+                    return () => {};
+                },
+            },
+            rpc: {
+                on: (name: string, handler: (payload: unknown) => void) => {
+                    const list = rpcListeners.get(name) ?? [];
+                    list.push(handler);
+                    rpcListeners.set(name, list);
+                    return () => {};
+                },
+            },
+        } as unknown as FoliumClientApi;
+
+        const emitRpc = (name: string, payload: unknown) => {
+            for (const handler of rpcListeners.get(name) ?? []) handler(payload);
+        };
+        return { folium, playback, omni, emitRpc };
+    };
+
+    it('skips non-Spotify tracks when remote next/previous command arrives', async () => {
+        const songA = makeSong(TRACK_A, 'spotify', 'ref:A');
+        const songLocal = makeSong('local-1', 'local', 'ref:local');
+        const songC = makeSong(TRACK_C, 'spotify', 'ref:C');
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, emitRpc } = createFakeFolium({
+            song: songA,
+            state: 'playing',
+            queue: [
+                { index: 0, song: songA },
+                { index: 1, song: songLocal },
+                { index: 2, song: songC },
+            ],
+            currentIndex: 0,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        await new Promise(resolve => { setTimeout(resolve, 10); });
+
+        expect(sendReport).toHaveBeenCalledWith(expect.objectContaining({
+            active: true,
+            trackId: TRACK_A,
+            nextTrackIds: [TRACK_C],
+            prevTrackIds: [],
+        }));
+
+        emitRpc('connect:command', { type: 'next' });
+        await flushMicrotasks();
+        expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
+
+        dispose();
+    });
+
+    it('resolves and plays a single Spotify track pushed from phone', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect:command', { type: 'play', trackId: TRACK_B, positionMs: 15_000 });
+        await flushMicrotasks();
+
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
+        expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_B, source: 'spotify' }));
+        expect(playback.seek).toHaveBeenCalledWith(15);
+
+        dispose();
+    });
+});

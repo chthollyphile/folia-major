@@ -130,6 +130,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/tunePet.model.test.ts',
         invariants: '调谐小角色的桌宠小动作：同时最多一个；要的身体这个停留点不允许、平缓主题下不可保留、音乐的动作进行中时都在 0.3 s 的收尾里；音乐的动作进行中不开始新的；不超过自己的长度；闲置的不在冷却里、不是最近三个之一（别的都做不了时只避开上一个）；开始时长度放得进停留点剩下的时间；关键字道具只在唱着那一行时开始，两次之间至少 25 s、同一个至少 90 s；静态模式什么都没有；坐着、暂停、拖进度、只剩几秒的停留点都走过；站着的空停留点上 20 s 内会做点什么，平缓主题的飞机上 150 s 至少做五个；变异（去掉最近三个、去掉冷却、忙时照样开始、忙时不收尾、关键字两种间隔、关键字等过了那一行、不看停留点、平缓不筛、长度不裁、只剩最近三个时不放宽、静态模式不记冷却）都抓得到',
     },
+    {
+        module: 'sources/spotify/main/connect.cjs',
+        model: 'test/formal/spotifyConnect.model.test.ts',
+        invariants: '同一时刻最多一个打开的 dealer WebSocket 和最多一个在飞的 connect-state PUT；ready 状态必有打开的 socket；stop/dispose 后旧 epoch 的异步回调不改状态、不建新资源；dispose 后进入 stopped 且无残留 socket 和定时器；放着不管最终停在稳定态',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

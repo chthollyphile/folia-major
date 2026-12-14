@@ -1,0 +1,296 @@
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import { explore, type FormalAction } from './explorer';
+
+// test/formal/spotifyConnect.model.test.ts
+// Bounded exhaustive model for sources/spotify/main/connect.cjs: verifies that across arbitrary
+// interleavings of start, report, stop, dispose, token resolution/rejection, dealer connection-id
+// arrival, socket close, PUT completion/401, and backoff timer firing:
+// - at most one open socket and at most one in-flight PUT request exist at any time;
+// - stale async callbacks after stop/dispose never mutate state or open sockets/PUTs;
+// - once disposed (`stopped`), no new socket, timer, or PUT is ever created;
+// - letting pending work settle eventually reaches a quiescent state.
+
+const require = createRequire(import.meta.url);
+const { createSpotifyConnect } = require('../../sources/spotify/main/connect.cjs') as {
+    createSpotifyConnect: (options: Record<string, unknown>) => {
+        start(): void;
+        stop(): void;
+        dispose(): void;
+        report(raw: unknown): void;
+        status(): { phase: string; connected: boolean; active: boolean };
+    };
+};
+
+const TRACK_A = '4cOdK2wGLETKBW3PvgPWqT';
+const TRACK_B = '7qiZfU4dY1lWllzX7mPBI3';
+
+interface PendingPromise<T> {
+    resolve: (value: T) => void;
+    reject: (error: Error) => void;
+}
+
+interface ModelSocket {
+    closed: boolean;
+    readyState: number;
+    handlers: Map<string, Array<(...args: unknown[]) => void>>;
+    on(event: string, handler: (...args: unknown[]) => void): void;
+    send(data: string): void;
+    close(): void;
+    emit(event: string, ...args: unknown[]): void;
+}
+
+interface System {
+    connect: ReturnType<typeof createSpotifyConnect>;
+    eligible: boolean;
+    tokenWaits: Array<PendingPromise<string>>;
+    putWaits: Array<PendingPromise<Response>>;
+    sockets: ModelSocket[];
+    timers: Map<number, () => void>;
+    nextTimerId: number;
+    disposed: boolean;
+    actionsAfterDispose: number;
+}
+
+const flush = async () => {
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+};
+
+const openSockets = (s: System) => s.sockets.filter(ws => !ws.closed);
+
+describe('Spotify Connect formal model', () => {
+    it('preserves connection, concurrency, staleness, and shutdown invariants', async () => {
+        const result = await explore<System, Record<string, unknown>>({
+            name: 'spotifyConnect',
+            maxDepth: 12,
+            maxStates: 8000,
+            setup: () => {
+                const sys: System = {
+                    connect: null as never,
+                    eligible: true,
+                    tokenWaits: [],
+                    putWaits: [],
+                    sockets: [],
+                    timers: new Map(),
+                    nextTimerId: 1,
+                    disposed: false,
+                    actionsAfterDispose: 0,
+                };
+
+                class ModelWebSocket implements ModelSocket {
+                    static OPEN = 1;
+                    closed = false;
+                    readyState = 1;
+                    handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+
+                    constructor() {
+                        if (sys.disposed) sys.actionsAfterDispose += 1;
+                        sys.sockets.push(this);
+                    }
+
+                    on(event: string, handler: (...args: unknown[]) => void) {
+                        const list = this.handlers.get(event) ?? [];
+                        list.push(handler);
+                        this.handlers.set(event, list);
+                    }
+
+                    send() {}
+
+                    close() {
+                        this.closed = true;
+                        this.readyState = 3;
+                    }
+
+                    emit(event: string, ...args: unknown[]) {
+                        for (const handler of this.handlers.get(event) ?? []) handler(...args);
+                    }
+                }
+
+                sys.connect = createSpotifyConnect({
+                    accessToken: () => new Promise<string>((resolve, reject) => {
+                        if (sys.disposed) sys.actionsAfterDispose += 1;
+                        sys.tokenWaits.push({ resolve, reject });
+                    }),
+                    deviceId: () => 'a'.repeat(40),
+                    fetch: (_url: string, init?: { signal?: AbortSignal }) => new Promise<Response>((resolve, reject) => {
+                        if (sys.disposed) sys.actionsAfterDispose += 1;
+                        const entry: PendingPromise<Response> = { resolve, reject };
+                        sys.putWaits.push(entry);
+                        init?.signal?.addEventListener('abort', () => {
+                            const idx = sys.putWaits.indexOf(entry);
+                            if (idx >= 0) sys.putWaits.splice(idx, 1);
+                            reject(new Error('aborted'));
+                        }, { once: true });
+                    }),
+                    isEligible: () => sys.eligible,
+                    WebSocketClass: ModelWebSocket,
+                    now: () => 10_000,
+                    setTimer: (fn: () => void) => {
+                        if (sys.disposed) sys.actionsAfterDispose += 1;
+                        const id = sys.nextTimerId;
+                        sys.nextTimerId += 1;
+                        sys.timers.set(id, fn);
+                        return id;
+                    },
+                    clearTimer: (id: number) => {
+                        sys.timers.delete(id);
+                    },
+                    log: () => {},
+                    warn: () => {},
+                });
+                return sys;
+            },
+            actions: s => {
+                const list: FormalAction<System>[] = [];
+                const st = s.connect.status();
+                if (!s.disposed && st.phase === 'idle') {
+                    list.push({
+                        label: 'start',
+                        run: async sys => { sys.connect.start(); await flush(); },
+                    });
+                }
+                if (!s.disposed) {
+                    list.push({
+                        label: 'reportA',
+                        run: async sys => {
+                            sys.connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 1000, durationMs: 10_000, volume: 0.5, loopMode: 'off' });
+                            await flush();
+                        },
+                    });
+                    list.push({
+                        label: 'reportB',
+                        run: async sys => {
+                            sys.connect.report({ active: true, trackId: TRACK_B, isPlaying: false, positionMs: 2000, durationMs: 10_000, volume: 0.8, loopMode: 'one' });
+                            await flush();
+                        },
+                    });
+                    list.push({
+                        label: 'stop',
+                        run: async sys => { sys.connect.stop(); await flush(); },
+                    });
+                    list.push({
+                        label: 'dispose',
+                        run: async sys => { sys.disposed = true; sys.connect.dispose(); await flush(); },
+                    });
+                }
+                if (s.tokenWaits.length > 0) {
+                    list.push({
+                        label: 'tokenOk',
+                        run: async sys => { sys.tokenWaits.shift()!.resolve('tok'); await flush(); },
+                    });
+                    list.push({
+                        label: 'tokenErr',
+                        run: async sys => { sys.tokenWaits.shift()!.reject(new Error('net')); await flush(); },
+                    });
+                }
+                const live = openSockets(s);
+                if (live.length > 0) {
+                    if (st.phase === 'connecting') {
+                        list.push({
+                            label: 'connId',
+                            run: async sys => {
+                                const ws = openSockets(sys)[0];
+                                ws?.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'cid-1' } }));
+                                await flush();
+                            },
+                        });
+                    }
+                    list.push({
+                        label: 'wsClose',
+                        run: async sys => {
+                            const ws = openSockets(sys)[0];
+                            if (ws) {
+                                ws.closed = true;
+                                ws.readyState = 3;
+                                ws.emit('close');
+                            }
+                            await flush();
+                        },
+                    });
+                }
+                if (s.putWaits.length > 0) {
+                    list.push({
+                        label: 'put200',
+                        run: async sys => { sys.putWaits.shift()!.resolve(new Response('{}', { status: 200 })); await flush(); },
+                    });
+                    list.push({
+                        label: 'put401',
+                        run: async sys => { sys.putWaits.shift()!.resolve(new Response('', { status: 401 })); await flush(); },
+                    });
+                }
+                if (s.timers.size > 0 && st.phase === 'backoff') {
+                    list.push({
+                        label: 'backoffFire',
+                        run: async sys => {
+                            const entry = sys.timers.entries().next().value;
+                            if (entry) {
+                                sys.timers.delete(entry[0]);
+                                entry[1]();
+                            }
+                            await flush();
+                        },
+                    });
+                }
+                return list;
+            },
+            observe: s => {
+                const st = s.connect.status();
+                return {
+                    phase: st.phase,
+                    connected: st.connected,
+                    active: st.active,
+                    openWs: openSockets(s).length,
+                    tokenWaits: Math.min(s.tokenWaits.length, 3),
+                    putWaits: Math.min(s.putWaits.length, 3),
+                    hasTimer: s.timers.size > 0,
+                    disposed: s.disposed,
+                };
+            },
+            invariants: {
+                atMostOneOpenSocket: (_obs, s) => (
+                    openSockets(s).length <= 1 ? null : `expected <= 1 open socket, got ${openSockets(s).length}`
+                ),
+                atMostOneInFlightPut: (_obs, s) => (
+                    s.putWaits.length <= 1 ? null : `expected <= 1 in-flight PUT, got ${s.putWaits.length}`
+                ),
+                readyRequiresOpenSocket: (obs, s) => (
+                    obs.phase !== 'ready' || openSockets(s).length === 1
+                        ? null
+                        : 'phase is ready without an open socket'
+                ),
+                stoppedHasNoResources: (obs, s) => (
+                    obs.phase !== 'stopped' || (openSockets(s).length === 0 && s.timers.size === 0)
+                        ? null
+                        : 'stopped phase still holds socket or timer'
+                ),
+                noActionsAfterDispose: (_obs, s) => (
+                    s.actionsAfterDispose === 0 ? null : `created ${s.actionsAfterDispose} resource(s) after dispose`
+                ),
+            },
+            eventually: {
+                settlesAfterStop: {
+                    drive: async sys => {
+                        sys.connect.stop();
+                        await flush();
+                        while (sys.tokenWaits.length > 0) {
+                            sys.tokenWaits.shift()!.resolve('late');
+                            await flush();
+                        }
+                        while (sys.putWaits.length > 0) {
+                            sys.putWaits.shift()!.resolve(new Response('{}', { status: 200 }));
+                            await flush();
+                        }
+                    },
+                    holds: (obs, s) => (
+                        (obs.phase === 'idle' || obs.phase === 'stopped') && openSockets(s).length === 0 && s.timers.size === 0
+                            ? null
+                            : `did not settle cleanly: phase=${String(obs.phase)}, openWs=${openSockets(s).length}, timers=${s.timers.size}`
+                    ),
+                },
+            },
+        });
+
+        expect(result.exhausted).toBe(true);
+        expect(result.states).toBeGreaterThan(20);
+    });
+});
