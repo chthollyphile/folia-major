@@ -1,0 +1,233 @@
+import type { FoliumClientApi, FoliumDisposer, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
+import { requestSpotify } from './spotifyTransport';
+import { spotifyPlaysThroughSoloist } from './spotifySoloistPlayback';
+
+// sources/spotify/client/spotifyConnect.ts
+// Client-side bridge for Spotify Connect (standard playback mode): subscribes to host playback
+// events via Folium APIs to publish debounced state snapshots to the main entry, and executes
+// remote commands pushed over `folium.rpc` (`connect:command`) through `folium.playback` / `folium.omni`.
+
+const TRACK_ID = /^[0-9A-Za-z]{22}$/;
+const REPORT_DEBOUNCE_MS = 120;
+const NEIGHBOR_LIMIT = 5;
+const QUEUE_PAGE_LIMIT = 100;
+
+export type SpotifyConnectCommand =
+    | { type: 'pause' }
+    | { type: 'resume' }
+    | { type: 'next' }
+    | { type: 'previous' }
+    | { type: 'seek'; positionMs: number }
+    | { type: 'volume'; volume: number }
+    | { type: 'repeat'; mode: FoliumLoopMode }
+    | { type: 'shuffle'; enabled: boolean }
+    | { type: 'transfer' }
+    | { type: 'play'; trackId: string; positionMs: number };
+
+const isSpotifySong = (song: FoliumSong | null | undefined): song is FoliumSong & { id: string } => (
+    Boolean(song && song.source === 'spotify' && typeof song.id === 'string' && TRACK_ID.test(song.id))
+);
+
+const isCommand = (payload: unknown): payload is SpotifyConnectCommand => (
+    Boolean(payload && typeof payload === 'object' && typeof (payload as { type?: unknown }).type === 'string')
+);
+
+/** Collects adjacent Spotify track ids around `currentIndex` for Connect preview lists. */
+const collectNeighborTracks = (items: readonly FoliumQueueItem[], currentIndex: number) => {
+    if (currentIndex < 0) return { prevTrackIds: [] as string[], nextTrackIds: [] as string[] };
+    const prevTrackIds: string[] = [];
+    const nextTrackIds: string[] = [];
+    for (const item of items) {
+        if (!isSpotifySong(item.song)) continue;
+        if (item.index < currentIndex) {
+            prevTrackIds.push(item.song.id);
+        } else if (item.index > currentIndex && nextTrackIds.length < NEIGHBOR_LIMIT) {
+            nextTrackIds.push(item.song.id);
+        }
+    }
+    return {
+        prevTrackIds: prevTrackIds.slice(-NEIGHBOR_LIMIT),
+        nextTrackIds,
+    };
+};
+
+/** Finds the nearest Spotify track before or after `currentIndex` in the host queue. */
+const findAdjacentSpotifyItem = (
+    items: readonly FoliumQueueItem[],
+    currentIndex: number,
+    direction: 'next' | 'previous',
+    loopMode: FoliumLoopMode,
+): FoliumQueueItem | null => {
+    const spotifyItems = items.filter(item => isSpotifySong(item.song));
+    if (spotifyItems.length === 0) return null;
+    if (direction === 'next') {
+        const after = spotifyItems.find(item => item.index > currentIndex);
+        if (after) return after;
+        return loopMode === 'all' ? spotifyItems[0] : null;
+    }
+    for (let i = spotifyItems.length - 1; i >= 0; i -= 1) {
+        if (spotifyItems[i].index < currentIndex) return spotifyItems[i];
+    }
+    return loopMode === 'all' ? spotifyItems[spotifyItems.length - 1] : null;
+};
+
+/** Starts the client-side Spotify Connect bridge; returns a disposer to detach all listeners. */
+export function startSpotifyConnect(
+    folium: FoliumClientApi,
+    options?: {
+        sendReport?: (payload: Record<string, unknown>) => Promise<unknown>;
+        isSoloist?: () => boolean;
+        debounceMs?: number;
+    },
+): FoliumDisposer {
+    if (folium.env.context === 'export') return () => {};
+    const sendReport = options?.sendReport ?? (payload => requestSpotify('connect_report', payload));
+    const isSoloist = options?.isSoloist ?? spotifyPlaysThroughSoloist;
+    const debounceMs = options?.debounceMs ?? REPORT_DEBOUNCE_MS;
+
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimer = () => {
+        if (timer === null) return;
+        clearTimeout(timer);
+        timer = null;
+    };
+
+    const buildSnapshot = (): Record<string, unknown> => {
+        const state = folium.playback.getState();
+        const { volume, muted } = folium.playback.getVolume();
+        const loopMode = folium.playback.getLoopMode();
+        const effectiveVolume = muted ? 0 : volume;
+        if (!isSpotifySong(state.song) || state.state === 'stopped') {
+            return { active: false, volume: effectiveVolume, loopMode };
+        }
+        const queue = folium.playback.getQueue({ limit: QUEUE_PAGE_LIMIT });
+        const { prevTrackIds, nextTrackIds } = collectNeighborTracks(queue.items, queue.currentIndex);
+        return {
+            active: true,
+            trackId: state.song.id,
+            title: state.song.title,
+            artist: state.song.artist,
+            album: state.song.album ?? '',
+            isPlaying: state.state === 'playing',
+            positionMs: Math.max(0, Math.round(state.position * 1000)),
+            durationMs: Math.max(0, Math.round(state.duration * 1000)),
+            volume: effectiveVolume,
+            loopMode,
+            prevTrackIds,
+            nextTrackIds,
+        };
+    };
+
+    const pushNow = () => {
+        clearTimer();
+        if (disposed || isSoloist()) return;
+        let account: ReturnType<FoliumClientApi['account']['getState']>;
+        try {
+            account = folium.account.getState('spotify');
+        } catch {
+            return;
+        }
+        if (!account || account.status !== 'signed-in') return;
+        void sendReport(buildSnapshot()).catch((error: unknown) => {
+            console.warn('[Spotify] Connect state report failed', error);
+        });
+    };
+
+    const schedulePush = () => {
+        if (disposed || isSoloist()) return;
+        clearTimer();
+        timer = setTimeout(pushNow, debounceMs);
+    };
+
+    const skipSpotify = async (direction: 'next' | 'previous') => {
+        const queue = folium.playback.getQueue({ limit: QUEUE_PAGE_LIMIT });
+        if (queue.kind === 'fm') {
+            if (direction === 'next') folium.playback.next();
+            else folium.playback.previous();
+            return;
+        }
+        const loopMode = folium.playback.getLoopMode();
+        const target = findAdjacentSpotifyItem(queue.items, queue.currentIndex, direction, loopMode);
+        if (!target) return;
+        await folium.playback.playQueueItem(target.index, target.song.ref ?? undefined);
+    };
+
+    const playSpotifyTrack = async (trackId: string, positionMs: number) => {
+        if (!TRACK_ID.test(trackId)) return;
+        const results = await folium.omni.resolveSongs([{ source: 'spotify', id: trackId }]);
+        if (results.length === 0 || results[0].status !== 'found') return;
+        const started = await folium.playback.playSong(results[0].song);
+        if (started && positionMs > 0) {
+            folium.playback.seek(positionMs / 1000);
+        }
+    };
+
+    const handleCommand = async (raw: unknown) => {
+        if (disposed || isSoloist() || !isCommand(raw)) return;
+        try {
+            switch (raw.type) {
+                case 'pause':
+                    folium.playback.pause();
+                    break;
+                case 'resume':
+                    folium.playback.play();
+                    break;
+                case 'seek':
+                    folium.playback.seek(Math.max(0, raw.positionMs) / 1000);
+                    break;
+                case 'volume':
+                    folium.playback.setMuted(false);
+                    folium.playback.setVolume(raw.volume);
+                    break;
+                case 'repeat':
+                    folium.playback.setLoopMode(raw.mode);
+                    break;
+                case 'shuffle':
+                    if (raw.enabled) folium.playback.shuffleQueue();
+                    break;
+                case 'next':
+                    await skipSpotify('next');
+                    break;
+                case 'previous':
+                    await skipSpotify('previous');
+                    break;
+                case 'play':
+                    await playSpotifyTrack(raw.trackId, raw.positionMs);
+                    break;
+                case 'transfer':
+                    pushNow();
+                    return;
+                default:
+                    return;
+            }
+            schedulePush();
+        } catch (error) {
+            console.warn('[Spotify] Connect command execution failed', error);
+        }
+    };
+
+    const disposers: FoliumDisposer[] = [
+        folium.events.on('playback.songChanged', schedulePush),
+        folium.events.on('playback.stateChanged', schedulePush),
+        folium.events.on('playback.seeked', schedulePush),
+        folium.events.on('playback.volumeChanged', schedulePush),
+        folium.events.on('playback.loopModeChanged', schedulePush),
+        folium.events.on('playback.queueChanged', schedulePush),
+        folium.events.on('account.changed', account => {
+            if (account.providerId === 'spotify' && account.status === 'signed-in') schedulePush();
+        }),
+        folium.rpc.on('connect:command', payload => {
+            void handleCommand(payload);
+        }),
+    ];
+
+    schedulePush();
+
+    return () => {
+        disposed = true;
+        clearTimer();
+        for (const dispose of disposers) dispose();
+    };
+}
