@@ -65,6 +65,7 @@ const {
   toScreenHitRects,
 } = require('./wallpaper/macWallpaperHitPanels.cjs');
 const { createMacDesktopClickGuard, isAccessibilityTrusted } = require('./wallpaper/macDesktopClickGuard.cjs');
+const { createTextInputOverlay, registerTextInputOverlayIpc } = require('./wallpaper/textInputOverlay.cjs');
 const {
   WALLPAPER_DISPLAY_SETTING_KEY,
   normalizeWallpaperDisplayChoice,
@@ -6706,6 +6707,8 @@ app.on('before-quit', (event) => {
   // parented leaves its last frame stuck on the desktop. killHelper() is the fallback for
   // anything that races the graceful path (the helper also self-detaches on stdin EOF).
   windowsWallpaper.detach();
+  // The typing window is a normal window and would otherwise keep the app alive past its main one.
+  wallpaperTextInput.dispose();
   // macOS wallpaper: stop the event tap and restore the Dock. Tap/level state dies with the
   // process, but the Dock is SYSTEM state — the async restore chain could be cut short by the
   // process exiting mid-way, so restore synchronously (execFileSync + killall Dock).
@@ -6810,6 +6813,66 @@ ipcMain.on('wallpaper-hit-regions', (event, rects) => {
   }
   macWallpaperHitRects = Array.isArray(rects) ? rects.slice(0, MAX_HIT_PANELS) : [];
   syncMacWallpaperHitPanels();
+});
+
+// Wallpaper mode: a text field opens a small focused window at itself, because the wallpaper window
+// is parented under the desktop and never receives keyboard or IME input (see
+// electron/wallpaper/textInputOverlay.cjs and docs/wallpaper-mode.md). The window is built here so
+// it is isolated like the app's other windows (D605); the session logic lives in the module.
+function loadWallpaperTextInputPage(win) {
+  if (isElectronDevRuntime()) {
+    win.loadURL(new URL('wallpaper-input.html', getDevServerOrigin()).toString());
+    return;
+  }
+  win.loadFile(path.join(__dirname, '../dist/wallpaper-input.html'));
+}
+
+function createWallpaperTextInputWindow(bounds) {
+  const win = new BrowserWindow({
+    ...bounds,
+    show: false,
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    hasShadow: false,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    acceptFirstMouse: true,
+    autoHideMenuBar: true,
+    title: 'Folia',
+    webPreferences: {
+      preload: path.join(__dirname, 'wallpaperTextInputPreload.cjs'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      webSecurity: true,
+      backgroundThrottling: false,
+      sandbox: true,
+    },
+  });
+  isolateFirstPartyWindow(win);
+  loadWallpaperTextInputPage(win);
+  return win;
+}
+
+const wallpaperTextInput = createTextInputOverlay({
+  getMainWindow: () => mainWindow,
+  createOverlayWindow: createWallpaperTextInputWindow,
+  getWorkAreas: () => screen.getAllDisplays().map(display => display.workArea),
+  isWallpaperModeEnabled,
+  // Wayland places top-level windows itself (Electron's x/y are ignored), so the typing window
+  // cannot cover the field there; text fields keep the old no-keyboard behaviour on Wayland.
+  isWindowPositioningSupported: () => !(process.platform === 'linux' && Boolean(process.env.WAYLAND_DISPLAY)),
+});
+
+registerTextInputOverlayIpc({
+  ipcMain,
+  overlay: wallpaperTextInput,
+  isTrustedOwner: isFirstPartyWindowContents,
 });
 
 // The 后台节流 switch as the main window sees it: in force (on, not standing down), and the window

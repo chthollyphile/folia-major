@@ -119,6 +119,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
           main: 'index.html',
           stageClient: 'stage-client.html',
           modExport: 'mod-export.html',
+          // 壁纸模式的输入浮窗：透明小窗里只有那一个输入框（electron/wallpaper/textInputOverlay.cjs）。
+          wallpaperInput: 'wallpaper-input.html',
         },
         output: {
           // Rolldown ignores manualChunks once codeSplitting is set, so every manual split lives here.
