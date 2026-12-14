@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const WebSocket = require('ws');
 const { CLIENT_ID } = require('./signIn.cjs');
 const { describeError } = require('./errors.cjs');
@@ -46,6 +47,7 @@ function normalizeReport(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const volume = Number.isFinite(raw.volume) ? clamp(Number(raw.volume), 0, 1) : 1;
     const loopMode = raw.loopMode === 'one' || raw.loopMode === 'all' ? raw.loopMode : 'off';
+    const shuffling = raw.shuffling === true;
     const trackId = typeof raw.trackId === 'string' && TRACK_ID.test(raw.trackId) ? raw.trackId : null;
     const active = raw.active === true && trackId !== null;
     if (!active) {
@@ -60,6 +62,7 @@ function normalizeReport(raw) {
             durationMs: 0,
             volume,
             loopMode,
+            shuffling,
             prevTrackIds: [],
             nextTrackIds: [],
         };
@@ -75,20 +78,104 @@ function normalizeReport(raw) {
         durationMs: Math.max(0, Math.round(Number(raw.durationMs) || 0)),
         volume,
         loopMode,
+        shuffling,
         prevTrackIds: normalizeTrackIds(raw.prevTrackIds),
         nextTrackIds: normalizeTrackIds(raw.nextTrackIds),
     };
 }
 
-/** Parses an incoming dealer request payload into a normalized remote command, or null. */
-function parseDealerCommand(message) {
-    if (!message || message.type !== 'request') return null;
-    const ident = message.message_ident;
-    if (ident === 'hm://connect-state/v1/connect/volume') {
-        const rawVolume = Number(message.payload?.volume);
+/** Reads field 1 (varint int32 `volume`) from a protobuf SetVolumeCommand buffer. */
+function decodeSetVolumeProtobuf(buffer) {
+    let offset = 0;
+    while (offset < buffer.length) {
+        const tag = buffer[offset];
+        offset += 1;
+        const fieldNumber = tag >> 3;
+        const wireType = tag & 0x07;
+        if (wireType === 0) {
+            let value = 0;
+            let shift = 0;
+            while (offset < buffer.length) {
+                const byte = buffer[offset];
+                offset += 1;
+                value += (byte & 0x7f) * (2 ** shift);
+                if ((byte & 0x80) === 0) break;
+                shift += 7;
+                if (shift > 35) return null;
+            }
+            if (fieldNumber === 1) return value;
+        } else if (wireType === 2) {
+            let length = 0;
+            let shift = 0;
+            while (offset < buffer.length) {
+                const byte = buffer[offset];
+                offset += 1;
+                length += (byte & 0x7f) * (2 ** shift);
+                if ((byte & 0x80) === 0) break;
+                shift += 7;
+                if (shift > 28) return null;
+            }
+            offset += length;
+        } else {
+            return null;
+        }
+    }
+    return null;
+}
+
+/** Extracts a normalized volume command (0..1) from a dealer volume message or request. */
+function parseDealerVolume(message) {
+    if (!message || typeof message !== 'object') return null;
+    if (message.type === 'request' && message.message_ident === 'hm://connect-state/v1/connect/volume') {
+        const rawVolume = Number(message.payload?.volume ?? message.payload?.command?.volume);
         if (!Number.isFinite(rawVolume)) return null;
         return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
     }
+    if (message.type !== 'message' || message.uri !== 'hm://connect-state/v1/connect/volume') return null;
+    const first = Array.isArray(message.payloads) ? message.payloads[0] : null;
+    if (first === null || first === undefined) return null;
+    if (typeof first === 'object') {
+        const rawVolume = Number(first.volume);
+        return Number.isFinite(rawVolume) ? { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) } : null;
+    }
+    if (typeof first !== 'string') return null;
+    // Try plain JSON first, then base64-encoded JSON or protobuf SetVolumeCommand (optionally gzipped).
+    try {
+        const parsed = JSON.parse(first);
+        const rawVolume = Number(parsed?.volume);
+        if (Number.isFinite(rawVolume)) return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
+    } catch { /* not plain JSON */ }
+    let bytes;
+    try {
+        bytes = Buffer.from(first, 'base64');
+    } catch {
+        return null;
+    }
+    if (bytes.length === 0) return null;
+    const encoding = message.headers?.['Content-Encoding'] ?? message.headers?.['content-encoding'];
+    if (encoding === 'gzip' || (bytes[0] === 0x1f && bytes[1] === 0x8b)) {
+        try {
+            bytes = zlib.gunzipSync(bytes);
+        } catch {
+            return null;
+        }
+    }
+    try {
+        const parsed = JSON.parse(bytes.toString('utf8'));
+        const rawVolume = Number(parsed?.volume);
+        if (Number.isFinite(rawVolume)) return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
+    } catch { /* not UTF-8 JSON; fall through to protobuf */ }
+    const rawVolume = decodeSetVolumeProtobuf(bytes);
+    if (!Number.isFinite(rawVolume) || rawVolume < 0 || rawVolume > MAX_VOLUME) return null;
+    return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
+}
+
+/** Parses an incoming dealer request payload into a normalized remote command, or null. */
+function parseDealerCommand(message) {
+    const volumeCmd = parseDealerVolume(message);
+    if (volumeCmd) return volumeCmd;
+    if (!message || message.type !== 'request') return null;
+    const ident = message.message_ident;
     if (ident !== 'hm://connect-state/v1/player/command') return null;
     const cmd = message.payload?.command;
     if (!cmd || typeof cmd.endpoint !== 'string') return null;
@@ -112,6 +199,20 @@ function parseDealerCommand(message) {
             return { type: 'repeat', mode: cmd.value ? 'all' : 'off' };
         case 'set_shuffling_context':
             return { type: 'shuffle', enabled: Boolean(cmd.value) };
+        case 'set_options': {
+            const hasShuffle = typeof cmd.shuffling_context === 'boolean';
+            const hasRepeatTrack = typeof cmd.repeating_track === 'boolean';
+            const hasRepeatContext = typeof cmd.repeating_context === 'boolean';
+            if (!hasShuffle && !hasRepeatTrack && !hasRepeatContext) return null;
+            const repeat = hasRepeatTrack || hasRepeatContext
+                ? (cmd.repeating_track ? 'one' : cmd.repeating_context ? 'all' : 'off')
+                : undefined;
+            return {
+                type: 'options',
+                ...(hasShuffle ? { shuffling: cmd.shuffling_context } : {}),
+                ...(repeat !== undefined ? { repeat } : {}),
+            };
+        }
         case 'transfer':
             return { type: 'transfer' };
         case 'play': {
@@ -211,7 +312,7 @@ function buildPutStateBody({ deviceId, state, reason, nowMs, sessionId, playback
         is_buffering: false,
         is_system_initiated: false,
         options: {
-            shuffling_context: false,
+            shuffling_context: state.shuffling === true,
             repeating_context: state.loopMode === 'all',
             repeating_track: state.loopMode === 'one',
         },
@@ -416,6 +517,15 @@ function createSpotifyConnect({
                 }, PING_INTERVAL_MS);
                 log('[Spotify] Connect device registered as Folia');
                 void flushState('NEW_DEVICE', currentEpoch);
+                return;
+            }
+            const volumeCmd = parseDealerVolume(message);
+            if (volumeCmd) {
+                try {
+                    onCommand(volumeCmd);
+                } catch (error) {
+                    warn('[Spotify] Connect command handler failed', error);
+                }
             }
             return;
         }

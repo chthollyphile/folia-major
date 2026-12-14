@@ -21,6 +21,7 @@ export type SpotifyConnectCommand =
     | { type: 'volume'; volume: number }
     | { type: 'repeat'; mode: FoliumLoopMode }
     | { type: 'shuffle'; enabled: boolean }
+    | { type: 'options'; shuffling?: boolean; repeat?: FoliumLoopMode }
     | { type: 'transfer' }
     | { type: 'play'; trackId: string; positionMs: number };
 
@@ -86,6 +87,7 @@ export function startSpotifyConnect(
     const debounceMs = options?.debounceMs ?? REPORT_DEBOUNCE_MS;
 
     let disposed = false;
+    let shuffling = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const clearTimer = () => {
@@ -100,7 +102,7 @@ export function startSpotifyConnect(
         const loopMode = folium.playback.getLoopMode();
         const effectiveVolume = muted ? 0 : volume;
         if (!isSpotifySong(state.song) || state.state === 'stopped') {
-            return { active: false, volume: effectiveVolume, loopMode };
+            return { active: false, volume: effectiveVolume, loopMode, shuffling };
         }
         const queue = folium.playback.getQueue({ limit: QUEUE_PAGE_LIMIT });
         const { prevTrackIds, nextTrackIds } = collectNeighborTracks(queue.items, queue.currentIndex);
@@ -115,6 +117,7 @@ export function startSpotifyConnect(
             durationMs: Math.max(0, Math.round(state.duration * 1000)),
             volume: effectiveVolume,
             loopMode,
+            shuffling,
             prevTrackIds,
             nextTrackIds,
         };
@@ -185,7 +188,18 @@ export function startSpotifyConnect(
                     folium.playback.setLoopMode(raw.mode);
                     break;
                 case 'shuffle':
+                    shuffling = raw.enabled;
                     if (raw.enabled) folium.playback.shuffleQueue();
+                    break;
+                case 'options':
+                    if (typeof raw.shuffling === 'boolean') {
+                        const turnedOn = raw.shuffling && !shuffling;
+                        shuffling = raw.shuffling;
+                        if (turnedOn) folium.playback.shuffleQueue();
+                    }
+                    if (raw.repeat) {
+                        folium.playback.setLoopMode(raw.repeat);
+                    }
                     break;
                 case 'next':
                     await skipSpotify('next');
@@ -218,7 +232,7 @@ export function startSpotifyConnect(
         folium.events.on('account.changed', account => {
             if (account.providerId === 'spotify' && account.status === 'signed-in') schedulePush();
         }),
-        folium.rpc.on('connect:command', payload => {
+        folium.rpc.on('connect.command', payload => {
             void handleCommand(payload);
         }),
     ];

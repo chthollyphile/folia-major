@@ -105,6 +105,21 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             payload: { volume: Math.round(MAX_VOLUME / 2) },
         })).toEqual({ type: 'volume', volume: expect.closeTo(0.5, 2) });
 
+        // Protobuf SetVolumeCommand: field 1 varint = 32768 (0x08 0x80 0x80 0x02)
+        const protoVolume = Buffer.from([0x08, 0x80, 0x80, 0x02]).toString('base64');
+        expect(parseDealerCommand({
+            type: 'message',
+            uri: 'hm://connect-state/v1/connect/volume',
+            payloads: [protoVolume],
+        })).toEqual({ type: 'volume', volume: expect.closeTo(0.5, 2) });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k5',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'set_options', shuffling_context: true, repeating_context: true, repeating_track: false } },
+        })).toEqual({ type: 'options', shuffling: true, repeat: 'all' });
+
         expect(parseDealerCommand({ type: 'message' })).toBeNull();
     });
 
@@ -120,6 +135,7 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             durationMs: 180_000,
             volume: 0.5,
             loopMode: 'one',
+            shuffling: true,
             prevTrackIds: [TRACK_B],
             nextTrackIds: [TRACK_C, 'invalid-id'],
         });
@@ -152,7 +168,7 @@ describe('Spotify Connect main module (connect.cjs)', () => {
         expect(body.device.player_state.prev_tracks.map(t => t.uri)).toEqual([`spotify:track:${TRACK_B}`]);
         expect(body.device.player_state.next_tracks.map(t => t.uri)).toEqual([`spotify:track:${TRACK_C}`]);
         expect(body.device.player_state.options).toEqual({
-            shuffling_context: false,
+            shuffling_context: true,
             repeating_track: true,
             repeating_context: false,
         });
@@ -338,7 +354,7 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             prevTrackIds: [],
         }));
 
-        emitRpc('connect:command', { type: 'next' });
+        emitRpc('connect.command', { type: 'next' });
         await flushMicrotasks();
         expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
 
@@ -355,7 +371,7 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         });
 
         const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
-        emitRpc('connect:command', { type: 'play', trackId: TRACK_B, positionMs: 15_000 });
+        emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 15_000 });
         await flushMicrotasks();
 
         expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
