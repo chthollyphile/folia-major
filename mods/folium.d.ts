@@ -221,6 +221,8 @@ export interface FoliumSong {
     artist: string;
     /** Album name. */
     album: string | null;
+    /** Cover image URL, or null when the song has none. */
+    coverUrl?: string | null;
     /** Where the song comes from: an Omni provider id, 'local', 'navidrome', … */
     source: string | null;
     /**

@@ -217,7 +217,10 @@ describe('toFoliumSong', () => {
             album: { id: 3, name: 'Album' },
             durationMs: 1000,
         } as unknown as SongResult;
-        expect(toFoliumSong(song)).toEqual({ id: '42', title: 'Song', artist: 'A / B', album: 'Album', source: 'netease', ref: expect.any(String) });
+        expect(toFoliumSong(song)).toEqual({ id: '42', title: 'Song', artist: 'A / B', album: 'Album', coverUrl: null, source: 'netease', ref: expect.any(String) });
+        expect(toFoliumSong({ ...song, album: { ...song.album, coverUrl: 'https://example.test/cover.jpg' } })).toMatchObject({
+            coverUrl: 'https://example.test/cover.jpg',
+        });
         expect(toFoliumSong(song)!.ref).toBe(toFoliumSong(song)!.ref);
         expect(toFoliumSong(null)).toBeNull();
     });
