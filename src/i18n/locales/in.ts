@@ -4959,7 +4959,7 @@ export default {
       },
       "moreDetails": {
         "title": "Peningkatan lainnya",
-        "description": "Memperbaiki aplikasi yang tertutup tak lama setelah dibuka di beberapa jaringan: mirror yang menjawab dengan status tidak valid kini hanya membuat pemeriksaan pembaruan itu gagal. Pemberitahuan kini muncul di kanan, dan pemberitahuan yang sama menggantikan yang sebelumnya alih-alih menumpuk. Ekspor dan impor semua pengaturan. Latar jelajah punya efek seni ASCII baru. Ekspor video dari sumber sample rate tinggi di Windows tidak lagi gagal."
+        "description": "Memperbaiki aplikasi yang tertutup tak lama setelah dibuka di beberapa jaringan: jika server menjawab pemeriksaan pembaruan, pasar mod, atau sumber dengan status tidak valid, kini hanya permintaan itu yang gagal, bukan aplikasinya. Pemberitahuan kini muncul di kanan, dan pemberitahuan yang sama menggantikan yang sebelumnya alih-alih menumpuk. Ekspor dan impor semua pengaturan. Latar jelajah punya efek seni ASCII baru. Ekspor video dari sumber sample rate tinggi di Windows tidak lagi gagal."
       }
     },
     "v0_8_3": {

@@ -4959,7 +4959,7 @@ export default {
       },
       "moreDetails": {
         "title": "More improvements",
-        "description": "Fixed the app closing shortly after start on some networks: a mirror answering an invalid status now only fails that update check. Notices now appear on the right, and a repeated notice replaces the last one instead of piling up. Export and import all your settings. The roaming background has a new ASCII-art effect. Exporting video from high-sample-rate sources on Windows no longer fails."
+        "description": "Fixed the app closing shortly after start on some networks: when a server answers the update check, the mod market or a source with an invalid status, only that request fails now, not the app. Notices now appear on the right, and a repeated notice replaces the last one instead of piling up. Export and import all your settings. The roaming background has a new ASCII-art effect. Exporting video from high-sample-rate sources on Windows no longer fails."
       }
     },
     "v0_8_3": {

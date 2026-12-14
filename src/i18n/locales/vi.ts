@@ -4959,7 +4959,7 @@ export default {
       },
       "moreDetails": {
         "title": "Thêm cải tiến khác",
-        "description": "Sửa lỗi ứng dụng tự thoát ngay sau khi mở trên một số mạng: máy chủ gương trả về mã trạng thái bất thường giờ chỉ làm lần kiểm tra cập nhật đó thất bại. Thông báo giờ hiện ở bên phải, thông báo giống nhau thay thế cái trước thay vì chồng lên. Xuất và nhập toàn bộ cài đặt. Nền dạo chơi có hiệu ứng vẽ bằng ký tự mới. Xuất video từ nguồn tần số lấy mẫu cao trên Windows không còn lỗi."
+        "description": "Sửa lỗi ứng dụng tự thoát ngay sau khi mở trên một số mạng: khi máy chủ trả về mã trạng thái bất thường cho việc kiểm tra cập nhật, chợ mod hoặc nguồn nhạc, giờ chỉ yêu cầu đó thất bại chứ không làm ứng dụng thoát. Thông báo giờ hiện ở bên phải, thông báo giống nhau thay thế cái trước thay vì chồng lên. Xuất và nhập toàn bộ cài đặt. Nền dạo chơi có hiệu ứng vẽ bằng ký tự mới. Xuất video từ nguồn tần số lấy mẫu cao trên Windows không còn lỗi."
       }
     },
     "v0_8_3": {
