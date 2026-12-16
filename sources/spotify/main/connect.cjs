@@ -15,6 +15,7 @@ const CONNECT_STATE_URL = 'https://spclient.wg.spotify.com/connect-state/v1/devi
 const DEVICE_NAME = 'Folia';
 const MAX_VOLUME = 65535;
 const PING_INTERVAL_MS = 30_000;
+const PONG_TIMEOUT_MS = 10_000;
 const REQUEST_LIMIT_MS = 15_000;
 const INITIAL_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
@@ -346,6 +347,7 @@ function createSpotifyConnect({
     let socket = null;
     let connectionId = null;
     let pingTimer = null;
+    let pongTimer = null;
     let reconnectTimer = null;
     let backoffMs = INITIAL_BACKOFF_MS;
     let lastReport = null;
@@ -360,6 +362,12 @@ function createSpotifyConnect({
         if (pingTimer === null) return;
         clearTimer(pingTimer);
         pingTimer = null;
+    };
+
+    const clearPong = () => {
+        if (pongTimer === null) return;
+        clearTimer(pongTimer);
+        pongTimer = null;
     };
 
     const clearReconnect = () => {
@@ -382,6 +390,7 @@ function createSpotifyConnect({
         socket = null;
         connectionId = null;
         clearPing();
+        clearPong();
         abortPut();
         if (!ws) return;
         try {
@@ -467,6 +476,9 @@ function createSpotifyConnect({
             if (response.status === 401) {
                 await accessToken(true).catch(() => {});
                 needsReconnect = true;
+            } else if (response.status === 404 || response.status === 410) {
+                warn(`[Spotify] Connect connection expired (HTTP ${response.status}); reconnecting`);
+                needsReconnect = true;
             } else if (!response.ok) {
                 warn(`[Spotify] Connect state update refused: HTTP ${response.status}`);
             }
@@ -499,7 +511,10 @@ function createSpotifyConnect({
             return;
         }
         if (!message || typeof message !== 'object') return;
-        if (message.type === 'pong') return;
+        if (message.type === 'pong') {
+            clearPong();
+            return;
+        }
 
         if (message.type === 'message') {
             const nextId = message.headers?.['Spotify-Connection-Id'] ?? message.headers?.['spotify-connection-id'];
@@ -508,11 +523,20 @@ function createSpotifyConnect({
                 phase = 'ready';
                 backoffMs = INITIAL_BACKOFF_MS;
                 clearPing();
+                clearPong();
                 pingTimer = setTimer(function sendPing() {
                     if (currentEpoch !== epoch || ws !== socket || ws.readyState !== WebSocketClass.OPEN) return;
+                    clearPong();
                     try {
                         ws.send(JSON.stringify({ type: 'ping' }));
                     } catch { /* close handler will reconnect */ }
+                    pongTimer = setTimer(() => {
+                        pongTimer = null;
+                        if (currentEpoch !== epoch || ws !== socket) return;
+                        warn('[Spotify] Connect dealer heartbeat timed out; reconnecting');
+                        closeSocket();
+                        scheduleReconnect(currentEpoch);
+                    }, PONG_TIMEOUT_MS);
                     pingTimer = setTimer(sendPing, PING_INTERVAL_MS);
                 }, PING_INTERVAL_MS);
                 log('[Spotify] Connect device registered as Folia');
@@ -569,6 +593,7 @@ function createSpotifyConnect({
                     socket = null;
                     connectionId = null;
                     clearPing();
+                    clearPong();
                     scheduleReconnect(currentEpoch);
                 });
             }, error => {

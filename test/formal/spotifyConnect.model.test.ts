@@ -5,7 +5,8 @@ import { explore, type FormalAction } from './explorer';
 // test/formal/spotifyConnect.model.test.ts
 // Bounded exhaustive model for sources/spotify/main/connect.cjs: verifies that across arbitrary
 // interleavings of start, report, stop, dispose, token resolution/rejection, dealer connection-id
-// arrival, socket close, PUT completion/401, and backoff timer firing:
+// arrival, heartbeat ping/pong and pong timeout, socket close, PUT completion/401/404, and backoff
+// timer firing:
 // - at most one open socket and at most one in-flight PUT request exist at any time;
 // - stale async callbacks after stop/dispose never mutate state or open sockets/PUTs;
 // - once disposed (`stopped`), no new socket, timer, or PUT is ever created;
@@ -46,7 +47,7 @@ interface System {
     tokenWaits: Array<PendingPromise<string>>;
     putWaits: Array<PendingPromise<Response>>;
     sockets: ModelSocket[];
-    timers: Map<number, () => void>;
+    timers: Map<number, { fn: () => void; ms: number }>;
     nextTimerId: number;
     disposed: boolean;
     actionsAfterDispose: number;
@@ -57,6 +58,12 @@ const flush = async () => {
 };
 
 const openSockets = (s: System) => s.sockets.filter(ws => !ws.closed);
+const findTimer = (s: System, ms: number) => {
+    for (const [id, entry] of s.timers.entries()) {
+        if (entry.ms === ms) return [id, entry] as const;
+    }
+    return null;
+};
 
 describe('Spotify Connect formal model', () => {
     it('preserves connection, concurrency, staleness, and shutdown invariants', async () => {
@@ -125,11 +132,11 @@ describe('Spotify Connect formal model', () => {
                     isEligible: () => sys.eligible,
                     WebSocketClass: ModelWebSocket,
                     now: () => 10_000,
-                    setTimer: (fn: () => void) => {
+                    setTimer: (fn: () => void, ms: number) => {
                         if (sys.disposed) sys.actionsAfterDispose += 1;
                         const id = sys.nextTimerId;
                         sys.nextTimerId += 1;
-                        sys.timers.set(id, fn);
+                        sys.timers.set(id, { fn, ms });
                         return id;
                     },
                     clearTimer: (id: number) => {
@@ -217,6 +224,48 @@ describe('Spotify Connect formal model', () => {
                         label: 'put401',
                         run: async sys => { sys.putWaits.shift()!.resolve(new Response('', { status: 401 })); await flush(); },
                     });
+                    list.push({
+                        label: 'put404',
+                        run: async sys => { sys.putWaits.shift()!.resolve(new Response('', { status: 404 })); await flush(); },
+                    });
+                }
+                if (st.phase === 'ready') {
+                    const pingEntry = findTimer(s, 30_000);
+                    const pongEntry = findTimer(s, 10_000);
+                    if (pingEntry && !pongEntry) {
+                        list.push({
+                            label: 'pingFire',
+                            run: async sys => {
+                                const found = findTimer(sys, 30_000);
+                                if (found) {
+                                    sys.timers.delete(found[0]);
+                                    found[1].fn();
+                                }
+                                await flush();
+                            },
+                        });
+                    }
+                    if (pongEntry) {
+                        list.push({
+                            label: 'pong',
+                            run: async sys => {
+                                const ws = openSockets(sys)[0];
+                                ws?.emit('message', JSON.stringify({ type: 'pong' }));
+                                await flush();
+                            },
+                        });
+                        list.push({
+                            label: 'pongTimeout',
+                            run: async sys => {
+                                const found = findTimer(sys, 10_000);
+                                if (found) {
+                                    sys.timers.delete(found[0]);
+                                    found[1].fn();
+                                }
+                                await flush();
+                            },
+                        });
+                    }
                 }
                 if (s.timers.size > 0 && st.phase === 'backoff') {
                     list.push({
@@ -225,7 +274,7 @@ describe('Spotify Connect formal model', () => {
                             const entry = sys.timers.entries().next().value;
                             if (entry) {
                                 sys.timers.delete(entry[0]);
-                                entry[1]();
+                                entry[1].fn();
                             }
                             await flush();
                         },
@@ -243,6 +292,7 @@ describe('Spotify Connect formal model', () => {
                     tokenWaits: Math.min(s.tokenWaits.length, 3),
                     putWaits: Math.min(s.putWaits.length, 3),
                     hasTimer: s.timers.size > 0,
+                    hasPongTimer: findTimer(s, 10_000) !== null,
                     disposed: s.disposed,
                 };
             },

@@ -311,6 +311,71 @@ describe('Spotify Connect main module (connect.cjs)', () => {
         await flushMicrotasks();
         expect(putQueue).toHaveLength(0);
     });
+
+    it('reconnects when dealer heartbeat pong times out or PUT returns 404', async () => {
+        FakeSocket.instances = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let nextTimerId = 1;
+        let fetchStatus = 200;
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => 'd'.repeat(40),
+            fetch: async () => new Response('{}', { status: fetchStatus }),
+            WebSocketClass: FakeSocket,
+            setTimer: (fn: () => void, ms: number) => {
+                const id = nextTimerId;
+                nextTimerId += 1;
+                timers.set(id, { fn, ms });
+                return id;
+            },
+            clearTimer: (id: number) => { timers.delete(id); },
+            log: () => {},
+            warn: () => {},
+        });
+
+        const fireByMs = (ms: number) => {
+            for (const [id, entry] of timers.entries()) {
+                if (entry.ms === ms) {
+                    timers.delete(id);
+                    entry.fn();
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        connect.start();
+        await flushMicrotasks();
+        const ws1 = FakeSocket.instances[0];
+        ws1.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c1' } }));
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('ready');
+
+        // Send ping and reply with pong: stays ready
+        expect(fireByMs(30_000)).toBe(true);
+        ws1.emit('message', JSON.stringify({ type: 'pong' }));
+        expect(fireByMs(10_000)).toBe(false);
+        expect(connect.status().phase).toBe('ready');
+
+        // Send ping without pong: heartbeat timeout closes socket and enters backoff
+        expect(fireByMs(30_000)).toBe(true);
+        expect(fireByMs(10_000)).toBe(true);
+        expect(ws1.closed).toBe(true);
+        expect(connect.status().phase).toBe('backoff');
+
+        // Backoff timer opens a new socket; PUT 404 triggers reconnect
+        fetchStatus = 404;
+        expect(fireByMs(2000)).toBe(true);
+        await flushMicrotasks();
+        const ws2 = FakeSocket.instances[1];
+        ws2.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c2' } }));
+        await flushMicrotasks();
+        expect(ws2.closed).toBe(true);
+        expect(connect.status().phase).toBe('backoff');
+
+        connect.dispose();
+        expect(timers.size).toBe(0);
+    });
 });
 
 describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
