@@ -476,8 +476,8 @@ function createSpotifyConnect({
             }
         } finally {
             if (putAbort === controller) putAbort = null;
-            inFlight = false;
             if (currentEpoch === epoch) {
+                inFlight = false;
                 if (needsReconnect) {
                     closeSocket();
                     scheduleReconnect(currentEpoch);

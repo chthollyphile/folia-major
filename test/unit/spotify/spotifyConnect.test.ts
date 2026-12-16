@@ -242,6 +242,75 @@ describe('Spotify Connect main module (connect.cjs)', () => {
         expect(ws.closed).toBe(true);
         expect(connect.status().phase).toBe('stopped');
     });
+
+    it('does not let a stale epoch finally clear a newer epoch inFlight PUT lock', async () => {
+        FakeSocket.instances = [];
+        const tokenQueue: Array<(token: string) => void> = [];
+        const putQueue: Array<(res: Response) => void> = [];
+        const connect = createSpotifyConnect({
+            accessToken: () => new Promise<string>(resolve => { tokenQueue.push(resolve); }),
+            deviceId: () => 'd'.repeat(40),
+            fetch: (_url: string, init?: { signal?: AbortSignal }) => new Promise<Response>((resolve, reject) => {
+                putQueue.push(resolve);
+                init?.signal?.addEventListener('abort', () => {
+                    const idx = putQueue.indexOf(resolve);
+                    if (idx >= 0) putQueue.splice(idx, 1);
+                    reject(new Error('aborted'));
+                }, { once: true });
+            }),
+            WebSocketClass: FakeSocket,
+            now: () => 100_000,
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        tokenQueue.shift()!('tok-0');
+        await flushMicrotasks();
+        FakeSocket.instances[0].emit('message', JSON.stringify({
+            type: 'message',
+            headers: { 'Spotify-Connection-Id': 'conn-0' },
+        }));
+        await flushMicrotasks();
+        // epoch 0 flushState is now waiting on tokenQueue[0]
+        expect(tokenQueue).toHaveLength(1);
+        const staleTokenResolve = tokenQueue.shift()!;
+
+        // stop & restart -> epoch 1 opens a new socket and starts an in-flight PUT
+        connect.stop();
+        connect.start();
+        await flushMicrotasks();
+        tokenQueue.shift()!('tok-1');
+        await flushMicrotasks();
+        FakeSocket.instances[1].emit('message', JSON.stringify({
+            type: 'message',
+            headers: { 'Spotify-Connection-Id': 'conn-1' },
+        }));
+        await flushMicrotasks();
+        tokenQueue.shift()!('tok-1-put');
+        await flushMicrotasks();
+        expect(putQueue).toHaveLength(1);
+
+        // Stale epoch 0 token resolves late; must not clear epoch 1's inFlight lock
+        staleTokenResolve('tok-0-late');
+        await flushMicrotasks();
+
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 1000, durationMs: 10_000, volume: 0.7, loopMode: 'off' });
+        await flushMicrotasks();
+        expect(putQueue).toHaveLength(1);
+
+        // Completing the first PUT flushes the queued report as the second PUT
+        putQueue.shift()!(new Response('{}', { status: 200 }));
+        await flushMicrotasks();
+        tokenQueue.shift()!('tok-1-put-2');
+        await flushMicrotasks();
+        expect(putQueue).toHaveLength(1);
+
+        connect.dispose();
+        await flushMicrotasks();
+        expect(putQueue).toHaveLength(0);
+    });
 });
 
 describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
