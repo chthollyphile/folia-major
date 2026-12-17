@@ -7,7 +7,7 @@ import { SPOTIFY_LIKED_ID, spotifyId, spotifyUri } from './spotifyNormalize';
 // sources/spotify/client/spotifyConnect.ts
 // Client-side bridge for Spotify Connect (standard playback mode): subscribes to host playback
 // events via Folium APIs to publish debounced state snapshots to the main entry, and executes
-// remote commands pushed over `folium.rpc` (`connect:command`) through `folium.playback` / `folium.omni`.
+// remote commands pushed over `folium.rpc` (`connect.command`) through `folium.playback` / `folium.omni`.
 
 const TRACK_ID = /^[0-9A-Za-z]{22}$/;
 const REPORT_DEBOUNCE_MS = 120;
