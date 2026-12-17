@@ -483,6 +483,10 @@ function resolvePlayContext(cmd, positionMs) {
 
     const skip = cmd.options?.skip_to;
     const hasIndex = skip?.track_index !== undefined;
+    const trackUid = typeof skip?.track_uid === 'string' && skip.track_uid ? skip.track_uid : null;
+    if (!hasIndex && trackUid && contextKind === 'playlist') {
+        return { type: 'playPlaylistUid', playlistId: contextId, trackUid, positionMs };
+    }
     const trackIndex = hasIndex ? Number(skip.track_index) : 0;
     if (!Number.isInteger(trackIndex) || trackIndex < 0) return null;
     // If the command specified a non-index target (e.g. an unmatched track_uid or episode URI), do not guess.

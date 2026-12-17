@@ -1,8 +1,8 @@
 import type { FoliumClientApi, FoliumDisposer, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
-import { requestSpotify } from './spotifyTransport';
+import { querySpotify, requestSpotify } from './spotifyTransport';
 import { spotifyPlaysThroughSoloist } from './spotifySoloistPlayback';
 import { spotifyCatalog } from './spotifyCatalog';
-import { SPOTIFY_LIKED_ID } from './spotifyNormalize';
+import { SPOTIFY_LIKED_ID, spotifyId, spotifyUri } from './spotifyNormalize';
 
 // sources/spotify/client/spotifyConnect.ts
 // Client-side bridge for Spotify Connect (standard playback mode): subscribes to host playback
@@ -13,6 +13,27 @@ const TRACK_ID = /^[0-9A-Za-z]{22}$/;
 const REPORT_DEBOUNCE_MS = 120;
 const NEIGHBOR_LIMIT = 5;
 const QUEUE_PAGE_LIMIT = 100;
+const PLAYLIST_UID_PAGE_ROWS = 500;
+const PLAYLIST_UID_MAX_PAGES = 20;
+const PLAYLIST_UID_CACHE_LIMIT = 4;
+const PLAYLIST_UID_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface PlaylistUidCacheEntry {
+    uids: Map<string, string>;
+    complete: boolean;
+    fetchedAt: number;
+}
+
+const playlistUidCache = new Map<string, PlaylistUidCacheEntry>();
+
+interface PlaylistUidAnswer {
+    playlistV2?: {
+        content?: {
+            totalCount?: number;
+            items?: Array<{ uid?: string; itemV2?: { data?: { uri?: string } } }>;
+        };
+    };
+}
 
 export type SpotifyConnectCommand =
     | { type: 'pause' }
@@ -27,7 +48,8 @@ export type SpotifyConnectCommand =
     | { type: 'transfer'; trackId?: string; positionMs?: number; paused?: boolean }
     | { type: 'cede' }
     | { type: 'play'; trackId: string; positionMs: number }
-    | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number };
+    | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number }
+    | { type: 'playPlaylistUid'; playlistId: string; trackUid: string; positionMs: number };
 
 const isSpotifySong = (song: FoliumSong | null | undefined): song is FoliumSong & { id: string } => (
     Boolean(song && song.source === 'spotify' && typeof song.id === 'string' && TRACK_ID.test(song.id))
@@ -89,12 +111,62 @@ const defaultResolveContextTrack = async (
     return typeof id === 'string' && TRACK_ID.test(id) ? id : null;
 };
 
+/** Resolves a Spotify track id by playlist row `uid`, paging 500 rows at a time with a small in-memory cache. */
+const defaultResolvePlaylistUid = async (playlistId: string, trackUid: string): Promise<string | null> => {
+    const now = Date.now();
+    const cached = playlistUidCache.get(playlistId);
+    if (cached && now - cached.fetchedAt < PLAYLIST_UID_CACHE_TTL_MS) {
+        const hit = cached.uids.get(trackUid);
+        if (hit) return hit;
+        if (cached.complete) return null;
+    }
+
+    const uids = new Map<string, string>();
+    const uri = spotifyUri('playlist', playlistId);
+    let offset = 0;
+    let complete = false;
+    let found: string | null = null;
+
+    for (let page = 0; page < PLAYLIST_UID_MAX_PAGES; page += 1) {
+        const answer = await querySpotify<PlaylistUidAnswer>('fetchPlaylist', {
+            uri,
+            offset,
+            limit: PLAYLIST_UID_PAGE_ROWS,
+            enableWatchFeedEntrypoint: false,
+        });
+        const content = answer.playlistV2?.content;
+        const rows = Array.isArray(content?.items) ? content.items : [];
+        for (const row of rows) {
+            const id = spotifyId(row.itemV2?.data?.uri, 'track');
+            if (typeof row.uid === 'string' && row.uid && id) {
+                uids.set(row.uid, id);
+                if (row.uid === trackUid) found = id;
+            }
+        }
+        offset += rows.length;
+        const total = content?.totalCount;
+        if (rows.length === 0 || (typeof total === 'number' && offset >= total)) {
+            complete = true;
+            break;
+        }
+        if (found) break;
+    }
+
+    if (playlistUidCache.size >= PLAYLIST_UID_CACHE_LIMIT && !playlistUidCache.has(playlistId)) {
+        const oldest = playlistUidCache.keys().next().value;
+        if (oldest !== undefined) playlistUidCache.delete(oldest);
+    }
+    playlistUidCache.set(playlistId, { uids, complete, fetchedAt: Date.now() });
+    return found;
+};
+
 /** Starts the client-side Spotify Connect bridge; returns a disposer to detach all listeners. */
 export function startSpotifyConnect(
     folium: FoliumClientApi,
     options?: {
         sendReport?: (payload: Record<string, unknown>) => Promise<unknown>;
         resolveContextTrack?: (kind: 'playlist' | 'album' | 'liked', id: string, index: number) => Promise<string | null>;
+        resolvePlaylistUid?: (playlistId: string, trackUid: string) => Promise<string | null>;
         isSoloist?: () => boolean;
         debounceMs?: number;
     },
@@ -102,6 +174,7 @@ export function startSpotifyConnect(
     if (folium.env.context === 'export') return () => {};
     const sendReport = options?.sendReport ?? (payload => requestSpotify('connect_report', payload));
     const resolveContextTrack = options?.resolveContextTrack ?? defaultResolveContextTrack;
+    const resolvePlaylistUid = options?.resolvePlaylistUid ?? defaultResolvePlaylistUid;
     const isSoloist = options?.isSoloist ?? spotifyPlaysThroughSoloist;
     const debounceMs = options?.debounceMs ?? REPORT_DEBOUNCE_MS;
 
@@ -256,6 +329,11 @@ export function startSpotifyConnect(
                     break;
                 case 'playContext': {
                     const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);
+                    if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
+                    break;
+                }
+                case 'playPlaylistUid': {
+                    const trackId = await resolvePlaylistUid(raw.playlistId, raw.trackUid);
                     if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
                     break;
                 }

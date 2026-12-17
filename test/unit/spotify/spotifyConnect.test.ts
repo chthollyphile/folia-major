@@ -168,7 +168,7 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             },
         })).toEqual({ type: 'play', trackId: TRACK_A, positionMs: 0 });
 
-        // Unmatched track_uid must not silently play the first track of the playlist
+        // Unmatched track_uid on a playlist resolves via playPlaylistUid instead of silently playing track 0
         expect(parseDealerCommand({
             type: 'request',
             key: 'k9',
@@ -178,6 +178,28 @@ describe('Spotify Connect main module (connect.cjs)', () => {
                     endpoint: 'play',
                     context: {
                         uri: 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}`, uid: 'u1' }] }],
+                    },
+                    options: { skip_to: { track_uid: 'missing-uid' } },
+                },
+            },
+        })).toEqual({
+            type: 'playPlaylistUid',
+            playlistId: '37i9dQZF1DXcBWIGoYBM5M',
+            trackUid: 'missing-uid',
+            positionMs: 0,
+        });
+
+        // Unmatched track_uid on a non-playlist context (e.g. album) must return null rather than track 0
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k9b',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:album:37i9dQZF1DXcBWIGoYBM5M',
                         pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}`, uid: 'u1' }] }],
                     },
                     options: { skip_to: { track_uid: 'missing-uid' } },
@@ -741,6 +763,37 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_A, source: 'spotify' }));
         expect(playback.seek).toHaveBeenCalledWith(12);
         expect(sendReport).toHaveBeenCalled();
+
+        dispose();
+    });
+
+    it('resolves and plays a playlist track by row uid when playPlaylistUid arrives', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const resolvePlaylistUid = vi.fn(async () => TRACK_B);
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+        });
+
+        const dispose = startSpotifyConnect(folium, {
+            sendReport,
+            resolvePlaylistUid,
+            isSoloist: () => false,
+            debounceMs: 0,
+        });
+        emitRpc('connect.command', {
+            type: 'playPlaylistUid',
+            playlistId: '37i9dQZF1F5p3rmiWPIYgZ',
+            trackUid: 'e4c5c4998bc6ef760303',
+            positionMs: 0,
+        });
+        await flushMicrotasks();
+
+        expect(resolvePlaylistUid).toHaveBeenCalledWith('37i9dQZF1F5p3rmiWPIYgZ', 'e4c5c4998bc6ef760303');
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
+        expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_B, source: 'spotify' }));
 
         dispose();
     });
