@@ -251,16 +251,30 @@ export function startSpotifyConnect(
         await folium.playback.playQueueItem(target.index, target.song.ref ?? undefined);
     };
 
-    const playSpotifyTrack = async (trackId: string, positionMs: number) => {
+    const playSpotifyTrack = async (trackId: string, positionMs: number, paused = false) => {
         if (!TRACK_ID.test(trackId)) return;
         const results = await folium.omni.resolveSongs([{ source: 'spotify', id: trackId }]);
         if (results.length === 0 || results[0].status !== 'found') return;
-        pendingSeek = positionMs > 0
-            ? { trackId, positionSec: positionMs / 1000, expiresAt: Date.now() + 5000 }
+        const targetSec = positionMs > 0 ? positionMs / 1000 : 0;
+        pendingSeek = !paused && targetSec > 0
+            ? { trackId, positionSec: targetSec, expiresAt: Date.now() + 5000 }
             : null;
         const started = await folium.playback.playSong(results[0].song);
-        if (started && positionMs > 0) {
-            folium.playback.seek(positionMs / 1000);
+        if (!started) {
+            pendingSeek = null;
+            return;
+        }
+        if (paused) {
+            folium.playback.pause();
+            if (targetSec > 0) folium.playback.seek(targetSec);
+            return;
+        }
+        if (targetSec > 0 && pendingSeek && pendingSeek.trackId === trackId) {
+            const state = folium.playback.getState();
+            if (state.state === 'playing' && isSpotifySong(state.song) && state.song.id === trackId) {
+                pendingSeek = null;
+                folium.playback.seek(targetSec);
+            }
         }
     };
 
@@ -269,8 +283,7 @@ export function startSpotifyConnect(
         const state = folium.playback.getState();
         const sameTrack = Boolean(trackId && isSpotifySong(state.song) && state.song.id === trackId);
         if (trackId && !sameTrack) {
-            await playSpotifyTrack(trackId, positionMs);
-            if (paused) folium.playback.pause();
+            await playSpotifyTrack(trackId, positionMs, paused);
             schedulePush();
             return;
         }

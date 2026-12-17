@@ -598,13 +598,17 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         queue: FoliumQueueItem[];
         currentIndex: number;
         loopMode?: FoliumLoopMode;
+        playSongStartsImmediately?: boolean;
     }) => {
         const eventListeners = new Map<string, Array<(payload: unknown) => void>>();
         const rpcListeners = new Map<string, Array<(payload: unknown) => void>>();
+        let currentSong = initial.song;
+        let currentState = initial.state;
+        const startsImmediately = initial.playSongStartsImmediately ?? true;
         const playback = {
             getState: vi.fn(() => ({
-                song: initial.song,
-                state: initial.state,
+                song: currentSong,
+                state: currentState,
                 position: 10,
                 duration: 200,
                 liked: false,
@@ -619,8 +623,8 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
                 kind: 'queue' as const,
                 version: 'v1',
             })),
-            play: vi.fn(),
-            pause: vi.fn(),
+            play: vi.fn(() => { currentState = 'playing'; }),
+            pause: vi.fn(() => { currentState = 'paused'; }),
             seek: vi.fn(),
             next: vi.fn(),
             previous: vi.fn(),
@@ -629,7 +633,11 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             setLoopMode: vi.fn(),
             shuffleQueue: vi.fn(() => true),
             playQueueItem: vi.fn(async () => true),
-            playSong: vi.fn(async () => true),
+            playSong: vi.fn(async (song: FoliumSong) => {
+                currentSong = song;
+                if (startsImmediately) currentState = 'playing';
+                return true;
+            }),
         };
         const omni = {
             resolveSongs: vi.fn(async (keys: ReadonlyArray<{ source: string; id: string }>) => keys.map(key => ({
@@ -660,10 +668,16 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             },
         } as unknown as FoliumClientApi;
 
+        const emitEvent = <K extends keyof FoliumEventMap>(type: K, payload: FoliumEventMap[K]) => {
+            if (type === 'playback.stateChanged') {
+                currentState = (payload as { state: 'playing' | 'paused' | 'stopped' }).state;
+            }
+            for (const handler of eventListeners.get(type) ?? []) handler(payload);
+        };
         const emitRpc = (name: string, payload: unknown) => {
             for (const handler of rpcListeners.get(name) ?? []) handler(payload);
         };
-        return { folium, playback, omni, emitRpc };
+        return { folium, playback, omni, emitEvent, emitRpc };
     };
 
     it('skips non-Spotify tracks when remote next/previous command arrives', async () => {
@@ -794,6 +808,72 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         expect(resolvePlaylistUid).toHaveBeenCalledWith('37i9dQZF1F5p3rmiWPIYgZ', 'e4c5c4998bc6ef760303');
         expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
         expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_B, source: 'spotify' }));
+
+        dispose();
+    });
+
+    it('seeks only once whether playSong enters playing immediately or later via stateChanged', async () => {
+        const sendReport = vi.fn(async () => ({}));
+
+        // Case 1: playSong enters playing immediately; subsequent stateChanged('playing') must not seek a second time
+        const immediate = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+            playSongStartsImmediately: true,
+        });
+        const dispose1 = startSpotifyConnect(immediate.folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        immediate.emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 40_000 });
+        await flushMicrotasks();
+        immediate.emitEvent('playback.stateChanged', { state: 'playing' });
+        expect(immediate.playback.seek).toHaveBeenCalledTimes(1);
+        expect(immediate.playback.seek).toHaveBeenCalledWith(40);
+        dispose1();
+
+        // Case 2: playSong resolves before audio starts; seek waits for stateChanged('playing') and runs once
+        const deferred = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+            playSongStartsImmediately: false,
+        });
+        const dispose2 = startSpotifyConnect(deferred.folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        deferred.emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 40_000 });
+        await flushMicrotasks();
+        expect(deferred.playback.seek).not.toHaveBeenCalled();
+
+        deferred.emitEvent('playback.stateChanged', { state: 'playing' });
+        deferred.emitEvent('playback.stateChanged', { state: 'playing' });
+        expect(deferred.playback.seek).toHaveBeenCalledTimes(1);
+        expect(deferred.playback.seek).toHaveBeenCalledWith(40);
+        dispose2();
+    });
+
+    it('pauses before seeking on a paused transfer to a new track and leaves no pending seek', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const callOrder: string[] = [];
+        const { folium, playback, emitEvent, emitRpc } = createFakeFolium({
+            song: makeSong(TRACK_A, 'spotify', 'ref:A'),
+            state: 'paused',
+            queue: [],
+            currentIndex: 0,
+        });
+        playback.pause.mockImplementation(() => { callOrder.push('pause'); });
+        playback.seek.mockImplementation(() => { callOrder.push('seek'); });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'transfer', trackId: TRACK_B, positionMs: 40_000, paused: true });
+        await flushMicrotasks();
+
+        expect(callOrder).toEqual(['pause', 'seek']);
+        expect(playback.seek).toHaveBeenCalledTimes(1);
+        expect(playback.seek).toHaveBeenCalledWith(40);
+
+        // Resuming later must not trigger a stale pendingSeek
+        emitEvent('playback.stateChanged', { state: 'playing' });
+        expect(playback.seek).toHaveBeenCalledTimes(1);
 
         dispose();
     });
