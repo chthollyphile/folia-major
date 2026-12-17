@@ -120,6 +120,102 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             payload: { command: { endpoint: 'set_options', shuffling_context: true, repeating_context: true, repeating_track: false } },
         })).toEqual({ type: 'options', shuffling: true, repeat: 'all' });
 
+        // Playlist / Liked Songs play commands referencing context.pages by track_uid, track_index, or first track
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k6',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:user:test:collection',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}`, uid: 'u1' }, { uri: `spotify:track:${TRACK_B}`, uid: 'u2' }] }],
+                    },
+                    options: { skip_to: { track_uid: 'u2' } },
+                },
+            },
+        })).toEqual({ type: 'play', trackId: TRACK_B, positionMs: 0 });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k7',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}` }, { uri: `spotify:track:${TRACK_C}` }] }],
+                    },
+                    options: { skip_to: { page_index: 0, track_index: 1 } },
+                },
+            },
+        })).toEqual({ type: 'play', trackId: TRACK_C, positionMs: 0 });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k8',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}` }] }],
+                    },
+                },
+            },
+        })).toEqual({ type: 'play', trackId: TRACK_A, positionMs: 0 });
+
+        // Unmatched track_uid must not silently play the first track of the playlist
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k9',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:playlist:37i9dQZF1DXcBWIGoYBM5M',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}`, uid: 'u1' }] }],
+                    },
+                    options: { skip_to: { track_uid: 'missing-uid' } },
+                },
+            },
+        })).toBeNull();
+
+        // Out-of-page track_index falls back to a context lookup command instead of playing track 0
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k10',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: {
+                        uri: 'spotify:user:test:collection',
+                        pages: [{ tracks: [{ uri: `spotify:track:${TRACK_A}` }] }],
+                    },
+                    options: { skip_to: { track_index: 50 }, seek_to: 3000 },
+                },
+            },
+        })).toEqual({ type: 'playContext', contextKind: 'liked', contextId: 'liked', trackIndex: 50, positionMs: 3000 });
+
+        // Legacy user-scoped playlist URI is also accepted for context lookup
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k11',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'play',
+                    context: { uri: 'spotify:user:alice:playlist:37i9dQZF1DXcBWIGoYBM5M' },
+                    options: { skip_to: { track_index: 12 } },
+                },
+            },
+        })).toEqual({ type: 'playContext', contextKind: 'playlist', contextId: '37i9dQZF1DXcBWIGoYBM5M', trackIndex: 12, positionMs: 0 });
+
         expect(parseDealerCommand({ type: 'message' })).toBeNull();
     });
 
@@ -511,6 +607,33 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
         expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_B, source: 'spotify' }));
         expect(playback.seek).toHaveBeenCalledWith(15);
+
+        dispose();
+    });
+
+    it('resolves and plays a track from playlist/liked context when playContext arrives', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const resolveContextTrack = vi.fn(async () => TRACK_C);
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+        });
+
+        const dispose = startSpotifyConnect(folium, {
+            sendReport,
+            resolveContextTrack,
+            isSoloist: () => false,
+            debounceMs: 0,
+        });
+        emitRpc('connect.command', { type: 'playContext', contextKind: 'liked', contextId: 'liked', trackIndex: 50, positionMs: 3000 });
+        await flushMicrotasks();
+
+        expect(resolveContextTrack).toHaveBeenCalledWith('liked', 'liked', 50);
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_C }]);
+        expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_C, source: 'spotify' }));
+        expect(playback.seek).toHaveBeenCalledWith(3);
 
         dispose();
     });

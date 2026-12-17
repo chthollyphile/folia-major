@@ -21,6 +21,9 @@ const INITIAL_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
 const TRACK_ID = /^[0-9A-Za-z]{22}$/;
 const TRACK_URI = /^spotify:track:([0-9A-Za-z]{22})$/;
+const PLAYLIST_URI = /^spotify:(?:user:[^:]+:)?playlist:([0-9A-Za-z]{22})$/;
+const ALBUM_URI = /^spotify:album:([0-9A-Za-z]{22})$/;
+const LIKED_URI = /^spotify:user:[^:]+:collection$/;
 const MAX_NEIGHBOR_TRACKS = 5;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -171,6 +174,93 @@ function parseDealerVolume(message) {
     return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
 }
 
+/** Extracts a playable Spotify track id from a Connect `play` command payload. */
+function resolvePlayTrackId(cmd) {
+    const skip = cmd.options?.skip_to;
+    const direct = parseTrackId(skip?.track_uri)
+        ?? parseTrackId(skip?.uri)
+        ?? parseTrackId(cmd.track?.uri)
+        ?? parseTrackId(cmd.uri)
+        ?? parseTrackId(cmd.context?.uri);
+    if (direct) return direct;
+
+    const hasSkipTarget = Boolean(
+        skip && (
+            skip.track_uri !== undefined
+            || skip.uri !== undefined
+            || skip.track_uid !== undefined
+            || skip.track_index !== undefined
+        ),
+    );
+    const pages = Array.isArray(cmd.context?.pages) ? cmd.context.pages : [];
+    if (pages.length === 0) return null;
+
+    if (typeof skip?.track_uid === 'string' && skip.track_uid) {
+        for (const page of pages) {
+            const tracks = Array.isArray(page?.tracks) ? page.tracks : [];
+            const matched = tracks.find(track => track?.uid === skip.track_uid);
+            const id = parseTrackId(matched?.uri);
+            if (id) return id;
+        }
+    }
+
+    const trackIndex = Number(skip?.track_index);
+    if (Number.isInteger(trackIndex) && trackIndex >= 0) {
+        const rawPage = Number(skip?.page_index);
+        const pageIndex = Number.isInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
+        const pageTracks = Array.isArray(pages[pageIndex]?.tracks) ? pages[pageIndex].tracks : [];
+        const byPage = parseTrackId(pageTracks[trackIndex]?.uri);
+        if (byPage) return byPage;
+        const allTracks = pages.flatMap(page => (Array.isArray(page?.tracks) ? page.tracks : []));
+        const byFlat = parseTrackId(allTracks[trackIndex]?.uri);
+        if (byFlat) return byFlat;
+    }
+
+    // Only fall back to the first track in pages when the command did not request a specific track.
+    if (hasSkipTarget) return null;
+
+    for (const page of pages) {
+        const tracks = Array.isArray(page?.tracks) ? page.tracks : [];
+        for (const track of tracks) {
+            const id = parseTrackId(track?.uri);
+            if (id) return id;
+        }
+    }
+    return null;
+}
+
+/** Builds a context lookup command when a playlist/album/liked track index is outside inline pages. */
+function resolvePlayContext(cmd, positionMs) {
+    const uri = typeof cmd.context?.uri === 'string' ? cmd.context.uri : '';
+    let contextKind = null;
+    let contextId = null;
+    const playlistMatch = PLAYLIST_URI.exec(uri);
+    if (playlistMatch) {
+        contextKind = 'playlist';
+        contextId = playlistMatch[1];
+    } else {
+        const albumMatch = ALBUM_URI.exec(uri);
+        if (albumMatch) {
+            contextKind = 'album';
+            contextId = albumMatch[1];
+        } else if (LIKED_URI.test(uri)) {
+            contextKind = 'liked';
+            contextId = 'liked';
+        }
+    }
+    if (!contextKind || !contextId) return null;
+
+    const skip = cmd.options?.skip_to;
+    const hasIndex = skip?.track_index !== undefined;
+    const trackIndex = hasIndex ? Number(skip.track_index) : 0;
+    if (!Number.isInteger(trackIndex) || trackIndex < 0) return null;
+    // If the command specified a non-index target (e.g. an unmatched track_uid or episode URI), do not guess.
+    if (!hasIndex && skip && (skip.track_uri !== undefined || skip.uri !== undefined || skip.track_uid !== undefined)) {
+        return null;
+    }
+    return { type: 'playContext', contextKind, contextId, trackIndex, positionMs };
+}
+
 /** Parses an incoming dealer request payload into a normalized remote command, or null. */
 function parseDealerCommand(message) {
     const volumeCmd = parseDealerVolume(message);
@@ -217,13 +307,11 @@ function parseDealerCommand(message) {
         case 'transfer':
             return { type: 'transfer' };
         case 'play': {
-            const trackId = parseTrackId(cmd.options?.skip_to?.track_uri)
-                ?? parseTrackId(cmd.options?.skip_to?.uri)
-                ?? parseTrackId(cmd.context?.uri);
-            if (!trackId) return null;
             const rawSeek = Number(cmd.options?.seek_to);
             const positionMs = Number.isFinite(rawSeek) && rawSeek > 0 ? Math.round(rawSeek) : 0;
-            return { type: 'play', trackId, positionMs };
+            const trackId = resolvePlayTrackId(cmd);
+            if (trackId) return { type: 'play', trackId, positionMs };
+            return resolvePlayContext(cmd, positionMs);
         }
         default:
             return null;

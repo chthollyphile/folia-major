@@ -1,6 +1,8 @@
 import type { FoliumClientApi, FoliumDisposer, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
 import { requestSpotify } from './spotifyTransport';
 import { spotifyPlaysThroughSoloist } from './spotifySoloistPlayback';
+import { spotifyCatalog } from './spotifyCatalog';
+import { SPOTIFY_LIKED_ID } from './spotifyNormalize';
 
 // sources/spotify/client/spotifyConnect.ts
 // Client-side bridge for Spotify Connect (standard playback mode): subscribes to host playback
@@ -23,7 +25,8 @@ export type SpotifyConnectCommand =
     | { type: 'shuffle'; enabled: boolean }
     | { type: 'options'; shuffling?: boolean; repeat?: FoliumLoopMode }
     | { type: 'transfer' }
-    | { type: 'play'; trackId: string; positionMs: number };
+    | { type: 'play'; trackId: string; positionMs: number }
+    | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number };
 
 const isSpotifySong = (song: FoliumSong | null | undefined): song is FoliumSong & { id: string } => (
     Boolean(song && song.source === 'spotify' && typeof song.id === 'string' && TRACK_ID.test(song.id))
@@ -72,17 +75,32 @@ const findAdjacentSpotifyItem = (
     return loopMode === 'all' ? spotifyItems[spotifyItems.length - 1] : null;
 };
 
+/** Resolves a single Spotify track id at `trackIndex` inside a playlist, album, or Liked Songs. */
+const defaultResolveContextTrack = async (
+    contextKind: 'playlist' | 'album' | 'liked',
+    contextId: string,
+    trackIndex: number,
+): Promise<string | null> => {
+    const page = contextKind === 'album'
+        ? await spotifyCatalog.getAlbumTracks?.(contextId, 1, trackIndex)
+        : await spotifyCatalog.getPlaylistTracks?.(contextKind === 'liked' ? SPOTIFY_LIKED_ID : contextId, 1, trackIndex);
+    const id = page?.items[0]?.id;
+    return typeof id === 'string' && TRACK_ID.test(id) ? id : null;
+};
+
 /** Starts the client-side Spotify Connect bridge; returns a disposer to detach all listeners. */
 export function startSpotifyConnect(
     folium: FoliumClientApi,
     options?: {
         sendReport?: (payload: Record<string, unknown>) => Promise<unknown>;
+        resolveContextTrack?: (kind: 'playlist' | 'album' | 'liked', id: string, index: number) => Promise<string | null>;
         isSoloist?: () => boolean;
         debounceMs?: number;
     },
 ): FoliumDisposer {
     if (folium.env.context === 'export') return () => {};
     const sendReport = options?.sendReport ?? (payload => requestSpotify('connect_report', payload));
+    const resolveContextTrack = options?.resolveContextTrack ?? defaultResolveContextTrack;
     const isSoloist = options?.isSoloist ?? spotifyPlaysThroughSoloist;
     const debounceMs = options?.debounceMs ?? REPORT_DEBOUNCE_MS;
 
@@ -210,6 +228,11 @@ export function startSpotifyConnect(
                 case 'play':
                     await playSpotifyTrack(raw.trackId, raw.positionMs);
                     break;
+                case 'playContext': {
+                    const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);
+                    if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
+                    break;
+                }
                 case 'transfer':
                     pushNow();
                     return;
