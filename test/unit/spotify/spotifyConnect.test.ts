@@ -216,6 +216,23 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             },
         })).toEqual({ type: 'playContext', contextKind: 'playlist', contextId: '37i9dQZF1DXcBWIGoYBM5M', trackIndex: 12, positionMs: 0 });
 
+        // TransferState protobuf: field 2 (Playback) -> field 2 (pos=12000), field 4 (is_paused=0), field 5 (ContextTrack field 1 = uri)
+        const trackUriBytes = Buffer.from(`spotify:track:${TRACK_A}`, 'utf8');
+        const contextTrack = Buffer.concat([Buffer.from([0x0a, trackUriBytes.length]), trackUriBytes]);
+        const playbackBytes = Buffer.concat([
+            Buffer.from([0x10, 0xe0, 0x5d]), // field 2 = 12000
+            Buffer.from([0x20, 0x00]), // field 4 = 0 (not paused)
+            Buffer.from([0x2a, contextTrack.length]),
+            contextTrack,
+        ]);
+        const transferState = Buffer.concat([Buffer.from([0x12, playbackBytes.length]), playbackBytes]);
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'transfer', data: transferState.toString('base64') } },
+        })).toEqual({ type: 'transfer', trackId: TRACK_A, positionMs: 12_000, paused: false });
+
         expect(parseDealerCommand({ type: 'message' })).toBeNull();
     });
 
@@ -472,6 +489,75 @@ describe('Spotify Connect main module (connect.cjs)', () => {
         connect.dispose();
         expect(timers.size).toBe(0);
     });
+
+    it('cedes active state when another device takes over and echoes command ids on transfer', async () => {
+        FakeSocket.instances = [];
+        const fetchMock = vi.fn<(url: string, init?: { body?: string }) => Promise<Response>>(async () => new Response('{}', { status: 200 }));
+        const onCommand = vi.fn();
+        let clock = 500_000;
+        const myId = 'd'.repeat(40);
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => myId,
+            fetch: fetchMock,
+            onCommand,
+            WebSocketClass: FakeSocket,
+            now: () => clock,
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        const ws = FakeSocket.instances[0];
+        ws.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c-1' } }));
+        await flushMicrotasks();
+
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 90_000, durationMs: 200_000, volume: 0.8, loopMode: 'off' });
+        await flushMicrotasks();
+
+        // Cluster update naming our own hobs_<id> must NOT trigger cede
+        ws.emit('message', JSON.stringify({
+            type: 'message',
+            uri: 'hm://connect-state/v1/cluster',
+            payloads: [JSON.stringify({ cluster: { active_device_id: `hobs_${myId}` } })],
+        }));
+        await flushMicrotasks();
+        expect(onCommand).not.toHaveBeenCalled();
+
+        // Cluster update naming another device triggers cede and reports is_active: false
+        ws.emit('message', JSON.stringify({
+            type: 'message',
+            uri: 'hm://connect-state/v1/cluster',
+            payloads: [JSON.stringify({ cluster: { active_device_id: 'other-phone-id' } })],
+        }));
+        await flushMicrotasks();
+        expect(onCommand).toHaveBeenCalledWith({ type: 'cede' });
+        const cedePut = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body ?? '{}'));
+        expect(cedePut.is_active).toBe(false);
+
+        // Transfer back echoes last_command_* and resets has_been_playing_for_ms to 0
+        clock = 510_000;
+        ws.emit('message', JSON.stringify({
+            type: 'request',
+            key: 'k-xfer',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                id: 123456,
+                sent_by_device_id: 'other-phone-id',
+                command: { endpoint: 'transfer', options: { restore_paused: 'resume' } },
+            },
+        }));
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 120_000, durationMs: 200_000, volume: 0.8, loopMode: 'off' });
+        await flushMicrotasks();
+        const transferPut = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body ?? '{}'));
+        expect(transferPut.is_active).toBe(true);
+        expect(transferPut.has_been_playing_for_ms).toBe('0');
+        expect(transferPut.last_command_message_id).toBe(123456);
+        expect(transferPut.last_command_sent_by_device_id).toBe('other-phone-id');
+
+        connect.dispose();
+    });
 });
 
 describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
@@ -634,6 +720,27 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_C }]);
         expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_C, source: 'spotify' }));
         expect(playback.seek).toHaveBeenCalledWith(3);
+
+        dispose();
+    });
+
+    it('takes over playback and reports becameActive when transfer command arrives', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: null,
+            state: 'stopped',
+            queue: [],
+            currentIndex: -1,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'transfer', trackId: TRACK_A, positionMs: 12_000, paused: false });
+        await new Promise(resolve => { setTimeout(resolve, 10); });
+
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_A }]);
+        expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_A, source: 'spotify' }));
+        expect(playback.seek).toHaveBeenCalledWith(12);
+        expect(sendReport).toHaveBeenCalled();
 
         dispose();
     });

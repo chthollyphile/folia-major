@@ -24,7 +24,8 @@ export type SpotifyConnectCommand =
     | { type: 'repeat'; mode: FoliumLoopMode }
     | { type: 'shuffle'; enabled: boolean }
     | { type: 'options'; shuffling?: boolean; repeat?: FoliumLoopMode }
-    | { type: 'transfer' }
+    | { type: 'transfer'; trackId?: string; positionMs?: number; paused?: boolean }
+    | { type: 'cede' }
     | { type: 'play'; trackId: string; positionMs: number }
     | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number };
 
@@ -106,6 +107,8 @@ export function startSpotifyConnect(
 
     let disposed = false;
     let shuffling = false;
+    let suppressNextPauseReport = false;
+    let pendingSeek: { trackId: string; positionSec: number; expiresAt: number } | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const clearTimer = () => {
@@ -179,10 +182,33 @@ export function startSpotifyConnect(
         if (!TRACK_ID.test(trackId)) return;
         const results = await folium.omni.resolveSongs([{ source: 'spotify', id: trackId }]);
         if (results.length === 0 || results[0].status !== 'found') return;
+        pendingSeek = positionMs > 0
+            ? { trackId, positionSec: positionMs / 1000, expiresAt: Date.now() + 5000 }
+            : null;
         const started = await folium.playback.playSong(results[0].song);
         if (started && positionMs > 0) {
             folium.playback.seek(positionMs / 1000);
         }
+    };
+
+    const transferToFolia = async (trackId: string | undefined, positionMs: number, paused: boolean) => {
+        suppressNextPauseReport = false;
+        const state = folium.playback.getState();
+        const sameTrack = Boolean(trackId && isSpotifySong(state.song) && state.song.id === trackId);
+        if (trackId && !sameTrack) {
+            await playSpotifyTrack(trackId, positionMs);
+            if (paused) folium.playback.pause();
+            schedulePush();
+            return;
+        }
+        if (isSpotifySong(state.song)) {
+            if (paused) folium.playback.pause();
+            else folium.playback.play();
+        }
+        if (sameTrack && positionMs > 0) {
+            folium.playback.seek(positionMs / 1000);
+        }
+        schedulePush();
     };
 
     const handleCommand = async (raw: unknown) => {
@@ -234,7 +260,12 @@ export function startSpotifyConnect(
                     break;
                 }
                 case 'transfer':
-                    pushNow();
+                    await transferToFolia(raw.trackId, raw.positionMs ?? 0, raw.paused === true);
+                    return;
+                case 'cede':
+                    suppressNextPauseReport = true;
+                    pendingSeek = null;
+                    folium.playback.pause();
                     return;
                 default:
                     return;
@@ -246,8 +277,25 @@ export function startSpotifyConnect(
     };
 
     const disposers: FoliumDisposer[] = [
-        folium.events.on('playback.songChanged', schedulePush),
-        folium.events.on('playback.stateChanged', schedulePush),
+        folium.events.on('playback.songChanged', () => {
+            suppressNextPauseReport = false;
+            schedulePush();
+        }),
+        folium.events.on('playback.stateChanged', ({ state }) => {
+            if (state === 'paused' && suppressNextPauseReport) {
+                suppressNextPauseReport = false;
+                return;
+            }
+            if (state === 'playing' && pendingSeek) {
+                const current = folium.playback.getState().song;
+                const target = pendingSeek;
+                pendingSeek = null;
+                if (Date.now() <= target.expiresAt && isSpotifySong(current) && current.id === target.trackId) {
+                    folium.playback.seek(target.positionSec);
+                }
+            }
+            schedulePush();
+        }),
         folium.events.on('playback.seeked', schedulePush),
         folium.events.on('playback.volumeChanged', schedulePush),
         folium.events.on('playback.loopModeChanged', schedulePush),

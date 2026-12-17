@@ -174,6 +174,237 @@ function parseDealerVolume(message) {
     return { type: 'volume', volume: clamp(rawVolume / MAX_VOLUME, 0, 1) };
 }
 
+/** Reads a protobuf varint starting at `offset`, returning `{ value, next }` or null. */
+function readVarint(buffer, offset) {
+    let value = 0;
+    let shift = 0;
+    let pos = offset;
+    while (pos < buffer.length) {
+        const byte = buffer[pos];
+        pos += 1;
+        value += (byte & 0x7f) * (2 ** shift);
+        if ((byte & 0x80) === 0) return { value, next: pos };
+        shift += 7;
+        if (shift > 53) return null;
+    }
+    return null;
+}
+
+/** Skips one protobuf field value of `wireType` starting at `offset`, returning the next offset or null. */
+function skipProtobufField(buffer, offset, wireType) {
+    if (wireType === 0) {
+        const v = readVarint(buffer, offset);
+        return v ? v.next : null;
+    }
+    if (wireType === 1) return offset + 8 <= buffer.length ? offset + 8 : null;
+    if (wireType === 2) {
+        const len = readVarint(buffer, offset);
+        if (!len || len.next + len.value > buffer.length) return null;
+        return len.next + len.value;
+    }
+    if (wireType === 5) return offset + 4 <= buffer.length ? offset + 4 : null;
+    return null;
+}
+
+/** Extracts `trackId` from a protobuf ContextTrack message (field 1 = uri string). */
+function decodeContextTrackUri(buffer) {
+    let offset = 0;
+    while (offset < buffer.length) {
+        const tag = readVarint(buffer, offset);
+        if (!tag) return null;
+        offset = tag.next;
+        const fieldNumber = tag.value >>> 3;
+        const wireType = tag.value & 0x07;
+        if (fieldNumber === 1 && wireType === 2) {
+            const len = readVarint(buffer, offset);
+            if (!len || len.next + len.value > buffer.length) return null;
+            const uri = buffer.subarray(len.next, len.next + len.value).toString('utf8');
+            return parseTrackId(uri);
+        }
+        const next = skipProtobufField(buffer, offset, wireType);
+        if (next === null) return null;
+        offset = next;
+    }
+    return null;
+}
+
+/** Extracts `active_device_id` from a `hm://connect-state/v1/cluster` dealer message. */
+function parseClusterActiveDeviceId(message) {
+    if (!message || message.type !== 'message' || message.uri !== 'hm://connect-state/v1/cluster') return null;
+    const first = Array.isArray(message.payloads) ? message.payloads[0] : null;
+    if (first && typeof first === 'object') {
+        const id = first.cluster?.active_device_id;
+        return typeof id === 'string' ? id : null;
+    }
+    if (typeof first !== 'string' || !first) return null;
+    try {
+        const parsed = JSON.parse(first);
+        const id = parsed?.cluster?.active_device_id;
+        if (typeof id === 'string') return id;
+    } catch { /* not plain JSON */ }
+    try {
+        let bytes = Buffer.from(first, 'base64');
+        const encoding = message.headers?.['Content-Encoding'] ?? message.headers?.['content-encoding'];
+        if (encoding === 'gzip' || (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b)) {
+            bytes = zlib.gunzipSync(bytes);
+        }
+        try {
+            const parsed = JSON.parse(bytes.toString('utf8'));
+            const id = parsed?.cluster?.active_device_id;
+            if (typeof id === 'string') return id;
+        } catch { /* not UTF-8 JSON; parse protobuf */ }
+        // ClusterUpdate.cluster is field 1 (wireType 2); Cluster.active_device_id is field 2 (wireType 2).
+        let offset = 0;
+        while (offset < bytes.length) {
+            const tag = readVarint(bytes, offset);
+            if (!tag) return null;
+            offset = tag.next;
+            const fieldNumber = tag.value >>> 3;
+            const wireType = tag.value & 0x07;
+            if (fieldNumber === 1 && wireType === 2) {
+                const len = readVarint(bytes, offset);
+                if (!len || len.next + len.value > bytes.length) return null;
+                const cluster = bytes.subarray(len.next, len.next + len.value);
+                let cOff = 0;
+                while (cOff < cluster.length) {
+                    const cTag = readVarint(cluster, cOff);
+                    if (!cTag) return null;
+                    cOff = cTag.next;
+                    const cField = cTag.value >>> 3;
+                    const cWire = cTag.value & 0x07;
+                    if (cField === 2 && cWire === 2) {
+                        const idLen = readVarint(cluster, cOff);
+                        if (!idLen || idLen.next + idLen.value > cluster.length) return null;
+                        return cluster.subarray(idLen.next, idLen.next + idLen.value).toString('utf8');
+                    }
+                    const nextC = skipProtobufField(cluster, cOff, cWire);
+                    if (nextC === null) return null;
+                    cOff = nextC;
+                }
+                return '';
+            }
+            const next = skipProtobufField(bytes, offset, wireType);
+            if (next === null) return null;
+            offset = next;
+        }
+    } catch { /* ignore malformed cluster payload */ }
+    return null;
+}
+
+/** Extracts `{ trackId, positionMs, timestampMs, speed, isPaused }` from a protobuf Playback message. */
+function decodeTransferPlayback(buffer) {
+    let offset = 0;
+    let trackId = null;
+    let positionMs = 0;
+    let timestampMs = 0;
+    let speed = 1;
+    let isPaused = false;
+    while (offset < buffer.length) {
+        const tag = readVarint(buffer, offset);
+        if (!tag) break;
+        offset = tag.next;
+        const fieldNumber = tag.value >>> 3;
+        const wireType = tag.value & 0x07;
+        if (fieldNumber === 1 && wireType === 0) {
+            const val = readVarint(buffer, offset);
+            if (!val) break;
+            timestampMs = val.value;
+            offset = val.next;
+            continue;
+        }
+        if (fieldNumber === 2 && wireType === 0) {
+            const val = readVarint(buffer, offset);
+            if (!val) break;
+            positionMs = Math.max(0, Math.round(val.value));
+            offset = val.next;
+            continue;
+        }
+        if (fieldNumber === 3 && wireType === 1 && offset + 8 <= buffer.length) {
+            const val = buffer.readDoubleLE(offset);
+            if (Number.isFinite(val) && val >= 0) speed = val;
+            offset += 8;
+            continue;
+        }
+        if (fieldNumber === 4 && wireType === 0) {
+            const val = readVarint(buffer, offset);
+            if (!val) break;
+            isPaused = val.value !== 0;
+            offset = val.next;
+            continue;
+        }
+        if (fieldNumber === 5 && wireType === 2) {
+            const len = readVarint(buffer, offset);
+            if (!len || len.next + len.value > buffer.length) break;
+            trackId = decodeContextTrackUri(buffer.subarray(len.next, len.next + len.value));
+            offset = len.next + len.value;
+            continue;
+        }
+        const next = skipProtobufField(buffer, offset, wireType);
+        if (next === null) break;
+        offset = next;
+    }
+    return { trackId, positionMs, timestampMs, speed, isPaused };
+}
+
+/** Decodes a base64 TransferState protobuf payload into `{ trackId, positionMs, paused }`. */
+function parseTransferCommand(cmd, nowMs = Date.now()) {
+    const restore = cmd.options?.restore_paused;
+    let trackId = null;
+    let positionMs = 0;
+    let timestampMs = 0;
+    let speed = 1;
+    let isPaused = false;
+
+    if (typeof cmd.data === 'string' && cmd.data.length > 0) {
+        try {
+            let bytes = Buffer.from(cmd.data, 'base64');
+            if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+                bytes = zlib.gunzipSync(bytes);
+            }
+            let offset = 0;
+            while (offset < bytes.length) {
+                const tag = readVarint(bytes, offset);
+                if (!tag) break;
+                offset = tag.next;
+                const fieldNumber = tag.value >>> 3;
+                const wireType = tag.value & 0x07;
+                if (fieldNumber === 2 && wireType === 2) {
+                    const len = readVarint(bytes, offset);
+                    if (!len || len.next + len.value > bytes.length) break;
+                    const parsed = decodeTransferPlayback(bytes.subarray(len.next, len.next + len.value));
+                    trackId = parsed.trackId;
+                    positionMs = parsed.positionMs;
+                    timestampMs = parsed.timestampMs;
+                    speed = parsed.speed;
+                    isPaused = parsed.isPaused;
+                    break;
+                }
+                const next = skipProtobufField(bytes, offset, wireType);
+                if (next === null) break;
+                offset = next;
+            }
+            if (!trackId) {
+                const match = /spotify:track:([0-9A-Za-z]{22})/.exec(bytes.toString('utf8'));
+                if (match) trackId = match[1];
+            }
+        } catch { /* ignore malformed transfer payload */ }
+    }
+
+    const paused = restore === 'pause' ? true : restore === 'resume' ? false : isPaused;
+    if (!paused && cmd.options?.restore_position === 'extrapolate' && timestampMs > 0 && speed > 0) {
+        const elapsed = nowMs - timestampMs;
+        if (elapsed > 0 && elapsed < 6 * 60 * 60 * 1000) {
+            positionMs = Math.max(0, Math.round(positionMs + elapsed * speed));
+        }
+    }
+    return {
+        type: 'transfer',
+        ...(trackId ? { trackId } : {}),
+        positionMs,
+        paused,
+    };
+}
+
 /** Extracts a playable Spotify track id from a Connect `play` command payload. */
 function resolvePlayTrackId(cmd) {
     const skip = cmd.options?.skip_to;
@@ -262,7 +493,7 @@ function resolvePlayContext(cmd, positionMs) {
 }
 
 /** Parses an incoming dealer request payload into a normalized remote command, or null. */
-function parseDealerCommand(message) {
+function parseDealerCommand(message, nowMs = Date.now()) {
     const volumeCmd = parseDealerVolume(message);
     if (volumeCmd) return volumeCmd;
     if (!message || message.type !== 'request') return null;
@@ -305,7 +536,7 @@ function parseDealerCommand(message) {
             };
         }
         case 'transfer':
-            return { type: 'transfer' };
+            return parseTransferCommand(cmd, nowMs);
         case 'play': {
             const rawSeek = Number(cmd.options?.seek_to);
             const positionMs = Number.isFinite(rawSeek) && rawSeek > 0 ? Math.round(rawSeek) : 0;
@@ -319,7 +550,10 @@ function parseDealerCommand(message) {
 }
 
 /** Builds the connect-state/v1 PUT payload describing this device and its current playback state. */
-function buildPutStateBody({ deviceId, state, reason, nowMs, sessionId, playbackId }) {
+function buildPutStateBody({
+    deviceId, state, reason, nowMs, sessionId, playbackId,
+    startedPlayingAt = 0, lastCommandMessageId = 0, lastCommandSentBy = '',
+}) {
     const volume = Math.round(clamp(state?.volume ?? 1, 0, 1) * MAX_VOLUME);
     const active = Boolean(state?.active && state.trackId);
     const deviceInfo = {
@@ -353,19 +587,27 @@ function buildPutStateBody({ deviceId, state, reason, nowMs, sessionId, playback
         device_software_version: 'Spotify-11.1.0',
         device_type: 'COMPUTER',
         spirc_version: '3.2.6',
-        device_id: deviceId,
+        device_id: `hobs_${deviceId}`,
         client_id: CLIENT_ID,
         brand: 'Folia',
         model: 'Desktop',
     };
 
+    const activeSince = active ? (startedPlayingAt > 0 ? startedPlayingAt : nowMs) : 0;
+    const playingForMs = active ? Math.max(0, nowMs - activeSince) : 0;
     const body = {
         member_type: 'CONNECT_STATE',
         put_state_reason: reason,
         client_side_timestamp: String(nowMs),
         is_active: active,
-        started_playing_at: active ? String(nowMs) : '0',
-        has_been_playing_for_ms: active ? String(state.positionMs) : '0',
+        started_playing_at: String(activeSince),
+        has_been_playing_for_ms: String(playingForMs),
+        ...(lastCommandSentBy || lastCommandMessageId > 0
+            ? {
+                last_command_message_id: lastCommandMessageId,
+                last_command_sent_by_device_id: lastCommandSentBy,
+            }
+            : {}),
         device: {
             device_info: deviceInfo,
         },
@@ -445,6 +687,9 @@ function createSpotifyConnect({
     let sessionId = randomHex(8);
     let playbackId = randomHex(16);
     let lastTrackId = null;
+    let startedPlayingAt = 0;
+    let lastCommandMessageId = 0;
+    let lastCommandSentBy = '';
 
     const clearPing = () => {
         if (pingTimer === null) return;
@@ -524,17 +769,28 @@ function createSpotifyConnect({
             lastTrackId = snapshot.trackId;
             playbackId = randomHex(16);
         }
-        const effectiveReason = reason === 'NEW_DEVICE'
-            ? 'NEW_DEVICE'
-            : snapshot?.active ? reason : 'BECAME_INACTIVE';
+        const effectiveReason = reason === 'NEW_DEVICE' ? 'NEW_DEVICE' : reason;
         const id = deviceId();
+        const cmdMsgId = lastCommandMessageId;
+        const cmdSentBy = lastCommandSentBy;
+        lastCommandMessageId = 0;
+        lastCommandSentBy = '';
+        const nowMs = now();
+        if (snapshot?.active) {
+            if (startedPlayingAt === 0) startedPlayingAt = nowMs;
+        } else {
+            startedPlayingAt = 0;
+        }
         const body = buildPutStateBody({
             deviceId: id,
             state: snapshot,
             reason: effectiveReason,
-            nowMs: now(),
+            nowMs,
             sessionId,
             playbackId,
+            startedPlayingAt,
+            lastCommandMessageId: cmdMsgId,
+            lastCommandSentBy: cmdSentBy,
         });
         let needsReconnect = false;
         let controller = null;
@@ -638,12 +894,45 @@ function createSpotifyConnect({
                 } catch (error) {
                     warn('[Spotify] Connect command handler failed', error);
                 }
+                return;
+            }
+            const activeDeviceId = parseClusterActiveDeviceId(message);
+            if (activeDeviceId !== null) {
+                const myId = deviceId();
+                const isMine = activeDeviceId === myId || activeDeviceId === `hobs_${myId}`;
+                const takenByOther = Boolean(activeDeviceId && !isMine);
+                if (takenByOther && lastReport?.active) {
+                    const wasPlaying = lastReport.isPlaying;
+                    startedPlayingAt = 0;
+                    lastReport = { ...lastReport, active: false, isPlaying: false };
+                    void flushState('PLAYER_STATE_CHANGED', currentEpoch);
+                    if (wasPlaying) {
+                        try {
+                            onCommand({ type: 'cede' });
+                        } catch (error) {
+                            warn('[Spotify] Connect cede handler failed', error);
+                        }
+                    }
+                }
             }
             return;
         }
 
         if (message.type === 'request') {
-            const command = parseDealerCommand(message);
+            const command = parseDealerCommand(message, now());
+            const payloadId = Number(message.payload?.id ?? message.payload?.message_id) || 0;
+            const sentBy = typeof message.payload?.sent_by_device_id === 'string'
+                ? message.payload.sent_by_device_id
+                : typeof message.payload?.command?.from_device_identifier === 'string'
+                    ? message.payload.command.from_device_identifier
+                    : '';
+            if (command && (sentBy || payloadId > 0)) {
+                lastCommandMessageId = payloadId;
+                lastCommandSentBy = sentBy;
+            }
+            if (command?.type === 'transfer') {
+                startedPlayingAt = now();
+            }
             sendReply(ws, message.key, command !== null);
             if (!command) return;
             try {
