@@ -1,6 +1,7 @@
 ## 下载
 
-- Windows：[Folia-Setup-{{VERSION}}.exe](https://github.com/{{REPOSITORY}}/releases/download/{{TAG}}/Folia-Setup-{{VERSION}}.exe)
+- Windows（x64）：[Folia-Setup-{{VERSION}}-x64.exe](https://github.com/{{REPOSITORY}}/releases/download/{{TAG}}/Folia-Setup-{{VERSION}}-x64.exe)
+- Windows（ARM64，骁龙等设备）：[Folia-Setup-{{VERSION}}-arm64.exe](https://github.com/{{REPOSITORY}}/releases/download/{{TAG}}/Folia-Setup-{{VERSION}}-arm64.exe)
 - macOS（Apple Silicon）：[Folia-{{VERSION}}-arm64.dmg](https://github.com/{{REPOSITORY}}/releases/download/{{TAG}}/Folia-{{VERSION}}-arm64.dmg)
 - macOS（Intel）：[Folia-{{VERSION}}-x64.dmg](https://github.com/{{REPOSITORY}}/releases/download/{{TAG}}/Folia-{{VERSION}}-x64.dmg)
 - Arch Linux / Manjaro：通过 AUR 安装 `yay -S folia-major-bin`

@@ -26,7 +26,7 @@ const APPLE_MUSIC = 'appleMusic';
 
 // The Apple Music companion's files (sources/appleMusic/native/windows/prepareBundle.cjs WINDOWS_COMPANION_FILES).
 const WINDOWS_COMPANION = {
-    from: 'build/apple-music-native/windows',
+    from: 'build/apple-music-native/win-${arch}',
     to: 'apple-music/windows',
     filter: [
         'FoliaAppleMusicCompanion.exe',
