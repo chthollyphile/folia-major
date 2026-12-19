@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FOLIUM_HOST_VERSION } from '@/mods/folium/shared';
 import type { FoliumSourceDef } from '@/mods/folium/sources/contract';
 import { sourcesRegistry } from '@/mods/folium/registries/sources';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
@@ -148,6 +149,8 @@ describe('loadExternalWebSources', () => {
         expect(created[0].web).toEqual({ apiBase: '/demo' });
         expect(created[0].modId).toBe('ext-demo');
         expect(typeof created[0].pageStore).toBe('function');
+        // The module has no folium API: the env says which Folium the host speaks, as folium.host.folium.
+        expect(created[0].folium).toEqual({ major: FOLIUM_HOST_VERSION.major, minor: FOLIUM_HOST_VERSION.minor });
         await expect(created[0].call('anything')).rejects.toThrow(/no main entry/);
         expect(info.mock.calls.some(([line]) => String(line).startsWith('[ExternalWebSources] ext-demo 1.2.3 registered'))).toBe(true);
     });

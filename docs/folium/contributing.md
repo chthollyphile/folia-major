@@ -296,6 +296,7 @@ const mount = async (container, ctx) => {
 - 模组更新时提升 `mod.json` 的 `version`（`MAJOR.MINOR.PATCH`）。
 - **`folia` 范围只写下界**，例如 `">=0.7.29"`（写你实际用到的最低版本）。不要写比 Folium 接口冻结承诺更紧的上界：`folium: 1` 的模组在 2.x 的宿主上照旧能跑，写了 `<0.8.0` 的模组到 0.8.0 就不会自动加载，用户只能在模组详情里手动「仍然尝试加载」。`npm run folium:check` 遇到这种上界会提示。
 - 音源模组的 `lyrics@1.getArtistAliases`（歌手别名）是 Folium 2.2 加的，可选：2.1 及更早的宿主不问它，写了也照常加载，不用检查 `minor`（见 [sources.md](sources.md) 的「歌手别名」）。
+- 登录方式上的 `form` 和 `auth@1.submitLoginMethodForm`（某一种方式用表单登录）是 Folium 2.3 加的：2.2 及更早的宿主不读 `form`，会把这种方式当成普通方式开始，所以要在 `folium.host.folium.minor >= 3` 时才列出这种方式（见 [sources.md](sources.md) 的「用表单登录的一种方式」）。
 - **写上 `repository` 和 `bugs`**（Folium 2.1，只在 `"folium": 2` 的清单里认）：用户在「设置 → 模组」的模组详情里会直接看到「源码仓库」「反馈问题」，出了问题就去你的仓库反馈，而不是去 Folia 的仓库。两个都只收 https；没写 `bugs` 时，GitHub、GitLab、Codeberg 的仓库会推出它的 issues 页。`folium: 1` 的模组写不了这两个字段，模组市场按 id 用你登记的源码仓库兜底。
 
 ## 6. 发布到模组市场
