@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { folderAutoMatchOutcome, partitionFolderAutoMatchSongs } from '../../../src/components/local-library-entity/folderAutoMatchStatus';
 import { EMBEDDED_METADATA_VERSION } from '../../../src/utils/localSongMetadata';
 import type { LocalSong } from '../../../src/types';
+import type { OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
 
 // test/unit/localLibrary/folderAutoMatchStatus.test.ts
 // The folder batch match tells songs apart by what really happened: a match that filled a gap, one that only confirmed
-// what the file says, a song with nothing missing (never searched), nothing found.
+// what the file says, a song with nothing missing (never searched), one found only under another artist, nothing found.
 
 const ALL_ON = { autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true };
 
@@ -39,6 +40,7 @@ describe('folder auto match status', () => {
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'matched-cover-failed', changed: true })).toBe('filled');
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'matched', changed: false })).toBe('nothing-new');
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'no-match' })).toBe('not-found');
+        expect(folderAutoMatchOutcome({ songId: 'a', status: 'no-match', nearCandidate: {} as OnlineMetadataCandidate })).toBe('near');
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'failed' })).toBe('failed');
         expect(folderAutoMatchOutcome({ songId: 'a', status: 'skipped' })).toBe('skipped');
     });

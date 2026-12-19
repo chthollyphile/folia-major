@@ -1,12 +1,13 @@
 // @builtin-sources
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { UnifiedSong } from '@/types';
+import type { LocalSong, UnifiedSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import {
     acceptsAutomaticMetadataCandidate,
     findAutomaticOnlineMetadataCandidate,
+    isNearAutomaticMetadataCandidate,
     searchOnlineMetadata,
 } from '@/services/onlineMetadataSearchService';
 import { useLocalLibrarySettingsStore } from '@/stores/useLocalLibrarySettingsStore';
@@ -110,6 +111,63 @@ describe('onlineMetadataSearchService', () => {
     it('takes no same-title song by another artist even from a similar album', async () => {
         searchQq.mockResolvedValue(results([{ ...qqSong, artists: [{ id: 1, name: 'Someone Else' }], album: { id: 2, name: 'Target Album' } }]));
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
+    });
+
+    // #1505：标签里写的是品牌（minori），音源写的是作曲（天門）。严格采纳不收，但交给文件夹批量请用户确认。
+    describe('a near candidate, kept out by its artist alone', () => {
+        const ost: LocalSong = {
+            ...song,
+            title: 'Clam night of summer.',
+            importedMetadata: {
+                title: 'Clam night of summer.', titleSource: 'embedded', artistNames: ['minori'], artistSource: 'embedded',
+                albumName: 'ef - a fairy tale of the two. Original Soundtrack',
+            },
+            duration: 150000,
+        };
+        const byComposer: UnifiedSong = {
+            ...qqSong, id: 'ef', qqMid: 'ef', name: 'Clam night of summer.', durationMs: 150000,
+            artists: [{ id: 1, name: '天門' }], album: { id: 2, name: 'Alato "ef -a fairy tale of the two." ORIGINAL SOUNDTRACK' },
+        };
+
+        it('is not taken, and is handed to onNear', async () => {
+            searchQq.mockResolvedValue(results([byComposer]));
+            const onNear = vi.fn();
+            await expect(findAutomaticOnlineMetadataCandidate(ost, undefined, undefined, { onNear })).resolves.toBeNull();
+            expect(onNear).toHaveBeenCalledOnce();
+            expect(onNear.mock.calls[0][0]).toMatchObject({ source: 'qq', songId: 'ef', artistMatched: false, albumMatched: true, durationMatched: true });
+        });
+
+        it('is not offered when the album or the length does not match too', async () => {
+            const onNear = vi.fn();
+            searchQq.mockResolvedValue(results([{ ...byComposer, album: { id: 2, name: 'Completely Different Record' } }]));
+            await expect(findAutomaticOnlineMetadataCandidate(ost, undefined, undefined, { onNear })).resolves.toBeNull();
+            searchQq.mockResolvedValue(results([{ ...byComposer, durationMs: 160000 }]));
+            await expect(findAutomaticOnlineMetadataCandidate(ost, undefined, undefined, { onNear })).resolves.toBeNull();
+            expect(onNear).not.toHaveBeenCalled();
+        });
+
+        it('is not offered when a later source has a candidate taken', async () => {
+            searchQq.mockResolvedValue(results([byComposer]));
+            searchKugou.mockResolvedValue(results([{
+                id: 'HASH', kgHash: 'HASH', name: 'Clam night of summer.', durationMs: 150000,
+                artists: [{ id: 7, name: 'minori' }], album: { id: 8, name: 'ef - a fairy tale of the two. Original Soundtrack' },
+                sourceRef: { kind: 'online', providerId: 'kugou', mediaId: 'HASH' },
+            }]));
+            const onNear = vi.fn();
+            await expect(findAutomaticOnlineMetadataCandidate(ost, undefined, undefined, { onNear })).resolves.toMatchObject({ source: 'kugou' });
+            expect(onNear).not.toHaveBeenCalled();
+        });
+
+        it('asks the file to name an artist, and the title, both lengths and the album to match', () => {
+            const target = { title: 'T', artist: 'minori', album: 'A', durationMs: 1 };
+            const near = { titleMatched: true, artistMatched: false, albumMatched: true, durationMatched: true };
+            expect(isNearAutomaticMetadataCandidate(target, near)).toBe(true);
+            expect(isNearAutomaticMetadataCandidate({ ...target, artist: '' }, near)).toBe(false);
+            expect(isNearAutomaticMetadataCandidate(target, { ...near, artistMatched: true })).toBe(false);
+            expect(isNearAutomaticMetadataCandidate(target, { ...near, titleMatched: false })).toBe(false);
+            expect(isNearAutomaticMetadataCandidate(target, { ...near, durationMatched: null })).toBe(false);
+            expect(isNearAutomaticMetadataCandidate(target, { ...near, albumMatched: null })).toBe(false);
+        });
     });
 
     // 文件标题把演唱者和翻唱标记写进去了（「Henceforth / 結城さくな(Cover)」），歌手是频道式写法：采纳翻唱者自己的那一版，不采纳原唱。
