@@ -2,7 +2,7 @@ import { NEBBIA_SCENE_COMMON_GLSL } from './nebbiaSceneCommonGlsl';
 import { NEBBIA_SPOT_GLSL } from './nebbiaSpotGlsl';
 
 // src/components/visualizer/nebbia/nebbiaSceneGlsl.ts
-// 公交车侧窗外的雨夜街景（GLSL，主着色器和雾的预渲染共用）：远近两层楼群、主题色霓虹散景、路灯招牌、湿路面倒影、
+// 公交车侧窗外的细雨都市（GLSL，主着色器和雾的预渲染共用）：远近两层楼群、主题色霓虹散景、路灯招牌、湿路面倒影、
 // 车灯、斜着落的雨，和打向正在唱的字的两盏聚光灯。scene(q, b) 里 b 是模糊半径（屏高的比例），雾后面的窗外用大的 b。
 // 窗外每样都能在设置里单独关掉（uScenery）。
 // 哈希、光点这些和水族箱共用的函数在 nebbiaSceneCommonGlsl.ts。
@@ -69,8 +69,10 @@ vec4 building(vec2 q, float b, float t, float layer) {
     // 立面：暗色，按楼略有差别；越往下越被街面的灯照亮；左侧一道细边光
     vec3 fac = mix(uSky0, vec3(0.015, 0.018, 0.025), 0.55) * (0.7 + 0.6 * h1(n + 8.0));
     float lowLit = pow(clamp((q.y - roof) / (base - roof), 0.0, 1.0), 2.5);
-    fac += mix(SODIUM, uLa, 0.5) * 0.1 * lowLit;
+    fac += mix(SODIUM, uLa, 0.5) * 0.1 * lowLit * (1.0 - 0.75 * uDay);
     fac += mix(uSky1, uLb, 0.3) * 0.12 * smoothstep(0.003 + aa, 0.0, lx) * body;
+    // 白天：立面被阴天的天光照成中灰（按楼略有深浅），夜里的暗轮廓和街灯照到的那截淡下去
+    fac = mix(fac, mix(uSky0, uSky1, 0.45) * (0.78 + 0.2 * h1(n + 8.0)), uDay * 0.85);
     // 窗格
     float fh = mix(0.0075, 0.012, near), wc = mix(0.0055, 0.0085, near);
     vec2 g = vec2((lx - wc * 0.6) / wc, (q.y - roof - fh * 0.8) / fh);
@@ -84,6 +86,8 @@ vec4 building(vec2 q, float b, float t, float layer) {
     // 被雾糊开时窗格变成平均亮度，不闪
     float blurMix = clamp(b / (wc * 0.8), 0.0, 1.0);
     float win = mix(pane * on, 0.3 * dens * 0.82, blurMix) * inside * max(body, up);
+    // 白天窗里的灯基本关掉，只剩暗下来的玻璃
+    win *= mix(1.0, 0.3, uDay);
     float hc = hash(id + n * 1.3);
     vec3 wcol = hc < 0.5 ? vec3(1.0, 0.78, 0.5) : (hc < 0.8 ? vec3(0.78, 0.88, 1.0) : pick(hash(id + 5.0)));
     // 糊开时每格的颜色、亮度也换成平均值，否则会出现马赛克
@@ -128,11 +132,58 @@ vec3 neonLights(vec2 q, float b, float t) {
   return c;
 }
 ${NEBBIA_SPOT_GLSL}
-// 公交车侧窗外的雨夜街景：远处楼群慢、路灯中速、招牌和车灯快
+// 雪夜的地面：一层哑光的积雪，不是镜面。低频起伏加细颗粒，灯光只在雪上摊成软软的一团亮，不拉竖直光柱。
+// uSnowLight 是这一主题下的实际雪地亮度（深色 0..0.33、浅色 0.67..1）：低时只剩很暗的底色，高时雪面发亮；底色整体压得比原来的亮雪低一截。
+vec3 snowGround(vec2 q, float b, float t) {
+  float n = vnoise(vec2(q.x * 5.0 + t * 0.03, q.y * 16.0));
+  float grain = vnoise(vec2(q.x * 90.0, q.y * 260.0));
+  vec3 base = mix(vec3(0.26, 0.32, 0.44), vec3(0.52, 0.60, 0.74), smoothstep(ROAD, 1.02, q.y));
+  return base * (0.86 + 0.2 * n + 0.07 * grain) * (0.75 + 0.25 * min(uSnowLight, 1.0));
+}
+float snowDisc(vec2 d, float r, float aa) { return 1.0 - smoothstep(r - aa, r + aa, length(d)); }
+// 路边一个雪人：三个雪球摞起来，煤球眼睛、胡萝卜鼻子、树枝手臂、主题色围巾；跟着街景往后退，隔着一段路一个。
+// 返回预乘颜色和覆盖度，和楼群缓存一样由调用方混进去。
+vec4 snowman(vec2 q, float b, float t) {
+  float aa = max(b, 0.0016);
+  float x = q.x + t * 0.22, cw = 1.9, c0 = floor(x / cw);
+  vec4 res = vec4(0.0);
+  for (float k = -1.0; k <= 1.0; k++) {
+    float n = c0 + k;
+    if (h1(n + 77.0) < 0.4) continue;   // 隔一段路才有一个
+    float sx = (n + 0.35 + 0.3 * h1(n + 3.0)) * cw;
+    float dx = x - sx;
+    if (abs(dx) > reach(0.11, aa)) continue;
+    vec2 d = vec2(dx, q.y - 0.94);
+    if (abs(d.y) > reach(0.2, aa)) continue;
+    float lo = snowDisc(d - vec2(0.0, -0.05), 0.050, aa);
+    float mid = snowDisc(d - vec2(0.0, -0.12), 0.037, aa);
+    float head = snowDisc(d - vec2(0.0, -0.175), 0.027, aa);
+    float body = max(max(lo, mid), head);
+    if (body <= 0.0) continue;
+    // 雪球：上亮下暗，带一点蓝；雪地被压暗时雪人也跟着暗一点，不至于从地上跳出来
+    vec3 snow = vec3(0.90, 0.94, 1.0) * (0.82 + 0.18 * smoothstep(0.06, -0.04, d.y)) * (0.85 + 0.15 * min(uSnowLight, 1.0));
+    // 手臂（两根枯枝）、围巾、眼睛、胡萝卜鼻子
+    float arms = softBox(d - vec2(-0.058, -0.135), vec2(0.035, 0.0022), aa) + softBox(d - vec2(0.058, -0.135), vec2(0.035, 0.0022), aa);
+    float scarf = softBox(d - vec2(0.0, -0.155), vec2(0.030, 0.0055), aa);
+    float eyes = snowDisc(d - vec2(-0.009, -0.179), 0.0032, aa) + snowDisc(d - vec2(0.009, -0.179), 0.0032, aa);
+    float nose = softBox(d - vec2(0.015, -0.173), vec2(0.013, 0.003), aa);
+    vec3 col = mix(snow, vec3(0.16, 0.12, 0.09), clamp(arms, 0.0, 1.0));
+    col = mix(col, mix(uLa, SODIUM, 0.2), clamp(scarf, 0.0, 1.0));
+    col = mix(col, vec3(0.03, 0.04, 0.06), clamp(eyes, 0.0, 1.0));
+    col = mix(col, vec3(1.0, 0.52, 0.14), clamp(nose, 0.0, 1.0));
+    res = vec4(mix(res.rgb, col, body), max(res.a, body));
+  }
+  return res;
+}
+// 公交车侧窗外的街景：远处楼群慢、路灯中速、招牌和车灯快。深色主题是细雨都市的夜景，
+// 浅色主题（uDay = 1）是白天的细雨都市：阴天的灰天空、立面被天光照亮，霓虹、招牌和聚光灯压暗，霓虹完全关掉。
 vec3 scene(vec2 q, float b) {
   float t = uTime * uBus;
+  // 白天：灯光都压暗；霓虹（楼群间的彩色散景、天边的辉光和它们的倒影）整块关掉，浅色模式下不闪
+  float dayDim = mix(1.0, 0.22, uDay);
+  float neonAmt = uNeon * (1.0 - uDay);
   vec3 col = mix(uSky0, uSky1, smoothstep(0.0, HZ, q.y));
-  col += mix(uLa, SODIUM, 0.4) * 0.14 * exp(-abs(q.y - HZ + 0.12) * 6.0);
+  col += mix(uLa, SODIUM, 0.4) * 0.14 * exp(-abs(q.y - HZ + 0.12) * 6.0) * dayDim * (1.0 - uDay);
   // 楼群：远近两层，远层矮、淡、窗小；近层高、细节多
   float aa = max(b, 0.0015), c0;
   // 楼群走缓存（nebbiaBuildingCache.ts）。水珠透镜（b = 0.006）折射得远，会取到缓存范围外面，照旧现算（只占几颗水珠的面积）；
@@ -155,25 +206,39 @@ vec3 scene(vec2 q, float b) {
   // 主题色霓虹压在楼群前面；天边再铺一层很宽的主题色辉光
   bool lightsOn = sceneryOn(SCN_LIGHTS);
   if (lightsOn) {
-    col += (neonLights(q, b, t) + uLa * 0.12 * exp(-abs(q.y - HZ + 0.1) * 5.0)) * uNeon;
-    col += lampsSigns(q, b, t);
+    col += (neonLights(q, b, t) + uLa * 0.12 * exp(-abs(q.y - HZ + 0.1) * 5.0)) * neonAmt;
+    col += lampsSigns(q, b, t) * dayDim;
   }
-  // 湿路面和倒影（路面关掉时车灯也没有倒影）
+  // 地面：雪夜是哑光的积雪（路边有雪人），雨夜才是湿路面和镜面倒影（路面关掉时车灯也没有倒影）
   float road = sceneryOn(SCN_ROAD) ? smoothstep(ROAD - aa, ROAD + aa, q.y) : 0.0;
-  col = mix(col, uSky0 * 0.5, road * 0.85);
-  // 倒影都乘 road，路面以上恰好是 0：直接跳过，画面不变，省掉屏上大半像素的两整套招牌、霓虹计算
-  if (road > 0.0 && lightsOn) {
-    vec2 qr = vec2(q.x, ROAD - (q.y - ROAD) * 0.55);
-    col += lampsSigns(qr, b + 0.012, t) * road * 0.35;
-    // 霓虹倒影：纵向压得更扁，所以在湿路面上拉成竖直的光柱（雨湖的倒影做法）
-    vec2 qn = vec2(q.x, HZ - (q.y - ROAD) * 0.22);
-    col += neonLights(qn, b + 0.008, t) * road * 0.45 * uNeon;
+  if (uSnowNight > 0.5) {
+    col = mix(col, snowGround(q, b, t), road * 0.92);
+    if (road > 0.0 && lightsOn) {
+      // 灯光在雪上摊成一小片柔光，不拉倒影：大幅模糊、只在雪面上加色；强度跟雪地光照一起调
+      col += lampsSigns(vec2(q.x, 0.36), b + 0.05, t) * road * 0.5 * uSnowLight;
+      col += neonLights(vec2(q.x, HZ - 0.12), b + 0.05, t) * road * 0.3 * neonAmt * uSnowLight;
+    }
+    // 雪人立在雪地上（路面关掉就不画）
+    if (road > 0.0) {
+      vec4 sm = snowman(q, b, t);
+      col = col * (1.0 - sm.a) + sm.rgb;
+    }
+  } else {
+    col = mix(col, uSky0 * 0.5, road * 0.85);
+    // 倒影都乘 road，路面以上恰好是 0：直接跳过，画面不变，省掉屏上大半像素的两整套招牌、霓虹计算
+    if (road > 0.0 && lightsOn) {
+      vec2 qr = vec2(q.x, ROAD - (q.y - ROAD) * 0.55);
+      col += lampsSigns(qr, b + 0.012, t) * road * 0.35;
+      // 霓虹倒影：纵向压得更扁，所以在湿路面上拉成竖直的光柱（雨湖的倒影做法）
+      vec2 qn = vec2(q.x, HZ - (q.y - ROAD) * 0.22);
+      col += neonLights(qn, b + 0.008, t) * road * 0.45 * neonAmt;
+    }
   }
   // 车灯：同向车道尾灯（红），对向车道前灯（白），快速掠过拖出长影
   if (sceneryOn(SCN_CARS)) for (float lane = 0.0; lane < 2.0; lane++) {
     float sp = lane < 0.5 ? 0.55 : -1.1, ly = lane < 0.5 ? 0.76 : 0.83, ww = 0.9;
     float xc = q.x + t * sp, cc = floor(xc / ww);
-    vec3 lc = lane < 0.5 ? vec3(1.0, 0.18, 0.12) : vec3(1.0, 0.95, 0.85);
+    vec3 lc = (lane < 0.5 ? vec3(1.0, 0.18, 0.12) : vec3(1.0, 0.95, 0.85)) * mix(1.0, 0.6, uDay);
     // 车灯和它在路面上的倒影纵向都照不到这一行（倒影乘 road，路面以上本来就是 0）就跳过这条车道
     bool hd = abs(q.y - ly) < reach(0.004, b), rf = road > 0.0 && abs((q.y - ly) * 3.0 - 0.03) < reach(0.02, b * 2.0);
     if (!hd && !rf) continue;
@@ -186,20 +251,24 @@ vec3 scene(vec2 q, float b) {
         c0 = glowPt(vec2(xc - cx + 0.035, q.y - ly), 0.004, b, st) + glowPt(vec2(xc - cx - 0.035, q.y - ly), 0.004, b, st);
         col += lc * c0 * 2.2;
       }
-      if (rf) col += lc * glowPt(vec2(xc - cx, (q.y - ly) * 3.0 - 0.03), 0.02, b * 2.0, st) * road * 0.3;
+      if (rf) {
+        // 雪地上是化开的柔光斑，不是湿路面被拉长的镜面灯影
+        if (uSnowNight > 0.5) col += lc * glowPt(vec2(xc - cx, (q.y - ly) * 1.6 - 0.02), 0.022, b + 0.012, st) * road * 0.22 * uSnowLight;
+        else col += lc * glowPt(vec2(xc - cx, (q.y - ly) * 3.0 - 0.03), 0.02, b * 2.0, st) * road * 0.3;
+      }
     }
   }
   // 窗外的雨：相对车身的速度 = 往下落 + 往后（车往右开，窗外往左走），车越快越斜；停站时竖直落。
   // 雨丝只在聚光灯光柱里画（被照亮的那些）。设置里可以让它总是竖直落，或者不下（只剩光柱）
   float beam = spotBeam(q, b);
-  if (!sceneryOn(SCN_RAIN)) return col + uLa * beam;
+  if (!sceneryOn(SCN_RAIN)) return col + uLa * beam * dayDim;
   vec2 rd = normalize(vec2(sceneryOn(SCN_RAIN_SLANT) ? -WIND * uBus : 0.0, 1.0));
   vec2 r = vec2(dot(q, rd), dot(q, vec2(-rd.y, rd.x)));
   float colId = floor(r.y / 0.007), hr = h1(colId);
   float seg = fract(r.x * (1.5 + hr) - uTime * (2.5 + hr * 2.0) * (1.0 + 0.4 * uBus) + hr * 10.0);
   float line = smoothstep(0.0012 + b, 0.0, abs(fract(r.y / 0.007) - 0.5) * 0.007) * smoothstep(0.0, 0.1, seg) * smoothstep(0.3, 0.1, seg);
   // 聚光灯：光柱叠在最前面；光柱里的雨丝被照亮
-  col += uLa * beam + mix(uLa, vec3(1.0), 0.5) * line * beam * 1.6 * step(0.3, hr) * (1.0 - clamp(b * 40.0, 0.0, 1.0));
+  col += uLa * beam * dayDim + mix(uLa, vec3(1.0), 0.5) * line * beam * 1.6 * step(0.3, hr) * (1.0 - clamp(b * 40.0, 0.0, 1.0)) * dayDim;
   return col;
 }
 `;
