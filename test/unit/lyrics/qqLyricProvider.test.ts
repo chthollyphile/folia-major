@@ -124,23 +124,33 @@ describe('QQ lyric provider', () => {
     });
 
     it('throws network qqError when the request, relay, or upstream fails', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 500 })));
-        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '12' } })));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', httpStatus: 429, retryAfterMs: 12_000 });
 
         vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('refused', {
             status: 502,
             headers: { 'X-Folia-Relay': 'refused' },
         })));
-        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+        const relayError = await fetchQQLyrics(song).catch(error => error);
+        expect(relayError).toMatchObject({ code: 'network' });
+        expect(relayError.httpStatus).toBeUndefined();
 
         vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('network down')));
         await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('<html>error</html>', { status: 200 })));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'invalid-response' });
 
         vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
             code: 0,
             request: { code: -1, data: {} },
         }))));
-        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining('code -1') });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+            code: 2001,
+        }))));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining('code 2001') });
     });
 
     it('throws network qqError on desktop when musicu RPC is unreachable', async () => {

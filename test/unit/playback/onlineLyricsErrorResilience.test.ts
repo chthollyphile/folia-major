@@ -181,7 +181,7 @@ describe('online lyric controller resilience when omni.getLyrics throws', () => 
         expect(useStatusMessageStore.getState().message?.type).toBe('success');
     });
 
-    it('completes handleOnlineLyricMatchComplete cleanly with the matched override', async () => {
+    it('completes handleOnlineLyricMatchComplete cleanly with the matched override without calling omni.getLyrics', async () => {
         const overrideState: OnlineLyricsState = {
             lyricsSource: 'online',
             hasOnlineOverride: true,
@@ -195,8 +195,19 @@ describe('online lyric controller resilience when omni.getLyrics throws', () => 
             await controller.handleOnlineLyricMatchComplete(onlineSong);
         });
 
+        expect(mocks.getLyrics).not.toHaveBeenCalled();
         expect(setLyricsSpy).toHaveBeenCalledWith(matchedLyrics);
         expect(useStatusMessageStore.getState().message?.type).toBe('success');
+    });
+
+    it('catches unexpected state-load errors in handleOnlineLyricMatchComplete without rejecting', async () => {
+        mocks.loadOnlineLyricsState.mockRejectedValueOnce(new Error('idb unavailable'));
+
+        await expect(act(async () => {
+            await controller.handleOnlineLyricMatchComplete(onlineSong);
+        })).resolves.toBeUndefined();
+
+        expect(useStatusMessageStore.getState().message).toBeNull();
     });
 
     it('clears manual lyrics cleanly in handleClearOnlineLyricsState even when provider getLyrics fails', async () => {

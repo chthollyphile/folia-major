@@ -522,6 +522,12 @@ export function useLibraryPlaybackController({
         fallbackLyrics: LyricData | null = lyrics
     ): Promise<{ state: OnlineLyricsState | null; lyrics: LyricData | null; }> => {
         const state = await loadOnlineLyricsState(onlineSong);
+        if ((state?.lyricsSource === 'imported' && state.importedLyrics) || state?.hasOnlineOverride) {
+            return {
+                state,
+                lyrics: resolveOnlineLyrics(state, null),
+            };
+        }
         const baseLyrics = await loadBaseOnlineLyrics(onlineSong, fallbackLyrics);
         return {
             state,
@@ -1439,25 +1445,29 @@ export function useLibraryPlaybackController({
             return;
         }
 
-        const resolved = await resolveOnlineSongLyricsState(currentSong, lyrics);
-        if (!isStillPlaying(matchedFor)) {
-            return;
+        try {
+            const resolved = await resolveOnlineSongLyricsState(currentSong, lyrics);
+            if (!isStillPlaying(matchedFor)) {
+                return;
+            }
+            const updatedSong = {
+                ...currentSong,
+                onlineLyricsState: resolved.state ?? undefined,
+                isPureMusic: resolved.state?.lyricsSource === 'online' && typeof resolved.state.matchedIsPureMusic === 'boolean'
+                    ? resolved.state.matchedIsPureMusic
+                    : currentSong.isPureMusic,
+            };
+            setCurrentSong(prev => isSamePlaybackSong(prev, currentSong) ? updatedSong : prev);
+            setLyrics(resolved.lyrics);
+            setCurrentLineIndex(-1);
+            // Still playing (checked after the wait above); a match to an instrumental leaves no lyrics,
+            // and a mod may supply some.
+            supplyLyricsAfterEmptyLoad();
+            await persistLastPlaybackCache(updatedSong, playQueue);
+            setStatusMsg({ type: 'success', text: t('status.matchSuccessful') || 'Match successful' });
+        } catch (error) {
+            console.warn('[Playback] Failed to apply online lyric match:', error);
         }
-        const updatedSong = {
-            ...currentSong,
-            onlineLyricsState: resolved.state ?? undefined,
-            isPureMusic: resolved.state?.lyricsSource === 'online' && typeof resolved.state.matchedIsPureMusic === 'boolean'
-                ? resolved.state.matchedIsPureMusic
-                : currentSong.isPureMusic,
-        };
-        setCurrentSong(prev => isSamePlaybackSong(prev, currentSong) ? updatedSong : prev);
-        setLyrics(resolved.lyrics);
-        setCurrentLineIndex(-1);
-        // Still playing (checked after the wait above); a match to an instrumental leaves no lyrics,
-        // and a mod may supply some.
-        supplyLyricsAfterEmptyLoad();
-        await persistLastPlaybackCache(updatedSong, playQueue);
-        setStatusMsg({ type: 'success', text: t('status.matchSuccessful') || 'Match successful' });
     }, [closeLyricMatchOf, currentSong, lyrics, persistLastPlaybackCache, playQueue, resolveOnlineSongLyricsState, setCurrentLineIndex, setCurrentSong, setLyrics, setStatusMsg]);
 
     const handleClearOnlineLyricsState = useCallback(async () => {

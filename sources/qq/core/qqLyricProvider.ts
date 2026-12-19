@@ -18,6 +18,13 @@ const fieldsOf = (value: unknown): Fields | undefined => (
     value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : undefined
 );
 const hexOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+const isLyricProxyOwnFailureStatus = (status: number): boolean => status === 500 || status === 502;
+const readRetryAfterHeader = (raw: string | null | undefined): number | undefined => {
+    const value = raw?.trim();
+    if (!value || !/^\d+$/.test(value)) return undefined;
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds * 1000) ? seconds * 1000 : undefined;
+};
 
 /**
  * Sends one request to musicu as the lite client. Before, the page also set a Cookie and a User-Agent header here; a
@@ -40,14 +47,26 @@ async function requestQQ(call: QqMusicuCall, param: Record<string, unknown>): Pr
     const response = await sendQqMusicuPayload(comm, { request: { ...call, param } }, QQ_LYRIC_REQUEST_LIMIT_MS);
     if (response.relay || response.status < 200 || response.status > 299) {
         // The web relay's own answer (refused, failed) says why; it is not QQ's.
+        const ownAnswer = !response.direct && (Boolean(response.relay) || isLyricProxyOwnFailureStatus(response.status));
+        const httpStatus = ownAnswer ? undefined : response.status;
+        const retryAfterMs = readRetryAfterHeader(response.retryAfter);
         const said = response.relay ? ` (relay ${response.relay}: ${response.text.slice(0, 200)})` : '';
-        throw new Error(`QQ Music API request failed: ${response.status}${said}`);
+        throw qqError('network', `QQ Music API request failed: ${response.status}${said}`, undefined, httpStatus, retryAfterMs);
     }
 
-    const data = fieldsOf(JSON.parse(response.text));
-    const request = fieldsOf(data?.request);
-    if (data?.code !== 0 || request?.code !== 0) {
-        throw new Error(`QQ Music API error: code ${String(data?.code || request?.code)}`);
+    let data: Fields | undefined;
+    try {
+        data = fieldsOf(JSON.parse(response.text));
+    } catch (error) {
+        throw qqError('invalid-response', 'QQ Music API returned an unreadable body', error);
+    }
+    if (!data) {
+        throw qqError('invalid-response', 'QQ Music API returned an unreadable body');
+    }
+    const request = fieldsOf(data.request);
+    if (data.code !== 0 || request?.code !== 0) {
+        const upstreamCode = data.code !== 0 ? data.code : request?.code;
+        throw qqError('network', `QQ Music API error: code ${String(upstreamCode)}`, { upstreamCode });
     }
 
     return fieldsOf(request.data);
