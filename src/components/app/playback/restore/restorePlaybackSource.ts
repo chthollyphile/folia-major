@@ -4,6 +4,8 @@ import { getCachedCoverUrl, loadCachedOrFetchCover } from '../../../../services/
 import { getLocalSongs } from '../../../../services/db';
 import { applyLocalLibraryEntityDisplay, buildUnifiedLocalSong } from '../../../../services/playbackAdapters';
 import { getLocalLibraryCatalogSnapshot } from '../../../../services/localLibraryEntityRepository';
+import { withLocalAlbumCovers } from '../../../../library/core/collection/cover/localAlbumCovers.service';
+import { localCollectionCovers } from '../../../../library/core/collection/cover/localCollectionCovers.service';
 import { getNavidromeConfig } from '../../../../services/navidromeService';
 import { applyOnlineAudioSourceMetadata } from '../../../../services/onlinePlayback';
 import { notifyPlaybackFailed } from '../../../../services/hostExtensionHooks';
@@ -306,7 +308,8 @@ const restoreSourceForSong = async (
         const blobUrl = 'blobUrl' in audio ? audio.blobUrl : null;
         songToRestore = audio.localSong;
         const localCoverUrl = getLocalCoverAssetUrl(songToRestore.localCoverAssetId, 1024);
-        const catalog = await getLocalLibraryCatalogSnapshot();
+        // With the custom album covers read: a song without a cover of its own shows the one its album lends it (#1507).
+        const [catalog] = await Promise.all([getLocalLibraryCatalogSnapshot(), localCollectionCovers.hydrate()]);
         if (overtaken()) {
             if (blobUrl) URL.revokeObjectURL(blobUrl);
             return 'stale';
@@ -318,7 +321,7 @@ const restoreSourceForSong = async (
                 ? songToRestore.onlineMetadata?.coverUrl || localCoverUrl
                 : localCoverUrl,
             preferOnlineMetadata: false,
-        }), catalog);
+        }), withLocalAlbumCovers(catalog, songs));
         replaceShownSong(song, restoredSong);
         // A file found again under another id: the key has followed the rebuilt song.
         restoredSongKey = getPlaybackSongKey(restoredSong);

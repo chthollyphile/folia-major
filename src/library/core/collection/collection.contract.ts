@@ -58,8 +58,10 @@ export interface LocalGridViewCollectionDescriptor extends BaseGridViewCollectio
     playlistId?: string;
     isVirtual?: boolean;
     /**
-     * 由集合里的歌推出来的自动封面（宿主在交给集合层的描述上写；没有时为 null）。设了自定义集合封面时 coverUrl 是那张，
-     * 这里仍是自动的：画曲目本身（专辑墙）的地方用它，集合封面不影响集合里的歌。没写（undefined）时就是 coverUrl。
+     * 画曲目本身（专辑墙）时，自己没封面的歌用的那张（宿主在交给集合层的描述上写；没有时为 null；没写（undefined）时
+     * 就是 coverUrl）。本地专辑是专辑借给这些歌的封面，与播放器、列表行同一张（#1507）：设了自定义专辑封面就是它，
+     * 否则是自动封面；文件夹、歌单不借，是由歌推出来的自动封面（设了集合封面也不变）。自带封面的歌照旧画自己的封面，
+     * 集合封面只影响没封面的歌（core/collection/cover/localCollectionCover 的 resolveLocalCollectionTrackCover）。
      */
     automaticCoverUrl?: string | null;
 }
