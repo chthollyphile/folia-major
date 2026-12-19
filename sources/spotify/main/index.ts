@@ -109,6 +109,7 @@ export default function activate(api: FoliumSourceMainApi): void {
             updateQuitHold();
         },
         onProcessExit: stop => { exitStops.add(stop); },
+        onConnectCommand: command => { api.rpc.send('connect.command', command); },
     });
 
     // The encrypted audio files count in the host's media cache budget, and go with its prune and its clear.
