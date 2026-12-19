@@ -3,6 +3,7 @@ import {
     deriveDisplayTracks,
     derivePlayableTracks,
     resolveContextTracks,
+    resolveTrackClickQueue,
     type LocalTrackSortContext,
 } from '@/library/core/collection/collectionView';
 import { resolveGridViewContextTracks } from '@/library/suites/grid/collection/gridViewContextActions';
@@ -94,6 +95,16 @@ describe('playable and context tracks', () => {
         expect(resolveContextTracks(null, playable, unavailable)).toBe(playable);
         expect(ids(resolveContextTracks([tracks[1], tracks[2]], playable, unavailable))).toEqual(['c']);
         expect(resolveContextTracks([], playable, unavailable)).toEqual([]);
+    });
+
+    it('queues the whole collection when a song is clicked under a filter, unless asked for the filtered songs only', () => {
+        const playable = derivePlayableTracks(tracks, unavailable);
+        const filtered = resolveContextTracks([tracks[2]], playable, unavailable);
+        expect(resolveTrackClickQueue(playable, filtered, false)).toBe(playable);
+        expect(resolveTrackClickQueue(playable, filtered, true)).toBe(filtered);
+        // 没有筛选时两边是同一批歌，开关不改变什么。
+        const unfiltered = resolveContextTracks(null, playable, unavailable);
+        expect(resolveTrackClickQueue(playable, unfiltered, true)).toBe(playable);
     });
 
     it('keeps the grid wrapper on the same rule', () => {

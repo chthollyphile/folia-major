@@ -91,3 +91,13 @@ export const resolveContextTracks = (
         ? playableTracks
         : matchedTracks.filter(track => !isUnavailable(track))
 );
+
+/**
+ * 点一首歌时成为队列的歌。筛选只是临时缩小显示：默认是整个集合的可播放曲目，从点的这首开始，清掉筛选再点同一首
+ * 进的是同一个队列；设置「点歌只播放筛选结果」开着时才是当前范围。没有筛选时两者是同一批歌。
+ */
+export const resolveTrackClickQueue = (
+    playableTracks: SongResult[],
+    contextTracks: SongResult[],
+    filteredOnly: boolean,
+): SongResult[] => (filteredOnly ? contextTracks : playableTracks);

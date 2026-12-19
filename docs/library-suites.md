@@ -262,7 +262,7 @@ suite 自己的外观操作（bravais 的缝等级、打开面板、定位正在
 
 | 动作 | 是什么 | 分级 | 用到的 core |
 | --- | --- | --- | --- |
-| `play` | 播放某一首（队列 = 当前筛选范围） | 基础 | `useCollectionActions().playTrack` |
+| `play` | 播放某一首（队列 = 视图的 `trackClickQueue`：默认整个集合，设置「点歌只播放筛选结果」开着时是当前筛选范围） | 基础 | `useCollectionActions().playTrack` |
 | `enqueue` | 某一首加入队列 | 基础 | `.enqueueTrack` |
 | `play-scope` | 播放当前筛选范围 | 基础 | `.playScope` |
 | `shuffle-scope` | 随机播放当前筛选范围（打乱后成为队列，第一首也是随机的） | 推荐 | `.shuffleScope`（端口 `playAll(tracks, { shuffle: true })`，打乱由宿主做）；能力与 `play-scope` 相同；命令面板的 `shuffle-play-filtered` 由 `buildCoreSurfaceParams` 的 `shufflePlayFiltered` 发布 |
