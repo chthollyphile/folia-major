@@ -67,6 +67,13 @@ vi.mock('@/services/playbackAdapters', () => ({
     applyLocalLibraryEntityDisplay: vi.fn(),
     buildUnifiedLocalSong: vi.fn(),
 }));
+// The album covers lent to local songs without one (#1507): none here, and no custom covers to read.
+vi.mock('@/library/core/collection/cover/localAlbumCovers.service', () => ({
+    withLocalAlbumCovers: (catalog: unknown) => catalog,
+}));
+vi.mock('@/library/core/collection/cover/localCollectionCovers.service', () => ({
+    localCollectionCovers: { hydrate: async () => undefined },
+}));
 vi.mock('@/utils/appNavidromeLyrics', () => ({
     hydrateNavidromeLyricPayload: vi.fn(),
     resolvePreferredNavidromeLyrics: vi.fn(),

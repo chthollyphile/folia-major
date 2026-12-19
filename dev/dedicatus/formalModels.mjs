@@ -93,7 +93,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/components/app/playback/start/refreshShownLocalSong.ts',
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
-        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
+        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张（记录没封面时不挑封面，歌上是专辑借的那张）、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
     },
     {
         module: 'src/components/app/local-song-edit/localSongEdit.ts',

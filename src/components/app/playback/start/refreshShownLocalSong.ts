@@ -1,6 +1,6 @@
 import type { LocalSong, SongResult } from '../../../../types';
 import { getLocalSongCoverCacheKey } from '../../../../services/coverCache';
-import { buildLocalQueue, type LocalLibraryDisplayCatalog } from '../../../../services/playbackAdapters';
+import { buildLocalQueue, isLocalAlbumCoverFallback, type LocalLibraryDisplayCatalog } from '../../../../services/playbackAdapters';
 import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import {
     getPlaybackSongKey,
@@ -104,7 +104,8 @@ const showPickedCover = async (
     deps: ShownLocalSongRefreshDeps,
     isLatestRefresh: () => boolean,
 ): Promise<boolean> => {
-    const source = rebuilt.album.coverUrl ?? null;
+    // A cover lent by the song's album is shown as the song is (album.coverUrl), not cached as the song's own.
+    const source = isLocalAlbumCoverFallback(rebuilt) ? null : rebuilt.album.coverUrl ?? null;
     if (deps.shownCoverSource(songKey) === source) return true;
     const onlineCoverUrl = record.useOnlineCover ? record.onlineMetadata?.coverUrl : undefined;
     // The song's own cover (or none) is served by the app as it is, as a play shows it.
