@@ -429,6 +429,18 @@ describe('home seam target', () => {
         expect(resolveSeamAxis('home-wide', false)).toBe('x');
     });
 
+    it('keeps the narrow home seam at every width when the wide home strip setting is off', () => {
+        const base = { surface: 'home' as const, level: 'full' as const, homeWide: false };
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1440 })).toEqual({ width: 120, variant: 'home' });
+        expect(resolveSeamTarget({ ...base, viewportWidth: 1060 })).toEqual({ width: 120, variant: 'home' });
+        expect(resolveSeamTarget({ ...base, level: 'spine', filterOpen: true, viewportWidth: 1440 })).toEqual({ width: 120, variant: 'home' });
+        // 只管首页窄缝那一级：书脊、搜索框、面板照旧。
+        expect(resolveSeamTarget({ ...base, level: 'spine', viewportWidth: 1440 })).toEqual({ width: 64, variant: 'home-spine' });
+        expect(resolveSeamTarget({ ...base, searchOpen: true, viewportWidth: 1440 })).toEqual({ width: 300, variant: 'search' });
+        expect(resolveSeamTarget({ ...base, panelOpen: true, viewportWidth: 1440 })).toEqual({ width: 420, variant: 'panel' });
+        expect(resolveSeamTarget({ ...base, homeWide: true, viewportWidth: 1440 })).toEqual({ width: 272, variant: 'home-wide' });
+    });
+
     it('puts filter and finite wall first in the wide page tools, four more rows, the rest in the menu', () => {
         const tool = (id: BravaisHomeTool['id']): BravaisHomeTool => ({ id, label: id, run: () => undefined });
         const item = (id: string, priority?: number) => ({ id, label: id, run: () => undefined, priority });

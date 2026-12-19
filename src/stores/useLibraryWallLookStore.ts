@@ -16,6 +16,8 @@ import { normalizeLibraryWallSeamDirection, type LibraryWallSeamDirection } from
 // 信息条的方向 seamDirection：竖向 / 横向（从块的横向缝隙裂开成横条）/ 自动（按视口宽高比，默认）/ 自动（反向），见 utils/libraryWallSeamDirection。
 // 首页只用有限墙 homeFinite（默认关）：开着时首页墙不再无限循环重复，浏览与管理隐藏也是以缝为中心、按 rank 排、不重复的
 // 有限拼贴（过滤、批量、只看隐藏时本来就是），见 bravaisHomeProjection 的 resolveHomeWallMode；探索页签的版面不受它管。
+// 首页宽信息条 homeWideSeam（默认开）：开着时宽视口（≥ 1100px）下首页竖的窄缝换成书背 + 目录页的宽版；关掉后任何视口
+// 都是 120px 的窄缝，见 bravaisSeamTarget 的 usesWideHomeSeam。
 // 放在 app 层而不是 suite 里，因为设置 UI（components/modal/settings）不能 import suite；bravais 的 stage 读这里。
 // 只在 bravais 是生效 suite 时才有界面入口（library/app/bravaisLibraryActive；界面设置的「Bravais」分组）。
 //
@@ -31,6 +33,7 @@ import { normalizeLibraryWallSeamDirection, type LibraryWallSeamDirection } from
 // OBS 页面没有资料库墙（src/services/settingsTransfer/settingDestinations.ts 记着原因）。
 //
 // homeFinite 按 collectionTilt 那条同样的决定不进外观配置导入导出：它管的是首页墙怎么排，OBS 页面同样看不到这面墙。
+// homeWideSeam 同理：它管的是首页信息条的排版，OBS 页面同样看不到这面墙。
 //
 // 存储读写都包 try/catch：存储不可用（隐私模式、配额满）时本次会话照常用内存里的值。
 // 读到非法档位回默认档，读到越界或非数字的窗数钳制 / 回默认（规则在 utils/libraryWallLook）。
@@ -45,6 +48,7 @@ const LIBRARY_WALL_BACKDROP_BLUR_KEY = 'library_wall_backdrop_blur';
 const LIBRARY_WALL_SEAM_DIRECTION_KEY = 'library_wall_seam_direction';
 const LIBRARY_WALL_COLLECTION_TILT_KEY = 'library_wall_collection_tilt';
 const LIBRARY_WALL_HOME_FINITE_KEY = 'library_wall_home_finite';
+const LIBRARY_WALL_HOME_WIDE_SEAM_KEY = 'library_wall_home_wide_seam';
 
 const readStored = (key: string): string | null => {
     if (typeof window === 'undefined') return null;
@@ -87,6 +91,8 @@ const readAll = () => ({
     collectionTilt: readStored(LIBRARY_WALL_COLLECTION_TILT_KEY) !== 'false',
     /** 默认关；只认 'true' 为开。 */
     homeFinite: readStoredFlag(LIBRARY_WALL_HOME_FINITE_KEY),
+    /** 默认开；只认 'false' 为关。 */
+    homeWideSeam: readStored(LIBRARY_WALL_HOME_WIDE_SEAM_KEY) !== 'false',
 });
 
 export type LibraryWallLookState = {
@@ -115,6 +121,8 @@ export type LibraryWallLookState = {
     collectionTilt: boolean;
     /** 首页只用有限墙：开着时首页墙一直是以缝为中心、不重复的有限拼贴（拖到尽头停住），关掉是平常的无限拼贴。 */
     homeFinite: boolean;
+    /** 首页宽信息条：开着时宽视口下首页的竖缝是书背 + 目录页的宽版；关掉后始终是窄缝。 */
+    homeWideSeam: boolean;
     /** 非法值回默认档后再写入。 */
     setLook: (look: LibraryWallLook) => void;
     /** 先钳到 1–6 再写入。 */
@@ -129,6 +137,7 @@ export type LibraryWallLookState = {
     setSeamDirection: (direction: LibraryWallSeamDirection) => void;
     setCollectionTilt: (enabled: boolean) => void;
     setHomeFinite: (enabled: boolean) => void;
+    setHomeWideSeam: (enabled: boolean) => void;
     /** 从存储重新读一遍（存储被别处改写、或测试模拟重启时用）。 */
     hydrate: () => void;
 };
@@ -171,5 +180,6 @@ export const useLibraryWallLookStore = create<LibraryWallLookState>(set => ({
     },
     setCollectionTilt: enabled => set({ collectionTilt: writeFlag(LIBRARY_WALL_COLLECTION_TILT_KEY, enabled) }),
     setHomeFinite: enabled => set({ homeFinite: writeFlag(LIBRARY_WALL_HOME_FINITE_KEY, enabled) }),
+    setHomeWideSeam: enabled => set({ homeWideSeam: writeFlag(LIBRARY_WALL_HOME_WIDE_SEAM_KEY, enabled) }),
     hydrate: () => set(readAll()),
 }));

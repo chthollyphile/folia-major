@@ -97,21 +97,23 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
     const { playbackKey, queuedPlaybackKeys } = useBravaisPlaybackMarks();
     const unknownArtist = t('player.unknownArtist');
     // 专辑页：曲目封面的画法（整面墙拼成封面，或带单曲封面时切成碎片，bravaisAlbumWall）；只在专辑海报在场时画出来。
-    // 墙画的是曲目，用自动封面（由歌推出来的那张）：本地专辑设了自定义集合封面时，海报换成那张，墙上的曲目不变。
+    // 墙上没封面的歌用集合描述的 automaticCoverUrl：本地专辑是专辑借给它们的那张（设了自定义专辑封面就是它，与播放器、
+    // 列表行一致，#1507）；自带封面的歌照旧画自己的。
     const wallCoverUrl = collection.source === 'local' && collection.automaticCoverUrl !== undefined
         ? collection.automaticCoverUrl
         : collection.coverUrl;
     const albumCoverUrl = collection.type === 'album' ? snapshot?.detail?.coverUrl || wallCoverUrl || undefined : undefined;
     const isAlbum = collection.type === 'album';
+    const isLocalAlbum = isAlbum && collection.source === 'local';
     const isFoliaPlaylist = collection.source === 'local' && collection.type === 'playlist' && Boolean(collection.playlistId);
     const projectedItems = useMemo(() => {
         const listenCountLabel = (count: number) => t('listeningRank.listenCount', { count });
         // Folia 聚合歌单混着各个来源：每首的副标题带上来源。
         const describe = isFoliaPlaylist ? (track: SongResult) => describeBravaisSourcedTrack(track, t) : describeBravaisTrack;
         const projected = projectCollectionTracks(view.displayTracks, view.entryKeyAt, describe, unknownArtist, listenCountLabel);
-        return isAlbum ? assignAlbumCoverArt(projected, albumCoverUrl) : projected;
+        return isAlbum ? assignAlbumCoverArt(projected, albumCoverUrl, { lendsToCoverless: isLocalAlbum }) : projected;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- view.playableTracks 跟着音源登记表换新：来源停用、启用后副标题与灰显重算
-    }, [albumCoverUrl, isAlbum, isFoliaPlaylist, t, unknownArtist, view.displayTracks, view.entryKeyAt, view.playableTracks]);
+    }, [albumCoverUrl, isAlbum, isFoliaPlaylist, isLocalAlbum, t, unknownArtist, view.displayTracks, view.entryKeyAt, view.playableTracks]);
     const trackByKey = useMemo(() => {
         const map = new Map<string, SongResult>();
         view.displayTracks.forEach((track, index) => {

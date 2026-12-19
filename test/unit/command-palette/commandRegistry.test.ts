@@ -125,6 +125,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleLibraryWallStackEdges: vi.fn(),
             toggleLibraryWallCollectionTilt: vi.fn(),
             toggleLibraryWallHomeFinite: vi.fn(),
+            toggleLibraryWallHomeWideSeam: vi.fn(),
             libraryWallSeamClear: vi.fn(() => false),
             toggleLibraryWallSeamClear: vi.fn(),
             libraryWallSeamStyle: vi.fn(() => 'paper' as const),

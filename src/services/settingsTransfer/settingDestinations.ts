@@ -209,6 +209,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'lattice_wall_form': bundle('home', 'string', { notInConfig: `队列拼贴墙（Lattice）用海报墙还是电台墙，OBS 页面没有这面墙${OBS_RULE}` }),
     'lattice_radio_hide_upcoming': bundle('home', 'boolean', { notInConfig: `队列拼贴墙（Lattice）电台墙的问号卡，OBS 页面没有这面墙${OBS_RULE}` }),
     'library_wall_collection_tilt': bundle('home', 'boolean', { notInConfig: `资料库墙集合页的倾斜，OBS 页面没有这面墙${OBS_RULE}` }),
+    'library_wall_home_wide_seam': bundle('home', 'boolean', { notInConfig: `资料库首页宽信息条（书背 + 目录页），OBS 页面没有这面墙${OBS_RULE}` }),
 
     // 歌词
     'local_lyric_format_order': bundle('lyrics', 'json'),

@@ -10235,9 +10235,6 @@
     }
   },
   "src/stores/useSearchNavigationStore.ts": {
-    "@stylistic/indent": {
-      "count": 5
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 12
     },

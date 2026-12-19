@@ -364,3 +364,38 @@ describe('set-cover collection action', () => {
         expect(editCover).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('the cover the songs without one are drawn with (resolveLocalCollectionTrackCover, #1507)', () => {
+    it('is the cover a local album lends its songs, at the size asked for: the custom one where it is set', async () => {
+        const { resolveLocalCollectionTrackCover } = await import('@/library/core/collection/cover/localCollectionCover');
+        const albumCoverOf = vi.fn((entityId: string, size?: number) => (entityId === 'al-1' ? `lent-${size}` : undefined));
+        const album = { type: 'album', id: 'al-1', entityId: 'al-1' };
+        expect(resolveLocalCollectionTrackCover(album, 'auto.jpg', albumCoverOf, 512)).toBe('lent-512');
+        // The album has nothing to lend (its songs have only online covers they do not use): the collection's automatic
+        // cover, so that the wall is not left without any picture.
+        expect(resolveLocalCollectionTrackCover({ ...album, id: 'al-2', entityId: 'al-2' }, 'auto.jpg', albumCoverOf, 512)).toBe('auto.jpg');
+    });
+
+    it('lets the Bravais album wall make a mosaic of the automatic cover where the album has nothing to lend', async () => {
+        const { resolveLocalCollectionTrackCover } = await import('@/library/core/collection/cover/localCollectionCover');
+        const { assignAlbumCoverArt } = await import('@/library/suites/bravais/bravaisAlbumWall');
+        const trackCover = resolveLocalCollectionTrackCover(
+            { type: 'album', id: 'al-2', entityId: 'al-2' }, 'https://example.test/matched.jpg', () => undefined, 512,
+        );
+        const items = assignAlbumCoverArt(
+            ['a', 'b'].map(key => ({ key, kind: 'track' as const, title: key, subtitle: '', badge: '' })),
+            trackCover,
+            { lendsToCoverless: true },
+        );
+        expect(items.map(item => item.coverArt)).toEqual(Array(2).fill({ mode: 'mosaic', url: 'https://example.test/matched.jpg' }));
+    });
+
+    it('is the automatic cover for folders and playlists, and before the catalog can lend', async () => {
+        const { resolveLocalCollectionTrackCover } = await import('@/library/core/collection/cover/localCollectionCover');
+        const albumCoverOf = vi.fn(() => 'lent');
+        expect(resolveLocalCollectionTrackCover({ type: 'folder', id: 'folder-Music' }, 'auto.jpg', albumCoverOf, 512)).toBe('auto.jpg');
+        expect(resolveLocalCollectionTrackCover({ type: 'playlist', id: 'p', playlistId: 'p' }, 'auto.jpg', albumCoverOf, 512)).toBe('auto.jpg');
+        expect(resolveLocalCollectionTrackCover({ type: 'album', id: 'al-1', entityId: 'al-1' }, 'auto.jpg', undefined, 512)).toBe('auto.jpg');
+        expect(albumCoverOf).not.toHaveBeenCalled();
+    });
+});

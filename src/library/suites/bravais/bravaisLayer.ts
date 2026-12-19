@@ -25,6 +25,8 @@ export type BravaisItem = {
     /** 副标题的悬停说明（换过来源的行）；没有就不给。 */
     subtitleHint?: string;
     coverUrl?: string;
+    /** coverUrl 是专辑借给这首歌的（它自己没封面，#1507）：专辑墙把它当作没封面的歌，切专辑封面画。 */
+    albumCoverLent?: boolean;
     /** 专辑墙（has-album-wall）上这首的封面画法；没有就照常画整张封面。 */
     coverArt?: BravaisCoverArt;
     /** 徽标文字：集合层是条目序号（01、02…），首页与歌手页是种类（歌单 / 专辑…），集合带曲目数（「歌单 · 124」）。 */

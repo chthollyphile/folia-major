@@ -37,6 +37,8 @@ import { navidromeSongHasServerLyrics } from './navidromeBestLyricMatch';
 import { matchNavidromeSongLyricsOnPlay, navidromeSongMayAutoMatch, readNavidromeSongOwnLyrics } from './navidromeLyricMatch';
 import { createLocalSongRebuilder } from './localSongRebuild';
 import { refreshShownLocalSong } from './refreshShownLocalSong';
+import { useLocalAlbumCoverSync } from '../useLocalAlbumCoverSync';
+import { withLocalAlbumCovers } from '../../../../library/core/collection/cover/localAlbumCovers.service';
 import { onlineMutationFailureText } from '../../../../services/onlineMusic/failure/onlineMutationFailure';
 import { getProviderSongMetadata } from '../../../../services/onlineMusic/songMetadata';
 import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resourceKeys';
@@ -256,6 +258,7 @@ export function useLibraryPlaybackController({
     // The records held now, for a listener that changes one field of them in place (below).
     const localSongsInMemoryRef = useRef<LocalSong[]>(localSongs);
     localSongsInMemoryRef.current = localSongs;
+    useLocalAlbumCoverSync(localSongs);
     // 本地页签里的歌单就是 Folia 聚合歌单（旧的本地歌单已并进去）；数据在 useFoliaPlaylistsStore，改完会自己重读。
     const localPlaylists = useFoliaPlaylistsStore(state => state.playlists);
     // The window for matching lyrics by hand: the key of the song it was opened for, or none. It
@@ -436,7 +439,7 @@ export function useLibraryPlaybackController({
         ]);
         setLocalSongs(songs);
         // One rebuilder for the shown song and the whole queue: the catalog is indexed once for all of them.
-        const rebuild = createLocalSongRebuilder(songs, catalog);
+        const rebuild = createLocalSongRebuilder(songs, withLocalAlbumCovers(catalog, songs));
         const playingBefore = usePlaybackStore.getState().currentSong;
         const rebuiltPlaying = playingBefore ? rebuild(playingBefore) : null;
         if (playingBefore && !rebuiltPlaying) {
@@ -468,7 +471,8 @@ export function useLibraryPlaybackController({
         const refresh = (songIds: readonly string[] | 'shown') => {
             refreshShownLocalSong(songIds, {
                 readSong: getLocalSong,
-                readCatalog: getLocalLibraryCatalogSnapshot,
+                // The album covers of the library held here: a song without a cover keeps the one it borrows.
+                readCatalog: async () => withLocalAlbumCovers(await getLocalLibraryCatalogSnapshot(), localSongsInMemoryRef.current),
                 loadCover: loadCachedOrFetchCover,
                 shownCoverSource: songKey => (
                     shownCoverSourceRef.current?.songKey === songKey ? shownCoverSourceRef.current.source : undefined
@@ -662,7 +666,10 @@ export function useLibraryPlaybackController({
             useLyricSettingsStore.getState().localLyricsPriority,
         );
 
-        const catalog = await getLocalLibraryCatalogSnapshot();
+        // `coverUrl` stays the song's own (the source of the cover the player caches); the song shown, and the queue
+        // built with this catalog, show its album's cover where it has none. The snapshot is indexed once until the
+        // catalog changes (getLocalLibraryIndex), not again on every play.
+        const catalog = withLocalAlbumCovers(await getLocalLibraryCatalogSnapshot(), localSongsInMemoryRef.current);
         const unifiedSong = applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
             localSong: localData,
             matchedSong,
