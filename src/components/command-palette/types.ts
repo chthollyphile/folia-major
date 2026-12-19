@@ -327,6 +327,8 @@ export type CommandPaletteSettingsContext = {
     setLibraryWallWindowsPerBlock: (windowsPerBlock: number) => void;
     /** bravais home wall finite only, never repeating (useLibraryWallLookStore.homeFinite): flips the stored value. */
     toggleLibraryWallHomeFinite: () => void;
+    /** bravais home info strip widening into spine + contents on wide screens (useLibraryWallLookStore.homeWideSeam): flips the stored value. */
+    toggleLibraryWallHomeWideSeam: () => void;
     /** bravais collection tiles' stack edges (useLibraryWallLookStore.collectionStackEdges): flips the stored value. */
     toggleLibraryWallStackEdges: () => void;
     /** bravais collection pages' tilt (useLibraryWallLookStore.collectionTilt): flips the stored value. */

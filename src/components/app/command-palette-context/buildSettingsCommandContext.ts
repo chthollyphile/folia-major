@@ -113,6 +113,10 @@ export const buildSettingsCommandContext = (
             const wall = useLibraryWallLookStore.getState();
             wall.setHomeFinite(!wall.homeFinite);
         },
+        toggleLibraryWallHomeWideSeam: () => {
+            const wall = useLibraryWallLookStore.getState();
+            wall.setHomeWideSeam(!wall.homeWideSeam);
+        },
         toggleLibraryWallStackEdges: () => {
             const wall = useLibraryWallLookStore.getState();
             wall.setCollectionStackEdges(!wall.collectionStackEdges);
