@@ -1029,6 +1029,20 @@ describe('qqProvider', () => {
         expect(result).toMatchObject({ isPureMusic: true });
     });
 
+    it('returns null without fetching when songMid or numeric songId is missing, and propagates fetch errors', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const missingMid = normalizeQqSong({ ...SEARCH_ITEM, mid: '' });
+        const missingId = normalizeQqSong({ ...SEARCH_ITEM, id: 0 });
+        await expect(qqProvider.lyrics!.getLyrics(missingMid)).resolves.toEqual({ lyrics: null, isPureMusic: false });
+        await expect(qqProvider.lyrics!.getLyrics(missingId)).resolves.toEqual({ lyrics: null, isPureMusic: false });
+        expect(fetchQQLyricsMock).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(2);
+
+        const validSong = normalizeQqSong(SEARCH_ITEM);
+        fetchQQLyricsMock.mockRejectedValueOnce(new OnlineProviderError('network', 'musicu unreachable', 'qq'));
+        await expect(qqProvider.lyrics!.getLyrics(validSong)).rejects.toMatchObject({ code: 'network' });
+    });
+
     it('resolves song detail and degrades authenticated playback quality until a URL exists', async () => {
         requestMock
             .mockResolvedValueOnce({ response: { songinfo: { data: { track_info: SEARCH_ITEM } } } })

@@ -1,6 +1,6 @@
 import type { FoliumSourceLyricsResult, FoliumSourceSong } from '@folia/folium';
 import { qrcDecrypt } from '@folia/folium-source-kit';
-import { qqError } from './qqEnv';
+import { isQqError, qqError } from './qqEnv';
 import { normalizeQqSong, qqSongIdNumberOf, qqSongMidOf } from './qqNormalize';
 import { QQ_MUSICU_CALLS, type QqMusicuCall } from './qqMusicuCalls';
 import { sendQqMusicuPayload } from './qqTransport';
@@ -119,7 +119,7 @@ const intervalOf = (durationMs: number | undefined): number => {
 
 /**
  * Fetches and decrypts a song's QQ Music lyrics: the raw QRC (word timing) or LRC, with the translation and the
- * romanization. Null where QQ has none, or the request failed (logged).
+ * romanization. Null where QQ has none; throws qqError when the request or decryption fails.
  */
 export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourceLyricsResult | null> {
     const songId = qqSongIdNumberOf(song);
@@ -148,31 +148,41 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
         type: 0,
     };
 
+    let data: Fields | undefined;
     try {
-        const data = await requestQQ(QQ_MUSICU_CALLS.lyrics, param);
-        const encryptedLyricHex = hexOf(data?.lyric);
-        const encryptedTransHex = hexOf(data?.trans);
-        const encryptedRomanizationHex = hexOf(data?.roma);
-
-        if (!encryptedLyricHex) {
-            return null;
-        }
-
-        const decryptedLyric = await qrcDecrypt(encryptedLyricHex);
-        const decryptedTrans = encryptedTransHex ? await qrcDecrypt(encryptedTransHex) : '';
-        const decryptedRomanization = encryptedRomanizationHex ? await qrcDecrypt(encryptedRomanizationHex) : '';
-
-        const isQrc = detectIsQrc(decryptedLyric);
-        if (!isQrc && !looksLikeLrc(decryptedLyric)) return null;
-        const track = {
-            format: isQrc ? 'qrc' as const : 'lrc' as const,
-            text: decryptedLyric,
-            ...(decryptedTrans ? { translationText: decryptedTrans } : {}),
-            ...(decryptedRomanization ? { romanizationText: decryptedRomanization } : {}),
-        };
-        return isQrc ? { wordByWord: track } : { main: track };
+        data = await requestQQ(QQ_MUSICU_CALLS.lyrics, param);
     } catch (error) {
-        console.error('[QQMusic] Fetch lyrics failed:', error);
+        if (isQqError(error)) throw error;
+        throw qqError('network', error instanceof Error ? error.message : 'QQ Music lyric request failed', error);
+    }
+
+    const encryptedLyricHex = hexOf(data?.lyric);
+    const encryptedTransHex = hexOf(data?.trans);
+    const encryptedRomanizationHex = hexOf(data?.roma);
+
+    if (!encryptedLyricHex) {
         return null;
     }
+
+    let decryptedLyric: string;
+    let decryptedTrans: string;
+    let decryptedRomanization: string;
+    try {
+        decryptedLyric = await qrcDecrypt(encryptedLyricHex);
+        decryptedTrans = encryptedTransHex ? await qrcDecrypt(encryptedTransHex) : '';
+        decryptedRomanization = encryptedRomanizationHex ? await qrcDecrypt(encryptedRomanizationHex) : '';
+    } catch (error) {
+        if (isQqError(error)) throw error;
+        throw qqError('invalid-response', error instanceof Error ? error.message : 'QQ Music lyric decryption failed', error);
+    }
+
+    const isQrc = detectIsQrc(decryptedLyric);
+    if (!isQrc && !looksLikeLrc(decryptedLyric)) return null;
+    const track = {
+        format: isQrc ? 'qrc' as const : 'lrc' as const,
+        text: decryptedLyric,
+        ...(decryptedTrans ? { translationText: decryptedTrans } : {}),
+        ...(decryptedRomanization ? { romanizationText: decryptedRomanization } : {}),
+    };
+    return isQrc ? { wordByWord: track } : { main: track };
 }

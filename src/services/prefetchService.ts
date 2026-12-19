@@ -458,15 +458,31 @@ const prefetchSong = async (
                     ? currentSettingsLyricSettings.preferredAlternativeLyricSource
                     : null;
             } else if (!signal.aborted) {
-                const lyricResult = await omni.getLyrics(song, { userId });
-                const processed = {
-                    mainLrc: lyricResult.mainText ?? null,
-                    yrcLrc: lyricResult.wordByWordText ?? null,
-                    transLrc: lyricResult.translationText ?? null,
-                    isPureMusic: lyricResult.isPureMusic,
-                    lyrics: lyricResult.lyrics,
-                    chorusRanges: lyricResult.chorusRanges || [],
-                };
+                let hasOwnLyricsResult = false;
+                let lyricResult: Awaited<ReturnType<typeof omni.getLyrics>> | null = null;
+                try {
+                    lyricResult = await omni.getLyrics(song, { userId });
+                    hasOwnLyricsResult = true;
+                } catch (error) {
+                    console.warn(`[Prefetch] Failed to load own lyrics for ${song.name}; continuing without them:`, error);
+                }
+                const processed = lyricResult
+                    ? {
+                        mainLrc: lyricResult.mainText ?? null,
+                        yrcLrc: lyricResult.wordByWordText ?? null,
+                        transLrc: lyricResult.translationText ?? null,
+                        isPureMusic: lyricResult.isPureMusic,
+                        lyrics: lyricResult.lyrics,
+                        chorusRanges: lyricResult.chorusRanges || [],
+                      }
+                    : {
+                        mainLrc: null,
+                        yrcLrc: null,
+                        transLrc: null,
+                        isPureMusic: false,
+                        lyrics: null,
+                        chorusRanges: [],
+                      };
                 data.lyricRaw = {
                     mainLrc: processed.mainLrc,
                     yrcLrc: processed.yrcLrc,
@@ -509,7 +525,7 @@ const prefetchSong = async (
                             alternateArtist: () => omni.getAlternateArtistName(song),
                             searchAlias: () => omni.getLyricSearchAlias(song),
                             songHasLyrics: hasOwnLyricAnswer(resolvedLyrics, processed.isPureMusic),
-                            ...(ownLyricSource
+                            ...(ownLyricSource && hasOwnLyricsResult
                                 ? { providerCandidate: {
                                     providerId: ownLyricSource.id,
                                     song,
@@ -535,6 +551,8 @@ const prefetchSong = async (
                             };
                             await saveOnlineLyricsState(song, overrideState);
                             finalLyrics = bestMatch.lyrics;
+                        } else if (bestMatch && 'lyrics' in bestMatch && !hasOwnLyricsResult) {
+                            finalLyrics = resolveOnlineLyrics(onlineLyricsState, bestMatch.lyrics);
                         } else if (bestMatch?.isPureMusic) {
                             // Same discriminator fix as in onlinePlayback: a MATCH object carries
                             // `isPureMusic: false`, so the old `'isPureMusic' in bestMatch` also

@@ -509,7 +509,12 @@ export function useLibraryPlaybackController({
         const prefetched = getPrefetchedData(onlineSong, audioQuality);
         if (prefetched?.lyrics) return prefetched.lyrics;
 
-        return (await omni.getLyrics(onlineSong, { userId })).lyrics ?? fallbackLyrics;
+        try {
+            return (await omni.getLyrics(onlineSong, { userId })).lyrics ?? fallbackLyrics;
+        } catch (error) {
+            console.warn('[Playback] Failed to load base online lyrics; falling back:', error);
+            return fallbackLyrics;
+        }
     }, [audioQuality, lyrics, userId]);
 
     const resolveOnlineSongLyricsState = useCallback(async (
@@ -1612,7 +1617,12 @@ export function useLibraryPlaybackController({
             const artistName = currentSongMetadata.artists.map(artist => artist.name).filter(Boolean).join(', ');
             const albumName = currentSongMetadata.album?.name || '';
             const sourceRef = getPlaybackSourceRef(currentSong);
-            const ownLyricsResult = await omni.getLyrics(currentSong);
+            let ownLyricsResult: Awaited<ReturnType<typeof omni.getLyrics>> | null = null;
+            try {
+                ownLyricsResult = await omni.getLyrics(currentSong);
+            } catch (error) {
+                console.warn('[Playback] Failed to load own lyrics before best-lyric match:', error);
+            }
             const ownLyricSource = getPlatformLyricSource(sourceRef.kind === 'online' ? sourceRef.providerId : null);
             const bestMatch = await autoMatchBestLyric(currentSong.name, artistName, currentSongMetadata.durationMs, {
                 album: albumName,
@@ -1620,8 +1630,8 @@ export function useLibraryPlaybackController({
                 keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(currentSong),
                 searchAlias: () => omni.getLyricSearchAlias(currentSong),
-                songHasLyrics: hasOwnLyricAnswer(ownLyricsResult.lyrics, ownLyricsResult.isPureMusic),
-                providerCandidate: ownLyricSource
+                songHasLyrics: hasOwnLyricAnswer(ownLyricsResult?.lyrics ?? null, ownLyricsResult?.isPureMusic ?? false),
+                providerCandidate: ownLyricSource && ownLyricsResult
                     ? { providerId: ownLyricSource.id, song: currentSong, lyricsResult: ownLyricsResult }
                     : undefined,
             });
