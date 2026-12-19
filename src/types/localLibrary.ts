@@ -90,9 +90,10 @@ export interface LocalSongOnlineMetadata {
   album?: { id?: number | string; name: string };
   coverUrl?: string;
   /**
-   * 'strict': taken by the automatic metadata fill's strict acceptance (services/localMetadataFill.ts); only such a
-   * match may fill a song's missing fields. 'auto': taken by the loose automatic match of earlier versions; kept
-   * for reference, never fills. 'legacy': carried over by the v8 migration. 'manual': picked in a match dialog.
+   * 'strict': taken by the automatic metadata fill's strict acceptance (services/localMetadataFill.ts), or a near
+   * candidate the user confirmed in the folder batch; only such a match may fill a song's missing fields. 'auto':
+   * taken by the loose automatic match of earlier versions; kept for reference, never fills. 'legacy': carried over by
+   * the v8 migration. 'manual': picked in a match dialog.
    */
   matchMode: 'strict' | 'auto' | 'manual' | 'legacy';
   matchedAt: number;
