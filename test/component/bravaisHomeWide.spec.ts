@@ -9,7 +9,7 @@ import { BRAVAIS_NARROW_SEAM_VIEWPORT, homeGroupTab } from './bravaisHomeNav';
 // 首页宽信息条（home-wide，视口 ≥ 1100px，272px；设计稿 §10.5「首页宽信息条」）的组件用例。组件测试默认 1440×1100，
 // 首页画的就是宽版；按窄缝写的用例钉在 BRAVAIS_NARROW_SEAM_VIEWPORT。homeBehavior 探针里在线平台是登录着的
 // （PROBE_PROVIDER_A），没登录时的腰封见 accountBehavior.spec.ts。
-// 覆盖：宽度与退回窄缝、本页工具里「过滤当前页」「有限墙模式」排最前、有限墙开关、登录后的头像按钮（在线与 Folia 页签都有）、
+// 覆盖：宽度与退回窄缝、设置「首页宽信息条」关掉时宽屏也是窄缝、本页工具里「过滤当前页」「有限墙模式」排最前、有限墙开关、登录后的头像按钮（在线与 Folia 页签都有）、
 // 「⋯」菜单盖在本页工具上面。
 
 const stage = (page: Page) => page.locator('[data-library-stage="bravais"]');
@@ -43,6 +43,12 @@ const homeFinite = (page: Page) => page.evaluate(async () => {
     return useLibraryWallLookStore.getState().homeFinite as boolean;
 });
 
+const setHomeWideSeam = (page: Page, enabled: boolean) => page.evaluate(async (value) => {
+    const modulePath = '/src/stores/useLibraryWallLookStore.ts';
+    const { useLibraryWallLookStore } = await import(/* @vite-ignore */ modulePath);
+    useLibraryWallLookStore.getState().setHomeWideSeam(value);
+}, enabled);
+
 const loginWindow = (page: Page) => page.evaluate(async () => {
     const modulePath = '/src/components/login/loginWindowStore.ts';
     const { useLoginWindowStore } = await import(/* @vite-ignore */ modulePath);
@@ -69,6 +75,18 @@ test.describe('[bravais-only] the wide home seam', () => {
         await expect(wide(page)).toHaveCount(0);
 
         await page.setViewportSize({ width: 1440, height: 1100 });
+        await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'home-wide');
+        await expectWidth(page, 272);
+    });
+
+    test('with the wide home strip setting off, a wide viewport keeps the 120px narrow seam; on again it widens', async ({ page }) => {
+        await expectWidth(page, 272);
+        await setHomeWideSeam(page, false);
+        await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'home');
+        await expectWidth(page, 120);
+        await expect(wide(page)).toHaveCount(0);
+
+        await setHomeWideSeam(page, true);
         await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'home-wide');
         await expectWidth(page, 272);
     });
