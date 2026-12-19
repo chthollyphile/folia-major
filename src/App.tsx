@@ -121,6 +121,7 @@ import { useElectronWindowPlaybackHandoff } from './components/app/playback/rest
 import { useMediaSessionBridge } from './hooks/useMediaSessionBridge';
 import { usePlayerChromeAutoHide } from './hooks/usePlayerChromeAutoHide';
 import { useMacWallpaperHitRegions } from './hooks/useMacWallpaperHitRegions';
+import { useWallpaperTextInput } from './components/app/wallpaper-text-input/useWallpaperTextInput';
 import { useIdleCursorHide } from './hooks/useIdleCursorHide';
 import { usePlaybackAudioBridge } from './components/app/playback/bridges/usePlaybackAudioBridge';
 import { useTranscodeFallback } from './hooks/useTranscodeFallback';
@@ -441,6 +442,8 @@ export default function App() {
     } = useDesktopSettingsStore(useShallow(selectDesktopSettingsSnapshot));
     // macOS wallpaper mode: click catchers over the controls, so Stage Manager ignores those clicks.
     useMacWallpaperHitRegions(wallpaperMode);
+    // Wallpaper mode has no keyboard: a focused text field gets the small typing window instead.
+    useWallpaperTextInput(wallpaperMode);
     const {
         stageTrackPillMode,
         stageTrackPillOnHome,
