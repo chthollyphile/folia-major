@@ -302,13 +302,18 @@ test.describe('[bravais-only] special collections', () => {
         await settled(page);
 
         // Folia 页签：「我喜欢」（自带的聚合歌单，原先是本地页签的入口）——墙上那张卡是特殊卡，缝里有它的直达入口；
-        // Folia 组没有二级切换，所以入口上面没有分隔线。点入口打开的就是那张歌单。
+        // Folia 组和其他组一样有二级切换（歌单 / 标签），所以二级切换与入口之间有一道分隔线。点入口打开的就是那张歌单。
         await showTab(page, 'folia');
         expect((await shortcutKinds(page)).map(([kind, name]) => [kind, name])).toEqual([
             ['local-favorites', 'Liked Songs'],
         ]);
         await expect(shortcut(page, 'local-favorites')).toHaveText('Favorites');
-        await expect(seam(page).locator('[data-bravais-home-jumps] .bravais-seam-shortcuts-rule')).toHaveCount(0);
+        await expect(seam(page).locator('[data-bravais-home-jumps] .bravais-seam-shortcuts-rule')).toHaveCount(1);
+        const foliaSections = seam(page).locator('[data-bravais-home-body] [role="tablist"]');
+        await expect(foliaSections).toBeVisible();
+        const foliaSectionsBox = (await foliaSections.boundingBox())!;
+        const foliaShortcutsBox = (await shortcutsGroup(page).boundingBox())!;
+        expect(foliaShortcutsBox.y).toBeGreaterThanOrEqual(foliaSectionsBox.y + foliaSectionsBox.height);
         const favoriteCard = page.locator('.bravais-tile[data-bravais-special="local-favorites"]').first();
         await expect(favoriteCard).toBeAttached();
         const favoriteKey = (await favoriteCard.getAttribute('data-library-card'))!;
