@@ -256,6 +256,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_hifi_navidrome': bundle('playback', 'boolean'),
     'audio_equalizer_settings': bundle('playback', 'json', { note: 'the ten-band equalizer model' }),
     'folia_shuffle_round_no_repeat': bundle('playback', 'boolean'),
+    'folia_track_click_filtered_queue': bundle('playback', 'boolean'),
     'folia_stem_mixer_enabled': bundle('playback', 'boolean'),
     'folia_stem_mixer_gains': bundle('playback', 'json', { note: 'per-stem gain of the mixer' }),
 

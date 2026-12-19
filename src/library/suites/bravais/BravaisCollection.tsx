@@ -340,6 +340,12 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
             ? { name: collection.artists?.[0]?.name || displayTitle, coverUrl: collection.coverUrl, trackCount: totalTracks }
             : undefined
     ), [collection.artists, collection.coverUrl, collection.type, displayTitle, totalTracks]);
+    // 过滤中「播放全部」「加入队列」只处理筛出的那些，按钮照网格写出条数。
+    const scopeCount = view.contextTracks.length;
+    const scopeLabels = useMemo(() => (view.isFilterActive ? {
+        play: t('playlist.playFilteredTracks', { count: scopeCount }),
+        enqueue: t('libraryBravais.enqueueFiltered', { count: scopeCount }),
+    } : undefined), [scopeCount, t, view.isFilterActive]);
     const seam = useMemo<BravaisSeamModel>(() => ({
         title: displayTitle,
         crumb: displayTitle,
@@ -348,11 +354,12 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         onPlayScope: declaresScope && scopeEnabled ? callbacks.onPlayScope : undefined,
         onShuffleScope: declaresShuffleScope && scopeEnabled ? callbacks.onShuffleScope : undefined,
         onEnqueueScope: declaresEnqueueScope && scopeEnabled ? callbacks.onEnqueueScope : undefined,
+        scopeLabels,
         filter: seamFilter,
         collection: seamCollection,
         album: seamAlbum,
         artistSongs: seamArtistSongs,
-    }), [seamAlbum, seamArtistSongs, allItems.length, callbacks, declaresEnqueueScope, declaresScope, declaresShuffleScope, displayTitle, matchLabel, scopeEnabled, seamCollection, seamFilter, t, view.isFilterActive]);
+    }), [seamAlbum, seamArtistSongs, allItems.length, callbacks, declaresEnqueueScope, declaresScope, declaresShuffleScope, displayTitle, matchLabel, scopeEnabled, scopeLabels, seamCollection, seamFilter, t, view.isFilterActive]);
 
     const layer = useMemo<BravaisLayer>(() => ({
         key: sessionKey,

@@ -237,6 +237,10 @@ export const buildSettingsCommandContext = (
         toggleShuffleRoundNoRepeat: () => audio.handleToggleShuffleRoundNoRepeat(
             !useAudioSettingsStore.getState().shuffleRoundNoRepeat,
         ),
+        toggleTrackClickFilteredQueue: () => {
+            const state = useAudioSettingsStore.getState();
+            state.handleToggleTrackClickPlaysFilteredOnly(!state.trackClickPlaysFilteredOnly);
+        },
         canAutoScanLocalLibrary: isLocalLibraryAutoScanSupported,
         toggleLocalLibraryAutoScan: () => useLocalLibrarySettingsStore.getState().toggleAutoScan(),
         toggleLocalLibraryAutoMatch: key => useLocalLibrarySettingsStore.getState().toggleAutoMatchSetting(key),
