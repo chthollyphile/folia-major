@@ -315,6 +315,12 @@ export const buildSettingsCommandContext = (
         ),
         gpuPreference: () => useDesktopSettingsStore.getState().gpuPreference,
         setGpuPreference: desktop.handleSetGpuPreference,
+        toggleNativeSmtc: () => desktop.handleToggleNativeSmtc(
+            !useDesktopSettingsStore.getState().nativeSmtc,
+        ),
+        nativeSmtcEnabled: () => useDesktopSettingsStore.getState().nativeSmtc,
+        nativeSmtcCoverSize: () => useDesktopSettingsStore.getState().nativeSmtcCoverSize,
+        setNativeSmtcCoverSize: desktop.handleSetNativeSmtcCoverSize,
         sleepTimerEnabled: sleepTimer.sleepTimerEnabled,
         setSleepTimerEnabled: sleepTimer.handleToggleSleepTimer,
         sleepTimerHours: sleepTimer.sleepTimerHours,

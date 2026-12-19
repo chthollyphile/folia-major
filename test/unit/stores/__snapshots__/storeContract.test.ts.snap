@@ -158,6 +158,8 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "mod_system_enabled",
   "monet_background_tuning",
   "monet_tuning",
+  "native_smtc",
+  "native_smtc_cover_size",
   "nebbia_tuning",
   "nomand_background_tuning",
   "obs_keep_main_window_animation",

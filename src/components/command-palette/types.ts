@@ -26,7 +26,7 @@ import type { CommandPlatform } from './availability';
 import type { CommandPaletteSurface } from './surfaces/types';
 import type { CommandSyntaxSpec } from './syntax/types';
 import type { PlaybackEntryView } from '../../stores/usePlaybackEntryViewStore';
-import type { GpuPreference } from '../../stores/useDesktopSettingsStore';
+import type { GpuPreference, NativeSmtcCoverSize } from '../../stores/useDesktopSettingsStore';
 import type { LocalSongAutoMatchSettingKey } from '../../stores/useLocalLibrarySettingsStore';
 import type { PonderHintVisibility } from '../../types/ponder';
 import type { LibraryWallLook } from '../../utils/libraryWallLook';
@@ -466,6 +466,13 @@ export type CommandPaletteSettingsContext = {
     gpuPreference: () => GpuPreference;
     /** Saves the render GPU choice; the main process applies it on the next launch. */
     setGpuPreference: (preference: GpuPreference) => void;
+    /** Windows-only (#1506): flips the saved choice of Folia registering the system media controls itself; applies on the next launch. */
+    toggleNativeSmtc: () => void;
+    /** Windows-only: whether the saved switch is on, read when asked (the cover size commands show only then, as in Settings). */
+    nativeSmtcEnabled: () => boolean;
+    /** Windows-only: the cover size Folia's own system media controls hand over, read when asked. */
+    nativeSmtcCoverSize: () => NativeSmtcCoverSize;
+    setNativeSmtcCoverSize: (size: NativeSmtcCoverSize) => void;
     sleepTimerEnabled: boolean;
     setSleepTimerEnabled: (enabled: boolean) => void;
     sleepTimerHours: number;
