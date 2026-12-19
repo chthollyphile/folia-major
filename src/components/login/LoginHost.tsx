@@ -53,7 +53,7 @@ const LoginHost: React.FC<LoginHostProps> = ({ account }) => {
         startLogin: providerId => { void live.current.account.startLogin(providerId); },
         closeLogin: () => { live.current.account.closeLogin(); },
         hasLoginForm: providerId => omni.getLoginForm(providerId) !== null,
-        submitForm: (providerId, values) => live.current.account.submitFormLogin(providerId, values),
+        submitForm: (providerId, values, methodId) => live.current.account.submitFormLogin(providerId, values, methodId),
         closeWindow: closeLoginWindow,
         playsDone: () => loginDonePlays(live.current.reducedMotion),
         switchTo: providerId => live.current.account.requestSwitch(providerId).then(result => result.status === 'switched'),
