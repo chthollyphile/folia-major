@@ -142,6 +142,14 @@ describe('autoMatchBestLyric onOutcome', () => {
         expect((await pending).outcome).toBe('unreached');
     });
 
+    it('continues to the next source and returns its match when an earlier source\'s lyric fetch throws', async () => {
+        stand('qq', async () => [song('q1')], async () => { throw new Error('network'); });
+        stand('kugou', async () => [song('k1')], async () => ({ lyrics: wordLyrics, isPureMusic: false }));
+        const { outcome, result } = await outcomeOf();
+        expect(result).toMatchObject({ source: 'kugou', id: 'k1' });
+        expect(outcome).toBe('found');
+    });
+
     it('is unreached when no source answered: none on offer', async () => {
         world.offered = new Set();
         expect((await outcomeOf()).outcome).toBe('unreached');

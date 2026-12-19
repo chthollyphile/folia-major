@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FoliumSourceSong } from '@/mods/folium/sources/contract';
 import { qrcDecrypt } from '@folia/folium-source-kit';
 import { fetchQQLyrics, searchQQSongs } from '../../../sources/qq/core/qqLyricProvider';
-import { createQqCore } from '../helpers/qqSource';
+import { createQqCore, type QqTestCore } from '../helpers/qqSource';
 
 // test/unit/lyrics/qqLyricProvider.test.ts
 // Verifies QQ's anonymous lyric request hands over the optional romanization track (the host parses the tracks), and
@@ -24,8 +24,10 @@ const song: FoliumSourceSong = {
     data: { songId: 42 },
 };
 
+let qqCore: QqTestCore;
+
 beforeAll(async () => {
-    await createQqCore();
+    qqCore = await createQqCore();
 });
 
 describe('QQ lyric provider', () => {
@@ -108,5 +110,66 @@ describe('QQ lyric provider', () => {
                 coverUrl: 'https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg?max_age=2592000',
             },
         });
+    });
+
+    it('returns null when QQ has no lyric or the text is neither QRC nor LRC', async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(new Response(JSON.stringify({ code: 0, request: { code: 0, data: { lyric: '' } } })))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ code: 0, request: { code: 0, data: { lyric: 'plain' } } })));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.mocked(qrcDecrypt).mockResolvedValueOnce('not a timed lyric');
+
+        await expect(fetchQQLyrics(song)).resolves.toBeNull();
+        await expect(fetchQQLyrics(song)).resolves.toBeNull();
+    });
+
+    it('throws network qqError when the request, relay, or upstream fails', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '12' } })));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', httpStatus: 429, retryAfterMs: 12_000 });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('refused', {
+            status: 502,
+            headers: { 'X-Folia-Relay': 'refused' },
+        })));
+        const relayError = await fetchQQLyrics(song).catch(error => error);
+        expect(relayError).toMatchObject({ code: 'network' });
+        expect(relayError.httpStatus).toBeUndefined();
+
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('network down')));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('<html>error</html>', { status: 200 })));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'invalid-response' });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+            code: 0,
+            request: { code: -1, data: {} },
+        }))));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining('code -1') });
+
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+            code: 2001,
+        }))));
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network', message: expect.stringContaining('code 2001') });
+    });
+
+    it('throws network qqError on desktop when musicu RPC is unreachable', async () => {
+        const { musicu } = qqCore.desktop();
+        try {
+            musicu.mockRejectedValueOnce(new Error('socket closed'));
+            await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'network' });
+        } finally {
+            qqCore.web();
+        }
+    });
+
+    it('throws invalid-response qqError when lyric decryption fails', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+            code: 0,
+            request: { code: 0, data: { lyric: 'corrupt-hex' } },
+        }))));
+        vi.mocked(qrcDecrypt).mockRejectedValueOnce(new Error('bad padding'));
+
+        await expect(fetchQQLyrics(song)).rejects.toMatchObject({ code: 'invalid-response' });
     });
 });

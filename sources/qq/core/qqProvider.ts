@@ -13,7 +13,7 @@ import type {
 import { errorFields, errorMessage } from '@folia/folium-source-kit';
 import { isQqDesktop, isQqError, qqEnv, qqError, qqTextKey } from './qqEnv';
 import { fetchQQLyrics } from './qqLyricProvider';
-import { getQqLyricSearchAlias, normalizeQqCollection, normalizeQqSong, normalizeQqUser, qqSongMidOf } from './qqNormalize';
+import { getQqLyricSearchAlias, normalizeQqCollection, normalizeQqSong, normalizeQqUser, qqSongIdNumberOf, qqSongMidOf } from './qqNormalize';
 import {
     clearQqSession,
     getQqTransportAvailability,
@@ -502,17 +502,13 @@ const getAudioSource = async (song: FoliumSourceSong, quality: FoliumSourceAudio
 // QQ 自己的歌词服务（musicu 的 PlayLyricInfo）：要数字 songid 和 songmid，原样交回 QRC 或 LRC 和翻译、罗马音，
 // 解析与副歌由宿主做。
 const getLyrics = async (song: FoliumSourceSong) => {
-    if (!qqSongMidOf(song)) {
-        console.warn('[QQProvider] lyrics:missing-identity', { hasSongMid: false });
+    const hasSongMid = Boolean(qqSongMidOf(song));
+    const hasSongId = Boolean(qqSongIdNumberOf(song));
+    if (!hasSongMid || !hasSongId) {
+        console.warn('[QQProvider] lyrics:missing-identity', { hasSongMid, hasSongId });
         return null;
     }
-    try {
-        return await fetchQQLyrics(song);
-    } catch (error) {
-        // 缺数字 songid：这首歌不完整，当没有歌词。
-        console.warn('[QQProvider] lyrics:missing-identity', error);
-        return null;
-    }
+    return await fetchQQLyrics(song);
 };
 
 // 最近一次登录态检查的结论。扫码确认后账户没加载出来（account-refresh-failed）时，报告靠它说明卡在哪：

@@ -279,6 +279,7 @@ export async function loadOnlineSongLyrics(
         }
     }
 
+    let hasOwnLyricsResult = Boolean(prefetched?.lyrics);
     const processed = prefetched?.lyrics
         ? {
             mainLrc: prefetched.lyricRaw?.mainLrc ?? null,
@@ -289,15 +290,28 @@ export async function loadOnlineSongLyrics(
             chorusRanges: [],
           }
         : await (async () => {
-            const result = await omni.getLyrics(song, { userId });
-            return {
-                mainLrc: result.mainText ?? null,
-                yrcLrc: result.wordByWordText ?? null,
-                transLrc: result.translationText ?? null,
-                isPureMusic: result.isPureMusic,
-                lyrics: result.lyrics,
-                chorusRanges: result.chorusRanges || [],
-            };
+            try {
+                const result = await omni.getLyrics(song, { userId });
+                hasOwnLyricsResult = true;
+                return {
+                    mainLrc: result.mainText ?? null,
+                    yrcLrc: result.wordByWordText ?? null,
+                    transLrc: result.translationText ?? null,
+                    isPureMusic: result.isPureMusic,
+                    lyrics: result.lyrics,
+                    chorusRanges: result.chorusRanges || [],
+                };
+            } catch (error) {
+                console.warn('[OnlinePlayback] Failed to load own lyrics from provider; continuing without them:', error);
+                return {
+                    mainLrc: null,
+                    yrcLrc: null,
+                    transLrc: null,
+                    isPureMusic: false,
+                    lyrics: null,
+                    chorusRanges: [],
+                };
+            }
         })();
     const parsedLyrics = processed.lyrics;
 
@@ -334,7 +348,7 @@ export async function loadOnlineSongLyrics(
                 alternateArtist: () => omni.getAlternateArtistName(song),
                 searchAlias: () => omni.getLyricSearchAlias(song),
                 songHasLyrics: hasOwnLyricAnswer(resolvedLyrics, processed.isPureMusic),
-                providerCandidate: ownLyricSource
+                providerCandidate: ownLyricSource && hasOwnLyricsResult
                     ? {
                         providerId: ownLyricSource.id,
                         song,
@@ -362,6 +376,8 @@ export async function loadOnlineSongLyrics(
                 resolvedLyrics = bestMatch.lyrics;
                 finalState = overrideState;
                 onStateChange?.(overrideState);
+            } else if (bestMatch && 'lyrics' in bestMatch && !hasOwnLyricsResult) {
+                resolvedLyrics = resolveOnlineLyrics(onlineLyricsState, bestMatch.lyrics);
             } else if (bestMatch?.isPureMusic) {
                 // Checked against `true`, not with `in`: a MATCH object also carries
                 // `isPureMusic: false`, so `'isPureMusic' in bestMatch` was true for it too - and

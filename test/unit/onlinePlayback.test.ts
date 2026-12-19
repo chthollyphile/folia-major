@@ -688,3 +688,87 @@ describe('lyrics a provider keeps as its own timing', () => {
         expect(autoMatchMock).toHaveBeenCalledWith('Song', '', 1000, expect.objectContaining({ keepOwnWordTiming: false }));
     });
 });
+
+describe('when the song\'s own provider throws in getLyrics', () => {
+    const matchedLyrics = {
+        lines: [{ startTime: 0, endTime: 1, fullText: 'matched line', words: [] }],
+        isWordByWord: false,
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        songCacheMock.mockResolvedValue(null);
+        loadLyricsStateMock.mockResolvedValue(null);
+        lyricSettings.autoUseBestLyric = true;
+    });
+
+    it('treats the song as having no own lyrics and continues cross-source matching without error', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        lyricsMock.mockRejectedValueOnce(new OnlineProviderError('network', 'kugou failed', 'kugou'));
+        autoMatchMock.mockResolvedValueOnce({ lyrics: matchedLyrics, source: 'qq', id: 'qq-1' });
+
+        const onLyrics = vi.fn();
+        const onAutoMatchError = vi.fn();
+        const onDone = vi.fn();
+
+        await expect(loadOnlineSongLyrics(song, null, null, {
+            isCurrent: () => true,
+            onLyrics,
+            onAutoMatchError,
+            onDone,
+        })).resolves.toBeUndefined();
+
+        expect(autoMatchMock).toHaveBeenCalledWith('Song', '', 1000, expect.objectContaining({
+            songHasLyrics: false,
+            providerCandidate: undefined,
+        }));
+        expect(onAutoMatchError).not.toHaveBeenCalled();
+        expect(onLyrics).toHaveBeenLastCalledWith(matchedLyrics);
+        expect(saveLyricsStateMock).toHaveBeenCalledWith(song, expect.objectContaining({
+            hasOnlineOverride: true,
+            matchedLyricsSource: 'qq',
+        }));
+        expect(onDone).toHaveBeenCalled();
+    });
+
+    it('keeps a same-provider recovery from auto-match without writing a cross-source override', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        lyricsMock.mockRejectedValueOnce(new OnlineProviderError('network', 'kugou failed', 'kugou'));
+        autoMatchMock.mockResolvedValueOnce({ lyrics: matchedLyrics, source: 'kugou', id: 'online-song' });
+
+        const onLyrics = vi.fn();
+        const onDone = vi.fn();
+
+        await loadOnlineSongLyrics(song, null, null, {
+            isCurrent: () => true,
+            onLyrics,
+            onDone,
+        });
+
+        expect(onLyrics).toHaveBeenLastCalledWith(matchedLyrics);
+        expect(saveLyricsStateMock).not.toHaveBeenCalled();
+        expect(onDone).toHaveBeenCalled();
+    });
+
+    it('finishes cleanly when auto-match is off or finds nothing', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        lyricSettings.autoUseBestLyric = false;
+        lyricsMock.mockRejectedValueOnce(new Error('getLyrics failed'));
+
+        const onLyrics = vi.fn();
+        const onAutoMatchError = vi.fn();
+        const onDone = vi.fn();
+
+        await expect(loadOnlineSongLyrics(song, null, null, {
+            isCurrent: () => true,
+            onLyrics,
+            onAutoMatchError,
+            onDone,
+        })).resolves.toBeUndefined();
+
+        expect(autoMatchMock).not.toHaveBeenCalled();
+        expect(onAutoMatchError).not.toHaveBeenCalled();
+        expect(onLyrics).toHaveBeenCalledWith(null);
+        expect(onDone).toHaveBeenCalledOnce();
+    });
+});
