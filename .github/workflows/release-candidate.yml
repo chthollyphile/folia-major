@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
 
     steps:
       - name: Check out Git repository
@@ -203,7 +203,7 @@ jobs:
           path: |
             build/.mnn-src
             build/mnn
-          key: mnn-${{ runner.os }}-${{ hashFiles('build/buildMnnRuntime.mjs', 'native/folia-mnn/**') }}
+          key: mnn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build/buildMnnRuntime.mjs', 'native/folia-mnn/**') }}
 
       # Folium 2.0: the built-in source mods, sources/<id>/ built into dist-mods/ (dev/sources/build.mjs), which
       # build/bundledSources.mjs (build.extends) ships them as resources/builtin-mods. FOLIA_BUNDLED_SOURCES unset: every source in sources/.
@@ -213,7 +213,12 @@ jobs:
       - name: Package Electron App
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npx electron-builder --publish never
+          ELECTRON_BUILDER_7Z_FILTER: BCJ
+        run: npx electron-builder --publish never ${{ matrix.os == 'windows-11-arm' && '--config.publish.channel=latest-arm64' || '' }}
+
+      - name: Verify Windows ARM64 installation
+        if: matrix.os == 'windows-11-arm'
+        run: node packaging/windows/verify-arm64-install.mjs
 
       - name: Upload packaged artifacts
         uses: actions/upload-artifact@v6

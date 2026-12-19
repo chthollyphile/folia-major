@@ -1,13 +1,13 @@
 # Windows WebView2 companion
 
 Windows 11 已实测官方登录、整首 DRM 播放与逐词歌词（见文末），从 0.7.26 起正式版默认启用。
-打包时 `build/beforePack.cjs` 调 `prepareBundle.cjs` 编译宿主（只支持 x64），`package.json` 的
-`build.win.extraResources` 把运行需要的文件放进 `resources/apple-music/windows/`，`build/afterPack.cjs`
+打包时 `build/beforePack.cjs` 调 `prepareBundle.cjs` 按目标架构（x64 / arm64）编译宿主，`build/bundledSources.mjs` 的
+`win.extraResources` 把运行需要的文件放进 `resources/apple-music/windows/`，`build/afterPack.cjs`
 核对文件齐全。
 
 ## 依赖与构建
 
-- Windows x64，.NET Framework 4.8。
+- Windows x64 / ARM64，.NET Framework 4.8（Windows 11 ARM64 内置 .NET Framework 4.8.1 原生支持 ARM64）。
 - Visual Studio 2022 / Build Tools（含 .NET SDK）：安装「.NET 桌面生成工具」工作负载及 .NET 桌面开发、.NET Framework 4.8 targeting pack 与 MSBuild。
 - Microsoft Edge WebView2 **Evergreen Runtime**。SDK 不包含浏览器运行时；不要用 Fixed Runtime
   的结果代替 Evergreen 验证，DRM 支持可能不同。

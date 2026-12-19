@@ -35,6 +35,15 @@ set(MNN_USE_LOGCAT OFF CACHE BOOL "" FORCE)
 set(MNN_WIN_RUNTIME_MT ON CACHE BOOL "" FORCE)
 # Our own operator (FoliaDConv, folia_dconv.cpp) is registered through MNN's plugin interface.
 set(MNN_WITH_PLUGIN ON CACHE BOOL "" FORCE)
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64|AARCH64)$")
+    # MNN's AArch64 fp16 (ARM82), KleidiAI and SME2 kernels pass GNU-driver flags (-march=armv8.2-a+fp16)
+    # or ELF-only assembly that do not build on Windows ARM64 PE/COFF. Folia's analysis models run in fp32,
+    # so NEON and MNNARM64's AArch64 assembly stay enabled while those extensions stay off here.
+    set(MNN_USE_SSE OFF CACHE BOOL "" FORCE)
+    set(MNN_ARM82 OFF CACHE BOOL "" FORCE)
+    set(MNN_KLEIDIAI OFF CACHE BOOL "" FORCE)
+    set(MNN_SME2 OFF CACHE BOOL "" FORCE)
+endif()
 add_subdirectory("${MNN_SOURCE_DIR}" mnn EXCLUDE_FROM_ALL)
 
 add_library(folia_mnn SHARED folia_mnn.cpp folia_beat_this.cpp folia_htdemucs.cpp folia_dconv.cpp dconv_kernels_base.cpp)

@@ -24,8 +24,10 @@ import { fileURLToPath } from 'node:url';
 // passes the buffer's size in bytes where the call wants characters).
 //
 // Needs cmake >= 3.24 and a C++17 compiler: Xcode's clang on macOS (both architectures, from either
-// machine), MSVC on Windows, gcc on Linux. Only macOS cross-builds; elsewhere the target must be the host.
-// A finished build is reused while MNN_COMMIT, the patch and native/folia-mnn's sources are unchanged.
+// machine), MSVC on Windows x64, LLVM clang-cl + Ninja with the MSVC ARM64 SDK on Windows arm64
+// (MSVC cl.exe lacks Clang NEON vector ops and GAS .S assembly), gcc on Linux. Only macOS
+// cross-builds; elsewhere the target must be the host. A finished build is reused while MNN_COMMIT,
+// the patch and native/folia-mnn's sources are unchanged.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NATIVE = path.join(ROOT, 'native', 'folia-mnn');
@@ -89,6 +91,55 @@ const fingerprint = async () => {
     return hash.digest('hex');
 };
 
+/** Captures the MSVC ARM64 developer environment plus VS-bundled LLVM/Ninja for Ninja + clang-cl builds. */
+const winArm64BuildEnv = () => {
+    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const vswhere = path.join(programFilesX86, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+    if (!existsSync(vswhere)) {
+        throw new Error('Visual Studio Installer (vswhere.exe) not found; install Visual Studio ARM64 C++ build tools and Clang.');
+    }
+    const queryVs = (extraArgs) => spawnSync(
+        vswhere,
+        ['-latest', '-products', '*', ...extraArgs, '-property', 'installationPath'],
+        { encoding: 'utf8' },
+    );
+    const vsInstall = (
+        queryVs(['-requires', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64']).stdout?.trim()
+        || queryVs(['-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64']).stdout?.trim()
+        || queryVs([]).stdout?.trim()
+    );
+    const vcvarsall = vsInstall ? path.join(vsInstall, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat') : '';
+    if (!vcvarsall || !existsSync(vcvarsall)) {
+        throw new Error(`Visual Studio vcvarsall.bat not found under '${vsInstall || programFilesX86}'`);
+    }
+    const dump = spawnSync('cmd.exe', ['/d', '/s', '/c', '"call "%FOLIA_VCVARSALL%" arm64 >nul && set"'], {
+        encoding: 'utf8',
+        windowsVerbatimArguments: true,
+        env: { ...process.env, FOLIA_VCVARSALL: vcvarsall },
+    });
+    if (dump.error) throw dump.error;
+    if (dump.status !== 0) throw new Error(`vcvarsall.bat arm64 failed (${dump.status}): ${dump.stderr}`);
+    const env = {};
+    for (const line of dump.stdout.split(/\r?\n/)) {
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const name = line.slice(0, eq);
+        if (name === 'FOLIA_VCVARSALL') continue;
+        env[name] = line.slice(eq + 1);
+    }
+    const pathKey = Object.keys(env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH';
+    const extraDirs = [
+        path.join(vsInstall, 'VC', 'Tools', 'Llvm', 'ARM64', 'bin'),
+        path.join(vsInstall, 'VC', 'Tools', 'Llvm', 'x64', 'bin'),
+        'C:\\Program Files\\LLVM\\bin',
+        path.join(vsInstall, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'Ninja'),
+    ].filter(dir => existsSync(dir));
+    if (extraDirs.length > 0) {
+        env[pathKey] = `${extraDirs.join(';')};${env[pathKey] || ''}`;
+    }
+    return env;
+};
+
 /**
  * Builds the library for `platform`/`arch` if build/mnn does not already hold a current one, and returns
  * the directory extraResources copies.
@@ -116,15 +167,30 @@ export async function prepareBundledMnn({ platform = process.platform, arch = pr
     const source = await mnnSource();
     const buildDir = path.join(ROOT, 'build', '.mnn-build', key);
     const configure = ['-S', NATIVE, '-B', buildDir, `-DMNN_SOURCE_DIR=${source}`, '-DCMAKE_BUILD_TYPE=Release'];
+    let buildOptions = {};
     if (platform === 'darwin') {
         configure.push(`-DCMAKE_OSX_ARCHITECTURES=${OSX_ARCHS[arch]}`, `-DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS_DEPLOYMENT_TARGET}`);
     }
-    if (platform === 'win32') configure.push('-A', arch === 'arm64' ? 'ARM64' : 'x64');
-    run('cmake', configure);
+    if (platform === 'win32' && arch === 'arm64') {
+        // MNN's AArch64 NEON C++ and .S assembly require Clang; Ninja invokes clang for .S while clang-cl keeps MSVC /MT ABI.
+        buildOptions = { env: winArm64BuildEnv() };
+        configure.push(
+            '-G', 'Ninja',
+            '-DCMAKE_C_COMPILER=clang-cl',
+            '-DCMAKE_CXX_COMPILER=clang-cl',
+            '-DCMAKE_ASM_COMPILER=clang-cl',
+            '-DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc',
+            '-DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc',
+            '-DCMAKE_ASM_COMPILER_TARGET=aarch64-pc-windows-msvc',
+        );
+    } else if (platform === 'win32') {
+        configure.push('-A', 'x64');
+    }
+    run('cmake', configure, buildOptions);
     // A job count, never a bare --parallel: with the Makefile generator that is `make -j` with no limit,
     // which starts every one of MNN's several hundred compiles at once - on a 16GB GitHub Linux runner
     // that ran it out of memory and the runner was shut down mid-build.
-    run('cmake', ['--build', buildDir, '--config', 'Release', '--target', 'folia_mnn', '--parallel', String(availableParallelism())]);
+    run('cmake', ['--build', buildDir, '--config', 'Release', '--target', 'folia_mnn', '--parallel', String(availableParallelism())], buildOptions);
 
     // Multi-config generators (Visual Studio) put it under Release/.
     const built = [path.join(buildDir, library), path.join(buildDir, 'Release', library)].find(file => existsSync(file));
