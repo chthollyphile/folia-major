@@ -69,6 +69,49 @@ describe('parserCore', () => {
         expect(resolveExplicitFileTimedLyricFormat('song.txt')).toBeUndefined();
     });
 
+    it.each(['[00:01.00]', '[00:01]', '[[00:01.00]]', '[[00:01]]'])(
+        'uses the same line and estimated word times for %s',
+        (tag) => {
+            const input = '\uFEFF' + tag + '星灯亮起\r\n[00:05.125]纸船';
+            expect(detectTimedLyricFormat(input)).toBe('lrc');
+            const result = parseLRC(input);
+            expect(result.lines.map(line => line.startTime)).toEqual([1, 5.125]);
+            expect(result.isWordByWord).toBe(false);
+            expect(result).toEqual(parseLRC('[00:01.00]星灯亮起\n[00:05.125]纸船'));
+        }
+    );
+
+    it('splits matching line heads without losing translations, romanization or blank markers', () => {
+        const { main, trans, romanization } = splitCombinedTimeline(
+            '[[00:01]]\n[00:01]星灯\n[[00:01.00]]星光\n[00:01.00]xing deng\n[[00:05.37]]纸船'
+        );
+        const lyrics = parseLRC(main, trans, {}, romanization);
+        expect(lyrics.lines).toMatchObject([
+            { startTime: 1, fullText: '星灯', translation: '星光', romanization: 'xing deng' },
+            { startTime: 5.37, fullText: '纸船' }
+        ]);
+    });
+
+    it('recognizes enhanced lines with alternate heads and keeps precise word tags', () => {
+        const text = '[[00:01]]星[00:01.325]灯[00:02.00]\n[00:03]纸船';
+        expect(detectTimedLyricFormat(text)).toBe('enhanced-lrc');
+        const parsed = parseEnhancedLRC(text);
+        expect(parsed.isWordByWord).toBe(true);
+        expect(parsed.lines).toMatchObject([
+            { fullText: '星灯', words: [
+                { text: '星', startTime: 1, endTime: 1.325 },
+                { text: '灯', startTime: 1.325, endTime: 2 }
+            ] },
+            { fullText: '纸船', startTime: 3 }
+        ]);
+    });
+
+    it('leaves bracketed text alone and rejects incomplete or nested line markers', () => {
+        const text = '[00:01.00]at [12:34] or [[12:35]]\n[[00:02]a\n[00:03]]b\n[[[00:04]]]c\n[00:05.]d';
+        expect(detectTimedLyricFormat(text)).toBe('lrc');
+        expect(parseLRC(text).lines).toMatchObject([{ startTime: 1, fullText: 'at [12:34] or [[12:35]]' }]);
+    });
+
     it('parses standard LRC with translation matching and interlude insertion', () => {
         const lyrics = parseLRC(
             '[00:04.00]Hello world\n[00:10.00]再见',
