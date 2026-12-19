@@ -125,6 +125,8 @@ const { registerHifiIpc } = require('./hifi/hifiIpc.cjs');
 const { createPipewireProbe, collectOwnPids } = require('./hifi/pipewireProbe.cjs');
 const { createApprovedMpvPathStore, isReservedHifiSettingKey } = require('./hifi/approvedMpvPath.cjs');
 const { registerMprisIpc } = require('./hifi/mpris/mprisIpc.cjs');
+const { NATIVE_SMTC_SETTING_KEY, applyNativeSmtcSetting, probeWinrt } = require('./systemMediaControls/nativeSmtcSetting.cjs');
+const { registerSmtcIpc } = require('./systemMediaControls/smtcIpc.cjs');
 const { sanitizeDualTheme: sanitizeGeneratedDualTheme } = require('../shared/themeSanitizer.cjs');
 const {
   aiProviderLabel,
@@ -302,6 +304,8 @@ if (communityModsMigrated !== null) {
 }
 // Before ready: the GPU process reads its switches when it starts.
 const gpuPreferenceApplied = applyGpuPreference({ app, store });
+// Before ready as well (#1506): when Folia registers the Windows SMTC itself, Chromium's own one is switched off.
+const nativeSmtcStatus = applyNativeSmtcSetting({ store, appendFeature: appendChromiumFeature, probe: probeWinrt });
 const readActiveGpu = createActiveGpuReader(app);
 const transcodeService = createTranscodeService({
   app,
@@ -383,6 +387,19 @@ const hifiMpris = process.platform === 'linux'
     getArtworkDirectory: () => path.join(app.getPath('userData'), 'mpris-artwork'),
   })
   : null;
+// Windows (#1506, opt-in): main registers the SMTC itself (on a hidden window of its own), for the web and the
+// HiFi route alike, so other programs get the cover at the chosen size instead of Chromium's 150 px thumbnail.
+const nativeSmtc = registerSmtcIpc({
+  ipcMain,
+  isTrustedSender: event => isTrustedMainWindowContents(event.sender),
+  getMainWindow: () => mainWindow,
+  status: nativeSmtcStatus,
+  nativeImage,
+  fetch: safeNetFetch,
+});
+if (nativeSmtcStatus.active) {
+  console.info('[SMTC] Folia registers the system media controls itself; Chromium\'s are off for this run');
+}
 // Last resort for every way out, app.exit() included: an mpv left behind would keep playing.
 process.on('exit', () => hifiSession.killSync());
 // AI API keys are sealed with safeStorage instead of sitting in config.json as plaintext, and never
@@ -2816,6 +2833,7 @@ function getPublicSettings() {
     'enable_player_page_native_blur': NATIVE_BLUR_SUPPORTED && store.get('enable_player_page_native_blur') === true,
     'wallpaper_attach_mode': process.platform === 'win32' ? wallpaperWindowsAttachMode : null,
     [GPU_PREFERENCE_SETTING_KEY]: normalizeGpuPreference(store.get(GPU_PREFERENCE_SETTING_KEY)),
+    [NATIVE_SMTC_SETTING_KEY]: nativeSmtcStatus.supported && readStoredBoolean(NATIVE_SMTC_SETTING_KEY, false),
     [WALLPAPER_MODE_SETTING_KEY]: isWallpaperModeEnabled(),
     [WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY]: readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false),
     [WALLPAPER_MAC_AUTOHIDE_DOCK_SETTING_KEY]: readStoredBoolean(WALLPAPER_MAC_AUTOHIDE_DOCK_SETTING_KEY, true),
@@ -5994,6 +6012,16 @@ function createWindow(options = {}) {
     }
   });
 
+  // #1506: the page that fed Folia's own SMTC is gone or has been replaced: take the session down
+  // until the new page pushes its state, so the system does not keep showing a track nobody plays.
+  // did-navigate fires once a main-frame, cross-document navigation (a reload too) has committed, so a
+  // navigation that will-navigate cancels (isolateFirstPartyWindow) leaves the session alone.
+  win.webContents.on('render-process-gone', () => {
+    if (win === mainWindow) nativeSmtc.suspend();
+  });
+  win.webContents.on('did-navigate', () => {
+    if (win === mainWindow) nativeSmtc.suspend();
+  });
   // Watchdog trigger point 1: a crashed renderer breaks the wallpaper connection.
   win.webContents.on('render-process-gone', (_event, details) => {
     // Whatever ended it, the page that may have been stuck is gone.
@@ -6128,6 +6156,8 @@ function createWindow(options = {}) {
   win.on('closed', () => {
     if (mainWindow === win) {
       mainWindow = null;
+      // #1506: a destroyed window sends no render-process-gone; its page no longer feeds the SMTC.
+      nativeSmtc.suspend();
       modSystem?.noteMainWindowChanged();
       macDockMenu.reset();
       // macOS keeps the app running when its window is closed, so no `before-quit` follows: for
@@ -6218,6 +6248,9 @@ function recreateMainWindowWithTransparencyMode(enabled, handoff = null) {
   }
 
   const previousWindow = mainWindow;
+  // #1506: the old window is destroyed without a render-process-gone or a navigation of its own: take Folia's
+  // own SMTC session down now, so it does not keep the old page's last state until the new page pushes.
+  nativeSmtc.suspend();
   saveWindowState(previousWindow);
   // Capture the monitor the app window is on *before* it is destroyed: the wallpaper window that
   // replaces it must land on that display, and a maximized window never updates WINDOW_BOUNDS, so
@@ -6870,6 +6903,12 @@ ipcMain.handle('save-settings', firstParty('save-settings', (event, key, value) 
     }
     console.info(`[Gpu] Preference set to ${value}; takes effect on the next launch`);
   }
+  if (key === NATIVE_SMTC_SETTING_KEY) {
+    if (!nativeSmtcStatus.supported) {
+      return getPublicSettings();
+    }
+    console.info(`[SMTC] Folia's own system media controls set ${value ? 'on' : 'off'}; takes effect on the next launch`);
+  }
   if (
     key === MINIMIZE_TO_TRAY_SETTING_KEY ||
     key === CLOSE_TO_TRAY_SETTING_KEY ||
@@ -6886,6 +6925,7 @@ ipcMain.handle('save-settings', firstParty('save-settings', (event, key, value) 
     key === PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK_SETTING_KEY ||
     key === MOD_SYSTEM_ENABLED_SETTING_KEY ||
     key === BACKGROUND_THROTTLING_SETTING_KEY ||
+    key === NATIVE_SMTC_SETTING_KEY ||
     key === WALLPAPER_MODE_SETTING_KEY ||
     key === WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY ||
     key === WALLPAPER_FORWARD_MOUSE_SETTING_KEY ||
@@ -7775,6 +7815,7 @@ app.on('will-quit', () => {
   globalShortcutController?.dispose();
   hifiSession.killSync();
   hifiMpris?.dispose();
+  nativeSmtc.dispose();
   hifiInstaller.cancel();
 });
 

@@ -466,6 +466,10 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // A preference (auto / high-performance / low-power), not a GPU name — another machine's cards
     // only make it fall back. Excluded for the same snapshot reason as the switches above.
     'gpu_preference': local('held by the main process; the launch snapshot overwrites an imported value'),
+    // Windows only (#1506): which program registers the system media controls on this machine.
+    'native_smtc': local('held by the main process; the launch snapshot overwrites an imported value'),
+    // Goes with the switch above: how large a cover this machine hands to programs like Wallpaper Engine.
+    'native_smtc_cover_size': local('belongs with the native_smtc switch of this machine, which stays here too'),
     // Also the only switch on a confirmation: writing it straight would put a machine into wallpaper
     // mode without the first-entry prompt (review of #1041).
     'wallpaper_mode': local('held by the main process, and it must not skip the first-entry confirmation'),

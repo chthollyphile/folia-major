@@ -31,6 +31,8 @@ export const STORAGE_KEYS = [
     'main:MODELS_DIRECTORY',
     'main:MOD_COMMUNITY_ENABLED',
     'main:MOD_SYSTEM_ENABLED',
+    // Windows「由 Folia 自己登记系统媒体控制」（#1506），启动前读（electron/systemMediaControls/nativeSmtcSetting.cjs）。
+    'main:NATIVE_SMTC',
     'main:OBS_BROWSER_SOURCE_ENABLED',
     'main:OBS_BROWSER_SOURCE_PORT',
     'main:OBS_BROWSER_SOURCE_TOKEN',
