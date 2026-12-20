@@ -116,6 +116,7 @@ function createSpotifyConnect({
     let backoffMs = INITIAL_BACKOFF_MS;
     let consecutivePutAuthFailures = 0;
     let halted = false;
+    let ceded = false;
     let connectWarned = false;
     let lastReport = null;
     let inFlight = false;
@@ -368,6 +369,9 @@ function createSpotifyConnect({
                 const myId = deviceId();
                 const isMine = activeDeviceId === myId || activeDeviceId === `hobs_${myId}`;
                 const takenByOther = Boolean(activeDeviceId && !isMine);
+                if (takenByOther) {
+                    ceded = true;
+                }
                 if (takenByOther && lastReport?.active) {
                     const wasPlaying = lastReport.isPlaying;
                     startedPlayingAt = 0;
@@ -398,7 +402,15 @@ function createSpotifyConnect({
                 lastCommandSentBy = sentBy;
             }
             if (command?.type === 'transfer') {
+                ceded = false;
                 startedPlayingAt = now();
+            } else if (
+                command?.type === 'play'
+                || command?.type === 'playContext'
+                || command?.type === 'playPlaylistUid'
+                || command?.type === 'resume'
+            ) {
+                ceded = false;
             }
             sendReply(ws, message.key, command !== null);
             if (!command) return;
@@ -481,6 +493,7 @@ function createSpotifyConnect({
         pendingReason = null;
         inFlight = false;
         halted = false;
+        ceded = false;
         connectWarned = false;
         consecutivePutAuthFailures = 0;
         clearReconnect();
@@ -512,6 +525,7 @@ function createSpotifyConnect({
             pendingReason = null;
             inFlight = false;
             halted = false;
+            ceded = false;
             consecutivePutAuthFailures = 0;
             clearReconnect();
             closeSocket();
@@ -522,11 +536,19 @@ function createSpotifyConnect({
             if (phase === 'stopped') return;
             const normalized = normalizeReport(raw);
             if (!normalized) return;
+            let nextReport = normalized;
+            if (ceded) {
+                if (nextReport.active && nextReport.isPlaying) {
+                    ceded = false;
+                } else {
+                    nextReport = { ...nextReport, active: false, isPlaying: false };
+                }
+            }
             const prevVolume = lastReport?.volume;
             const prevTrack = lastReport?.trackId;
             const prevActive = lastReport?.active;
             const prevPlaying = lastReport?.isPlaying;
-            lastReport = normalized;
+            lastReport = nextReport;
             if (!isEligible()) {
                 if (phase !== 'idle') stop();
                 return;
@@ -536,10 +558,11 @@ function createSpotifyConnect({
                 return;
             }
             if (phase !== 'ready' || !connectionId) return;
-            const volumeOnly = prevActive === normalized.active
-                && prevTrack === normalized.trackId
-                && prevPlaying === normalized.isPlaying
-                && prevVolume !== normalized.volume;
+            if (!prevActive && !nextReport.active && prevVolume === nextReport.volume) return;
+            const volumeOnly = prevActive === nextReport.active
+                && prevTrack === nextReport.trackId
+                && prevPlaying === nextReport.isPlaying
+                && prevVolume !== nextReport.volume;
             const reason = volumeOnly ? 'VOLUME_CHANGED' : 'PLAYER_STATE_CHANGED';
             void flushState(reason, epoch);
         },
