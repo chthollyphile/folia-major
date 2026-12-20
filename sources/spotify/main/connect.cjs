@@ -71,6 +71,9 @@ function createConnectProxyAgent(proxy) {
             path: authority,
             headers: { Host: authority },
         });
+        req.setTimeout(CONNECT_TIMEOUT_MS, () => {
+            req.destroy(new Error('Proxy CONNECT timed out'));
+        });
         req.once('connect', (res, tunnelSocket) => {
             if (res.statusCode !== 200) {
                 tunnelSocket.destroy();
@@ -276,7 +279,7 @@ function createSpotifyConnect({
                 if (consecutivePutAuthFailures >= MAX_PUT_RECONNECT_FAILURES) {
                     halted = true;
                     needsHalt = true;
-                    warn(`[Spotify] Connect stopped after ${consecutivePutAuthFailures} consecutive HTTP ${response.status} responses; will retry on next sign-in or mode change`);
+                    warn(`[Spotify] Connect stopped after ${consecutivePutAuthFailures} consecutive HTTP ${response.status} responses; will retry on next sign-in, mode change, or Connect toggle`);
                 } else {
                     if (response.status === 401) {
                         await accessToken(true).catch(() => {});

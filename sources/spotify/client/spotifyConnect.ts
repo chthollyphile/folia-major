@@ -313,6 +313,7 @@ export function startSpotifyConnect(
             pendingSeek = null;
             return;
         }
+        hasActivatedThisSession = true;
         if (paused) {
             folium.playback.pause();
             if (targetSec > 0) folium.playback.seek(targetSec);
@@ -337,6 +338,7 @@ export function startSpotifyConnect(
             return;
         }
         if (isSpotifySong(state.song)) {
+            hasActivatedThisSession = true;
             if (paused) folium.playback.pause();
             else folium.playback.play();
         }
@@ -388,23 +390,19 @@ export function startSpotifyConnect(
                     await skipSpotify('previous');
                     break;
                 case 'play':
-                    hasActivatedThisSession = true;
                     await playSpotifyTrack(raw.trackId, raw.positionMs);
                     break;
                 case 'playContext': {
-                    hasActivatedThisSession = true;
                     const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);
                     if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
                     break;
                 }
                 case 'playPlaylistUid': {
-                    hasActivatedThisSession = true;
                     const trackId = await resolvePlaylistUid(raw.playlistId, raw.trackUid);
                     if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
                     break;
                 }
                 case 'transfer':
-                    hasActivatedThisSession = true;
                     await transferToFolia(raw.trackId, raw.positionMs ?? 0, raw.paused === true);
                     return;
                 case 'cede':
