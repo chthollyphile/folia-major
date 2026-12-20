@@ -55,6 +55,8 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             queue: [],
             queuePaletteKeepOpen: false,
             setQueuePaletteKeepOpen: vi.fn(),
+            playerGesturesEnabled: true,
+            setPlayerGesturesEnabled: vi.fn(),
             playSong: vi.fn(),
             shuffleQueue: vi.fn(),
             clearQueue: vi.fn(),

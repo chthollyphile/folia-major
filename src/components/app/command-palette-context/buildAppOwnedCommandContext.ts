@@ -73,6 +73,8 @@ export const buildPlaybackCommandContext = (
         ...deps,
         queuePaletteKeepOpen: interaction.queuePaletteKeepOpen,
         setQueuePaletteKeepOpen: interaction.setQueuePaletteKeepOpen,
+        playerGesturesEnabled: interaction.playerGesturesEnabled,
+        setPlayerGesturesEnabled: interaction.setPlayerGesturesEnabled,
         // Queue selection follows the surface that owns playback at execution time.
         playSong: (song, queue) => deps.playSong(song, queue, false, {
             shouldNavigateToPlayer: useAppViewStore.getState().view !== 'lattice',

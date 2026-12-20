@@ -1,7 +1,7 @@
 // src/stores/useInteractionSettingsStore.ts
 // How the listener drives the app rather than what it plays: what the grids' action button does,
 // which keys the command palette answers to, the one shortcut they can define themselves, and the
-// system-wide shortcuts of the desktop app.
+// system-wide shortcuts of the desktop app, and the player page's touch/mouse gestures.
 //
 // Separate from the chrome and playback stores because it is about input, not about what is on
 // screen — and because the settings section that shows it is its own section for the same reason.
@@ -20,6 +20,7 @@ const CUSTOM_SHORTCUT_LETTER_KEY = 'custom_shortcut_letter';
 const CUSTOM_SHORTCUT_COMMAND_KEY = 'custom_shortcut_command';
 const GLOBAL_SHORTCUT_BINDINGS_KEY = 'global_shortcut_bindings';
 const GLOBAL_SHORTCUT_PORTAL_KEY = 'global_shortcut_portal_enabled';
+const PLAYER_GESTURES_ENABLED_KEY = 'player_gestures_enabled';
 
 /** How many system-wide shortcuts there are. The settings rows and the registering hook use the same count. */
 export const GLOBAL_SHORTCUT_SLOTS = 5;
@@ -100,6 +101,8 @@ const writeString = (key: string, value: string | null) => {
 };
 
 export type InteractionSettingsState = {
+    /** Whether the player page's gestures (double tap to pause/play, horizontal swipe to change song) work. On by default, as in Folia-Lite. */
+    playerGesturesEnabled: boolean;
     gridActionButtonSlideTarget: GridActionButtonSlideTarget;
     /**
      * Whether bare `s` on a filtering surface opens the command list instead of being read as
@@ -122,6 +125,7 @@ export type InteractionSettingsState = {
      */
     globalShortcutPortalEnabled: boolean;
 
+    setPlayerGesturesEnabled: (enabled: boolean) => void;
     setGridActionButtonSlideTarget: (target: GridActionButtonSlideTarget) => void;
     handleToggleGridCommandPaletteHotkey: (enable: boolean) => void;
     setQueuePaletteKeepOpen: (enable: boolean) => void;
@@ -133,6 +137,7 @@ export type InteractionSettingsState = {
 };
 
 export const useInteractionSettingsStore = create<InteractionSettingsState>((set) => ({
+    playerGesturesEnabled: getStoredBoolean(PLAYER_GESTURES_ENABLED_KEY, true),
     gridActionButtonSlideTarget: readSlideTarget(),
     gridCommandPaletteHotkey: getStoredBoolean(PALETTE_HOTKEY_KEY, false),
     queuePaletteKeepOpen: getStoredBoolean(QUEUE_PALETTE_KEEP_OPEN_KEY, false),
@@ -142,6 +147,10 @@ export const useInteractionSettingsStore = create<InteractionSettingsState>((set
     globalShortcutBindings: readGlobalShortcutBindings(),
     globalShortcutPortalEnabled: getStoredBoolean(GLOBAL_SHORTCUT_PORTAL_KEY, false),
 
+    setPlayerGesturesEnabled: (enabled) => {
+        setStoredBoolean(PLAYER_GESTURES_ENABLED_KEY, enabled);
+        set({ playerGesturesEnabled: enabled });
+    },
     setGridActionButtonSlideTarget: (target) => {
         writeString(SLIDE_TARGET_KEY, target);
         set({ gridActionButtonSlideTarget: target });

@@ -110,6 +110,7 @@ const PendoloRotatingLine: React.FC<PendoloRotatingLineProps> = ({
     return (
         <motion.div
             className={`absolute pointer-events-auto ${canSeek ? 'cursor-pointer' : ''}`}
+            data-gesture-ignore={canSeek ? '' : undefined}
             style={{
                 ...(mirrored ? { right: railWidth - left } : { left }),
                 top,
