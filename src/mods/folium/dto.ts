@@ -210,6 +210,7 @@ export const toFoliumSong = (song: SongResult | null | undefined): FoliumSong | 
         title: song.name ?? '',
         artist: (song.artists ?? []).map((artist) => artist?.name).filter(Boolean).join(' / '),
         album: song.album?.name ?? null,
+        coverUrl: song.album?.coverUrl ?? null,
         source: describeSource(song),
         ref: refFor(song),
     };

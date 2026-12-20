@@ -17,7 +17,7 @@
 import type { FoliumI18nService, FoliumSourcesService } from './sources/contract';
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 3 });
+export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 });
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -222,6 +222,8 @@ export interface FoliumSong {
     artist: string;
     /** Album name. */
     album: string | null;
+    /** Folium 2.4: cover image URL, or null when the song has none. Older hosts leave it out. */
+    coverUrl?: string | null;
     /** Where the song comes from: an Omni provider id, 'local', 'navidrome', … */
     source: string | null;
     /**
