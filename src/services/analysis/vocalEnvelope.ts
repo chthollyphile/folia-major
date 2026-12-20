@@ -33,6 +33,14 @@ import { VOCAL_ENVELOPE_PREFIX } from './beatGridKeys';
 
 /** beat_this' frame rate (BEAT_THIS_FPS), spelled out: read at load, where a test may stand in for beatThis.ts. */
 export const VOCAL_FPS = 50;
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/** Ascending array: the index of the first value not less than `v`. */
+const lowerBound = (sorted: number[], v: number) => {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < v) lo = m + 1; else hi = m; }
+    return lo;
+};
 
 export interface VocalEnvelope {
     fps: number;
@@ -46,6 +54,33 @@ export interface VocalEnvelope {
     from?: number;
 }
 
+/**
+ * Per-frame vocal energy 0..1, the same scale the builtin visualizers use: the frame's dB against the
+ * 10%–95% range of the singing frames around it (±1.5 s, above `top - 28 dB`), then ^1.2. A silent
+ * stem has no range and reads 0 everywhere. Cached per envelope.
+ */
+const energies = new WeakMap<VocalEnvelope, Float32Array>();
+export const vocalEnvelopeEnergy = (env: VocalEnvelope): Float32Array => {
+    const known = energies.get(env);
+    if (known) return known;
+    const { db, top, fps } = env;
+    const n = db.length, reach = Math.round(1.5 * fps), floor = top - 28;
+    const e = new Float32Array(n);
+    const win: number[] = [];
+    for (let j = 0; j < Math.min(n, reach); j += 1) if (db[j] > floor) win.splice(lowerBound(win, db[j]), 0, db[j]);
+    for (let i = 0; i < n; i += 1) {
+        if (i > 0) {
+            const enter = i + reach - 1, leave = i - reach - 1;
+            if (enter < n && db[enter] > floor) win.splice(lowerBound(win, db[enter]), 0, db[enter]);
+            if (leave >= 0 && db[leave] > floor) win.splice(lowerBound(win, db[leave]), 1);
+        }
+        if (db[i] <= floor) continue;
+        const a = win[Math.floor(win.length * 0.1)], b = Math.max(a + 3, win[Math.floor(win.length * 0.95)]);
+        e[i] = clamp01((db[i] - a) / (b - a)) ** 1.2;
+    }
+    energies.set(env, e);
+    return e;
+};
 /** Samples per frame at 44.1 kHz (20 ms), and the level's window: one frame either side. */
 const FRAME = 882;
 const TOP_SHARE = 0.97;
@@ -189,6 +224,24 @@ export const rememberVocalEnvelope = async (key: string, envelope: VocalEnvelope
 export const loadStoredVocalEnvelope = async (key: string): Promise<VocalEnvelope | null> => {
     const known = envelopes.get(key);
     if (known) return known;
+    try {
+        const stored = await getFromCache<VocalEnvelope>(`${VOCAL_ENVELOPE_PREFIX}${key}`);
+        if (!isVocalEnvelope(stored)) return null;
+        keep(key, stored);
+        return stored;
+    } catch (error) {
+        console.warn(`[VocalEnvelope] ${key}: cache read failed`, error);
+        return null;
+    }
+};
+
+/**
+ * The whole-track envelope stored for `key`, or null when none is stored. Unlike
+ * loadStoredVocalEnvelope this ignores a part-way envelope kept only for this play.
+ */
+export const loadStoredWholeVocalEnvelope = async (key: string): Promise<VocalEnvelope | null> => {
+    const known = envelopes.get(key);
+    if (known && !known.from) return known;
     try {
         const stored = await getFromCache<VocalEnvelope>(`${VOCAL_ENVELOPE_PREFIX}${key}`);
         if (!isVocalEnvelope(stored)) return null;

@@ -1,5 +1,5 @@
 {
-    "version": { "major": 2, "minor": 4 },
+    "version": { "major": 2, "minor": 5 },
     "foliumOneVersion": { "major": 1, "minor": 10 },
     "manifestVersions": [1, 2],
     "sourceCapabilities": {
@@ -64,6 +64,7 @@
         "visualizer.beatEffects": { "guards": ["folium.visualizer.setBeatEffects"] },
         "visualizer.background": { "guards": ["folium.visualizer.setBackground"] },
         "visualizer.animationIntensity": { "guards": ["folium.visualizer.setAnimationIntensity"] },
+        "visualizer.scene": { "guards": ["folium.visualizer.setScene"] },
         "theme.write": { "guards": ["folium.theme.apply", "folium.theme.release"] },
         "render.export": { "guards": ["api.render.exportVideo"] },
         "net.fetch": { "guards": ["folium.net.fetch"] },

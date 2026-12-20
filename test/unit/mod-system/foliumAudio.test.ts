@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { motionValue } from 'framer-motion';
-import { createFoliumAudio, type FoliumAudioSource } from '@/mods/folium/audio';
+import { createFoliumAudio, createFoliumRootAudio, registerFoliumRootAudioSource, type FoliumAudioSource } from '@/mods/folium/audio';
 import type { AudioBands } from '@/types';
+import { audioBands as liveAudioBands, audioPower as liveAudioPower } from '@/stores/motionSignals';
+import { installFoliumHostAudio } from '@/mods/runtime/audio/hostAudio';
 
 // test/unit/mod-system/foliumAudio.test.ts
 // ctx.audio gives mods one 0..1 scale although the host feeds two:
@@ -45,5 +47,33 @@ describe('createFoliumAudio', () => {
         const second = audio.getBands();
         expect(second).toBe(first);
         expect(second.mid).toBeCloseTo(0.5);
+    });
+});
+
+describe('the root audio', () => {
+    it('reads the registered live source and silence when none is installed', () => {
+        const audio = createFoliumRootAudio();
+        expect(audio.getBands()).toEqual({ bass: 0, lowMid: 0, mid: 0, vocal: 0, treble: 0 });
+        expect(audio.getSpectrum()).toBeNull();
+        registerFoliumRootAudioSource(() => ({ audioPower: motionValue(127.5), audioBands: makeBands(255, new Uint8Array([3, 4])) }));
+        expect(audio.getPower()).toBeCloseTo(0.5);
+        expect(audio.getBands().vocal).toBe(1);
+        expect(audio.getSpectrum()).toEqual(new Uint8Array([3, 4]));
+        registerFoliumRootAudioSource(null);
+        expect(audio.getPower()).toBe(0);
+    });
+
+    it("the installed main-window source reads the app's analyser signals", () => {
+        installFoliumHostAudio();
+        liveAudioPower.set(127.5);
+        liveAudioBands.bass.set(255);
+        liveAudioBands.spectrum.set(new Uint8Array([7]));
+        const audio = createFoliumRootAudio();
+        expect(audio.getPower()).toBeCloseTo(0.5);
+        expect(audio.getBands().bass).toBe(1);
+        expect(audio.getSpectrum()).toEqual(new Uint8Array([7]));
+        liveAudioPower.set(0);
+        liveAudioBands.bass.set(0);
+        liveAudioBands.spectrum.set(new Uint8Array(0));
     });
 });

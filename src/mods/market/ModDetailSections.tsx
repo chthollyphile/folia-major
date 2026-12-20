@@ -61,6 +61,7 @@ const PERMISSION_HINTS: Array<[string, string]> = [
     ['visualizer.beatEffects', 'mods.visualizerBeatEffectsHint'],
     ['visualizer.background', 'mods.visualizerBackgroundHint'],
     ['visualizer.animationIntensity', 'mods.visualizerAnimationIntensityHint'],
+    ['visualizer.scene', 'mods.visualizerSceneHint'],
     ['theme.write', 'mods.themeWriteHint'],
 ];
 

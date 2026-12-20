@@ -11,6 +11,8 @@ import { installFoliumHostAccount } from './hostAccount';
 import { installFoliumHostOmni } from './omni/hostOmni';
 import { installFoliumHostEqualizer } from './equalizer/hostEqualizer';
 import { installFoliumHostVisualizer } from './visualizer/hostVisualizer';
+import { installFoliumHostAnalysis } from './analysis/hostAnalysis';
+import { installFoliumHostAudio } from './audio/hostAudio';
 import { installFoliumHostTheme } from './theme/hostTheme';
 import { restoreSavedFoliumSelections } from './missingEntries';
 import { startModUpdateCheck } from '../market/useModMarketStore';
@@ -93,6 +95,9 @@ export const startFoliumForMainWindow = async ({ firstScreenWaitMs }: FoliumMain
     installFoliumHostVisualizer();
     // Folium 1.10 `folium.theme`: likewise before any client starts, and before the first mod list arrives.
     installFoliumHostTheme();
+    // Folium 2.5 `folium.analysis` and root `folium.audio`: likewise before any client starts.
+    installFoliumHostAnalysis();
+    installFoliumHostAudio();
     // Before the clients start: a mod that fails while starting is announced too.
     installFoliumFaultNotice();
     // On time or late: a saved selection comes back when the mod that provides it is up.

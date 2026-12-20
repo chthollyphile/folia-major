@@ -8599,7 +8599,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 17
+      "count": 15
     },
     "@typescript-eslint/no-unnecessary-type-parameters": {
       "count": 3

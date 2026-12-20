@@ -197,6 +197,13 @@ describe('validateManifest Folium entries and opt-ins', () => {
         expect(validateManifest({ ...validManifest, permissions: both }).value.permissions).toEqual(both);
     });
 
+    // Folium 2.5: folium.visualizer.setScene.
+    it('accepts visualizer.scene on its own', () => {
+        const result = validateManifest({ ...validManifest, permissions: ['visualizer.scene'] });
+        expect(result.ok).toBe(true);
+        expect(result.value.permissions).toEqual(['visualizer.scene']);
+    });
+
     // Folium 1.10: folium.theme.apply / release.
     it('accepts theme.write', () => {
         const result = validateManifest({ ...validManifest, permissions: ['theme.write'] });
