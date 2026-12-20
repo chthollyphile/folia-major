@@ -31,8 +31,8 @@ export const nebbiaFrameUniforms = (
         spotSrc: [t.spotX * asp, srcY], spotSrc2: [(1 - t.spotX) * asp, srcY],
         spotTgt: [spot.x / W * asp, spot.y / H],
         spotR: Math.max(0.02, spot.r / H * 0.75) * (aqua?.spotScale ?? 1), spotI: t.scenery.includes('spot') ? spot.i * t.spot : 0,
-        // 风雪街道不下雨（窗外下的是雪的精灵），玻璃随之是融雪
-        scenery: t.scenery.reduce((bits, part) => bits | (SCENERY_BITS[part] ?? 0), t.behind === 'snowNight' ? 0 : RAIN_BITS[t.rain]),
+        // 雪夜街道或融雪玻璃时街景不下雨（窗外下的是雪的精灵）
+        scenery: t.scenery.reduce((bits, part) => bits | (SCENERY_BITS[part] ?? 0), (t.behind === 'snowNight' || t.glass === 'snow') && !aqua ? 0 : RAIN_BITS[t.rain]),
         snowNight: !aqua && t.behind === 'snowNight' ? 1 : 0,
         // 浅色主题画白天：细雨都市是阴天的街景，风雪街道是白天雪景；深色主题都是夜景。水族箱不换
         day: !aqua && nebbiaDayMode(t.behind, daylight) !== 'none' ? 1 : 0,

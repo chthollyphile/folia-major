@@ -38,14 +38,14 @@ export const nebbiaShowsBackground = (tunings: VisualizerTuningBundle) => (
 );
 
 /**
- * entry.tsx 的 beatEffectOnScreen：动感效果和窗外一一对应——细雨都市（以及共用背景，窗外不画时按细雨都市的动感）是「疏雨轻车」，
- * 风雪街道是「风雪行车」，梦海流萤是「舞潮踏拍」。玻璃也由窗外绑定（NEBBIA_GLASS_FOR），所以不在这里看玻璃。
- * 播放页透明时透出后面，水珠里折射的还是选的窗外，因此不看页面透不透明。
+ * entry.tsx 的 beatEffectOnScreen：「舞潮踏拍」只在窗外选水族箱时算（选了共用背景时窗外不画）；「风雪行车」只在雪夜街道算；
+ * 「疏雨轻车」的雨打在雨窗玻璃上、车只在不画水族箱时颠：雪夜街道归风雪行车，画水族箱又不是雨窗时两样都没有，都不算（不为它分离音轨）；
+ * 播放页透明时透出后面，水珠里折射的还是选的窗外（水族箱照样算），所以不看页面透不透明。
  */
 export const nebbiaBeatEffectOnScreen = (effectId: string, tunings: VisualizerTuningBundle) => {
-    const { behind } = nebbiaTuning.read(tunings);
+    const { behind, glass } = nebbiaTuning.read(tunings);
     if (effectId === BEAT_EFFECT_IDS.nebbiaAquaBeat) return behind === 'aquarium';
     if (effectId === BEAT_EFFECT_IDS.nebbiaSnowRide) return behind === 'snowNight';
-    if (effectId === BEAT_EFFECT_IDS.nebbiaDrizzleRide) return behind === 'night' || behind === 'backdrop';
+    if (effectId === BEAT_EFFECT_IDS.nebbiaDrizzleRide) return behind !== 'snowNight' && (behind !== 'aquarium' || glass === 'rain');
     return true;
 };

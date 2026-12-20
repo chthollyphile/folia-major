@@ -335,23 +335,23 @@ export class NebbiaRuntime {
         const T = this.input.currentTime.get();
         const t = this.tuning;
         // 疏雨轻车：车跟底鼓颠；人声轨包络到了或开关变了，就按它重排整首的雨点，强度每帧乘小雨点密度和大雨点大小
-        // 玻璃跟窗外绑定：细雨都市和共用背景是雨窗（有雨打窗、车在街景里颠），水族箱是凝露（没有雨打窗，车也不颠）
+        // 车只在街景里颠（水族箱里不颠），雨只打在雨窗玻璃上（凝露、融雪没有雨打窗）
         // 雪夜街道改读「风雪行车」：同一套底鼓颠簸，落雪强度跟人声；两条街的颠簸不会同时被两个效果推着走
         let vocalStrength = 0;
         let snowStrength = 1;
         if (this.snowScene) {
             this.snowRide.step(this.motion, now, T, frozen, t.bump);
             snowStrength = this.snowRide.strengthAt(T);
-        } else if (!this.aquarium) {
+        } else {
             const ride = this.drizzleRide;
-            ride.step(this.motion, now, T, frozen, t.bump, true);
-            vocalStrength = ride.rain;
-            if (ride.env !== this.vocalEnv) {
+            const rainGlass = this.input.glass === 'rain';
+            if (rainGlass || !this.aquarium) ride.step(this.motion, now, T, frozen, t.bump, !this.aquarium);
+            else this.motion.beginFrame(now, frozen, false);
+            vocalStrength = rainGlass ? ride.rain : 0;
+            if (rainGlass && ride.env !== this.vocalEnv) {
                 this.vocalEnv = ride.env;
                 this.rebuildHits();
             }
-        } else {
-            this.motion.beginFrame(now, frozen, false);
         }
         const e = this.energy.update(this.input.vocal.get(), Math.max(dt, 1 / 60));
         this.hits.advance(T, e, this.still ? 0 : t.rainHit * vocalStrength, NebbiaHits.lifeOf(t.refog, NEBBIA_FIXED.beadHold), this.W, this.H);
@@ -364,11 +364,13 @@ export class NebbiaRuntime {
                 outside: !this.aquarium, glass: this.glassSnow, strength: snowStrength, bottom: this.snowScene, jolt: this.motion.jolt(),
             });
             if (this.glassSnow) this.snow.drawFog(this.mask.ctx, t);
-        } else if (this.condensation) this.condensation.touchInk(this.mask.sweeps ?? [], this.mask.wet ?? [], t.dewSize);
+        }
+        // 雪夜街道配凝露玻璃时两样都有：窗外的雪归 snow，玻璃上的水珠照样跟写好的字联动
+        if (this.condensation) this.condensation.touchInk(this.mask.sweeps ?? [], this.mask.wet ?? [], t.dewSize);
         const field = this.condensation ? this.condensation.instances(frozen ? 0 : dt, t.dew, t.dewSize)
             : this.glassSnow && this.snow ? this.snow.instances(this.fieldInst) : this.motion.fieldInstances(this.fieldInst, t.busSpeed);
         const u = nebbiaFrameUniforms(t, this.motion.shake(), this.spot, this.W, this.H, this.clock.time, aqua, this.daylight);
-        this.gl.render(this.mask.ctx, this.mask.breath.active ? this.mask.breath : null, this.motion.drops, field, u, this.condensation?.changed ?? this.snow?.changed ?? true);
+        this.gl.render(this.mask.ctx, this.mask.breath.active ? this.mask.breath : null, this.motion.drops, field, u, this.condensation?.changed ?? (this.glassSnow ? this.snow?.changed : undefined) ?? true);
         if (this.snow) this.gl.drawFlakes(...this.snow.flakeInstances(this.mask.ice ?? []), u.glassShift);
         if (this.fireflies) this.gl.drawFireflies(...this.fireflies.step(frozen ? 0 : dt));
         if (!this.firstDrawn) { this.firstDrawn = true; this.input.onFirstFrame(); }

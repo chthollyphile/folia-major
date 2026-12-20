@@ -1,5 +1,5 @@
 import React from 'react';
-import { Group, Row, Segmented, Value, type SettingsGroupDef } from '../../modal/settings/kit';
+import { Group, Row, Segmented, type SettingsGroupDef } from '../../modal/settings/kit';
 import { type VisualizerSettingsPanelProps } from '../definition';
 import { usePlayerChromeSettingsStore } from '../../../stores/usePlayerChromeSettingsStore';
 import { percent, SliderRow, times, ToggleRow } from '../panelRows';
@@ -9,6 +9,7 @@ import {
     NEBBIA_APPEAR_STYLES,
     NEBBIA_BEHIND,
     NEBBIA_FADE_STYLES,
+    NEBBIA_GLASS,
     NEBBIA_LAYOUTS,
     NEBBIA_LIMITS,
     NEBBIA_RAIN,
@@ -25,7 +26,7 @@ import {
 // 窗外（车、霓虹、聚光灯），窗外画哪几样在最上面那组（聚光灯、楼群、光斑、车灯、马路各一个开关，雨斜着、竖直或不下），渲染（分辨率，
 // 默认跟随全局）。用设置窗口的共用控件画成几组。
 // 窗外选了水族箱时多三个滑块（水母数量、大小、气泡多少），开关和雨换成水族箱的说法（同一组位，见 nebbiaAquaGlsl.ts）。
-// 前面雾玻璃上的水跟窗外绑定，单独一组：这里只报当前是哪一款（雨窗 / 凝露 / 融雪），下面跟着那款自己的滑块（小雨点密度、大雨点大小 / 冷凝水珠多少、大小、高光 / 落雪多少、大小、化得多快）；换窗外就一起换。
+// 前面雾玻璃上的水单独一组：雨窗（小雨点密度、大雨点大小）、凝露（冷凝水珠多少、大小、高光）或融雪（落雪多少、大小、化得多快）；换窗外不动玻璃。
 
 export const NEBBIA_APPEAR_LABEL_KEYS: Record<NebbiaAppearStyle, string> = {
     write: 'options.nebbiaAppearWrite',
@@ -159,7 +160,6 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                     <Segmented<NebbiaTuning['behind']>
                         value={resolved.behind}
                         options={NEBBIA_BEHIND.map(behind => ({ value: behind, label: t(`options.nebbiaBehind_${behind}`) }))}
-                        // 玻璃和动感效果都跟窗外绑定：换窗外时玻璃由 normalize 按 NEBBIA_GLASS_FOR 一起换
                         onChange={behind => onTuningChange({ behind })}
                     />
                 </Row>
@@ -174,10 +174,10 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                         onChange={next => onTuningChange({ scenery: NEBBIA_SCENERY.filter(c => (c === part ? next : resolved.scenery.includes(c))) })}
                     />
                 ))}
-                {/* 街景的雨只画在聚光灯光柱里（被照亮的雨丝），聚光灯关着或强度为 0 时这项看不出来；水族箱的细气泡不看聚光灯；雪窗时街景窗外不下雨，这项不管用 */}
+                {/* 街景的雨只画在聚光灯光柱里（被照亮的雨丝），聚光灯关着或强度为 0 时这项看不出来；水族箱的细气泡不看聚光灯；雪窗或雪夜街道时街景窗外不下雨，这项不管用 */}
                 <Row label={t(rainKey)} note={t(`${rainKey}Hint`)}>
                     <Segmented<NebbiaTuning['rain']>
-                        disabled={resolved.behind === 'backdrop' || (!aquarium && (resolved.glass === 'snow' || !resolved.scenery.includes('spot') || resolved.spot <= 0))}
+                        disabled={resolved.behind === 'backdrop' || (!aquarium && (resolved.glass === 'snow' || snowNight || !resolved.scenery.includes('spot') || resolved.spot <= 0))}
                         value={resolved.rain}
                         options={NEBBIA_RAIN.map(rain => ({ value: rain, label: t(`${rainKey}_${rain}`) }))}
                         onChange={rain => onTuningChange({ rain })}
@@ -205,8 +205,11 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
             <Group def={WINDOW_GROUP}>{sliders(aquarium ? AQUA_WINDOW_SLIDERS : WINDOW_SLIDERS)}{snowNight && sliders(SNOW_GROUND_SLIDERS)}</Group>
             <Group def={GLASS_GROUP}>
                 <Row label={t('options.nebbiaGlassStyle')} note={t('options.nebbiaGlassHint')}>
-                    {/* 玻璃跟窗外绑定：这里只报当前是哪一款，不能单独改（换窗外就一起换） */}
-                    <Value>{t(`options.nebbiaGlass_${resolved.glass}`)}</Value>
+                    <Segmented<NebbiaTuning['glass']>
+                        value={resolved.glass}
+                        options={NEBBIA_GLASS.map(glass => ({ value: glass, label: t(`options.nebbiaGlass_${glass}`) }))}
+                        onChange={glass => onTuningChange({ glass })}
+                    />
                 </Row>
                 {sliders(GLASS_SLIDERS[resolved.glass])}
             </Group>
