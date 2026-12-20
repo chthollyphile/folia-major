@@ -67,7 +67,7 @@ const launch = () => {
             url: (name: string, rest = '') => `folia-mod://spotify/_media/${name}/${rest}`,
             serve: (name: string, handler: AnyHandler) => { media.set(name, handler); return () => {}; },
         },
-        rpc: { handle: (name: string, handler: AnyHandler) => { rpc.set(name, handler); } },
+        rpc: { handle: (name: string, handler: AnyHandler) => { rpc.set(name, handler); }, send: vi.fn() },
         onPlayersOrphaned: (handler: AnyHandler) => { orphaned.push(handler); return () => {}; },
         onBeforeQuit: (handler: AnyHandler) => {
             beforeQuit.push(handler);

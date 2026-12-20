@@ -155,6 +155,11 @@ export const FORMAL_MODELS = [
         model: 'test/formal/automixProfileScope.model.test.ts',
         invariants: '同一曲目、音质与授权共用查找；循环更新授权后，仅当前地址进入预取缓存和分析',
     },
+    {
+        module: 'sources/spotify/main/connect.cjs',
+        model: 'test/formal/spotifyConnect.model.test.ts',
+        invariants: '同一时刻最多一个打开的 dealer WebSocket 和最多一个在飞的 connect-state PUT；ready 状态必有打开的 socket；覆盖连接握手超时、心跳 ping/pong 超时、PUT 401/404 重连与旧 PUT 在新连接上回 404 不误杀新连接；stop/dispose 后旧 epoch 的异步回调不改状态、不建新资源；dispose 后进入 stopped 且无残留 socket 和定时器；放着不管最终停在稳定态',
+    },
 ];
 
 /** 模型文件放在这里，文件名以这个结尾。 */

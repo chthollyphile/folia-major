@@ -71,4 +71,8 @@ export function createSpotifyApiBridge(options: {
     onSoloistActive?: (active: boolean) => void;
     /** Registers what stops Soloist when the process ends without quitting. */
     onProcessExit?: (stop: () => void) => void;
+    /** Receives normalized remote commands pushed by Spotify Connect. */
+    onConnectCommand?: (command: Record<string, unknown>) => void;
+    /** Resolves Electron's system proxy rule (PAC string) for a given URL. */
+    resolveProxy?: (url: string) => Promise<string>;
 }): SpotifyApiBridge;

@@ -102,6 +102,8 @@ const { bindSafeNetFetch } = require('./safeNetFetch.cjs');
 // Electron's net.fetch, except that a status no Response can hold rejects instead of crashing main (safeNetFetch.cjs).
 const safeNetFetch = bindSafeNetFetch(electronNet);
 const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
+const { describeCachedBlockmapCheck, getUpdaterCacheDir, removeStaleCachedBlockmap } = require('./updateCachedBlockmap.cjs');
+const { createUpdateLog } = require('./updateLog.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
 const { removeAudioCacheFileOfSize } = require('./audioCacheRemove.cjs');
 const { createAnalysisHost } = require('./analysis/host.cjs');
@@ -4091,6 +4093,35 @@ function isPackagedUpdateRuntime() {
 // Which of the updater's downloads (only the changed blocks, or the whole installer) is running.
 const updateDownloadPhase = createUpdateDownloadPhase();
 let lastUpdateDownloadMode = null;
+let updateLog = null;
+
+function getUpdateLog() {
+  if (!updateLog) {
+    updateLog = createUpdateLog({ filePath: path.join(app.getPath('userData'), 'logs', 'updater.log') });
+  }
+  return updateLog;
+}
+
+// Run before every download the updater starts: removes a cached blockmap that does not describe the
+// cached installer, which would make the differential download fail (electron/updateCachedBlockmap.cjs).
+// Not during a download, which has read its blockmap already.
+function prepareUpdaterCacheForDownload() {
+  if (process.platform !== 'win32' || updateState.status === 'downloading') {
+    return;
+  }
+  const cacheDir = getUpdaterCacheDir({
+    resourcesPath: process.resourcesPath,
+    localAppData: process.env.LOCALAPPDATA,
+    homeDir: app.getPath('home'),
+  });
+  if (!cacheDir) {
+    return;
+  }
+  const line = describeCachedBlockmapCheck(removeStaleCachedBlockmap(cacheDir), app.getVersion());
+  if (line) {
+    getUpdateLog()[line.level](line.text);
+  }
+}
 
 const updateState = {
   status: 'idle',
@@ -4170,6 +4201,7 @@ function setupAutoUpdater() {
     return;
   }
 
+  updater.logger = getUpdateLog();
   updater.autoDownload = false;
   if (getCurrentReleaseChannel().updateEnabled) {
     configureAutoUpdaterChannel(updater);
@@ -4216,9 +4248,9 @@ function setupAutoUpdater() {
   updater.on('download-progress', (progress) => {
     const { mode, fallback } = updateDownloadPhase.phaseOf(progress);
     if (mode !== null && mode !== lastUpdateDownloadMode) {
-      console.info(fallback
-        ? '[Updater] Differential download failed, downloading the full installer'
-        : `[Updater] Downloading the update: ${mode}`);
+      getUpdateLog().info(fallback
+        ? 'Differential download failed, downloading the full installer'
+        : `Downloading the update: ${mode}`);
       lastUpdateDownloadMode = mode;
     }
     setUpdateState({
@@ -4328,6 +4360,7 @@ async function downloadAvailableUpdate() {
   try {
     // The updater hands back the running download instead of starting another: only a new one starts over.
     if (updateState.status !== 'downloading') {
+      prepareUpdaterCacheForDownload();
       updateDownloadPhase.restart();
       lastUpdateDownloadMode = null;
     }
@@ -4387,6 +4420,10 @@ async function checkForUpdates({ manual = false } = {}) {
     }
 
     updater.autoDownload = getAutoUpdateEnabled();
+    if (updater.autoDownload) {
+      // The updater starts the download itself when the check finds an update.
+      prepareUpdaterCacheForDownload();
+    }
     await runUpdaterCheck(updater);
   } catch (error) {
     // GitHub could not be read: the public proxies can still say whether there is a new version.

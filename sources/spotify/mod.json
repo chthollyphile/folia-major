@@ -9,6 +9,7 @@
   "main": "index.cjs",
   "locales": "locales",
   "native": ["librespot"],
+  "permissions": ["playback.control"],
   "sources": [
     {
       "id": "spotify",
