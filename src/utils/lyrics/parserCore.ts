@@ -878,7 +878,17 @@ export const parseEnhancedLRC = (
     );
 
     const lines: Line[] = sortedDrafts.map((draft, index) => {
-        let lineEndTime = Math.max(draft.endTime ?? sortedDrafts[index + 1]?.startTime ?? (draft.startTime + 5), draft.startTime + 0.001);
+        const nextStartTime = sortedDrafts.at(index + 1)?.startTime;
+        // Without an end tag the last word would be held until the next line, through an instrumental break too.
+        // The later of two estimates: the whole line's, as for plain LRC, and the last word's, which may start late.
+        const lastWord = draft.words.at(-1);
+        const estimatedEndTime = nextStartTime === undefined
+            ? draft.startTime + 5
+            : Math.max(
+                estimateLrcLineEndTime(draft.fullText, draft.startTime, nextStartTime),
+                lastWord ? estimateLrcLineEndTime(lastWord.text, lastWord.startTime, nextStartTime) : draft.startTime
+            );
+        let lineEndTime = Math.max(draft.endTime ?? estimatedEndTime, draft.startTime + 0.001);
 
         const words = draft.words.length > 0
             ? draft.words.map((word, wordIndex) => {

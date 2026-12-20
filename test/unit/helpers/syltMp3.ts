@@ -6,7 +6,8 @@ export interface SyltEntry {
     text: string;
 }
 
-/** ID3 SYLT time stamp formats. */
+/** ID3 SYLT time stamp formats; the standard does not define 0. */
+export const SYLT_FORMAT_UNSET = 0;
 export const SYLT_MPEG_FRAMES = 1;
 export const SYLT_MILLISECONDS = 2;
 

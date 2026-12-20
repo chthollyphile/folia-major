@@ -291,7 +291,7 @@
     "googlevideo": "4.1.1",
     "koffi": "^3.3.1",
     "kugoumusicapi": "https://github.com/MakcRe/KuGouMusicApi/archive/refs/tags/v1.6.0.tar.gz",
-    "music-metadata": "13.3.0",
+    "music-metadata": "13.6.2",
     "ws": "^8.21.3",
     "youtubei.js": "18.1.0"
   },
