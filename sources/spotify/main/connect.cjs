@@ -1,4 +1,7 @@
 const crypto = require('node:crypto');
+const http = require('node:http');
+const https = require('node:https');
+const tls = require('node:tls');
 const WebSocket = require('ws');
 const { describeError } = require('./errors.cjs');
 const {
@@ -27,11 +30,71 @@ const INITIAL_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_PUT_RECONNECT_FAILURES = 5;
 
+/** Parses the first usable HTTP/HTTPS proxy entry from Electron's PAC-style `resolveProxy` string. */
+function parseHttpProxy(proxyString) {
+    if (typeof proxyString !== 'string' || !proxyString.trim()) return null;
+    for (const part of proxyString.split(';')) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const [rawKind, rawTarget] = trimmed.split(/\s+/);
+        const kind = rawKind?.toUpperCase();
+        if (kind === 'DIRECT') return null;
+        if ((kind !== 'PROXY' && kind !== 'HTTP' && kind !== 'HTTPS') || !rawTarget) continue;
+        const match = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(rawTarget);
+        if (!match) continue;
+        const host = match[1].startsWith('[') ? match[1].slice(1, -1) : match[1];
+        const port = Number(match[2]);
+        if (!host || !Number.isInteger(port) || port <= 0 || port > 65535) continue;
+        return { protocol: kind === 'HTTPS' ? 'https' : 'http', host, port };
+    }
+    return null;
+}
+
+/** Creates an `https.Agent` that tunnels TLS WebSocket connections through an HTTP(S) CONNECT proxy. */
+function createConnectProxyAgent(proxy) {
+    const agent = new https.Agent({ keepAlive: false });
+    agent.createConnection = (options, callback) => {
+        let settled = false;
+        const finish = (err, socket) => {
+            if (settled) return;
+            settled = true;
+            callback(err, socket);
+        };
+        const targetHost = options.host || options.hostname;
+        const targetPort = Number(options.port) || 443;
+        const authority = targetHost.includes(':') ? `[${targetHost}]:${targetPort}` : `${targetHost}:${targetPort}`;
+        const requester = proxy.protocol === 'https' ? https : http;
+        const req = requester.request({
+            host: proxy.host,
+            port: proxy.port,
+            method: 'CONNECT',
+            path: authority,
+            headers: { Host: authority },
+        });
+        req.once('connect', (res, tunnelSocket) => {
+            if (res.statusCode !== 200) {
+                tunnelSocket.destroy();
+                finish(new Error(`Proxy CONNECT failed with HTTP ${res.statusCode}`));
+                return;
+            }
+            const tlsSocket = tls.connect({
+                socket: tunnelSocket,
+                servername: options.servername || targetHost,
+            });
+            finish(null, tlsSocket);
+        });
+        req.once('error', err => finish(err));
+        req.end();
+    };
+    return agent;
+}
+
 /** Creates the main-process Spotify Connect state machine and dealer transport. */
 function createSpotifyConnect({
     accessToken,
     deviceId,
     fetch,
+    resolveProxy = null,
     isEligible = () => true,
     onCommand = () => {},
     WebSocketClass = WebSocket,
@@ -53,6 +116,7 @@ function createSpotifyConnect({
     let backoffMs = INITIAL_BACKOFF_MS;
     let consecutivePutAuthFailures = 0;
     let halted = false;
+    let connectWarned = false;
     let lastReport = null;
     let inFlight = false;
     let putAbort = null;
@@ -86,6 +150,12 @@ function createSpotifyConnect({
         if (reconnectTimer === null) return;
         clearTimer(reconnectTimer);
         reconnectTimer = null;
+    };
+
+    const warnConnectOnce = message => {
+        if (connectWarned) return;
+        connectWarned = true;
+        warn(message);
     };
 
     const abortPut = () => {
@@ -261,6 +331,7 @@ function createSpotifyConnect({
             if (typeof nextId === 'string' && nextId && nextId !== connectionId) {
                 connectionId = nextId;
                 phase = 'ready';
+                connectWarned = false;
                 clearConnectTimer();
                 clearPing();
                 clearPong();
@@ -352,13 +423,15 @@ function createSpotifyConnect({
         connectTimer = setTimer(() => {
             connectTimer = null;
             if (currentEpoch !== epoch || phase !== 'connecting') return;
-            warn('[Spotify] Connect dealer handshake timed out; reconnecting');
+            warnConnectOnce('[Spotify] Connect dealer handshake timed out; reconnecting');
             closeSocket();
             scheduleReconnect(currentEpoch);
         }, CONNECT_TIMEOUT_MS);
-        Promise.resolve()
-            .then(() => accessToken())
-            .then(token => {
+        const resolveProxyRule = resolveProxy
+            ? Promise.resolve().then(() => resolveProxy('https://dealer.spotify.com/')).catch(() => 'DIRECT')
+            : Promise.resolve('DIRECT');
+        Promise.all([Promise.resolve().then(() => accessToken()), resolveProxyRule])
+            .then(([token, proxyRule]) => {
                 if (currentEpoch !== epoch || phase === 'stopped') return;
                 if (!isEligible()) {
                     clearConnectTimer();
@@ -366,12 +439,15 @@ function createSpotifyConnect({
                     return;
                 }
                 const url = `${DEALER_URL}?access_token=${encodeURIComponent(token)}`;
+                const proxy = parseHttpProxy(proxyRule);
                 let ws;
                 try {
-                    ws = new WebSocketClass(url);
+                    ws = proxy
+                        ? new WebSocketClass(url, { agent: createConnectProxyAgent(proxy) })
+                        : new WebSocketClass(url);
                 } catch (error) {
                     clearConnectTimer();
-                    warn(`[Spotify] Connect dealer failed to open: ${describeError(error)}`);
+                    warnConnectOnce(`[Spotify] Connect dealer failed to open: ${describeError(error)}`);
                     scheduleReconnect(currentEpoch);
                     return;
                 }
@@ -379,7 +455,7 @@ function createSpotifyConnect({
                 ws.on('message', raw => handleMessage(ws, raw, currentEpoch));
                 ws.on('error', error => {
                     if (currentEpoch !== epoch || ws !== socket) return;
-                    warn(`[Spotify] Connect dealer error: ${describeError(error)}`);
+                    warnConnectOnce(`[Spotify] Connect dealer error: ${describeError(error)}`);
                 });
                 ws.on('close', () => {
                     if (currentEpoch !== epoch || ws !== socket) return;
@@ -394,7 +470,7 @@ function createSpotifyConnect({
             }, error => {
                 if (currentEpoch !== epoch || phase === 'stopped') return;
                 clearConnectTimer();
-                warn(`[Spotify] Connect could not obtain token: ${describeError(error)}`);
+                warnConnectOnce(`[Spotify] Connect could not obtain token: ${describeError(error)}`);
                 scheduleReconnect(currentEpoch);
             });
     };
@@ -405,6 +481,7 @@ function createSpotifyConnect({
         pendingReason = null;
         inFlight = false;
         halted = false;
+        connectWarned = false;
         consecutivePutAuthFailures = 0;
         clearReconnect();
         closeSocket();
@@ -421,6 +498,7 @@ function createSpotifyConnect({
                 return;
             }
             halted = false;
+            connectWarned = false;
             consecutivePutAuthFailures = 0;
             if (phase === 'connecting' || phase === 'ready') return;
             backoffMs = INITIAL_BACKOFF_MS;
@@ -482,5 +560,6 @@ module.exports = {
     normalizeReport,
     parseDealerCommand,
     buildPutStateBody,
+    parseHttpProxy,
     createSpotifyConnect,
 };

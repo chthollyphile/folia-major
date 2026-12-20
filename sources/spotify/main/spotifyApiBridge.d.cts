@@ -73,4 +73,6 @@ export function createSpotifyApiBridge(options: {
     onProcessExit?: (stop: () => void) => void;
     /** Receives normalized remote commands pushed by Spotify Connect. */
     onConnectCommand?: (command: Record<string, unknown>) => void;
+    /** Resolves Electron's system proxy rule (PAC string) for a given URL. */
+    resolveProxy?: (url: string) => Promise<string>;
 }): SpotifyApiBridge;

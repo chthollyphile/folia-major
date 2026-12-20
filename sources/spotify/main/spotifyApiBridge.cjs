@@ -119,7 +119,7 @@ function createSpotifyApiBridge({
   loadLibrespot, audioUrl, onRenewing = () => {},
   audioDirectory, onAudioKept, wait = ms => new Promise(resolve => { setTimeout(resolve, ms); }),
   soloistPaths, chooseSoloistFile, soloist: givenSoloist, onSoloistActive, onProcessExit,
-  onConnectCommand,
+  onConnectCommand, resolveProxy,
 }) {
   const repo = createSpotifySessionRepository({ store, safeStorage, log, warn });
   const soloist = givenSoloist ?? (soloistPaths
@@ -320,6 +320,7 @@ function createSpotifyApiBridge({
     accessToken,
     deviceId,
     fetch,
+    resolveProxy,
     isEligible: () => Boolean(repo.get()) && playbackMode() === 'standard',
     ...(onConnectCommand ? { onCommand: onConnectCommand } : {}),
     now,
