@@ -101,7 +101,7 @@ const TRUST_DIALOG_LOCALE = {
         visualizerBeatEffects: '會改寫智慧動感模式的動感效果（visualizer.beatEffects）：模組可以開關各歌詞樣式的動感效果、調整強度。智慧動感模式本身（關閉 / 只用已分析 / 開啟）始終由你決定；但在「開啟」下，模組開啟的效果會讓 GPU 為沒分析過的歌做相應的分析（按鼓點的效果要分離鼓聲）。',
         visualizerBackground: '會切換你的背景（visualizer.background）：模組可以替你換播放頁的背景，和你在背景選擇器裡切換一樣。各背景自己的圖片和選項不受影響，在播放頁隨時可以換回。',
         visualizerAnimationIntensity: '會改寫動畫強度（visualizer.animationIntensity）：模組可以替你調整歌詞和背景動畫的強度，和你在播放頁面板裡調整一樣。隨時可以改回。',
-        visualizerScene: '會切換你的播放頁場景（visualizer.scene）：模組可以替你選一個場景或關掉場景，和你在播放頁面板的「場景」列裡切換一樣。場景自己的畫質、設定和座位圖不受影響，在播放頁隨時可以換回。',
+        visualizerScene: '會切換你的播放頁場景（visualizer.scene）：模組可以替你選一個場景或關掉場景，和你在播放頁面板的「場景」行裡切換一樣。場景自己的畫質、設定和座位圖不受影響，在播放頁隨時可以換回。',
         themeWrite: '會把模組自己的主題蓋在歌曲主題上（theme.write）：模組可以換掉播放頁的配色，不會改動你存下的主題。你一選主題就會撤下，在播放頁面板裡也可以隨時撤下。',
         location: '安裝位置：',
         fingerprint: '內容指紋：',
