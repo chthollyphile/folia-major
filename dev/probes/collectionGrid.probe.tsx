@@ -153,6 +153,7 @@ const CollectionGridProbe: React.FC = () => {
     React.useLayoutEffect(() => given.give(tracks, isArriving, hasGivenFailed), [given, hasGivenFailed, isArriving, tracks]);
     // The second page reads its tracks as the host has them read: through an online collection's resource.
     const status = useStatusMessageStore(state => state.message);
+    const currentName = usePlaybackStore(state => state.currentSong?.name ?? '');
     const request = usePlayingSongLocatorStore(state => state.request);
     const open = useCollectionNavigationStore(state => getActiveGridViewCollection(state.snapshot));
     const isLoadedOpen = open !== null && collectionKey(open) === collectionKey(LOADED);
@@ -196,6 +197,7 @@ const CollectionGridProbe: React.FC = () => {
             data-probe-open={isLoadedOpen ? 'loaded' : 'given'}
             data-probe-held={held}
             data-probe-read={readUpTo}
+            data-probe-current={currentName}
         >
             {/* 工具条必须在网格之上：GridView 是 fixed inset-0 z-[110]。 */}
             <div className="flex flex-wrap items-center gap-2 p-4" style={{ position: 'relative', zIndex: 200 }}>
@@ -271,6 +273,7 @@ const CollectionGridProbe: React.FC = () => {
                     isInteractive
                     onBack={() => {}}
                     onDone={() => {}}
+                    onSelectTrack={(track, queue) => usePlaybackStore.setState({ currentSong: track, playQueue: queue })}
                 />
             ) : (
                 <GridView
@@ -284,6 +287,7 @@ const CollectionGridProbe: React.FC = () => {
                     isInteractive
                     onBack={() => {}}
                     onDone={() => {}}
+                    onSelectTrack={(track, queue) => usePlaybackStore.setState({ currentSong: track, playQueue: queue })}
                 />
             )}
         </div>

@@ -369,3 +369,12 @@ test('a list that was read to its end is still whole after reading it anew has f
     await locate.click();
     await expect(component.locator(`[data-probe-status="${NOT_WHOLE}"]`)).toHaveCount(1);
 });
+
+test('double-clicking a song card starts it playing', async ({ mount, page }) => {
+    const component = await mount('collectionGrid');
+    await expect(page.locator('[data-folia-grid-item-id]').first()).toBeVisible();
+    await expect(component.locator('[data-probe-current=""]')).toHaveCount(1);
+    // The middle card at rest; a double click on it plays the song instead of only re-centring it.
+    await page.locator('[data-folia-grid-item-id]').filter({ hasText: 'Track 000' }).first().dblclick();
+    await expect(component.locator('[data-probe-current="Track 000"]')).toHaveCount(1);
+});
