@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.3**。
+当前契约版本：**Folium 2.4**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -2167,6 +2167,7 @@ is valid for one session only.
 | `title` | `string` | Song title. |
 | `artist` | `string` | Artists joined with ` / `, in the order the source gives them; '' when there are none. |
 | `album` | `string \| null` | Album name. |
+| `coverUrl?` | `string \| null` | Folium 2.4: cover image URL, or null when the song has none. Older hosts leave it out. |
 | `source` | `string \| null` | Where the song comes from: an Omni provider id, 'local', 'navidrome', … |
 | `ref` | `string \| null` | Opaque handle the host can turn back into the real song (playSong, enqueue, beforePlay.replaceWith). Valid for the session; null when the DTO was not built from a host song. |
 
@@ -4102,7 +4103,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 3 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 })
 ```
 
 ### FoliumId

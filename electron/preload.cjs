@@ -164,6 +164,18 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('wallpaper-displays-changed', listener);
     },
     setWallpaperHitRegions: (rects) => ipcRenderer.send('wallpaper-hit-regions', rects),
+    // Wallpaper mode: the typing window at a text field (electron/wallpaper/textInputOverlay.cjs).
+    // `close(sessionId)` always names the session, so a late answer cannot close the next field's.
+    wallpaperTextInput: {
+        open: (request) => ipcRenderer.invoke('wallpaper-text-input-open', request),
+        close: (sessionId) => ipcRenderer.invoke('wallpaper-text-input-close', sessionId),
+        reposition: (request) => ipcRenderer.send('wallpaper-text-input-reposition', request),
+        onEvent: (callback) => {
+            const listener = (_event, event) => callback(event);
+            ipcRenderer.on('wallpaper-text-input-event', listener);
+            return () => ipcRenderer.removeListener('wallpaper-text-input-event', listener);
+        },
+    },
     setPlaybackDisplaySleepBlockingActive: (active) => ipcRenderer.invoke('playback-display-sleep-set-active', active),
     getBackgroundThrottlingState: () => ipcRenderer.invoke('background-throttling-get'),
     onBackgroundThrottlingChanged: (callback) => {
