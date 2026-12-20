@@ -110,6 +110,7 @@ function createSpotifyConnect({
 }) {
     let phase = 'idle'; // 'idle' | 'connecting' | 'ready' | 'backoff' | 'stopped'
     let epoch = 0;
+    let connectAttempt = 0;
     let socket = null;
     let connectionId = null;
     let connectTimer = null;
@@ -435,9 +436,12 @@ function createSpotifyConnect({
         closeSocket();
         phase = 'connecting';
         const currentEpoch = epoch;
+        connectAttempt += 1;
+        const attempt = connectAttempt;
         connectTimer = setTimer(() => {
             connectTimer = null;
-            if (currentEpoch !== epoch || phase !== 'connecting') return;
+            if (currentEpoch !== epoch || attempt !== connectAttempt || phase !== 'connecting') return;
+            connectAttempt += 1;
             warnConnectOnce('[Spotify] Connect dealer handshake timed out; reconnecting');
             closeSocket();
             scheduleReconnect(currentEpoch);
@@ -447,7 +451,7 @@ function createSpotifyConnect({
             : Promise.resolve('DIRECT');
         Promise.all([Promise.resolve().then(() => accessToken()), resolveProxyRule])
             .then(([token, proxyRule]) => {
-                if (currentEpoch !== epoch || phase === 'stopped') return;
+                if (currentEpoch !== epoch || attempt !== connectAttempt || phase !== 'connecting') return;
                 if (!isEligible()) {
                     clearConnectTimer();
                     phase = 'idle';
@@ -483,7 +487,7 @@ function createSpotifyConnect({
                     scheduleReconnect(currentEpoch);
                 });
             }, error => {
-                if (currentEpoch !== epoch || phase === 'stopped') return;
+                if (currentEpoch !== epoch || attempt !== connectAttempt || phase !== 'connecting') return;
                 clearConnectTimer();
                 warnConnectOnce(`[Spotify] Connect could not obtain token: ${describeError(error)}`);
                 scheduleReconnect(currentEpoch);
@@ -493,6 +497,7 @@ function createSpotifyConnect({
     const stop = () => {
         if (phase === 'stopped') return;
         epoch += 1;
+        connectAttempt += 1;
         pendingReason = null;
         inFlight = false;
         halted = false;
@@ -525,6 +530,7 @@ function createSpotifyConnect({
         /** Permanently shuts down Connect when the source is unloaded. */
         dispose() {
             epoch += 1;
+            connectAttempt += 1;
             pendingReason = null;
             inFlight = false;
             halted = false;

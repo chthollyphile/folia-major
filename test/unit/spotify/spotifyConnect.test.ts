@@ -830,6 +830,65 @@ describe('Spotify Connect main module (connect.cjs)', () => {
         connect.dispose();
         expect(timers.size).toBe(0);
     });
+
+    it('ignores late token or proxy results that resolve after connecting has already timed out', async () => {
+        FakeSocket.instances = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let nextTimerId = 1;
+        let resolveLateProxy: ((rule: string) => void) | null = null;
+        let proxyCall = 0;
+
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => 'd'.repeat(40),
+            fetch: async () => new Response('{}', { status: 200 }),
+            resolveProxy: () => {
+                proxyCall += 1;
+                if (proxyCall === 1) {
+                    return new Promise<string>(resolve => { resolveLateProxy = resolve; });
+                }
+                return Promise.resolve('DIRECT');
+            },
+            WebSocketClass: FakeSocket,
+            setTimer: (fn: () => void, ms: number) => {
+                const id = nextTimerId;
+                nextTimerId += 1;
+                timers.set(id, { fn, ms });
+                return id;
+            },
+            clearTimer: (id: number) => { timers.delete(id); },
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('connecting');
+        expect(FakeSocket.instances).toHaveLength(0);
+
+        // 15s connecting timeout fires before resolveProxy settles -> enters backoff
+        const handshakeTimeout = Array.from(timers.entries()).find(([, t]) => t.ms === 15_000)!;
+        timers.delete(handshakeTimeout[0]);
+        handshakeTimeout[1].fn();
+        expect(connect.status().phase).toBe('backoff');
+
+        // Late proxy resolution from timed-out attempt must NOT open a socket
+        resolveLateProxy!('DIRECT');
+        await flushMicrotasks();
+        expect(FakeSocket.instances).toHaveLength(0);
+        expect(connect.status().phase).toBe('backoff');
+
+        // Scheduled retry opens exactly one socket cleanly
+        const backoff = Array.from(timers.entries()).find(([, t]) => t.ms === 2000)!;
+        timers.delete(backoff[0]);
+        backoff[1].fn();
+        await flushMicrotasks();
+        expect(FakeSocket.instances).toHaveLength(1);
+        expect(connect.status().phase).toBe('connecting');
+
+        connect.dispose();
+        expect(timers.size).toBe(0);
+    });
 });
 
 describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {

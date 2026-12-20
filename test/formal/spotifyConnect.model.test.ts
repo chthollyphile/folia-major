@@ -61,7 +61,7 @@ interface System {
 }
 
 const flush = async () => {
-    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
 };
 
 const openSockets = (s: System) => s.sockets.filter(ws => !ws.closed);
