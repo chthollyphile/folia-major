@@ -63,7 +63,7 @@ const getPlanner = () => {
 
 /**
  * 登记一个使用方：这个字体键（字体 + 显示字重）的笔画要用了。chars 可选，是它自己正在显示的文本（不在播放歌词里的也会算，如预览、试玩台）；
- * 文本变了就重新登记。返回取消登记；没有使用方时服务不算、不下载模型。
+ * 文本变了就重新登记。返回取消登记；没有使用方时服务不算、不读模型。
  */
 export const registerFontStrokesConsumer = ({ fontKey, chars }: { fontKey: string; chars?: string }): (() => void) => getPlanner().register(fontKey, chars);
 

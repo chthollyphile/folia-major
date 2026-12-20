@@ -7,7 +7,7 @@ import { BUILTIN_FONT_STACKS, normalizeFontFamilyStack } from '../../utils/fontS
 // 没有自定义字体时只有内置样式（b:）。字重 = 显示字重取整、夹到 100..900（只有一个字重的字体照样按这个字重存：画出来的是 Chromium 合成粗体）。
 // 键形如 `m<rev>|f<格式>|<字体>|w<字重>`，能反推出画字用的 CSS 字体栈（fontStackOfKey）和字重（fontWeightOfKey），所以登记使用方时只传键。
 
-/** 推理模型的版本：electron/analysis/strokesModelFetch.cjs 里 HF_REVISION 的前 8 位（单测核对两边一致）。 */
+/** 推理模型的版本：shared/modelManifest.json 里笔顺模型上游（HuggingFace 提交）的前 8 位（单测核对两边一致）。换权重时跟着改，旧笔画不再命中。 */
 export const STROKES_MODEL_REV = '59909ddd';
 /**
  * 存盘格式的版本：编码、轮廓算法、延伸半径任何一项变了都要加一，旧数据不再命中、后台重算。2：轮廓改存 400 的笔身（不再往墨外延伸 0.06 em）。

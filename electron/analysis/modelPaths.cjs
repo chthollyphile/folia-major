@@ -9,9 +9,9 @@ const fs = require('fs');
 // apart the symptom was a settings page promising an engine the worker had no weights for, so they are one
 // function rather than two identical-looking ones.
 //
-// Both models ship inside the installer now, and are read from its models directory alone: Beat This!
+// Every model ships inside the installer and is read from its models directory alone: Beat This!
 // final0 and htdemucs, each as its WebGPU export, which the renderer's GPU runtime and the worker's MNN
-// both read. Nothing is downloaded any more; what earlier versions downloaded is deleted
+// both read, and 雾笺's two stroke models. Nothing is downloaded any more; what earlier versions downloaded is deleted
 // (removeDownloadedLeftovers).
 
 /** Every model this app runs. modelsPresent answers for each. */
@@ -29,10 +29,9 @@ const MODEL_FILES = {
     beat_this: 'beat_this-wgsl.bin',
     htdemucs: 'htdemucs-wgsl.bin',
     htdemucs_gpu: 'htdemucs-wgsl.bin',
-    // 雾笺's font strokes (bihua full6 + own2, FOLIABTW). Not in MODEL_NAMES: they do not ship yet, and
-    // modelsPresent answers for the shipped models only; a dev checkout puts them into models/ by hand, else
-    // strokesModelFetch.cjs downloads them into userData/models. Never add these names to LEGACY_FILES:
-    // that directory is swept at startup.
+    // 雾笺's font strokes (bihua full6 + own2, FOLIABTW), shipped in the installer's models/ like the rest.
+    // Not in MODEL_NAMES: modelsPresent answers the analysis features (automix, 智能动感模式), and the
+    // stroke service finds out from its own IPC answer (null when either file is missing).
     strokes_full6: 'strokes-full6-wgsl.bin',
     strokes_own2: 'strokes-own2-wgsl.bin',
 };

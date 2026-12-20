@@ -72,9 +72,13 @@ describe('fontStrokesKey', () => {
         expect(fontLabelOfKey(fontStrokesKeyOf({ fontStyle: 'serif' }, 780))).toBe('serif 780');
         expect(fontLabelOfKey(fontStrokesKeyOf({ fontStyle: 'sans', fontFamily: 'FoliaUploadedLyricsFont_9' }, 400))).toBe('uploaded 9 400');
     });
-    it('模型版本号和下载脚本钉的 HuggingFace 提交一致', () => {
-        const { HF_REVISION } = createRequire(import.meta.url)('../../../../electron/analysis/strokesModelFetch.cjs') as { HF_REVISION: string };
-        expect(HF_REVISION).toMatch(/^[0-9a-f]{40}$/);
-        expect(HF_REVISION.startsWith(STROKES_MODEL_REV)).toBe(true);
+    it('模型版本号和清单里笔顺模型钉的 HuggingFace 提交一致', () => {
+        const { models } = createRequire(import.meta.url)('../../../../shared/modelManifest.json') as { models: { name: string, upstream: string }[] };
+        const strokes = models.filter(model => model.name.startsWith('strokes_'));
+        expect(strokes.map(model => model.name).sort()).toEqual(['strokes_full6', 'strokes_own2']);
+        for (const model of strokes) {
+            const revision = /\/tree\/([0-9a-f]{40})$/.exec(model.upstream)?.[1];
+            expect(revision?.startsWith(STROKES_MODEL_REV)).toBe(true);
+        }
     });
 });
