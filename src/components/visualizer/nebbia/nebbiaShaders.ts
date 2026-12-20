@@ -16,7 +16,7 @@ void main() { vUv = aPos * 0.5 + 0.5; vUv.y = 1.0 - vUv.y; gl_Position = vec4(aP
 
 // 窗外场景（nebbiaSceneGlsl.ts 或 nebbiaAquaGlsl.ts）读的 uniform，几个程序共用
 const sceneUniforms = (sceneGlsl: string) => /* glsl */ `precision highp float;
-uniform vec2 uRes, uSceneShift; uniform float uTime, uBus, uNeon;
+uniform vec2 uRes, uSceneShift; uniform float uTime, uBus, uNeon, uSnowNight, uDay, uSnowLight;
 uniform vec3 uSky0, uSky1, uLa, uLb, uLc;
 // 聚光灯：光源（远处楼底）、照到玻璃上的点、光斑半径，都在 scene 坐标；uSpotI 强度
 uniform vec2 uSpotSrc, uSpotSrc2, uSpotTgt; uniform float uSpotR, uSpotI;
@@ -202,7 +202,7 @@ void main() {
     lens += (lambert - 0.8) * vec3(0.3, 0.3, 0.32) + spec * vec3(0.3, 0.3, 0.33) * uGlint;
     if (uSeeThrough) {
       // 和 raindrop-fx 一样，水珠是一颗透镜，里面是折射过来的背景。透明时拿不到窗后面的画面，折射的还是雾笺自己的
-      // 窗外（选了水族箱折射水族箱，别的折射雨夜街景）。白雾时水珠不透明：街景比雾暗，和透出后面的字一样是暗的；
+      // 窗外（选了水族箱折射水族箱，别的折射细雨都市）。白雾时水珠不透明：街景比雾暗，和透出后面的字一样是暗的；
       // 深色雾时字透出的后面比雾亮，水珠也要以透出后面为主：街景留一半不到，边上一圈折射的暗边
       float dark = 1.0 - dot(uMistTint, vec3(0.333));
       float rimA = (1.0 - smoothstep(0.975, 0.995, comp.a)) * 0.21;
@@ -238,8 +238,8 @@ export const NEBBIA_MAIN_FS = MAIN_FS(true);
 export const NEBBIA_MAIN_FALLBACK_FS = MAIN_FS(false);
 
 /**
- * 窗外场景和玻璃用的雾的预渲染和主画面（自己算雾的那一版也在）：街景配雨窗就是上面几个，水族箱换场景 GLSL 另拼一份；
- * 凝露玻璃的主画面多编一段冷凝水珠的画法（NEBBIA_DEW），雾的预渲染不看玻璃。
+ * 窗外场景和玻璃用的雾的预渲染和主画面（自己算雾的那一版也在）：雨夜和雪夜共用这套街景 GLSL（雪夜的雨改由雪的精灵画），
+ * 水族箱换场景 GLSL 另拼一份；凝露玻璃的主画面多编一段冷凝水珠的画法（NEBBIA_DEW），雾的预渲染不看玻璃。
  */
 export const nebbiaSceneShaders = (scene: NebbiaWindowScene, glass: NebbiaGlass = 'rain') => {
     const dew = glass === 'dew';

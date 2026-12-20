@@ -9,7 +9,8 @@ import type { NebbiaGlass, NebbiaWindowScene } from './types';
 // 雾笺的着色器程序（雾的预渲染、主画面、水珠精灵、擦痕遮罩、楼群缓存的补画、静态噪声纹理、雪花、萤虫）在后台编：有 KHR_parallel_shader_compile 时提交了不等，
 // 每帧问一次编好没有，编好才查链接结果（查结果会一直等到编完，D3D11 上冷编要将近 1 秒）；没有这个扩展就当场等。
 // 运行时（nebbiaGl.ts）和启动时的预热（nebbiaShaderWarmup.ts）都从这里编：源码、属性位置一样，GPU 进程的程序缓存才对得上。
-// 雾的预渲染和主画面按窗外场景编（街景或水族箱）；楼群缓存的补画只有街景要；雪花（nebbiaSnowGl.ts）只有雪窗要，玻璃上的萤虫（nebbiaFireflyGl.ts）只有凝露要。
+// 雾的预渲染和主画面按窗外场景编（街景或水族箱）；楼群缓存的补画两套街景（雨夜、雪夜）都要；
+// 雪花（nebbiaSnowGl.ts）在雪窗或雪夜街道要（雪夜就是为了窗外下雪），玻璃上的萤虫（nebbiaFireflyGl.ts）只有凝露要。
 
 export interface NebbiaPrograms {
     /** 雾的预渲染；不能渲染到浮点纹理时没有（主画面自己算雾）。 */
@@ -22,7 +23,7 @@ export interface NebbiaPrograms {
     bldFill: WebGLProgram | null;
     /** 算静态噪声纹理（nebbiaNoiseTex.ts）。 */
     noise: WebGLProgram;
-    /** 雪窗的雪花（nebbiaSnowGl.ts）；别的玻璃没有。 */
+    /** 雪夜街道或融雪玻璃的雪花（nebbiaSnowGl.ts），窗外的落雪和贴窗的雪都在这一套里；别的没有。 */
     flake: WebGLProgram | null;
     /** 凝露玻璃上的萤虫（nebbiaFireflyGl.ts）；别的玻璃没有。 */
     firefly: WebGLProgram | null;
@@ -65,9 +66,10 @@ export class NebbiaProgramBuild {
             main: startProgram(gl, vs, frag(fogToFloat ? shaders.main : shaders.mainFallback), { aPos: 0 }),
             sprite: startProgram(gl, compileShader(gl, gl.VERTEX_SHADER, NEBBIA_SPRITE_VS), frag(NEBBIA_SPRITE_FS), { aCorner: 0, aRect: 1, aParam: 2 }),
             mask: startProgram(gl, compileShader(gl, gl.VERTEX_SHADER, NEBBIA_MASK_VS), frag(NEBBIA_MASK_FS), { aCorner: 0, aSeg: 1, aParam: 2 }),
-            bldFill: scene === 'night' ? startProgram(gl, vs, frag(NEBBIA_BLD_FILL_FS), { aPos: 0 }) : null,
+            bldFill: scene !== 'aquarium' ? startProgram(gl, vs, frag(NEBBIA_BLD_FILL_FS), { aPos: 0 }) : null,
             noise: startProgram(gl, vs, frag(NEBBIA_NOISE_FS), { aPos: 0 }),
-            flake: glass === 'snow' ? startProgram(gl, compileShader(gl, gl.VERTEX_SHADER, NEBBIA_FLAKE_VS), frag(NEBBIA_FLAKE_FS), { aCorner: 0, aA: 1, aB: 2, aC: 3 }) : null,
+            // 雪夜街道窗外的落雪和融雪玻璃上贴窗的雪都在雪花程序里画
+            flake: scene === 'snowNight' || glass === 'snow' ? startProgram(gl, compileShader(gl, gl.VERTEX_SHADER, NEBBIA_FLAKE_VS), frag(NEBBIA_FLAKE_FS), { aCorner: 0, aA: 1, aB: 2, aC: 3 }) : null,
             firefly: glass === 'dew' ? startProgram(gl, compileShader(gl, gl.VERTEX_SHADER, NEBBIA_FIREFLY_VS), frag(NEBBIA_FIREFLY_FS), { aCorner: 0, aA: 1, aB: 2, aC: 3 }) : null,
         };
     }
