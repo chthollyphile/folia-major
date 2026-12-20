@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.2**。
+当前契约版本：**Folium 2.4**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -2167,6 +2167,7 @@ is valid for one session only.
 | `title` | `string` | Song title. |
 | `artist` | `string` | Artists joined with ` / `, in the order the source gives them; '' when there are none. |
 | `album` | `string \| null` | Album name. |
+| `coverUrl?` | `string \| null` | Folium 2.4: cover image URL, or null when the song has none. Older hosts leave it out. |
 | `source` | `string \| null` | Where the song comes from: an Omni provider id, 'local', 'navidrome', … |
 | `ref` | `string \| null` | Opaque handle the host can turn back into the real song (playSong, enqueue, beforePlay.replaceWith). Valid for the session; null when the DTO was not built from a host song. |
 
@@ -3072,9 +3073,10 @@ Folium 2: one way to sign in (`auth@1.getLoginMethods`).
 | `label` | `FoliumText` | Its name. |
 | `icon?` | `string` | A picture in the mod's folder (`assets/login.svg`) or an https or data URL. |
 | `note?` | `FoliumText` | A line on what it is. |
-| `preferred?` | `boolean` | The one chosen at first. |
+| `preferred?` | `boolean` | The one chosen at first: a sign-in in the browser waits on it for the button. Folium 2.3: a sign-in by code starts with it at once (shows its form, where it has one), and the others stay there to switch to; a host before 2.3 has the person choose first in a sign-in by code. |
+| `form?` | `FoliumSourceLoginForm` | Folium 2.3: this way signs in with a form (a token or a cookie the user pastes), not with a code or the browser: choosing it shows the form and starts nothing, and the form's values go to `submitLoginMethodForm`. A source without `submitLoginMethodForm` has such a way left out. A host before 2.3 does not read it and would start the way as any other: offer such a way where `folium.host.folium.minor >= 3`. |
 
-相关：[FoliumText](#foliumtext)
+相关：[FoliumText](#foliumtext) · [FoliumSourceLoginForm](#foliumsourceloginform)
 
 ### FoliumSourceLoginTexts
 
@@ -3200,6 +3202,7 @@ Folium 2: `auth@1`. Every member but the first two is optional.
 | `startLogin?()` | `(methodId?: string): Promise<string>` | Starts a sign-in; resolves to its key. |
 | `getLoginForm?()` | `(): FoliumSourceLoginForm` | A form to sign in with, instead of a code. Synchronous. |
 | `submitLoginForm?()` | `(values: Record<string, string>): Promise<unknown>` | Signs in with the form's values. |
+| `submitLoginMethodForm?()` | `(methodId: string, values: Record<string, string>): Promise<unknown>` | Folium 2.3: signs in with the values of the form of the way `methodId` (`FoliumSourceLoginMethod.form`). A rejection stays on the form, as for `submitLoginForm`; once it resolves the host reads the account. |
 | `describeLoginFailure?()` | `(step: FoliumSourceLoginStep, error: unknown): FoliumSourceLoginFailure \| null` | The source's reading of a failed step; null to leave it to the host. Never throws. |
 | `createQr?()` | `(key: string): Promise<string>` | The picture of a sign-in code (a URL or a data URL). |
 | `openLoginPage?()` | `(key: string): Promise<void>` | Opens the sign-in page in the browser, instead of a code. |
@@ -4100,7 +4103,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 2 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 })
 ```
 
 ### FoliumId

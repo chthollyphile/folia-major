@@ -30,7 +30,8 @@ import {
 // 信息条横向（设置）：首页窄缝 / 书脊、完整信息条 / 书脊与首页的搜索框从块的横向缝隙裂开（轴 'y'，宽度是横条的高度）；
 // 面板、表单（有列表）与歌手 / 专辑海报仍是竖的开口（轴 'x'）。换轴时缝先合上、再在另一个方向张开（useBravaisSeam）。
 // 首页宽信息条（home-wide）：竖的首页窄缝在视口 ≥ 1100px 时换成 272px 的两栏（书背 + 目录页）。它是另一套内容，跨阈值时
-// 整条翻一次、开口补间到新宽度（与换等级同一条路）；横向的缝没有宽版。
+// 整条翻一次、开口补间到新宽度（与换等级同一条路）；横向的缝没有宽版。设置「首页宽信息条」（useLibraryWallLookStore 的
+// homeWideSeam）关掉时任何视口都是窄缝；开关时同样整条翻一次。
 
 /** 列表面板的开口：min(420, 视口 − 52)。 */
 export const BRAVAIS_PANEL_MAX_WIDTH = 420;
@@ -51,8 +52,10 @@ export const resolvePosterWidth = (viewportWidth: number) => Math.round(Math.max
 
 export type BravaisSeamContentVariant = BravaisSeamVariant | 'home-wide' | 'panel' | 'form' | 'search' | 'poster';
 
-/** 这个视口下首页窄缝用不用宽版（书背 + 目录页）。 */
-export const usesWideHomeSeam = (viewportWidth: number) => viewportWidth >= BRAVAIS_SEAM_HOME_WIDE_MIN_VIEWPORT_PX;
+/** 这个视口下首页窄缝用不用宽版（书背 + 目录页）；enabled 是设置「首页宽信息条」，关掉时始终用窄缝。 */
+export const usesWideHomeSeam = (viewportWidth: number, enabled = true) => (
+    enabled && viewportWidth >= BRAVAIS_SEAM_HOME_WIDE_MIN_VIEWPORT_PX
+);
 
 /** 信息条横向时走横向的那几套内容；面板、表单、海报总是竖的。 */
 const ROW_VARIANTS: ReadonlySet<BravaisSeamContentVariant> = new Set(['home', 'home-spine', 'full', 'spine', 'search']);
@@ -80,6 +83,8 @@ export type BravaisSeamTargetInput = {
     poster?: boolean;
     /** 信息条此刻横着开（useLibraryWallLookStore 的 seamDirection 按视口解析后的结果）。 */
     horizontal?: boolean;
+    /** 设置「首页宽信息条」（useLibraryWallLookStore 的 homeWideSeam）；不给按开。 */
+    homeWide?: boolean;
 };
 
 /** 这一刻的生效等级：过滤框、面板、表单都要求完整的缝。 */
@@ -106,7 +111,7 @@ export const resolveSeamTarget = (input: BravaisSeamTargetInput): { width: numbe
         return { width: resolvePosterWidth(input.viewportWidth), variant: 'poster' };
     }
     const variant = resolveSeamVariant(input.surface, level);
-    if (variant === 'home' && !row && usesWideHomeSeam(input.viewportWidth)) {
+    if (variant === 'home' && !row && usesWideHomeSeam(input.viewportWidth, input.homeWide ?? true)) {
         return { width: BRAVAIS_SEAM_HOME_WIDE_WIDTH, variant: 'home-wide' };
     }
     return { width: resolveSeamOpenWidth(input.surface, level, row ? 'y' : 'x'), variant };

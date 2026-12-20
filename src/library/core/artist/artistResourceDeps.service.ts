@@ -1,7 +1,7 @@
 import { omni } from '../../../services/onlineMusic/omni';
 import { getNavidromeConfig, navidromeApi } from '../../../services/navidromeService';
 import { getLocalCoverAssetUrl } from '../../../services/localCoverAssetUrl';
-import { applyLocalSongCoverDisplay, buildLocalQueue } from '../../../services/playbackAdapters';
+import { LIST_ROW_COVER_SIZE, applyLocalSongCoverDisplay, buildLocalQueue } from '../../../services/playbackAdapters';
 import type { ArtistResourceDeps } from './artistResource.service';
 
 // src/library/core/artist/artistResourceDeps.service.ts
@@ -28,7 +28,7 @@ export const createArtistResourceDeps = (t: ArtistResourceDeps['t']): ArtistReso
             const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, 512);
             return (song.useOnlineCover ? (song.onlineMetadata?.coverUrl || localCoverUrl) : localCoverUrl) || undefined;
         },
-        toTracks: (songs, catalog) => buildLocalQueue(songs, undefined, catalog),
+        toTracks: (songs, catalog) => buildLocalQueue(songs, undefined, catalog, LIST_ROW_COVER_SIZE),
         applyCover: (track, coverUrl) => applyLocalSongCoverDisplay(track, coverUrl),
     },
     t,

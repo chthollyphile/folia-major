@@ -167,6 +167,9 @@ describe('the scene on the right of the column', () => {
         expect(scene(null, 'waiting', { failed: true })).toBe('none');
         expect(scene('sign-in', 'choosing-method')).toBe('methods');
         expect(scene('sign-in', 'ready', { inBrowser: true })).toBe('browser-ready');
+        // A way that signs in with a form: its form, for a code or a browser sign-in alike.
+        expect(scene('sign-in', 'form')).toBe('form');
+        expect(scene('sign-in', 'form', { inBrowser: true })).toBe('form');
         expect(scene('account', null)).toBe('account');
         expect(scene('accountless', 'error', { failed: true })).toBe('accountless');
     });

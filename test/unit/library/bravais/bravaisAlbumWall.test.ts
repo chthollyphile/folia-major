@@ -48,6 +48,56 @@ describe('album cover art', () => {
     });
 });
 
+// #1507：本地专辑上自己没封面的歌由专辑借了封面（albumCoverLent），墙上把它们当没封面的歌，画专辑借出的那张——设了
+// 自定义专辑封面就是它；自带封面的歌照旧画自己的。宿主交来的 albumCoverUrl 就是借出的那张（resolveLocalCollectionTrackCover）。
+describe('album cover art with covers lent by a local album', () => {
+    const lent = (key: string, coverUrl: string): BravaisItem => ({ ...track(key, coverUrl), albumCoverLent: true });
+    const LOCAL = { lendsToCoverless: true };
+
+    it('draws the songs without a cover from the custom album cover, and the songs with one from their own', () => {
+        const items = assignAlbumCoverArt(
+            [track('a', 'own.jpg'), lent('b', 'blob:custom'), track('c', 'own.jpg'), lent('d', 'blob:custom')],
+            'blob:custom',
+            LOCAL,
+        );
+        expect(items.map(item => item.coverArt?.mode ?? 'full')).toEqual(['full', 'shard', 'shard', 'shard']);
+        expect(items[0].coverUrl).toBe('own.jpg');
+        expect(items[2].coverArt?.url).toBe('own.jpg');
+        expect(items[1]).toMatchObject({ coverUrl: 'blob:custom', coverArt: { mode: 'shard', url: 'blob:custom' } });
+        expect(items[3].coverArt?.url).toBe('blob:custom');
+    });
+
+    it('goes back to the automatic cover once the custom one is cleared', () => {
+        const items = assignAlbumCoverArt(
+            [track('a', 'own.jpg?size=512'), lent('b', 'own.jpg?size=512'), track('c', 'own.jpg')],
+            'own.jpg?size=512',
+            LOCAL,
+        );
+        expect(items.map(item => item.coverArt)).toEqual(Array(3).fill({ mode: 'mosaic', url: 'own.jpg?size=512' }));
+    });
+
+    it('makes a mosaic of the custom cover when no song of the album has a cover of its own', () => {
+        const items = assignAlbumCoverArt([lent('a', 'blob:custom'), lent('b', 'blob:custom')], 'blob:custom', LOCAL);
+        expect(items.map(item => item.coverArt)).toEqual(Array(2).fill({ mode: 'mosaic', url: 'blob:custom' }));
+    });
+
+    it('keeps the songs that all have the same cover of their own a mosaic of it, whatever the album\'s custom cover', () => {
+        const items = assignAlbumCoverArt([track('a', 'own.jpg'), track('b', 'own.jpg')], 'blob:custom', LOCAL);
+        expect(items.map(item => item.coverArt)).toEqual(Array(2).fill({ mode: 'mosaic', url: 'own.jpg' }));
+    });
+
+    it('takes the cover lent to the songs where the host gives none', () => {
+        const items = assignAlbumCoverArt([track('a', 'own.jpg'), lent('b', 'blob:custom')], undefined, LOCAL);
+        expect(items[1]).toMatchObject({ coverUrl: 'blob:custom', coverArt: { mode: 'shard', url: 'blob:custom' } });
+        expect(items[0].coverArt).toBeUndefined();
+    });
+    it('keeps an online or Navidrome album whose tracks all share another cover than the album\'s in shards, as before', () => {
+        const items = assignAlbumCoverArt([track('a', 'a.jpg'), track('b', 'a.jpg')], 'b.jpg');
+        expect(items.map(item => item.coverArt?.mode ?? 'full')).toEqual(['full', 'shard']);
+        expect(items[1].coverArt?.url).toBe('a.jpg');
+    });
+});
+
 describe('cover spots', () => {
     const side = 50;
     const pixels = (paint: (x: number, y: number) => number) => {

@@ -1,13 +1,19 @@
 import { AmllDbPlatform, LocalSong, LyricProviderSource, SongResult, UnifiedSong } from '../types';
 import { NavidromeSong } from '../types/navidrome';
 import type { LocalLibraryAssignment, LocalLibraryEntity } from '../types/localLibrary';
-import { buildLocalLibraryIndex, followEntityRedirect, type LocalLibraryIndex } from '../utils/localLibraryIndex';
+import { followEntityRedirect, getLocalLibraryIndex, type LocalLibraryIndex } from '../utils/localLibraryIndex';
 import { getLocalCoverAssetUrl } from './localCoverAssetUrl';
 import { buildLocalSourceRevision, buildNavidromeSourceRevision } from './playbackRecovery/sourceRevision';
 
 export type LocalLibraryDisplayCatalog = {
     entities: LocalLibraryEntity[];
     assignments: LocalLibraryAssignment[];
+    /**
+     * The cover of a local album (its entity id, redirects followed; `size` the local thumbnail asked for), lent to its
+     * songs that have none of their own
+     * (library/core/collection/cover/localAlbumCovers.service withLocalAlbumCovers). Absent: the songs' covers stay as they are.
+     */
+    albumCoverOf?: (albumEntityId: string, size?: number) => string | undefined;
 };
 
 export type ResolvedLocalSongMetadata = {
@@ -21,7 +27,7 @@ export const resolveLocalSongMetadata = (
     catalog: LocalLibraryDisplayCatalog,
     preparedIndex?: LocalLibraryIndex,
 ): ResolvedLocalSongMetadata => {
-    const index = preparedIndex || buildLocalLibraryIndex(catalog.entities, catalog.assignments);
+    const index = preparedIndex || getLocalLibraryIndex(catalog.entities, catalog.assignments);
     const assignment = index.assignmentsBySongId.get(songId);
     const artists = assignment?.artistEntityIds.flatMap(entityId => {
         const activeEntityId = followEntityRedirect(entityId, index.entitiesById);
@@ -96,16 +102,89 @@ const applyLocalLibraryAlbumDisplay = <T extends SongResult>(
     };
 };
 
-// Applies the complete local entity display model used by cards, queues, and CoverTab.
+/** Whether the song shows its album's cover for want of its own (see applyLocalAlbumCoverFallback). */
+export const isLocalAlbumCoverFallback = (song: SongResult | null | undefined): boolean => (
+    Boolean((song as UnifiedSong | null | undefined)?.albumCoverFallback)
+);
+
+/**
+ * A local song with no cover of its own shows the cover of the album the catalog puts it in now (not the album the song
+ * object last carried: a song moved to another album since takes that one's), marked as lent so that it is never taken
+ * for the song's own: a cover of its own always stands. A lent cover follows the album's (another one, or none any
+ * more). `coverSize` is the thumbnail asked for (list rows ask for the small one); left out, a lent cover keeps the size
+ * it was lent at. Without the catalog's `albumCoverOf`, or for a song that is not local, the song is returned as it is.
+ */
+export const applyLocalAlbumCoverFallback = <T extends SongResult>(
+    song: T,
+    catalog: LocalLibraryDisplayCatalog | undefined,
+    preparedIndex?: LocalLibraryIndex,
+    coverSize?: number,
+): T => {
+    const unified = song as T & UnifiedSong;
+    const songId = unified.localRef?.songId;
+    if (!catalog?.albumCoverOf || !songId) return song;
+    const { albumCoverOf } = catalog;
+    const lent = unified.albumCoverFallback === true;
+    if (!lent && song.album.coverUrl) return song;
+    const albumEntityId = resolveLocalSongMetadata(songId, catalog, preparedIndex).album?.entityId;
+    const coverAt = (size: number) => (albumEntityId ? albumCoverOf(albumEntityId, size) : undefined);
+    let albumCover = coverAt(coverSize ?? QUEUE_COVER_SIZE);
+    if (lent && coverSize === undefined && albumCover !== song.album.coverUrl) {
+        const listRowCover = coverAt(LIST_ROW_COVER_SIZE);
+        if (listRowCover === song.album.coverUrl) albumCover = listRowCover;
+    }
+    if (albumCover === (lent ? song.album.coverUrl : undefined)) return song;
+    if (!albumCover) {
+        const { albumCoverFallback: _lent, ...rest } = unified;
+        const { coverUrl: _cover, ...album } = song.album;
+        return { ...rest, album } as T;
+    }
+    return {
+        ...song,
+        album: { ...song.album, coverUrl: albumCover },
+        albumCoverFallback: true,
+    };
+};
+
+/** The queue with the lent album covers brought up to date; the same array when none changed. */
+export const applyLocalAlbumCoverFallbackToQueue = <T extends SongResult>(
+    queue: T[],
+    catalog: LocalLibraryDisplayCatalog | undefined,
+): T[] => {
+    if (!catalog?.albumCoverOf) return queue;
+    const index = getLocalLibraryIndex(catalog.entities, catalog.assignments);
+    let next: T[] | null = null;
+    for (let position = 0; position < queue.length; position += 1) {
+        const patched = applyLocalAlbumCoverFallback(queue[position], catalog, index);
+        if (patched === queue[position]) continue;
+        next ??= queue.slice();
+        next[position] = patched;
+    }
+    return next ?? queue;
+};
+
+// Applies the complete local entity display model used by cards, queues, and CoverTab, and the album cover a song
+// without one of its own borrows where the catalog carries album covers. The catalog is indexed once (and kept with its
+// arrays, see getLocalLibraryIndex) unless an index is passed.
 export const applyLocalLibraryEntityDisplay = <T extends SongResult>(
     song: T,
     catalog?: LocalLibraryDisplayCatalog,
     preparedIndex?: LocalLibraryIndex,
-): T => applyLocalLibraryAlbumDisplay(
-    applyLocalLibraryArtistDisplay(song, catalog, preparedIndex),
-    catalog,
-    preparedIndex,
-);
+    coverSize?: number,
+): T => {
+    if (!catalog || !(song as UnifiedSong).localRef?.songId) return song;
+    const index = preparedIndex ?? getLocalLibraryIndex(catalog.entities, catalog.assignments);
+    return applyLocalAlbumCoverFallback(
+        applyLocalLibraryAlbumDisplay(
+            applyLocalLibraryArtistDisplay(song, catalog, index),
+            catalog,
+            index,
+        ),
+        catalog,
+        index,
+        coverSize,
+    );
+};
 
 // Applies a resolved local cover URL to the canonical album field used by song cards.
 export const applyLocalSongCoverDisplay = <T extends SongResult>(song: T, coverUrl: string): T => ({
@@ -210,7 +289,7 @@ export function buildLocalPlaybackSong(
             ? song.onlineMetadata?.coverUrl || localCoverUrl
             : localCoverUrl,
         preferOnlineMetadata: false,
-    }), catalog, catalogIndex);
+    }), catalog, catalogIndex, coverSize);
 }
 
 export function buildLocalQueue(
@@ -220,7 +299,7 @@ export function buildLocalQueue(
     coverSize: number = QUEUE_COVER_SIZE,
 ): UnifiedSong[] {
     const catalogIndex = catalog
-        ? buildLocalLibraryIndex(catalog.entities, catalog.assignments)
+        ? getLocalLibraryIndex(catalog.entities, catalog.assignments)
         : undefined;
     const convertedQueue = queue.map(song => buildLocalPlaybackSong(song, catalog, catalogIndex, coverSize));
 

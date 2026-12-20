@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 4 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -221,6 +221,8 @@ export interface FoliumSong {
     artist: string;
     /** Album name. */
     album: string | null;
+    /** Folium 2.4: cover image URL, or null when the song has none. Older hosts leave it out. */
+    coverUrl?: string | null;
     /** Where the song comes from: an Omni provider id, 'local', 'navidrome', … */
     source: string | null;
     /**
@@ -3817,8 +3819,19 @@ export interface FoliumSourceLoginMethod {
     icon?: string;
     /** A line on what it is. */
     note?: FoliumText;
-    /** The one chosen at first. */
+    /**
+     * The one chosen at first: a sign-in in the browser waits on it for the button. Folium 2.3: a sign-in by code
+     * starts with it at once (shows its form, where it has one), and the others stay there to switch to; a host
+     * before 2.3 has the person choose first in a sign-in by code.
+     */
     preferred?: boolean;
+    /**
+     * Folium 2.3: this way signs in with a form (a token or a cookie the user pastes), not with a code or the
+     * browser: choosing it shows the form and starts nothing, and the form's values go to `submitLoginMethodForm`.
+     * A source without `submitLoginMethodForm` has such a way left out. A host before 2.3 does not read it and would
+     * start the way as any other: offer such a way where `folium.host.folium.minor >= 3`.
+     */
+    form?: FoliumSourceLoginForm;
 }
 
 /** Folium 2: the sign-in window's own words for a source. */
@@ -3951,6 +3964,11 @@ export interface FoliumSourceAuth {
     getLoginForm?(): FoliumSourceLoginForm;
     /** Signs in with the form's values. */
     submitLoginForm?(values: Record<string, string>): Promise<unknown>;
+    /**
+     * Folium 2.3: signs in with the values of the form of the way `methodId` (`FoliumSourceLoginMethod.form`). A
+     * rejection stays on the form, as for `submitLoginForm`; once it resolves the host reads the account.
+     */
+    submitLoginMethodForm?(methodId: string, values: Record<string, string>): Promise<unknown>;
     /** The source's reading of a failed step; null to leave it to the host. Never throws. */
     describeLoginFailure?(step: FoliumSourceLoginStep, error: unknown): FoliumSourceLoginFailure | null;
     /** The picture of a sign-in code (a URL or a data URL). */

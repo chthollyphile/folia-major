@@ -41,6 +41,8 @@ export interface OnlineMetadataCandidate {
     score: number;
     titleMatched: boolean;
     artistMatched: boolean;
+    /** Null when the file names no album or the candidate has none. */
+    albumMatched: boolean | null;
     durationMatched: boolean | null;
     raw: SongResult;
 }
@@ -89,6 +91,7 @@ export const normalizeOnlineMetadataCandidate = (
         score: details.score,
         titleMatched: details.titleMatched,
         artistMatched: details.artistMatched,
+        albumMatched: details.albumMatched,
         durationMatched: details.durationMatched,
         raw: result,
     };
@@ -197,6 +200,24 @@ export const acceptsAutomaticMetadataCandidate = (
     return candidate.score >= AUTO_MATCH_MIN_SCORE;
 };
 
+/**
+ * Whether the strict acceptance turned this candidate down for its artist alone, so that the folder batch may offer it
+ * for the user to confirm: the file names an artist the candidate's is not, while the title, both lengths (known) and
+ * the album the file names all match. Such a song is often credited to a label or a circle in its tags and to the
+ * composer by the source. Never taken without the user: the same title, length and soundtrack album by another artist
+ * may also be another song (#1395).
+ */
+export const isNearAutomaticMetadataCandidate = (
+    target: OnlineMetadataSearchTarget,
+    candidate: Pick<OnlineMetadataCandidate, 'titleMatched' | 'artistMatched' | 'albumMatched' | 'durationMatched'>,
+): boolean => (
+    Boolean(target.artist.trim())
+    && !candidate.artistMatched
+    && candidate.titleMatched
+    && candidate.durationMatched === true
+    && candidate.albumMatched === true
+);
+
 /** Whether any of the switches that let an online match fill a local song's metadata is on. */
 export const isLocalMetadataAutoMatchEnabled = (): boolean => {
     return isAnyLocalSongFieldSwitchOn(getLocalSongAutoMatchSettings());
@@ -210,10 +231,13 @@ export const isLocalMetadataAutoMatchEnabled = (): boolean => {
 // fails (either search) hands on to the next, except the last, whose failure is the answer; none there at all, or every
 // search answering with none taken, is no match. With every metadata switch off nothing is asked at all: that is the
 // one place an automatic metadata search starts, so the switches cannot be forgotten by a caller.
+// With no candidate taken, `onNear` is handed the best one only its artist kept out (isNearAutomaticMetadataCandidate)
+// of the first source that has one, from the searches already made: no search is made for it.
 export async function findAutomaticOnlineMetadataCandidate(
     song: LocalSong,
     signal?: AbortSignal,
     target: OnlineMetadataSearchTarget = buildLocalSongMetadataSearchTarget(song),
+    options: { onNear?: (candidate: OnlineMetadataCandidate) => void } = {},
 ): Promise<OnlineMetadataCandidate | null> {
     if (!isLocalMetadataAutoMatchEnabled()) return null;
     const query = buildLyricSearchQuery(target.title, target.artist, target.album);
@@ -223,6 +247,7 @@ export async function findAutomaticOnlineMetadataCandidate(
     // The sources searched again without the album, said in one line once the song's search has ended: a library
     // filled in the background would otherwise write a line per source for nearly every soundtrack song.
     const searchedAgain: OnlineMetadataSource[] = [];
+    let near: OnlineMetadataCandidate | undefined;
     try {
         for (const [index, source] of sources.entries()) {
             const last = index === sources.length - 1;
@@ -232,9 +257,14 @@ export async function findAutomaticOnlineMetadataCandidate(
                 // such a call after playback's, and times it from its start; a foreground or prefetch call is timed from
                 // when it is made, its wait included, so behind a fill that keeps the gate busy it would time out and
                 // count as a failure.
-                const takenFor = async (words: string) => (await searchOnlineMetadata(source, words, target, {
-                    limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
-                })).find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+                const takenFor = async (words: string) => {
+                    const candidates = await searchOnlineMetadata(source, words, target, {
+                        limit: 10, signal, priority: 'background', aliasesOnlyWhenNoneTaken: true,
+                    });
+                    const taken = candidates.find(candidate => acceptsAutomaticMetadataCandidate(target, candidate));
+                    if (!taken) near ??= candidates.find(candidate => isNearAutomaticMetadataCandidate(target, candidate));
+                    return taken;
+                };
                 let accepted = await takenFor(query);
                 if (!accepted && queryWithoutAlbum) {
                     searchedAgain.push(source);
@@ -246,6 +276,7 @@ export async function findAutomaticOnlineMetadataCandidate(
                 console.warn(`[LocalMusic] ${source} metadata search failed, falling back to ${sources[index + 1]}:`, error);
             }
         }
+        if (near) options.onNear?.(near);
         return null;
     } finally {
         if (searchedAgain.length > 0) {

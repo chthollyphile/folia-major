@@ -5,6 +5,7 @@ import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { hifiMediaShim } from '../../services/hifi/hifiMediaShim';
 import { useHifiTrackStore } from '../../services/hifi/hifiTrackStore';
 import { useMainProcessMediaControls } from './useHifiMpris';
+import { useNativeSmtcActive } from '../systemMediaControls/useNativeSmtc';
 
 // src/components/hifi/useHifiMediaSessionKeepAlive.ts
 // mpv 发声时页面里没有在放的媒体元素，Chromium 就不向系统登记媒体会话（Linux 的 MPRIS、Windows 的 SMTC、macOS 的正在播放）。
@@ -12,6 +13,8 @@ import { useMainProcessMediaControls } from './useHifiMpris';
 // 独占输出时不放：Chromium 在同一台设备上开一路流会挡住 mpv 的独占，那时系统媒体控制是已知的限制。
 // Linux 上不放：系统媒体控制由主进程登记的 MPRIS 给（useHifiMpris），保活那路流会挡住 PipeWire 切换采样率（#835）；
 // 主进程报登记不上时（没有会话总线等）照旧放，系统媒体控制总还有一路。
+// Windows 上开了「由 Folia 自己登记系统媒体控制」（#1506）时也不放：SMTC 由主进程登记（useNativeSmtc），Chromium 的已经关了，
+// 独占输出时也有系统媒体控制。
 
 /** 写在保活元素上的属性，和 deck 的 data-playback-deck 区分开。 */
 export const KEEP_ALIVE_ATTRIBUTE = 'data-hifi-media-session-keep-alive';
@@ -162,7 +165,8 @@ export function useHifiMediaSessionKeepAlive() {
     }, [route, trackKey]);
 
     const exclusiveOutput = isExclusiveHifiOutput({ platform: currentPlatform(), exclusive, audioDevice });
-    const mainProcessMediaControls = useMainProcessMediaControls();
+    const nativeSmtc = useNativeSmtcActive();
+    const mainProcessMediaControls = useMainProcessMediaControls() || nativeSmtc;
     const action = keepAliveAction({ route, enginePlaying, exclusiveOutput, mainProcessMediaControls });
 
     useEffect(() => {

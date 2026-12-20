@@ -285,12 +285,13 @@ export type ApplyAutoMatchedOnlineMetadataResult =
     | { status: 'skipped' };
 
 /**
- * Stores a match the strict automatic acceptance took (matchMode 'strict', for the file as it is now) and fills what
- * the plan lets it fill; it never takes back a shown value. Decided on the latest record inside the transaction, not
- * on the copy the search started from: a song marked instrumental, set to its own data, matched by hand or not yet
- * re-read meanwhile is left alone, and a local cover found meanwhile keeps the online one out. Once `signal` is
- * aborted (the run was cancelled, or the song restored) nothing is written: it is checked inside the transaction,
- * right before the writes, so a restore that aborted it and then wrote its own transaction always wins.
+ * Stores a match the strict automatic acceptance took, or a near one the user confirmed (matchMode 'strict', for the
+ * file as it is now), and fills what the plan lets it fill; it never takes back a shown value. Decided on the latest
+ * record inside the transaction, not on the copy the search started from: a song marked instrumental, set to its own
+ * data, matched by hand or not yet re-read meanwhile is left alone, and a local cover found meanwhile keeps the online
+ * one out. Once `signal` is aborted (the run was cancelled, or the song restored) nothing is written: it is checked
+ * inside the transaction, right before the writes, so a restore that aborted it and then wrote its own transaction
+ * always wins.
  */
 export const applyAutoMatchedOnlineMetadata = async (
     songId: string,

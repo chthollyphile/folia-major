@@ -12,17 +12,22 @@
     "off the beat with nothing in the log to say why. A file already in models/ with this hash is",
     "used as it is; a build machine without one tries the mirrors in order, first match wins.",
     "",
-    "Both models are MIT, which is what makes shipping and hosting our own copies allowed at all. A",
-    "CC-BY-NC model could never be listed here while Folia is AGPL-3.0 - see the licence field.",
+    "Every model here must be one we may ship and host copies of: check the licence field before adding",
+    "one. Beat This! and htdemucs are MIT. The two bihua stroke models are CC BY-NC-ND 4.0, which alone",
+    "would keep them out of an AGPL app; they are listed because their rights holder licenses them to",
+    "Folia for distribution inside the app (build/strokesModels.LICENSE.md ships beside them). That",
+    "permission covers these exact files: unmodified, and not separately sold.",
     "",
-    "Two files, each read by both runtimes: the renderer's WebGPU path and the analysis worker's MNN",
-    "(native/folia-mnn, built into the app), which builds each network over the same tensors. The",
+    "beat_this and htdemucs are each read by both runtimes: the renderer's WebGPU path and the analysis",
+    "worker's MNN (native/folia-mnn, built into the app), which builds each network over the same",
+    "tensors. The stroke models are read by the renderer's WebGPU path only (src/services/fontStrokes). The",
     "files earlier versions downloaded - the ONNX models, htdemucs-v3.mnn, the Python runtime - stay",
     "on the mirrors for those versions; this one deletes any copy left in userData/models",
     "(electron/analysis/modelPaths.cjs LEGACY_FILES).",
     "",
     "The first mirror is this repo's own models-v1 release (a prerelease, never 'latest', so the stable",
-    "updater's releases/latest is untouched); it is the one CI builds fetch from. The others follow it."
+    "updater's releases/latest is untouched); it is the one CI builds fetch from. The others follow it.",
+    "A model with its own `urls` (templates like the mirrors) is fetched from those instead."
   ],
   "mirrors": [
     "https://github.com/chthollyphile/folia-major/releases/download/models-v1/{file}",
@@ -50,6 +55,36 @@
       "license": "MIT",
       "upstream": "https://huggingface.co/itamiArika/htdemucs-int8-memory",
       "note": "htdemucs (Meta Research), the four-stem htdemucs.onnx earlier versions shipped (sha256 099b5be7...), exported by build/htdemucs_wgsl/export_weights.py --f16: the graph's own weights, fp16 where the graph stores fp16 and fp32 elsewhere, Linear weights transposed, each ConvTranspose split into its four phases, the positional and frequency embeddings and the STFT windows as the graph bakes them, the tensor manifest packed into the same file. One file for both runtimes: the renderer's WebGPU runtime (src/services/analysis/htdemucsWgsl), the drum stem of 智能动感模式, and the analysis worker's CPU stems for automix, whose network native/folia-mnn/folia_htdemucs.cpp builds over these tensors in MNN. Against onnxruntime on six 3.9 s segments: WebGPU, the drum stem's level within 0.0006 dB, every layer 73-103 dB SNR, 135 ms per segment on an M4; MNN, worst per-stem level difference drums 0.0008 / bass 0.0071 / other 0.0005 / vocals 0.0000 dB, 0.3-0.4 s per segment on an M4."
+    },
+    {
+      "name": "strokes_full6",
+      "file": "strokes-full6-wgsl.bin",
+      "bytes": 19608698,
+      "sha256": "24361ecb2f048fe91a188018644090b2d39f09a239cd771c3ab89d87861c142c",
+      "enables": "fontStrokes",
+      "license": "CC BY-NC-ND 4.0, licensed to Folia for distribution in the app by the rights holder",
+      "upstream": "https://huggingface.co/lantudou/bihua/tree/59909dddf12ba3aadffb73dd1ecf71c48e1168b5",
+      "urls": [
+        "https://github.com/chthollyphile/folia-major/releases/download/models-v1/{file}",
+        "https://hf-mirror.com/lantudou/bihua/resolve/59909dddf12ba3aadffb73dd1ecf71c48e1168b5/full6/full6-folia.bin",
+        "https://huggingface.co/lantudou/bihua/resolve/59909dddf12ba3aadffb73dd1ecf71c48e1168b5/full6/full6-folia.bin"
+      ],
+      "note": "bihua full6 (lantudou), the upstream's own fp16 export full6-folia.bin: glyph bitmap to pen trajectories in writing order. Read whole by the renderer's strokes WebGPU runtime (src/services/fontStrokes, the trailer parsed there), with own2, for 雾笺 and the other styles that write CJK lyrics stroke by stroke."
+    },
+    {
+      "name": "strokes_own2",
+      "file": "strokes-own2-wgsl.bin",
+      "bytes": 4009690,
+      "sha256": "0dff64ec6b9a51b1782b2acebf358476aaa025b1c06fea9df0de388908404825",
+      "enables": "fontStrokes",
+      "license": "CC BY-NC-ND 4.0, licensed to Folia for distribution in the app by the rights holder",
+      "upstream": "https://huggingface.co/lantudou/bihua/tree/59909dddf12ba3aadffb73dd1ecf71c48e1168b5",
+      "urls": [
+        "https://github.com/chthollyphile/folia-major/releases/download/models-v1/{file}",
+        "https://hf-mirror.com/lantudou/bihua/resolve/59909dddf12ba3aadffb73dd1ecf71c48e1168b5/own2/own2-folia.bin",
+        "https://huggingface.co/lantudou/bihua/resolve/59909dddf12ba3aadffb73dd1ecf71c48e1168b5/own2/own2-folia.bin"
+      ],
+      "note": "bihua own2 (lantudou), the upstream's own fp16 export own2-folia.bin: assigns every ink pixel of a glyph to one of full6's trajectories, on full6's encoder features. Read with full6 by the same runtime."
     }
   ]
 }

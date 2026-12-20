@@ -587,8 +587,14 @@ export const GridView: React.FC<GridViewProps> = ({
         playableTracks,
         matchIndexes,
         contextTracks: contextActionTracks,
+        trackClickQueue,
         occurrences: trackOccurrences,
     } = collectionView;
+    // PolaroidCard 的 memo 比较不看 onSelect，卡片手里可能是早先渲染的闭包：点的那一刻再读最新的队列。
+    const trackClickQueueRef = useRef(trackClickQueue);
+    useEffect(() => {
+        trackClickQueueRef.current = trackClickQueue;
+    }, [trackClickQueue]);
 
     useEffect(() => {
         if (isDraggingRef.current || pendingFocusCommitTimeoutRef.current) return;
@@ -1233,7 +1239,7 @@ export const GridView: React.FC<GridViewProps> = ({
                                 onSelect={() => {
                                     if (mode === 'tracks' && onSelectTrack && item.rawTrack) {
                                         persistNavigationState(idx);
-                                        onSelectTrack(item.rawTrack, contextActionTracks);
+                                        onSelectTrack(item.rawTrack, trackClickQueueRef.current);
                                     } else if (mode === 'collection' && onSelectCollection) {
                                         onSelectCollection(item.rawCollection || item);
                                     }
@@ -1288,7 +1294,6 @@ export const GridView: React.FC<GridViewProps> = ({
         fullBleedCover,
         isEditMode,
         focusedIndex,
-        contextActionTracks,
         onSelectTrack,
         onSelectCollection,
         onSelectArtist,
@@ -1406,7 +1411,7 @@ export const GridView: React.FC<GridViewProps> = ({
                 if (mode === 'tracks' && onSelectTrack && focusedItem.rawTrack) {
                     e.preventDefault();
                     persistNavigationState(focusedIndex);
-                    onSelectTrack(focusedItem.rawTrack, contextActionTracks);
+                    onSelectTrack(focusedItem.rawTrack, trackClickQueue);
                 } else if (mode === 'collection' && onSelectCollection) {
                     e.preventDefault();
                     onSelectCollection(focusedItem.rawCollection || focusedItem);
@@ -1453,7 +1458,7 @@ export const GridView: React.FC<GridViewProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
         baseCoords,
-        contextActionTracks,
+        trackClickQueue,
         focusedIndex,
         gridItems,
         isCreatePlaylistOpen,

@@ -9,7 +9,11 @@ import {
 } from '../../../src/services/localLibraryCatalogService';
 import { resetLocalMetadataFill, restoreAutoMatchedMetadata } from '../../../src/services/localMetadataFill';
 import { applyAutoMatchedOnlineMetadata, recordLocalSongMetadataMatchState } from '../../../src/services/localLibraryFieldPlanWrites';
-import { applyOnlineMetadataCandidate, fillLocalSongMetadataOnline } from '../../../src/services/localSongMetadataMatchService';
+import {
+    applyConfirmedLocalSongMetadataCandidate,
+    applyOnlineMetadataCandidate,
+    fillLocalSongMetadataOnline,
+} from '../../../src/services/localSongMetadataMatchService';
 import { autoMatchedCoverLane } from '../../../src/services/localMetadataCoverDownloads';
 import { applyLocalSongMatchSelection, resolveLyricMatchMetadataSelection } from '../../../src/services/localSongMatchSelectionService';
 import { findAutomaticOnlineMetadataCandidate, type OnlineMetadataCandidate } from '../../../src/services/onlineMetadataSearchService';
@@ -76,6 +80,7 @@ const candidate = (patch: Partial<OnlineMetadataCandidate> = {}): OnlineMetadata
     score: 95,
     titleMatched: true,
     artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: { id: 'mid', name: 'Online Title', artists: [], album: { id: 0, name: '' }, durationMs: 200000 },
     ...patch,
@@ -160,6 +165,30 @@ describe('local song field plan writes', () => {
             album: 'Online Album', albumOrigin: 'auto-match',
             useOnlineCover: true,
         });
+    });
+
+    // #1505：用户在文件夹批量里确认的近似候选（只差歌手）和严格采纳的一样只补缺：标签里的歌手不换，文件名读出的歌手照字段规划补上。
+    it('fills only the gaps from a near candidate the user confirmed', async () => {
+        const near = candidate({ artists: [{ name: 'Composer' }], artistMatched: false, score: 72 });
+        await assignImportedSongs([tagged('tags'), fromFileName('names')]);
+
+        for (const songId of ['tags', 'names']) {
+            await expect(applyConfirmedLocalSongMetadataCandidate((await appDatabase.local_music.get(songId))!, near))
+                .resolves.toMatchObject({ status: 'matched', changed: true });
+        }
+
+        expect(findAutomaticOnlineMetadataCandidate).not.toHaveBeenCalled();
+        expect(await shown('tags')).toEqual({
+            title: 'Tag Title', titleOrigin: 'import',
+            artists: ['Tag Artist'], artistOrigin: 'import',
+            album: 'Tag Album', albumOrigin: 'import',
+            useOnlineCover: true,
+        });
+        expect((await shown('names')).artists).toEqual(['Composer']);
+        expect((await appDatabase.local_music.get('tags'))?.onlineMetadata).toMatchObject({
+            songId: 'mid', matchMode: 'strict', fileSignature: 'sig-tags',
+        });
+        expect((await appDatabase.local_music.get('tags'))?.metadataMatchState).toMatchObject({ result: 'matched' });
     });
 
     // #1415：判断有没有本地封面读库里的最新记录，不读调用方手里的旧对象。

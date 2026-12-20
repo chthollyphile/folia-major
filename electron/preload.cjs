@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('electron', {
     // The same model's WebGPU export ({ weights, manifest }) for the renderer's own GPU runtime, or null.
     getBeatThisGpuWeights: (model) => ipcRenderer.invoke('automix-beat-this-gpu-weights', model),
     getHtdemucsGpuWeights: () => ipcRenderer.invoke('automix-beat-this-gpu-weights', 'htdemucs'),
+    getStrokesGpuWeights: () => ipcRenderer.invoke('nebbia-strokes-gpu-weights'),
     // The performance check (electron/perfCheck.cjs): open its window, read every process's memory, hand
     // the chosen settings to the main window, and, in the main window, receive them.
     openPerfCheck: () => ipcRenderer.invoke('perf-check-open'),
@@ -140,6 +141,22 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('wallpaper-accessibility-suggested', listener);
     },
     getGpuPreferenceState: () => ipcRenderer.invoke('gpu-preference-state'),
+    // Windows（#1506，可选）：主进程自己登记的 SMTC（electron/systemMediaControls/）。
+    systemMediaControls: {
+        getStatus: () => ipcRenderer.invoke('smtc:get-status'),
+        setState: (state) => ipcRenderer.invoke('smtc:state', state),
+        setArtwork: (trackKey, artwork) => ipcRenderer.invoke('smtc:artwork', trackKey, artwork),
+        onCommand: (callback) => {
+            const listener = (_event, command) => callback(command);
+            ipcRenderer.on('smtc:command', listener);
+            return () => ipcRenderer.removeListener('smtc:command', listener);
+        },
+        onStatus: (callback) => {
+            const listener = (_event, status) => callback(status);
+            ipcRenderer.on('smtc:status', listener);
+            return () => ipcRenderer.removeListener('smtc:status', listener);
+        },
+    },
     getWallpaperDisplays: () => ipcRenderer.invoke('wallpaper-displays-get'),
     setWallpaperDisplay: (displayId) => ipcRenderer.invoke('wallpaper-display-set', displayId),
     onWallpaperDisplaysChanged: (callback) => {
@@ -148,6 +165,18 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('wallpaper-displays-changed', listener);
     },
     setWallpaperHitRegions: (rects) => ipcRenderer.send('wallpaper-hit-regions', rects),
+    // Wallpaper mode: the typing window at a text field (electron/wallpaper/textInputOverlay.cjs).
+    // `close(sessionId)` always names the session, so a late answer cannot close the next field's.
+    wallpaperTextInput: {
+        open: (request) => ipcRenderer.invoke('wallpaper-text-input-open', request),
+        close: (sessionId) => ipcRenderer.invoke('wallpaper-text-input-close', sessionId),
+        reposition: (request) => ipcRenderer.send('wallpaper-text-input-reposition', request),
+        onEvent: (callback) => {
+            const listener = (_event, event) => callback(event);
+            ipcRenderer.on('wallpaper-text-input-event', listener);
+            return () => ipcRenderer.removeListener('wallpaper-text-input-event', listener);
+        },
+    },
     setPlaybackDisplaySleepBlockingActive: (active) => ipcRenderer.invoke('playback-display-sleep-set-active', active),
     getBackgroundThrottlingState: () => ipcRenderer.invoke('background-throttling-get'),
     onBackgroundThrottlingChanged: (callback) => {

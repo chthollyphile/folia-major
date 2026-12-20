@@ -3,6 +3,8 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
+import type { WallpaperTextInputApi, WallpaperTextInputOverlayApi } from './types/wallpaperTextInput';
 
 declare global {
   const __COMMIT_HASH__: string;
@@ -32,6 +34,12 @@ declare global {
       /** 部署者配置的外部网页音源（gateway 按 FOLIA_EXTRA_SOURCES 生成）；读法见 services/onlineMusic/web/externalWebSourceConfig.ts。 */
       webSources?: Array<{ module: string; apiBase: string }>;
     };
+    /**
+     * Only the wallpaper typing window's document has this (wallpaper-input.html): its own preload
+     * exposes it (electron/wallpaperTextInputPreload.cjs). The app page uses
+     * window.electron.wallpaperTextInput instead.
+     */
+    wallpaperInput?: WallpaperTextInputOverlayApi;
   }
 
   /** Unsaved AI settings sent by the "test connection" button. */
@@ -760,6 +768,8 @@ declare global {
         weights: Uint8Array<ArrayBuffer>;
         manifest: import('./services/analysis/htdemucsWgsl/runtime').HtdemucsWgslManifest;
       } | null>;
+      /** 雾笺's font-stroke models (full6, own2), each its whole packed file, for the GPU worker; null when either is absent. */
+      getStrokesGpuWeights?: () => Promise<{ full6: Uint8Array<ArrayBuffer>; own2: Uint8Array<ArrayBuffer> } | null>;
       /** Opens the performance check's window (components/perfCheck/); main window only. */
       openPerfCheck?: () => Promise<boolean>;
       /** Every process's memory, MB, summed and by Chromium process type: the check's memory reading. */
@@ -855,6 +865,18 @@ declare global {
           source: 'setting' | 'command-line';
           activeGpu: string | null;
       } | null>;
+      /**
+       * Windows（#1506，可选）：主进程自己登记的 SMTC。getStatus 说这次运行用的是哪一份系统媒体控制（不是主窗口问时为 null）；
+       * 不活动时主进程不理推来的状态和封面。
+       */
+      systemMediaControls?: {
+          getStatus: () => Promise<NativeSmtcStatus | null>;
+          setState: (state: NativeSmtcState) => Promise<void>;
+          setArtwork: (trackKey: string, artwork: NativeSmtcArtwork | null) => Promise<void>;
+          onCommand: (callback: (command: NativeSmtcCommand) => void) => () => void;
+          /** 主进程在窗口上登记成没成（第一次推活动状态时登记）。 */
+          onStatus: (callback: (status: { registered: boolean }) => void) => () => void;
+      };
       /** The connected displays and the display chosen for wallpaper mode. null when the asking page is not the main window. */
       getWallpaperDisplays?: () => Promise<ElectronWallpaperDisplaysState | null>;
       /** Chooses a connected display by id, or automatic with null; a running wallpaper moves at once. Answers the new state. */
@@ -863,6 +885,12 @@ declare global {
       onWallpaperDisplaysChanged?: (callback: (state: ElectronWallpaperDisplaysState) => void) => () => void;
       /** macOS wallpaper mode: the on-screen controls' rects (viewport CSS px), covered by click catchers so Finder and Stage Manager never see those clicks. */
       setWallpaperHitRegions?: (rects: Array<{ left: number; top: number; width: number; height: number }>) => void;
+      /**
+       * Wallpaper mode: the typing window at a text field (electron/wallpaper/textInputOverlay.cjs).
+       * The wallpaper window cannot take keyboard or IME focus, so a focused text field opens this
+       * window over itself and mirrors what is typed into the page. Absent in the browser build.
+       */
+      wallpaperTextInput?: WallpaperTextInputApi;
       setPlaybackDisplaySleepBlockingActive: (active: boolean) => Promise<boolean>;
       /**
        * The 后台节流 switch for the main window: `active` while it is on and not standing down

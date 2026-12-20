@@ -56,6 +56,11 @@ export const FORMAL_MODELS = [
         invariants: '同一音源同时最多一次下载，后来的请求并进正在进行的那次；running 就是在路上的下载，结束（成败）都会放开',
     },
     {
+        module: 'src/services/fontStrokes/fontStrokesPlanner.ts',
+        model: 'test/formal/fontStrokesPlanner.model.test.ts',
+        invariants: '没有使用方时不查盘、不推理，也不留退避或字体等待的计时器；同一时刻最多一批在推理；盘上或内存里已有的字不再推理；退避中只有到点的计时器能开新推理，确定用不了以后不再推理、不排重试；「在算」的标记只在正在推理的字上；字体加载好、推理都答上之后停下，有使用方时要的字都进了内存',
+    },
+    {
         module: 'src/services/localMetadataFillQueue.ts',
         model: 'test/formal/localMetadataFillQueue.model.test.ts',
         invariants: '同一首同时最多一次在跑，同时在跑的不超过并发数，名额空着又有能跑的歌时一定开跑；取消或关掉之后不开跑新的、在跑的都 abort、等着的和重试计时器清空；放弃一首只 abort、移出那一首；no-match 不自己重试；failed 退避重试、连续三次后不再重试，已重新入队的不另排重试；abort 的那次结果作废；连续失败的不同的歌到阈值就熔断暂停（同一首再失败不加长这一串，队列报的这一串和规格的账一致），暂停时不开跑，这一串里和暂停里没被放过的歌的失败撤回（不计次、不排重试、回去排队、如实告知），每首最多放过一次，这一串只在一轮之内累计，取消和关掉解除暂停；暂停指数退避，成功之前只增不减、不超过上限，熔断时没有能撤回的、且撤回后无事可做或上次暂停已到上限，或上限那一档暂停满两次，就结束这一轮（记作音源连不上）；暂停时一定还有事可做，上次熔断后没有回答就跑完的一轮也记作连不上；进度 0 ≤ completed ≤ total 且 total − completed 不少于在等加没 abort 的在跑；放着不管都成功时最终停下，都失败（暂停照常放行）时这一轮在有限步内结束，每首要么放弃要么没失败；曲库无限大（每首了结前当新歌再入队）都失败时也在有限步内结束，最多暂停 1000、2000、2000 三次（不插队的那一遍，本机约 2 分钟）',
@@ -93,7 +98,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/components/app/playback/start/refreshShownLocalSong.ts',
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
-        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
+        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张（记录没封面时不挑封面，歌上是专辑借的那张）、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
     },
     {
         module: 'src/components/app/local-song-edit/localSongEdit.ts',
@@ -126,9 +131,19 @@ export const FORMAL_MODELS = [
         invariants: '同一首不会同时在草稿和写入中的批里、也不会进两批；模式关着时没有草稿；草稿退出前都还在歌单里（能撤销）；退出和成功的写入回来时屏幕上的歌不变（不闪回），失败的那批重新出现；已藏起的再按 X 不改状态；写入都回来、模式关着时什么都不藏',
     },
     {
+        module: 'electron/wallpaper/textInputOverlay.cjs',
+        model: 'test/formal/wallpaperTextInputOverlay.model.test.ts',
+        invariants: '有会话就恰好一个窗口、没有会话一个都不留（不显示也不残留，任何时候最多一个 alive）；窗口只有 ready 后才显示；每次结束会话都按它自己的 id 回报，过期 id 的 change、close、reposition 不改状态；输入只会在会话开着时写回页面；没 ready 时一定有超时计时器，会话结束后不留计时器；换字段复用同一个窗口',
+    },
+    {
         module: 'src/components/visualizer/tune/pet.ts',
         model: 'test/formal/tunePet.model.test.ts',
         invariants: '调谐小角色的桌宠小动作：同时最多一个；要的身体这个停留点不允许、平缓主题下不可保留、音乐的动作进行中时都在 0.3 s 的收尾里；音乐的动作进行中不开始新的；不超过自己的长度；闲置的不在冷却里、不是最近三个之一（别的都做不了时只避开上一个）；开始时长度放得进停留点剩下的时间；关键字道具只在唱着那一行时开始，两次之间至少 25 s、同一个至少 90 s；静态模式什么都没有；坐着、暂停、拖进度、只剩几秒的停留点都走过；站着的空停留点上 20 s 内会做点什么，平缓主题的飞机上 150 s 至少做五个；变异（去掉最近三个、去掉冷却、忙时照样开始、忙时不收尾、关键字两种间隔、关键字等过了那一行、不看停留点、平缓不筛、长度不裁、只剩最近三个时不放宽、静态模式不记冷却）都抓得到',
+    },
+    {
+        module: 'electron/systemMediaControls/smtcIpc.cjs',
+        model: 'test/formal/smtcArtwork.model.test.ts',
+        invariants: '没在放时会话关着、在放时标题是当前这首；显示的缩略图总是当前这首的（别的歌的封面晚到不写）；同一首放着时不倒退回更早交的封面（晚到的旧下载被 artworkSeq 丢掉，去掉这道检查模型抓得到）；下载都了结后显示这首变成当前之后最后交的那张，下载失败就是没有；交封面至多 3 次的序列状态空间走完（exhausted）',
     },
     {
         module: 'sources/spotify/main/connect.cjs',

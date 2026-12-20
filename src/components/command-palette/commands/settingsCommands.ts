@@ -3,7 +3,8 @@ import { isSyncConfigured } from '../../../services/sync/syncConfig';
 import { buildObsCustomCss } from '../../../services/obs/obsCustomCss';
 import { hasUploadedObsAsset } from '../../../services/obs/visualSettingsConfig';
 import type { CommandPaletteCommand, CommandPaletteContext } from '../types';
-import type { GpuPreference } from '../../../stores/useDesktopSettingsStore';
+import type { GpuPreference, NativeSmtcCoverSize } from '../../../stores/useDesktopSettingsStore';
+import { nativeSmtcCoverSizeAvailable } from '../../../stores/useDesktopSettingsStore';
 import { createToggleCommand, createAppLanguageCommand, createSettingsCommand, createSettingsAnchorCommand, defineCommand } from '../commandFactories';
 import { nowPlayingCardPositionCommand } from './nowPlayingCardPositionCommand';
 import { sleepTimerCommand } from './sleepTimerCommand';
@@ -17,6 +18,7 @@ import { gridViewCardsSurface } from '../surfaces/gridViewCardsSurface';
 import { reduceMotionSurface } from '../surfaces/reduceMotionSurface';
 import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface';
 import { libraryWallLookCommands } from './libraryWallLookCommands';
+import { getFontStrokesStore } from '../../../services/fontStrokes/fontStrokesStore';
 import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
 import { copyText } from '../../../utils/system/clipboard';
 
@@ -50,6 +52,31 @@ function gpuPreferenceCommand(preference: GpuPreference, title: string, descript
     });
 }
 
+/**
+ * One command per cover size of Folia's own system media controls (Windows only): shown when Settings shows the size
+ * (nativeSmtcCoverSizeAvailable: the switch is on), hidden while it is the saved one.
+ */
+function nativeSmtcCoverSizeCommand(size: NativeSmtcCoverSize, title: string, description: string, keywords: string[]): CommandPaletteCommand {
+    return defineCommand({
+        id: `native-smtc-cover-size-${size}`,
+        platform: ['win'],
+        isAvailable: context => (context
+            ? nativeSmtcCoverSizeAvailable(context.settings.nativeSmtcEnabled()) && context.settings.nativeSmtcCoverSize() !== size
+            : true),
+        group: 'settings',
+        title,
+        description,
+        keywords,
+        execute: (_input, context) => {
+            if (context.settings.nativeSmtcCoverSize() === size) return false;
+            context.settings.setNativeSmtcCoverSize(size);
+            return true;
+        },
+    });
+}
+
+const SMTC_COVER_KEYWORDS = ['smtc cover', 'system media controls cover', 'wallpaper engine cover', 'media flyout artwork', '系统媒体控制封面', '媒体控制封面', '封面分辨率'];
+
 export const settingsCommands: CommandPaletteCommand[] = [
     createSettingsCommand('settings-help', 'Open Help', 'Open help and shortcuts', ['help', '帮助'], 'help', null, { executeShortcut: 'h' }),
     {
@@ -60,6 +87,19 @@ export const settingsCommands: CommandPaletteCommand[] = [
         keywords: ['ponder', 'guide', 'tutorial', '思索', '页面教程'],
         execute: () => {
             openCurrentPagePonder();
+            return true;
+        },
+    },
+    // 清掉盘上的手写笔画结果（services/fontStrokes）：删了不可撤销但会在后台按需重算，不给执行快捷键
+    {
+        id: 'clear-handwriting-stroke-cache',
+        group: 'settings',
+        platform: ['electron'],
+        title: 'Clear handwriting stroke cache',
+        description: 'Delete the stored stroke-order results for fonts; they are recomputed in the background when needed',
+        keywords: ['handwriting', 'stroke order', 'stroke cache', 'clear cache', '手写笔画', '笔顺', '清除缓存', '笔画缓存'],
+        execute: () => {
+            void getFontStrokesStore().clearAll();
             return true;
         },
     },
@@ -565,6 +605,20 @@ export const settingsCommands: CommandPaletteCommand[] = [
     gpuPreferenceCommand('auto', 'Render GPU: Auto', 'Let Windows choose the graphics card; applies after a restart', ['render gpu auto', 'default gpu', '渲染显卡自动', '显卡自动']),
     gpuPreferenceCommand('high-performance', 'Render GPU: High performance', 'Render on the discrete GPU; applies after a restart', ['render gpu high performance', 'discrete gpu', 'dedicated gpu', 'dgpu', 'nvidia', '渲染显卡高性能', '独显', '独立显卡']),
     gpuPreferenceCommand('low-power', 'Render GPU: Power saving', 'Render on the integrated GPU; applies after a restart', ['render gpu power saving', 'integrated gpu', 'igpu', 'battery', '渲染显卡省电', '核显', '集成显卡']),
+    createSettingsAnchorCommand('settings-native-smtc', 'System media controls settings', 'Jump to Folia\'s own Windows system media controls and their cover size', ['system media controls', 'smtc', 'media keys', 'media flyout', 'cover resolution', '系统媒体控制', '媒体键', '封面分辨率'], 'systemMediaControls', { platform: ['win'] }),
+    createToggleCommand(
+        'desktop-toggle-native-smtc',
+        'settings',
+        'Folia\'s own system media controls',
+        'Toggle Folia registering the Windows system media controls itself instead of Chromium; applies after a restart',
+        ['system media controls', 'smtc', 'native smtc', 'high resolution cover', 'wallpaper engine', '系统媒体控制', '自己登记', '高清封面'],
+        context => context.settings.toggleNativeSmtc(),
+        { platform: ['win'] },
+    ),
+    nativeSmtcCoverSizeCommand('original', 'System media controls cover: Original', 'Hand the original cover to the system media controls', [...SMTC_COVER_KEYWORDS, 'original size', '原图']),
+    nativeSmtcCoverSizeCommand(1024, 'System media controls cover: 1024 px', 'Hand a cover of at most 1024 pixels to the system media controls', [...SMTC_COVER_KEYWORDS, '1024']),
+    nativeSmtcCoverSizeCommand(512, 'System media controls cover: 512 px', 'Hand a cover of at most 512 pixels to the system media controls', [...SMTC_COVER_KEYWORDS, '512']),
+    nativeSmtcCoverSizeCommand(300, 'System media controls cover: 300 px', 'Hand a cover of at most 300 pixels to the system media controls', [...SMTC_COVER_KEYWORDS, '300']),
     createSettingsCommand('settings-mods', 'Mod settings', 'Open the mod system switch and the installed mods', ['mod manager', 'mod system', 'plugins', '模组设置', '模组系统', '插件'], 'options', 'mods', { platform: ['electron'] }),
     // The lab category is gone; its largest group, the player page switches, keeps the command.
     createSettingsAnchorCommand('settings-lab', 'Player page interface', 'Jump to the switches that hide or pin parts of the player page', ['player interface', 'hide player controls', 'lab', 'experimental', '播放页界面', '实验', '实验室'], 'labPlayerUi'),
@@ -837,6 +891,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
     createToggleCommand('settings-toggle-playback-fade', 'settings', 'Fade on pause and resume', 'Toggle the short fade when pausing and resuming playback', ['fade', 'fade in', 'fade out', 'pause fade', 'smooth pause', 'crossfade pause', '淡入淡出', '暂停淡出', '播放淡入', '渐入渐出'], context => context.settings.togglePlaybackFade()),
     createToggleCommand('settings-toggle-auto-skip-unplayable', 'settings', 'Skip unplayable songs', 'Toggle counting down to a skip when a song is restricted or fails for an unknown reason', ['auto skip', 'skip unavailable', 'skip restricted songs', 'cannot play', 'unplayable', 'vip only', '自动跳过', '跳过无法播放', '无法播放', '跳过会员歌曲', '跳过灰色歌曲', '播放失败跳过'], context => context.settings.toggleAutoSkipUnplayable()),
     createToggleCommand('settings-toggle-shuffle-round-no-repeat', 'settings', 'Shuffle in rounds', 'Toggle keeping songs heard this round after the rest when shuffling, and reshuffling a finished round under list loop', ['shuffle round', 'no repeat', 'shuffle without repeats', '一轮不重复', '洗牌不重复', '随机不重复', '打乱不重复'], context => context.settings.toggleShuffleRoundNoRepeat()),
+    createToggleCommand('settings-toggle-track-click-filtered-queue', 'settings', 'Clicked song plays filtered results only', 'Toggle whether clicking a song in a filtered playlist queues only the filtered songs instead of the whole playlist', ['filtered queue', 'click song queue', 'play filtered only', 'whole playlist', '只播放筛选结果', '点歌队列', '筛选后播放', '整张歌单', '过滤播放'], context => context.settings.toggleTrackClickFilteredQueue()),
     createToggleCommand('settings-toggle-bottom-subtitle-overlay', 'settings', 'Toggle bottom subtitle overlay', 'Show or hide the whole bottom subtitle overlay', [
         'bottom subtitle overlay',
         'subtitle overlay',
