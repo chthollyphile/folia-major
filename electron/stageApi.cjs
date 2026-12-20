@@ -139,30 +139,14 @@ const detectStageLyricsFormat = (text) => {
   return hasEnhancedWordTimeline(normalizedText) ? 'enhanced-lrc' : 'lrc';
 };
 
-const formatLrcTimestamp = (timestampMs) => {
-  const safeTimestamp = Math.max(0, Math.floor(timestampMs));
-  const minutes = Math.floor(safeTimestamp / 60000);
-  const seconds = Math.floor((safeTimestamp % 60000) / 1000);
-  const centiseconds = Math.floor((safeTimestamp % 1000) / 10);
-  return `[${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${centiseconds
-    .toString()
-    .padStart(2, '0')}]`;
-};
-
-const syncTextToLrc = (syncText, timeStampFormat) => {
-  if (!Array.isArray(syncText) || syncText.length === 0) {
+// LRC of a lyrics entry with synchronized lines, by music-metadata's lyricsToLrc (passed in: the
+// package is ESM and loads lazily). Word- or syllable-timed ID3 SYLT entries are joined to whole
+// lines; entries timed in MPEG frames give no LRC.
+const syncedLyricsToLrc = (tag, lyricsToLrc) => {
+  if (!tag || !Array.isArray(tag.syncText) || tag.syncText.length === 0) {
     return undefined;
   }
-
-  if (timeStampFormat && timeStampFormat !== 2) {
-    return undefined;
-  }
-
-  const lines = syncText
-    .filter((line) => typeof line?.timestamp === 'number' && typeof line?.text === 'string' && line.text.trim())
-    .map((line) => `${formatLrcTimestamp(line.timestamp)}${line.text.trim()}`);
-
-  return lines.length > 0 ? `${lines.join('\n')}\n` : undefined;
+  return lyricsToLrc(tag);
 };
 
 const normalizeLyricCandidateText = (text) =>
@@ -195,8 +179,8 @@ const isTranslationLyricTag = (tag) => {
   );
 };
 
-const extractLyricText = (tag) => {
-  const directSyncText = syncTextToLrc(tag.syncText, tag.timeStampFormat);
+const extractLyricText = (tag, lyricsToLrc) => {
+  const directSyncText = syncedLyricsToLrc(tag, lyricsToLrc);
   if (directSyncText) {
     return { text: directSyncText, hasTimeline: true };
   }
@@ -207,7 +191,7 @@ const extractLyricText = (tag) => {
   }
 
   if (value && typeof value === 'object') {
-    const nestedSyncText = syncTextToLrc(value.syncText, value.timeStampFormat);
+    const nestedSyncText = syncedLyricsToLrc(value, lyricsToLrc);
     if (nestedSyncText) {
       return { text: nestedSyncText, hasTimeline: true };
     }
@@ -1138,7 +1122,7 @@ function createStageApi({
   // Parse uploaded audio in Node so Stage can reuse embedded lyrics and cover art
   // without forcing external tools to send duplicate metadata.
   const extractStageEmbeddedAudioMetadata = async (audioFile) => {
-    const { parseFile } = await loadMusicMetadata();
+    const { parseFile, lyricsToLrc } = await loadMusicMetadata();
     const parsed = await parseFile(audioFile.filePath, {
       mimeType: audioFile.contentType || undefined,
       path: audioFile.fileName || 'stage-audio',
@@ -1149,7 +1133,7 @@ function createStageApi({
       const lyricCandidates = [];
 
       for (const tag of tags) {
-        const { text, hasTimeline } = extractLyricText(tag);
+        const { text, hasTimeline } = extractLyricText(tag, lyricsToLrc);
         if (typeof text !== 'string' || !text.trim()) {
           continue;
         }

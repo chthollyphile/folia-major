@@ -1,8 +1,6 @@
-import { parseBlob } from 'music-metadata';
+import { lyricsToLrc, parseBlob, type ILyricsTag } from 'music-metadata';
 import { repairFlacMetadata } from '../utils/flacMetadataRepair';
 import { hasLegacyId3Tags, repairLatin1DecodedGbkText } from '../utils/legacyTagTextRepair';
-import { formatLrcTimestamp } from '../utils/lyrics/lrcTimestamp';
-import { withMetadataParserTypeHint } from '../utils/metadataParserTypeHint';
 
 interface ParsedLyricLine {
     text?: string;
@@ -55,20 +53,15 @@ async function hashCoverBytes(bytes: BufferSource): Promise<string | undefined> 
     return `sha256:${toHex(new Uint8Array(digest))}`;
 }
 
-function syncTextToLrc(syncText: ParsedLyricLine[] | undefined, timeStampFormat?: number): string | undefined {
-    if (!syncText || syncText.length === 0) {
+/**
+ * LRC of a lyrics entry with synchronized lines. music-metadata joins word- or syllable-timed ID3 SYLT
+ * entries to whole lines; entries timed in MPEG frames give no LRC.
+ */
+function syncedLyricsToLrc(tag: ParsedLyricTag): string | undefined {
+    if (!Array.isArray(tag.syncText) || tag.syncText.length === 0) {
         return undefined;
     }
-
-    if (timeStampFormat && timeStampFormat !== 2) {
-        return undefined;
-    }
-
-    const lines = syncText
-        .filter(line => typeof line?.timestamp === 'number' && typeof line?.text === 'string' && line.text.trim())
-        .map(line => `${formatLrcTimestamp(line.timestamp!)}${line.text!.trim()}`);
-
-    return lines.length > 0 ? `${lines.join('\n')}\n` : undefined;
+    return lyricsToLrc(tag as ILyricsTag);
 }
 
 function hasTimelineMarkers(text: string): boolean {
@@ -110,7 +103,7 @@ function isTranslationLyricTag(tag: ParsedLyricTag): boolean {
 }
 
 function extractLyricText(tag: ParsedLyricTag): { text?: string; hasTimeline: boolean } {
-    const directSyncText = syncTextToLrc(tag.syncText, tag.timeStampFormat);
+    const directSyncText = syncedLyricsToLrc(tag);
     if (directSyncText) {
         return { text: directSyncText, hasTimeline: true };
     }
@@ -121,7 +114,7 @@ function extractLyricText(tag: ParsedLyricTag): { text?: string; hasTimeline: bo
     }
 
     if (value && typeof value === 'object') {
-        const nestedSyncText = syncTextToLrc((value as ParsedLyricTag).syncText, (value as ParsedLyricTag).timeStampFormat);
+        const nestedSyncText = syncedLyricsToLrc(value as ParsedLyricTag);
         if (nestedSyncText) {
             return { text: nestedSyncText, hasTimeline: true };
         }
@@ -147,7 +140,7 @@ function getDurationFromParsedMetadata(durationSeconds?: number): number {
 }
 
 async function extractEmbeddedMetadata(file: File, includeCover = false): Promise<EmbeddedMetadataResult> {
-    const parsingInput = withMetadataParserTypeHint(await repairFlacMetadata(file, includeCover), file.name);
+    const parsingInput = await repairFlacMetadata(file, includeCover);
     const parsed = await parseBlob(parsingInput, includeCover ? undefined : { skipCovers: true });
 
     let originalLyric: string | undefined;
@@ -204,10 +197,10 @@ async function extractEmbeddedMetadata(file: File, includeCover = false): Promis
         translationLyric = bestTranslation?.text;
     }
 
-    const replayGainTrackTag = parsed.common.replaygain_track_gain;
-    const replayGainTrackPeakTag = parsed.common.replaygain_track_peak;
-    const replayGainAlbumTag = parsed.common.replaygain_album_gain;
-    const replayGainAlbumPeakTag = parsed.common.replaygain_album_peak;
+    const replayGainTrackTag = parsed.common.replayGainTrackGain;
+    const replayGainTrackPeakTag = parsed.common.replayGainTrackPeak;
+    const replayGainAlbumTag = parsed.common.replayGainAlbumGain;
+    const replayGainAlbumPeakTag = parsed.common.replayGainAlbumPeak;
 
     const replayGainTrackDb = typeof replayGainTrackTag?.dB === 'number'
         ? replayGainTrackTag.dB
@@ -237,8 +230,8 @@ async function extractEmbeddedMetadata(file: File, includeCover = false): Promis
         artist: repairTagText(parsed.common.artist),
         artists: parsed.common.artists?.map(artist => repairTagText(artist) ?? artist),
         album: repairTagText(parsed.common.album),
-        trackNumber: parsed.common.track.no ?? undefined,
-        discNumber: parsed.common.disk.no ?? undefined,
+        trackNumber: parsed.common.trackNumber,
+        discNumber: parsed.common.discNumber,
         cover,
         coverAssetId,
         bitrate: parsed.format.bitrate,
