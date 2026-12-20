@@ -14,11 +14,13 @@ const {
     createSpotifyConnect,
     normalizeReport,
     parseDealerCommand,
+    parseHttpProxy,
 } = require('../../../sources/spotify/main/connect.cjs') as {
     DEVICE_NAME: string;
     MAX_VOLUME: number;
     normalizeReport: (raw: unknown) => Record<string, unknown> | null;
     parseDealerCommand: (msg: unknown) => Record<string, unknown> | null;
+    parseHttpProxy: (pac: unknown) => { protocol: string; host: string; port: number } | null;
     buildPutStateBody: (args: Record<string, unknown>) => Record<string, unknown>;
     createSpotifyConnect: (options: Record<string, unknown>) => {
         start(): void;
@@ -580,6 +582,254 @@ describe('Spotify Connect main module (connect.cjs)', () => {
 
         connect.dispose();
     });
+
+    it('keeps backoff growing across repeated 401/404 PUTs, halts in idle after 5 failures, and resets backoff on 200', async () => {
+        FakeSocket.instances = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let nextTimerId = 1;
+        let fetchStatus = 401;
+        const tokenCalls: boolean[] = [];
+        const connect = createSpotifyConnect({
+            accessToken: async (force = false) => {
+                tokenCalls.push(force);
+                return 'tok';
+            },
+            deviceId: () => 'd'.repeat(40),
+            fetch: async () => new Response('{}', { status: fetchStatus }),
+            WebSocketClass: FakeSocket,
+            setTimer: (fn: () => void, ms: number) => {
+                const id = nextTimerId;
+                nextTimerId += 1;
+                timers.set(id, { fn, ms });
+                return id;
+            },
+            clearTimer: (id: number) => { timers.delete(id); },
+            log: () => {},
+            warn: () => {},
+        });
+
+        const backoffDelays: number[] = [];
+        const fireReconnect = () => {
+            for (const [id, entry] of timers.entries()) {
+                if (entry.ms === 2000 || entry.ms === 4000 || entry.ms === 8000 || entry.ms === 16_000 || entry.ms === 30_000) {
+                    timers.delete(id);
+                    backoffDelays.push(entry.ms);
+                    entry.fn();
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        connect.start();
+        await flushMicrotasks();
+
+        // 5 consecutive 401 PUT failures: backoff must grow without resetting on conn-id, then halt in idle
+        for (let i = 0; i < 5; i += 1) {
+            const ws = FakeSocket.instances[i];
+            ws.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': `c-${i}` } }));
+            await flushMicrotasks();
+            if (i < 4) {
+                expect(connect.status().phase).toBe('backoff');
+                expect(fireReconnect()).toBe(true);
+                await flushMicrotasks();
+            }
+        }
+
+        expect(backoffDelays).toEqual([2000, 4000, 8000, 16_000]);
+        expect(connect.status().phase).toBe('idle');
+        expect(timers.size).toBe(0);
+
+        // Passive report while halted must not reopen the connection
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 1000, durationMs: 10_000, volume: 0.7, loopMode: 'off' });
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('idle');
+        expect(FakeSocket.instances).toHaveLength(5);
+
+        // Explicit start() resets halt; a 200 PUT resets backoff back to 2000ms
+        fetchStatus = 200;
+        connect.start();
+        await flushMicrotasks();
+        const wsRecovered = FakeSocket.instances[5];
+        wsRecovered.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c-ok' } }));
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('ready');
+
+        wsRecovered.emit('close');
+        expect(Array.from(timers.values()).map(t => t.ms)).toContain(2000);
+
+        connect.dispose();
+    });
+
+    it('keeps ceded inactive across non-playing reports until local playback resumes or transfer arrives', async () => {
+        FakeSocket.instances = [];
+        const fetchMock = vi.fn<(url: string, init?: { body?: string }) => Promise<Response>>(async () => new Response('{}', { status: 200 }));
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => 'd'.repeat(40),
+            fetch: fetchMock,
+            WebSocketClass: FakeSocket,
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        const ws = FakeSocket.instances[0];
+        ws.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c-1' } }));
+        await flushMicrotasks();
+
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 1000, durationMs: 10_000, volume: 0.5, loopMode: 'off' });
+        await flushMicrotasks();
+
+        // Phone takes over -> ceded
+        ws.emit('message', JSON.stringify({
+            type: 'message',
+            uri: 'hm://connect-state/v1/cluster',
+            payloads: [JSON.stringify({ cluster: { active_device_id: 'phone-1' } })],
+        }));
+        await flushMicrotasks();
+        expect(connect.status().active).toBe(false);
+
+        // Volume / paused reports while ceded must NOT reclaim active
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: false, positionMs: 1000, durationMs: 10_000, volume: 0.9, loopMode: 'off' });
+        await flushMicrotasks();
+        const volPut = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body ?? '{}'));
+        expect(volPut.is_active).toBe(false);
+        expect(volPut.put_state_reason).toBe('VOLUME_CHANGED');
+        expect(connect.status().active).toBe(false);
+
+        // Resuming local playback clears ceded and reclaims active
+        connect.report({ active: true, trackId: TRACK_A, isPlaying: true, positionMs: 2000, durationMs: 10_000, volume: 0.9, loopMode: 'off' });
+        await flushMicrotasks();
+        const resumePut = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body ?? '{}'));
+        expect(resumePut.is_active).toBe(true);
+        expect(connect.status().active).toBe(true);
+
+        connect.dispose();
+    });
+
+    it('aborts in-flight PUT on socket close and ignores stale PUT 404 after a newer connection opens', async () => {
+        FakeSocket.instances = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let nextTimerId = 1;
+        let firstAbortCount = 0;
+        let resolveStalePut: ((res: Response) => void) | null = null;
+        let putCount = 0;
+
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => 'd'.repeat(40),
+            fetch: (_url: string, init?: { signal?: AbortSignal }) => {
+                putCount += 1;
+                if (putCount === 1) {
+                    init?.signal?.addEventListener('abort', () => { firstAbortCount += 1; }, { once: true });
+                    // Deliberately ignore abort so we can also test a stale 404 arriving on the newer connection
+                    return new Promise<Response>(resolve => { resolveStalePut = resolve; });
+                }
+                return Promise.resolve(new Response('{}', { status: 200 }));
+            },
+            WebSocketClass: FakeSocket,
+            setTimer: (fn: () => void, ms: number) => {
+                const id = nextTimerId;
+                nextTimerId += 1;
+                timers.set(id, { fn, ms });
+                return id;
+            },
+            clearTimer: (id: number) => { timers.delete(id); },
+            log: () => {},
+            warn: () => {},
+        });
+
+        connect.start();
+        await flushMicrotasks();
+        const ws1 = FakeSocket.instances[0];
+        ws1.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c-1' } }));
+        await flushMicrotasks();
+
+        // Socket closes while PUT #1 is in flight -> must abort PUT #1
+        ws1.emit('close');
+        expect(firstAbortCount).toBe(1);
+        expect(connect.status().phase).toBe('backoff');
+
+        // Backoff opens ws2 and reaches ready on c-2
+        const backoff = Array.from(timers.entries()).find(([, t]) => t.ms === 2000)!;
+        timers.delete(backoff[0]);
+        backoff[1].fn();
+        await flushMicrotasks();
+        const ws2 = FakeSocket.instances[1];
+        ws2.emit('message', JSON.stringify({ type: 'message', headers: { 'Spotify-Connection-Id': 'c-2' } }));
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('ready');
+
+        // Stale PUT #1 finally resolves 404 -> must NOT close ws2 or trigger reconnect
+        resolveStalePut!(new Response('', { status: 404 }));
+        await flushMicrotasks();
+        expect(ws2.closed).toBe(false);
+        expect(connect.status().phase).toBe('ready');
+
+        connect.dispose();
+    });
+
+    it('parses HTTP/HTTPS proxy rules, deduplicates connect warnings, and recovers from constructor throws or connecting timeouts', async () => {
+        expect(parseHttpProxy('DIRECT')).toBeNull();
+        expect(parseHttpProxy('SOCKS5 127.0.0.1:1080')).toBeNull();
+        expect(parseHttpProxy('PROXY 127.0.0.1:7890; DIRECT')).toEqual({ protocol: 'http', host: '127.0.0.1', port: 7890 });
+        expect(parseHttpProxy('HTTPS proxy.local:8443')).toEqual({ protocol: 'https', host: 'proxy.local', port: 8443 });
+
+        FakeSocket.instances = [];
+        const timers = new Map<number, { fn: () => void; ms: number }>();
+        let nextTimerId = 1;
+        const warn = vi.fn();
+        let shouldThrow = true;
+
+        class FlakySocket extends FakeSocket {
+            constructor(url: string) {
+                if (shouldThrow) throw new Error('boom');
+                super(url);
+            }
+        }
+
+        const connect = createSpotifyConnect({
+            accessToken: async () => 'tok',
+            deviceId: () => 'd'.repeat(40),
+            fetch: async () => new Response('{}', { status: 200 }),
+            WebSocketClass: FlakySocket,
+            setTimer: (fn: () => void, ms: number) => {
+                const id = nextTimerId;
+                nextTimerId += 1;
+                timers.set(id, { fn, ms });
+                return id;
+            },
+            clearTimer: (id: number) => { timers.delete(id); },
+            log: () => {},
+            warn,
+        });
+
+        // Synchronous WebSocket constructor throw transitions cleanly to backoff and warns once
+        connect.start();
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('backoff');
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        // Next attempt opens a socket that never delivers conn-id -> 15s connecting timeout triggers reconnect without extra warn
+        shouldThrow = false;
+        const backoff = Array.from(timers.entries()).find(([, t]) => t.ms === 2000)!;
+        timers.delete(backoff[0]);
+        backoff[1].fn();
+        await flushMicrotasks();
+        expect(connect.status().phase).toBe('connecting');
+
+        const handshakeTimeout = Array.from(timers.entries()).find(([, t]) => t.ms === 15_000)!;
+        timers.delete(handshakeTimeout[0]);
+        handshakeTimeout[1].fn();
+        expect(FakeSocket.instances[0].closed).toBe(true);
+        expect(connect.status().phase).toBe('backoff');
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        connect.dispose();
+        expect(timers.size).toBe(0);
+    });
 });
 
 describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
@@ -921,6 +1171,40 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         // Resuming later must not trigger a stale pendingSeek
         emitEvent('playback.stateChanged', { state: 'playing' });
         expect(playback.seek).toHaveBeenCalledTimes(1);
+
+        dispose();
+    });
+
+    it('defaults to disabled and does not claim active for a paused restored track on startup', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const setEnabled = vi.fn(async () => ({}));
+        const { folium, emitEvent, emitRpc, setConnectEnabled } = createFakeFolium({
+            song: makeSong(TRACK_A, 'spotify', 'ref:A'),
+            state: 'paused',
+            queue: [],
+            currentIndex: 0,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled, isSoloist: () => false, debounceMs: 0 });
+        await new Promise(resolve => { setTimeout(resolve, 10); });
+
+        // Disabled by default: main is told disabled, nothing reported, remote commands ignored
+        expect(setEnabled).toHaveBeenCalledWith(false);
+        expect(sendReport).not.toHaveBeenCalled();
+        emitRpc('connect.command', { type: 'resume' });
+        await flushMicrotasks();
+        expect(sendReport).not.toHaveBeenCalled();
+
+        // Enabling while still paused on a restored track reports active: false (must not hijack phone)
+        setConnectEnabled(true);
+        await new Promise(resolve => { setTimeout(resolve, 10); });
+        expect(setEnabled).toHaveBeenLastCalledWith(true);
+        expect(sendReport).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
+
+        // Only after entering playing in this session does it report active: true
+        emitEvent('playback.stateChanged', { state: 'playing' });
+        await new Promise(resolve => { setTimeout(resolve, 10); });
+        expect(sendReport).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, trackId: TRACK_A, isPlaying: true }));
 
         dispose();
     });

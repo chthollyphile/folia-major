@@ -148,7 +148,7 @@ export const FORMAL_MODELS = [
     {
         module: 'sources/spotify/main/connect.cjs',
         model: 'test/formal/spotifyConnect.model.test.ts',
-        invariants: '同一时刻最多一个打开的 dealer WebSocket 和最多一个在飞的 connect-state PUT；ready 状态必有打开的 socket；覆盖心跳 ping/pong 超时与 PUT 401/404 重连交错；stop/dispose 后旧 epoch 的异步回调不改状态、不建新资源；dispose 后进入 stopped 且无残留 socket 和定时器；放着不管最终停在稳定态',
+        invariants: '同一时刻最多一个打开的 dealer WebSocket 和最多一个在飞的 connect-state PUT；ready 状态必有打开的 socket；覆盖连接握手超时、心跳 ping/pong 超时、PUT 401/404 重连与旧 PUT 在新连接上回 404 不误杀新连接；stop/dispose 后旧 epoch 的异步回调不改状态、不建新资源；dispose 后进入 stopped 且无残留 socket 和定时器；放着不管最终停在稳定态',
     },
 ];
 
