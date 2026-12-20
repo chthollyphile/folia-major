@@ -196,6 +196,13 @@ usePlaybackStore.subscribe((state, previous) => {
     analysisScopeSongs.forEach(song => analysePrefetchedTrack(song, audioQuality));
 });
 
+// 预取到歌词时通知（字体笔画的预备服务据此给后两首歌补算字）：预取是异步的，没有这一步就得靠轮询队列碰运气。
+const prefetchedLyricsListeners = new Set<() => void>();
+export const subscribePrefetchedLyrics = (listener: () => void): (() => void) => {
+    prefetchedLyricsListeners.add(listener);
+    return () => { prefetchedLyricsListeners.delete(listener); };
+};
+
 const touchPrefetchCacheEntry = (songKey: string, data: PrefetchedSongData): PrefetchedSongData => {
     prefetchCache.delete(songKey);
     prefetchCache.set(songKey, data);
@@ -708,6 +715,7 @@ const prefetchSong = async (
         replayGain: audio?.replayGain ?? song.replayGain,
         ...data,
     });
+    if (data.lyrics) prefetchedLyricsListeners.forEach(listener => listener());
 };
 
 export const updatePrefetchedAudioUrl = (

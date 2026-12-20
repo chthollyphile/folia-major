@@ -142,8 +142,14 @@
         "to": "models",
         "filter": [
           "beat_this-wgsl.bin",
-          "htdemucs-wgsl.bin"
+          "htdemucs-wgsl.bin",
+          "strokes-full6-wgsl.bin",
+          "strokes-own2-wgsl.bin"
         ]
+      },
+      {
+        "from": "build/strokesModels.LICENSE.md",
+        "to": "models/strokes-LICENSE.md"
       },
       {
         "from": "build/icon.png",
@@ -285,7 +291,7 @@
     "googlevideo": "4.1.1",
     "koffi": "^3.3.1",
     "kugoumusicapi": "https://github.com/MakcRe/KuGouMusicApi/archive/refs/tags/v1.6.0.tar.gz",
-    "music-metadata": "^11.16.1",
+    "music-metadata": "13.3.0",
     "ws": "^8.21.3",
     "youtubei.js": "18.1.0"
   },

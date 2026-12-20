@@ -15,6 +15,8 @@ export interface Flake {
     water: number; drops: (WaterDrop | null)[] | null;
     /** 落在水上：水已经并进去了，雪只是很快化没。 */
     quick: boolean;
+    /** 被颠簸抖下去的底边雪晶：往下（带一点横甩）掉，掉出画面就移除；场上没有的不带这项。 */
+    drop?: { vx: number; vy: number; spin: number };
 }
 
 /**
@@ -53,6 +55,21 @@ export const packFlakes = (flakes: readonly Flake[], buf: Float32Array, start = 
     if (buf.length < n * FLAKE_FLOATS) buf = new Float32Array(Math.ceil(n * 1.5) * FLAKE_FLOATS);
     for (let i = 0; i < flakes.length; i += 1) packFlake(flakes[i], buf, (start + i) * FLAKE_FLOATS);
     return buf;
+};
+
+/**
+ * 底边积着的雪晶（nebbiaSnow.ts）排在 buf 的第 start 片起，只取前 count 颗；它们已经贴稳，packFlake 按贴上后的样子画。
+ * 扩缓冲时把前面窗外的雪和玻璃上的雪一起留下。
+ */
+export const packCrystals = (crystals: readonly Flake[], count: number, buf: Float32Array, start: number): [Float32Array, number] => {
+    const n = Math.min(count, crystals.length);
+    if (buf.length < (start + n) * FLAKE_FLOATS) {
+        const next = new Float32Array(Math.ceil((start + n) * 1.5) * FLAKE_FLOATS);
+        next.set(buf.subarray(0, start * FLAKE_FLOATS));
+        buf = next;
+    }
+    for (let i = 0; i < n; i += 1) packFlake(crystals[i], buf, (start + i) * FLAKE_FLOATS);
+    return [buf, n];
 };
 
 /**

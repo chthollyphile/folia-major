@@ -50,7 +50,7 @@ const verified = (buffer, model) => buffer.length === model.bytes && sha256(buff
 
 const alreadyThere = async (path, model) => existsSync(path) && verified(await readFile(path), model);
 
-const urlsFor = (model) => manifest.mirrors.map(template => template.replace('{file}', model.file));
+const urlsFor = (model) => (model.urls ?? manifest.mirrors).map(template => template.replace('{file}', model.file));
 
 const reason = (error) => error?.cause?.message || error?.message || String(error);
 

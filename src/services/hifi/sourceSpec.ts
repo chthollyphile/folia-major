@@ -1,6 +1,5 @@
 import { parseBlob } from 'music-metadata';
 import type { HifiSourceSpec } from '../../types/hifi';
-import { withMetadataParserTypeHint } from '../../utils/metadataParserTypeHint';
 
 // src/services/hifi/sourceSpec.ts
 // 信号路径的第一级：源文件本身是什么格式。本地文件读文件头（music-metadata），Navidrome 用 Subsonic 返回的字段。
@@ -82,7 +81,7 @@ const normalizeDsdRate = (rate: number | null): number | null => {
 
 export const readLocalSourceSpec = async (file: Blob, fileName: string): Promise<HifiSourceSpec> => {
     try {
-        const parsed = await parseBlob(withMetadataParserTypeHint(file, fileName), { skipCovers: true, duration: false });
+        const parsed = await parseBlob(file, { skipCovers: true, duration: false });
         const { format } = parsed;
         const container = nonEmptyOrNull(format.container);
         const bitDepth = positiveOrNull(format.bitsPerSample);

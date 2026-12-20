@@ -4,7 +4,7 @@ import { NEBBIA_SCENE_COMMON_GLSL } from './nebbiaSceneCommonGlsl';
 import { NEBBIA_SPOT_GLSL } from './nebbiaSpotGlsl';
 
 // src/components/visualizer/nebbia/nebbiaAquaGlsl.ts
-// 窗外的第二套场景：水族箱（GLSL，主着色器和雾的预渲染共用，选了水族箱时代替雨夜街景 nebbiaSceneGlsl.ts 编进去）。
+// 窗外的第二套场景：水族箱（GLSL，主着色器和雾的预渲染共用，选了水族箱时代替细雨都市 nebbiaSceneGlsl.ts 编进去）。
 // 水跟主题走：水面一层带强调色、越往下越深到主题的暗底色，水面照下来的一道道光，底下沙地和焦散；
 // 礁石和水草的剪影，水草上一串串荧光粒子，水母（nebbiaJellyGlsl.ts），气泡（nebbiaBubbleGlsl.ts），
 // 两盏聚光灯从水面上方打到正在写的字上（光源在 nebbiaFrameUniforms.ts 里放到画面上沿外）。

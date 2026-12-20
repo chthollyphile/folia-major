@@ -552,6 +552,7 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     "behind": {
       "options": [
         "night",
+        "snowNight",
         "aquarium",
         "backdrop",
       ],
@@ -660,6 +661,16 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     "snow": {
       "max": 3,
       "min": 0,
+      "type": "number",
+    },
+    "snowGroundLight": {
+      "max": 1,
+      "min": 0,
+      "type": "number",
+    },
+    "snowGroundMelt": {
+      "max": 3,
+      "min": 0.2,
       "type": "number",
     },
     "snowMelt": {
