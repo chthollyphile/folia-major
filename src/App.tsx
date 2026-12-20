@@ -105,6 +105,7 @@ import { useHifiAutomixGate } from './components/hifi/useHifiAutomixGate';
 import { useWebEngineYield } from './components/hifi/useWebEngineYield';
 import { useHifiMediaSessionKeepAlive } from './components/hifi/useHifiMediaSessionKeepAlive';
 import { useHifiMpris } from './components/hifi/useHifiMpris';
+import { useNativeSmtc } from './components/systemMediaControls/useNativeSmtc';
 import { useHifiWebRouteNotice } from './components/hifi/useHifiWebRouteNotice';
 import { isHifiRoute, useHifiTrackStore } from './services/hifi/hifiPlayback';
 import { useStemMixer } from './services/stemMixer/useStemMixer';
@@ -515,7 +516,7 @@ export default function App() {
         setStatusMsg({
             type: 'info',
             text: t(`status.playerChrome${mode === 'always-hidden' ? 'AlwaysHidden' : mode === 'always-visible' ? 'AlwaysVisible' : 'AutoHide'}`),
-            nonce: Date.now(),
+            channel: 'player-chrome',
         });
     }, [t]);
 
@@ -894,6 +895,7 @@ export default function App() {
         localSongs,
         localPlaylists,
         isLyricMatchOpen,
+        canOpenLyricMatch,
         openLyricMatch,
         closeLyricMatch,
         loadLocalSongs,
@@ -1431,6 +1433,8 @@ export default function App() {
     useMediaSessionBridge(mediaSessionOptions);
     // Linux: on the HiFi route the system media controls come from main's MPRIS, fed the same.
     useHifiMpris(mediaSessionOptions);
+    // Windows, opt-in (#1506): main's own SMTC, on both routes, fed the same.
+    useNativeSmtc(mediaSessionOptions);
     useHifiMediaSessionKeepAlive();
     useHifiWebRouteNotice();
 
@@ -1763,6 +1767,8 @@ export default function App() {
         setPersonalFmSelection,
         runAutoMatchBestLyric: handleAutoMatchBestLyricForCurrentSong,
         toggleCurrentSongPureMusicMark: handleToggleCurrentSongPureMusicMark,
+        canOpenLyricMatch,
+        openLyricMatch,
         toggleSongLike: handleLike,
         isSongLiked: resolveSongLiked(displaySong, { isFoliaSongLiked, starredNavidromeSongIds }),
 

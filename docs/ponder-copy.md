@@ -1168,9 +1168,9 @@
         "sourceTab": "本地、Navidrome 或在线来源的歌曲才有这一页，标签上写的是本地、Navidrome 或歌词；没有来源信息时只有四个标签。",
         "sourceInfo": "最底下是这首歌的来历：本地歌曲是文件名、大小和码率，Navidrome 是 Song ID；在线歌曲没有这一块。",
         "sourceGain": "音频增益就是 ReplayGain，可选关闭、单曲或专辑。名字下面那行小字是这首歌自带的单曲和专辑增益值；没有标签时写着「未检测到 ReplayGain」。",
-        "sourceLyrics": "歌词这一行右端是这首歌现有的几种歌词，点一段就换；只有一种时只写着它的名字。",
+        "sourceLyrics": "歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或自动匹配。",
         "sourceOffset": "时间轴偏移按 250ms 调整，也可以直接输入。它只对当前播放生效；设置里的全局偏移会与它相加。",
-        "sourceLyricsFile": "「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「在线匹配」打开匹配歌词的窗口。",
+        "sourceLyricsFile": "「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「匹配歌词」打开匹配歌词的窗口。",
         "sourceExportFormats": "窗口上面是导入，接受 lrc、vtt、ttml、qrc、yrc、krc、txt 和 Folia 导出的 .fia；Navidrome 的歌曲不能导入，窗口里只有导出。中间两块把这一首导成文件：.fia 保留逐字时间轴、翻译、背景和声和你保存的分词，能原样导回来；.lrc 是增强型 LRC，别的播放器也能读，但这些 Folia 专有的信息会丢掉。",
         "sourceExportBatch": "最底下一行是批量导出：它会打开命令面板里的导出页，一次导出本机缓存的所有歌词。设置 · 存储与备份「缓存详情」里「歌词」那一行也有同一个入口。",
         "coverTab": "封面页就是这首歌：大封面，下面是歌名、歌手和专辑，再下面一行动作。这一页没有别的内容。",
@@ -1344,7 +1344,7 @@
         "switch": "几个平台可以同时登录着。选中的不是正在用的那一个时，多出一颗切换按钮，把它换成正在用的平台；右下角那一枚跟着换。"
       },
       "lyricMatch": {
-        "where": "面板来源页的「在线匹配」打开这个窗口。标题下面写着正在给哪一首歌找歌词。",
+        "where": "面板来源页的「匹配歌词」打开这个窗口。标题下面写着正在给哪一首歌找歌词。",
         "sources": "这一排是歌词来源。点另一个，就在那个来源里再找一遍。",
         "search": "窗口打开时已经搜过一遍。结果不对，就改这里的字再搜。",
         "results": "每一条是一首找到的歌：歌名、歌手和专辑。歌名旁边的百分数是它和这首歌有多像。",
@@ -1573,7 +1573,7 @@
 | `lyric-export` | `lyric-export-formats` | 两种格式与文件名 | `ponder.captions.lyricExport.formats` | .fia 无损，可以直接导回 Folia；LRC 通用，但会丢掉背景和声和分词。两种都勾上，zip 里就是两个文件夹。 | formats：导出格式 | `ponder.anchors.lyricExport.formats` |
 | `lyric-export` | `lyric-export-formats` | 两种格式与文件名 | `ponder.captions.lyricExport.names` | 在线歌词缓存本身不带歌名。播放过的歌会顺手记下歌名，这是第一来源；没有的再从本机缓存过的歌单和队列里找，最后才联网问音乐平台，查到的结果会记下来，下次不用再问。关掉联网，查不到歌名的歌曲就以 ID 命名。 | names：文件命名 | `ponder.anchors.lyricExport.names` |
 | `lyric-export` | `lyric-export-formats` | 两种格式与文件名 | `ponder.captions.lyricExport.running` | 开始后这里显示进度，按钮变成取消。关掉命令面板也等于取消：导出不会在后台继续跑。 | run：开始导出 | `ponder.anchors.lyricExport.run` |
-| `lyric-match` | `lyric-match-search` | 换来源，重新搜 | `ponder.captions.lyricMatch.where` | 面板来源页的「在线匹配」打开这个窗口。标题下面写着正在给哪一首歌找歌词。 | header：正在匹配的歌 | `ponder.anchors.lyricMatch.header` |
+| `lyric-match` | `lyric-match-search` | 换来源，重新搜 | `ponder.captions.lyricMatch.where` | 面板来源页的「匹配歌词」打开这个窗口。标题下面写着正在给哪一首歌找歌词。 | header：正在匹配的歌 | `ponder.anchors.lyricMatch.header` |
 | `lyric-match` | `lyric-match-search` | 换来源，重新搜 | `ponder.captions.lyricMatch.sources` | 这一排是歌词来源。点另一个，就在那个来源里再找一遍。 | sources：歌词来源 | `ponder.anchors.lyricMatch.sources` |
 | `lyric-match` | `lyric-match-search` | 换来源，重新搜 | `ponder.captions.lyricMatch.search` | 窗口打开时已经搜过一遍。结果不对，就改这里的字再搜。 | search：搜索 | `ponder.anchors.lyricMatch.search` |
 | `lyric-match` | `lyric-match-pick` | 挑一条，先看歌词 | `ponder.captions.lyricMatch.results` | 每一条是一首找到的歌：歌名、歌手和专辑。歌名旁边的百分数是它和这首歌有多像。 | results：搜索结果 | `ponder.anchors.lyricMatch.results` |
@@ -1636,10 +1636,10 @@
 | `panel-slide` | `panel-slide-keyboard` | 用键盘打开 | `ponder.captions.panelSlide.keyboardOutcome` | 直接按 {{mod}} + K，打开的是同一个窗口。 | palette：命令面板 | `ponder.anchors.panelSlide.palette` |
 | `panel-source-tab` | `panel-source-tab-where` | 这一格什么时候才在 | `ponder.captions.sidePanel.sourceTab` | 本地、Navidrome 或在线来源的歌曲才有这一页，标签上写的是本地、Navidrome 或歌词；没有来源信息时只有四个标签。 | tabs：标签页 | `ponder.anchors.sidePanel.tabs` |
 | `panel-source-tab` | `panel-source-tab-where` | 这一格什么时候才在 | `ponder.captions.sidePanel.sourceInfo` | 最底下是这首歌的来历：本地歌曲是文件名、大小和码率，Navidrome 是 Song ID；在线歌曲没有这一块。 | sourceInfo：来源信息 | `ponder.anchors.sidePanel.sourceInfo` |
-| `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceLyrics` | 歌词这一行右端是这首歌现有的几种歌词，点一段就换；只有一种时只写着它的名字。 | sourceLyrics：歌词 | `ponder.anchors.sidePanel.sourceLyrics` |
+| `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceLyrics` | 歌词这一行右端是这首歌现有的几种歌词，点一段就换，正在用的那份从哪来写在「歌词」下面；只有一种时右端直接写它从哪来，比如歌词文件、文件内嵌或自动匹配。 | sourceLyrics：歌词 | `ponder.anchors.sidePanel.sourceLyrics` |
 | `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceOffset` | 时间轴偏移按 250ms 调整，也可以直接输入。它只对当前播放生效；设置里的全局偏移会与它相加。 | sourceOffset：时间轴偏移 | `ponder.anchors.sidePanel.sourceOffset` |
 | `panel-source-tab` | `panel-source-tab-contents` | 歌词、时间轴与增益 | `ponder.captions.sidePanel.sourceGain` | 音频增益就是 ReplayGain，可选关闭、单曲或专辑。名字下面那行小字是这首歌自带的单曲和专辑增益值；没有标签时写着「未检测到 ReplayGain」。 | sourceGain：音频增益 | `ponder.anchors.sidePanel.sourceGain` |
-| `panel-source-tab` | `panel-source-tab-export` | 导入与导出歌词文件 | `ponder.captions.sidePanel.sourceLyricsFile` | 「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「在线匹配」打开匹配歌词的窗口。 | sourceLyricsFile：导入 / 导出歌词 | `ponder.anchors.sidePanel.sourceLyricsFile` |
+| `panel-source-tab` | `panel-source-tab-export` | 导入与导出歌词文件 | `ponder.captions.sidePanel.sourceLyricsFile` | 「导入 / 导出歌词」这颗把两件事合在一个窗口里，点开再选。它左边的「匹配歌词」打开匹配歌词的窗口。 | sourceLyricsFile：导入 / 导出歌词 | `ponder.anchors.sidePanel.sourceLyricsFile` |
 | `panel-source-tab` | `panel-source-tab-export` | 导入与导出歌词文件 | `ponder.captions.sidePanel.sourceExportFormats` | 窗口上面是导入，接受 lrc、vtt、ttml、qrc、yrc、krc、txt 和 Folia 导出的 .fia；Navidrome 的歌曲不能导入，窗口里只有导出。中间两块把这一首导成文件：.fia 保留逐字时间轴、翻译、背景和声和你保存的分词，能原样导回来；.lrc 是增强型 LRC，别的播放器也能读，但这些 Folia 专有的信息会丢掉。 | sourceFileDialog：歌词文件窗口 | `ponder.anchors.sidePanel.sourceFileDialog` |
 | `panel-source-tab` | `panel-source-tab-export` | 导入与导出歌词文件 | `ponder.captions.sidePanel.sourceExportBatch` | 最底下一行是批量导出：它会打开命令面板里的导出页，一次导出本机缓存的所有歌词。设置 · 存储与备份「缓存详情」里「歌词」那一行也有同一个入口。 | sourceFileDialog：歌词文件窗口 | `ponder.anchors.sidePanel.sourceFileDialog` |
 | `pinned-commands` | `pinned-commands-slots` | 三个槽位 | `ponder.captions.pinnedCommands.slots` | 三个下拉槽按顺序显示在命令窗口下方，默认是上一首、下一首和队列。 | slotSecond：槽位 2 | `ponder.anchors.pinnedCommands.slotSecond` |

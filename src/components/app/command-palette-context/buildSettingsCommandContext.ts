@@ -12,8 +12,11 @@ import { canOfferRuntimeDownload, isRuntimeInstalling } from '../../modal/settin
 import { useDesktopSettingsStore } from '../../../stores/useDesktopSettingsStore';
 import { useLocalLibrarySettingsStore } from '../../../stores/useLocalLibrarySettingsStore';
 import { isLocalLibraryAutoScanSupported } from '../../../services/localLibraryAutoScan';
+import { canFillMissingLocalMetadata, fillAllMissingLocalMetadata } from '../../../services/localMetadataFill';
+import { useLocalLibraryRestoreRequestStore } from '../../modal/settings/pages/localLibrary/useLocalLibraryRestoreRequestStore';
 import { isPlaybackReportOffered, isPlaybackReportReady, getPlaybackReportSettingProviderId } from '../../../services/onlineMusic/playbackReportGate';
 import { useLyricSettingsStore } from '../../../stores/useLyricSettingsStore';
+import { useLyricFallbackSettingsStore } from '../../../stores/useLyricFallbackSettingsStore';
 import { useGridViewSettingsStore } from '../../../stores/useGridViewSettingsStore';
 import { useLatticeSettingsStore } from '../../../stores/useLatticeSettingsStore';
 import { useMotionSettingsStore } from '../../../stores/useMotionSettingsStore';
@@ -109,6 +112,10 @@ export const buildSettingsCommandContext = (
         toggleLibraryWallHomeFinite: () => {
             const wall = useLibraryWallLookStore.getState();
             wall.setHomeFinite(!wall.homeFinite);
+        },
+        toggleLibraryWallHomeWideSeam: () => {
+            const wall = useLibraryWallLookStore.getState();
+            wall.setHomeWideSeam(!wall.homeWideSeam);
         },
         toggleLibraryWallStackEdges: () => {
             const wall = useLibraryWallLookStore.getState();
@@ -234,8 +241,19 @@ export const buildSettingsCommandContext = (
         toggleShuffleRoundNoRepeat: () => audio.handleToggleShuffleRoundNoRepeat(
             !useAudioSettingsStore.getState().shuffleRoundNoRepeat,
         ),
+        toggleTrackClickFilteredQueue: () => {
+            const state = useAudioSettingsStore.getState();
+            state.handleToggleTrackClickPlaysFilteredOnly(!state.trackClickPlaysFilteredOnly);
+        },
         canAutoScanLocalLibrary: isLocalLibraryAutoScanSupported,
         toggleLocalLibraryAutoScan: () => useLocalLibrarySettingsStore.getState().toggleAutoScan(),
+        toggleLocalLibraryAutoMatch: key => useLocalLibrarySettingsStore.getState().toggleAutoMatchSetting(key),
+        canFillMissingLocalMetadata,
+        fillMissingLocalMetadata: fillAllMissingLocalMetadata,
+        requestRestoreLocalMetadata: () => {
+            useLocalLibraryRestoreRequestStore.getState().request();
+            modal.openSettings('options', 'localLibrary', null, 'localLibraryOnlineFill');
+        },
         canReportPlayback: () => isPlaybackReportReady(),
         offersPlaybackReport: () => isPlaybackReportOffered(),
         // The setting of the source that takes reports (stored per source, Folium 2.0 S1).
@@ -251,6 +269,7 @@ export const buildSettingsCommandContext = (
             const lyric = useLyricSettingsStore.getState();
             lyric.handleToggleKeepProviderWordTiming(!lyric.keepProviderWordTiming);
         },
+        toggleLyricFallback: () => useLyricFallbackSettingsStore.getState().toggleEnabled(),
         voiceInputPauseSupported: deps.voiceInputPauseSupported,
         modSystemEnabled: desktop.modSystemEnabled,
         toggleCommunityMods: () => {
@@ -300,6 +319,12 @@ export const buildSettingsCommandContext = (
         ),
         gpuPreference: () => useDesktopSettingsStore.getState().gpuPreference,
         setGpuPreference: desktop.handleSetGpuPreference,
+        toggleNativeSmtc: () => desktop.handleToggleNativeSmtc(
+            !useDesktopSettingsStore.getState().nativeSmtc,
+        ),
+        nativeSmtcEnabled: () => useDesktopSettingsStore.getState().nativeSmtc,
+        nativeSmtcCoverSize: () => useDesktopSettingsStore.getState().nativeSmtcCoverSize,
+        setNativeSmtcCoverSize: desktop.handleSetNativeSmtcCoverSize,
         sleepTimerEnabled: sleepTimer.sleepTimerEnabled,
         setSleepTimerEnabled: sleepTimer.handleToggleSleepTimer,
         sleepTimerHours: sleepTimer.sleepTimerHours,

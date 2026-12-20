@@ -16,6 +16,19 @@ export interface KugouPlainRequest {
 /** What main answers for one of these requests: KuGou's status and body text, or that it could not be asked. */
 export type KugouPlainAnswer = { status: number; bodyText: string } | { unreachable: true; message: string };
 
+// A keyword's length at most (UTF-16 units), as a search box's: the web relay's table (shared/lyricProxyHosts.mjs) refuses
+// a longer one. An over-long keyword (a long title joined for a lyric search) is cut, not refused.
+export const KUGOU_SEARCH_MAX_KEYWORD_LENGTH = 200;
+
+// `keyword` cut to the length above, never between the two halves of a surrogate pair (the page's md5 cannot encode a
+// lone half).
+const cutKeyword = (keyword: string): string => {
+    if (keyword.length <= KUGOU_SEARCH_MAX_KEYWORD_LENGTH) return keyword;
+    const last = keyword.charCodeAt(KUGOU_SEARCH_MAX_KEYWORD_LENGTH - 1);
+    const splitsPair = last >= 0xD800 && last <= 0xDBFF;
+    return keyword.slice(0, KUGOU_SEARCH_MAX_KEYWORD_LENGTH - (splitsPair ? 1 : 0));
+};
+
 /** Reproduces KuGou's anonymous Android search signature used before account-backed provider search. */
 export const buildKugouAnonymousSearch = (
     keyword: string,
@@ -28,7 +41,7 @@ export const buildKugouAnonymousSearch = (
     const mid = md5(String(now));
     const params: Record<string, string | number> = {
         sorttype: '0',
-        keyword,
+        keyword: cutKeyword(keyword),
         pagesize,
         page,
         userid: '0',

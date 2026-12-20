@@ -43,12 +43,12 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
         'getStatus', 'isStatusForSong', 'mount',
     ],
     reports: ['canReport', 'report'],
-    lyrics: ['access', 'crossSource', 'getLyrics', 'prefersOwnWordByWord', 'getChorusRanges', 'getSearchAlias', 'getAlternateArtistName', 'songIdOf'],
+    lyrics: ['access', 'crossSource', 'getLyrics', 'prefersOwnWordByWord', 'getChorusRanges', 'getSearchAlias', 'getAlternateArtistName', 'getArtistAliases', 'songIdOf'],
     auth: [
         'getLoginStatus', 'logout', 'signInRanOut', 'showsKeptAccountAtStart', 'oldKeptAccount', 'forgetOldKeptAccount',
         'getLoginTexts', 'localService', 'getLoginMethods', 'resolveLoginMethods', 'startLogin', 'getLoginForm',
-        'submitLoginForm', 'describeLoginFailure', 'createQr', 'openLoginPage', 'opensLoginPageItself', 'checkLogin',
-        'cancelLogin', 'getLoginTtlMs', 'getLoginDiagnostics', 'canRunLoginSelfCheck', 'runLoginSelfCheck',
+        'submitLoginForm', 'submitLoginMethodForm', 'describeLoginFailure', 'createQr', 'openLoginPage', 'opensLoginPageItself',
+        'checkLogin', 'cancelLogin', 'getLoginTtlMs', 'getLoginDiagnostics', 'canRunLoginSelfCheck', 'runLoginSelfCheck',
         'checkAfterLogin', 'getSetup', 'runSetupAction',
     ],
     library: [

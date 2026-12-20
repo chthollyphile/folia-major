@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Piano } from 'lucide-react';
 import type { LocalSong, SongResult } from '../../../types';
 import { getLocalCoverAssetUrl } from '../../../services/localCoverAssetUrl';
 import { loadLocalSongShownMetadata, type LocalSongShownMetadata } from '../../../services/localSongShownMetadata';
 import { setLocalSongPureMusicMark } from '../../../services/localSongMatchSelectionService';
+import { forgetLocalSongLyricSearchMisses } from '../../../services/localLyricSearchStop';
 import { setStatusMessage } from '../../../stores/useStatusMessageStore';
 import {
     getLyricMatchSourceLabel,
@@ -17,7 +18,7 @@ import {
 import { formatSongName } from '../../../utils/songNameFormatter';
 import { useConfirmDialog } from '../../shared/useConfirmDialog';
 import { LyricMatchWindow } from './LyricMatchWindow';
-import { getLocalSongMatchFailureKey, saveLocalSongMatch, saveLocalSongNoMatch } from './localSongMatch';
+import { getLocalSongMatchFailureKey, localSongLyricMatchInfo, saveLocalSongMatch, saveLocalSongNoMatch } from './localSongMatch';
 import { useLyricMatchSearch } from './useLyricMatchSearch';
 
 // src/components/modal/lyric-match/LocalSongLyricMatch.tsx
@@ -46,30 +47,39 @@ const LocalSongLyricMatch: React.FC<LocalSongLyricMatchProps> = ({ song, onClose
     const [lyricsSource, setLyricsSource] = useState<'local' | 'embedded' | 'online' | undefined>(song.lyricsSource || 'online');
     const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
     const [metadataSwitch, setMetadataSwitch] = useState<boolean | undefined>(undefined);
-    // What the song shows and where it comes from (its assignment); until read, its title's origin stands in.
-    const [shown, setShown] = useState<LocalSongShownMetadata | null>(null);
+    // What the song shows and where it comes from (its assignment); until read, its title's origin stands in. Kept with
+    // the record it was read for: once that very record is read (or failed to, null then), the search that opens the
+    // window starts, its text and the scores being made of it. Shown meanwhile is what the same song showed before (a
+    // refreshed record of it), never another song's.
+    const [shownRead, setShownRead] = useState<{ song: LocalSong; shown: LocalSongShownMetadata | null } | null>(null);
     useEffect(() => {
         let current = true;
         loadLocalSongShownMetadata(song).then(
-            next => { if (current) setShown(next); },
-            (error: unknown) => console.warn('[LyricMatch] Failed to read what the song shows:', error),
+            next => { if (current) setShownRead({ song, shown: next }); },
+            (error: unknown) => {
+                console.warn('[LyricMatch] Failed to read what the song shows:', error);
+                if (current) setShownRead({ song, shown: null });
+            },
         );
         return () => { current = false; };
     }, [song]);
+    const isShownRead = shownRead?.song === song;
+    const shown = shownRead?.song.id === song.id ? shownRead.shown : null;
     const useOnlineCover = coverSwitch ?? Boolean(song.useOnlineCover);
     const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
 
-    // Derive song information for matching
-    const songInfo = useMemo(() => {
-        const title = song.title || song.fileName.replace(/\.(mp3|flac|m4a|wav|ogg|opus|aac)$/i, '');
-        const artist = song.onlineMetadata?.artists.map(item => item.name).join(', ')
-            || song.importedMetadata.artistNames.join(', ');
-        const durationMs = song.duration || 0;
-        const album = song.onlineMetadata?.album?.name || song.importedMetadata.albumName || '';
-        return { title, artist, album, durationMs };
-    }, [song]);
+    // What the window searches for at first and scores against: the song as it is shown.
+    const songInfo = useMemo(() => localSongLyricMatchInfo(song, shown ?? undefined), [song, shown]);
 
-    const search = useLyricMatchSearch(song, songInfo);
+    // Searching by hand, or any search of the window finding a candidate, lets the song's automatic lyric search go
+    // again, if it stopped after misses in a row.
+    const songId = song.id;
+    const letSearchGo = useCallback(() => {
+        void forgetLocalSongLyricSearchMisses([songId]).catch((error: unknown) => {
+            console.warn('[LyricMatch] Letting the song\'s lyric search go again failed:', error);
+        });
+    }, [songId]);
+    const search = useLyricMatchSearch(song, songInfo, { ready: isShownRead, onSearchByHand: letSearchGo, onFound: letSearchGo });
     const { source, selectedResult } = search;
 
     // A chosen result turns the lyrics switch to the match.

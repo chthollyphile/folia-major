@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import '../../src/i18n/config';
 import PonderHost from '../../src/components/ponder/PonderHost';
+import { Tooltip } from '../../src/components/modal/settings/kit/Tooltip';
 import { usePonderStore } from '../../src/stores/usePonderStore';
 import type { PonderHintVisibility } from '../../src/types/ponder';
 import type { Theme } from '../../src/types';
@@ -19,6 +20,7 @@ import type { ProbeDefinition } from './definition';
  * 4. 输入框里按 G 什么都不发生。
  * 5. 三档可见性里的「关闭」连提示都不出。
  * 6. 移动 100 次指针，PonderHost 的渲染次数不变 —— 光标坐标全程走 MotionValue。
+ * 7. 指针停在带悬停说明（设置 kit 的 Tooltip）的东西上时，说明出来、胶囊让开；按住 G 说明收起，胶囊带着进度回来。
  *
  * 真实目标（侧栏开关）只在播放页存在，所以这里放一个带同样 data-testid 的替身，
  * 让注册表里的 panel-slide 能命中。
@@ -111,6 +113,14 @@ const ProbeBody: React.FC = () => {
                 </div>
 
                 <span className="text-xs text-zinc-500">← 悬停这里 600ms</span>
+            </div>
+
+            {/* 右侧控制面板的替身：同样的 data-testid，注册表按它命中 side-panel。里面一条带悬停说明的来源，
+                和本地页签「信息」里的来源一样。 */}
+            <div data-testid="unified-panel-surface" className="w-64 rounded-xl border border-white/15 bg-white/5 p-4 text-sm text-zinc-200">
+                <Tooltip text="文件标签：读自音频文件里写的标签" className="inline-block">
+                    <span data-probe-tooltip-anchor>文件标签</span>
+                </Tooltip>
             </div>
 
             <div className="flex flex-col gap-2">

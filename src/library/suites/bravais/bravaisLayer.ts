@@ -25,6 +25,8 @@ export type BravaisItem = {
     /** 副标题的悬停说明（换过来源的行）；没有就不给。 */
     subtitleHint?: string;
     coverUrl?: string;
+    /** coverUrl 是专辑借给这首歌的（它自己没封面，#1507）：专辑墙把它当作没封面的歌，切专辑封面画。 */
+    albumCoverLent?: boolean;
     /** 专辑墙（has-album-wall）上这首的封面画法；没有就照常画整张封面。 */
     coverArt?: BravaisCoverArt;
     /** 徽标文字：集合层是条目序号（01、02…），首页与歌手页是种类（歌单 / 专辑…），集合带曲目数（「歌单 · 124」）。 */
@@ -50,6 +52,8 @@ export type BravaisItem = {
     /** B9 首页：歌单类卡片可隐藏（右上角眼睛按钮）；hidden 是它此刻在隐藏表里（管理隐藏视图里显示）。 */
     hideable?: boolean;
     hidden?: boolean;
+    /** 集合页的删除模式：右上角常驻 X（移出这张歌单）；点磁贴不展开聚焦卡。 */
+    removable?: boolean;
     /** B9 首页：批量模式里被选中（带勾、不灰）。 */
     selected?: boolean;
     /** B9 首页：灰度 + 半透明（批量模式里没选中的、管理隐藏视图里已隐藏的）。 */

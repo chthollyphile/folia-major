@@ -21,7 +21,7 @@ export const hifiVolumeFixedText = (context: CommandPaletteContext) => (
 
 /** Says, in place of a volume change, that the volume is not Folia's to change while HiFi plays. */
 export const tellHifiVolumeFixed = (context: CommandPaletteContext) => {
-    context.shared.setStatusMsg({ type: 'info', text: hifiVolumeFixedText(context) });
+    context.shared.setStatusMsg({ type: 'info', text: hifiVolumeFixedText(context), channel: 'volume' });
 };
 
 export const volumeSurface: CommandPaletteSurface = {

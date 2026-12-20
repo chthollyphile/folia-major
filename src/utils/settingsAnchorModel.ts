@@ -37,6 +37,11 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
     // pages/LyricsPage
     localLyricFormatOrder: { section: 'lyrics' },
 
+    // pages/LocalLibraryPage; the folder watch group only where the browser can watch a folder.
+    localLibraryOnlineFill: { section: 'localLibrary' },
+    localLibraryWatch: { section: 'localLibrary' },
+    localLibraryIgnoreRules: { section: 'localLibrary' },
+
     // pages/PlaybackPage, pages/LyricsPage, and the listening report on pages/IntegrationPage
     queueSettings: { section: 'playback' },
     transitionSettings: { section: 'playback' },
@@ -73,7 +78,6 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
 
     // pages/StoragePage, and the sync server on pages/IntegrationPage
     cacheDetails: { section: 'storage' },
-    localLibraryWatch: { section: 'storage' },
     mediaCache: { section: 'storage' },
     r2Sync: { section: 'integration' },
 
@@ -85,6 +89,8 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
     desktopTrayBehavior: { section: 'desktop' },
     uiZoom: { section: 'desktop' },
     wallpaperMode: { section: 'desktop' },
+    // The Windows system media controls group (desktop/SystemMediaControlsGroup.tsx).
+    systemMediaControls: { section: 'desktop' },
     updateCheck: { section: 'general' },
 
     // pages/RemotePage (desktop app only)

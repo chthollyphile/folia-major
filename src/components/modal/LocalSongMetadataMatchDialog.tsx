@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileAudio, Loader2, Piano, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalSong } from '../../types';
@@ -19,6 +19,7 @@ import { DurationMatchBadge } from './DurationMatchBadge';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { useConfirmDialog } from '../shared/useConfirmDialog';
 import { useCrossSourceParticipants } from '../../hooks/useCrossSourceParticipants';
+import { AnonymousSourceTag } from '../shared/AnonymousSourceTag';
 import { omni } from '../../services/onlineMusic/omni';
 
 // src/components/modal/LocalSongMetadataMatchDialog.tsx
@@ -46,11 +47,15 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const { t } = useTranslation();
     // The sources that can match a local song now (crossSource.ts); one that is not there has no tab. The tab
     // chosen falls back to the first while its source is away, and is the chosen one again once it is back.
-    const sources = useCrossSourceParticipants('metadata').ready as OnlineMetadataSource[];
+    // A source the anonymous fallback answers for is marked 「匿名」 (its details may differ from a signed-in search).
+    const { ready, routes } = useCrossSourceParticipants('metadata');
+    const sources = ready as OnlineMetadataSource[];
     const [chosenSource, setSource] = useState<OnlineMetadataSource | null>(null);
     const source: OnlineMetadataSource | undefined = chosenSource && sources.includes(chosenSource) ? chosenSource : sources.at(0);
     const [query, setQuery] = useState(() => buildLocalSongMetadataSearchQuery(song));
     const [results, setResults] = useState<OnlineMetadataCandidate[]>([]);
+    // How the last search of the source shown ended; 'none' before there was one, so the empty list asks for a search.
+    const [searchOutcome, setSearchOutcome] = useState<'none' | 'answered' | 'failed'>('none');
     const [selected, setSelected] = useState<OnlineMetadataCandidate | null>(null);
     const [searching, setSearching] = useState(false);
     const [applying, setApplying] = useState(false);
@@ -61,12 +66,14 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
     const [coverSwitch, setCoverSwitch] = useState<boolean | undefined>(undefined);
     // What the song shows and where it comes from (its assignment); until read, its title's origin stands in.
     const [shown, setShown] = useState<LocalSongShownMetadata | null>(null);
+    // Read, or failed to: the search that opens the window waits for it, as the scores are counted against it.
+    const [shownRead, setShownRead] = useState(false);
     useEffect(() => {
         let current = true;
         loadLocalSongShownMetadata(song).then(
             next => { if (current) setShown(next); },
             (error: unknown) => console.warn('[LocalMusic] Failed to read what the song shows:', error),
-        );
+        ).finally(() => { if (current) setShownRead(true); });
         return () => { current = false; };
     }, [song]);
     const useOnlineMetadata = metadataSwitch ?? shown?.usesOnlineMetadata ?? song.titleOrigin !== 'import';
@@ -95,7 +102,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         ? selected.coverUrl
         : coverSwitch === false ? localCoverUrl : currentCoverUrl;
 
-    const search = async () => {
+    const search = useCallback(async () => {
         const safeQuery = query.trim();
         // No source can match a local song now (none of them is there): nothing to ask.
         if (!safeQuery || !source) return;
@@ -104,14 +111,35 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
         setSelected(null);
         try {
             const next = await searchOnlineMetadata(source, safeQuery, target);
-            if (requestId === requestIdRef.current) setResults(next);
+            if (requestId === requestIdRef.current) {
+                setResults(next);
+                setSearchOutcome('answered');
+            }
         } catch (error) {
             console.error('[LocalMusic] Manual metadata search failed:', error);
-            if (requestId === requestIdRef.current) setResults([]);
+            if (requestId === requestIdRef.current) {
+                setResults([]);
+                setSearchOutcome('failed');
+            }
         } finally {
             if (requestId === requestIdRef.current) setSearching(false);
         }
-    };
+    }, [query, source, target]);
+    // Opening the window, and moving to another source (its tab chosen, or the one shown gone away), search that source
+    // at once with the text in the box, as the lyric match window does. Once per source: typing in the box searches
+    // nothing until it is sent. What the source before found goes first, and its search still under way is dropped.
+    const searchedSourceRef = useRef<OnlineMetadataSource | null>(null);
+    useEffect(() => {
+        if (!source || !shownRead || searchedSourceRef.current === source) return;
+        if (searchedSourceRef.current !== null) {
+            requestIdRef.current += 1;
+            setResults([]);
+            setSelected(null);
+            setSearchOutcome('none');
+        }
+        searchedSourceRef.current = source;
+        void search();
+    }, [source, shownRead, search]);
     const apply = async () => {
         if (!selected) return;
         const replacesProtectedArtist = selected.artists.length > 0 && ['manual', 'split'].includes(assignment?.artistOrigin || '');
@@ -177,7 +205,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
             <div role="dialog" aria-modal="true" className={`${panelTheme} flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl`}>
                 <header className="flex items-center justify-between border-b border-current/10 px-5 py-4">
                     <div className="min-w-0">
-                        <h3 className="truncate text-lg font-bold">{t('localMusic.manualMetadataMatch')}</h3>
+                        <h3 className="truncate text-lg font-bold">{t('localMusic.matchMetadataAction')}</h3>
                         <p className="mt-1 truncate text-xs opacity-60">{song.title || song.importedMetadata.title}</p>
                         <div className="mt-1 flex min-w-0 items-center gap-2">
                             <span title={song.fileName} className="flex min-w-0 items-center gap-1 text-[11px] opacity-45">
@@ -199,12 +227,20 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                     </div>
                     <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-current/10"><X size={19} /></button>
                 </header>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+                {/* The window is at most 82vh: what is between the header and the actions scrolls, so a short window never
+                    cuts the action row off. It scrolls as one, the result list with it (the list does not scroll on its
+                    own, nor shrink to its least height), so a short window has one scrollbar, not two. */}
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 custom-scrollbar">
                     <div className="flex gap-2">
                         {sources.map(item => (
-                            <button key={item} type="button" onClick={() => { setSource(item); setResults([]); setSelected(null); }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
-                                {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
-                            </button>
+                            <span key={item} className="inline-flex items-center gap-1">
+                                <button type="button" onClick={() => {
+                                    if (item !== source) setSource(item);
+                                }} className={`rounded-full px-4 py-2 text-xs font-bold ${source === item ? 'bg-blue-500 text-white' : 'bg-current/10'}`}>
+                                    {SOURCE_LABEL_KEYS[item] ? t(SOURCE_LABEL_KEYS[item]) : omni.getProviderLabel(item)}
+                                </button>
+                                <AnonymousSourceTag routes={routes} sourceId={item} isDaylight={isDaylight} className="bg-current/10 opacity-70" />
+                            </span>
                         ))}
                     </div>
                     <form onSubmit={event => { event.preventDefault(); void search(); }} className="flex gap-2">
@@ -216,7 +252,7 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                             {searching ? <Loader2 size={16} className="animate-spin" /> : t('localMusic.search')}
                         </button>
                     </form>
-                    <div className="min-h-48 flex-1 space-y-2 overflow-y-auto custom-scrollbar">
+                    <div className="min-h-48 shrink-0 space-y-2">
                         {results.map(candidate => (
                             <button key={`${candidate.source}:${candidate.songId}`} type="button" onClick={() => setSelected(candidate)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selected === candidate ? 'border-blue-500 bg-blue-500/10' : 'border-current/10 hover:bg-current/5'}`}>
                                 <span className="min-w-0 flex-1">
@@ -230,7 +266,13 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                                 {selected === candidate && <Check size={17} className="text-blue-500" />}
                             </button>
                         ))}
-                        {!searching && results.length === 0 && <div className="flex h-48 items-center justify-center text-sm opacity-40">{t('localMusic.enterMetadataSearch')}</div>}
+                        {!searching && results.length === 0 && (
+                            <div className="flex h-48 items-center justify-center text-sm opacity-40">
+                                {searchOutcome === 'answered'
+                                    ? t('localMusic.noResults')
+                                    : searchOutcome === 'failed' ? t('search.error') : t('localMusic.enterMetadataSearch')}
+                            </div>
+                        )}
                     </div>
                     {selected && (
                         <div className="grid gap-3 sm:grid-cols-2">
@@ -276,27 +318,27 @@ export const LocalSongMetadataMatchDialog = ({ song, assignment, isDaylight, onC
                             </button>
                         </div>
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <button type="button" disabled={busy} onClick={() => void useLocalInfo()} className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500 disabled:opacity-35">
-                                {restoringLocalInfo && <Loader2 size={15} className="animate-spin" />}{t('localMusic.dontUseOnlineMetadata')}
-                            </button>
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void togglePureMusicMark()}
-                                aria-pressed={Boolean(song.markedPureMusic)}
-                                title={t('localMusic.markPureMusicHint')}
-                                className={`flex items-center gap-2 rounded-xl border border-violet-500/40 px-4 py-3 text-sm font-bold text-violet-500 disabled:opacity-35 ${song.markedPureMusic ? 'bg-violet-500/25' : 'bg-violet-500/10'}`}
-                            >
-                                {markingPureMusic ? <Loader2 size={15} className="animate-spin" /> : <Piano size={15} />}
-                                {t(song.markedPureMusic ? 'localMusic.unmarkPureMusic' : 'localMusic.markPureMusic')}
-                            </button>
-                        </div>
-                        <button type="button" disabled={!selected || busy} onClick={() => void apply()} className="ml-auto flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-35">
-                            {applying && <Loader2 size={15} className="animate-spin" />}{t('localMusic.applyMetadataMatch')}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-current/10 px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <button type="button" disabled={busy} onClick={() => void useLocalInfo()} className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-500 disabled:opacity-35">
+                            {restoringLocalInfo && <Loader2 size={15} className="animate-spin" />}{t('localMusic.dontUseOnlineMetadata')}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void togglePureMusicMark()}
+                            aria-pressed={Boolean(song.markedPureMusic)}
+                            title={t('localMusic.markPureMusicHint')}
+                            className={`flex items-center gap-2 rounded-xl border border-violet-500/40 px-4 py-3 text-sm font-bold text-violet-500 disabled:opacity-35 ${song.markedPureMusic ? 'bg-violet-500/25' : 'bg-violet-500/10'}`}
+                        >
+                            {markingPureMusic ? <Loader2 size={15} className="animate-spin" /> : <Piano size={15} />}
+                            {t(song.markedPureMusic ? 'localMusic.unmarkPureMusic' : 'localMusic.markPureMusic')}
                         </button>
                     </div>
+                    <button type="button" disabled={!selected || busy} onClick={() => void apply()} className="ml-auto flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-35">
+                        {applying && <Loader2 size={15} className="animate-spin" />}{t('localMusic.applyMetadataMatch')}
+                    </button>
                 </div>
             </div>
             {confirmDialog}

@@ -28,6 +28,7 @@ describe('resolveBravaisTiltPage', () => {
         expect(resolveBravaisTiltPage('poster')).toBe('poster');
         expect(resolveBravaisTiltPage('home')).toBe('home');
         expect(resolveBravaisTiltPage('home-spine')).toBe('home');
+        expect(resolveBravaisTiltPage('home-wide')).toBe('home');
         expect(resolveBravaisTiltPage('full')).toBe('collection');
         expect(resolveBravaisTiltPage('spine')).toBe('collection');
     });

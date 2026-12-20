@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createLocalMetadataFillQueue } from '../../../src/services/localMetadataFillQueue';
 
 // test/unit/localLibrary/localMetadataFillQueue.test.ts
-// The background fill queue at library scale: queueing a whole library must not block the main thread.
+// The background fill queue: how many songs it runs at once, and at library scale queueing a whole library must not
+// block the main thread.
 
 const idleQueue = () => createLocalMetadataFillQueue({
     process: () => new Promise(() => {}),
@@ -13,6 +14,13 @@ const idleQueue = () => createLocalMetadataFillQueue({
 const songIds = (count: number, prefix = 'local') => Array.from({ length: count }, (_, index) => `${prefix}_${1700000000000 + index}`);
 
 describe('local metadata fill queue at scale', () => {
+    it('runs four songs at once by default', () => {
+        const queue = idleQueue();
+        queue.enqueue(songIds(6));
+        expect(queue.getState().runningSongIds).toHaveLength(4);
+        expect(queue.getState().pendingSongIds).toHaveLength(2);
+    });
+
     // 第二轮中-6：入队去重按集合查，不按数组逐个比；上万首入队的耗时随规模线性增长。
     it('queues tens of thousands of songs without a quadratic cost', () => {
         const queue = idleQueue();
@@ -27,8 +35,8 @@ describe('local metadata fill queue at scale', () => {
         const elapsed = performance.now() - started;
 
         const state = queue.getState();
-        // Two runs (the default concurrency; the dropped ones never settle here), every song waits once.
-        expect(state.runningSongIds).toHaveLength(2);
+        // Four runs (the default concurrency; the dropped ones never settle here), every song waits once.
+        expect(state.runningSongIds).toHaveLength(4);
         expect(state.pendingSongIds).toHaveLength(41_000);
         expect(new Set(state.pendingSongIds).size).toBe(state.pendingSongIds.length);
         // Linear work here is a few tens of milliseconds; a pairwise check over 40 000 songs takes seconds.

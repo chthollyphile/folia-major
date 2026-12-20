@@ -78,6 +78,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'coverColorAdded' : 'coverColorDefault')),
+            channel: 'setting:use_cover_color_bg',
         });
     },
     handleToggleStaticMode: (enable) => {
@@ -86,6 +87,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'staticModeOn' : 'staticModeOff')),
+            channel: 'setting:static_mode',
         });
     },
     handleToggleDisableHomeDynamicBackground: (disable) => {
@@ -94,6 +96,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (disable ? 'homeBgDisabled' : 'homeBgEnabled')),
+            channel: 'setting:disable_home_dynamic_background',
         });
     },
     // System updates are kept separate from the manual setter so a user click can disable auto-follow.

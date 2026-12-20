@@ -131,8 +131,8 @@ export const loadExternalWebSources = async ({
             console.warn(`[ExternalWebSources] ${entry.module} refused: ${module}`);
             return;
         }
-        // No proxiedCoverHosts: the lyric relay fetches only the hosts it allows itself (worker/lyric-proxy.ts), so an
-        // external module's covers load straight from their host.
+        // No proxiedCoverHosts: the lyric relay fetches only the covers its table lists (shared/lyricProxyHosts.mjs), so
+        // an external module's covers load straight from their host.
         const { manifest, locales } = module;
         // Its ids are taken even if it fails below: a later entry must not take them over half-registered.
         taken.add(manifest.id);

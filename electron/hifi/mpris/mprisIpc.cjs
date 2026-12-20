@@ -10,6 +10,8 @@ const { createMprisService } = require('./mprisService.cjs');
 
 // Linux 的 MPRIS 接入点：只认主窗口推来的 HiFi 播放状态和封面并逐项校验，把系统媒体面板的按键和登记成没成转回主窗口。
 // 封面总是写成本地文件再交给 MPRIS：http(s) 原址可能带着凭据（Navidrome 的 getCoverArt），不能挂到会话总线上。
+// validateMprisState 也被 Windows 自己登记的 SMTC 用着（electron/systemMediaControls/smtcIpc.cjs，#1506）：改状态校验会同时
+// 影响 Windows 的系统媒体控制。封面的校验和下载 SMTC 用自己的（systemMediaControls/smtcArtwork.cjs），这里的改了不影响它。
 
 const STATE_CHANNEL = 'hifi:mpris-state';
 const ARTWORK_CHANNEL = 'hifi:mpris-artwork';

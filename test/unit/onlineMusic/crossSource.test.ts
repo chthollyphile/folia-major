@@ -21,7 +21,7 @@ import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccount
 import { resolveSearchSources } from '@/components/app/search/searchSources';
 import { findAutomaticOnlineMetadataCandidate, searchOnlineMetadata } from '@/services/onlineMetadataSearchService';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
-import { searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
+import { searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
 import { buildLyricSourceOrder, migratePreferredLyricSource } from '@/utils/lyrics/sourcePriority';
 import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import type { LocalSong } from '@/types';
@@ -208,7 +208,7 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
             expect(participantSkipReason('lyrics', providerId)).toBe('not-enabled');
         }
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: providerId })).resolves.toBeNull();
-        await expect(searchLyricsByMatchSource(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual([]);
+        await expect(searchLyricMatchResults(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual({ songs: [] });
         expect(migratePreferredLyricSource(providerId, null)).toBe(providerId);
         expect(buildLyricSourceOrder(providerId)[0]).toBe(providerId);
     });

@@ -5,8 +5,10 @@
  * hosts, the AMLL lyric database, QQ and KuGou cover pictures). This file is the only place in
  * the renderer that knows the relay's web address and its desktop bridge.
  *
- * Server sides, each with its own allow-list of hosts: api/lyric-proxy.js, api-ts/lyric-proxy.ts
- * and worker/lyric-proxy.ts on the web; proxyLyricRequest in electron/main.cjs (IPC
+ * Server sides: api-ts/lyric-proxy.ts (built into api/lyric-proxy.js) and worker/lyric-proxy.ts on
+ * the web, which let through only what the tables in shared/ list (shared/lyricProxyHosts.mjs for
+ * the web sources and covers, shared/lyricFallbackHosts.mjs for the fallback) and mark their own
+ * refusals and failures with X-Folia-Relay; proxyLyricRequest in electron/main.cjs (IPC
  * lyric-proxy-fetch) on the desktop.
  *
  * It lives in src/services/ because lyric code, a platform's transport and the cover cache all
@@ -22,6 +24,12 @@ type LyricProxyBridge = NonNullable<Window['electron']>['fetchLyricProxy'];
 export const lyricProxyWebUrl = (targetUrl: string): string => (
     `/api/lyric-proxy?url=${encodeURIComponent(targetUrl)}`
 );
+
+/**
+ * The relay's address on the web for one request of the host's anonymous lyric fallback: marked, so that the relay lets
+ * it through by the fallback's table only (shared/lyricRelay.mjs). On the desktop the same mark is `use: 'fallback'`.
+ */
+export const lyricFallbackRelayWebUrl = (targetUrl: string): string => `${lyricProxyWebUrl(targetUrl)}&use=fallback`;
 
 /**
  * Sends one request through the desktop bridge. Returns null, without sending anything, when

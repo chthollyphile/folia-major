@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import type { FoliaPlaylist, FoliaPlaylistEntry, FoliaPlaylistSummary } from '../../types/foliaPlaylist';
+import type { LocalSong } from '../../types';
 import { getFoliaEntryLocalSongId } from '../../utils/foliaPlaylistEntries';
 import { appDatabase } from '../appDatabase';
 import { announceFoliaPlaylistsChange, listenFoliaPlaylistsBroadcast } from './foliaPlaylistBroadcast';
@@ -537,6 +538,36 @@ export const reorderPlaylistRows = async (write: FoliaWrite, orderedIds: readonl
 // ---- 对着曲库修本地歌的条目 ----
 
 /**
+ * 修条目时一首本地歌该换成哪一条：曲库里没有了（含刚删掉的 removedSongIds）是 null，条目删掉；重复导入的副本
+ * 换成组里的 canonical；其余是它自己。repairLocalEntryRows 和移出前的计数（readLocalSongIdsLeavingPlaylists）
+ * 共用这一个判断。
+ */
+const buildLocalCanonicalResolver = (localSongs: readonly LocalSong[], removedSongIds: readonly string[]) => {
+    const { validSongById, canonicalByDuplicateKey } = buildLocalRepairIndex(localSongs, removedSongIds);
+    const canonicalIdOf = (songId: string): string | null => {
+        const song = validSongById.get(songId);
+        if (!song) return null;
+        const duplicateKey = getDuplicateImportSongKey(song);
+        const canonicalId = duplicateKey ? canonicalByDuplicateKey.get(duplicateKey) || songId : songId;
+        return validSongById.has(canonicalId) ? canonicalId : songId;
+    };
+    return { validSongById, canonicalIdOf };
+};
+
+/**
+ * 曲库移出 removedSongIds 之后，修条目时哪些歌的条目会被删掉（而不是换成留下的那一条）：只读 localSongId 索引的
+ * 主键，判断和 repairLocalEntryRows 是同一个。
+ */
+export const readLocalSongIdsLeavingPlaylists = async (removedSongIds: readonly string[]): Promise<Set<string>> => {
+    if (removedSongIds.length === 0) return new Set();
+    const found = await db.entries.where('localSongId').anyOf([...removedSongIds]).primaryKeys();
+    const referenced = new Set(found.flatMap(([, key]) => getFoliaEntryLocalSongId({ key }) ?? []));
+    if (referenced.size === 0) return referenced;
+    const { canonicalIdOf } = buildLocalCanonicalResolver(await appDatabase.local_music.toArray(), removedSongIds);
+    return new Set([...referenced].filter(songId => canonicalIdOf(songId) === null));
+};
+
+/**
  * 曲库里已经没有的本地歌，它的条目删掉；重复导入的副本换成 canonical 那一条（歌单里已经有 canonical 的，留排在前面
  * 的那个位置）。先只读索引里的键看有没有要修的（歌单里引用了哪些本地歌），没有就什么都不写；要修的时候只读写
  * 那几行。removedSongIds：曲库刚删掉的歌（曲库那边的删除可能还没落盘）。
@@ -549,14 +580,7 @@ export const repairLocalEntryRows = async (removedSongIds: readonly string[] = [
     const localKeys = await db.entries.orderBy('localSongId').primaryKeys();
     if (localKeys.length === 0) return;
     const referenced = [...new Set(localKeys.flatMap(([, key]) => getFoliaEntryLocalSongId({ key }) ?? []))];
-    const { validSongById, canonicalByDuplicateKey } = buildLocalRepairIndex(await appDatabase.local_music.toArray(), removedSongIds);
-    const canonicalIdOf = (songId: string): string | null => {
-        const song = validSongById.get(songId);
-        if (!song) return null;
-        const duplicateKey = getDuplicateImportSongKey(song);
-        const canonicalId = duplicateKey ? canonicalByDuplicateKey.get(duplicateKey) || songId : songId;
-        return validSongById.has(canonicalId) ? canonicalId : songId;
-    };
+    const { validSongById, canonicalIdOf } = buildLocalCanonicalResolver(await appDatabase.local_music.toArray(), removedSongIds);
     const stale = referenced.filter(songId => canonicalIdOf(songId) !== songId);
     if (stale.length === 0) return;
 

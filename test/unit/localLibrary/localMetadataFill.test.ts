@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appDatabase } from '../../../src/services/appDatabase';
 import { assignImportedSongs } from '../../../src/services/localLibraryCatalogService';
 import {
+    canFillMissingLocalMetadata,
     enqueueLocalMetadataFill,
     fillAllMissingLocalMetadata,
     getLocalMetadataFillProgress,
@@ -25,7 +26,7 @@ vi.mock('../../../src/services/onlineMusic/crossSource', () => ({
 }));
 vi.mock('../../../src/services/localSongMetadataMatchService', () => ({ fillLocalSongMetadataOnline: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({ removeCachedCover: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 
 const ALL_ON = { autoMatchTitle: true, autoMatchArtists: true, autoMatchAlbum: true, autoMatchCover: true };
 
@@ -71,6 +72,17 @@ describe('local metadata fill', () => {
         await appDatabase.delete();
     });
 
+    it('offers "match all missing" only with a metadata switch on and a source to ask', () => {
+        expect(canFillMissingLocalMetadata()).toBe(true);
+        // The lyric switch alone does not count: the queue fills metadata only.
+        useLocalLibrarySettingsStore.setState({ autoMatchTitle: false, autoMatchArtists: false, autoMatchAlbum: false, autoMatchCover: false });
+        expect(canFillMissingLocalMetadata()).toBe(false);
+        useLocalLibrarySettingsStore.setState({ autoMatchCover: true });
+        expect(canFillMissingLocalMetadata()).toBe(true);
+        sources.ready = [];
+        expect(canFillMissingLocalMetadata()).toBe(false);
+    });
+
     it('queues only songs missing a switched-on field, and not those that must not be matched', async () => {
         await assignImportedSongs([
             fromFileName('missing'),
@@ -93,6 +105,45 @@ describe('local metadata fill', () => {
         await idle();
 
         expect(processed()).toEqual(['missed']);
+    });
+
+    // A restore forgets the match it undoes and marks the song: only the user's ask (or a changed file) searches it again.
+    it('does not search a restored song again by itself, but does when the user asks', async () => {
+        await assignImportedSongs([fromFileName('restored')]);
+        await applyAutoMatchedOnlineMetadata('restored', {
+            source: 'qq', songId: 'mid', title: 'Online Title', artists: [{ name: 'Online Artist' }], album: { name: 'Online Album' },
+        }, ALL_ON);
+
+        await restoreAutoMatchedMetadata('all');
+
+        const song = await appDatabase.local_music.get('restored');
+        expect(song?.onlineMetadata).toBeUndefined();
+        expect(song?.metadataMatchState).toMatchObject({ result: 'restored' });
+        await expect(enqueueLocalMetadataFill('all')).resolves.toBe(0);
+        await expect(enqueueLocalMetadataFill(['restored'], { force: true })).resolves.toBe(1);
+        await idle();
+        expect(processed()).toEqual(['restored']);
+    });
+
+    // The stored result is read by builds that may not know it: an older one (before 'restored'), this one, a newer one.
+    // None of them throws; this one leaves 'no-match' and 'restored' to the user and retries the rest as failures.
+    it('reads every stored search result, known or not, without throwing', async () => {
+        const stored = (result: string) => fromFileName(`state-${result}`, {
+            metadataMatchState: { attemptedAt: 1, result } as LocalSong['metadataMatchState'],
+        });
+        await assignImportedSongs([
+            fromFileName('state-none'),
+            stored('matched'),
+            stored('no-match'),
+            stored('failed'),
+            stored('restored'),
+            stored('from-a-newer-build'),
+        ]);
+
+        await expect(enqueueLocalMetadataFill('all')).resolves.toBe(4);
+        await idle();
+
+        expect(processed()).toEqual(['state-failed', 'state-from-a-newer-build', 'state-matched', 'state-none']);
     });
 
     it('queues nothing while no source can match a local song, or with every metadata switch off', async () => {
@@ -165,7 +216,7 @@ describe('local metadata fill', () => {
 
     // 中-4(a)：还原先让队列放弃涉及的歌：在跑的 abort，排队的移出；别的歌照跑。
     it('lets go of the songs being restored before writing, and keeps the others', async () => {
-        await assignImportedSongs([fromFileName('a'), fromFileName('b'), fromFileName('c')]);
+        await assignImportedSongs(['a', 'b', 'c', 'd', 'e'].map(id => fromFileName(id)));
         const signals = new Map<string, AbortSignal>();
         vi.mocked(fillLocalSongMetadataOnline).mockImplementation((song, options) => {
             const signal = options!.signal!;
@@ -175,10 +226,10 @@ describe('local metadata fill', () => {
                 signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
             });
         });
-        await enqueueLocalMetadataFill(['a', 'b', 'c']);
-        await vi.waitFor(() => expect([...signals.keys()].sort()).toEqual(['a', 'b']));
+        await enqueueLocalMetadataFill(['a', 'b', 'c', 'd', 'e']);
+        await vi.waitFor(() => expect([...signals.keys()].sort()).toEqual(['a', 'b', 'c', 'd']));
 
-        await restoreAutoMatchedMetadata(['a', 'c']);
+        await restoreAutoMatchedMetadata(['a', 'e']);
 
         expect(signals.get('a')!.aborted).toBe(true);
         expect(signals.get('b')!.aborted).toBe(false);

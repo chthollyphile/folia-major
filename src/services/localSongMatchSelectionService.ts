@@ -1,8 +1,10 @@
 import type { AmllDbPlatform, LocalSong, LyricData, LyricProviderSource } from '../types';
 import type { OnlineMetadataCandidate } from './onlineMetadataSearchService';
 import { cacheLocalSongOnlineCover, removeCachedCover } from './coverCache';
+import { releaseAutoMatchedCovers } from './localMetadataCoverDownloads';
 import { sourceProvidesSongMetadata } from '../utils/lyrics/matchResult';
 import { applyMatchedMetadata, restoreImportedMetadata } from './localLibraryCatalogService';
+import { noteLocalSongLyricSearchCleared } from './localLyricSearchStop';
 
 // src/services/localSongMatchSelectionService.ts
 // Applies what the user picked in the metadata and lyric match dialogs through one selection contract.
@@ -28,6 +30,11 @@ export interface ApplyLocalSongMatchSelectionInput {
   lyrics: LocalSongLyricsSelection;
   onlineLyrics?: LocalSongOnlineLyricsSelection;
   setNoAutoMatch?: boolean;
+  /**
+   * With metadata 'imported': "don't use online data". The stored online match is forgotten too, whichever way it was
+   * taken (restoreImportedMetadata).
+   */
+  forgetOnlineMatch?: boolean;
   /** true = 标记为纯音乐（不再自动匹配歌词），false = 取消标记；不传则不动。优先于 lyrics 的选择。 */
   setPureMusicMark?: boolean;
   lyricsFailed?: boolean;
@@ -83,7 +90,9 @@ export const resolveLyricMatchMetadataSelection = (
 };
 
 const buildSongPatch = (input: ApplyLocalSongMatchSelectionInput) => {
-  const patch: Partial<LocalSong> = {};
+  // Every choice made here is the user's word on the song: its automatic lyric search, if stopped after misses in a
+  // row, counts from none again (localLyricSearchStop.ts).
+  const patch: Partial<LocalSong> = { lyricSearchMisses: undefined };
   if (input.setNoAutoMatch !== undefined) patch.noAutoMatch = input.setNoAutoMatch;
   if (input.cover === 'online') {
     patch.useOnlineCover = Boolean(input.candidate?.coverUrl);
@@ -152,12 +161,16 @@ export const applyLocalSongMatchSelection = async (
     coverUrl: input.candidate.coverUrl,
   } : {};
   const songPatch = buildSongPatch(input);
+  // A lyric search under way for the song counts no miss once it ends: the choice came after it began.
+  noteLocalSongLyricSearchCleared([input.songId]);
 
+  // A matched cover still downloading for this song would otherwise write over, or take back out, the cover picked here.
+  if (input.cover !== 'keep') await releaseAutoMatchedCovers([input.songId]);
   const keepShownCover = input.cover === 'keep';
   if (input.metadata === 'online' && input.candidate) {
     await applyMatchedMetadata(input.songId, candidateMetadata, { songPatch, keepShownCover });
   } else if (input.metadata === 'imported') {
-    await restoreImportedMetadata(input.songId, songPatch);
+    await restoreImportedMetadata(input.songId, songPatch, { forgetOnlineMatch: input.forgetOnlineMatch });
   } else {
     await applyMatchedMetadata(input.songId, candidateMetadata, { lyricsOnly: true, songPatch, keepShownCover });
   }

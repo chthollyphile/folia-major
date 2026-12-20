@@ -2,6 +2,7 @@ import { withLoginRequestLimit } from '@folia/folium-source-kit';
 import {
     isQqDesktop, isQqError, qqEnv, qqError, readQqStoredSession,
 } from './qqEnv';
+import type { QqMusicuCall } from './qqMusicuCalls';
 
 // sources/qq/core/qqTransport.ts
 // The requests to qq-music-api. The desktop app's backend runs in the main entry (main/index.ts): the main entry starts
@@ -521,12 +522,8 @@ export const requestQq = async <T = unknown>(
     return body as T;
 };
 
-/** One request inside a musicu call: a module, its method and the method's parameters. */
-export interface QqMusicuRequest {
-    module: string;
-    method: string;
-    param: Record<string, unknown>;
-}
+/** One request inside a musicu call: a module and its method this source makes (qqMusicuCalls.ts), and the parameters. */
+export type QqMusicuRequest = QqMusicuCall & { param: Record<string, unknown> };
 
 /** What musicu answered for one request of the call: its own code, and its data. */
 export interface QqMusicuAnswer {
@@ -543,8 +540,9 @@ const QQ_MUSICU_COMM = { ct: 24, cv: 0 };
 // 时限：实测一次 0.3–3.1 s；比 folium.omni 闸门每次的 30 s 短，到点是我们自己的 network（OnlineRequestTimeout），请求被中止。
 export const QQ_MUSICU_REQUEST_LIMIT_MS = 20_000;
 
-// 网页中转（api-ts/lyric-proxy.ts、worker/lyric-proxy.ts）自己连不上 QQ 时回 500 / 502，这两个说的不是 QQ 的状态
-// （别的平台经这个中转的旧接口也是这样读的）。
+// 网页中转（api-ts/lyric-proxy.ts、worker/lyric-proxy.ts）自己的回答带 X-Folia-Relay（refused：不在放行表里；failed：
+// 没连上、超时、回答太大），它的状态说的不是 QQ。还没更新的旧中转不带这个头，自己连不上时回 500 / 502，照旧当中转的。
+const RELAY_OUTCOME_HEADER = 'X-Folia-Relay';
 const isLyricProxyOwnFailureStatus = (status: number): boolean => status === 500 || status === 502;
 
 // 一个子请求的码：有数就是那个数，缺失、空值或读不成数就是 undefined（不能让 null 被读成 0）。
@@ -563,13 +561,17 @@ const readRetryAfterHeader = (raw: string | null | undefined): number | undefine
 };
 
 /**
- * 把一份 musicu 正文发出去：桌面版交给 main 入口（`musicu`），网页版经歌词代理。答 QQ 的状态与正文（只有 2xx 读正文）；
- * 连不上、到点没有回答时抛 network 的错。`direct`：状态是 QQ 自己的（不是网页中转的）。
+ * 把一份 musicu 正文（`comm` 加各子请求）发出去：桌面版交给 main 入口（`musicu`），网页版经歌词代理。子请求只能是
+ * qqMusicuCalls.ts 登记过的（QqMusicuRequest），网页中转的放行表按那份登记写。答 QQ 的状态与正文（只有 2xx 读正文）；
+ * 连不上、到点没有回答时抛 network 的错。`direct`：状态是 QQ 自己的（不是网页中转的）。`relay`：网页中转自己答的
+ * （refused / failed，见 RELAY_OUTCOME_HEADER），这时 `text` 是它说的原因。
  */
 export const sendQqMusicuPayload = async (
-    payload: unknown,
+    comm: Readonly<Record<string, unknown>>,
+    requests: Readonly<Record<string, QqMusicuRequest>>,
     limitMs: number,
-): Promise<{ status: number; text: string; retryAfter?: string | null; direct: boolean }> => {
+): Promise<{ status: number; text: string; retryAfter?: string | null; direct: boolean; relay?: string | null }> => {
+    const payload = { comm, ...requests };
     const env = qqEnv();
     if (!env.web) {
         let reply: QqMusicuReply;
@@ -592,11 +594,13 @@ export const sendQqMusicuPayload = async (
     try {
         return await withOnlineRequestLimit(async (signal) => {
             const response = await fetch(url, { ...init, signal });
+            const relay = response.headers.get(RELAY_OUTCOME_HEADER);
             return {
                 status: response.status,
-                text: response.ok ? await response.text() : '',
+                text: response.ok || relay ? await response.text() : '',
                 retryAfter: response.headers?.get?.('Retry-After') ?? null,
                 direct: false,
+                relay,
             };
         }, limitMs);
     } catch (error) {
@@ -620,16 +624,16 @@ export type QqMusicuReply =
 export const requestQqMusicu = async (
     requests: Readonly<Record<string, QqMusicuRequest>>,
 ): Promise<Record<string, QqMusicuAnswer>> => {
-    const payload = { comm: QQ_MUSICU_COMM, ...requests };
-    const answer = await sendQqMusicuPayload(payload, QQ_MUSICU_REQUEST_LIMIT_MS);
-    const { status, text, direct } = answer;
-    if (status < 200 || status > 299) {
-        // 直连时状态就是 QQ 的；经网页中转时 500 / 502 是中转自己的失败，不带状态，其余是 QQ 的状态由中转转来
-        // （没有中转的静态站点回的 404 / 405 也在这里：是 network，不是 unsupported）。
-        // Retry-After 只在 Cloudflare 中转时读得到（它原样转发回答的头）；Vercel 与开发中转只转 Content-Type。
-        // 读不到时 429 也照样算限流（看 httpStatus）。
-        const httpStatus = direct || !isLyricProxyOwnFailureStatus(status) ? status : undefined;
-        throw qqError('network', `QQ musicu request failed: ${status}`, undefined, httpStatus, readRetryAfterHeader(answer.retryAfter));
+    const answer = await sendQqMusicuPayload(QQ_MUSICU_COMM, requests, QQ_MUSICU_REQUEST_LIMIT_MS);
+    const { status, text, direct, relay } = answer;
+    if (relay || status < 200 || status > 299) {
+        // 直连时状态就是 QQ 的；经网页中转时，中转自己的回答（X-Folia-Relay，旧中转的 500 / 502）不带状态，其余是
+        // QQ 的状态由中转转来（没有中转的静态站点回的 404 / 405 也在这里：是 network，不是 unsupported）。
+        // Retry-After 由中转转来；读不到时 429 也照样算限流（看 httpStatus）。
+        const ownAnswer = !direct && (Boolean(relay) || isLyricProxyOwnFailureStatus(status));
+        const httpStatus = ownAnswer ? undefined : status;
+        const said = relay ? ` (relay ${relay}: ${text.slice(0, 200)})` : '';
+        throw qqError('network', `QQ musicu request failed: ${status}${said}`, undefined, httpStatus, readRetryAfterHeader(answer.retryAfter));
     }
 
     let body: any;

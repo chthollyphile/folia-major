@@ -7,6 +7,7 @@ import SettingsModal from '../../modal/SettingsModal';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import PerfCheckOffer from '../../perfCheck/PerfCheckOffer';
 import { ExternalSourcesPrompt } from '../../external-sources/ExternalSourcesPrompt';
+import { LocalSongEditHost } from '../local-song-edit/LocalSongEditHost';
 import type { AppDialogsModel } from './buildAppDialogsModel';
 import { StatusToast } from './StatusToast';
 import { countRender } from '../../../dev/renderCount';
@@ -32,7 +33,7 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
     return (
         <>
             {createPortal(
-                <div className="status-toast-stack pointer-events-none fixed right-4 top-[80px] z-[210] flex flex-col items-end gap-2">
+                <div className="status-toast-stack pointer-events-none fixed right-4 md:right-8 top-[56px] z-[210] flex flex-col items-end gap-2">
                     <AnimatePresence>
                         {shown.map(toast => (
                             <StatusToast key={toast.toastKey} toast={toast} />
@@ -45,6 +46,8 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
             {lyricMatchDialog && <LyricMatchDialog {...lyricMatchDialog} />}
             {unavailableReplacementDialog && <UnavailableReplacementDialog {...unavailableReplacementDialog} />}
             {wallpaperEntryConfirmDialog && <ConfirmDialog {...wallpaperEntryConfirmDialog} />}
+            {/* The match window of a local song opened from the player (the cover tab's pencils, the command). */}
+            <LocalSongEditHost />
             {/* The performance check's offer on the first automix / 智能动感 switch-on, and its chosen settings. */}
             <PerfCheckOffer />
             {/* A source Folia no longer ships: install its community-maintained third-party mod (opened by the start sequence). */}

@@ -68,6 +68,7 @@ const { createModDiscovery } = require('./discovery.cjs');
 const { createBuiltinBuildWatch, readBuildFingerprint } = require('./builtinBuildWatch.cjs');
 const { createZipInstall, INSTALL_LIMITS, STAGING_DIRECTORY } = require('./zipInstall.cjs');
 const { createNetFetch } = require('./netFetch.cjs');
+const { safeNetFetch } = require('../safeNetFetch.cjs');
 const { createPickedFiles } = require('./pickedFiles.cjs');
 const { createModApproval } = require('./approval.cjs');
 const { createNodeEntryRuntime } = require('./nodeEntry.cjs');
@@ -386,7 +387,9 @@ const createModSystem = ({
         store: hostStore ?? { get: () => undefined, set: () => {}, delete: () => {} },
         safeStorage,
         platform: process.platform,
-        netFetch: (url, init) => electron.net.fetch(url, init),
+        // safeNetFetch: a status no Response can hold from a mod's server rejects instead of crashing main.
+        netFetch: (url, init) => safeNetFetch({ net: electron.net }, url, init),
+        sessionFetch: (partition, url, init) => safeNetFetch({ net: electron.net, session: electron.session.fromPartition(partition) }, url, init),
         netRequest: (options) => electron.net.request(options),
         sessionFromPartition: (partition) => electron.session.fromPartition(partition),
         // The folder a `persist:` partition keeps on disk (null for one kept in memory), for a source's disk use.
@@ -1263,7 +1266,9 @@ ${partition}`;
         });
         const states = { ...stored };
         sources.forEach((source) => { states[source.sourceId] = source.state; });
-        return { states, sources };
+        // With the states, whether the start prompt's sources page is still owed: the window learns that it was answered
+        // in the same message as the states the answer wrote (the host's anonymous lyric fallback waits for both).
+        return { states, sources, sourcesOnboarding: sourcesOnboardingOwed() };
     };
 
     const notifySourceStatesChanged = () => sendToRenderer(IPC.fSourceStatesChanged, listSourceStates());
@@ -1542,7 +1547,7 @@ ${partition}`;
             }
             const partition = claimed ? session : ownPartitionOf(runtime.manifest.id, session);
             if (!claimed) notePartition(runtime.manifest.id, partition);
-            return sourceHost.sessionFromPartition(partition).fetch(url, init);
+            return sourceHost.sessionFetch(partition, url, init);
         },
     });
 
@@ -1655,7 +1660,7 @@ ${partition}`;
     const market = createModMarket({
         origin: resolveMarketOrigin({ isPackaged: app.isPackaged }),
         cacheDir: path.join(app.getPath('userData'), 'mod-market'),
-        fetchImpl: (url, init) => electron.net.fetch(url, init),
+        fetchImpl: (url, init) => safeNetFetch({ net: electron.net }, url, init),
         installModFromZip,
         onProgress: (progress) => sendToRenderer(IPC.fMarketProgress, progress),
         releaseProxies: resolveReleaseProxies({ isPackaged: app.isPackaged }),

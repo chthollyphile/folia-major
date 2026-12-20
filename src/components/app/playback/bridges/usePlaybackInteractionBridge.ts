@@ -203,7 +203,7 @@ export function usePlaybackInteractionBridge({
 
     const handleChangeReplayGainMode = useCallback((mode: ReplayGainMode) => {
         setReplayGainMode(mode);
-        setStatusMsg({ type: 'info', text: getReplayGainModeLabel(mode), subtitle: getReplayGainModeSubtitle() });
+        setStatusMsg({ type: 'info', text: getReplayGainModeLabel(mode), subtitle: getReplayGainModeSubtitle(), channel: 'replay-gain' });
     }, [setReplayGainMode, setStatusMsg]);
 
     const handleContainerClick = useCallback(() => {

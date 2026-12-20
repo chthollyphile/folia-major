@@ -14,6 +14,9 @@ export type SourceState = 'enabled' | 'matching' | 'disabled';
 const SOURCE_STATE_VALUES: readonly SourceState[] = ['enabled', 'matching', 'disabled'];
 
 let states: Readonly<Record<string, SourceState>> = Object.freeze({});
+// Whether the start prompt's sources page is still owed (plan §5.3), as of `states`: handed in with them, so that the two
+// change together. Not owed until a table says so (the web build, which is never asked).
+let onboardingOwed = false;
 // Bumped by every real change of the table, for the lists that follow it (omni's provider lists).
 let statesVersion = 0;
 const listeners = new Set<() => void>();
@@ -24,15 +27,47 @@ export const getSourceState = (sourceId: string): SourceState => states[sourceId
 /** The whole table as last handed in (only the sources that have a record, or that the main process listed). */
 export const getSourceStates = (): Readonly<Record<string, SourceState>> => states;
 
-/** Replaces the table; anything that is not one of the three states is left out. Listeners hear a real change. */
-export const setSourceStates = (next: Readonly<Record<string, unknown>> | null | undefined): void => {
+/**
+ * Replaces the table; anything that is not one of the three states is left out. `sourcesOnboarding`, where the main
+ * process said it with the table, replaces whether the start prompt's sources page is owed; left out, that stays as it
+ * was (a table the window writes ahead of the main process's answer). Listeners hear a real change of either.
+ */
+export const setSourceStates = (
+    next: Readonly<Record<string, unknown>> | null | undefined,
+    meta: { sourcesOnboarding?: boolean } = {},
+): void => {
     const cleaned: Record<string, SourceState> = {};
     Object.entries(next ?? {}).forEach(([sourceId, state]) => {
         if (SOURCE_STATE_VALUES.includes(state as SourceState)) cleaned[sourceId] = state as SourceState;
     });
     const before = JSON.stringify(states);
+    const owedBefore = onboardingOwed;
     states = Object.freeze(cleaned);
-    if (JSON.stringify(states) === before) return;
+    if (typeof meta.sourcesOnboarding === 'boolean') onboardingOwed = meta.sourcesOnboarding;
+    if (JSON.stringify(states) === before && onboardingOwed === owedBefore) return;
+    statesVersion += 1;
+    listeners.forEach((listener) => {
+        try {
+            listener();
+        } catch (error) {
+            console.warn('[sourceStates] a listener failed', error);
+        }
+    });
+};
+
+/**
+ * Whether the start prompt's sources page is still owed, as of the table now: until it is answered nothing runs on the
+ * user's behalf that they were to be asked about first (the host's anonymous lyric fallback, lyricFallback/policy.ts).
+ */
+export const isSourcesOnboardingOwed = (): boolean => onboardingOwed;
+
+/**
+ * Marks the page as owed until a table says otherwise, before the first table has arrived (the main window's sync,
+ * src/mods/runtime/sourceStatesSync.ts): a window that has not heard yet asks nothing.
+ */
+export const holdUntilSourceStatesArrive = (): void => {
+    if (onboardingOwed) return;
+    onboardingOwed = true;
     statesVersion += 1;
     listeners.forEach((listener) => {
         try {

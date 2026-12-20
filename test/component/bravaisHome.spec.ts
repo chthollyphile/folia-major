@@ -5,7 +5,7 @@ import { HOME_FM_COUNT, HOME_FM_PREFIX, homeUserName, onlinePlaybackKey, onlineS
 import { HOME_LOCAL_FOLDER_IDS, homeFolderId } from '../../dev/probes/homeBehavior/homeFixtureRules';
 import { buildServiceStubModule, LOCAL_MUSIC_SERVICE_ROUTE } from '../../dev/probes/homeBehavior/serviceStubModule';
 import '../../dev/probes/homeBehavior/probeApi';
-import { homeGroupTab, selectOnlinePage } from './bravaisHomeNav';
+import { BRAVAIS_NARROW_SEAM_VIEWPORT, homeGroupTab, selectOnlinePage } from './bravaisHomeNav';
 
 // test/component/bravaisHome.spec.ts
 // B9 bravais 首页的组件用例（homeBehavior 探针 + setSuite('bravais')），覆盖参数化用例（homeBehavior.spec）摸不到的
@@ -58,6 +58,9 @@ const showLocal = async (page: Page) => {
     await settled(page);
     await expect(page.locator('.bravais-tile[data-library-card^="card:folder:"]').first()).toBeAttached();
 };
+
+// 按首页窄缝（120px）写的用例：视口钉在宽信息条的阈值（1100px）以下。
+test.use({ viewport: BRAVAIS_NARROW_SEAM_VIEWPORT });
 
 test.describe('[bravais-only] home', () => {
     test.beforeEach(async ({ mount, page }) => {
@@ -195,26 +198,38 @@ test.describe('[bravais-only] home', () => {
     });
 
     test('manage hidden flips the hidden cards up greyed; hidden-only narrows it; Escape leaves the view', async ({ page }) => {
+        // 无限墙上同一张卡有好几份，挑此刻整张在视口里、没被缝挡住的那一份。
+        const ownedSlot = await page.evaluate(() => {
+            const seamRect = document.querySelector('[data-bravais-seam]')!.getBoundingClientRect();
+            const copies = [...document.querySelectorAll<HTMLElement>('.bravais-tile[data-library-card="card:playlist:owned"]')];
+            return copies.find(copy => {
+                const rect = copy.getBoundingClientRect();
+                return rect.left > 8 && rect.top > 8 && rect.right < window.innerWidth - 8 && rect.bottom < window.innerHeight - 140
+                    && (rect.right < seamRect.left - 4 || rect.left > seamRect.right + 4);
+            })?.dataset.bravaisSlot ?? null;
+        });
+        expect(ownedSlot).not.toBeNull();
+        const owned = page.locator(`[data-bravais-slot="${ownedSlot}"]`);
         // 平时没有眼睛按钮（悬停也不出现），只有「管理隐藏」里才有。
-        await card(page, 'card:playlist:owned').hover();
-        await expect(card(page, 'card:playlist:owned').locator('[data-bravais-action="toggle-hidden"]')).toBeHidden();
+        await owned.hover();
+        await expect(owned.locator('[data-bravais-action="toggle-hidden"]')).toBeHidden();
 
         await runMenuItem(page, 'manage-hidden');
         // 管理模式里点眼睛隐藏一张：变灰留在原地。
         await settled(page);
-        await expect(card(page, 'card:playlist:owned').locator('[data-bravais-action="toggle-hidden"]')).toBeVisible();
-        await card(page, 'card:playlist:owned').locator('[data-bravais-action="toggle-hidden"]').click();
+        await expect(owned.locator('[data-bravais-action="toggle-hidden"]')).toBeVisible();
+        await owned.locator('[data-bravais-action="toggle-hidden"]').click();
         await expect.poll(() => page.evaluate(() => window.__homeProbe!.storedHidden())).toEqual({ [`online:${PROBE_PROVIDER_A}`]: ['owned'] });
         await expect(seam(page).locator('[data-bravais-manage]')).toHaveAttribute('data-bravais-manage', 'manage');
         await expect(stage(page)).toHaveClass(/is-managing-hidden/);
         await settled(page);
-        await expect(card(page, 'card:playlist:owned')).toHaveAttribute('data-bravais-dimmed', 'true');
+        await expect(owned).toHaveAttribute('data-bravais-dimmed', 'true');
         // 原地取消隐藏：变色不重排。
-        const slot = await card(page, 'card:playlist:owned').getAttribute('data-bravais-slot');
-        await card(page, 'card:playlist:owned').locator('[data-bravais-action="toggle-hidden"]').dispatchEvent('click');
+        const slot = await owned.getAttribute('data-bravais-slot');
+        await owned.locator('[data-bravais-action="toggle-hidden"]').dispatchEvent('click');
         await expect(page.locator(`[data-bravais-slot="${slot}"]`)).not.toHaveAttribute('data-bravais-dimmed', /.*/);
         await expect(page.locator(`[data-bravais-slot="${slot}"]`)).toHaveAttribute('data-library-card', 'card:playlist:owned');
-        await card(page, 'card:playlist:owned').locator('[data-bravais-action="toggle-hidden"]').dispatchEvent('click');
+        await owned.locator('[data-bravais-action="toggle-hidden"]').dispatchEvent('click');
 
         await seam(page).locator('[data-bravais-seam-action="hidden-only"]').click();
         await expect(seam(page).locator('[data-bravais-manage]')).toHaveAttribute('data-bravais-manage', 'manage-hidden-only');
@@ -692,7 +707,7 @@ test.describe('[bravais-only] the narrow home seam layout', () => {
     });
 
     /** 改窗口大小，等两帧（ResizeObserver 量完、React 提交）。 */
-    const resize = async (page: Page, height: number, width = 1440) => {
+    const resize = async (page: Page, height: number, width: number = BRAVAIS_NARROW_SEAM_VIEWPORT.width) => {
         await page.setViewportSize({ width, height });
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     };
@@ -720,13 +735,13 @@ test.describe('[bravais-only] the narrow home seam layout', () => {
         // 「回到播放页」只在有当前歌曲时出现（与左上角返回同一个判断，selectBravaisHasCurrentSong）：探针起始没有歌。
         await seam(page).locator('.bravais-seam-tools [data-bravais-seam-action="more"]').click();
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toBeVisible();
-        expect(await menuItems(page)).toEqual(['filter', 'manage-hidden']);
+        expect(await menuItems(page)).toEqual(['filter', 'finite-wall', 'manage-hidden']);
         await page.keyboard.press('Escape');
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toHaveCount(0);
         await page.evaluate(() => window.__homeProbe!.setNowPlaying('online:probe:loaded', false));
         await seam(page).locator('.bravais-seam-tools [data-bravais-seam-action="more"]').click();
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toBeVisible();
-        expect(await menuItems(page)).toEqual(['filter', 'manage-hidden', 'rule', 'player']);
+        expect(await menuItems(page)).toEqual(['filter', 'finite-wall', 'manage-hidden', 'rule', 'player']);
         await page.keyboard.press('Escape');
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toHaveCount(0);
 
@@ -832,7 +847,7 @@ test.describe('[bravais-only] the narrow home seam layout', () => {
         await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'home');
         await expect.poll(async () => Math.round((await seam(page).boundingBox())?.width ?? 0)).toBe(120);
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toBeVisible();
-        expect(await menuItems(page)).toEqual(['filter', 'manage-hidden']);
+        expect(await menuItems(page)).toEqual(['filter', 'finite-wall', 'manage-hidden']);
         await page.keyboard.press('Escape');
         await expect(seam(page).locator('[data-bravais-seam-menu]')).toHaveCount(0);
         await expect(seam(page)).toHaveAttribute('data-bravais-seam', 'home');
@@ -925,9 +940,9 @@ test.describe('[bravais-only] the narrow home seam layout', () => {
         const probe = { x: toggleBox.x + toggleBox.width / 2, y: Math.max(toggleBox.y, menuBox.y) + 4 };
         expect(probe.y).toBeLessThan(menuBox.y + menuBox.height);
         expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-bravais-seam-menu]') !== null, probe)).toBe(true);
-        // 每一项一行（菜单项不折行）。
+        // 常见的中文项一行；用例跑英文，「Filter this page」这类长项在窄缝的菜单里折成两行（设计稿 fb3），不超过两行。
         const heights = await menu.locator('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().height));
-        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+        expect(Math.max(...heights)).toBeLessThanOrEqual(Math.min(...heights) * 2);
 
     });
 

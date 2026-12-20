@@ -14,6 +14,7 @@ const { resolveStageConnectionFilePath } = require('./stageConnectionFile.cjs');
 const { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot } = require('./mainWindowClickThrough.cjs');
 const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildAfterMacWallpaper } = require('./nativeTrafficLights.cjs');
 const { createModSystem } = require('./modSystem/modSystem.cjs');
+const { createDesktopLyricFallbackRelay } = require('./lyricFallbackRelay.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
 const { MOD_SYSTEM_STORE_NAME, isFreshProfile: judgeFreshProfile } = require('./modSystem/freshProfile.cjs');
@@ -94,6 +95,11 @@ const {
   resolveReleaseChannel,
 } = require('./updateChannels.cjs');
 const { discoverUpdateVersion, settleWithin } = require('./updateCheckMirrors.cjs');
+const { readNetRequestText } = require('./netRequestText.cjs');
+const { bindSafeNetFetch } = require('./safeNetFetch.cjs');
+
+// Electron's net.fetch, except that a status no Response can hold rejects instead of crashing main (safeNetFetch.cjs).
+const safeNetFetch = bindSafeNetFetch(electronNet);
 const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
 const { removeAudioCacheFileOfSize } = require('./audioCacheRemove.cjs');
@@ -119,6 +125,8 @@ const { registerHifiIpc } = require('./hifi/hifiIpc.cjs');
 const { createPipewireProbe, collectOwnPids } = require('./hifi/pipewireProbe.cjs');
 const { createApprovedMpvPathStore, isReservedHifiSettingKey } = require('./hifi/approvedMpvPath.cjs');
 const { registerMprisIpc } = require('./hifi/mpris/mprisIpc.cjs');
+const { NATIVE_SMTC_SETTING_KEY, applyNativeSmtcSetting, probeWinrt } = require('./systemMediaControls/nativeSmtcSetting.cjs');
+const { registerSmtcIpc } = require('./systemMediaControls/smtcIpc.cjs');
 const { sanitizeDualTheme: sanitizeGeneratedDualTheme } = require('../shared/themeSanitizer.cjs');
 const {
   aiProviderLabel,
@@ -296,11 +304,13 @@ if (communityModsMigrated !== null) {
 }
 // Before ready: the GPU process reads its switches when it starts.
 const gpuPreferenceApplied = applyGpuPreference({ app, store });
+// Before ready as well (#1506): when Folia registers the Windows SMTC itself, Chromium's own one is switched off.
+const nativeSmtcStatus = applyNativeSmtcSetting({ store, appendFeature: appendChromiumFeature, probe: probeWinrt });
 const readActiveGpu = createActiveGpuReader(app);
 const transcodeService = createTranscodeService({
   app,
   protocol,
-  net: electronNet,
+  net: { fetch: safeNetFetch },
   onCacheWrite: pruneMediaCache,
 });
 // HiFi: an mpv child plays local and Navidrome songs bit-perfectly. Main only spawns it, relays the
@@ -317,7 +327,7 @@ const NATIVE_BLUR_SUPPORTED = process.platform !== 'win32'
 const hifiInstaller = createMpvRuntimeInstaller({
   manifest: hifiRuntimeManifest,
   getUserDataPath: getHifiUserDataPath,
-  fetchFn: (url, options) => electronNet.fetch(url, options),
+  fetchFn: safeNetFetch,
   systemVersion: hifiSystemVersion,
   onProgress: progress => hifiIpc?.broadcastInstallProgress(progress),
 });
@@ -329,7 +339,7 @@ const hifiRuntime = createMpvRuntime({
 });
 const hifiBridge = createSourceBridge({
   http,
-  fetchFn: (url, options) => electronNet.fetch(url, options),
+  fetchFn: safeNetFetch,
   requestRead: (ownerId, request) => hifiIpc.requestRead(ownerId, request),
   randomBytes: crypto.randomBytes,
 });
@@ -377,6 +387,19 @@ const hifiMpris = process.platform === 'linux'
     getArtworkDirectory: () => path.join(app.getPath('userData'), 'mpris-artwork'),
   })
   : null;
+// Windows (#1506, opt-in): main registers the SMTC itself (on a hidden window of its own), for the web and the
+// HiFi route alike, so other programs get the cover at the chosen size instead of Chromium's 150 px thumbnail.
+const nativeSmtc = registerSmtcIpc({
+  ipcMain,
+  isTrustedSender: event => isTrustedMainWindowContents(event.sender),
+  getMainWindow: () => mainWindow,
+  status: nativeSmtcStatus,
+  nativeImage,
+  fetch: safeNetFetch,
+});
+if (nativeSmtcStatus.active) {
+  console.info('[SMTC] Folia registers the system media controls itself; Chromium\'s are off for this run');
+}
 // Last resort for every way out, app.exit() included: an mpv left behind would keep playing.
 process.on('exit', () => hifiSession.killSync());
 // AI API keys are sealed with safeStorage instead of sitting in config.json as plaintext, and never
@@ -2810,6 +2833,7 @@ function getPublicSettings() {
     'enable_player_page_native_blur': NATIVE_BLUR_SUPPORTED && store.get('enable_player_page_native_blur') === true,
     'wallpaper_attach_mode': process.platform === 'win32' ? wallpaperWindowsAttachMode : null,
     [GPU_PREFERENCE_SETTING_KEY]: normalizeGpuPreference(store.get(GPU_PREFERENCE_SETTING_KEY)),
+    [NATIVE_SMTC_SETTING_KEY]: nativeSmtcStatus.supported && readStoredBoolean(NATIVE_SMTC_SETTING_KEY, false),
     [WALLPAPER_MODE_SETTING_KEY]: isWallpaperModeEnabled(),
     [WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY]: readStoredBoolean(WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY, false),
     [WALLPAPER_MAC_AUTOHIDE_DOCK_SETTING_KEY]: readStoredBoolean(WALLPAPER_MAC_AUTOHIDE_DOCK_SETTING_KEY, true),
@@ -3822,7 +3846,20 @@ function isAmllDbHost(hostname) {
   return hostname === 'api.amll.dev';
 }
 
+// A request of the host's anonymous lyric fallback (`init.use === 'fallback'`): let through by the shared table only,
+// for the platforms this build carries (electron/lyricFallbackRelay.cjs). It goes out through Node's fetch, which
+// carries no cookie of the app's sessions. Answers rather than throws, so that the page can tell the relay's own
+// refusal or failure (`relay`) from the platform's answer.
+let lyricFallbackRelay = null;
+function proxyLyricFallbackRequest(targetUrlStr, init) {
+  lyricFallbackRelay ??= createDesktopLyricFallbackRelay({ packaged: app.isPackaged, appPath: app.getAppPath(), env: process.env });
+  return lyricFallbackRelay(targetUrlStr, init);
+}
+
 async function proxyLyricRequest(targetUrlStr, init = {}) {
+  if (init?.use === 'fallback') {
+    return proxyLyricFallbackRequest(targetUrlStr, init);
+  }
   const targetUrl = new URL(targetUrlStr);
   const hostname = targetUrl.hostname;
   const isAmllDbRequest = isAmllDbHost(hostname);
@@ -3962,7 +3999,7 @@ async function fetchWithOptionalSystemProxy(url, options, useSystemProxy) {
   const ses = await ensureSystemProxySession();
   const proxy = await ses.resolveProxy(typeof url === 'string' ? url : url.url);
   console.log('[AI Proxy] resolved proxy for request:', proxy);
-  return ses.fetch(url, options);
+  return bindSafeNetFetch(electronNet, ses)(url, options);
 }
 
 function getUpdateCheckEnabled() {
@@ -4360,20 +4397,21 @@ async function checkForUpdates({ manual = false } = {}) {
 }
 
 // Reads one update metadata file through its own session, so refreshing proxy state cannot interrupt
-// playback, provider requests or other live connections on the default one.
-async function readUpdateMetadataText(url, signal) {
-  const ses = session.fromPartition('folia-update-check');
-  const response = await ses.fetch(url, {
+// playback, provider requests or other live connections on the default one. Through net.request, not
+// session.fetch: a mirror answering a status outside 200-599 would make Electron's fetch throw out of reach
+// of any catch and take the main process down (netRequestText.cjs).
+function readUpdateMetadataText(url, signal) {
+  return readNetRequestText({
+    net: electronNet,
+    session: session.fromPartition('folia-update-check'),
+    url,
     headers: {
       Accept: 'text/yaml, text/plain',
       'User-Agent': `Folia/${app.getVersion()}`,
     },
     signal,
+    maxBytes: 256 * 1024,
   });
-  if (!response.ok) {
-    throw new Error(`Update metadata request to ${new URL(url).host} failed: ${response.status} ${response.statusText}`);
-  }
-  return response.text();
 }
 
 // Finds the newest version without the updater: from GitHub, then from the public proxies when GitHub
@@ -5974,6 +6012,16 @@ function createWindow(options = {}) {
     }
   });
 
+  // #1506: the page that fed Folia's own SMTC is gone or has been replaced: take the session down
+  // until the new page pushes its state, so the system does not keep showing a track nobody plays.
+  // did-navigate fires once a main-frame, cross-document navigation (a reload too) has committed, so a
+  // navigation that will-navigate cancels (isolateFirstPartyWindow) leaves the session alone.
+  win.webContents.on('render-process-gone', () => {
+    if (win === mainWindow) nativeSmtc.suspend();
+  });
+  win.webContents.on('did-navigate', () => {
+    if (win === mainWindow) nativeSmtc.suspend();
+  });
   // Watchdog trigger point 1: a crashed renderer breaks the wallpaper connection.
   win.webContents.on('render-process-gone', (_event, details) => {
     // Whatever ended it, the page that may have been stuck is gone.
@@ -6108,6 +6156,8 @@ function createWindow(options = {}) {
   win.on('closed', () => {
     if (mainWindow === win) {
       mainWindow = null;
+      // #1506: a destroyed window sends no render-process-gone; its page no longer feeds the SMTC.
+      nativeSmtc.suspend();
       modSystem?.noteMainWindowChanged();
       macDockMenu.reset();
       // macOS keeps the app running when its window is closed, so no `before-quit` follows: for
@@ -6198,6 +6248,9 @@ function recreateMainWindowWithTransparencyMode(enabled, handoff = null) {
   }
 
   const previousWindow = mainWindow;
+  // #1506: the old window is destroyed without a render-process-gone or a navigation of its own: take Folia's
+  // own SMTC session down now, so it does not keep the old page's last state until the new page pushes.
+  nativeSmtc.suspend();
   saveWindowState(previousWindow);
   // Capture the monitor the app window is on *before* it is destroyed: the wallpaper window that
   // replaces it must land on that display, and a maximized window never updates WINDOW_BOUNDS, so
@@ -6850,6 +6903,12 @@ ipcMain.handle('save-settings', firstParty('save-settings', (event, key, value) 
     }
     console.info(`[Gpu] Preference set to ${value}; takes effect on the next launch`);
   }
+  if (key === NATIVE_SMTC_SETTING_KEY) {
+    if (!nativeSmtcStatus.supported) {
+      return getPublicSettings();
+    }
+    console.info(`[SMTC] Folia's own system media controls set ${value ? 'on' : 'off'}; takes effect on the next launch`);
+  }
   if (
     key === MINIMIZE_TO_TRAY_SETTING_KEY ||
     key === CLOSE_TO_TRAY_SETTING_KEY ||
@@ -6866,6 +6925,7 @@ ipcMain.handle('save-settings', firstParty('save-settings', (event, key, value) 
     key === PREVENT_DISPLAY_SLEEP_DURING_PLAYBACK_SETTING_KEY ||
     key === MOD_SYSTEM_ENABLED_SETTING_KEY ||
     key === BACKGROUND_THROTTLING_SETTING_KEY ||
+    key === NATIVE_SMTC_SETTING_KEY ||
     key === WALLPAPER_MODE_SETTING_KEY ||
     key === WALLPAPER_ENTRY_CONFIRMED_SETTING_KEY ||
     key === WALLPAPER_FORWARD_MOUSE_SETTING_KEY ||
@@ -7755,6 +7815,7 @@ app.on('will-quit', () => {
   globalShortcutController?.dispose();
   hifiSession.killSync();
   hifiMpris?.dispose();
+  nativeSmtc.dispose();
   hifiInstaller.cancel();
 });
 

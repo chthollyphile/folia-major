@@ -45,6 +45,8 @@ vi.mock('@/stores/useLyricSettingsStore', () => ({
 
 const LYRIC_FIELDS = new Set([
     'matchedLyrics', 'matchedIsPureMusic', 'matchedLyricsSongId', 'matchedLyricsSource', 'matchedLyricsProviderPlatform',
+    // A hit forgets the misses in a row counted before it (localLyricSearchStop.ts).
+    'lyricSearchMisses',
 ]);
 
 const song = (): LocalSong => ({
@@ -119,6 +121,10 @@ describe('matchLocalSongLyrics', () => {
             preferredSource: 'amll',
             metadataCandidate: { source: 'qq', songId: 'mid-987' },
             exactMatchOnly: false,
+            songHasLyrics: false,
+            retryWithoutAlbum: true,
+            fallbackPriority: 'foreground',
+            onOutcome: expect.any(Function),
         });
         expect(patchLocalSongLyricMatch).toHaveBeenCalledOnce();
         const [songId, patch, options] = vi.mocked(patchLocalSongLyricMatch).mock.calls[0];
@@ -129,6 +135,13 @@ describe('matchLocalSongLyrics', () => {
         expect(options).toEqual({ skipIfMarkedPureMusic: true });
     });
 
+    // A local song's album is its own tag, not the platform's: a source is searched again without it (autoMatchBestLyric).
+    it('asks the match to search again without the album', async () => {
+        vi.mocked(autoMatchBestLyric).mockResolvedValue(null);
+        await matchLocalSongLyrics(song());
+        expect(vi.mocked(autoMatchBestLyric).mock.calls[0][3]).toMatchObject({ retryWithoutAlbum: true });
+    });
+
     it('fetches an online match when online lyrics are preferred over local lyrics', async () => {
         lyricSettings.localLyricsPriority = 'online';
         const found = match();
@@ -136,8 +149,10 @@ describe('matchLocalSongLyrics', () => {
 
         await expect(matchLocalSongLyrics({ ...song(), hasLocalLyrics: true, localLyricsContent: '[00:00.00]Local' })).resolves.toBe(found.lyrics);
 
+        // The file's own lyrics are there: an original's lyrics taken on a cover's timing alone do not replace them.
         expect(autoMatchBestLyric).toHaveBeenCalledWith('Correct title', 'Correct artist', 200000, expect.objectContaining({
             preferredSource: 'amll',
+            songHasLyrics: true,
         }));
     });
 

@@ -25,13 +25,15 @@ vi.mock('@/stores/usePlaybackStore', () => ({
     setCachedCoverUrl: vi.fn(),
     setActiveLocalLyricsSource: vi.fn(),
 }));
-// Resolves the updater form against a one-slot toast, so assertions see the message that ends up shown.
+// Resolves the channel's updater against a one-slot toast (the playback-load card), so assertions see the
+// message that ends up shown.
 vi.mock('@/stores/useStatusMessageStore', () => ({
-    setStatusMessage: (next: unknown) => {
-        toastState.current = typeof next === 'function' ? (next as (prev: unknown) => unknown)(toastState.current) : next;
-        setStatusMsgMock(toastState.current);
+    updateStatusChannel: (_channel: string, update: (shown: unknown) => unknown) => {
+        const next = update(toastState.current);
+        if (next === toastState.current) return;
+        toastState.current = next;
+        setStatusMsgMock(next);
     },
-    useStatusMessageStore: { getState: () => ({ message: toastState.current }) },
 }));
 vi.mock('@/stores/useOnlineProviderAccountStore', () => ({
     useOnlineProviderAccountStore: { getState: () => ({ accounts: {} }) },
@@ -64,6 +66,13 @@ vi.mock('@/services/navidromeService', () => ({
 vi.mock('@/services/playbackAdapters', () => ({
     applyLocalLibraryEntityDisplay: vi.fn(),
     buildUnifiedLocalSong: vi.fn(),
+}));
+// The album covers lent to local songs without one (#1507): none here, and no custom covers to read.
+vi.mock('@/library/core/collection/cover/localAlbumCovers.service', () => ({
+    withLocalAlbumCovers: (catalog: unknown) => catalog,
+}));
+vi.mock('@/library/core/collection/cover/localCollectionCovers.service', () => ({
+    localCollectionCovers: { hydrate: async () => undefined },
 }));
 vi.mock('@/utils/appNavidromeLyrics', () => ({
     hydrateNavidromeLyricPayload: vi.fn(),
@@ -276,7 +285,7 @@ describe('restorePlaybackSourceForSong (online)', () => {
     });
 
     it('does not replace a persistent toast with its plain failure line', async () => {
-        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true };
+        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true, channel: 'playback-load' };
         toastState.current = newerToast;
         loadAudioSourceMock.mockResolvedValue(unavailable('unreachable'));
 
@@ -357,7 +366,7 @@ describe('restorePlaybackSourceForSong reporting failures', () => {
 
     // 恢复期间用户点了另一首、那首失败弹出常驻提示（store 的 currentSong 仍是恢复中的这首）：恢复失败被挡住、看不到，也就不报。
     it('does not report a failure a newer persistent toast keeps off screen', async () => {
-        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true };
+        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true, channel: 'playback-load' };
         toastState.current = newerToast;
         loadAudioSourceMock.mockResolvedValue(unavailable('region-restricted'));
 
@@ -407,7 +416,7 @@ describe('restorePlaybackSourceForSong (local)', () => {
         listener.mockImplementationOnce(() => { shownWhenReported = toastState.current; });
 
         await expect(restoreLocal()).resolves.toBe('failed');
-        expect(shownWhenReported).toEqual({ type: 'info', text: 'status.localSongNotInLibrary' });
+        expect(shownWhenReported).toEqual({ type: 'info', text: 'status.localSongNotInLibrary', channel: 'playback-load' });
         expect(listener).toHaveBeenCalledOnce();
         expect(listener).toHaveBeenCalledWith({ song: localSong, reason: null, phase: 'restore', willAutoSkip: false });
     });
@@ -417,7 +426,7 @@ describe('restorePlaybackSourceForSong (local)', () => {
         vi.mocked(getAudioFromLocalSong).mockResolvedValueOnce(null);
 
         await expect(restoreLocal()).resolves.toBe('failed');
-        expect(toastState.current).toEqual({ type: 'info', text: 'status.localFileReauthorize' });
+        expect(toastState.current).toEqual({ type: 'info', text: 'status.localFileReauthorize', channel: 'playback-load' });
         expect(listener).toHaveBeenCalledOnce();
     });
 
@@ -472,7 +481,7 @@ describe('restorePlaybackSourceForSong (local)', () => {
     });
 
     it('does not replace a persistent toast with its local failure line, nor report it', async () => {
-        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true };
+        const newerToast = { type: 'error', text: 'status.songNetworkFailed', persistent: true, channel: 'playback-load' };
         toastState.current = newerToast;
 
         await expect(restoreLocal()).resolves.toBe('failed');

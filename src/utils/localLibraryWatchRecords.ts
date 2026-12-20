@@ -35,6 +35,8 @@ export const isRelevantLocalLibraryChange = (record: LocalLibraryChangeRecordLik
     if (!components || components.length === 0) return true;
 
     const name = components[components.length - 1];
+    // .foliaignore too, on purpose: rules edited outside take effect on the next scan. A save in settings asks first
+    // when songs would leave the library; a rescan set off by the edit itself would take them out without asking.
     if (!name || name.startsWith('.') || name.startsWith('~')) return false;
 
     const dotIndex = name.lastIndexOf('.');

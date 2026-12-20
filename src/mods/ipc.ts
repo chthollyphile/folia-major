@@ -253,6 +253,11 @@ type SourceStatesAnswer = ModSourceStatesPayload & {
     sourcesOnboarding: boolean;
     /** The sources Folia no longer ships whose replacement is a third-party source mod (the trusted table's external rows). */
     externalSources: Readonly<Record<string, ModExternalSource>>;
+    /**
+     * The main process was asked and did not answer (the call threw or was refused): the rest is the empty answer, not
+     * the table. Never set without the bridge (the web build), whose empty answer is the real one.
+     */
+    failed?: true;
 };
 
 const EMPTY_SOURCE_STATES: SourceStatesAnswer = { states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: false, externalSources: {} };
@@ -269,13 +274,15 @@ const readExternalSources = (value: unknown): Record<string, ModExternalSource> 
 
 /**
  * Every known source's state and row, whether a source mod runs, and whether the start prompt still owes its sources
- * page; empty without the bridge (the web build: every source enabled, nothing owed). It answers while the start
- * question is still open.
+ * page; empty without the bridge (the web build: every source enabled, nothing owed), empty and `failed` where the
+ * main process did not answer. It answers while the start question is still open.
  */
 export const getSourceStates = async (): Promise<SourceStatesAnswer> => {
+    const mods = bridge();
+    if (!mods?.getSourceStates) return EMPTY_SOURCE_STATES;
     try {
-        const response = await bridge()?.getSourceStates?.();
-        if (!response?.ok) return EMPTY_SOURCE_STATES;
+        const response = await mods.getSourceStates();
+        if (!response.ok) return { ...EMPTY_SOURCE_STATES, failed: true };
         return {
             states: response.states ?? {},
             sources: Array.isArray(response.sources) ? response.sources : [],
@@ -284,7 +291,7 @@ export const getSourceStates = async (): Promise<SourceStatesAnswer> => {
             externalSources: readExternalSources(response.externalSources),
         };
     } catch {
-        return EMPTY_SOURCE_STATES;
+        return { ...EMPTY_SOURCE_STATES, failed: true };
     }
 };
 
