@@ -97,5 +97,11 @@
             "startFailed": "Soloist gagal berjalan.",
             "failed": "Tidak berhasil; log runtime menjelaskan sebabnya."
         }
+    },
+    "connect": {
+        "title": "Spotify Connect",
+        "description": "Daftarkan Folia sebagai perangkat Spotify Connect untuk melihat dan mengontrol pemutaran dari ponsel atau perangkat lain (khusus mode pemutaran standar).",
+        "enabled": "Aktifkan Spotify Connect",
+        "enabledDescription": "Saat nonaktif, Folia tidak terhubung ke Spotify Connect dan tidak muncul di daftar perangkat akun Anda."
     }
 }

@@ -1,8 +1,12 @@
-import type { FoliumClientApi, FoliumDisposer, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
+import type { FoliumClientApi, FoliumDisposer, FoliumLabel, FoliumLoopMode, FoliumQueueItem, FoliumSong } from '@folia/folium';
 import { querySpotify, requestSpotify } from './spotifyTransport';
 import { spotifyPlaysThroughSoloist } from './spotifySoloistPlayback';
 import { spotifyCatalog } from './spotifyCatalog';
 import { SPOTIFY_LIKED_ID, spotifyId, spotifyUri } from './spotifyNormalize';
+import localeZhCN from '../locales/zh-CN.json';
+import localeEn from '../locales/en.json';
+import localeIn from '../locales/in.json';
+import localeVi from '../locales/vi.json';
 
 // sources/spotify/client/spotifyConnect.ts
 // Client-side bridge for Spotify Connect (standard playback mode): subscribes to host playback
@@ -17,6 +21,15 @@ const PLAYLIST_UID_PAGE_ROWS = 500;
 const PLAYLIST_UID_MAX_PAGES = 20;
 const PLAYLIST_UID_CACHE_LIMIT = 4;
 const PLAYLIST_UID_CACHE_TTL_MS = 5 * 60 * 1000;
+
+type ConnectLocaleKey = keyof typeof localeZhCN.connect;
+
+const connectLabel = (key: ConnectLocaleKey): FoliumLabel => ({
+    'zh-CN': localeZhCN.connect[key],
+    en: localeEn.connect[key],
+    in: localeIn.connect[key],
+    vi: localeVi.connect[key],
+});
 
 interface PlaylistUidCacheEntry {
     uids: Map<string, string>;
@@ -165,6 +178,7 @@ export function startSpotifyConnect(
     folium: FoliumClientApi,
     options?: {
         sendReport?: (payload: Record<string, unknown>) => Promise<unknown>;
+        setEnabled?: (enabled: boolean) => Promise<unknown>;
         resolveContextTrack?: (kind: 'playlist' | 'album' | 'liked', id: string, index: number) => Promise<string | null>;
         resolvePlaylistUid?: (playlistId: string, trackUid: string) => Promise<string | null>;
         isSoloist?: () => boolean;
@@ -173,12 +187,32 @@ export function startSpotifyConnect(
 ): FoliumDisposer {
     if (folium.env.context === 'export') return () => {};
     const sendReport = options?.sendReport ?? (payload => requestSpotify('connect_report', payload));
+    const setEnabled = options?.setEnabled ?? (value => requestSpotify('connect_enabled', { enabled: value }));
     const resolveContextTrack = options?.resolveContextTrack ?? defaultResolveContextTrack;
     const resolvePlaylistUid = options?.resolvePlaylistUid ?? defaultResolvePlaylistUid;
     const isSoloist = options?.isSoloist ?? spotifyPlaysThroughSoloist;
     const debounceMs = options?.debounceMs ?? REPORT_DEBOUNCE_MS;
 
+    const settingsSection = folium.registries.settingsSections.register({
+        id: 'connect',
+        label: connectLabel('title'),
+        description: connectLabel('description'),
+        settings: [
+            {
+                key: 'enabled',
+                type: 'boolean',
+                label: connectLabel('enabled'),
+                description: connectLabel('enabledDescription'),
+                defaultValue: false,
+            },
+        ],
+    });
+
+    const readEnabled = () => settingsSection.settings.get().enabled === true;
+
     let disposed = false;
+    let enabled = readEnabled();
+    let hasActivatedThisSession = false;
     let shuffling = false;
     let suppressNextPauseReport = false;
     let pendingSeek: { trackId: string; positionSec: number; expiresAt: number } | null = null;
@@ -195,7 +229,10 @@ export function startSpotifyConnect(
         const { volume, muted } = folium.playback.getVolume();
         const loopMode = folium.playback.getLoopMode();
         const effectiveVolume = muted ? 0 : volume;
-        if (!isSpotifySong(state.song) || state.state === 'stopped') {
+        if (isSpotifySong(state.song) && state.state === 'playing') {
+            hasActivatedThisSession = true;
+        }
+        if (!isSpotifySong(state.song) || state.state === 'stopped' || !hasActivatedThisSession) {
             return { active: false, volume: effectiveVolume, loopMode, shuffling };
         }
         const queue = folium.playback.getQueue({ limit: QUEUE_PAGE_LIMIT });
@@ -219,7 +256,7 @@ export function startSpotifyConnect(
 
     const pushNow = () => {
         clearTimer();
-        if (disposed || isSoloist()) return;
+        if (disposed || !enabled || isSoloist()) return;
         let account: ReturnType<FoliumClientApi['account']['getState']>;
         try {
             account = folium.account.getState('spotify');
@@ -233,9 +270,21 @@ export function startSpotifyConnect(
     };
 
     const schedulePush = () => {
-        if (disposed || isSoloist()) return;
+        if (disposed || !enabled || isSoloist()) return;
         clearTimer();
         timer = setTimeout(pushNow, debounceMs);
+    };
+
+    const syncEnabled = (nextEnabled: boolean) => {
+        enabled = nextEnabled;
+        if (!enabled) {
+            clearTimer();
+            pendingSeek = null;
+        }
+        void setEnabled(enabled).catch((error: unknown) => {
+            console.warn('[Spotify] Connect toggle sync failed', error);
+        });
+        if (enabled) schedulePush();
     };
 
     const skipSpotify = async (direction: 'next' | 'previous') => {
@@ -298,13 +347,14 @@ export function startSpotifyConnect(
     };
 
     const handleCommand = async (raw: unknown) => {
-        if (disposed || isSoloist() || !isCommand(raw)) return;
+        if (disposed || !enabled || isSoloist() || !isCommand(raw)) return;
         try {
             switch (raw.type) {
                 case 'pause':
                     folium.playback.pause();
                     break;
                 case 'resume':
+                    hasActivatedThisSession = true;
                     folium.playback.play();
                     break;
                 case 'seek':
@@ -338,19 +388,23 @@ export function startSpotifyConnect(
                     await skipSpotify('previous');
                     break;
                 case 'play':
+                    hasActivatedThisSession = true;
                     await playSpotifyTrack(raw.trackId, raw.positionMs);
                     break;
                 case 'playContext': {
+                    hasActivatedThisSession = true;
                     const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);
                     if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
                     break;
                 }
                 case 'playPlaylistUid': {
+                    hasActivatedThisSession = true;
                     const trackId = await resolvePlaylistUid(raw.playlistId, raw.trackUid);
                     if (trackId) await playSpotifyTrack(trackId, raw.positionMs);
                     break;
                 }
                 case 'transfer':
+                    hasActivatedThisSession = true;
                     await transferToFolia(raw.trackId, raw.positionMs ?? 0, raw.paused === true);
                     return;
                 case 'cede':
@@ -377,12 +431,15 @@ export function startSpotifyConnect(
                 suppressNextPauseReport = false;
                 return;
             }
-            if (state === 'playing' && pendingSeek) {
+            if (state === 'playing') {
                 const current = folium.playback.getState().song;
-                const target = pendingSeek;
-                pendingSeek = null;
-                if (Date.now() <= target.expiresAt && isSpotifySong(current) && current.id === target.trackId) {
-                    folium.playback.seek(target.positionSec);
+                if (isSpotifySong(current)) hasActivatedThisSession = true;
+                if (pendingSeek) {
+                    const target = pendingSeek;
+                    pendingSeek = null;
+                    if (Date.now() <= target.expiresAt && isSpotifySong(current) && current.id === target.trackId) {
+                        folium.playback.seek(target.positionSec);
+                    }
                 }
             }
             schedulePush();
@@ -397,9 +454,14 @@ export function startSpotifyConnect(
         folium.rpc.on('connect.command', payload => {
             void handleCommand(payload);
         }),
+        settingsSection.settings.onChange(() => {
+            const next = readEnabled();
+            if (next !== enabled) syncEnabled(next);
+        }),
+        () => settingsSection.unregister(),
     ];
 
-    schedulePush();
+    syncEnabled(enabled);
 
     return () => {
         disposed = true;

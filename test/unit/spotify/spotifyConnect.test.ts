@@ -599,9 +599,12 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         currentIndex: number;
         loopMode?: FoliumLoopMode;
         playSongStartsImmediately?: boolean;
+        connectEnabled?: boolean;
     }) => {
         const eventListeners = new Map<string, Array<(payload: unknown) => void>>();
         const rpcListeners = new Map<string, Array<(payload: unknown) => void>>();
+        const settingListeners: Array<() => void> = [];
+        let settingValues: Record<string, unknown> = {};
         let currentSong = initial.song;
         let currentState = initial.state;
         const startsImmediately = initial.playSongStartsImmediately ?? true;
@@ -666,8 +669,42 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
                     return () => {};
                 },
             },
+            registries: {
+                settingsSections: {
+                    register: (def: { id: string; settings: Array<{ key: string; defaultValue?: unknown }> }) => {
+                        settingValues = {};
+                        for (const field of def.settings) {
+                            settingValues[field.key] = field.defaultValue;
+                        }
+                        if (initial.connectEnabled !== undefined) {
+                            settingValues.enabled = initial.connectEnabled;
+                        }
+                        return {
+                            id: `spotify:${def.id}`,
+                            unregister: vi.fn(),
+                            settings: {
+                                schema: def.settings,
+                                get: () => settingValues,
+                                set: (patch: Record<string, unknown>) => {
+                                    settingValues = { ...settingValues, ...patch };
+                                    for (const listener of settingListeners) listener();
+                                },
+                                reset: () => {},
+                                onChange: (listener: () => void) => {
+                                    settingListeners.push(listener);
+                                    return () => {};
+                                },
+                            },
+                        };
+                    },
+                },
+            },
         } as unknown as FoliumClientApi;
 
+        const setConnectEnabled = (value: boolean) => {
+            settingValues = { ...settingValues, enabled: value };
+            for (const listener of settingListeners) listener();
+        };
         const emitEvent = <K extends keyof FoliumEventMap>(type: K, payload: FoliumEventMap[K]) => {
             if (type === 'playback.stateChanged') {
                 currentState = (payload as { state: 'playing' | 'paused' | 'stopped' }).state;
@@ -677,7 +714,7 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         const emitRpc = (name: string, payload: unknown) => {
             for (const handler of rpcListeners.get(name) ?? []) handler(payload);
         };
-        return { folium, playback, omni, emitEvent, emitRpc };
+        return { folium, playback, omni, emitEvent, emitRpc, setConnectEnabled };
     };
 
     it('skips non-Spotify tracks when remote next/previous command arrives', async () => {
@@ -694,9 +731,10 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
                 { index: 2, song: songC },
             ],
             currentIndex: 0,
+            connectEnabled: true,
         });
 
-        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         await new Promise(resolve => { setTimeout(resolve, 10); });
 
         expect(sendReport).toHaveBeenCalledWith(expect.objectContaining({
@@ -720,9 +758,10 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             state: 'stopped',
             queue: [],
             currentIndex: -1,
+            connectEnabled: true,
         });
 
-        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 15_000 });
         await flushMicrotasks();
 
@@ -741,10 +780,12 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             state: 'stopped',
             queue: [],
             currentIndex: -1,
+            connectEnabled: true,
         });
 
         const dispose = startSpotifyConnect(folium, {
             sendReport,
+            setEnabled: async () => ({}),
             resolveContextTrack,
             isSoloist: () => false,
             debounceMs: 0,
@@ -767,9 +808,10 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             state: 'stopped',
             queue: [],
             currentIndex: -1,
+            connectEnabled: true,
         });
 
-        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         emitRpc('connect.command', { type: 'transfer', trackId: TRACK_A, positionMs: 12_000, paused: false });
         await new Promise(resolve => { setTimeout(resolve, 10); });
 
@@ -789,10 +831,12 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             state: 'stopped',
             queue: [],
             currentIndex: -1,
+            connectEnabled: true,
         });
 
         const dispose = startSpotifyConnect(folium, {
             sendReport,
+            setEnabled: async () => ({}),
             resolvePlaylistUid,
             isSoloist: () => false,
             debounceMs: 0,
@@ -822,8 +866,9 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             queue: [],
             currentIndex: -1,
             playSongStartsImmediately: true,
+            connectEnabled: true,
         });
-        const dispose1 = startSpotifyConnect(immediate.folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose1 = startSpotifyConnect(immediate.folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         immediate.emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 40_000 });
         await flushMicrotasks();
         immediate.emitEvent('playback.stateChanged', { state: 'playing' });
@@ -838,8 +883,9 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             queue: [],
             currentIndex: -1,
             playSongStartsImmediately: false,
+            connectEnabled: true,
         });
-        const dispose2 = startSpotifyConnect(deferred.folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose2 = startSpotifyConnect(deferred.folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         deferred.emitRpc('connect.command', { type: 'play', trackId: TRACK_B, positionMs: 40_000 });
         await flushMicrotasks();
         expect(deferred.playback.seek).not.toHaveBeenCalled();
@@ -859,11 +905,12 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             state: 'paused',
             queue: [],
             currentIndex: 0,
+            connectEnabled: true,
         });
         playback.pause.mockImplementation(() => { callOrder.push('pause'); });
         playback.seek.mockImplementation(() => { callOrder.push('seek'); });
 
-        const dispose = startSpotifyConnect(folium, { sendReport, isSoloist: () => false, debounceMs: 0 });
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
         emitRpc('connect.command', { type: 'transfer', trackId: TRACK_B, positionMs: 40_000, paused: true });
         await flushMicrotasks();
 
