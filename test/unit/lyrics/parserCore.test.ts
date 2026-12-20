@@ -106,6 +106,11 @@ describe('parserCore', () => {
         ]);
     });
 
+    it('normalizes every tag of a repeated line head, not only the first', () => {
+        expect(parseLRC('[00:01][[00:05]]副歌\n[00:09]尾').lines.filter(line => line.fullText).map(line => line.fullText))
+            .toEqual(parseLRC('[00:01.00][00:05.00]副歌\n[00:09.00]尾').lines.filter(line => line.fullText).map(line => line.fullText));
+    });
+
     it('leaves bracketed text alone and rejects incomplete or nested line markers', () => {
         const text = '[00:01.00]at [12:34] or [[12:35]]\n[[00:02]a\n[00:03]]b\n[[[00:04]]]c\n[00:05.]d';
         expect(detectTimedLyricFormat(text)).toBe('lrc');

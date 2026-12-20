@@ -13,7 +13,12 @@ export const formatLrcTimestamp = (timestampMs: number): string => {
     return `[${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centiseconds).padStart(2, '0')}]`;
 };
 
-// Only the first tag belongs to the line. A clock in the text must not become a word timestamp.
-export const normalizeLrcLineHeads = (text: string): string => text
-    .replace(/^[ \t]*\[\[(\d{2,3}:\d{2}(?:[.:]\d{2,3})?)\]\](?!\])/gm, '[$1]')
-    .replace(/^[ \t]*\[(\d{2,3}:\d{2})\](?!\])/gm, '[$1.00]');
+// Only the run of tags at the start of a line is its time (several when a line repeats). A clock
+// later in the text must not become a word timestamp.
+const LINE_HEAD_TAGS = /^[ \t]*(?:(?:\[\[\d{2,3}:\d{2}(?:[.:]\d{2,3})?\]\]|\[\d{2,3}:\d{2}(?:[.:]\d{2,3})?\])(?!\]))+/gm;
+const HEAD_TAG = /\[\[?(\d{2,3}:\d{2})([.:]\d{2,3})?\]\]?/g;
+
+export const normalizeLrcLineHeads = (text: string): string => text.replace(
+    LINE_HEAD_TAGS,
+    (head) => head.trim().replace(HEAD_TAG, (_tag, clock: string, fraction?: string) => `[${clock}${fraction ?? '.00'}]`)
+);
