@@ -324,4 +324,27 @@ describe('refreshShownLocalSong', () => {
         await expect(refreshShownLocalSong(['o'], forOnline)).resolves.toBe(false);
         expect(forOnline.readSong).not.toHaveBeenCalled();
     });
+
+    it('keeps the album cover a song without one borrows on the song, never caching it as the song\'s own', async () => {
+        const albumCatalog = {
+            entities: [{
+                id: 'al', kind: 'album' as const, displayName: 'Album', aliases: ['Album'], normalizedAliases: ['album'], createdAt: 1, updatedAt: 1,
+            }],
+            assignments: [{ songId: 'a', artistEntityIds: [], artistOrigin: 'import' as const, albumEntityId: 'al', albumOrigin: 'import' as const, updatedAt: 1 }],
+            albumCoverOf: () => 'blob:album-cover',
+        };
+        const before = record('a', { localCoverAssetId: undefined });
+        play(buildLocalQueue([before], undefined, albumCatalog)[0]);
+        // A play caches only the song's own cover: this one has none.
+        shownCover.source = null;
+        const d = deps({ ...before, title: 'Hand Title', titleOrigin: 'manual-match' }, { readCatalog: vi.fn(async () => albumCatalog) });
+
+        await refreshShownLocalSong(['a'], d);
+
+        expect(usePlaybackStore.getState().currentSong).toMatchObject({
+            name: 'Hand Title', album: { coverUrl: 'blob:album-cover' }, albumCoverFallback: true,
+        });
+        expect(d.showCover).not.toHaveBeenCalled();
+        expect(d.loadCover).not.toHaveBeenCalled();
+    });
 });

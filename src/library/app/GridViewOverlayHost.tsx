@@ -42,7 +42,12 @@ import { COVER_PICK_THUMBNAIL_SIZE } from '../../components/local-collection-cov
 import FoliaPlaylistOrderEditor from '../../components/folia-playlist-order/FoliaPlaylistOrderEditor';
 import FoliaPlaylistDialogsHost from '../../components/folia-playlists/FoliaPlaylistDialogsHost';
 import { describeFoliaProvenance } from '../../components/folia-playlists/foliaTransferText';
-import { buildFoliaPlaylistCoverSongs, resolveLocalCollectionCover } from '../core/collection/cover/localCollectionCover';
+import {
+    buildFoliaPlaylistCoverSongs,
+    resolveLocalCollectionCover,
+    resolveLocalCollectionTrackCover,
+} from '../core/collection/cover/localCollectionCover';
+import { LIST_ROW_COVER_SIZE } from '../../services/playbackAdapters';
 import { useLocalCollectionCoverUrls } from '../core/collection/cover/useLocalCollectionCoverUrls';
 import { followEntityRedirect } from '../../utils/localLibraryIndex';
 import { buildLocalCatalogIndex, resolveLocalCatalogLink } from '../core/shared/localCatalogLinks';
@@ -304,18 +309,25 @@ const GridViewOverlayHost: React.FC<GridViewOverlayHostProps> = ({
             return liveSelectedCollection;
         }
 
-        // 设了自定义封面就用它（固定不变）；否则是由曲目推出来的自动封面。自动封面另外带着，画曲目的地方
-        // （Bravais 的专辑墙）用它：集合封面不影响集合里的歌。（自定义封面是 blob: 地址，getPersistentCoverUrl
-        // 不会把导航栈里带着的那张当成自动封面。）
+        // 设了自定义封面就用它（固定不变）；否则是由曲目推出来的自动封面。（自定义封面是 blob: 地址，
+        // getPersistentCoverUrl 不会把导航栈里带着的那张当成自动封面。）画曲目的地方（Bravais 的专辑墙）另外带着
+        // 没封面的歌用的那张：本地专辑是专辑借给它们的（自定义封面或自动封面，与播放器、列表行同一张查表，按列表行
+        // 的尺寸，和曲目上借到的地址一致）；文件夹、歌单是自动封面。
         const automaticCoverUrl = resolvedLocalCollectionCoverUrl || getPersistentCoverUrl(liveSelectedCollection.coverUrl);
         const coverUrl = resolveLocalCollectionCover(liveSelectedCollection, automaticCoverUrl, localCollectionCoverUrls);
+        const trackCoverUrl = resolveLocalCollectionTrackCover(
+            liveSelectedCollection,
+            automaticCoverUrl,
+            localLibraryCatalog.albumCoverOf,
+            LIST_ROW_COVER_SIZE,
+        );
 
         return {
             ...liveSelectedCollection,
             coverUrl,
-            automaticCoverUrl: automaticCoverUrl ?? null,
+            automaticCoverUrl: trackCoverUrl ?? null,
         };
-    }, [liveSelectedCollection, localCollectionCoverUrls, resolvedLocalCollectionCoverUrl]);
+    }, [liveSelectedCollection, localCollectionCoverUrls, localLibraryCatalog.albumCoverOf, resolvedLocalCollectionCoverUrl]);
 
     // 本地集合的曲目在渲染期算好：放在 effect 里的话，新打开的网格第一帧会带着上一个集合的曲目。
     // Folia 聚合歌单（描述带 playlistId）的曲目是歌单的全部条目，混着各个来源；别的本地集合按 songIds 从曲库里取。

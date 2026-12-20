@@ -3,6 +3,7 @@ import type { SongResult } from '../../../types';
 import { getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl, getSongDurationMs } from '../../../services/onlineMusic/songMetadata';
 import { getTrackSourceLabel, getTrackSwappedFromLabel, getTrackUnplayableLabel, isTrackShownUnplayable, isTrackSourceUnavailable, TRACK_SWAPPED_MARK } from '../../../services/foliaPlaylist/trackSourceState';
 import { getPlaybackSongKey } from '../../../utils/appPlaybackGuards';
+import { isLocalAlbumCoverFallback } from '../../../services/playbackAdapters';
 import type { TrackDescription } from './bravaisProjection';
 
 // src/library/suites/bravais/describeBravaisTrack.ts
@@ -16,6 +17,7 @@ export const describeBravaisTrack = (track: SongResult): TrackDescription => {
         artists: names.some(Boolean) ? names : (label ? [label] : []),
         album: getSongAlbumLabel(track) || track.album?.name || '',
         coverUrl: getSongCoverUrl(track) || track.album?.coverUrl,
+        ...(isLocalAlbumCoverFallback(track) ? { albumCoverLent: true } : {}),
         durationMs: getSongDurationMs(track) || track.durationMs || 0,
         playbackKey: getPlaybackSongKey(track),
         // 平台说下架的，或者来源此刻不在的（音源停用、卸载，Navidrome 没配置）。

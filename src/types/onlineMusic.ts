@@ -617,8 +617,12 @@ export interface LoginMethod {
     iconKey: string;     // 图标的名字：UI 层按它取 src/assets/providers/ 里同名的 .svg
     // 选中这种方式时那一行说明（i18n key）：浏览器登录的几种方式靠它说清楚彼此差在哪。不给就用平台的登录说明。
     noteKey?: string;
-    // 在浏览器里确认的几种方式里，开始时先替用的人选上的那一种（例如此刻在用的那一种）；都不标就是第一种。
+    // 开始时先替用的人选上的那一种（例如此刻在用的那一种）：浏览器登录停在「打开浏览器」，扫码登录当场用它要码，
+    // 自带表单的给表单。都不标时，浏览器登录选第一种，扫码登录停在选方式那一步。
     preferred?: boolean;
+    // 这一种方式靠表单登录（粘贴一把 token 或 cookie）：选中它时窗口给表单、什么都不开始，提交走
+    // provider 的 submitLoginMethodForm。只有声明了 submitLoginMethodForm 的 provider 的方式才带它。
+    form?: ProviderLoginForm;
 }
 
 // —— 平台的配置清单 ——
@@ -829,6 +833,8 @@ export interface OnlineAuthProvider {
     // 声明后登录窗口按此渲染表单（替代扫码/浏览器确认流程）；提交后 provider 完成登录。
     getLoginForm?(): ProviderLoginForm;
     submitLoginForm?(values: Record<string, string>): Promise<unknown>;
+    // 某一种登录方式自带的表单（LoginMethod.form）提交到这里，带着那一种方式的 id。
+    submitLoginMethodForm?(methodId: string, values: Record<string, string>): Promise<unknown>;
     // 登录的某一步抛了错时，provider 把自己的错误翻成共用的事实，或者直接点名是哪一种情况；没有可说的
     // 就回 null，由共用的规则去分（services/onlineMusic/login/loginFailureCase.ts）。在失败之后才被问到，自己不抛错。
     describeLoginFailure?(step: LoginStep, error: unknown): LoginFailureDetail | null;

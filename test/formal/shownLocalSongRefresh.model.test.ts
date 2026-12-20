@@ -13,12 +13,14 @@ import { explore, type FormalAction } from './explorer';
 // Two "only the latest one counts" pieces of the player's local-song editing, checked over every order of their actions.
 //
 // 1. refreshShownLocalSong (src/components/app/playback/start/refreshShownLocalSong.ts): the playing local song's record
-//    is patched (its cover set to its own, to online X or to online Y; a patch that keeps the cover is a new patch of the
-//    same song all the same), each patch starts a refresh; the record read and the cover fetch of every refresh come
+//    is patched (its cover set to its own, to online X, to online Y, or taken away so that the song shows the cover its
+//    album lends it (#1507); a patch that keeps the cover is a new patch of the same song all the same), each patch
+//    starts a refresh; the record read and the cover fetch of every refresh come
 //    back in any order; another song may be asked for in between. The controller's side is a stand-in that does what
 //    useLibraryPlaybackController does: it remembers the source of the shown cover and lets the blob of a replaced cover
 //    go. Promised (the file head): once it all came back, if the song still plays, the cover shown is the one its latest
-//    record asks for and the shown song is built from that record; nothing is written for it after another song was
+//    record asks for and the shown song is built from that record (a lent album cover is shown on the song, never
+//    picked as its own: no cover source is kept for it); nothing is written for it after another song was
 //    asked for; a picture fetched and not shown is let go (no blob lives but the shown one); nothing is left waiting.
 // 2. The restore answer (localSongEdit.ts, checkCurrentLocalSongRestorable / watchCurrentLocalSongRestorable): the
 //    playing song changes between two local songs and an online one, the library or the song says it changed, the
@@ -58,15 +60,23 @@ vi.mock('../../src/stores/usePlaybackStore', () => ({
 }));
 
 const OWN_COVER = 'own-cover';
-type CoverChoice = 'own' | 'X' | 'Y';
-const sourceOf = (choice: CoverChoice) => (choice === 'own' ? OWN_COVER : `https://online.test/${choice}`);
+const ALBUM_COVER = 'album-cover';
+type CoverChoice = 'own' | 'X' | 'Y' | 'none';
+const sourceOf = (choice: Exclude<CoverChoice, 'none'>) => (choice === 'own' ? OWN_COVER : `https://online.test/${choice}`);
 
+// A record without a cover of its own is built with the cover its album lends it, marked as lent, as the real one does
+// with a catalog that carries album covers.
 vi.mock('../../src/services/playbackAdapters', () => ({
-    buildLocalQueue: (songs: LocalSong[]) => songs.map(song => ({
-        id: song.id, name: song.title, artists: [], durationMs: 1,
-        isLocal: true, localRef: { songId: song.id }, sourceRef: { kind: 'local', mediaId: song.id },
-        album: { id: 0, name: '', coverUrl: song.useOnlineCover ? song.onlineMetadata?.coverUrl : OWN_COVER },
-    })),
+    buildLocalQueue: (songs: LocalSong[]) => songs.map(song => {
+        const own = song.useOnlineCover ? song.onlineMetadata?.coverUrl : song.localCoverAssetId && OWN_COVER;
+        return {
+            id: song.id, name: song.title, artists: [], durationMs: 1,
+            isLocal: true, localRef: { songId: song.id }, sourceRef: { kind: 'local', mediaId: song.id },
+            album: { id: 0, name: '', coverUrl: own || ALBUM_COVER },
+            ...(own ? {} : { albumCoverFallback: true }),
+        };
+    }),
+    isLocalAlbumCoverFallback: (song: { albumCoverFallback?: boolean } | null) => Boolean(song?.albumCoverFallback),
 }));
 vi.mock('../../src/services/coverCache', () => ({ getLocalSongCoverCacheKey: (songId: string) => `cover_local_${songId}` }));
 
@@ -146,8 +156,9 @@ interface RefreshSystem {
 }
 
 const recordOf = (choice: CoverChoice): LocalSong => ({
-    id: 'a', title: `title-${choice}`, useOnlineCover: choice !== 'own',
-    onlineMetadata: choice === 'own' ? undefined : { coverUrl: sourceOf(choice) },
+    id: 'a', title: `title-${choice}`, useOnlineCover: choice === 'X' || choice === 'Y',
+    localCoverAssetId: choice === 'own' ? 'own-asset' : undefined,
+    onlineMetadata: choice === 'X' || choice === 'Y' ? { coverUrl: sourceOf(choice) } : undefined,
 } as unknown as LocalSong);
 
 const setUpRefresh = (): RefreshSystem => {
@@ -208,6 +219,7 @@ const shownSongIsA = () => (store.state.currentSong as SongResult | null)?.sourc
 const labelOfSource = (source: string | null) => {
     if (source === null) return 'none';
     if (source === OWN_COVER) return 'own';
+    if (source === ALBUM_COVER) return 'album';
     return source.slice(-1);
 };
 
@@ -232,7 +244,7 @@ const observeRefresh = (system: RefreshSystem) => {
 const refreshActions = (system: RefreshSystem): FormalAction<RefreshSystem>[] => {
     const actions: FormalAction<RefreshSystem>[] = [];
     if (system.patches < MAX_PATCHES && !system.switched) {
-        (['own', 'X', 'Y'] as CoverChoice[]).forEach((choice) => {
+        (['own', 'X', 'Y', 'none'] as CoverChoice[]).forEach((choice) => {
             actions.push({
                 label: `patch-${choice}`,
                 run: async (s) => { s.record = choice; s.patches += 1; startRefresh(s); await flush(); },
@@ -373,8 +385,10 @@ describe('shown local song refresh model', () => {
                     holds: (observed) => {
                         if (observed.reads.length > 0 || observed.fetches.length > 0) return '还有没回来的读或取图';
                         if (observed.playing !== 'a') return null;
+                        // A record without a cover: nothing is picked as its own (the player shows the song's lent album cover).
                         if (observed.shown.replace('blob:', '') !== observed.record) return `记录要 ${observed.record}，显示的是 ${observed.shown}`;
-                        if (observed.songCover !== observed.record) return `当前歌的封面来源是 ${observed.songCover}，记录要 ${observed.record}`;
+                        const songCover = observed.record === 'none' ? 'album' : observed.record;
+                        if (observed.songCover !== songCover) return `当前歌的封面来源是 ${observed.songCover}，记录要 ${songCover}`;
                         return null;
                     },
                 },

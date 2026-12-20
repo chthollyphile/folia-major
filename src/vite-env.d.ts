@@ -3,6 +3,7 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
 
 declare global {
   const __COMMIT_HASH__: string;
@@ -855,6 +856,18 @@ declare global {
           source: 'setting' | 'command-line';
           activeGpu: string | null;
       } | null>;
+      /**
+       * Windows（#1506，可选）：主进程自己登记的 SMTC。getStatus 说这次运行用的是哪一份系统媒体控制（不是主窗口问时为 null）；
+       * 不活动时主进程不理推来的状态和封面。
+       */
+      systemMediaControls?: {
+          getStatus: () => Promise<NativeSmtcStatus | null>;
+          setState: (state: NativeSmtcState) => Promise<void>;
+          setArtwork: (trackKey: string, artwork: NativeSmtcArtwork | null) => Promise<void>;
+          onCommand: (callback: (command: NativeSmtcCommand) => void) => () => void;
+          /** 主进程在窗口上登记成没成（第一次推活动状态时登记）。 */
+          onStatus: (callback: (status: { registered: boolean }) => void) => () => void;
+      };
       /** The connected displays and the display chosen for wallpaper mode. null when the asking page is not the main window. */
       getWallpaperDisplays?: () => Promise<ElectronWallpaperDisplaysState | null>;
       /** Chooses a connected display by id, or automatic with null; a running wallpaper moves at once. Answers the new state. */
