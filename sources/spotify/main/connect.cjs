@@ -21,9 +21,11 @@ const DEALER_URL = 'wss://dealer.spotify.com/';
 const CONNECT_STATE_URL = 'https://spclient.wg.spotify.com/connect-state/v1/devices';
 const PING_INTERVAL_MS = 30_000;
 const PONG_TIMEOUT_MS = 10_000;
+const CONNECT_TIMEOUT_MS = 15_000;
 const REQUEST_LIMIT_MS = 15_000;
 const INITIAL_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30_000;
+const MAX_PUT_RECONNECT_FAILURES = 5;
 
 /** Creates the main-process Spotify Connect state machine and dealer transport. */
 function createSpotifyConnect({
@@ -44,10 +46,13 @@ function createSpotifyConnect({
     let epoch = 0;
     let socket = null;
     let connectionId = null;
+    let connectTimer = null;
     let pingTimer = null;
     let pongTimer = null;
     let reconnectTimer = null;
     let backoffMs = INITIAL_BACKOFF_MS;
+    let consecutivePutAuthFailures = 0;
+    let halted = false;
     let lastReport = null;
     let inFlight = false;
     let putAbort = null;
@@ -58,6 +63,12 @@ function createSpotifyConnect({
     let startedPlayingAt = 0;
     let lastCommandMessageId = 0;
     let lastCommandSentBy = '';
+
+    const clearConnectTimer = () => {
+        if (connectTimer === null) return;
+        clearTimer(connectTimer);
+        connectTimer = null;
+    };
 
     const clearPing = () => {
         if (pingTimer === null) return;
@@ -90,6 +101,7 @@ function createSpotifyConnect({
         const ws = socket;
         socket = null;
         connectionId = null;
+        clearConnectTimer();
         clearPing();
         clearPong();
         abortPut();
@@ -160,6 +172,7 @@ function createSpotifyConnect({
             lastCommandSentBy: cmdSentBy,
         });
         let needsReconnect = false;
+        let needsHalt = false;
         let controller = null;
         try {
             const token = await accessToken();
@@ -183,25 +196,41 @@ function createSpotifyConnect({
                 clearTimer(timeout);
                 if (putAbort === controller) putAbort = null;
             }
-            if (currentEpoch !== epoch) return;
-            if (response.status === 401) {
-                await accessToken(true).catch(() => {});
-                needsReconnect = true;
-            } else if (response.status === 404 || response.status === 410) {
-                warn(`[Spotify] Connect connection expired (HTTP ${response.status}); reconnecting`);
-                needsReconnect = true;
-            } else if (!response.ok) {
+            if (currentEpoch !== epoch || connectionId !== activeConnectionId) return;
+            if (response.ok) {
+                backoffMs = INITIAL_BACKOFF_MS;
+                consecutivePutAuthFailures = 0;
+            } else if (response.status === 401 || response.status === 404 || response.status === 410) {
+                consecutivePutAuthFailures += 1;
+                if (consecutivePutAuthFailures >= MAX_PUT_RECONNECT_FAILURES) {
+                    halted = true;
+                    needsHalt = true;
+                    warn(`[Spotify] Connect stopped after ${consecutivePutAuthFailures} consecutive HTTP ${response.status} responses; will retry on next sign-in or mode change`);
+                } else {
+                    if (response.status === 401) {
+                        await accessToken(true).catch(() => {});
+                    } else {
+                        warn(`[Spotify] Connect connection expired (HTTP ${response.status}); reconnecting`);
+                    }
+                    needsReconnect = true;
+                }
+            } else {
                 warn(`[Spotify] Connect state update refused: HTTP ${response.status}`);
             }
         } catch (error) {
-            if (currentEpoch === epoch) {
+            if (currentEpoch === epoch && connectionId === activeConnectionId) {
                 warn(`[Spotify] Connect state update failed: ${describeError(error)}`);
             }
         } finally {
             if (putAbort === controller) putAbort = null;
             if (currentEpoch === epoch) {
                 inFlight = false;
-                if (needsReconnect) {
+                if (needsHalt && connectionId === activeConnectionId) {
+                    pendingReason = null;
+                    clearReconnect();
+                    closeSocket();
+                    phase = 'idle';
+                } else if (needsReconnect && connectionId === activeConnectionId) {
                     closeSocket();
                     scheduleReconnect(currentEpoch);
                 } else if (pendingReason !== null && phase === 'ready' && connectionId) {
@@ -232,7 +261,7 @@ function createSpotifyConnect({
             if (typeof nextId === 'string' && nextId && nextId !== connectionId) {
                 connectionId = nextId;
                 phase = 'ready';
-                backoffMs = INITIAL_BACKOFF_MS;
+                clearConnectTimer();
                 clearPing();
                 clearPong();
                 pingTimer = setTimer(function sendPing() {
@@ -320,12 +349,32 @@ function createSpotifyConnect({
         closeSocket();
         phase = 'connecting';
         const currentEpoch = epoch;
+        connectTimer = setTimer(() => {
+            connectTimer = null;
+            if (currentEpoch !== epoch || phase !== 'connecting') return;
+            warn('[Spotify] Connect dealer handshake timed out; reconnecting');
+            closeSocket();
+            scheduleReconnect(currentEpoch);
+        }, CONNECT_TIMEOUT_MS);
         Promise.resolve()
             .then(() => accessToken())
             .then(token => {
-                if (currentEpoch !== epoch || phase === 'stopped' || !isEligible()) return;
+                if (currentEpoch !== epoch || phase === 'stopped') return;
+                if (!isEligible()) {
+                    clearConnectTimer();
+                    phase = 'idle';
+                    return;
+                }
                 const url = `${DEALER_URL}?access_token=${encodeURIComponent(token)}`;
-                const ws = new WebSocketClass(url);
+                let ws;
+                try {
+                    ws = new WebSocketClass(url);
+                } catch (error) {
+                    clearConnectTimer();
+                    warn(`[Spotify] Connect dealer failed to open: ${describeError(error)}`);
+                    scheduleReconnect(currentEpoch);
+                    return;
+                }
                 socket = ws;
                 ws.on('message', raw => handleMessage(ws, raw, currentEpoch));
                 ws.on('error', error => {
@@ -336,12 +385,15 @@ function createSpotifyConnect({
                     if (currentEpoch !== epoch || ws !== socket) return;
                     socket = null;
                     connectionId = null;
+                    clearConnectTimer();
                     clearPing();
                     clearPong();
+                    abortPut();
                     scheduleReconnect(currentEpoch);
                 });
             }, error => {
                 if (currentEpoch !== epoch || phase === 'stopped') return;
+                clearConnectTimer();
                 warn(`[Spotify] Connect could not obtain token: ${describeError(error)}`);
                 scheduleReconnect(currentEpoch);
             });
@@ -352,6 +404,8 @@ function createSpotifyConnect({
         epoch += 1;
         pendingReason = null;
         inFlight = false;
+        halted = false;
+        consecutivePutAuthFailures = 0;
         clearReconnect();
         closeSocket();
         phase = 'idle';
@@ -366,7 +420,10 @@ function createSpotifyConnect({
                 if (phase !== 'idle') stop();
                 return;
             }
+            halted = false;
+            consecutivePutAuthFailures = 0;
             if (phase === 'connecting' || phase === 'ready') return;
+            backoffMs = INITIAL_BACKOFF_MS;
             openConnection();
         },
         /** Stops Connect and returns to idle (can be started again later). */
@@ -376,6 +433,8 @@ function createSpotifyConnect({
             epoch += 1;
             pendingReason = null;
             inFlight = false;
+            halted = false;
+            consecutivePutAuthFailures = 0;
             clearReconnect();
             closeSocket();
             phase = 'stopped';
@@ -395,7 +454,7 @@ function createSpotifyConnect({
                 return;
             }
             if (phase === 'idle') {
-                openConnection();
+                if (!halted) openConnection();
                 return;
             }
             if (phase !== 'ready' || !connectionId) return;
