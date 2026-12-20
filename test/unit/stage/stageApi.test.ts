@@ -354,7 +354,7 @@ describe('stageApi http contract', () => {
         expect(clearPayload.mediaSession).toBeNull();
     });
 
-    it('joins the word-timed SYLT lyrics of an uploaded MP3 to lines', async () => {
+    it('joins the word-timed SYLT lyrics of an uploaded MP3 to lines and keeps the word times', async () => {
         const context = await withStageApi();
         activeCleanups.push(context.cleanup);
 
@@ -372,8 +372,8 @@ describe('stageApi http contract', () => {
         const payload = await response.json();
         expect(response.status, JSON.stringify(payload)).toBe(200);
         expect(payload.mediaSession).toMatchObject({
-            lyricsText: '[00:01.000]Hello there\n[00:03.000]How are you',
-            lyricsFormat: 'lrc',
+            lyricsText: '[00:01.000]<00:01.000>Hello <00:01.400>there\n[00:03.000]<00:03.000>How <00:03.300>are <00:03.600>you',
+            lyricsFormat: 'enhanced-lrc',
         });
     });
 
