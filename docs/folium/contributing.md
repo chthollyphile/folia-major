@@ -159,6 +159,8 @@ function mountHello(folium, container, ctx) {
 | 替用户切换背景类型、改动画强度（1.9） | `folium.visualizer.listBackgrounds` / `setBackground` / `setAnimationIntensity`，变化看 `visualizer.backgroundChanged`、`visualizer.animationIntensityChanged` 的 `origin` | 读不需要；写分别需 `visualizer.background`、`visualizer.animationIntensity` | [FoliumVisualizerService](api.md#foliumvisualizerservice)，规范里的「背景类型与动画强度」 |
 | 把鼠标按键或手势绑成「返回一层」（1.9） | `folium.ui.back()`，返回宿主有没有接 | — | [FoliumUiService](api.md#foliumuiservice)，规范里的「folium.ui.back」 |
 | 读屏幕上的主题、按颜色做主题、把自己的主题盖在歌曲主题上（1.10） | `folium.theme.getCurrent` / `fromColors` / `apply` / `release`，变化看 `theme.overrideChanged` 的 `origin` | 读和 `fromColors` 不需要；`apply`、`release` 需 `theme.write` | [FoliumThemeHelpers](api.md#foliumthemehelpers)，规范里的「folium.theme」 |
+| 替用户切换播放页场景（2.5） | `folium.visualizer.listScenes` / `getScene` / `setScene`，变化看 `visualizer.sceneChanged` 的 `origin` | 读不需要；写需 `visualizer.scene` | [FoliumVisualizerService](api.md#foliumvisualizerservice)，规范里的「场景（2.5）」 |
+| 读已存下的拍点、鼓点、人声包络，以及实时频段与频谱（2.5） | `folium.analysis.getBeats` / `getDrums` / `getVocalEnvelope`、`folium.audio` | — | [FoliumAnalysisService](api.md#foliumanalysisservice)，规范里的「只读分析与实时音频（2.5）」 |
 | 调用 Omni 还没有的平台专有接口（后备，1.7） | `experimental['platform.raw']`，清单选用 `platform.raw`；`folium.omni` 有的不要用它读 | `platform.<平台>.read`，改动账号的接口另要 `.write` | [FoliumPlatformService](api.md#foliumplatformservice)，规范里的「platform.raw」，`dev/folium/sample-account-console` |
 
 ## 5. 写好一个模组
@@ -296,6 +298,7 @@ const mount = async (container, ctx) => {
 - 模组更新时提升 `mod.json` 的 `version`（`MAJOR.MINOR.PATCH`）。
 - **`folia` 范围只写下界**，例如 `">=0.7.29"`（写你实际用到的最低版本）。不要写比 Folium 接口冻结承诺更紧的上界：`folium: 1` 的模组在 2.x 的宿主上照旧能跑，写了 `<0.8.0` 的模组到 0.8.0 就不会自动加载，用户只能在模组详情里手动「仍然尝试加载」。`npm run folium:check` 遇到这种上界会提示。
 - 音源模组的 `lyrics@1.getArtistAliases`（歌手别名）是 Folium 2.2 加的，可选：2.1 及更早的宿主不问它，写了也照常加载，不用检查 `minor`（见 [sources.md](sources.md) 的「歌手别名」）。
+- 播放页场景、只读分析和实时音频是 Folium 2.5 加的：2.4 及更早的宿主没有 `visualizer.scene` 权限、`folium.analysis` 与根上的 `folium.audio`；要兼容旧宿主先检查 `folium.host.folium.major > 2 || (folium.host.folium.major === 2 && folium.host.folium.minor >= 5)`，声明了 `visualizer.scene` 的清单在 2.4 及更早的宿主上整份被拒。
 - 登录方式上的 `form` 和 `auth@1.submitLoginMethodForm`（某一种方式用表单登录）是 Folium 2.3 加的：2.2 及更早的宿主不读 `form`，会把这种方式当成普通方式开始，所以要在 `folium.host.folium.minor >= 3` 时才列出这种方式（见 [sources.md](sources.md) 的「用表单登录的一种方式」）。
 - 当前歌曲 `FoliumSong` 上的 `coverUrl`（封面地址）是 Folium 2.4 加的：2.3 及更早的宿主给的歌曲没有这个字段，读到 `undefined` 时当作没有封面。
 - **写上 `repository` 和 `bugs`**（Folium 2.1，只在 `"folium": 2` 的清单里认）：用户在「设置 → 模组」的模组详情里会直接看到「源码仓库」「反馈问题」，出了问题就去你的仓库反馈，而不是去 Folia 的仓库。两个都只收 https；没写 `bugs` 时，GitHub、GitLab、Codeberg 的仓库会推出它的 issues 页。`folium: 1` 的模组写不了这两个字段，模组市场按 id 用你登记的源码仓库兜底。

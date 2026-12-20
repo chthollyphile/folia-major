@@ -45,3 +45,17 @@ export const createFoliumAudio = (readSource: () => FoliumAudioSource): FoliumAu
         },
     });
 };
+
+let rootAudioSource: (() => FoliumAudioSource) | null = null;
+const NO_AUDIO: FoliumAudioSource = Object.freeze({});
+
+/** Installs (or with null removes) the source of the root `folium.audio` (runtime/audio/hostAudio.ts). */
+export const registerFoliumRootAudioSource = (source: (() => FoliumAudioSource) | null) => {
+    rootAudioSource = source;
+};
+
+/**
+ * `folium.audio` (Folium 2.5): the host's live analyser for every mod, not only a mounted visualizer or
+ * background. Without a source (the export window, before the main window installs it) it reads silence.
+ */
+export const createFoliumRootAudio = (): FoliumAudio => createFoliumAudio(() => rootAudioSource?.() ?? NO_AUDIO);

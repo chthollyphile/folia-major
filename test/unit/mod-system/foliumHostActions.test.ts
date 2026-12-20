@@ -120,6 +120,17 @@ describe('folium host actions', () => {
         expect(actions.toggleLike).not.toHaveBeenCalled();
     });
 
+    it('reports the displayed song coverUrl in getState and in each queue item', () => {
+        render(appActions());
+        const playback = createFoliumPlaybackService(mod, 'main');
+        const covered = { ...song(7), album: { id: 1, name: 'Album', coverUrl: 'https://example.test/cover.jpg' } } as unknown as SongResult;
+        usePlaybackStore.setState({ playQueue: [covered], currentSong: covered });
+        const state = playback.getState();
+        expect(state.song?.coverUrl).toBe('https://example.test/cover.jpg');
+        expect(state.coverUrl).toBe('https://example.test/cover.jpg');
+        expect(playback.getQueue().items[0].song.coverUrl).toBe('https://example.test/cover.jpg');
+    });
+
     it('emits playback.likeChanged when the liked value changes, not on first render', () => {
         const handler = vi.fn();
         addFoliumEventHandler('mod-a', 'playback.likeChanged', handler);

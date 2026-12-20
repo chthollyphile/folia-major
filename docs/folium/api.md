@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.4**。
+当前契约版本：**Folium 2.5**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -16,7 +16,7 @@
 - **注册表与条目**：[注册表一览](#注册表一览) · [FoliumVisualizerDef](#foliumvisualizerdef) · [FoliumTuningDef](#foliumtuningdef) · [FoliumCommandContext](#foliumcommandcontext) · [FoliumCommandDef](#foliumcommanddef) · [FoliumBackgroundContext](#foliumbackgroundcontext) · [FoliumBackgroundDef](#foliumbackgrounddef) · [FoliumStageSlot](#foliumstageslot) · [FoliumStageLayerDef](#foliumstagelayerdef) · [FoliumSettingsSectionDef](#foliumsettingssectiondef) · [FoliumPlayerPanelTabDef](#foliumplayerpaneltabdef) · [FoliumHomeTabDef](#foliumhometabdef) · [FoliumProgressContext](#foliumprogresscontext) · [FoliumProgressButtonSlot](#foliumprogressbuttonslot) · [FoliumProgressButtonDef](#foliumprogressbuttondef) · [FoliumProgressLayerDef](#foliumprogresslayerdef) · [FoliumStyleDef](#foliumstyledef) · [FoliumRegistryHandle](#foliumregistryhandle) · [FoliumSettingsSectionHandle](#foliumsettingssectionhandle) · [FoliumRegistry](#foliumregistry) · [FoliumRegistries](#foliumregistries)
 - **宿主容器与上下文**：[FoliumMount](#foliummount) · [FoliumSize](#foliumsize) · [FoliumMountHelpers](#foliummounthelpers) · [FoliumPanelContext](#foliumpanelcontext) · [FoliumSettingsPanelContext](#foliumsettingspanelcontext) · [FoliumClock](#foliumclock) · [FoliumSurface](#foliumsurface) · [FoliumAudioBands](#foliumaudiobands) · [FoliumAudio](#foliumaudio) · [FoliumDisplay](#foliumdisplay) · [FoliumStageContext](#foliumstagecontext)
 - **事件**：[事件一览](#事件一览) · [FoliumEventPriority](#foliumeventpriority) · [FoliumPlaybackFailureReason](#foliumplaybackfailurereason) · [FoliumNotificationEvents](#foliumnotificationevents) · [FoliumLyricsTransformEvent](#foliumlyricstransformevent) · [FoliumBeforePlayEvent](#foliumbeforeplayevent) · [FoliumOmniLyricsEvent](#foliumomnilyricsevent) · [FoliumOmniAudioEvent](#foliumomniaudioevent) · [FoliumHookEvents](#foliumhookevents) · [FoliumEventMap](#foliumeventmap) · [FoliumEvents](#foliumevents)
-- **服务**：[FoliumPlaybackService](#foliumplaybackservice) · [FoliumFileHandle](#foliumfilehandle) · [FoliumIconOptions](#foliumiconoptions) · [FoliumUiService](#foliumuiservice) · [FoliumFetchInit](#foliumfetchinit) · [FoliumFetchResponse](#foliumfetchresponse) · [FoliumLyricsService](#foliumlyricsservice) · [FoliumNetService](#foliumnetservice) · [FoliumAccountState](#foliumaccountstate) · [FoliumAccountService](#foliumaccountservice) · [FoliumSongKey](#foliumsongkey) · [FoliumOmniProviderInfo](#foliumomniproviderinfo) · [FoliumOmniPage](#foliumomnipage) · [FoliumSongResolution](#foliumsongresolution) · [FoliumSongDetails](#foliumsongdetails) · [FoliumOmniLyrics](#foliumomnilyrics) · [FoliumCollectionKey](#foliumcollectionkey) · [FoliumCollection](#foliumcollection) · [FoliumOmniErrorCode](#foliumomnierrorcode) · [FoliumOmniService](#foliumomniservice) · [FoliumEqualizerBand](#foliumequalizerband) · [FoliumEqualizerPresetId](#foliumequalizerpresetid) · [FoliumEqualizerCustomId](#foliumequalizercustomid) · [FoliumEqualizerUserMode](#foliumequalizerusermode) · [FoliumEqualizerMode](#foliumequalizermode) · [FoliumEqualizerState](#foliumequalizerstate) · [FoliumEqualizerChangeOrigin](#foliumequalizerchangeorigin) · [FoliumEqualizerRefusal](#foliumequalizerrefusal) · [FoliumEqualizerWriteResult](#foliumequalizerwriteresult) · [FoliumEqualizerService](#foliumequalizerservice) · [FoliumLyricRenderScale](#foliumlyricrenderscale) · [FoliumLyricAntialias](#foliumlyricantialias) · [FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityChangeOrigin](#foliumrenderqualitychangeorigin) · [FoliumRenderQualityRefusal](#foliumrenderqualityrefusal) · [FoliumRenderQualityWriteResult](#foliumrenderqualitywriteresult) · [FoliumVisualizerChangeOrigin](#foliumvisualizerchangeorigin) · [FoliumVisualizerWriteRefusal](#foliumvisualizerwriterefusal) · [FoliumTuningKeyInfo](#foliumtuningkeyinfo) · [FoliumTuningValue](#foliumtuningvalue) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumBeatEffectSource](#foliumbeateffectsource) · [FoliumBeatEffectPartInfo](#foliumbeateffectpartinfo) · [FoliumBeatEffectInfo](#foliumbeateffectinfo) · [FoliumVisualizerModeInfo](#foliumvisualizermodeinfo) · [FoliumBeatEffectState](#foliumbeateffectstate) · [FoliumSmartBeatMode](#foliumsmartbeatmode) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumBeatEffectPatch](#foliumbeateffectpatch) · [FoliumModeWriteResult](#foliummodewriteresult) · [FoliumTuningWriteResult](#foliumtuningwriteresult) · [FoliumBeatEffectsWriteResult](#foliumbeateffectswriteresult) · [FoliumBackgroundInfo](#foliumbackgroundinfo) · [FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumBackgroundWriteResult](#foliumbackgroundwriteresult) · [FoliumAnimationIntensityWriteResult](#foliumanimationintensitywriteresult) · [FoliumVisualizerService](#foliumvisualizerservice)
+- **服务**：[FoliumPlaybackService](#foliumplaybackservice) · [FoliumFileHandle](#foliumfilehandle) · [FoliumIconOptions](#foliumiconoptions) · [FoliumUiService](#foliumuiservice) · [FoliumFetchInit](#foliumfetchinit) · [FoliumFetchResponse](#foliumfetchresponse) · [FoliumLyricsService](#foliumlyricsservice) · [FoliumNetService](#foliumnetservice) · [FoliumAccountState](#foliumaccountstate) · [FoliumAccountService](#foliumaccountservice) · [FoliumSongKey](#foliumsongkey) · [FoliumOmniProviderInfo](#foliumomniproviderinfo) · [FoliumOmniPage](#foliumomnipage) · [FoliumSongResolution](#foliumsongresolution) · [FoliumSongDetails](#foliumsongdetails) · [FoliumOmniLyrics](#foliumomnilyrics) · [FoliumCollectionKey](#foliumcollectionkey) · [FoliumCollection](#foliumcollection) · [FoliumOmniErrorCode](#foliumomnierrorcode) · [FoliumOmniService](#foliumomniservice) · [FoliumEqualizerBand](#foliumequalizerband) · [FoliumEqualizerPresetId](#foliumequalizerpresetid) · [FoliumEqualizerCustomId](#foliumequalizercustomid) · [FoliumEqualizerUserMode](#foliumequalizerusermode) · [FoliumEqualizerMode](#foliumequalizermode) · [FoliumEqualizerState](#foliumequalizerstate) · [FoliumEqualizerChangeOrigin](#foliumequalizerchangeorigin) · [FoliumEqualizerRefusal](#foliumequalizerrefusal) · [FoliumEqualizerWriteResult](#foliumequalizerwriteresult) · [FoliumEqualizerService](#foliumequalizerservice) · [FoliumLyricRenderScale](#foliumlyricrenderscale) · [FoliumLyricAntialias](#foliumlyricantialias) · [FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityChangeOrigin](#foliumrenderqualitychangeorigin) · [FoliumRenderQualityRefusal](#foliumrenderqualityrefusal) · [FoliumRenderQualityWriteResult](#foliumrenderqualitywriteresult) · [FoliumVisualizerChangeOrigin](#foliumvisualizerchangeorigin) · [FoliumVisualizerWriteRefusal](#foliumvisualizerwriterefusal) · [FoliumTuningKeyInfo](#foliumtuningkeyinfo) · [FoliumTuningValue](#foliumtuningvalue) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumBeatEffectSource](#foliumbeateffectsource) · [FoliumBeatEffectPartInfo](#foliumbeateffectpartinfo) · [FoliumBeatEffectInfo](#foliumbeateffectinfo) · [FoliumVisualizerModeInfo](#foliumvisualizermodeinfo) · [FoliumBeatEffectState](#foliumbeateffectstate) · [FoliumSmartBeatMode](#foliumsmartbeatmode) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumBeatEffectPatch](#foliumbeateffectpatch) · [FoliumModeWriteResult](#foliummodewriteresult) · [FoliumTuningWriteResult](#foliumtuningwriteresult) · [FoliumBeatEffectsWriteResult](#foliumbeateffectswriteresult) · [FoliumBackgroundInfo](#foliumbackgroundinfo) · [FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumBackgroundWriteResult](#foliumbackgroundwriteresult) · [FoliumAnimationIntensityWriteResult](#foliumanimationintensitywriteresult) · [FoliumSceneInfo](#foliumsceneinfo) · [FoliumSceneWriteResult](#foliumscenewriteresult) · [FoliumBeatAccents](#foliumbeataccents) · [FoliumBeatAnalysis](#foliumbeatanalysis) · [FoliumDrumHits](#foliumdrumhits) · [FoliumVocalEnvelope](#foliumvocalenvelope) · [FoliumAnalysisService](#foliumanalysisservice) · [FoliumVisualizerService](#foliumvisualizerservice)
 - **共享工具**：[FoliumWordSegment](#foliumwordsegment) · [FoliumWordColorRange](#foliumwordcolorrange) · [FoliumLyricsHelpers](#foliumlyricshelpers) · [FoliumThemeInput](#foliumthemeinput) · [FoliumDualThemeInput](#foliumdualthemeinput) · [FoliumDualTheme](#foliumdualtheme) · [FoliumThemeOverride](#foliumthemeoverride) · [FoliumThemeOverrideChangeOrigin](#foliumthemeoverridechangeorigin) · [FoliumThemeRefusal](#foliumthemerefusal) · [FoliumThemeWriteResult](#foliumthemewriteresult) · [FoliumThemeHelpers](#foliumthemehelpers)
 - **设置 schema**：[FoliumSettingType](#foliumsettingtype) · [FoliumSettingOption](#foliumsettingoption) · [FoliumSetting](#foliumsetting) · [FoliumSettingValues](#foliumsettingvalues) · [FoliumSettingAccess](#foliumsettingaccess)
 - **数据结构**：[FoliumLyricRuby](#foliumlyricruby) · [FoliumLyricSyllable](#foliumlyricsyllable) · [FoliumLyricAlternateText](#foliumlyricalternatetext) · [FoliumWord](#foliumword) · [FoliumBackgroundVocal](#foliumbackgroundvocal) · [FoliumLineTimingClass](#foliumlinetimingclass) · [FoliumLineTransitionMode](#foliumlinetransitionmode) · [FoliumWordRevealMode](#foliumwordrevealmode) · [FoliumLineRenderHints](#foliumlinerenderhints) · [FoliumLine](#foliumline) · [FoliumTheme](#foliumtheme) · [FoliumSong](#foliumsong) · [FoliumPlaybackState](#foliumplaybackstate) · [FoliumLoopMode](#foliumloopmode) · [FoliumQueueItem](#foliumqueueitem) · [FoliumQueueSnapshot](#foliumqueuesnapshot) · [FoliumQueueChange](#foliumqueuechange) · [FoliumQueueReplaceRefusal](#foliumqueuereplacerefusal) · [FoliumQueueReplaced](#foliumqueuereplaced) · [FoliumQueueReplaceRefused](#foliumqueuereplacerefused) · [FoliumQueueReplaceResult](#foliumqueuereplaceresult) · [FoliumPlaybackSnapshot](#foliumplaybacksnapshot) · [FoliumLyricFormat](#foliumlyricformat) · [FoliumLyricsTrack](#foliumlyricstrack) · [FoliumLyricsResult](#foliumlyricsresult) · [FoliumLegacyLyricsResult](#foliumlegacylyricsresult) · [FoliumParsedLyrics](#foliumparsedlyrics)
@@ -48,6 +48,7 @@
 | `visualizer.beatEffects` | `folium.visualizer.setBeatEffects` |
 | `visualizer.background` | `folium.visualizer.setBackground` |
 | `visualizer.animationIntensity` | `folium.visualizer.setAnimationIntensity` |
+| `visualizer.scene` | `folium.visualizer.setScene` |
 | `theme.write` | `folium.theme.apply`、`folium.theme.release` |
 | `render.export` | `api.render.exportVideo` |
 | `net.fetch` | `folium.net.fetch` |
@@ -168,13 +169,15 @@ The object a client entry's `activate(folium)` receives.
 | `readonly omni` | `FoliumOmniService` | Folium 1.7: the host's online music sources, read only: search, songs by id, lyrics, albums, artists. |
 | `readonly equalizer` | `FoliumEqualizerService` | Folium 1.7: the host's graphic equalizer: read it, switch the user's sound, put a curve of your own in place. |
 | `readonly visualizer` | `FoliumVisualizerService` | Folium 1.8: the host's settings of the lyric display: the global lyric render quality. |
+| `readonly analysis` | `FoliumAnalysisService` | Folium 2.5: the host's stored beat, drum and vocal analysis of songs, read only. |
+| `readonly audio` | `FoliumAudio` | Folium 2.5: the host's live audio analyser, for any mod (not only a visualizer or background mount). The same readings as a mount's `ctx.audio`; values change every frame and nothing is announced. Without an analyser `getSpectrum()` is null; while paused the bands carry the host analyser's idle breath, as `ctx.audio` does. Main window only; the export window has no analyser (zero bands, null spectrum). |
 | `readonly sources` | `FoliumSourcesService` | Folium 2 (a `folium: 1` mod has none): a source mod's sources (`sources` in mod.json). Any `folium: 2` mod may ask `supports`; only a source mod registers. |
 | `readonly i18n` | `FoliumI18nService` | Folium 2 (a `folium: 1` mod has none): texts from the mod's own locale files (`locales` in mod.json). |
 | `every()` | `(ms: number, listener: () => void): FoliumDisposer` | Calls `listener` every `ms` milliseconds (at least 16) until the mod stops; the host stops it then. |
 | `onDispose()` | `(disposer: FoliumDisposer): void` | Runs `disposer` when the mod stops, after the disposer `activate` returned; at once when the mod has already stopped. |
 | `readonly experimental` | `Readonly<Record<string, unknown>>` | Unfrozen surfaces; each requires the matching manifest `experimental` opt-in. |
 
-相关：[FoliumHostInfo](#foliumhostinfo) · [FoliumContextKind](#foliumcontextkind) · [FoliumLogger](#foliumlogger) · [FoliumRegistries](#foliumregistries) · [FoliumEvents](#foliumevents) · [FoliumPlaybackService](#foliumplaybackservice) · [FoliumUiService](#foliumuiservice) · [FoliumNetService](#foliumnetservice) · [FoliumStorage](#foliumstorage) · [FoliumSecretAccess](#foliumsecretaccess) · [FoliumRpc](#foliumrpc) · [FoliumLyricsService](#foliumlyricsservice) · [FoliumThemeHelpers](#foliumthemehelpers) · [FoliumAccountService](#foliumaccountservice) · [FoliumOmniService](#foliumomniservice) · [FoliumEqualizerService](#foliumequalizerservice) · [FoliumVisualizerService](#foliumvisualizerservice) · [FoliumSourcesService](#foliumsourcesservice) · [FoliumI18nService](#foliumi18nservice) · [FoliumDisposer](#foliumdisposer)
+相关：[FoliumHostInfo](#foliumhostinfo) · [FoliumContextKind](#foliumcontextkind) · [FoliumLogger](#foliumlogger) · [FoliumRegistries](#foliumregistries) · [FoliumEvents](#foliumevents) · [FoliumPlaybackService](#foliumplaybackservice) · [FoliumUiService](#foliumuiservice) · [FoliumNetService](#foliumnetservice) · [FoliumStorage](#foliumstorage) · [FoliumSecretAccess](#foliumsecretaccess) · [FoliumRpc](#foliumrpc) · [FoliumLyricsService](#foliumlyricsservice) · [FoliumThemeHelpers](#foliumthemehelpers) · [FoliumAccountService](#foliumaccountservice) · [FoliumOmniService](#foliumomniservice) · [FoliumEqualizerService](#foliumequalizerservice) · [FoliumVisualizerService](#foliumvisualizerservice) · [FoliumAnalysisService](#foliumanalysisservice) · [FoliumAudio](#foliumaudio) · [FoliumSourcesService](#foliumsourcesservice) · [FoliumI18nService](#foliumi18nservice) · [FoliumDisposer](#foliumdisposer)
 
 ### FoliumClientModule
 
@@ -742,6 +745,7 @@ interface FoliumStageContext extends FoliumMountHelpers
 | `visualizer.beatEffectsChanged` | 通知 | — |
 | `visualizer.backgroundChanged` | 通知 | — |
 | `visualizer.animationIntensityChanged` | 通知 | — |
+| `visualizer.sceneChanged` | 通知 | — |
 | `lyrics.transform` | 钩子 | — |
 | `playback.beforePlay` | 钩子 | — |
 | `omni.lyricsResolved` | 钩子 | `omni.hooks` |
@@ -795,6 +799,7 @@ Read-only notifications, emitted after the fact.
 | `visualizer.beatEffectsChanged` | `{ readonly state: FoliumBeatEffectsState; readonly origin: FoliumVisualizerChangeOrigin; }` | Folium 1.8: a beat effect's setting or the 智能动感模式 switch changed (`folium.visualizer.getBeatEffects()`), whoever changed it. One event for all the changes of one task; its origin is the last of them. Changes that end where they began fire none. Not emitted in the export window. |
 | `visualizer.backgroundChanged` | `{ readonly background: string; readonly origin: FoliumVisualizerChangeOrigin; }` | Folium 1.9: the background type changed (`folium.visualizer.getBackground()`), whoever changed it. One event for all the changes of one task; its origin is the last of them. Changes that end where they began fire none. Not emitted in the export window. |
 | `visualizer.animationIntensityChanged` | `{ readonly intensity: FoliumAnimationIntensity; readonly origin: FoliumVisualizerChangeOrigin; }` | Folium 1.9: the animation intensity changed (`folium.visualizer.getAnimationIntensity()`), whoever changed it. `theme.changed` fires for the same change, as the theme carries the intensity too. Not emitted in the export window. |
+| `visualizer.sceneChanged` | `{ readonly scene: string \| null; readonly origin: FoliumVisualizerChangeOrigin; }` | Folium 2.5: the scene changed (`folium.visualizer.getScene()`), whoever changed it. One event for all the changes of one task; its origin is the last of them. Changes that end where they began fire none. Not emitted in the export window. |
 
 相关：[FoliumSong](#foliumsong) · [FoliumPlaybackState](#foliumplaybackstate) · [FoliumLine](#foliumline) · [FoliumVisualizerChangeOrigin](#foliumvisualizerchangeorigin) · [FoliumTheme](#foliumtheme) · [FoliumThemeOverride](#foliumthemeoverride) · [FoliumThemeOverrideChangeOrigin](#foliumthemeoverridechangeorigin) · [FoliumLoopMode](#foliumloopmode) · [FoliumQueueChange](#foliumqueuechange) · [FoliumPlaybackFailureReason](#foliumplaybackfailurereason) · [FoliumAccountState](#foliumaccountstate) · [FoliumEqualizerState](#foliumequalizerstate) · [FoliumEqualizerChangeOrigin](#foliumequalizerchangeorigin) · [FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityChangeOrigin](#foliumrenderqualitychangeorigin) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumAnimationIntensity](#foliumanimationintensity)
 
@@ -898,7 +903,7 @@ The event bus, as `folium.events`.
 
 ## 服务
 
-`folium.playback` / `folium.ui` / `folium.net`，以及 Folium 1.7 的登录状态 `folium.account` 和经 Omni 只读在线音源的 `folium.omni`（两者都不需要权限；`folium.omni` 以用户在 Folia 登录的平台账号发请求），以及宿主均衡器 `folium.equalizer`（读不需要权限，写需 `equalizer.control`）；Folium 1.8 加了歌词显示设置 `folium.visualizer`：歌词画布渲染质量、歌词动画模式、内置模式的样式参数与智能动感效果（读不需要权限，写分别需 `visualizer.renderQuality`、`visualizer.mode`、`visualizer.tuning`、`visualizer.beatEffects`）；Folium 1.9 加了返回一层的 `folium.ui.back()`，以及 `folium.visualizer` 的背景类型与动画强度（写分别需 `visualizer.background`、`visualizer.animationIntensity`）；Folium 1.10 给 `folium.theme` 加了屏幕上的主题：读当前主题、按颜色做主题、把模组自己的主题盖在歌曲主题上（`apply`、`release` 需 `theme.write`）。需要权限的方法见[权限一览](#权限一览)；导出窗口里调用会抛 `*-unavailable-in-export-context`（`ui.icon` 除外）。
+`folium.playback` / `folium.ui` / `folium.net`，以及 Folium 1.7 的登录状态 `folium.account` 和经 Omni 只读在线音源的 `folium.omni`（两者都不需要权限；`folium.omni` 以用户在 Folia 登录的平台账号发请求），以及宿主均衡器 `folium.equalizer`（读不需要权限，写需 `equalizer.control`）；Folium 1.8 加了歌词显示设置 `folium.visualizer`：歌词画布渲染质量、歌词动画模式、内置模式的样式参数与智能动感效果（读不需要权限，写分别需 `visualizer.renderQuality`、`visualizer.mode`、`visualizer.tuning`、`visualizer.beatEffects`）；Folium 1.9 加了返回一层的 `folium.ui.back()`，以及 `folium.visualizer` 的背景类型与动画强度（写分别需 `visualizer.background`、`visualizer.animationIntensity`）；Folium 1.10 给 `folium.theme` 加了屏幕上的主题：读当前主题、按颜色做主题、把模组自己的主题盖在歌曲主题上（`apply`、`release` 需 `theme.write`）；Folium 2.5 给 `folium.visualizer` 加了场景（`listScenes` / `getScene` / `setScene`，写需 `visualizer.scene`），并加了只读的 `folium.analysis`（已存下的拍点、鼓点、人声包络）和根上的 `folium.audio`（实时频段与频谱）。需要权限的方法见[权限一览](#权限一览)；导出窗口里调用会抛 `*-unavailable-in-export-context`（`ui.icon` 除外）。
 
 ### FoliumPlaybackService
 
@@ -908,7 +913,7 @@ which needs `playback.queue`. All of it is unavailable in the export window.
 
 | 成员 | 类型 | 说明 |
 | --- | --- | --- |
-| `getState()` | `(): { song: FoliumSong \| null; state: FoliumPlaybackState; position: number; duration: number; liked: boolean; canLike: boolean; }` | The displayed song, player state, position and duration (seconds), `liked` (the displayed song is liked; false with no song) and `canLike` (toggleLike would act now; the host's own like button greys out otherwise). |
+| `getState()` | `(): { song: FoliumSong \| null; coverUrl?: string \| null; state: FoliumPlaybackState; position: number; duration: number; liked: boolean; canLike: boolean; }` | The displayed song, player state, position and duration (seconds), `liked` (the displayed song is liked; false with no song) and `canLike` (toggleLike would act now; the host's own like button greys out otherwise). |
 | `play()` | `(): void` | Resumes playback. Needs `playback.control`. |
 | `pause()` | `(): void` | Pauses. Needs `playback.control`. |
 | `toggle()` | `(): void` | Play/pause. Needs `playback.control`. |
@@ -1681,15 +1686,105 @@ type FoliumAnimationIntensityWriteResult = | { readonly ok: true; readonly inten
 
 相关：[FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumVisualizerWriteRefusal](#foliumvisualizerwriterefusal)
 
+### FoliumSceneInfo
+
+Folium 2.5: a scene, as `folium.visualizer.listScenes()` gives it. Frozen.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly id` | `string` | The scene id: a builtin's (`cinema`), a mod's (`mod:<modid>:<id>`) or a data package's (`pkg:<id>`). What `setScene` takes. |
+| `readonly label` | `string` | Its name in the scene picker, in the user's language. |
+| `readonly available` | `boolean` | Whether the host can select it now. |
+
+### FoliumSceneWriteResult
+
+Folium 2.5: the outcome of a `setScene`; `scene` is the scene after it, null for the plain player page.
+
+```ts
+type FoliumSceneWriteResult = | { readonly ok: true; readonly scene: string | null } | { readonly ok: false; readonly reason: FoliumVisualizerWriteRefusal }
+```
+
+相关：[FoliumVisualizerWriteRefusal](#foliumvisualizerwriterefusal)
+
+### FoliumBeatAccents
+
+Folium 2.5: the accents of a beat list, one entry per beat; only present when the host measured them.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly impact` | `readonly number[]` | 0..1, how hard each beat hits. |
+| `readonly low` | `readonly number[]` | Each band's share of the hit (sum 1). |
+| `readonly mid` | `readonly number[]` | Each band's share of the hit (sum 1). |
+| `readonly high` | `readonly number[]` | Each band's share of the hit (sum 1). |
+| `readonly rhythmic` | `readonly boolean[]` | Whether the beat's bar has rhythm; false for sustained sound only (no beat effect plays there). |
+| `readonly pulse` | `readonly boolean[]` | False for a beat the model counted between the felt beats (compound time, double tempo). |
+| `readonly trackScale` | `number` | 0.45..1, the track's dynamics scale. |
+
+### FoliumBeatAnalysis
+
+Folium 2.5: one track's stored beat analysis, as `folium.analysis.getBeats()` gives it. Frozen. Reading never
+starts an analysis: null when the track has none stored. The arrays are in beat order; `times` are seconds.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly key` | `string` | The host's analysis key for the track (opaque; the key it is stored under). |
+| `readonly times` | `readonly number[]` | Every beat's time, in seconds. |
+| `readonly strengths` | `readonly number[]` | 0..1 how hard each beat hits; 1 for every beat when no accents were measured. |
+| `readonly kinds` | `readonly number[]` | 0 for a beat, 1 for a downbeat (the first beat of a bar). |
+| `readonly downbeats` | `readonly number[]` | The downbeat times (a subset of `times`). |
+| `readonly accents?` | `FoliumBeatAccents` | The accent details, when the host measured them; index-aligned with `times`. |
+
+相关：[FoliumBeatAccents](#foliumbeataccents)
+
+### FoliumDrumHits
+
+Folium 2.5: one track's stored drum hits, as `folium.analysis.getDrums()` gives it. Frozen. Null from the
+service when nothing is stored; a track analysed and found drumless has empty arrays.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly key` | `string` | The host's analysis key for the track (opaque; the key it is stored under). |
+| `readonly times` | `readonly number[]` | Hit times, in seconds. |
+| `readonly strengths` | `readonly number[]` | 0..1, how strong each hit is. |
+| `readonly kinds` | `readonly number[]` | 0 kick, 1 snare, 2 hat. Later minors may add kinds: read one you do not know as kick. |
+
+### FoliumVocalEnvelope
+
+Folium 2.5: one track's stored vocal envelope, as `folium.analysis.getVocalEnvelope()` gives it. Frozen. The
+levels are 0..1 at 10 frames a second (100 ms each), the whole track's envelope.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly key` | `string` | The host's analysis key for the track (opaque; the key it is stored under). |
+| `readonly fps` | `number` | Frames a second: 10. |
+| `readonly levels` | `readonly number[]` | The singing level of each frame, 0..1. |
+
+### FoliumAnalysisService
+
+Folium 2.5: `folium.analysis`, the host's stored analysis of songs, read only. Needs no permission. Every read
+is asynchronous and reads what the host has stored: it never starts an analysis or a separation. A song without
+stored analysis - or a song DTO without the host's `ref` - answers null. With no argument it reads the displayed
+song. Main window only: in the export window every method rejects `analysis-unavailable-in-export-context`.
+An older host has no `folium.analysis`: check `folium.host.folium.minor >= 5` first.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `getBeats()` | `(song?: FoliumSong): Promise<FoliumBeatAnalysis \| null>` | The stored beat analysis of `song`, or of the displayed song; null when none is stored. |
+| `getDrums()` | `(song?: FoliumSong): Promise<FoliumDrumHits \| null>` | The stored drum hits of `song`, or of the displayed song; null when none is stored. |
+| `getVocalEnvelope()` | `(song?: FoliumSong): Promise<FoliumVocalEnvelope \| null>` | The stored 10 fps vocal envelope of `song`, or of the displayed song; null when none is stored. |
+
+相关：[FoliumSong](#foliumsong) · [FoliumBeatAnalysis](#foliumbeatanalysis) · [FoliumDrumHits](#foliumdrumhits) · [FoliumVocalEnvelope](#foliumvocalenvelope)
+
 ### FoliumVisualizerService
 
 Folium 1.8: `folium.visualizer`, the host's settings of the lyric display that mods may share: the global
 lyric render quality (FoliumLyricRenderQuality), the lyric animation mode, the tuning of the builtin modes
 (the keys each declares, FoliumTuningKeyInfo) and the beat effects of 智能动感模式; Folium 1.9 adds the
-background type and the animation intensity. Reading needs no permission; each kind of write needs its
-own: `setRenderQuality` `visualizer.renderQuality`, `setMode` `visualizer.mode`, `setTuning`
-`visualizer.tuning`, `setBeatEffects` `visualizer.beatEffects`, `setBackground` `visualizer.background`,
-`setAnimationIntensity` `visualizer.animationIntensity`. A write is the
+background type and the animation intensity; Folium 2.5 adds the scene. Reading needs no permission; each
+kind of write needs its own: `setRenderQuality` `visualizer.renderQuality`, `setMode` `visualizer.mode`,
+`setTuning` `visualizer.tuning`, `setBeatEffects` `visualizer.beatEffects`, `setBackground`
+`visualizer.background`, `setAnimationIntensity` `visualizer.animationIntensity`, `setScene`
+`visualizer.scene`. A write is the
 same as the user making the change in the settings or the player panel: what shows the setting changes with
 it, the styles follow it (a style may rebuild its renderer for it), and it is kept across restarts. A style's
 own render override, its picture-cost settings (resolution, render quality) and the 智能动感模式 switch
@@ -1708,7 +1803,7 @@ Main window only: in the export window every method throws an Error whose messag
 `visualizer-unavailable-in-export-context` (a visualizer of yours that also renders there checks
 `folium.env.context` first). The main entry has no `visualizer`; ask the client over `rpc`. An older host
 has no `folium.visualizer`: check `folium.host.folium.minor >= 8` first (`>= 9` for the background and the
-animation intensity). Malformed arguments throw a
+animation intensity, `>= 5` for the scene in Folium 2.5). Malformed arguments throw a
 TypeError (`invalid-arguments: …`); a write without its permission throws `permission-denied:<permission>`.
 
 | 成员 | 类型 | 说明 |
@@ -1727,8 +1822,11 @@ TypeError (`invalid-arguments: …`); a write without its permission throws `per
 | `setBackground()` | `(id: string): FoliumBackgroundWriteResult` | Folium 1.9: switches to the background type `id` (one of `listBackgrounds()`), as the user does in the background picker. An `id` that is not a background now throws a TypeError. The type only: what a type draws from (the picture of `monet`, the list of `url`, each type's own options) stays as the user set it, so a type the user never set up draws its empty state. Needs `visualizer.background`. |
 | `getAnimationIntensity()` | `(): FoliumAnimationIntensity` | Folium 1.9: the animation intensity now. Synchronous; follow changes with `visualizer.animationIntensityChanged`. |
 | `setAnimationIntensity()` | `(value: FoliumAnimationIntensity): FoliumAnimationIntensityWriteResult` | Folium 1.9: sets the animation intensity, as the chip in the player panel does. A value this contract does not list throws a TypeError. While the app is still starting (no theme on screen yet) it throws an Error whose message is `visualizer-unavailable-in-main-context`, as `folium.ui` does then: write from an event or a user action rather than straight from `activate`. Needs `visualizer.animationIntensity`. |
+| `listScenes()` | `(): readonly FoliumSceneInfo[]` | Folium 2.5: the scenes there are now, builtin and from mods or data packages, in the order of the scene picker; every one listed is selectable. The plain player page (no scene) is not listed: `setScene(null)` picks it. Frozen. A scene comes and goes with its mod or package. |
+| `getScene()` | `(): string \| null` | Folium 2.5: the scene picked now, or null for the plain player page. Synchronous; follow changes with `visualizer.sceneChanged`. A mod's scene can stay picked after its mod stopped, so the id may be none of `listScenes()` for that time. |
+| `setScene()` | `(id: string \| null): FoliumSceneWriteResult` | Folium 2.5: switches to scene `id` (one of `listScenes()`), or to the plain player page with null, as the scene row in the player panel does. An id that is no scene now throws a TypeError. The scene's own quality, settings and seat map stay as the user set them. Needs `visualizer.scene`. |
 
-相关：[FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityWriteResult](#foliumrenderqualitywriteresult) · [FoliumVisualizerModeInfo](#foliumvisualizermodeinfo) · [FoliumModeWriteResult](#foliummodewriteresult) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumTuningValue](#foliumtuningvalue) · [FoliumTuningWriteResult](#foliumtuningwriteresult) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumBeatEffectPatch](#foliumbeateffectpatch) · [FoliumBeatEffectsWriteResult](#foliumbeateffectswriteresult) · [FoliumBackgroundInfo](#foliumbackgroundinfo) · [FoliumBackgroundWriteResult](#foliumbackgroundwriteresult) · [FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumAnimationIntensityWriteResult](#foliumanimationintensitywriteresult)
+相关：[FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityWriteResult](#foliumrenderqualitywriteresult) · [FoliumVisualizerModeInfo](#foliumvisualizermodeinfo) · [FoliumModeWriteResult](#foliummodewriteresult) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumTuningValue](#foliumtuningvalue) · [FoliumTuningWriteResult](#foliumtuningwriteresult) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumBeatEffectPatch](#foliumbeateffectpatch) · [FoliumBeatEffectsWriteResult](#foliumbeateffectswriteresult) · [FoliumBackgroundInfo](#foliumbackgroundinfo) · [FoliumBackgroundWriteResult](#foliumbackgroundwriteresult) · [FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumAnimationIntensityWriteResult](#foliumanimationintensitywriteresult) · [FoliumSceneInfo](#foliumsceneinfo) · [FoliumSceneWriteResult](#foliumscenewriteresult)
 
 ## 共享工具
 
@@ -4103,7 +4201,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 5 })
 ```
 
 ### FoliumId

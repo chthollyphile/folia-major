@@ -44,6 +44,8 @@ import { createFoliumAccountService } from './account';
 import { createFoliumOmniService } from './omni/service';
 import { createFoliumEqualizerService } from './equalizer/service';
 import { createFoliumVisualizerService } from './visualizer/service';
+import { createFoliumAnalysisService } from './analysis/service';
+import { createFoliumRootAudio } from './audio';
 
 // src/mods/folium/api.ts
 // Builds the `folium` object one mod's client entry receives. Everything is
@@ -359,6 +361,9 @@ export const createFoliumClientApi = (mod: ModRuntimeInfo, options: FoliumClient
         // Folium 1.8: the global lyric render quality, the mode, the builtin modes' tuning and the beat effects
         // (visualizer/service.ts; the main window installs the source, runtime/visualizer/hostVisualizer.ts).
         visualizer: createFoliumVisualizerService(mod, context, stopped),
+        // Folium 2.5: the stored beat, drum and vocal analysis, and the live analyser for any mod.
+        analysis: createFoliumAnalysisService(context),
+        audio: createFoliumRootAudio(),
         every: scope.every,
         onDispose: scope.onDispose,
         experimental,
