@@ -93,7 +93,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/components/app/playback/start/refreshShownLocalSong.ts',
         model: 'test/formal/shownLocalSongRefresh.model.test.ts',
-        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
+        invariants: '都回来后若还在放这首，显示的封面是最新记录要的那张（记录没封面时不挑封面，歌上是专辑借的那张）、当前歌由最新记录建出；换歌后不再写歌、队列和封面；取来没显示的图都已 revoke；记下的封面来源就是显示的那张的；放着不管不留没回来的读和取图',
     },
     {
         module: 'src/components/app/local-song-edit/localSongEdit.ts',
@@ -134,6 +134,11 @@ export const FORMAL_MODELS = [
         module: 'src/components/visualizer/tune/pet.ts',
         model: 'test/formal/tunePet.model.test.ts',
         invariants: '调谐小角色的桌宠小动作：同时最多一个；要的身体这个停留点不允许、平缓主题下不可保留、音乐的动作进行中时都在 0.3 s 的收尾里；音乐的动作进行中不开始新的；不超过自己的长度；闲置的不在冷却里、不是最近三个之一（别的都做不了时只避开上一个）；开始时长度放得进停留点剩下的时间；关键字道具只在唱着那一行时开始，两次之间至少 25 s、同一个至少 90 s；静态模式什么都没有；坐着、暂停、拖进度、只剩几秒的停留点都走过；站着的空停留点上 20 s 内会做点什么，平缓主题的飞机上 150 s 至少做五个；变异（去掉最近三个、去掉冷却、忙时照样开始、忙时不收尾、关键字两种间隔、关键字等过了那一行、不看停留点、平缓不筛、长度不裁、只剩最近三个时不放宽、静态模式不记冷却）都抓得到',
+    },
+    {
+        module: 'electron/systemMediaControls/smtcIpc.cjs',
+        model: 'test/formal/smtcArtwork.model.test.ts',
+        invariants: '没在放时会话关着、在放时标题是当前这首；显示的缩略图总是当前这首的（别的歌的封面晚到不写）；同一首放着时不倒退回更早交的封面（晚到的旧下载被 artworkSeq 丢掉，去掉这道检查模型抓得到）；下载都了结后显示这首变成当前之后最后交的那张，下载失败就是没有；交封面至多 3 次的序列状态空间走完（exhausted）',
     },
 ];
 

@@ -26,7 +26,7 @@ import type { CommandPlatform } from './availability';
 import type { CommandPaletteSurface } from './surfaces/types';
 import type { CommandSyntaxSpec } from './syntax/types';
 import type { PlaybackEntryView } from '../../stores/usePlaybackEntryViewStore';
-import type { GpuPreference } from '../../stores/useDesktopSettingsStore';
+import type { GpuPreference, NativeSmtcCoverSize } from '../../stores/useDesktopSettingsStore';
 import type { LocalSongAutoMatchSettingKey } from '../../stores/useLocalLibrarySettingsStore';
 import type { PonderHintVisibility } from '../../types/ponder';
 import type { LibraryWallLook } from '../../utils/libraryWallLook';
@@ -327,6 +327,8 @@ export type CommandPaletteSettingsContext = {
     setLibraryWallWindowsPerBlock: (windowsPerBlock: number) => void;
     /** bravais home wall finite only, never repeating (useLibraryWallLookStore.homeFinite): flips the stored value. */
     toggleLibraryWallHomeFinite: () => void;
+    /** bravais home info strip widening into spine + contents on wide screens (useLibraryWallLookStore.homeWideSeam): flips the stored value. */
+    toggleLibraryWallHomeWideSeam: () => void;
     /** bravais collection tiles' stack edges (useLibraryWallLookStore.collectionStackEdges): flips the stored value. */
     toggleLibraryWallStackEdges: () => void;
     /** bravais collection pages' tilt (useLibraryWallLookStore.collectionTilt): flips the stored value. */
@@ -393,6 +395,8 @@ export type CommandPaletteSettingsContext = {
     /** Whether restricted songs and unknown failures count down to a skip, like taken-down ones. */
     toggleAutoSkipUnplayable: () => void;
     toggleShuffleRoundNoRepeat: () => void;
+    /** Whether clicking a song in a filtered collection queues only the filtered songs instead of the whole collection. */
+    toggleTrackClickFilteredQueue: () => void;
     /**
      * Whether this build can watch the imported local folders at all. A getter because the answer
      * is a runtime API check (FileSystemObserver) rather than a stored value, and the settings
@@ -464,6 +468,13 @@ export type CommandPaletteSettingsContext = {
     gpuPreference: () => GpuPreference;
     /** Saves the render GPU choice; the main process applies it on the next launch. */
     setGpuPreference: (preference: GpuPreference) => void;
+    /** Windows-only (#1506): flips the saved choice of Folia registering the system media controls itself; applies on the next launch. */
+    toggleNativeSmtc: () => void;
+    /** Windows-only: whether the saved switch is on, read when asked (the cover size commands show only then, as in Settings). */
+    nativeSmtcEnabled: () => boolean;
+    /** Windows-only: the cover size Folia's own system media controls hand over, read when asked. */
+    nativeSmtcCoverSize: () => NativeSmtcCoverSize;
+    setNativeSmtcCoverSize: (size: NativeSmtcCoverSize) => void;
     sleepTimerEnabled: boolean;
     setSleepTimerEnabled: (enabled: boolean) => void;
     sleepTimerHours: number;

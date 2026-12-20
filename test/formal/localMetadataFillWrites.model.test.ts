@@ -212,7 +212,7 @@ vi.mock('../../src/services/onlineMetadataSearchService', () => ({
             run,
             resolve: found => resolve(found ? {
                 source: 'qq', songId: `mid-${song.id}`, title: 'Online', artists: [{ name: 'Artist' }], coverUrl: run.coverUrl,
-                durationMs: 1, score: 90, titleMatched: true, artistMatched: true, durationMatched: true,
+                durationMs: 1, score: 90, titleMatched: true, artistMatched: true, albumMatched: true, durationMatched: true,
                 raw: { id: 1, name: 'Online', artists: [], album: { id: 0, name: '' }, durationMs: 1 },
             } : null),
             reject: () => reject(new Error('search failed')),

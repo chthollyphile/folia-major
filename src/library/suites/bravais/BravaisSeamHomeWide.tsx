@@ -26,7 +26,7 @@ import './bravaisHomeWide.css';
 //   「有限墙模式」排最前）；
 // - 未登录时账户入口是横跨两栏的「腰封」（强调色整条，「连接在线平台」+ 平台 · 未登录），登录后退回书背里的头像按钮。
 //   在线页签之外，Folia 页签也给（home.wideAccount）；窄缝与横条不画它。
-// 跨 1100px 阈值时整条翻成另一套内容（bravaisSeamTarget 的 home-wide），这里不处理窄 / 宽之间的切换。
+// 跨 1100px 阈值或开关设置「首页宽信息条」时整条翻成另一套内容（bravaisSeamTarget 的 home-wide），这里不处理窄 / 宽之间的切换。
 
 type PageAction = { id: string; priority?: number } & ({ tool: BravaisHomeTool } | { item: BravaisSeamMenuItem });
 

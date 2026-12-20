@@ -120,6 +120,22 @@ describe('BravaisWallGroup', () => {
         expect(storage.get('library_wall_home_finite')).toBe('false');
     });
 
+    it('turns the wide home info strip off and on again', async () => {
+        gate.isBravaisActive = true;
+        await render();
+        const { useLibraryWallLookStore } = await import('@/stores/useLibraryWallLookStore');
+        const toggle = () => container.querySelector<HTMLButtonElement>('[data-settings-row="bravaisHomeWideSeam"] [role="switch"]')!;
+
+        expect(toggle().getAttribute('aria-checked')).toBe('true');
+        act(() => toggle().click());
+        expect(useLibraryWallLookStore.getState().homeWideSeam).toBe(false);
+        expect(storage.get('library_wall_home_wide_seam')).toBe('false');
+        expect(toggle().getAttribute('aria-checked')).toBe('false');
+        act(() => toggle().click());
+        expect(useLibraryWallLookStore.getState().homeWideSeam).toBe(true);
+        expect(storage.get('library_wall_home_wide_seam')).toBe('true');
+    });
+
     it('shows the three looks with the stored one chosen, and the window counts with their share under partial', async () => {
         gate.isBravaisActive = true;
         await render();
