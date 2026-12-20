@@ -97,21 +97,23 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
     const { playbackKey, queuedPlaybackKeys } = useBravaisPlaybackMarks();
     const unknownArtist = t('player.unknownArtist');
     // 专辑页：曲目封面的画法（整面墙拼成封面，或带单曲封面时切成碎片，bravaisAlbumWall）；只在专辑海报在场时画出来。
-    // 墙画的是曲目，用自动封面（由歌推出来的那张）：本地专辑设了自定义集合封面时，海报换成那张，墙上的曲目不变。
+    // 墙上没封面的歌用集合描述的 automaticCoverUrl：本地专辑是专辑借给它们的那张（设了自定义专辑封面就是它，与播放器、
+    // 列表行一致，#1507）；自带封面的歌照旧画自己的。
     const wallCoverUrl = collection.source === 'local' && collection.automaticCoverUrl !== undefined
         ? collection.automaticCoverUrl
         : collection.coverUrl;
     const albumCoverUrl = collection.type === 'album' ? snapshot?.detail?.coverUrl || wallCoverUrl || undefined : undefined;
     const isAlbum = collection.type === 'album';
+    const isLocalAlbum = isAlbum && collection.source === 'local';
     const isFoliaPlaylist = collection.source === 'local' && collection.type === 'playlist' && Boolean(collection.playlistId);
     const projectedItems = useMemo(() => {
         const listenCountLabel = (count: number) => t('listeningRank.listenCount', { count });
         // Folia 聚合歌单混着各个来源：每首的副标题带上来源。
         const describe = isFoliaPlaylist ? (track: SongResult) => describeBravaisSourcedTrack(track, t) : describeBravaisTrack;
         const projected = projectCollectionTracks(view.displayTracks, view.entryKeyAt, describe, unknownArtist, listenCountLabel);
-        return isAlbum ? assignAlbumCoverArt(projected, albumCoverUrl) : projected;
+        return isAlbum ? assignAlbumCoverArt(projected, albumCoverUrl, { lendsToCoverless: isLocalAlbum }) : projected;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- view.playableTracks 跟着音源登记表换新：来源停用、启用后副标题与灰显重算
-    }, [albumCoverUrl, isAlbum, isFoliaPlaylist, t, unknownArtist, view.displayTracks, view.entryKeyAt, view.playableTracks]);
+    }, [albumCoverUrl, isAlbum, isFoliaPlaylist, isLocalAlbum, t, unknownArtist, view.displayTracks, view.entryKeyAt, view.playableTracks]);
     const trackByKey = useMemo(() => {
         const map = new Map<string, SongResult>();
         view.displayTracks.forEach((track, index) => {
@@ -340,6 +342,12 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
             ? { name: collection.artists?.[0]?.name || displayTitle, coverUrl: collection.coverUrl, trackCount: totalTracks }
             : undefined
     ), [collection.artists, collection.coverUrl, collection.type, displayTitle, totalTracks]);
+    // 过滤中「播放全部」「加入队列」只处理筛出的那些，按钮照网格写出条数。
+    const scopeCount = view.contextTracks.length;
+    const scopeLabels = useMemo(() => (view.isFilterActive ? {
+        play: t('playlist.playFilteredTracks', { count: scopeCount }),
+        enqueue: t('libraryBravais.enqueueFiltered', { count: scopeCount }),
+    } : undefined), [scopeCount, t, view.isFilterActive]);
     const seam = useMemo<BravaisSeamModel>(() => ({
         title: displayTitle,
         crumb: displayTitle,
@@ -348,11 +356,12 @@ const BravaisCollection: React.FC<LibraryCollectionSurfaceProps> = ({
         onPlayScope: declaresScope && scopeEnabled ? callbacks.onPlayScope : undefined,
         onShuffleScope: declaresShuffleScope && scopeEnabled ? callbacks.onShuffleScope : undefined,
         onEnqueueScope: declaresEnqueueScope && scopeEnabled ? callbacks.onEnqueueScope : undefined,
+        scopeLabels,
         filter: seamFilter,
         collection: seamCollection,
         album: seamAlbum,
         artistSongs: seamArtistSongs,
-    }), [seamAlbum, seamArtistSongs, allItems.length, callbacks, declaresEnqueueScope, declaresScope, declaresShuffleScope, displayTitle, matchLabel, scopeEnabled, seamCollection, seamFilter, t, view.isFilterActive]);
+    }), [seamAlbum, seamArtistSongs, allItems.length, callbacks, declaresEnqueueScope, declaresScope, declaresShuffleScope, displayTitle, matchLabel, scopeEnabled, scopeLabels, seamCollection, seamFilter, t, view.isFilterActive]);
 
     const layer = useMemo<BravaisLayer>(() => ({
         key: sessionKey,

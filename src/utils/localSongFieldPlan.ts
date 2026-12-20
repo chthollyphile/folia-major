@@ -61,10 +61,10 @@ export const isManualAssignmentOrigin = (origin: LocalLibraryAssignmentOrigin | 
 );
 
 /**
- * Whether the stored online match may fill this song's gaps: only a match the strict automatic acceptance took
- * ('strict'), and only for the file it was taken for. Not an older loose ('auto') or migrated ('legacy') match, not a
- * candidate the user picked by hand (its metadata was either taken, and then the fields are manual, or declined), and
- * not when the user asked for the file's own data (noAutoMatch).
+ * Whether the stored online match may fill this song's gaps: only a match the strict automatic acceptance took, or a
+ * near one the user confirmed in the folder batch ('strict'), and only for the file it was taken for. Not an older
+ * loose ('auto') or migrated ('legacy') match, not a candidate the user picked by hand (its metadata was either taken,
+ * and then the fields are manual, or declined), and not when the user asked for the file's own data (noAutoMatch).
  */
 export const canFillFromOnlineMetadata = (song: LocalSong): boolean => (
     !song.noAutoMatch

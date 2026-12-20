@@ -64,6 +64,8 @@ export type TrackDescription = {
     artists: readonly string[];
     album: string;
     coverUrl?: string;
+    /** coverUrl 是专辑借给这首的（它自己没封面，#1507），不是它自己的。 */
+    albumCoverLent?: boolean;
     durationMs: number;
     playbackKey: string;
     unavailable: boolean;
@@ -111,6 +113,7 @@ export const projectCollectionTracks = (
             title: track.name,
             subtitle: typeof listenCount === 'number' && listenCountLabel ? `${who} · ${listenCountLabel(listenCount)}` : who,
             coverUrl: description.coverUrl,
+            ...(description.albumCoverLent ? { albumCoverLent: true } : {}),
             badge: formatEntryBadge(index, tracks.length),
             badgeIsIndex: true,
             playbackKey: description.playbackKey,

@@ -55,7 +55,7 @@ const SHOWN = { title: 'Song', artists: ['Someone'], album: 'Album', usesOnlineM
 
 const candidate = (source: string, title: string): OnlineMetadataCandidate => ({
     source, songId: title, title, artists: [{ name: 'Someone' }], album: { name: 'Album' }, durationMs: 200000,
-    score: 90, titleMatched: true, artistMatched: true, durationMatched: true, raw: {} as SongResult,
+    score: 90, titleMatched: true, artistMatched: true, albumMatched: true, durationMatched: true, raw: {} as SongResult,
 });
 
 let root: Root | null = null;

@@ -66,6 +66,7 @@ const candidate: OnlineMetadataCandidate = {
     score: 95,
     titleMatched: true,
     artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: { id: 'picked', name: 'Picked Title', artists: [], album: { id: 0, name: '' }, durationMs: 200000 },
 };

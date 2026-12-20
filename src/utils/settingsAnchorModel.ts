@@ -89,6 +89,8 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
     desktopTrayBehavior: { section: 'desktop' },
     uiZoom: { section: 'desktop' },
     wallpaperMode: { section: 'desktop' },
+    // The Windows system media controls group (desktop/SystemMediaControlsGroup.tsx).
+    systemMediaControls: { section: 'desktop' },
     updateCheck: { section: 'general' },
 
     // pages/RemotePage (desktop app only)

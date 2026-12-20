@@ -32,6 +32,7 @@ const createContext = (state: Settings) => {
     const toggleLibraryWallStackEdges = vi.fn();
     const toggleLibraryWallCollectionTilt = vi.fn();
     const toggleLibraryWallHomeFinite = vi.fn();
+    const toggleLibraryWallHomeWideSeam = vi.fn();
     const toggleLibraryWallSeamClear = vi.fn();
     const toggleLibraryWallBackdropLyrics = vi.fn();
     const toggleLibraryWallBackdropBlur = vi.fn();
@@ -44,6 +45,7 @@ const createContext = (state: Settings) => {
             toggleLibraryWallStackEdges,
             toggleLibraryWallCollectionTilt,
             toggleLibraryWallHomeFinite,
+            toggleLibraryWallHomeWideSeam,
             toggleLibraryWallSeamClear,
             toggleLibraryWallBackdropLyrics,
             toggleLibraryWallBackdropBlur,
@@ -67,6 +69,7 @@ const createContext = (state: Settings) => {
         toggleLibraryWallStackEdges,
         toggleLibraryWallCollectionTilt,
         toggleLibraryWallHomeFinite,
+        toggleLibraryWallHomeWideSeam,
         toggleLibraryWallSeamClear,
         toggleLibraryWallBackdropLyrics,
         toggleLibraryWallBackdropBlur,
@@ -206,6 +209,16 @@ describe('library wall windows picker', () => {
         const { context, toggleLibraryWallHomeFinite } = createContext({ available: true, look: 'solid', windows: 3 });
         expect(toggle.execute('', context)).toBe(true);
         expect(toggleLibraryWallHomeFinite).toHaveBeenCalledTimes(1);
+    });
+
+    it('toggles the wide home info strip only while bravais is the effective suite', () => {
+        const toggle = command('library-wall-home-wide-seam-toggle');
+        expect(toggle.group).toBe('settings');
+        expect(toggle.executeShortcut).toBeUndefined();
+        expect(toggle.isAvailable?.(createContext({ available: false, look: 'solid', windows: 3 }).context)).toBe(false);
+        const { context, toggleLibraryWallHomeWideSeam } = createContext({ available: true, look: 'solid', windows: 3 });
+        expect(toggle.execute('', context)).toBe(true);
+        expect(toggleLibraryWallHomeWideSeam).toHaveBeenCalledTimes(1);
     });
 });
 

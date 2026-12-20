@@ -34,7 +34,7 @@ import BravaisSeamPlayScope from './BravaisSeamPlayScope';
 // （收藏星标、列表、按优先级补上的集合动作、⋯，BravaisSeamCollectionMenu）；书脊的播放下面多一个随机播放。
 // B9：首页窄缝 / 书脊换成 BravaisSeamHome（页签、二级切换、工具按钮、管理隐藏、账户位），另有全局搜索框（search）；
 // 首页层的面板是目录树（BravaisDirectoryPanel），集合层的面板仍是歌曲列表。
-// 视口 ≥ 1100px 时首页窄缝换成宽信息条 BravaisSeamHomeWide（书背 + 目录页，home-wide）。
+// 视口 ≥ 1100px 时首页窄缝换成宽信息条 BravaisSeamHomeWide（书背 + 目录页，home-wide）；设置「首页宽信息条」关掉时一律窄缝。
 // 集合页的描述在标题下方（元数据行之后），与歌手页的「关于艺术家」共用 BravaisSeamAbout（同一套正文样式、
 // 截断 + 展开，都不加小节标题），书脊上没有。歌手页的统计是那一节的附注，元数据行与它相同时不再重复。
 // 换层 / 换形态由外层整条翻（useBravaisSeam）；同一层里元数据（计数、匹配数）与状态文字变了，新的一行翻进来（BravaisSeamFlipText）。
