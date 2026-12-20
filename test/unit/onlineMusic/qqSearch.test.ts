@@ -171,18 +171,36 @@ describe('searchQqSongs', () => {
         expect(searchQQSongsMock).not.toHaveBeenCalled();
     });
 
-    it('keeps the empty session page when the anonymous fallback fails', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 会话的空页说不准是真没有：匿名重试失败时报错，不交空页（空页在宿主那边是「确实没有」）。
+    it('throws when the anonymous retry of an empty session page fails, asking it once', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
         requestMock.mockResolvedValue({ code: 200, more: false, total: 0, items: [] });
         searchQQSongsMock.mockRejectedValue(new Error('QQ Music API error: code 2001'));
 
-        const page = await searchQqSongs('匿名失败', 20, 0);
+        await expect(searchQqSongs('匿名失败', 20, 0)).rejects.toMatchObject({
+            code: 'network',
+            providerId: 'qq',
+            cause: { upstreamCode: 2001 },
+        });
+        expect(searchQQSongsMock).toHaveBeenCalledTimes(1);
+    });
 
-        expect(page).toMatchObject({ items: [], hasMore: false, total: 0 });
-        expect(warn).toHaveBeenCalledWith(
-            '[QQProvider] anonymous search fallback failed, keeping the empty session page',
-            expect.any(Error),
-        );
+    it('answers an empty page when the session and the anonymous retry both find nothing', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        requestMock.mockResolvedValue({ code: 200, more: false, total: 0, items: [] });
+        searchQQSongsMock.mockResolvedValue([]);
+
+        await expect(searchQqSongs('真没有', 20, 0)).resolves.toMatchObject({ items: [], hasMore: false });
+        expect(searchQQSongsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the anonymous search once when the session search is unavailable and the fallback fails', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        requestMock.mockRejectedValue(new OnlineProviderError('unavailable', 'Embedded QQMusicApi is not running', 'qq'));
+        searchQQSongsMock.mockRejectedValue(new Error('fetch failed'));
+
+        await expect(searchQqSongs('后端没起', 20, 0)).rejects.toMatchObject({ code: 'network', providerId: 'qq' });
+        expect(searchQQSongsMock).toHaveBeenCalledTimes(1);
     });
 
     it('surfaces an upstream refusal instead of reporting no results', async () => {

@@ -125,6 +125,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleLibraryWallStackEdges: vi.fn(),
             toggleLibraryWallCollectionTilt: vi.fn(),
             toggleLibraryWallHomeFinite: vi.fn(),
+            toggleLibraryWallHomeWideSeam: vi.fn(),
             libraryWallSeamClear: vi.fn(() => false),
             toggleLibraryWallSeamClear: vi.fn(),
             libraryWallSeamStyle: vi.fn(() => 'paper' as const),
@@ -163,6 +164,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             togglePlaybackFade: vi.fn(),
             toggleAutoSkipUnplayable: vi.fn(),
             toggleShuffleRoundNoRepeat: vi.fn(),
+            toggleTrackClickFilteredQueue: vi.fn(),
             toggleAlwaysShowMainWindowTitlebar: vi.fn(),
             togglePlayerHeaderBlur: vi.fn(),
             toggleProgressBarChorusMarker: vi.fn(),
@@ -204,6 +206,10 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleWallpaperMacAutohideDock: vi.fn(),
             gpuPreference: () => 'auto',
             setGpuPreference: vi.fn(),
+            toggleNativeSmtc: vi.fn(),
+            nativeSmtcEnabled: () => true,
+            nativeSmtcCoverSize: () => 1024,
+            setNativeSmtcCoverSize: vi.fn(),
             sleepTimerEnabled: false,
             setSleepTimerEnabled: vi.fn(),
             sleepTimerHours: 0,
@@ -556,7 +562,7 @@ describe('command palette registry', () => {
         expect(scene.command.id).toBe('visualizer-nebbia-behind-cycle');
         expect(scene.command.execute(scene.input, context)).toBe(true);
         expect(context.visualizer.cycleNebbiaBehind).toHaveBeenCalled();
-        expect(context.shared.setStatusMsg).toHaveBeenCalledWith({ type: 'success', text: 'Outside the window: aquarium' });
+        expect(context.shared.setStatusMsg).toHaveBeenCalledWith({ type: 'success', text: 'Outside the window: aquarium', channel: 'setting:nebbia_tuning:behind' });
 
         const [glass] = getCommandPaletteMatches('glass style', context);
         expect(glass.command.id).toBe('visualizer-nebbia-glass-cycle');

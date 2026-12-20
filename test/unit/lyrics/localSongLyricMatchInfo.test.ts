@@ -10,8 +10,9 @@ import type * as LyricMatchSources from '@/utils/lyrics/lyricMatchSources';
 
 // test/unit/lyrics/localSongLyricMatchInfo.test.ts
 // What the lyric match window of a local file searches for and scores against: the song as it is shown (its
-// assignment), never the stored online match as a whole. After 「不使用在线数据」 the match is still stored while the
-// song shows the file's values again; a strict match leaves a tagged artist shown; a manual match shows its own values.
+// assignment), never the stored online match as a whole. 「不使用在线数据」 forgets the match and the song shows the
+// file's values again (a record from before it forgot the match may still hold one); a strict match leaves a tagged
+// artist shown; a manual match shows its own values.
 // The window searches once what the song shows is read, or once reading it failed (the file's values then). Another
 // song in the open window drops the one before's results, and its answer still to come, before the new song is read:
 // a save then would store the earlier song's result on the new one.
@@ -90,7 +91,13 @@ const assignment = (artistOrigin: LocalLibraryAssignment['artistOrigin'], albumO
 });
 
 describe('what the lyric match window of a local file searches for', () => {
-    it('is the file\'s values after 「不使用在线数据」, the online match still stored', () => {
+    it('is the file\'s values after 「不使用在线数据」, its match forgotten', () => {
+        const restored = song({ onlineMetadata: undefined, noAutoMatch: true, metadataMatchState: { attemptedAt: 1, result: 'restored' } });
+        const shown = describeLocalSongShownMetadata(restored, assignment('import', 'import'), { artists: ['File Artist'], album: 'File Album' });
+        expect(localSongLyricMatchInfo(restored, shown)).toEqual({ title: 'File Title', artist: 'File Artist', album: 'File Album', durationMs: 200000 });
+    });
+
+    it('is the file\'s values for a record from before 「不使用在线数据」 forgot the match, the match still stored', () => {
         const restored = song();
         const shown = describeLocalSongShownMetadata(restored, assignment('import', 'import'), { artists: ['File Artist'], album: 'File Album' });
         expect(localSongLyricMatchInfo(restored, shown)).toEqual({ title: 'File Title', artist: 'File Artist', album: 'File Album', durationMs: 200000 });

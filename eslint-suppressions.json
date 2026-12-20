@@ -2662,10 +2662,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
+      "count": 7
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
       "count": 3
@@ -2677,7 +2674,7 @@
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 24
+      "count": 23
     }
   },
   "src/components/app/playback/start/usePlaybackQueueController.ts": {
@@ -10238,9 +10235,6 @@
     }
   },
   "src/stores/useSearchNavigationStore.ts": {
-    "@stylistic/indent": {
-      "count": 5
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 12
     },

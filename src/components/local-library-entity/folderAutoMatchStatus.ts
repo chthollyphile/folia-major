@@ -12,11 +12,12 @@ import {
 // What the folder batch match says about each song, told apart by what really happened: a gap filled, a match that
 // had nothing to add, nothing found. Songs whose answer is known without a search are settled before it, each with its
 // own reason: the file already has every switched-on field, the fill never matches the song, its tags are not read yet.
+// A song found only by another artist's name (a near candidate) is told apart from one not found: the user may take it.
 // A skip reported by the search itself has several causes (switches or sources gone mid-run, a song that changed
 // meanwhile) and carries none of them, so it is said without a reason.
 
 export type FolderAutoMatchOutcome =
-    | 'filled' | 'nothing-new' | 'not-found' | 'failed' | 'skipped'
+    | 'filled' | 'nothing-new' | 'near' | 'not-found' | 'failed' | 'skipped'
     | 'nothing-to-fill' | 'passed-over' | 'not-ready';
 
 export type SettledFolderAutoMatchOutcome = Extract<FolderAutoMatchOutcome, 'nothing-to-fill' | 'passed-over' | 'not-ready'>;
@@ -27,7 +28,7 @@ export const folderAutoMatchOutcome = (update: LocalSongMetadataMatchUpdate): Fo
         case 'matched':
         case 'matched-cover-failed':
             return update.changed ? 'filled' : 'nothing-new';
-        case 'no-match': return 'not-found';
+        case 'no-match': return update.nearCandidate ? 'near' : 'not-found';
         case 'failed': return 'failed';
         case 'skipped': return 'skipped';
     }

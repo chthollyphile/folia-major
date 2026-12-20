@@ -95,6 +95,13 @@ export function activate(folium) {
   （歌单名之类）用 `folium.i18n.text(...)`。见 [FoliumI18nService](api.md#foliumi18nservice)。
 - 失败抛 `folium.sources.error(code, message, details)` 造的错，宿主按 `code` 认（要登录、没会员、地区限制、网络……），
   见 [FoliumSourceErrorCode](api.md#foliumsourceerrorcode)。
+- **「没有」和「没问到」分开答。** 搜歌（`search@1`）答空页、取歌词（`lyrics@1.getLyrics`）答 `null`，宿主都当成「确实没有」：
+  自动配歌词会把它记作这首歌在这里找不到，连着几次都找不到就不再自动去搜。请求失败、超时、被限流、上游拒绝、回答读不懂，
+  都要抛错，不要吞成 `null` 或空页；宿主把抛错当成「没问到」，不记成没有，以后还会再问。只有确实没有时才答 `null` 或空页，
+  比如歌缺了取歌词必需的标识、上游正常回答了却没有这首的歌词。一条路失败后改走另一条（换匿名再搜之类），另一条也失败时同样抛错，
+  不要拿前一条答的空结果顶上。宿主看不到模组里面做了什么，外部模组也无从审计，只能按这条约定理解你的答案：吞掉的失败会让
+  用户的歌被当成没有歌词、不再去找。这是对已有答法的说明，不是新接口：不守这条的旧模组照常能用，宿主不会因此出错，
+  最多是某首歌的自动搜歌词被提前停下（用户手动搜一次就恢复）。
 - 渲染时要同步读的小东西（会话 token、设备 id）放 `folium.sources.pageStore(id)`，同步读写。
 - 能力或成员的答案随账号、系统变了（getter 的值变了），调 `handle.changed()`，宿主重新读。
 - 不请自来的提示（自己的本地服务停了）用 `handle.notify(...)`。
@@ -174,6 +181,23 @@ export function activate(folium) {
   （以及歌的 `translatedTitles`、`aliases`）可以让歌名算对上，但只在本地写了歌手、两边时长都已知且对上时才用；本地没写歌手的歌不用它
   （「Opening」「Theme」这类通用标题太容易撞上）。
 - Folium 2.1 及更早的宿主不认这个成员，也不会问；写了它的模组在旧宿主上照常加载，不用检查 `minor`。
+
+### 用表单登录的一种方式（登录方式的 `form`，Folium 2.3）
+
+扫码或浏览器登录之外，有的平台还能让用的人粘贴一把 token 或 cookie 登录。这种方式和别的方式并列在登录窗口的选择器里：
+
+- 在 `getLoginMethods`（或 `resolveLoginMethods`）答的那一种方式上写 `form`，字段、按钮、说明和失败文字的写法同 `getLoginForm`；
+  再写 `auth@1.submitLoginMethodForm(methodId, values)`。没有 `submitLoginMethodForm` 的音源，带 `form` 的方式被宿主去掉。
+- 选中这种方式时宿主停下正在进行的扫码或浏览器登录，不向平台要码、不开浏览器，在选择器下面画表单，标题和说明用这种方式的
+  `label`、`note`；换回别的方式照常开始。
+- 扫码是主要的方式时，给扫码那一种标 `preferred`：登录窗口一打开就用它要码，表单那一种留在选择器里。Folium 2.3 起扫码登录才认
+  `preferred`；更早的宿主在几种扫码方式之间先等用的人选。
+- 提交走 `submitLoginMethodForm`：reject 时错误留在表单上（按 `errors` 里的码显示）；resolve 之后宿主读账号，读不到时表单上说
+  登录了却没读到账号，窗口不关。凭据怎么验、存在哪，由音源自己决定。
+- 和 `getLoginForm` 的区别：写了 `getLoginForm` 的音源整个只用表单登录，选中它就给表单，没有别的方式；`form` 只管那一种方式。
+- Folium 2.2 及更早的宿主不读 `form`，会把这种方式当成普通方式开始（`startLogin(methodId)`）。所以只在
+  `folium.host.folium.minor >= 3` 时列出它；网页版的模块没有 folium API，看 `createSource` 拿到的 `env.folium`
+  （[网页音源](web-sources.md)，没有它的是更早的网页版）。
 
 ## 4. `playback.surface@1`：播放页上的画面
 

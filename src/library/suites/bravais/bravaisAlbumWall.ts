@@ -15,6 +15,10 @@ import { createRandom, hashPosterSeed } from './bravaisPosterComposition';
 //   封面上「有内容的地方」切下来的碎片（放大 2–3.5 倍，切点由曲目键定死），套海报的双色调与网点，悬停与正在播放时还原。
 // 「有内容的地方」：封面缩到 50×50 读像素（colorExtractor 的 loadImagePixels），按亮度梯度找出细节最多的几块
 // （findCoverSpots），结果按封面缓存；读不到像素（没有 CORS 头）时切点落在中心附近。
+// 本地专辑（#1507）：自己没封面、由专辑借了封面的歌（albumCoverLent）算作没有封面——借来的那张不算歌自带的封面，
+// 它就是专辑封面（设了自定义专辑封面就是它），这些歌切专辑封面画。拼贴还是碎片：歌自带的封面（借来的不算）只有一张
+// 时，若还有没封面的歌，要看专辑封面在不在歌自带的封面里（在，拼贴；不在，碎片）；歌全都自带封面时，专辑封面只借给
+// 没封面的歌，不参与判断。别的来源（在线、Navidrome）照旧：专辑封面不在曲目封面里就是碎片。
 // 「同一张封面」按 getCoverIdentity 比：尺寸参数、网易云的 p1/p2 主机、QQ/酷狗/酷我写在路径里的尺寸都不算区别。
 // 曲目顺序不动。
 
@@ -29,21 +33,33 @@ const SHARD_ZOOM = [2, 3.5] as const;
 const SPOT_COUNT = 6;
 const SAMPLE_COVER_PX = 128;
 
-/** 给专辑墙上的曲目定封面画法（纯投影，不改顺序）。albumCoverUrl 是专辑本身的封面。 */
-export const assignAlbumCoverArt = (items: readonly BravaisItem[], albumCoverUrl: string | undefined): readonly BravaisItem[] => {
-    const album = getCoverIdentity(albumCoverUrl);
-    const covers = new Set(items.map(item => getCoverIdentity(item.coverUrl)).filter(Boolean));
-    const single = covers.size === 0 || (covers.size === 1 && (!album || covers.has(album)));
+/**
+ * 给专辑墙上的曲目定封面画法（纯投影，不改顺序）。albumCoverUrl 是专辑封面；本地专辑（lendsToCoverless）是专辑借给
+ * 没封面的歌的那张（集合描述的 automaticCoverUrl），没给时用曲目上借到的那张。
+ */
+export const assignAlbumCoverArt = (
+    items: readonly BravaisItem[],
+    albumCoverUrl: string | undefined,
+    { lendsToCoverless = false }: { lendsToCoverless?: boolean } = {},
+): readonly BravaisItem[] => {
+    const albumUrl = albumCoverUrl || items.find(item => item.albumCoverLent && item.coverUrl)?.coverUrl;
+    const ownCover = (item: BravaisItem) => (item.albumCoverLent ? '' : getCoverIdentity(item.coverUrl));
+    const album = getCoverIdentity(albumUrl);
+    const covers = new Set(items.map(ownCover).filter(Boolean));
+    // 本地专辑的封面只借给没封面的歌：歌全都自带同一张封面时，专辑设了别的封面（自定义的）也还是拼它们自己那张。
+    const albumIgnored = lendsToCoverless && items.every(item => ownCover(item));
+    const single = covers.size === 0 || (covers.size === 1 && (albumIgnored || !album || covers.has(album)));
     if (single) {
-        const url = albumCoverUrl || items.find(item => item.coverUrl)?.coverUrl;
+        const url = (album && (covers.size === 0 || covers.has(album)) ? albumUrl : undefined)
+            || items.find(item => ownCover(item))?.coverUrl;
         if (!url) return items;
         const art: BravaisCoverArt = { mode: 'mosaic', url };
         return items.map(item => ({ ...item, coverArt: art }));
     }
     const seen = new Set<string>();
     return items.map((item) => {
-        const cover = getCoverIdentity(item.coverUrl);
-        if (!cover) return albumCoverUrl ? { ...item, coverUrl: albumCoverUrl, coverArt: { mode: 'shard', url: albumCoverUrl } } : item;
+        const cover = ownCover(item);
+        if (!cover) return albumUrl ? { ...item, coverUrl: albumUrl, coverArt: { mode: 'shard', url: albumUrl } } : item;
         if (!seen.has(cover)) {
             seen.add(cover);
             return item;

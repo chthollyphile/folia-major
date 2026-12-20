@@ -150,6 +150,8 @@ On Vercel and Cloudflare, QQ Music no longer needs a separate, always-on API ins
 
 Self-hosters can use the [Docker Compose full-stack deployment](deploy/docker/README.md). Access to local music folders requires a trusted HTTPS secure context; the deployment docs cover NAS reverse proxies and certificate requirements.
 
+The web build and the Docker stack come with Kugou and QQ Music; NetEase Cloud Music no longer ships with Folia. To use it in a web deployment of your own, we recommend the community mod [folium-netease](https://github.com/irtrdr/folium-netease) (maintained by a third party): on Docker, use its image and Compose override file (see [NetEase Cloud Music in the Docker docs](deploy/docker/README.md#网易云), Chinese); on Vercel, Cloudflare and other static deployments, load its web module through `VITE_FOLIA_WEB_SOURCES` (see [External web source modules](docs/folium/web-sources.md), Chinese). Without it, lyrics can still come from the platforms' web endpoints through the anonymous lyric fallback.
+
 ### Direct download
 
 - **Windows / macOS / Linux**: Download the latest installers from the [Releases page](https://github.com/chthollyphile/folia-major/releases/latest).

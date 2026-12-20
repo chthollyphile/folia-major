@@ -9,13 +9,15 @@ import { fetchCoverBlob, storeLocalSongOnlineCover } from '@/services/coverCache
 import { appDatabase } from '@/services/appDatabase';
 import {
     applyOnlineMetadataCandidate,
+    batchApplyConfirmedLocalSongMetadata,
     batchAutoMatchLocalSongMetadata,
     useImportedSnapshotForLocalSong,
 } from '@/services/localSongMetadataMatchService';
 
 // test/unit/localLibrary/localSongMetadataMatchService.test.ts
 // Covers manual-command routing, the automatic fill's write path and search target, cancellation, the two-worker limit,
-// and that the folder batch searches on while matched covers download in the cover lane.
+// that the folder batch searches on while matched covers download in the cover lane, and the near candidates the batch
+// reports and stores once the user confirms them.
 
 vi.mock('@/services/localSongMatchSelectionService', async (importOriginal) => ({
     ...await importOriginal<typeof MatchSelection>(),
@@ -67,6 +69,7 @@ const candidate = {
     score: 90,
     titleMatched: true,
     artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: {
         id: 1,
@@ -202,7 +205,7 @@ describe('localSongMetadataMatchService', () => {
         }));
     });
 
-    it('restores local info and disables future automatic matching', async () => {
+    it('restores local info, forgets the stored match and disables future automatic matching', async () => {
         await useImportedSnapshotForLocalSong('local-info');
         expect(applyLocalSongMatchSelection).toHaveBeenCalledWith({
             songId: 'local-info',
@@ -210,6 +213,7 @@ describe('localSongMetadataMatchService', () => {
             cover: 'embedded',
             lyrics: 'automatic',
             setNoAutoMatch: true,
+            forgetOnlineMatch: true,
         });
     });
 
@@ -241,5 +245,49 @@ describe('localSongMetadataMatchService', () => {
         expect(result.cancelled).toBe(true);
         expect(applyAutoMatchedOnlineMetadata).not.toHaveBeenCalled();
         expect(recordLocalSongMetadataMatchState).not.toHaveBeenCalled();
+    });
+
+    describe('near candidates', () => {
+        const near = { ...candidate, songId: 'near-mid', artists: [{ name: 'Composer' }], artistMatched: false, score: 72 };
+
+        it('reports the near candidate with the no-match it records, and stores nothing of it', async () => {
+            vi.mocked(findAutomaticOnlineMetadataCandidate).mockImplementation(async (_song, _signal, _target, options) => {
+                options?.onNear?.(near);
+                return null;
+            });
+            const result = await batchAutoMatchLocalSongMetadata([song('ost')]);
+            expect(result.updates).toEqual([{ songId: 'ost', status: 'no-match', nearCandidate: near }]);
+            expect(recordLocalSongMetadataMatchState).toHaveBeenCalledOnce();
+            expect(applyAutoMatchedOnlineMetadata).not.toHaveBeenCalled();
+        });
+
+        it('stores a confirmed one through the field plan, without searching', async () => {
+            const result = await batchApplyConfirmedLocalSongMetadata([{ song: song('ost'), candidate: near }]);
+            expect(findAutomaticOnlineMetadataCandidate).not.toHaveBeenCalled();
+            expect(applyLocalSongMatchSelection).not.toHaveBeenCalled();
+            expect(applyAutoMatchedOnlineMetadata).toHaveBeenCalledWith('ost', expect.objectContaining({
+                source: 'qq', songId: 'near-mid', artists: [{ name: 'Composer' }],
+            }), expect.any(Object), expect.any(Number), { signal: undefined });
+            expect(result.updates).toEqual([expect.objectContaining({ songId: 'ost', status: 'matched', changed: true, candidate: near })]);
+        });
+
+        it('stores none for a song that must not be matched, and records no failure when the write fails', async () => {
+            vi.mocked(applyAutoMatchedOnlineMetadata).mockRejectedValue(new Error('database'));
+            const result = await batchApplyConfirmedLocalSongMetadata([
+                { song: song('local-info', { noAutoMatch: true }), candidate: near },
+                { song: song('broken'), candidate: near },
+            ], { concurrency: 1 });
+            expect(result.updates.map(update => [update.songId, update.status])).toEqual([['local-info', 'skipped'], ['broken', 'failed']]);
+            expect(applyAutoMatchedOnlineMetadata).toHaveBeenCalledTimes(1);
+            expect(recordLocalSongMetadataMatchState).not.toHaveBeenCalled();
+        });
+
+        it('stores nothing once cancelled', async () => {
+            const controller = new AbortController();
+            controller.abort();
+            const result = await batchApplyConfirmedLocalSongMetadata([{ song: song('ost'), candidate: near }], { signal: controller.signal });
+            expect(result).toEqual({ updates: [], cancelled: true });
+            expect(applyAutoMatchedOnlineMetadata).not.toHaveBeenCalled();
+        });
     });
 });

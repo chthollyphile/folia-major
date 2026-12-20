@@ -76,4 +76,5 @@ export const TEST_FILE_READS = [
     { file: 'test/unit/triage/parse.test.ts', kind: 'data', reads: '.github/ISSUE_TEMPLATE/报告问题.md 模板正文，当作一份没填的 issue 喂给 extractFacts' },
     { file: 'test/unit/triage/supportedPlatforms.test.ts', kind: 'data', reads: 'sources/*/mod.json 清单的模组名，核对 triage 配置的 supportedPlatforms 和它们一致' },
     { file: 'test/unit/utils/paperShaderUniforms.test.ts', kind: 'data', reads: '第三方包 @paper-design/shaders 的 shader-mount.js，升级后看它还提供 setUniformValues' },
+    { file: 'test/unit/visualizer/tune.test.ts', kind: 'data', reads: '随应用发出的像素字体 src/components/visualizer/tune/fonts/fusion-pixel-10px.fpx，核对能解析、各种文字都有字形' },
 ];

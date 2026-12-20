@@ -31,6 +31,7 @@ export const sleepTimerCommand: CommandPaletteCommand = defineCommand({
             context.shared.setStatusMsg({
                 type: 'error',
                 text: describeSleepTimerQuery(result, context.shared.t).text,
+                channel: 'sleep-timer',
             });
             return false;
         }

@@ -27,7 +27,7 @@ vi.mock('../../../src/services/onlineMetadataSearchService', async (importOrigin
     ...await importOriginal<typeof OnlineMetadataSearch>(),
     findAutomaticOnlineMetadataCandidate: vi.fn(),
 }));
-vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('../../../src/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 vi.mock('../../../src/services/coverCache', () => ({
     fetchCoverBlob: vi.fn().mockResolvedValue(new Blob(['cover'])),
     storeLocalSongOnlineCover: vi.fn().mockResolvedValue(true),
@@ -64,6 +64,7 @@ const candidate: OnlineMetadataCandidate = {
     score: 95,
     titleMatched: true,
     artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: { id: 'mid', name: 'Online Title', artists: [], album: { id: 0, name: '' }, durationMs: 200000 },
 };

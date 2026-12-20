@@ -107,7 +107,7 @@ const SECTION_ICONS: Record<string, React.ComponentType<{ 'aria-hidden'?: boolea
     tags: Hash,
 };
 
-const SectionIcon: React.FC<{ section: BravaisHomeSection }> = ({ section }) => {
+export const SectionIcon: React.FC<{ section: BravaisHomeSection }> = ({ section }) => {
     const Icon = SECTION_ICONS[section.key] ?? LayoutGrid;
     return <Icon aria-hidden />;
 };

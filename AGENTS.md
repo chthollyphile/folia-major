@@ -53,7 +53,7 @@
 - 性质从模块对外的承诺写（文件头、调用方依赖的东西），不照着实现再写一遍。
 - 观察值只放决定后续行为的东西；只增不减的计数换成相对关系，状态空间才走得完。模型要断言 `exhausted`，走不完时写明深度为什么够。
 - 模型查出的问题按 bug 处理：修代码，不放宽性质。
-- 跑法：`npm run test:formal`（也在 `npm run test:unit` 里）。
+- 跑法：日常改动跑 `npm run test:formal:changed`（只跑被改动波及的模型，`dev/formal/changedModels.mjs`），提交 PR 前或改了共用部分跑全量 `npm run test:formal`（也在 `npm run test:unit` 里）；CI 跑全量。
 
 ### 注释
 

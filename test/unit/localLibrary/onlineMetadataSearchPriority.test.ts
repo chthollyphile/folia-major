@@ -16,7 +16,7 @@ import type { LocalSong } from '@/types';
 vi.mock('@/utils/lyrics/lyricMatchSources', () => ({ getLyricSourceAccess: vi.fn() }));
 vi.mock('@/services/onlineMusic/crossSource', () => ({ participants: () => ({ ready: ['qq'], skipped: [] }) }));
 vi.mock('@/services/coverCache', () => ({ removeCachedCover: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('@/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn() }));
+vi.mock('@/services/localMusicEvents', () => ({ notifyLocalMusicUpdated: vi.fn(), notifyLocalSongsPatched: vi.fn(), notifyLocalSongMatchStored: vi.fn() }));
 
 const fromFileName = (id: string): LocalSong => ({
     id,

@@ -36,6 +36,7 @@ const candidate: OnlineMetadataCandidate = {
     score: 1,
     titleMatched: true,
     artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: {
         id: 9,
@@ -180,6 +181,7 @@ describe('applyLocalSongMatchSelection', () => {
             cover: 'embedded',
             lyrics: 'automatic',
             setNoAutoMatch: true,
+            forgetOnlineMatch: true,
         });
 
         expect(mocks.restoreImportedMetadata).toHaveBeenCalledOnce();
@@ -188,7 +190,7 @@ describe('applyLocalSongMatchSelection', () => {
             useOnlineCover: false,
             lyricsSource: undefined,
             hasManualLyricSelection: false,
-        });
+        }, { forgetOnlineMatch: true });
         expect(mocks.removeCachedCover).toHaveBeenCalledWith('cover_local_song-1');
     });
 
@@ -209,7 +211,7 @@ describe('applyLocalSongMatchSelection', () => {
                 coverUrl: 'https://example.com/cover.jpg',
                 matchMode: 'manual',
             }),
-        }));
+        }), { forgetOnlineMatch: undefined });
         expect(mocks.cacheLocalSongOnlineCover).toHaveBeenCalledWith(
             'song-1',
             'https://example.com/cover.jpg',

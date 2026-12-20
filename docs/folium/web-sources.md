@@ -35,6 +35,7 @@ export function createSource(env) { /* 交回 FoliumSourceDef 或它的数组 */
 | `error(code, message, details?)` | 宿主读得懂的错，[`FoliumSourceError`](api.md#foliumsourceerror) |
 | `isPureMusicText(text)` | 一段歌词是不是“纯音乐”提示，按宿主的规则 |
 | `pageStore(sourceId)` | 页面内的同步存储，[`FoliumSourcePageStore`](api.md#foliumsourcepagestore) |
+| `folium` | 宿主的 Folium 版本 `{ major, minor }`，同桌面版的 `folium.host.folium`。Folium 2.3 起才给：没有它的是更早的网页版 |
 | `web.apiBase` | 部署者配置的后端地址，不带结尾斜杠；可能是同源路径（`/demo`）或绝对地址 |
 
 平台同时有桌面音源模组时，可以照仓库里 `sources/kugou/core/` 的做法把“桌面和网页不同的部分”抽成 `createSource(env)`，
@@ -77,6 +78,10 @@ export function createSource(env) { /* 交回 FoliumSourceDef 或它的数组 */
   ```
 
   改了要重新构建。
+
+网易云可以用社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)（第三方维护）：它的 Docker 镜像按上面 Docker 的约定在
+`/_folia/web.mjs` 提供模块，仓库里有现成的 compose 覆盖文件；静态站点要自己把它 Release 里的 `web.mjs` 放到页面能 `import()` 的地址
+（GitHub Release 的附件是按下载文件发出的，不能直接当模块地址），`apiBase` 指向一个网易云 API 服务：已有的 NeteaseCloudMusicApi Enhanced（api-enhanced）部署可以直接用，没有的话用它的镜像。
 
 ### 为什么没有让用户自己填地址的入口
 

@@ -4,7 +4,7 @@ import { HOME_FM_COUNT, HOME_FM_PREFIX, onlinePlaybackKey, onlineSongId, PROBE_P
 import { HOME_ALL_SONGS_ID, HOME_LOCAL_SONGS, homeLocalSongId } from '../../dev/probes/homeBehavior/homeFixtureRules';
 import { buildServiceStubModule, LOCAL_MUSIC_SERVICE_ROUTE } from '../../dev/probes/homeBehavior/serviceStubModule';
 import '../../dev/probes/homeBehavior/probeApi';
-import { selectHomePage, type BravaisHomeGroup, type BravaisOnlinePage } from './bravaisHomeNav';
+import { BRAVAIS_NARROW_SEAM_VIEWPORT, selectHomePage, type BravaisHomeGroup, type BravaisOnlinePage } from './bravaisHomeNav';
 
 // test/component/bravaisSpecialCards.spec.ts
 // bravais 首页的特殊集合（我喜欢的音乐、云盘、私人 FM、每日推荐、全部歌曲、Folia 的「我喜欢」、Navidrome 随机 / 收藏）：
@@ -87,6 +87,9 @@ const watchFlipOrigin = (page: Page) => page.evaluate(() => {
     requestAnimationFrame(look);
 });
 const flipOrigin = (page: Page) => page.evaluate(() => (window as unknown as { __flipOrigin: { slot: string | null; delay: number } }).__flipOrigin);
+
+// 按首页窄缝（120px）写的用例：视口钉在宽信息条的阈值（1100px）以下。
+test.use({ viewport: BRAVAIS_NARROW_SEAM_VIEWPORT });
 
 test.describe('[bravais-only] special collections', () => {
     test.beforeEach(async ({ mount, page }) => {
@@ -343,7 +346,7 @@ test.describe('[bravais-only] special collections', () => {
         const seenAt = new Map<string, number>();
         let previous = 0;
         for (let height = 1100; height >= 480; height -= 10) {
-            await page.setViewportSize({ width: 1440, height });
+            await page.setViewportSize({ width: BRAVAIS_NARROW_SEAM_VIEWPORT.width, height });
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             const current = await state();
             const rank = order.indexOf(current);
@@ -354,7 +357,7 @@ test.describe('[bravais-only] special collections', () => {
         expect([...seenAt.keys()]).toEqual(order);
 
         // 挪进菜单的入口：排在最前，图标 + 全名，后面一道分隔线；点它照样打开。
-        await page.setViewportSize({ width: 1440, height: seenAt.get('untitled/menu')! });
+        await page.setViewportSize({ width: BRAVAIS_NARROW_SEAM_VIEWPORT.width, height: seenAt.get('untitled/menu')! });
         await expect(root).toHaveAttribute('data-bravais-home-shortcuts', 'menu');
         await expect(shortcutsGroup(page)).toHaveCount(0);
         await seam(page).locator('.bravais-seam-tools [data-bravais-seam-action="more"]').click();
@@ -371,7 +374,7 @@ test.describe('[bravais-only] special collections', () => {
         // 拉回高处：入口回到中段。
         await seam(page).locator('[data-bravais-seam-action="back"]').first().click();
         await expect.poll(() => stack(page)).toEqual([]);
-        await page.setViewportSize({ width: 1440, height: 1100 });
+        await page.setViewportSize({ width: BRAVAIS_NARROW_SEAM_VIEWPORT.width, height: 1100 });
         await expect(root).toHaveAttribute('data-bravais-home-shortcuts', 'column');
     });
 });

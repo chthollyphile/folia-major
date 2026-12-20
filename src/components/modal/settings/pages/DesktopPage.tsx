@@ -5,12 +5,14 @@ import { useDesktopSettingsStore } from '../../../../stores/useDesktopSettingsSt
 import { usePlayerChromeSettingsStore } from '../../../../stores/usePlayerChromeSettingsStore';
 import { UI_ZOOM_STEPS, readUiZoomStep } from '../../../../utils/uiZoom';
 import { Group, Reveal, Row, Select, Toggle, Segmented, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
+import { SYSTEM_MEDIA_CONTROLS_OPTIONS, SystemMediaControlsGroup } from './desktop/SystemMediaControlsGroup';
 import { WallpaperDisplayRow } from './desktop/WallpaperDisplayRow';
 import { hasWallpaperDisplayChoice } from './desktop/wallpaperDisplays';
 
 // src/components/modal/settings/pages/DesktopPage.tsx
 // The 桌面 page (desktop app only): the main window's page zoom (界面缩放, #1264), what it does with
-// the tray, the taskbar and its fullscreen button, and the wallpaper mode. The Remote Control window has a page of its own (RemotePage).
+// the tray, the taskbar and its fullscreen button, and the wallpaper mode; on Windows, the system media controls (SMTC)
+// group (desktop/SystemMediaControlsGroup.tsx). The Remote Control window has a page of its own (RemotePage).
 
 const WINDOW: SettingsGroupDef = { id: 'desktopTrayBehavior', titleKey: 'options.desktopTrayBehavior', electronOnly: true };
 
@@ -37,7 +39,10 @@ const UI_ZOOM_CHOICES = UI_ZOOM_STEPS.map(step => ({ value: String(step), label:
 const MAC_ONLY: SettingsOptionDef[] = [O.nativeMacFullscreen, O.nativeMacTrafficLights, O.wallpaperDock];
 
 // The search lists the two macOS rows only on macOS.
-export const OPTIONS: SettingsOptionDef[] = Object.values(O).filter(row => IS_MAC || !MAC_ONLY.includes(row));
+export const OPTIONS: SettingsOptionDef[] = [
+    ...Object.values(O).filter(row => IS_MAC || !MAC_ONLY.includes(row)),
+    ...Object.values(SYSTEM_MEDIA_CONTROLS_OPTIONS),
+];
 
 const DesktopPage: React.FC = () => {
     const { t } = useTranslation();
@@ -138,6 +143,7 @@ const DesktopPage: React.FC = () => {
                     </Row>
                 )}
             </Group>
+            <SystemMediaControlsGroup />
         </>
     );
 };
