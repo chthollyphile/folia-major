@@ -1,6 +1,6 @@
 import type { OnlineMusicProvider, ProviderNotice } from '@/types/onlineMusic';
 import { declareSource } from '@/services/onlineMusic/sourceDeclarations';
-import { getLyricSource, registerLyricSource, registerLyricSourceAccess, unregisterLyricSourceAccess } from '@/utils/lyrics/lyricSources';
+import { getRegisteredLyricSource, registerLyricSource, registerLyricSourceAccess, unregisterLyricSourceAccess } from '@/utils/lyrics/lyricSources';
 import { registerCoverUrlRule } from '@/utils/coverUrl';
 import type { ModRuntimeInfo } from '../../types';
 import type { FoliumSourceDef, FoliumSourceHandle, FoliumSourceNotice } from '../sources/contract';
@@ -88,7 +88,9 @@ const retract = (entry: FoliumSourceEntry) => {
  * the source go and come back), and only then are the old ones taken out: their undo does nothing to a piece
  * replaced already. The provider is held first: when its id is another's, nothing else is put in place.
  * A lyric source entry the host has of the same id (AMLL DB's, a built-in platform's) is left as it is: the
- * source's lyrics then match as that entry says, and taking the source out leaves the entry there.
+ * source's lyrics then match as that entry says, and taking the source out leaves the entry there. The host's
+ * anonymous fallback of a platform is not such an entry: the source's own entry goes in, the fallback's steps behind
+ * it, and is back once the source is taken out (lyricSources.ts, the two layers).
  */
 const apply = (entry: FoliumSourceEntry) => {
     const parts = readFoliumSourceParts(entry.modId, entry.def.capabilities, (message) => { warnOnce(entry, message); });
@@ -99,7 +101,7 @@ const apply = (entry: FoliumSourceEntry) => {
     const old = entry.undo.splice(0);
     const fresh: Array<() => void> = [];
     fresh.push(declareSource(entry.hostId, declaration));
-    const othersLyricSource = !entry.ownsLyricSource && getLyricSource(entry.hostId) !== undefined;
+    const othersLyricSource = !entry.ownsLyricSource && getRegisteredLyricSource(entry.hostId) !== undefined;
     if (declaration.lyrics?.crossSource && othersLyricSource) {
         warnOnce(entry, `lyrics@1.crossSource: the host has a lyric source "${entry.hostId}" already, which is kept as it is`);
     }

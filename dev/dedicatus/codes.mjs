@@ -40,6 +40,7 @@ export const CODES = {
     D130: { name: '音源模组 import 宿主', level: 'error' },
     D131: { name: '宿主绕过模组运行时用音源', level: 'error' },
     D132: { name: '音源模组互相 import', level: 'error' },
+    D133: { name: '匿名歌词保底包在 lyricFallback 以外被取用', level: 'error' },
     D190: { name: '目录归属存疑', level: 'warning' },
 
     // 2xx：library core 与 suite

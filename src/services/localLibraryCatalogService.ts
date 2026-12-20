@@ -1,7 +1,6 @@
 import type { LocalSong } from '../types';
 import type {
   LocalLibraryAssignment,
-  LocalLibraryAssignmentOrigin,
   LocalLibraryEntity,
   LocalSongMetadataSource,
 } from '../types/localLibrary';
@@ -12,6 +11,7 @@ import {
   getImportedArtistNames,
   splitLocalLibraryArtistNames,
 } from '../utils/localLibraryNames';
+import { forgetOnlineMatch } from '../utils/localSongFieldPlan';
 import { appDatabase } from './appDatabase';
 import { createLocalLibraryAssignment, resolveEntityNames } from './localLibraryCatalogInternals';
 import { assignImportedSongs } from './localLibraryImportCatalog';
@@ -22,6 +22,14 @@ import { deleteUnreferencedLocalCoverAssets } from './localCoverAssetService';
 // Applies every song/entity/assignment mutation in a single Dexie transaction.
 
 export { assignImportedSongs, ensureLocalLibraryInitialized } from './localLibraryImportCatalog';
+export {
+  applyAutoMatchedOnlineMetadata,
+  patchLocalSongLyricMatch,
+  reconcileLocalSongFieldPlans,
+  recordLocalSongMetadataMatchState,
+  restoreAutoMatchedFieldPlans,
+} from './localLibraryFieldPlanWrites';
+export type { LocalSongLyricPatch } from './localLibraryFieldPlanWrites';
 export {
   mergeEntities,
   moveEntityMembersToExistingEntity,
@@ -39,16 +47,19 @@ export interface MatchedLocalMetadata {
   coverUrl?: string;
 }
 
+/**
+ * Writes a match the user picked in a match dialog: the candidate is stored as a manual match and, unless only its
+ * lyrics are taken (`lyricsOnly`), its title, artists and album replace the shown ones as 'manual-match'. Automatic
+ * matches never come through here; they fill gaps through the field plan (localLibraryFieldPlanWrites.ts).
+ */
 export const applyMatchedMetadata = async (
   songId: string,
   metadata: MatchedLocalMetadata,
   options: {
     lyricsOnly?: boolean;
     songPatch?: Partial<LocalSong>;
-    protectOrigins?: LocalLibraryAssignmentOrigin[];
-    assignmentOrigin?: Extract<LocalLibraryAssignmentOrigin, 'auto-match' | 'manual-match'>;
-    /** 自动匹配写回用：库里这首已被用户标记为纯音乐（匹配途中刚标上的也算）时整次不写，原样返回。 */
-    skipIfMarkedPureMusic?: boolean;
+    /** The cover was left as it is: an online cover the song shows keeps its address in the stored match. */
+    keepShownCover?: boolean;
   } = {},
 ): Promise<LocalSong | undefined> => {
   return await appDatabase.transaction(
@@ -57,9 +68,7 @@ export const applyMatchedMetadata = async (
     async () => {
       const song = await appDatabase.local_music.get(songId);
       if (!song) return undefined;
-      if (options.skipIfMarkedPureMusic && song.markedPureMusic) return song;
       const updatedSong: LocalSong = { ...song, ...options.songPatch };
-      const assignmentOrigin = options.assignmentOrigin || 'auto-match';
       if (metadata.source) {
         updatedSong.onlineMetadata = {
           source: metadata.source,
@@ -70,39 +79,35 @@ export const applyMatchedMetadata = async (
           album: cleanLocalLibraryName(metadata.album?.name)
             ? { id: metadata.album?.id, name: cleanLocalLibraryName(metadata.album?.name)! }
             : undefined,
-          coverUrl: metadata.coverUrl,
-          matchMode: assignmentOrigin === 'manual-match' ? 'manual' : 'auto',
+          coverUrl: options.keepShownCover && updatedSong.useOnlineCover ? song.onlineMetadata?.coverUrl : metadata.coverUrl,
+          matchMode: 'manual',
           matchedAt: Date.now(),
         };
       }
       if (!options.lyricsOnly) {
         const entities = await appDatabase.local_library_entities.toArray();
         const current = await appDatabase.local_library_assignments.get(songId);
-        const protectedOrigins = new Set(options.protectOrigins || []);
-        const hasArtistMetadata = metadata.artists !== undefined
-          && !Boolean(current && protectedOrigins.has(current.artistOrigin));
+        const hasArtistMetadata = metadata.artists !== undefined;
         const artists = metadata.artists?.filter(artist => cleanLocalLibraryName(artist.name)) || [];
         const artistIds = hasArtistMetadata
           ? resolveEntityNames(entities, 'artist', artists.map(artist => artist.name), current?.artistEntityIds)
           : current?.artistEntityIds || [];
-        const hasAlbumMetadata = Boolean(cleanLocalLibraryName(metadata.album?.name))
-          && !Boolean(current && protectedOrigins.has(current.albumOrigin));
-        const albumName = hasAlbumMetadata ? cleanLocalLibraryName(metadata.album?.name) : undefined;
+        const albumName = cleanLocalLibraryName(metadata.album?.name);
         const albumId = albumName
           ? resolveEntityNames(entities, 'album', [albumName], current?.albumEntityId ? [current.albumEntityId] : [])[0]
           : current?.albumEntityId;
         if (metadata.title?.trim()) {
           updatedSong.title = metadata.title.trim();
-          updatedSong.titleOrigin = assignmentOrigin;
+          updatedSong.titleOrigin = 'manual-match';
         }
         await Promise.all([
           appDatabase.local_library_entities.bulkPut(entities),
           appDatabase.local_library_assignments.put({
             songId,
             artistEntityIds: artistIds,
-            artistOrigin: hasArtistMetadata ? assignmentOrigin : current?.artistOrigin || 'import',
+            artistOrigin: hasArtistMetadata ? 'manual-match' : current?.artistOrigin || 'import',
             albumEntityId: albumId,
-            albumOrigin: hasAlbumMetadata ? assignmentOrigin : current?.albumOrigin || 'import',
+            albumOrigin: albumName ? 'manual-match' : current?.albumOrigin || 'import',
             updatedAt: Date.now(),
           }),
         ]);
@@ -141,21 +146,29 @@ export const applyManualMetadata = async (
   );
 };
 
+/**
+ * Sets every shown name of the song (title, artists, album) back to the file's, manual ones too, with `songPatch`
+ * applied. `forgetOnlineMatch`: "don't use online data", which also forgets the stored online match whatever picked
+ * it (forgetOnlineMatch in utils/localSongFieldPlan.ts), so no lyric match is made from that identity, and no view
+ * falls back to its cover.
+ */
 export const restoreImportedMetadata = async (
   songId: string,
   songPatch: Partial<LocalSong> = {},
+  options: { forgetOnlineMatch?: boolean } = {},
 ): Promise<LocalSong | undefined> => appDatabase.transaction(
   'rw',
   [appDatabase.local_music, appDatabase.local_library_entities, appDatabase.local_library_assignments],
   async () => {
     const song = await appDatabase.local_music.get(songId);
     if (!song) return undefined;
-    const restored: LocalSong = {
+    const patched: LocalSong = {
       ...song,
       ...songPatch,
       title: song.importedMetadata.title,
       titleOrigin: 'import',
     };
+    const restored = options.forgetOnlineMatch && patched.onlineMetadata ? forgetOnlineMatch(patched, Date.now()) : patched;
     const entities = await appDatabase.local_library_entities.toArray();
     const current = await appDatabase.local_library_assignments.get(songId);
     const artistEntityIds = resolveEntityNames(

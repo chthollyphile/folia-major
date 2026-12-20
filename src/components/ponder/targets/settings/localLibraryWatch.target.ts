@@ -3,7 +3,7 @@ import { settingsPanel, settingsRegion } from './settingsSectionShared';
 import type { PonderAnchorSource, PonderSceneScript, PonderTargetDefinition } from '../../../../types/ponder';
 
 // src/components/ponder/targets/settings/localLibraryWatch.target.ts
-// 设置 · 存储里的「本地文件夹监视」。
+// 设置 · 本地曲库里的「本地文件夹监视」。
 //
 // 值得单独讲的是那张列表：开关打开之后才展开，每一行的图标有两种 —— 正常的眼睛，
 // 和警告的三角。后者意味着这个文件夹的监视已经失效（路径没了、权限没了），

@@ -70,6 +70,12 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             runAutoMatchBestLyric: vi.fn(async () => true),
             toggleCurrentSongPureMusicMark: vi.fn(async () => true),
             canToggleCurrentSongPureMusicMark: true,
+            canEditCurrentLocalSong: true,
+            canRestoreCurrentLocalSong: () => true,
+            openCurrentLocalSongEditor: vi.fn(() => true),
+            restoreCurrentLocalSongToFileMetadata: vi.fn(async () => true),
+            canOpenLyricMatch: true,
+            openLyricMatch: vi.fn(() => true),
             isHifiRoute: () => false,
             openHifiSignalPath: vi.fn(),
         },
@@ -119,6 +125,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleLibraryWallStackEdges: vi.fn(),
             toggleLibraryWallCollectionTilt: vi.fn(),
             toggleLibraryWallHomeFinite: vi.fn(),
+            toggleLibraryWallHomeWideSeam: vi.fn(),
             libraryWallSeamClear: vi.fn(() => false),
             toggleLibraryWallSeamClear: vi.fn(),
             libraryWallSeamStyle: vi.fn(() => 'paper' as const),
@@ -157,6 +164,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             togglePlaybackFade: vi.fn(),
             toggleAutoSkipUnplayable: vi.fn(),
             toggleShuffleRoundNoRepeat: vi.fn(),
+            toggleTrackClickFilteredQueue: vi.fn(),
             toggleAlwaysShowMainWindowTitlebar: vi.fn(),
             togglePlayerHeaderBlur: vi.fn(),
             toggleProgressBarChorusMarker: vi.fn(),
@@ -168,11 +176,16 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleHideCursorWhenIdle: vi.fn(),
             canAutoScanLocalLibrary: vi.fn(() => false),
             toggleLocalLibraryAutoScan: vi.fn(),
+            toggleLocalLibraryAutoMatch: vi.fn(),
+            canFillMissingLocalMetadata: vi.fn(() => true),
+            fillMissingLocalMetadata: vi.fn(async () => 0),
+            requestRestoreLocalMetadata: vi.fn(),
             canReportPlayback: vi.fn(() => false),
             offersPlaybackReport: vi.fn(() => true),
             togglePlaybackReport: vi.fn(),
             toggleAutoAiLyricSegmentation: vi.fn(),
             toggleKeepProviderWordTiming: vi.fn(),
+            toggleLyricFallback: vi.fn(),
             voiceInputPauseSupported: false,
             modSystemEnabled: false,
             toggleVoiceInputPause: vi.fn(),
@@ -193,6 +206,10 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleWallpaperMacAutohideDock: vi.fn(),
             gpuPreference: () => 'auto',
             setGpuPreference: vi.fn(),
+            toggleNativeSmtc: vi.fn(),
+            nativeSmtcEnabled: () => true,
+            nativeSmtcCoverSize: () => 1024,
+            setNativeSmtcCoverSize: vi.fn(),
             sleepTimerEnabled: false,
             setSleepTimerEnabled: vi.fn(),
             sleepTimerHours: 0,
@@ -240,6 +257,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             setVisualizerBackgroundMode: vi.fn(),
             setMonetBackgroundTuning: vi.fn(),
             setLatentBackgroundTuning: vi.fn(),
+            setNomandBackgroundTuning: vi.fn(),
             cycleNebbiaBehind: vi.fn(() => 'aquarium' as const),
             cycleNebbiaGlass: vi.fn(() => 'dew' as const),
             toggleVideoLayer: vi.fn(),
@@ -544,7 +562,7 @@ describe('command palette registry', () => {
         expect(scene.command.id).toBe('visualizer-nebbia-behind-cycle');
         expect(scene.command.execute(scene.input, context)).toBe(true);
         expect(context.visualizer.cycleNebbiaBehind).toHaveBeenCalled();
-        expect(context.shared.setStatusMsg).toHaveBeenCalledWith({ type: 'success', text: 'Outside the window: aquarium' });
+        expect(context.shared.setStatusMsg).toHaveBeenCalledWith({ type: 'success', text: 'Outside the window: aquarium', channel: 'setting:nebbia_tuning:behind' });
 
         const [glass] = getCommandPaletteMatches('glass style', context);
         expect(glass.command.id).toBe('visualizer-nebbia-glass-cycle');
@@ -904,6 +922,19 @@ describe('command palette registry', () => {
         expect(matchLatentFluid.command.id).toBe('background-latent-mesh');
         matchLatentFluid.command.execute('', context);
         expect(context.visualizer.setLatentBackgroundTuning).toHaveBeenCalledWith({ displayMode: 'mesh' });
+
+        const [matchAscii] = getCommandPaletteMatches('字符画');
+        expect(matchAscii.command.id).toBe('background-nomand-ascii');
+        void matchAscii.command.execute('', context);
+        expect(context.visualizer.setVisualizerBackgroundMode).toHaveBeenLastCalledWith('nomand');
+        expect(context.visualizer.setNomandBackgroundTuning).toHaveBeenCalledWith({ effect: 'ascii' });
+    });
+
+    it('opens the background page of the lyric style window', () => {
+        const context = createContext();
+        const command = getCommandPaletteMatches('背景设置').find(match => match.command.id === 'settings-visualizer-background')!.command;
+        void command.execute('', context);
+        expect(context.settings.openSettings).toHaveBeenCalledWith('options', 'visualizer', 'background');
     });
 
     it('matches and executes the Diorama visualizer command', () => {

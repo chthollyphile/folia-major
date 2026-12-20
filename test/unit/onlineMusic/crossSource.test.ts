@@ -21,8 +21,9 @@ import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccount
 import { resolveSearchSources } from '@/components/app/search/searchSources';
 import { findAutomaticOnlineMetadataCandidate, searchOnlineMetadata } from '@/services/onlineMetadataSearchService';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
-import { searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
+import { searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
 import { buildLyricSourceOrder, migratePreferredLyricSource } from '@/utils/lyrics/sourcePriority';
+import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import type { LocalSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 
@@ -56,8 +57,9 @@ const state = (overrides: Partial<CrossSourceState> = {}): CrossSourceState => (
 
 describe('crossSource · the five states (plan §7.1)', () => {
     it('uses an enabled source that works anonymously, signed in or not', () => {
-        expect(resolveParticipants([declaration()], () => state())).toEqual({ ready: ['alpha'], skipped: [] });
-        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual({ ready: ['alpha'], skipped: [] });
+        const asked = { ready: ['alpha'], skipped: [], routes: { alpha: 'source' }, standIns: {} };
+        expect(resolveParticipants([declaration()], () => state())).toEqual(asked);
+        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual(asked);
     });
 
     it('uses an enabled source that needs an account while one is signed in', () => {
@@ -66,7 +68,7 @@ describe('crossSource · the five states (plan §7.1)', () => {
 
     it('skips an enabled source that needs an account while nobody is signed in: needs-account', () => {
         expect(resolveParticipants([declaration({ access: 'account' })], () => state()))
-            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }] });
+            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }], routes: {}, standIns: {} });
     });
 
     it('skips an enabled source whose getAvailability says it is not set up or cannot run here, for that reason', () => {
@@ -92,7 +94,12 @@ describe('crossSource · the five states (plan §7.1)', () => {
             declaration({ sourceId: 'c' }),
             declaration({ sourceId: 'b' }),
         ], ({ sourceId }) => state({ enabled: sourceId !== 'host' }));
-        expect(result).toEqual({ ready: ['c', 'host', 'b'], skipped: [{ sourceId: 'a', reason: 'needs-account' }] });
+        expect(result).toEqual({
+            ready: ['c', 'host', 'b'],
+            skipped: [{ sourceId: 'a', reason: 'needs-account' }],
+            routes: { c: 'source', host: 'source', b: 'source' },
+            standIns: {},
+        });
     });
 });
 
@@ -201,7 +208,7 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
             expect(participantSkipReason('lyrics', providerId)).toBe('not-enabled');
         }
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: providerId })).resolves.toBeNull();
-        await expect(searchLyricsByMatchSource(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual([]);
+        await expect(searchLyricMatchResults(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual({ songs: [] });
         expect(migratePreferredLyricSource(providerId, null)).toBe(providerId);
         expect(buildLyricSourceOrder(providerId)[0]).toBe(providerId);
     });
@@ -240,12 +247,28 @@ describe('crossSource · each of the built-in platforms taken away (the S1 gate)
 
     it('with no platform at all: every feature has no source, and none of them throws', async () => {
         for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
-        expect(participants('search')).toEqual({ ready: [], skipped: [] });
+        expect(participants('search')).toEqual({ ready: [], skipped: [], routes: {}, standIns: {} });
         expect(participants('metadata').ready).toEqual([]);
         // AMLL DB is the host's own and stays.
         expect(participants('lyrics').ready).toEqual(['amll']);
         expect(resolveSearchSources({ providers: [], activeProviderId: 'qq', hasLocalSongs: true, navidromeReady: false })).toEqual(['local']);
         await expect(findAutomaticOnlineMetadataCandidate(localSong())).resolves.toBeNull();
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'qq' })).resolves.toBeNull();
+    });
+
+    // AMLL DB's automatic turn needs no platform: with no candidate id to probe, its own search finds the song.
+    it('with no platform at all: the automatic pick takes AMLL DB lyrics its own search finds', async () => {
+        for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
+        vi.mocked(searchAmllDbSongs).mockResolvedValueOnce([{
+            id: 1, filename: 'entry.ttml', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
+            ncmMusicIds: ['555'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
+        }]);
+        vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 170, words: [] }], isWordByWord: true });
+
+        const fetchesBefore = vi.mocked(fetchAmllDbLyrics).mock.calls.length;
+        const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq' });
+        expect(match).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true } });
+        expect(vi.mocked(fetchAmllDbLyrics).mock.calls.length - fetchesBefore).toBe(1);
+        expect(vi.mocked(fetchAmllDbLyrics)).toHaveBeenCalledWith('ncm', ['555']);
     });
 });

@@ -13,6 +13,7 @@ import { createFoliumPageStore, registerFoliumSource } from '../../../mods/foliu
 import { foliumModTextNamespace } from '../../../mods/folium/registries/sourceText';
 import { createFoliumI18n } from '../../../mods/folium/sources/i18n';
 import { createFoliumSourceError } from '../../../mods/folium/sources/errors';
+import { FOLIUM_HOST_VERSION } from '../../../mods/folium/shared';
 import { FOLIUM_LYRICS_HELPERS } from '../../../mods/folium/sharedHelpers';
 import { markFoliumSourceMod } from '../../../mods/runtime/guard';
 import { registerCoverUrlRule } from '../../../utils/coverUrl';
@@ -38,7 +39,8 @@ import { registerCoverUrlRule } from '../../../utils/coverUrl';
 //
 // `proxiedCoverHosts`: the picture hosts that send no CORS headers, whose covers the web build fetches through the lyric
 // proxy (coverCache.ts). A source's covers@1 cannot say that (it has no such member): the helper adds a cover rule
-// that says only that.
+// that says only that. The relay hands back only the covers its table lists (shared/lyricProxyHosts.mjs: host and path
+// prefix); a host added here goes there too.
 
 /** A source mod's manifest as the web build reads it (sources/<id>/mod.json). */
 export interface WebSourceManifest {
@@ -65,6 +67,11 @@ export interface WebSourceEnv {
     error(code: FoliumSourceErrorCode, message: string, details?: FoliumSourceErrorDetails): FoliumSourceError;
     isPureMusicText(text: string | null | undefined): boolean;
     pageStore(sourceId: string): FoliumSourcePageStore;
+    /**
+     * 宿主的 Folium 版本，同 `folium.host.folium`：网页的模块没有 folium API，按它决定用不用较新的成员
+     * （例如 2.3 的 `FoliumSourceLoginMethod.form`）。
+     */
+    folium: { major: number; minor: number };
 }
 
 export interface FoliumWebSource {
@@ -116,6 +123,7 @@ export const registerFoliumWebSource = ({ package: source, create, proxiedCoverH
         error: createFoliumSourceError,
         isPureMusicText: (text) => FOLIUM_LYRICS_HELPERS.isPureMusicText(text ?? null),
         pageStore: createFoliumPageStore,
+        folium: { major: FOLIUM_HOST_VERSION.major, minor: FOLIUM_HOST_VERSION.minor },
     };
 
     markFoliumSourceMod(modId, true);

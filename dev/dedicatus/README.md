@@ -25,6 +25,8 @@ Folia 的架构检查和 lint。检查发现的每个问题都带一个代码，
   - Folium 2.0 的音源模组（`sources/<id>/`）三条：D130 不 import 宿主（`src/`、`electron/`、`shared/`），D131 宿主只有
     `src/services/onlineMusic/web/*` 可以 import `sources/*/core`，D132 音源之间不互相 import。D130、D132 连 `import type` 也算
     （规则带 `types: true`：它们管的是编译边界，`sources/` 只对着 `mods/folium.d.ts` 和 kit 编译），其余规则只看值导入。
+    D133：宿主的匿名歌词保底包（`packages/lyric-fallback`，别名 `@folia/lyric-fallback`）只有 `src/services/lyricFallback/` 取用
+    （包自己的文件和 `test/` 除外），连 `import type` 也算：什么时候能问一个平台、请求怎么发出去都在那个目录里。
     D110（界面与状态层不直连平台）同时查 `src/services/onlineMusic/**` 的 Provider / Transport、平台登记表 `providerRegistry.ts` 和 `sources/**`。
   - 连 `import type` 也算的还有：D105（wall 引擎）、D110、D113、D115、D201–D207（library 的分层）。这几条说的是两层互不认识，
     类型上认识了，改一边同样牵动另一边。D101–D104 只看值导入。

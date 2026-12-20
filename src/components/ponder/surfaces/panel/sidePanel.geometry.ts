@@ -60,7 +60,7 @@ export const SIDE_PANEL_COVER_ACTIONS = {
  * 来源那一页里的几块，坐标系是当前标签页内容区（body）。
  *
  * 本地、Navidrome、在线歌词三页共用这一组，从上到下：歌词、时间轴偏移、两颗按钮
- * （在线匹配、导入 / 导出歌词）、音频增益，最底下是这首歌的来历。
+ * （匹配歌词、导入 / 导出歌词）、音频增益，最底下是这首歌的来历。
  */
 export const SIDE_PANEL_SOURCE_PAGE = {
     lyrics: { left: 0, right: 0, top: 0.01, height: 0.09 },

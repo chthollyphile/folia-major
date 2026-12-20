@@ -38,12 +38,12 @@ import { foliumSourceMember, markFoliumSourceMod } from '@/mods/runtime/guard';
 import { clearFoliumIssues, getFoliumIssues } from '@/mods/runtime/status';
 import { getProviderSessionKey } from '@/services/onlineMusic/providerStorage';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
-import { participants } from '@/services/onlineMusic/crossSource';
+import { participantRoute, participants } from '@/services/onlineMusic/crossSource';
 import { canSourceMatchOnly } from '@/services/onlineMusic/sourceStates';
 import { omni } from '@/services/onlineMusic/omni';
 import { getCoverIdentity, getSizedCoverUrl } from '@/utils/coverUrl';
 import { resolveSearchSources } from '@/components/app/search/searchSources';
-import { getLyricSource, getLyricSourceOwnAccess } from '@/utils/lyrics/lyricSources';
+import { getLyricSource, getLyricSourceOwnAccess, getRegisteredLyricSource, registerLyricSourceFallback, setLyricSourceFallbackPolicy } from '@/utils/lyrics/lyricSources';
 import { getLyricSourceAccess } from '@/utils/lyrics/lyricMatchSources';
 import { usePersonalFmModeStore } from '@/stores/usePersonalFmModeStore';
 import { PERSONAL_FM_MODES } from '@/services/onlineMusic/fmModes';
@@ -94,7 +94,7 @@ describe('the Folium version, two tracks (plan §9)', () => {
         expect(typeof one.lyrics.parse).toBe('function');
         expect(typeof one.lyrics.getLines).toBe('function');
         const two = createFoliumClientApi(mod({ kind: 'standard', sources: undefined }), clientApiOptions('export'));
-        expect(two.host.folium).toEqual({ major: 2, minor: 1 });
+        expect(two.host.folium).toEqual({ major: 2, minor: 3 });
         expect(two.sources.supports('search', 1)).toBe(true);
         expect(two.sources.supports('playback.surface', 1)).toBe(true);
         expect(two.sources.supports('playback.surface', 2)).toBe(false);
@@ -281,6 +281,36 @@ describe('registering', () => {
 
 // The host clones and stores a song (the queue in IndexedDB, the windows' sync): its `data` must be plain JSON, a
 // copy, and small; a function in it used to fail the whole queue's persistence.
+describe('a way to sign in with a form (Folium 2.3)', () => {
+    const paste = { id: 'paste', label: 'Paste', form: { fields: [{ key: 'token', type: 'password', required: true }, { key: 'bad', type: 'file' }] } };
+    const auth = (extra: Record<string, unknown>) => ({ getLoginStatus: async () => null, logout: async () => {}, ...extra });
+
+    it('carries the way\'s form, and hands its values to submitLoginMethodForm with the way\'s id', async () => {
+        const submitted: unknown[] = [];
+        const handle = register({
+            id: 'a',
+            capabilities: {
+                'auth@1': auth({
+                    getLoginMethods: () => [{ id: 'code', label: 'Code' }, paste],
+                    submitLoginMethodForm: async (methodId: string, values: Record<string, string>) => { submitted.push([methodId, values]); },
+                }),
+            },
+        });
+        const methods = omni.getLoginMethods(handle.id);
+        expect(methods.map(method => method.id)).toEqual(['code', 'paste']);
+        expect(methods[0].form).toBeUndefined();
+        // Its fields are read as a source's own form is: a field of a type the window cannot draw is left out.
+        expect(methods[1].form?.fields).toEqual([{ key: 'token', type: 'password', required: true }]);
+        await omni.submitLoginMethodForm(handle.id, 'paste', { token: 't' });
+        expect(submitted).toEqual([['paste', { token: 't' }]]);
+    });
+
+    it('leaves a way with a form out of a source that has no submitLoginMethodForm', () => {
+        const handle = register({ id: 'a', capabilities: { 'auth@1': auth({ getLoginMethods: () => [{ id: 'code', label: 'Code' }, paste] }) } });
+        expect(omni.getLoginMethods(handle.id).map(method => method.id)).toEqual(['code']);
+    });
+});
+
 describe('a source song\'s data as the host keeps it', () => {
     const host = (data: unknown, lyricIds?: unknown) => {
         const song = toHostSong(`folium.${MOD}.a`, { id: 's', title: 'T', artists: [], data, lyricIds } as never);
@@ -633,6 +663,42 @@ describe('ids the host has already', () => {
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
         amll.unregister();
         expect(getLyricSource('amll')).toMatchObject({ id: 'amll', platform: false });
+    });
+    it('a source declaring crossSource on a platform id the host has a fallback of registers its own entry; the fallback is back once it goes', () => {
+        const removeFallback = registerLyricSourceFallback(
+            { id: 'netease', labelKey: 'lyricProvider.netease', platform: true, metadataMatch: true, localMetadataIdentity: true },
+            {
+                search: async () => [], fetch: async () => null, songKey: song => String(song.id),
+                getChorusRanges: async () => [], getSongDetail: async () => null,
+            },
+        );
+        const removePolicy = setLyricSourceFallbackPolicy({ availability: () => 'on' });
+        try {
+            const mine = mod({ sources: [{ ...sourceInfo('a'), id: 'netease' }] });
+            const handle = register({ id: 'a', capabilities: {
+                'search@1': { searchSongs: async () => ({ items: [], hasMore: false }) },
+                'lyrics@1': { getLyrics: async () => null, crossSource: {} },
+            } }, mine);
+            // No "the host has a lyric source already" issue: a fallback is not the host's entry.
+            expect(getFoliumIssues(MOD)).toEqual([]);
+            expect(getRegisteredLyricSource('netease')).toMatchObject({ id: 'netease', platform: true });
+            expect(getLyricSource('netease')?.labelKey).not.toBe('lyricProvider.netease');
+            // The mod answers while it is there; its fallback stands by.
+            expect(participantRoute('lyrics', 'netease')).toBe('source');
+            expect(participants('lyrics').standIns).not.toHaveProperty('netease');
+            // The mod stops (its client is torn down: the adapter takes its entry and provider out): the fallback, at its place.
+            const before = participants('lyrics').ready.indexOf('netease');
+            handle.unregister();
+            expect(getRegisteredLyricSource('netease')).toBeUndefined();
+            expect(getLyricSource('netease')?.labelKey).toBe('lyricProvider.netease');
+            const after = participants('lyrics');
+            expect(after.ready.indexOf('netease')).toBe(before);
+            expect(after.routes.netease).toBe('fallback');
+            expect(after.standIns.netease).toBe('not-enabled');
+        } finally {
+            removePolicy();
+            removeFallback();
+        }
     });
 });
 

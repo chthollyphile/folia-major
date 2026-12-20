@@ -86,6 +86,16 @@ export const BOUNDARY_RULES = [
         when: (from, to) => sourceOf(from) !== sourceOf(to),
         why: '音源模组之间不互相 import：各自打成自己的 bundle，共用的放 packages/folium-source-kit',
     },
+    // 宿主的匿名歌词保底（packages/lyric-fallback）只经它的功能目录接进来：那里决定什么时候能问一个平台（开关、构建、
+    // 熔断）、请求怎么发出去（中转），别处直接用包就绕过了这些。包自己的文件和测试不算。连 `import type` 也算：
+    // 保底的形状是这个功能的内部细节，别处要的是宿主自己的歌和歌词。
+    {
+        code: 'D133',
+        from: /^(?!(src\/services\/lyricFallback|packages\/lyric-fallback|test)\/)/,
+        to: /^packages\/lyric-fallback\//,
+        types: true,
+        why: '匿名歌词保底包只经 src/services/lyricFallback/ 取用：开关、熔断和中转都在那里',
+    },
     // src/library：headless core 与 UI suites 分开。core 按功能分文件夹，层由文件名说（libraryLayers.mjs），
     // 与老目录一一对应——contract≈types、model≈utils、service≈services、state≈stores、binding≈hooks；
     // suites/*、app 与 registry 是 UI，地位等同 components（见 UI_DIRS）。这几条连 `import type` 也算：

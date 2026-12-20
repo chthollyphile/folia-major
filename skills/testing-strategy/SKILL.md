@@ -25,7 +25,7 @@ description: Use when deciding whether a change needs a new test, which kind (un
 
 - 已经有热加载的开发服务器在跑（`vite`、`npm run dev`、`npm run dev:electron`、`vercel dev`）时，读它的报错和浏览器里的反馈，不另跑 `npm run build`，也不再起第二个。
 - 逻辑改动：`npm run test:unit -- <路径>` 跑相关的文件，不默认全量。
-- 形式化模型：`npm run test:formal`。
+- 形式化模型：日常改动跑 `npm run test:formal:changed`，提交 PR 前或改了共用部分跑全量 `npm run test:formal`；CI 跑全量。
 - 界面回归：`npm run test:ui`（整页和组件两种都跑）；基线在 `test/ui/*.spec.ts-snapshots/`，`test-results/` 是临时产物不提交。
 - Electron、打包、发布流程：先读 workflow、脚本和日志；只有问题只在打包阶段出现或任务明确要求时才跑对应的构建。主进程和 IPC 的改动按 `run-desktop` 在真桌面版里看。
 - 只改文档：核对提到的路径和命令（`npm run dedicatus` 的 D703 会查规则文档）。

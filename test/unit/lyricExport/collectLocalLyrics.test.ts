@@ -6,6 +6,8 @@ import type { LocalSong, LyricData } from '@/types';
 
 const localSongsMock = vi.hoisted(() => vi.fn());
 vi.mock('@/services/db', () => ({ getLocalSongs: localSongsMock }));
+const catalogMock = vi.hoisted(() => vi.fn(async () => ({ entities: [] as unknown[], assignments: [] as unknown[] })));
+vi.mock('@/services/localLibraryEntityRepository', () => ({ getLocalLibraryCatalogSnapshot: catalogMock }));
 
 const { collectLocalLyrics } = await import('@/services/lyricExport/collectLocalLyrics');
 
@@ -28,7 +30,10 @@ const song = (id: string, patch: Partial<LocalSong>): LocalSong => ({
     ...patch,
 } as LocalSong);
 
-beforeEach(() => localSongsMock.mockReset());
+beforeEach(() => {
+    localSongsMock.mockReset();
+    catalogMock.mockClear();
+});
 
 describe('collectLocalLyrics', () => {
     it('exports only online-matched lyrics, with the audio path for naming', async () => {
@@ -53,6 +58,30 @@ describe('collectLocalLyrics', () => {
 
         expect((await collectLocalLyrics('local')).entries).toHaveLength(0);
         expect((await collectLocalLyrics('online')).entries).toHaveLength(1);
+    });
+
+    // 第二轮中-4：导出的歌手专辑是曲库显示的那份（assignment），不按 titleOrigin 整首拿在线匹配的。
+    it('names the artist and album the library shows, not the whole stored online match', async () => {
+        localSongsMock.mockResolvedValue([song('filled', {
+            matchedLyrics: lyrics('from online'),
+            lyricsSource: 'online',
+            title: 'Online Title',
+            titleOrigin: 'auto-match',
+            importedMetadata: { title: 'filled', titleSource: 'filename', artistNames: ['Tag Artist'], artistSource: 'embedded' },
+            onlineMetadata: {
+                source: 'qq', songId: 'mid', title: 'Online Title', artists: [{ name: 'Online Artist' }], album: { name: 'Online Album' },
+                matchMode: 'strict', matchedAt: 1,
+            },
+        })]);
+        catalogMock.mockResolvedValue({
+            entities: [{ id: 'artist-1', kind: 'artist', displayName: 'Tag Artist', normalizedAliases: ['tag artist'], createdAt: 1, updatedAt: 1 }],
+            assignments: [{ songId: 'filled', artistEntityIds: ['artist-1'], artistOrigin: 'import', albumOrigin: 'import', updatedAt: 1 }],
+        });
+
+        const [entry] = (await collectLocalLyrics('local')).entries;
+
+        expect(entry.song).toMatchObject({ title: 'Online Title', artist: 'Tag Artist' });
+        expect(entry.song.album).toBeUndefined();
     });
 
     it('reports online matches that turned out to be instrumental', async () => {

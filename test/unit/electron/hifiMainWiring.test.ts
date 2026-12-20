@@ -56,6 +56,7 @@ const CLOSED_NAMES = [
     'ytmSandbox',
     'perfCheckHost',
     'refreshTrayMenu',
+    'nativeSmtc',
 ];
 
 const createWin = () => ({
@@ -124,9 +125,11 @@ describe('main.cjs: mpv stops when the page driving it is gone for good', () => 
     const closed = (overrides: Deps = {}) => {
         const win = createWin();
         const hifiSession = { stop: vi.fn(async () => {}) };
+        const nativeSmtc = { suspend: vi.fn() };
         const deps: Deps = {
             win,
             mainWindow: win,
+            nativeSmtc,
             process: { platform: 'darwin' },
             modSystem: null,
             isMacWallpaperActive: false,
@@ -143,19 +146,21 @@ describe('main.cjs: mpv stops when the page driving it is gone for good', () => 
             ...overrides,
         };
         const handler = compileHandler(closedBody, CLOSED_NAMES, '');
-        return { run: () => handler(deps)(), hifiSession };
+        return { run: () => handler(deps)(), hifiSession, nativeSmtc };
     };
 
-    it('closed: the main window closing for good stops mpv (macOS keeps the app running)', () => {
-        const { run, hifiSession } = closed();
+    it('closed: the main window closing for good stops mpv (macOS keeps the app running) and takes Folia\'s own SMTC session down', () => {
+        const { run, hifiSession, nativeSmtc } = closed();
         run();
         expect(hifiSession.stop).toHaveBeenCalledTimes(1);
+        expect(nativeSmtc.suspend).toHaveBeenCalledTimes(1);
     });
 
     it('closed: the old window of a rebuild does not stop mpv, since mainWindow already points at the new one', () => {
-        const { run, hifiSession } = closed({ mainWindow: createWin() });
+        const { run, hifiSession, nativeSmtc } = closed({ mainWindow: createWin() });
         run();
         expect(hifiSession.stop).not.toHaveBeenCalled();
+        expect(nativeSmtc.suspend).not.toHaveBeenCalled();
     });
 });
 

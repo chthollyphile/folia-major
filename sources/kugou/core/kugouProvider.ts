@@ -215,10 +215,10 @@ const normalizeTimestamp = (value: unknown): number | undefined => {
     return Number.isFinite(parsed) ? parsed : undefined;
 };
 
-// How names are compared to drop a duplicated artist prefix: the host's lyric-search rule (src/utils/lyrics/
-// searchQuery.ts normalizeSongTitleForLyricSearch, matchScore.ts normalizeLyricMatchText): lower case, punctuation,
-// symbols and spaces dropped (the prefix joins artists with 、 where the field is joined with ", "). Its romaji and
-// simplified-Chinese steps are left out: a title that repeats the artist field word for word does not need them.
+// How names are compared to drop a duplicated artist prefix: the whole artist field, lower case, punctuation, symbols
+// and spaces dropped (the prefix joins artists with 、 where the field is joined with ", "). A rule of its own, narrower
+// than the host's title reading (src/utils/lyrics/matchScore.ts readSongTitle): no romaji or simplified-Chinese steps,
+// as a title that repeats the artist field word for word does not need them.
 const normalizeArtistIdentity = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');
 
 // Removes a duplicated "artist - title" prefix when the provider already supplies artists separately.
@@ -1281,13 +1281,12 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                     if (offset === 0 && rawItems.length === 0) {
                         console.warn('[KugouProvider] authenticated search returned no items, retrying anonymously');
                         rememberKugouAnonymousSearchFallback(fallbackKey);
-                        try {
-                            const anonymous = await anonymousSearchPage(query, page, limit, offset);
-                            // Its next offset moves on with the rows KuGou gave (pageOfWithRawItemCount): it gave some.
-                            if ((anonymous.nextOffset ?? offset) > offset) return anonymous;
-                        } catch (error) {
-                            console.warn('[KugouProvider] anonymous search retry failed', error);
-                        }
+                        // A retry that fails is thrown, not answered with the authenticated empty page: that page may be
+                        // only an expired sign-in's, and an empty page tells the host there is no such song
+                        // (docs/folium/sources.md, section 3).
+                        const anonymous = await anonymousSearchPage(query, page, limit, offset);
+                        // Its next offset moves on with the rows KuGou gave (pageOfWithRawItemCount): it gave some.
+                        if ((anonymous.nextOffset ?? offset) > offset) return anonymous;
                     } else if (offset === 0) {
                         forgetKugouAnonymousSearchFallback(fallbackKey);
                     }

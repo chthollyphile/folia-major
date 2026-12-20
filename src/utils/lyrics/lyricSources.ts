@@ -15,6 +15,11 @@ import type { ChorusRange, ProviderLyricsResult } from '../../types/onlineMusic'
 // missing entry: a stored choice of it is kept and is in force again once it is back; meanwhile the next
 // source is used (crossSource.ts).
 //
+// Two layers: the main one (the host's entries and the source mods') and the fallback one (the host's anonymous
+// stand-in for a platform, under the platform's own id: `registerLyricSourceFallback`). LYRIC_SOURCES and
+// getLyricSource read both, a main entry hiding the fallback's of its id; crossSource.ts decides which of the two
+// is asked for a feature, lyricMatchSources.ts hands out that one's access.
+//
 // To add a source: register its entry, and its name to each locale file under its `labelKey`.
 // A source that is an online platform is searched and fetched through that platform's registered
 // provider; it registers access of its own only where it is reached another way.
@@ -106,6 +111,11 @@ export interface LyricSourceAccess {
     sharesChorusRanges?: boolean;
     /** True when its fetch has marked the chorus already, from the ranges lent to it or from its own text. */
     marksChorusOnFetch?: boolean;
+    /**
+     * Set when the source lists other names of its artists (lyrics@1.getArtistAliases): those of the artists of
+     * `songs`, by artist id. Asked through matchAliases.ts only.
+     */
+    artistAliases?(songs: SongResult[]): Promise<Record<string, string[]>>;
 }
 
 /*
@@ -117,6 +127,7 @@ export interface LyricSourceAccess {
  */
 const BUILT_IN_ORDER: readonly string[] = ['netease', 'amll', 'qq', 'kugou', 'spotify', 'appleMusic'];
 
+// The main layer: the entries the host and the source mods register. A fallback (below) never goes in here.
 const sources: LyricSource[] = [];
 const sourcesById = new Map<unknown, LyricSource>();
 // When each id outside BUILT_IN_ORDER first registered, for its place after them.
@@ -131,6 +142,50 @@ const rankOf = (id: string): number => {
 };
 const ownAccessById = new Map<string, Partial<LyricSourceAccess>>();
 let registryVersion = 0;
+const registryListeners = new Set<() => void>();
+
+/** Puts `source` where its rank says among `list`, which is in rank order. */
+const insertByRank = (list: LyricSource[], source: LyricSource) => {
+    const rank = rankOf(source.id);
+    const before = list.findIndex(known => rankOf(known.id) > rank);
+    if (before >= 0) list.splice(before, 0, source);
+    else list.push(source);
+};
+
+/*
+ * The fallback layer: the host's anonymous stand-in for a platform, under the platform's own id, asked only while
+ * the platform's source mod cannot be (crossSource.ts says when). Kept apart from the main layer: an entry of the
+ * same id there always hides the fallback's from the merged view, and the fallback's comes back where it stood once
+ * that entry goes.
+ */
+const fallbacksById = new Map<string, { source: LyricSource; access: LyricSourceFallbackAccess }>();
+// The merged view: the main layer's entries, and the fallback's for an id the main layer has not, in rank order. A
+// fallback's entry is in it whether or not the fallback may be asked now (its policy): as a source mod's entry is while
+// its source is not ready. Whether it takes part in a feature is crossSource.ts's to say, not the view's.
+const merged: LyricSource[] = [];
+const mergedById = new Map<unknown, LyricSource>();
+
+const changed = () => {
+    registryVersion += 1;
+    registryListeners.forEach((listener) => {
+        try {
+            listener();
+        } catch (error) {
+            console.warn('[lyricSources] a listener failed', error);
+        }
+    });
+};
+
+const rebuildMerged = () => {
+    const next = [...sources];
+    fallbacksById.forEach(({ source }) => {
+        if (!sourcesById.has(source.id)) insertByRank(next, source);
+    });
+    merged.splice(0, merged.length, ...next);
+    mergedById.clear();
+    next.forEach(source => mergedById.set(source.id, source));
+    changed();
+};
 
 /**
  * Adds a lyric source at its place in the order (a built-in one where BUILT_IN_ORDER puts it, any other after
@@ -141,21 +196,125 @@ export const registerLyricSource = (entry: LyricSourceEntry): (() => void) => {
     const source: LyricSource = Object.freeze({ ...entry });
     const at = sources.findIndex(known => known.id === source.id);
     if (at >= 0) sources[at] = source;
-    else {
-        const rank = rankOf(source.id);
-        const before = sources.findIndex(known => rankOf(known.id) > rank);
-        if (before >= 0) sources.splice(before, 0, source);
-        else sources.push(source);
-    }
+    else insertByRank(sources, source);
     sourcesById.set(source.id, source);
-    registryVersion += 1;
+    rebuildMerged();
     return () => {
         if (sourcesById.get(source.id) !== source) return;
         sources.splice(sources.indexOf(source), 1);
         sourcesById.delete(source.id);
-        registryVersion += 1;
+        rebuildMerged();
     };
 };
+
+/** What a fallback gives besides a lyric source's access. */
+export interface FallbackExtras {
+    /** The chorus ranges of one of the platform's songs, in seconds; none where it has none. */
+    getChorusRanges(songId: number | string): Promise<ChorusRange[]>;
+    /** One of the platform's songs by its id, for its details and cover; null where there is none. */
+    getSongDetail(songId: number | string): Promise<SongResult | null>;
+}
+
+/**
+ * How a fallback is reached: a lyric source's access and the extras, but searched by the words and a limit only. A
+ * fallback's answers are kept and shared (its gate, lyricFallback/gate.ts) by what it was asked, so its search cannot
+ * depend on the song being matched (`target`): the host sorts the candidates for that song itself.
+ */
+export type LyricSourceFallbackAccess = Omit<LyricSourceAccess, 'search'> & FallbackExtras & {
+    search(query: string, limit: number): Promise<SongResult[]>;
+};
+
+/**
+ * Registers the fallback of the platform `entry.id`, or replaces the one of that id. Its entry is in the merged view
+ * (LYRIC_SOURCES, getLyricSource) only while the main layer has no entry of that id. Returns the function that takes
+ * it out again.
+ */
+export const registerLyricSourceFallback = (entry: LyricSourceEntry, access: LyricSourceFallbackAccess): (() => void) => {
+    const fallback = { source: Object.freeze({ ...entry }) as LyricSource, access };
+    fallbacksById.set(fallback.source.id, fallback);
+    rebuildMerged();
+    return () => {
+        if (fallbacksById.get(fallback.source.id) !== fallback) return;
+        fallbacksById.delete(fallback.source.id);
+        rebuildMerged();
+    };
+};
+
+/** The fallback entry of `id`, shown or hidden behind a main-layer entry; undefined where none is registered. */
+export const getLyricSourceFallback = (id: string): LyricSource | undefined => fallbacksById.get(id)?.source;
+
+/**
+ * How urgent a call of a fallback is, for the policy's gate (`reach`) to order its calls by: 'foreground' (playback and
+ * the match windows, the default), 'prefetch' (the next song's lyrics, ahead of time), 'background' (a batch fill).
+ */
+export type LyricSourceFallbackPriority = 'foreground' | 'prefetch' | 'background';
+
+/** A fallback's access while the policy in force has no gate: every call refused, nothing sent; its key as registered. */
+const refusedFallbackAccess = (id: string, access: LyricSourceFallbackAccess): LyricSourceFallbackAccess => {
+    const refuse = () => Promise.reject(new Error(`[lyricSources] the fallback of ${id} has no gate in force: nothing is sent`));
+    return { search: refuse, fetch: refuse, songKey: song => access.songKey(song), getChorusRanges: refuse, getSongDetail: refuse };
+};
+
+/**
+ * How the fallback of `id` is reached, for a call of `priority`: through the policy in force's gate (`reach`), so that
+ * every call of a fallback goes through it; refused, call by call, where the policy has none (the closed one before the
+ * feature installs its own among them); undefined where none is registered.
+ */
+export const getLyricSourceFallbackAccess = (
+    id: string,
+    priority: LyricSourceFallbackPriority = 'foreground',
+): LyricSourceFallbackAccess | undefined => {
+    const access = fallbacksById.get(id)?.access;
+    if (!access) return undefined;
+    return fallbackPolicy.reach ? fallbackPolicy.reach(id, access, priority) : refusedFallbackAccess(id, access);
+};
+
+/** The registered fallbacks' entries, in rank order. */
+export const listLyricSourceFallbacks = (): LyricSource[] => {
+    const list: LyricSource[] = [];
+    fallbacksById.forEach(({ source }) => insertByRank(list, source));
+    return list;
+};
+
+/** Whether a fallback may be asked now: 'on'; 'off' (its switch, the build, the first-run question not answered yet); 'paused' for a while (its own breaker). */
+export type LyricSourceFallbackAvailability = 'on' | 'off' | 'paused';
+
+/** How one call of a source that a fallback stands by for ended: it answered (whatever it answered), or it threw. */
+export type LyricSourceCallOutcome = { ok: true } | { ok: false; error: unknown };
+
+/**
+ * Whether each fallback may be asked now, and whether a source mod is paused by its breaker, so that its fallback stands
+ * in for now. Installed by the fallback's feature. Until one is, and once it is taken out again, no fallback may be
+ * asked (CLOSED_POLICY): nothing is sent before the feature has said it may be (the first-run question answered).
+ */
+export interface LyricSourceFallbackPolicy {
+    availability(id: string): LyricSourceFallbackAvailability;
+    sourcePaused?(id: string): boolean;
+    /** The access a call of the fallback of `id` goes through (the feature's gate). Left out, every call is refused. */
+    reach?(id: string, access: LyricSourceFallbackAccess, priority: LyricSourceFallbackPriority): LyricSourceFallbackAccess;
+    /** Told how each call of the source of `id` ended while a fallback stands by for it (lyricMatchSources.ts), for its breaker. */
+    noteSourceOutcome?(id: string, outcome: LyricSourceCallOutcome): void;
+}
+
+const CLOSED_POLICY: LyricSourceFallbackPolicy = { availability: () => 'off' };
+let fallbackPolicy: LyricSourceFallbackPolicy = CLOSED_POLICY;
+
+/** Puts `policy` in force; returns the function that takes it out again (unless another replaced it since). */
+export const setLyricSourceFallbackPolicy = (policy: LyricSourceFallbackPolicy): (() => void) => {
+    fallbackPolicy = policy;
+    changed();
+    return () => {
+        if (fallbackPolicy !== policy) return;
+        fallbackPolicy = CLOSED_POLICY;
+        changed();
+    };
+};
+
+/** The policy in force. */
+export const getLyricSourceFallbackPolicy = (): LyricSourceFallbackPolicy => fallbackPolicy;
+
+/** Tells the registry's readers that what the policy in force answers has changed (a switch, a breaker). */
+export const noteLyricSourceFallbackPolicyChanged = (): void => changed();
 
 /**
  * How a source is reached where it differs from searching and fetching through its platform's provider
@@ -163,40 +322,54 @@ export const registerLyricSource = (entry: LyricSourceEntry): (() => void) => {
  */
 export const registerLyricSourceAccess = (id: string, access: Partial<LyricSourceAccess>): void => {
     ownAccessById.set(id, access);
-    registryVersion += 1;
+    changed();
 };
 
 /** Takes the access `registerLyricSourceAccess` gave `id` out again, unless another replaced it since (a source mod's, when it stops). */
 export const unregisterLyricSourceAccess = (id: string, access: Partial<LyricSourceAccess>): void => {
     if (ownAccessById.get(id) !== access) return;
     ownAccessById.delete(id);
-    registryVersion += 1;
+    changed();
 };
 
 /** The source's own access (registerLyricSourceAccess), if it registered one. */
 export const getLyricSourceOwnAccess = (id: string): Partial<LyricSourceAccess> | undefined => ownAccessById.get(id);
 
-/** Bumped by every registration and removal (entries and access). */
+/** Bumped by every registration and removal (entries of both layers, access) and by every change of the fallback policy. */
 export const getLyricSourceRegistryVersion = (): number => registryVersion;
+
+/** Calls `listener` whenever the version above is bumped; returns the function that stops it. */
+export const subscribeLyricSourceRegistry = (listener: () => void): (() => void) => {
+    registryListeners.add(listener);
+    return () => {
+        registryListeners.delete(listener);
+    };
+};
 
 BUILT_IN_ENTRIES.forEach(entry => registerLyricSource(entry));
 
-/** The registered sources, in order. A live view: read it when needed. */
-export const LYRIC_SOURCES: readonly LyricSource[] = sources;
+/** The registered sources, in order: the merged view of both layers. A live view: read it when needed. */
+export const LYRIC_SOURCES: readonly LyricSource[] = merged;
 
-/** The registered sources' ids, in order. */
-export const getLyricSourceIds = (): LyricProviderSource[] => sources.map(source => source.id);
+/** The registered sources' ids, in order (both layers). */
+export const getLyricSourceIds = (): LyricProviderSource[] => merged.map(source => source.id);
 
-/** Whether `value` names a registered source. A stored id that is not registered is a missing entry, not an error. */
-export const isLyricProviderSource = (value: unknown): value is LyricProviderSource => sourcesById.has(value);
+/** Whether `value` names a registered source (either layer). A stored id that is not registered is a missing entry, not an error. */
+export const isLyricProviderSource = (value: unknown): value is LyricProviderSource => mergedById.has(value);
 
 /** Whether `value` can be a source's id at all: a stored choice of one is kept, registered now or not. */
 export const isLyricSourceId = (value: unknown): value is LyricProviderSource => (
     typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(value)
 );
 
-/** The registered entry of `id`; undefined for a missing one (its platform not there, a mod not loaded yet). */
-export const getLyricSource = (id: LyricProviderSource): LyricSource | undefined => sourcesById.get(id);
+/**
+ * The registered entry of `id` as the merged view has it (a fallback's where the main layer has none); undefined for a
+ * missing one (its platform not there, a mod not loaded yet).
+ */
+export const getLyricSource = (id: LyricProviderSource): LyricSource | undefined => mergedById.get(id);
+
+/** The main layer's entry of `id` (the host's or a source mod's), never a fallback's. */
+export const getRegisteredLyricSource = (id: LyricProviderSource): LyricSource | undefined => sourcesById.get(id);
 
 /**
  * The source that is the online platform `providerId`: the one whose lyrics a song of that
@@ -205,6 +378,6 @@ export const getLyricSource = (id: LyricProviderSource): LyricSource | undefined
 export const getPlatformLyricSource = (
     providerId: string | null | undefined,
 ): (LyricSource & { id: PlatformLyricSource }) | undefined => {
-    const source = sourcesById.get(providerId);
+    const source = mergedById.get(providerId);
     return source?.platform ? source : undefined;
 };

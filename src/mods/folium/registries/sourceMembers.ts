@@ -114,6 +114,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         prefersOwnWordByWord: 'lyrics@1.prefersOwnWordByWord',
         getChorusRanges: 'lyrics@1.getChorusRanges',
         getAlternateArtistName: 'lyrics@1.getAlternateArtistName',
+        getArtistAliases: 'lyrics@1.getArtistAliases',
     } satisfies Destinations<OnlineLyricsProvider>,
     OnlineSongMetadataProvider: {
         getSongMetadata: 'dto',
@@ -132,6 +133,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         startLogin: 'auth@1.startLogin',
         getLoginForm: 'auth@1.getLoginForm',
         submitLoginForm: 'auth@1.submitLoginForm',
+        submitLoginMethodForm: 'auth@1.submitLoginMethodForm',
         describeLoginFailure: 'auth@1.describeLoginFailure',
         createQr: 'auth@1.createQr',
         openLoginPage: 'auth@1.openLoginPage',

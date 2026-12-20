@@ -5,7 +5,7 @@ import { waitForAppMounted } from '../helpers/appState';
 // test/ui/localPureMusicMark.spec.ts
 // 本地歌曲的「标记为纯音乐」在真实应用里的三条入口与它的后果：
 // - 播放页右侧面板 → 本地页签 → 在线匹配（LyricMatchModal）里的开关：关窗、不重新播放、当前歌词就地清空，
-//   本地页签的歌词来源读作「纯音乐」，再打开窗口按钮变成「取消纯音乐标记」；在同一个窗口里选中并保存一个
+//   本地页签「歌词」一行的来源读作「纯音乐」，再打开窗口按钮变成「取消纯音乐标记」；在同一个窗口里选中并保存一个
 //   酷狗判定为纯音乐（没有歌词行）的候选，也按纯音乐标记保存；
 // - 资料库网格聚焦卡上的铅笔（LocalSongMetadataMatchDialog）：同一个开关，徽标「纯音乐」，取消后本地歌词就地回来；
 // - 命令面板的 playback-toggle-pure-music：只在当前是本地歌曲时出现，执行一次标记、再执行一次取消。
@@ -34,6 +34,9 @@ const boot = async (page: Page, { onlineFirst = false } = {}) => {
     await page.addInitScript((online) => {
         localStorage.setItem('playback_entry_view', 'player');
         localStorage.setItem('playback_entry_view_chosen', 'true');
+        // 固件的文件夹句柄是普通对象，存不进 IndexedDB（DataCloneError）：重载后这个文件夹读作找不到，启动流程
+        // 末尾会弹「重新选择本地文件夹」（localFolderAccessCheck.ts）挡住页面。真实的句柄存得下，这里当作已检查过。
+        localStorage.setItem('folia_local_folder_access_checked', 'true');
         if (online) {
             localStorage.setItem('local_lyrics_priority', 'online');
             localStorage.setItem('auto_use_best_lyric', 'false');
@@ -121,19 +124,29 @@ const expectLyricsCleared = async (page: Page) => {
 
 const panel = (page: Page) => page.getByTestId('unified-panel-surface');
 
+/**
+ * 本地页签「歌词」一行写的来源：这首歌只有一份本地 .lrc，没有可选的几种来源，这一行只写正在用的歌词从哪来
+ * （「歌词文件」或者「纯音乐」），不出分段选择。
+ */
+const expectLyricOrigin = async (page: Page, origin: 'Lyric file' | 'Instrumental') => {
+    const row = panel(page).getByRole('group', { name: 'Lyrics', exact: true });
+    await expect(row.getByText(origin, { exact: true })).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(0);
+};
+
 /** 用面板开关打开播放页右侧面板，切到本地页签。 */
 const openLocalTab = async (page: Page) => {
     if (await panel(page).count() === 0) await page.getByTestId('panel-toggle').click();
     await expect(panel(page)).toBeVisible();
     await panel(page).locator('[data-ponder-panel-tab-button="local"]').click();
-    await expect(panel(page).getByRole('button', { name: 'Match Online' })).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: 'Match lyrics' })).toBeVisible();
 };
 
 const lyricMatchModal = (page: Page) => page.locator('[data-folia-keyboard-window]')
     .filter({ has: page.getByRole('heading', { name: 'Match Data', exact: true }) });
 
 const metadataDialog = (page: Page) => page.getByRole('dialog')
-    .filter({ has: page.getByRole('heading', { name: 'Manual Online Match', exact: true }) });
+    .filter({ has: page.getByRole('heading', { name: 'Match metadata', exact: true }) });
 
 /** 网格「全部歌曲」里聚焦卡上的铅笔（歌名悬停时出现），打开 LocalSongMetadataMatchDialog。 */
 const openMetadataDialog = async (page: Page) => {
@@ -194,11 +207,10 @@ test('the player lyric match window marks the playing song as instrumental in pl
     await boot(page);
     await playFromGrid(page);
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local', { exact: true })).toBeVisible();
-    await expect(panel(page).getByRole('button', { name: 'Instrumental', exact: true })).toHaveCount(0);
+    await expectLyricOrigin(page, 'Lyric file');
     const playing = await playbackSnapshot(page);
 
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     const markButton = lyricMatchModal(page).getByRole('button', { name: 'Mark as instrumental', exact: true });
     await expect(markButton).toHaveAttribute('aria-pressed', 'false');
@@ -213,13 +225,12 @@ test('the player lyric match window marks the playing song as instrumental in pl
         .toEqual({ song: playing.song, audioSrc: playing.audioSrc, view: 'player' });
     expect(await storedSong(page)).toEqual({ markedPureMusic: true, matchedIsPureMusic: true, lyricsSource: 'online' });
 
-    // 本地页签：歌词状态与来源都读作「纯音乐」，选中的是它。
+    // 本地页签：歌词来源读作「纯音乐」。
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local / Instrumental', { exact: true })).toBeVisible();
-    await expect(panel(page).getByRole('button', { name: 'Instrumental', exact: true })).toBeVisible();
+    await expectLyricOrigin(page, 'Instrumental');
 
     // 再打开窗口：按钮变成取消，歌词来源标签读作「纯音乐」。
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     const unmarkButton = lyricMatchModal(page).getByRole('button', { name: 'Unmark instrumental', exact: true });
     await expect(unmarkButton).toHaveAttribute('aria-pressed', 'true');
@@ -232,7 +243,7 @@ test('the player lyric match window marks the playing song as instrumental in pl
     expect((await playbackSnapshot(page)).audioSrc).toBe(playing.audioSrc);
     expect(await storedSong(page)).toEqual({ markedPureMusic: false, matchedIsPureMusic: false, lyricsSource: null });
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local', { exact: true })).toBeVisible();
+    await expectLyricOrigin(page, 'Lyric file');
 });
 
 test('a marked song is not auto-matched when replayed, and the mark survives a reload', async ({ page }) => {
@@ -254,7 +265,7 @@ test('a marked song is not auto-matched when replayed, and the mark survives a r
     expect(searches).toEqual([]);
     await expectLyricsCleared(page);
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local / Instrumental', { exact: true })).toBeVisible();
+    await expectLyricOrigin(page, 'Instrumental');
 
     // 重载：记录还在 IndexedDB 里，资料库里的匹配窗口照样认出它。
     await page.reload();
@@ -302,8 +313,7 @@ test('the library match dialog toggles the mark and the playing song follows in 
     await page.goForward();
     await expect.poll(async () => (await playbackSnapshot(page)).view).toBe('player');
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local', { exact: true })).toBeVisible();
-    await expect(panel(page).getByRole('button', { name: 'Instrumental', exact: true })).toHaveCount(0);
+    await expectLyricOrigin(page, 'Lyric file');
 });
 
 test('the command palette toggles the mark for the current local song only', async ({ page }) => {
@@ -368,7 +378,7 @@ test('saving a provider result that is pure music in the player window marks the
     await playFromGrid(page);
 
     await openLocalTab(page);
-    await panel(page).getByRole('button', { name: 'Match Online' }).click();
+    await panel(page).getByRole('button', { name: 'Match lyrics' }).click();
     await expect(lyricMatchModal(page)).toBeVisible();
     // 网页版没有网易云之后，窗口默认停在 AMLLDB；切到酷狗再挑候选。
     await lyricMatchModal(page).getByRole('button', { name: 'Kugou Music', exact: true }).click();
@@ -380,5 +390,5 @@ test('saving a provider result that is pure music in the player window marks the
     await expectLyricsCleared(page);
     expect((await playbackSnapshot(page)).song).toBe('Midnight Train');
     await openLocalTab(page);
-    await expect(panel(page).getByTitle('Local / Instrumental', { exact: true })).toBeVisible();
+    await expectLyricOrigin(page, 'Instrumental');
 });

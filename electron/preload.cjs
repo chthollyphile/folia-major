@@ -141,6 +141,22 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('wallpaper-accessibility-suggested', listener);
     },
     getGpuPreferenceState: () => ipcRenderer.invoke('gpu-preference-state'),
+    // Windows（#1506，可选）：主进程自己登记的 SMTC（electron/systemMediaControls/）。
+    systemMediaControls: {
+        getStatus: () => ipcRenderer.invoke('smtc:get-status'),
+        setState: (state) => ipcRenderer.invoke('smtc:state', state),
+        setArtwork: (trackKey, artwork) => ipcRenderer.invoke('smtc:artwork', trackKey, artwork),
+        onCommand: (callback) => {
+            const listener = (_event, command) => callback(command);
+            ipcRenderer.on('smtc:command', listener);
+            return () => ipcRenderer.removeListener('smtc:command', listener);
+        },
+        onStatus: (callback) => {
+            const listener = (_event, status) => callback(status);
+            ipcRenderer.on('smtc:status', listener);
+            return () => ipcRenderer.removeListener('smtc:status', listener);
+        },
+    },
     getWallpaperDisplays: () => ipcRenderer.invoke('wallpaper-displays-get'),
     setWallpaperDisplay: (displayId) => ipcRenderer.invoke('wallpaper-display-set', displayId),
     onWallpaperDisplaysChanged: (callback) => {

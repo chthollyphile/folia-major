@@ -8,15 +8,16 @@ import type { PonderRelativeRect, PonderViewportRect } from '../../../types/pond
 // 各管各的几何表，合并时不在同一个文件里抢行。
 //
 // 坐标系与 ponderSurfaceGeometry 相同：「所属容器的 0..1」。page 是整块合成界面；缝里的东西相对各自那一档的缝。
-// 宽度按真实比例取：页面约 1066px 宽（1440 视口的 74%）时，首页窄缝 120px ≈ 0.12、完整信息条 300px ≈ 0.28、
-// 书脊 64px ≈ 0.06、列表面板 420px ≈ 0.40。
+// 宽度按真实比例取：页面约 1066px 宽（1440 视口的 74%）时，首页宽信息条 272px ≈ 0.255、完整信息条 300px ≈ 0.28、
+// 书脊 64px ≈ 0.06、列表面板 420px ≈ 0.40。首页画的是视口 ≥ 1100px 时的宽信息条（书背 + 目录页），
+// 更窄的窗口退回 120px 的窄缝，教程不画那一档。
 
 /** 合成界面在视口里的位置。与 Lattice / 网格页教程同一块，切教程时画面不跳。 */
 export const BRAVAIS_SEAM_PAGE_RECT: PonderViewportRect = { left: 0.5, top: 0.11, width: 0.74, height: 0.64, anchorX: 'center' };
 
 /** 各档缝在 page 里的宽度。 */
 export const BRAVAIS_SEAM_WIDTHS = {
-    home: 0.12,
+    home: 0.255,
     full: 0.28,
     spine: 0.06,
     panel: 0.40,
@@ -109,42 +110,116 @@ export const bravaisWallTileRect = (
     };
 };
 
-/** 首页窄缝（120px）里的各块，相对首页窄缝。从上到下：书库、折叠、页签、中段（二级切换 / 直达）、账户、工具格。 */
-const homeTab = (index: number): PonderRelativeRect => ({ left: 0.3, width: 0.4, top: 0.118 + index * 0.07, height: 0.062 });
+/*
+ * 首页宽信息条（272px）的排版先按 272 × 704 的缝量像素（页面 1066 × 704 时缝的大小），再换成缝的 0..1。
+ * 横向就是真实的像素：左栏书背 76px，右栏目录页左右各留 12 / 14px；纵向比真实界面（视口 900 高、底下还让着播放条）
+ * 压紧一些，行距和图标都小一号。
+ */
+const SEAM_PX_W = 272;
+const SEAM_PX_H = 704;
+const sx = (px: number) => Math.round((px / SEAM_PX_W) * 10000) / 10000;
+const sy = (px: number) => Math.round((px / SEAM_PX_H) * 10000) / 10000;
 
-/** 工具格（搜索、设置 / 队列、⋯）与它上面的账户入口。舞台开着时工具格顶上多一整行，账户入口跟着上移。 */
-const homeDock = (stage: boolean) => {
-    const toolsTop = stage ? 0.80 : 0.868;
+/** 书背的宽度；目录页从这里起。 */
+const SPINE_PX = 76;
+/** 书背上的一颗图标（工具、折叠）：以书背中线为轴的正方形。 */
+const spineIcon = (top: number, size = 34): PonderRelativeRect => (
+    { left: sx(SPINE_PX / 2 - size / 2), top: sy(top), width: sx(size), square: true }
+);
+/** 书背上一段竖着的区域（页签、工具列、头像）：比图标两侧各宽 5px。 */
+const spineBand = (top: number, height: number): PonderRelativeRect => (
+    { left: sx(16), width: sx(SPINE_PX - 32), top: sy(top), height: sy(height) }
+);
+/** 目录页里的一行（章名、目录行、小节）：左右贴着目录页的留白。 */
+const pageRow = (top: number, height: number): PonderRelativeRect => (
+    { left: sx(SPINE_PX + 12), right: sx(14), top: sy(top), height: sy(height) }
+);
+
+/** 竖排页签：一格 58px 高、间距 6px，从 90px 起。第五格留给模组的首页页面。 */
+const homeTab = (index: number): PonderRelativeRect => ({ left: sx(20), width: sx(36), top: sy(90 + index * 64), height: sy(58) });
+
+/** 目录行：28px 高、间距 2px，从章名下面 62px 起。 */
+const TOC_TOP = 62;
+const TOC_PITCH = 30;
+const tocRow = (index: number): PonderRelativeRect => pageRow(TOC_TOP + index * TOC_PITCH, 28);
+/** 一组小节（直达、本页工具）：一行小节名（16px，含下面的空）加每项一行 28px。合成界面按这个比例分行。 */
+export const BRAVAIS_HOME_GROUP_ROWS = { caption: 16, row: 28 } as const;
+const groupHeight = (rows: number) => BRAVAIS_HOME_GROUP_ROWS.caption + rows * BRAVAIS_HOME_GROUP_ROWS.row;
+/** 直达接在目录（sections 行）下面，隔 10px。 */
+const jumpsRect = (sections: number, rows: number) => pageRow(TOC_TOP + sections * TOC_PITCH + 10, groupHeight(rows));
+/** 本页工具贴着目录页底（bottom）往上排。 */
+const pageToolsRect = (rows: number, bottom: number) => pageRow(bottom - groupHeight(rows), groupHeight(rows));
+
+/** 本页工具的行数：在线页签（歌单页）是过滤当前页、有限墙模式；本地多出目录、导入文件夹、刷新。 */
+export const BRAVAIS_HOME_PAGE_TOOL_ROWS = { online: 2, local: 5 } as const;
+
+/** 目录页底（也是工具列最下面一颗的底边）：登录了在 680px，没登录时让到腰封上面。 */
+const PAGE_BOTTOM_PX = 680;
+const PAGE_BOTTOM_GUEST_PX = 606;
+
+/**
+ * 书背底部的账户入口与 app 工具一列（搜索、设置、队列、⋯；舞台开着时最上面多一颗舞台），以及目录页底
+ * （本页工具贴着它往上排）。三种：登录了（头像在工具列上面）、舞台开着、没登录（头像换成横跨两栏的腰封，
+ * 工具列和本页工具都让到腰封上面）。account 在没登录时就是腰封。
+ */
+const homeDock = (mode: 'signed-in' | 'stage' | 'guest') => {
+    const guest = mode === 'guest';
+    const size = 34;
+    const pitch = 38;
+    const bottom = guest ? PAGE_BOTTOM_GUEST_PX : PAGE_BOTTOM_PX;
+    const at = (fromBottom: number) => bottom - size - fromBottom * pitch;
+    const toolsTop = at(mode === 'stage' ? 4 : 3);
+    /** 头像在工具列上面，隔一道短线。 */
+    const avatarTop = toolsTop - 14 - size;
     return {
-        stageRow: { left: 0.14, right: 0.14, top: 0.80, height: 0.055 },
-        tools: { left: 0.1, right: 0.1, top: toolsTop - 0.008, bottom: 0.008 },
-        search: { left: 0.14, top: stage ? 0.868 : toolsTop, width: 0.32, square: true },
-        settings: { left: 0.54, top: stage ? 0.868 : toolsTop, width: 0.32, square: true },
-        queue: { left: 0.14, top: stage ? 0.93 : toolsTop + 0.062, width: 0.32, square: true },
-        more: { left: 0.54, top: stage ? 0.93 : toolsTop + 0.062, width: 0.32, square: true },
-        account: { left: 0.1, right: 0.1, top: stage ? 0.715 : 0.782, height: 0.072 },
+        stage: spineIcon(at(4), size),
+        tools: spineBand(toolsTop - 4, bottom - toolsTop + 8),
+        search: spineIcon(at(3), size),
+        settings: spineIcon(at(2), size),
+        queue: spineIcon(at(1), size),
+        more: spineIcon(at(0), size),
+        account: guest
+            ? { left: 0, right: 0, top: sy(620), height: sy(52) }
+            : spineBand(avatarTop, size + 6),
+        /** 书背地脚那道细线（工具列下面；没登录时在腰封上面）。 */
+        footRule: { left: sx(14), width: sx(SPINE_PX - 28), top: sy(guest ? 612 : 692), height: sy(1) },
     } satisfies Record<string, PonderRelativeRect>;
 };
 
-export const BRAVAIS_HOME_DOCK = homeDock(false);
-export const BRAVAIS_HOME_DOCK_STAGE = homeDock(true);
+export const BRAVAIS_HOME_DOCK = homeDock('signed-in');
+export const BRAVAIS_HOME_DOCK_STAGE = homeDock('stage');
+export const BRAVAIS_HOME_DOCK_GUEST = homeDock('guest');
+
+const { online: ONLINE_TOOL_ROWS, local: LOCAL_TOOL_ROWS } = BRAVAIS_HOME_PAGE_TOOL_ROWS;
 
 export const BRAVAIS_HOME_SEAM_GEOMETRY = {
-    title: { left: 0.3, width: 0.4, top: 0.028, height: 0.022 },
-    fold: { left: 0.38, top: 0.066, width: 0.24, square: true },
-    tabs: { left: 0.26, right: 0.26, top: 0.112, height: 0.356 },
+    /** 左栏书背（略深的一整条）与右栏目录页。 */
+    spine: { left: 0, top: 0, bottom: 0, width: sx(SPINE_PX) },
+    contents: { left: sx(SPINE_PX), right: 0, top: 0, bottom: 0 },
+    /** 书背天头那道细线。 */
+    spineHead: { left: sx(14), width: sx(SPINE_PX - 28), top: sy(10), height: sy(1) },
+    title: { left: sx(18), width: sx(40), top: sy(22), height: sy(14) },
+    fold: spineIcon(44, 28),
+    tabs: spineBand(86, 4 * 64 + 58 + 8),
     /** 一级页签的位置（首页两级页签的组：Folia、当前在线音源、本地、Navidrome，示意图画前四个；第五个位置留给模组的首页页面）。 */
     tab: [homeTab(0), homeTab(1), homeTab(2), homeTab(3), homeTab(4)],
-    /** 二级切换（本地四行）：激活那一项写出竖排文字，其余只有图标。 */
-    sections: { left: 0.3, width: 0.4, top: 0.482, height: 0.18 },
-    /** 直达入口：并排的两列竖排小字，上面一道短分隔线（有二级切换时）。 */
-    shortcuts: { left: 0.22, right: 0.22, top: 0.672, height: 0.1 },
-    /** 过滤输入位：只在正在输入或有过滤词时出现，在导航区与账户入口之间。 */
-    filter: { left: 0.07, right: 0.07, top: 0.728, height: 0.045 },
-    /** 过滤中，直达入口被输入位往上顶。 */
-    shortcutsFiltering: { left: 0.22, right: 0.22, top: 0.612, height: 0.1 },
-    /** 「⋯」菜单：从工具格上方弹出。 */
-    menuPopup: { left: 0.035, right: 0.035, top: 0.6, height: 0.255 },
+    /** 章名：当前页签的全名，下面一道细线。 */
+    heading: pageRow(18, 34),
+    /** 目录式的二级切换，一项一行（序号、全名、图标）：在线页签四行，本地三行。 */
+    section: [tocRow(0), tocRow(1), tocRow(2), tocRow(3)],
+    /** 本地那一页的目录（三行），教程高亮的是它。 */
+    sections: pageRow(TOC_TOP - 2, 3 * TOC_PITCH + 2),
+    /** 「直达」：本地一项（全部歌曲），接在三行目录下面；在线页签两项，接在四行目录下面。 */
+    shortcuts: jumpsRect(3, 1),
+    shortcutsOnline: jumpsRect(4, 2),
+    /** 「本页工具」：本地五行、在线两行，贴着目录页底；没登录时让到腰封上面。 */
+    pageTools: pageToolsRect(LOCAL_TOOL_ROWS, PAGE_BOTTOM_PX),
+    pageToolsOnline: pageToolsRect(ONLINE_TOOL_ROWS, PAGE_BOTTOM_PX),
+    pageToolsGuest: pageToolsRect(ONLINE_TOOL_ROWS, PAGE_BOTTOM_GUEST_PX),
+    /** 过滤输入位：只在正在输入或有过滤词时出现，在本页工具上面。 */
+    filter: pageRow(PAGE_BOTTOM_PX - groupHeight(ONLINE_TOOL_ROWS) - 8 - 28, 28),
+    /** 「⋯」菜单：从「⋯」上方弹出，从书背往目录页伸，盖在本页工具上。 */
+    menuPopup: { left: sx(8), width: sx(200), top: sy(558), height: sy(80) },
 } satisfies Record<string, PonderRelativeRect | PonderRelativeRect[]>;
 
 /** 首页的搜索态：缝展开成完整宽度（300px），相对那一档的缝。 */

@@ -3,6 +3,7 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
 
 declare global {
   const __COMMIT_HASH__: string;
@@ -19,6 +20,10 @@ declare global {
   const __APP_VERSION_LABEL__: string;
   const __APP_RELEASE_CHANNEL__: string;
   const __DOCKER_STACK_VERSION__: string;
+  /** The platforms the anonymous lyric fallback may stand in for in this build (dev/build/lyricFallbackPlatforms.mjs). */
+  const __LYRIC_FALLBACK_PLATFORMS__: string[];
+  /** Every platform the anonymous lyric fallback knows (shared/lyricFallbackHosts.mjs), carried by this build or not. */
+  const __LYRIC_FALLBACK_KNOWN_PLATFORMS__: string[];
 
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {
@@ -90,6 +95,8 @@ declare global {
     statusText: string;
     headers: Record<string, string>;
     bodyText: string;
+    /** A request of the lyric fallback the relay answered itself: refused (not in the table) or failed (not reached). */
+    relay?: 'refused' | 'failed';
   }
 
   // 内嵌后端的诊断快照（electron/loginBackendIpc.cjs 的 get-login-diagnostics）。报告会原样贴进 issue；
@@ -851,6 +858,18 @@ declare global {
           source: 'setting' | 'command-line';
           activeGpu: string | null;
       } | null>;
+      /**
+       * Windows（#1506，可选）：主进程自己登记的 SMTC。getStatus 说这次运行用的是哪一份系统媒体控制（不是主窗口问时为 null）；
+       * 不活动时主进程不理推来的状态和封面。
+       */
+      systemMediaControls?: {
+          getStatus: () => Promise<NativeSmtcStatus | null>;
+          setState: (state: NativeSmtcState) => Promise<void>;
+          setArtwork: (trackKey: string, artwork: NativeSmtcArtwork | null) => Promise<void>;
+          onCommand: (callback: (command: NativeSmtcCommand) => void) => () => void;
+          /** 主进程在窗口上登记成没成（第一次推活动状态时登记）。 */
+          onStatus: (callback: (status: { registered: boolean }) => void) => () => void;
+      };
       /** The connected displays and the display chosen for wallpaper mode. null when the asking page is not the main window. */
       getWallpaperDisplays?: () => Promise<ElectronWallpaperDisplaysState | null>;
       /** Chooses a connected display by id, or automatic with null; a running wallpaper moves at once. Answers the new state. */
@@ -920,6 +939,8 @@ declare global {
           method?: string;
           headers?: Record<string, string>;
           body?: string;
+          /** 'fallback': a request of the anonymous lyric fallback, let through by shared/lyricFallbackHosts.mjs only. */
+          use?: 'fallback';
         },
       ) => Promise<ElectronLyricProxyResponse>;
       /** 内嵌后端（音源模组 api.diagnostics 登记的）的诊断快照；没有内嵌后端的 provider 回 null。 */

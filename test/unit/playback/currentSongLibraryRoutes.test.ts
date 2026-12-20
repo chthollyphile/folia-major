@@ -23,6 +23,8 @@ const env = vi.hoisted(() => ({
     songs: [] as unknown[],
     /** Local song ids whose automatic match runs, each held until its promise resolves. */
     matchGate: new Map<string, Promise<unknown>>(),
+    /** A local song's latest record as the match reads it, when it differs from the one the player holds. */
+    latestRecord: new Map<string, unknown>(),
     /** `<song id>#<nth reading>` of a local file's lyrics, held until its promise resolves. */
     lyricsGate: new Map<string, Promise<unknown>>(),
     lyricsReadings: new Map<string, number>(),
@@ -88,7 +90,23 @@ vi.mock('@/services/localMusicService', () => ({
         env.detail(`wait cover asset ${song.id}`);
         return song;
     },
-    matchLyrics: async (song: { id: string }) => { env.note(`wait match ${song.id}`); await env.matchGate.get(song.id); },
+}));
+// The match decides inside whether to match, as the real one does (local lyrics first, nothing matched before), with
+// the songs that may be matched at all named by the gate.
+const needsLyricMatch = (song: LocalSong) => (
+    !song.markedPureMusic && !song.hasLocalLyrics && !song.hasEmbeddedLyrics
+    && !song.matchedLyrics && !song.matchedIsPureMusic && env.matchGate.has(song.id)
+);
+vi.mock('@/services/localLyricsMatch', () => ({
+    matchLocalSongLyrics: async (given: LocalSong, options: { onRead?: (song: LocalSong) => void; onMatching?: () => void } = {}) => {
+        const song = (env.latestRecord.get(given.id) as LocalSong | undefined) ?? given;
+        options.onRead?.(song);
+        if (!needsLyricMatch(song)) return null;
+        options.onMatching?.();
+        env.note(`wait match ${song.id}`);
+        await env.matchGate.get(song.id);
+        return null;
+    },
 }));
 vi.mock('@/utils/lyrics/localSongMatchContext', async importOriginal => ({
     ...await importOriginal<typeof import('@/utils/lyrics/localSongMatchContext')>(),
@@ -157,7 +175,7 @@ const { usePlaybackStore } = await import('@/stores/usePlaybackStore');
 const { askForSong, dropPlaysInFlight, makeSongCurrent, startPlay } = await import('@/components/app/playback/currentSong');
 const { currentTime } = await import('@/stores/motionSignals');
 const { PlayerState } = await import('@/types');
-const { useStatusMessageStore } = await import('@/stores/useStatusMessageStore');
+const { useStatusMessageStore, STATUS_LOADING_DELAY_MS } = await import('@/stores/useStatusMessageStore');
 const { retireBlobUrl } = await import('@/services/playbackBlobUrls');
 const { clearPlaybackRepresentationsForTests, registerPlaybackRepresentation } = await import('@/services/playbackRecovery/representationRegistry');
 const { buildLocalSourceRevision } = await import('@/services/playbackRecovery/sourceRevision');
@@ -180,6 +198,7 @@ const localSong = (id: string, title: string): LocalSong => ({
 } as LocalSong);
 const localOne = localSong('l1', 'L1');
 const localTwo = localSong('l2', 'L2');
+const lyricless = (song: LocalSong): LocalSong => ({ ...song, hasLocalLyrics: false });
 const navidromeSong = {
     id: 'n1', name: 'N1', artists: [], album: { id: 0, name: '' }, durationMs: 1000,
     isNavidrome: true, navidromeData: { id: 'n1', title: 'N1' },
@@ -193,6 +212,7 @@ beforeEach(() => {
     resetPlaybackStore();
     env.songs = [localOne, localTwo];
     env.matchGate.clear();
+    env.latestRecord.clear();
     env.lyricsGate.clear();
     env.lyricsReadings.clear();
     env.unreadable.clear();
@@ -281,8 +301,10 @@ describe('playing a local file and the current song', () => {
         const { refs, watch, library } = mount();
         const match = deferred();
         env.matchGate.set('l1', match.promise);
+        // Playing matches lyrics only, so the file must lack its own for a match to run.
+        env.songs = [lyricless(localOne), localTwo];
 
-        await library.onPlayLocalSong(localOne);
+        await library.onPlayLocalSong(lyricless(localOne));
         await settle();
         expect(watch.log.at(-1)).toBe('wait match l1 | song=L1 key=local:l1');
         await library.onPlayLocalSong(localTwo);
@@ -395,7 +417,8 @@ describe('refreshing the local library and the current song', () => {
         const { refs, library, setIsLyricsLoading } = mount();
         // The file's match is still running, so its play has not cleared the loading flag yet.
         env.matchGate.set('l1', new Promise(() => {}));
-        await library.onPlayLocalSong(localOne);
+        env.songs = [lyricless(localOne), localTwo];
+        await library.onPlayLocalSong(lyricless(localOne));
         await settle();
         expect(setIsLyricsLoading.mock.calls).toEqual([[true]]);
         expect(refs.shouldAutoPlay.current).toBe(true);
@@ -1224,5 +1247,39 @@ describe('a play moved to the other engine: where it starts, whether it plays, a
         await settle();
         expect(refs.pendingResumeTimeRef.current).toBeNull();
         expect(currentTime.get()).toBe(0);
+    });
+});
+
+describe('the lyric match of a local file at its play and the record shown', () => {
+    /** L1's latest record: its file got lyrics of its own and a filled title since the player read it. */
+    const filled = (): LocalSong => ({
+        ...localOne,
+        hasLocalLyrics: true,
+        title: 'L1 filled',
+        importedMetadata: { ...localOne.importedMetadata, title: 'L1 filled' },
+    } as LocalSong);
+
+    it('shows the latest record the match read even when it decided not to match', async () => {
+        const { library } = mount();
+        // The record the player holds would be matched; the latest no longer needs it.
+        env.matchGate.set('l1', Promise.resolve());
+        env.latestRecord.set('l1', filled());
+
+        await library.onPlayLocalSong(lyricless(localOne));
+        await settle();
+
+        expect(usePlaybackStore.getState().currentSong).toMatchObject({ name: 'L1 filled' });
+        // Not matched: the listener is not told the lyrics are being matched.
+        expect(useStatusMessageStore.getState().message?.text).not.toBe('status.matchingLyrics');
+    });
+
+    it('tells the listener the lyrics are being matched when the latest record needs a match', async () => {
+        const { library } = mount();
+        env.matchGate.set('l1', new Promise(() => {}));
+        await library.onPlayLocalSong(lyricless(localOne));
+        await settle();
+        // A loader of the song's own card, shown only once the match has run a while.
+        await new Promise(resolve => setTimeout(resolve, STATUS_LOADING_DELAY_MS + 20));
+        expect(useStatusMessageStore.getState().message).toMatchObject({ type: 'info', activity: 'loading', text: 'status.matchingLyrics', channel: 'playback-load' });
     });
 });

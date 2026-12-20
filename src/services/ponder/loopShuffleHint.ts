@@ -1,7 +1,7 @@
 import { Lightbulb } from 'lucide-react';
 import i18n from '../../i18n/config';
 import { usePonderStore } from '../../stores/usePonderStore';
-import { setStatusMessage, useStatusMessageStore } from '../../stores/useStatusMessageStore';
+import { dismissStatusChannel, setStatusMessage, useStatusMessageStore } from '../../stores/useStatusMessageStore';
 
 // src/services/ponder/loopShuffleHint.ts
 // 连点循环按钮时的「想找随机播放吗」提示。
@@ -88,8 +88,9 @@ const presentHint = () => {
         actionLabel: i18n.t('status.loopShuffleHintAction'),
         actionIcon: Lightbulb,
         durationMs: HINT_DURATION_MS,
+        channel: 'play-mode-hint',
         onAction: () => {
-            setStatusMessage(null);
+            dismissStatusChannel('play-mode-hint');
             usePonderStore.getState().openPonder('queue-shuffle');
         },
     });

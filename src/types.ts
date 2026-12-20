@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { LineRenderHints } from './utils/lyrics/renderHints';
 import type { LyricProviderSource } from './utils/lyrics/lyricSources';
 import type { MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
+import type { LocalSongLyricSearchMisses, LocalSongMetadataMatchState } from './types/localLibrary';
 
 export interface LyricRuby {
   text: string;
@@ -1135,7 +1136,7 @@ export type MonetBackgroundLayout = 'full-overlay' | 'half-pane-gradient';
 export type MonetBackgroundWashColorMode = 'theme' | 'custom';
 export type NomandBackgroundSource = 'cover-derived' | 'uploaded-global';
 export type NomandBackgroundDitheringType = '2x2' | '4x4' | '8x8';
-export type NomandBackgroundEffect = 'dithering' | 'fluted-glass' | 'paper-texture' | 'halftone-dots' | 'lens-distortion';
+export type NomandBackgroundEffect = 'dithering' | 'fluted-glass' | 'paper-texture' | 'halftone-dots' | 'lens-distortion' | 'ascii';
 export type LatentBackgroundDisplayMode = 'dithering' | 'mesh' | 'both';
 export type LatentBackgroundColorSource = 'cover-theme' | 'cover-only';
 export type MonetAudioStyle = 'bar' | 'line';
@@ -1194,6 +1195,12 @@ export interface NomandBackgroundTuning {
   lensDistortionSpread: number;
   lensDistortionBulge: number;
   lensDistortionDispersion: number;
+  /** ASCII effect: CSS pixels per glyph pixel (a glyph is 5×7), in half steps; drawn rounded to whole device pixels. */
+  asciiScale: number;
+  /** ASCII effect: how far the strokes sway; 0 holds them still. */
+  asciiMotion: number;
+  asciiOriginalColors: boolean;
+  asciiInverted: boolean;
   overlayEnabled: boolean;
   overlayOpacity: number;
 }
@@ -1282,6 +1289,10 @@ export const DEFAULT_NOMAND_BACKGROUND_TUNING: NomandBackgroundTuning = {
   lensDistortionSpread: 0.45,
   lensDistortionBulge: 0.3,
   lensDistortionDispersion: 0.65,
+  asciiScale: 2.5,
+  asciiMotion: 0.1,
+  asciiOriginalColors: true,
+  asciiInverted: false,
   overlayEnabled: true,
   overlayOpacity: 0.35,
 };
@@ -1382,21 +1393,58 @@ export enum PlayerState {
   PAUSED = 'PAUSED',
 }
 
+/**
+ * Which stream of toasts a message belongs to: a channel holds at most one card, and a new message on it
+ * replaces that card where it stands instead of stacking another. Every channel is named here and only here.
+ */
+export type StatusChannel =
+  /** Starting a song: its loader, its result, its failure, the skip countdown, a click-to-play. */
+  | 'playback-load'
+  /** A best-lyrics match the listener asked for, and its result. */
+  | 'best-lyric-match'
+  /** The loop mode and the queue shuffle. */
+  | 'play-mode'
+  /** The hint that offers the loop and shuffle tutorial. */
+  | 'play-mode-hint'
+  /** Personal FM's mode. */
+  | 'fm-mode'
+  | 'volume'
+  | 'replay-gain'
+  /** Hiding and showing the player's controls. */
+  | 'player-chrome'
+  /** The lyric style switched. */
+  | 'visualizer-mode'
+  /** The song's cover theme being made and its result. */
+  | 'song-theme'
+  /** Songs added to, inserted into, removed from or cleared out of the queue. */
+  | 'queue-edit'
+  | 'sleep-timer'
+  /** Liking the song (or taking the like back), and its failure. */
+  | 'like'
+  /** One setting's switch, by its storage key: flipping it back and forth keeps one card. */
+  | `setting:${string}`;
+
 export interface StatusMessage {
+  /** The stream this message belongs to (see StatusChannel). */
+  channel?: StatusChannel;
   /** Shows a decorative loader beside the visible status text. */
   activity?: 'loading' | 'success' | 'error';
   /** Keeps one loader mounted while its strokes morph into the result. */
   activityId?: number;
   type: 'error' | 'success' | 'info';
+  /** The main title. Stays fixed while the toast lives. */
   text: string;
+  /** The subtitle under the main title: a short, permanent second line. */
+  subtitle?: string;
   /** A second line under the text: what to do about it. */
   note?: string;
   /** Words quoted from outside the app (a platform's own answer), with their code. */
   quote?: { text: string; code?: string };
   /** A count down to the action happening on its own (the skip to the next song): its line ("5 秒后跳到下一首"),
    *  the whole seconds left and the whole time, so the action button fills over it without stepping. Kept out
-   *  of `text` so the toast stays the same one while it counts. */
-  countdown?: { text: string; seconds: number; totalMs: number };
+   *  of `text` so the toast stays the same one while it counts. `isRunning`: whether its timer still runs;
+   *  only a running count keeps its place against a result said in its channel (sayStatusResult). */
+  countdown?: { text: string; seconds: number; totalMs: number; isRunning?: () => boolean };
   /** The online platform the message is about: its mark stands before the text, in place of the type's icon. */
   providerId?: OnlineProviderId;
   nonce?: number;
@@ -1539,6 +1587,7 @@ export interface LocalSong {
   titleOrigin: import('./types/localLibrary').LocalSongTitleOrigin;
   importedMetadata: import('./types/localLibrary').LocalSongImportedMetadata;
   onlineMetadata?: import('./types/localLibrary').LocalSongOnlineMetadata;
+  metadataMatchState?: LocalSongMetadataMatchState;
   trackNumber?: number;
   discNumber?: number;
   embeddedMetadataVersion?: number;
@@ -1561,6 +1610,7 @@ export interface LocalSong {
   markedPureMusic?: boolean; // User marked the song as instrumental: automatic lyric matching never runs for it
   folderName?: string; // Name of the folder if imported via folder import
   noAutoMatch?: boolean; // If true, do not attempt to auto-match metadata
+  lyricSearchMisses?: LocalSongLyricSearchMisses; // Automatic lyric searches in a row that found nothing
   matchedLyricsSource?: LyricProviderSource;
   matchedLyricsProviderPlatform?: AmllDbPlatform;
 
@@ -1605,6 +1655,8 @@ export interface LocalLibrarySnapshotNode {
 export interface LocalLibrarySnapshot {
   rootFolderName: string;
   ignoredFolderPaths?: string[];
+  /** Every .foliaignore the scan read, as root-prefixed paths like the tree's (`Root/sub/.foliaignore`). Absent in snapshots saved before it was recorded: read as none until the next scan. */
+  ignoreFilePaths?: string[];
   lyricFormatOrder?: import('./utils/lyrics/localLyricFormatOrder').LocalLyricFileFormat[]; // Sidecar lyric format order this scan used; undefined = default order
   scannedAt: number;
   tree: LocalLibrarySnapshotNode;
@@ -1652,6 +1704,9 @@ export interface UnifiedSong extends SongResult {
   foliaOriginalKey?: string;
   isLocal?: boolean;
   localRef?: import('./types/localLibrary').LocalSongReference;
+  // A local song without a cover of its own: `album.coverUrl` is its album's cover, lent for display
+  // (services/playbackAdapters.ts applyLocalAlbumCoverFallback), not the song's. Swapped when the album's changes.
+  albumCoverFallback?: boolean;
   isNavidrome?: boolean;
   navidromeData?: any;
 }

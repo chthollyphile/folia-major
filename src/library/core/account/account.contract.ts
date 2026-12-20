@@ -28,6 +28,7 @@ import type {
  * - resolving-methods：正在等 provider 说它有哪几种登录方式（`resolveLoginMethods`）；
  * - choosing-method：provider 声明了多种方式、还没选，不向平台要码（QQ 两步式的第一步）；
  * - ready：在浏览器里确认的登录，等用的人按「打开浏览器」（沿着平台那一列走不会开出浏览器）；
+ * - form：选中的那一种方式自带表单（`LoginMethod.form`），窗口给表单，什么都没开始；
  * - loading：正在要二维码或开始浏览器登录；waiting / scanned / confirmed / expired / error：平台报的状态（`LoginState`）；
  * - checking：账号读到了，正在做平台声明的登录后检查（`checkAfterLogin`），之后要么完成，要么停在配置清单上。
  */
@@ -35,6 +36,7 @@ export type LibraryLoginPhase =
     | 'resolving-methods'
     | 'choosing-method'
     | 'ready'
+    | 'form'
     | 'loading'
     | LoginState['state']
     | 'checking';
@@ -223,11 +225,11 @@ export type LibrarySwitchCancelResult =
 
 /**
  * startLogin 的结局。started 只表示会话已经建立：step=choosing-method 停在选方式，step=ready 等用的人打开浏览器，
- * step=started 已开始要码或开始浏览器登录；之后的进度（含开始失败）都在快照里。superseded：登录方式还没解析完
+ * step=form 先选上的方式自带表单、等用的人填，step=started 已开始要码或开始浏览器登录；之后的进度（含开始失败）都在快照里。superseded：登录方式还没解析完
  * 就有更新的 startLogin（或关掉了）。
  */
 export type LibraryStartLoginResult =
-    | { status: 'started'; providerId: OnlineProviderId; sessionId: number; step: 'choosing-method' | 'ready' | 'started' }
+    | { status: 'started'; providerId: OnlineProviderId; sessionId: number; step: 'choosing-method' | 'ready' | 'form' | 'started' }
     | { status: 'superseded'; providerId: OnlineProviderId }
     | { status: 'unavailable'; providerId: OnlineProviderId; reason: LibraryProviderUnavailableReason };
 
@@ -359,9 +361,9 @@ export interface LibraryAccountController {
     /**
      * 表单式登录完整链路（FormLogin 提交时调用）：先提交表单（provider 的 submitLoginForm，失败抛错由表单显示），
      * 成功后读账号、走和扫码确认一样的收尾链路，返回完成结局。读账号失败（refresh-failed）：token 已存，
-     * 登录窗口据结局显示提示而不是静默。
+     * 登录窗口据结局显示提示而不是静默。`methodId`：提交的是这一种登录方式自带的表单（submitLoginMethodForm）。
      */
-    submitFormLogin(providerId: OnlineProviderId, values: Record<string, string>): Promise<LibraryLoginCompletion>;
+    submitFormLogin(providerId: OnlineProviderId, values: Record<string, string>, methodId?: string): Promise<LibraryLoginCompletion>;
     /** 只对已登录的平台；先经宿主问用的人，答应后把这个平台的歌移出播放器，再走宿主注入的登出。 */
     logout(providerId: OnlineProviderId): Promise<LibraryLogoutResult>;
     /** 只对有账号的平台：重新读它的账号、歌单与红心（面板账户页与登录窗口账号那一幅的「同步数据」）。 */
@@ -447,8 +449,11 @@ export type LibraryAccountRefreshReason = 'sign-in' | 'switch' | 'sync';
 export type LibraryProviderAccountPort = {
     /** 读这个平台的账号；sign-in 时回 false 表示确认了却没有人登录着（失败），sync 时回 false 表示没读全。从不 reject。 */
     refresh(providerId: OnlineProviderId, reason: LibraryAccountRefreshReason): Promise<boolean>;
-    /** 提交表单式登录（FormLogin 渲染的字段，走 provider 的 submitLoginForm）。失败抛错，由表单显示。 */
-    submitLoginForm(providerId: OnlineProviderId, values: Record<string, string>): Promise<void>;
+    /**
+     * 提交表单式登录（FormLogin 渲染的字段，走 provider 的 submitLoginForm；给了 `methodId` 时是那一种登录方式
+     * 自带的表单，走 submitLoginMethodForm）。失败抛错，由表单显示。
+     */
+    submitLoginForm(providerId: OnlineProviderId, values: Record<string, string>, methodId?: string): Promise<void>;
     /** 退出这个平台的登录：账号离开、平台被告知、存着的账号去掉。 */
     logout(providerId: OnlineProviderId): Promise<void>;
     /** 退出之前问用的人；removesSongs：播放器里有这个平台的歌（退出时会被移出）。回 false 就不退。 */

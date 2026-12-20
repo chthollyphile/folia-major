@@ -53,7 +53,7 @@
 - 性质从模块对外的承诺写（文件头、调用方依赖的东西），不照着实现再写一遍。
 - 观察值只放决定后续行为的东西；只增不减的计数换成相对关系，状态空间才走得完。模型要断言 `exhausted`，走不完时写明深度为什么够。
 - 模型查出的问题按 bug 处理：修代码，不放宽性质。
-- 跑法：`npm run test:formal`（也在 `npm run test:unit` 里）。
+- 跑法：日常改动跑 `npm run test:formal:changed`（只跑被改动波及的模型，`dev/formal/changedModels.mjs`），提交 PR 前或改了共用部分跑全量 `npm run test:formal`（也在 `npm run test:unit` 里）；CI 跑全量。
 
 ### 注释
 
@@ -67,7 +67,7 @@
 ### 目录
 
 - **一个功能的代码放在一起。** 先按功能分，再按代码种类（界面、状态、数据读取）分：功能之外只留几个接入点，删掉那一处和接入点，功能就删干净了。例子：`src/components/login/`、`src/components/app/home/explore/`。
-- 只服务一个变体（一个平台、一种后端、一种设备）的代码放在那个变体那里，两个功能都用到才挪去共用的地方。一个平台是一个音源模组，放在 `sources/<id>/`，目录名是它在受信表 `electron/modSystem/builtinSources.cjs` 里认领的短 id；宿主的 `src/services/onlineMusic/`、`electron/` 里不给平台开目录。
+- 只服务一个变体（一个平台、一种后端、一种设备）的代码放在那个变体那里，两个功能都用到才挪去共用的地方。一个平台是一个音源模组，放在 `sources/<id>/`，目录名是它在受信表 `electron/modSystem/builtinSources.cjs` 里认领的短 id；宿主的 `src/services/onlineMusic/`、`electron/` 里不给平台开目录。平台的匿名保底（只取歌词、元数据、副歌，模组不在时顶替）是唯一放在 `sources/` 之外的平台代码，位置是 `packages/lyric-fallback/src/<id>/`。
 - 入口文件只做组装：新行为不写进 `src/App.tsx`，放进相邻的 `components/app/*`、hooks、stores、services。
 - 什么时候加子目录、哪些文件不能挪、怎么挪、文件大小的警戒值，见 `file-modularization`。
 

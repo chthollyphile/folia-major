@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { type ConfigEnv, type UserConfig, type ViteDevServer } from 'vite';
+import { type ConfigEnv, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { commandPinyinPlugin } from './dev/pinyin/commandPinyinPlugin.mjs';
 import { traditionalLocalePlugin } from './dev/i18n/traditionalLocalePlugin.mjs';
@@ -8,129 +8,22 @@ import { webSourcePlugin } from './dev/sources/webSourcePlugin.mjs';
 import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
+import { lyricFallbackPlatformsPlugin, lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
+import { devLyricProxyPlugin } from './dev/lyricRelay/devLyricProxyPlugin.mjs';
+import { LYRIC_FALLBACK_PLATFORMS } from './shared/lyricRelay.mjs';
 import { VitePWA } from 'vite-plugin-pwa';
 import { execSync } from 'child_process';
 import { createHash } from 'crypto';
 import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const claudeFolder = path.join(__dirname, '.claude');
 
-const LYRIC_PROXY_CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
-  'Access-Control-Allow-Headers': [
-    'X-CSRF-Token',
-    'X-Requested-With',
-    'Accept',
-    'Accept-Version',
-    'Content-Length',
-    'Content-MD5',
-    'Content-Type',
-    'Date',
-    'X-Api-Version',
-    'KG-Rec',
-    'KG-RC',
-    'KG-CLIENTTIMEMS',
-    'mid',
-    'x-router',
-  ].join(', '),
-};
-
-const LYRIC_PROXY_IGNORED_FORWARD_HEADERS = ['host', 'connection', 'content-length', 'origin', 'referer'];
-
-function isAllowedLyricProxyHost(hostname: string): boolean {
-  return hostname === 'qq.com' || hostname.endsWith('.qq.com') ||
-    hostname === 'y.gtimg.cn' ||
-    hostname === 'kugou.com' || hostname.endsWith('.kugou.com') ||
-    hostname === 'kgimg.com' || hostname.endsWith('.kgimg.com');
-}
-
-function setLyricProxyCorsHeaders(res: import('http').ServerResponse): void {
-  Object.entries(LYRIC_PROXY_CORS_HEADERS).forEach(([key, value]) => {
-    res.setHeader(key, value);
-  });
-}
-
-function sendLyricProxyJson(res: import('http').ServerResponse, statusCode: number, body: unknown): void {
-  setLyricProxyCorsHeaders(res);
-  res.statusCode = statusCode;
-  res.setHeader('Content-Type', 'application/json');
-  res.end(JSON.stringify(body));
-}
-
-function readDevRequestBody(req: import('http').IncomingMessage): Promise<Uint8Array<ArrayBuffer>> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-    req.on('end', () => resolve(new Uint8Array(Buffer.concat(chunks))));
-    req.on('error', reject);
-  });
-}
-
-function devLyricProxyPlugin() {
-  return {
-    name: 'folia-dev-lyric-proxy',
-    apply: 'serve' as const,
-    configureServer(server: ViteDevServer) {
-      server.middlewares.use(async (req, res, next) => {
-        const requestUrl = new URL(req.url ?? '/', 'http://localhost');
-        if (requestUrl.pathname !== '/api/lyric-proxy') {
-          next();
-          return;
-        }
-
-        if (req.method === 'OPTIONS') {
-          setLyricProxyCorsHeaders(res);
-          res.statusCode = 200;
-          res.end();
-          return;
-        }
-
-        const targetUrlStr = requestUrl.searchParams.get('url');
-        if (!targetUrlStr) {
-          sendLyricProxyJson(res, 400, { error: 'Missing url parameter' });
-          return;
-        }
-
-        try {
-          const targetUrl = new URL(targetUrlStr);
-          if (!isAllowedLyricProxyHost(targetUrl.hostname)) {
-            sendLyricProxyJson(res, 403, { error: 'Forbidden: Domain not allowed' });
-            return;
-          }
-
-          const headers = new Headers();
-          for (const [key, value] of Object.entries(req.headers)) {
-            if (!LYRIC_PROXY_IGNORED_FORWARD_HEADERS.includes(key.toLowerCase()) && value) {
-              headers.set(key, Array.isArray(value) ? value.join(', ') : value);
-            }
-          }
-
-          const hasBody = ['POST', 'PUT', 'PATCH'].includes(req.method ?? '');
-          const response = await fetch(targetUrl.toString(), {
-            method: req.method,
-            headers,
-            body: hasBody ? await readDevRequestBody(req) : undefined,
-          });
-
-          setLyricProxyCorsHeaders(res);
-
-          res.statusCode = response.status;
-          res.statusMessage = response.statusText;
-          const contentType = response.headers.get('content-type');
-          if (contentType) {
-            res.setHeader('Content-Type', contentType);
-          }
-
-          const buffer = Buffer.from(await response.arrayBuffer());
-          res.end(buffer);
-        } catch (error) {
-          console.error('Vite lyric proxy request failed:', error);
-          sendLyricProxyJson(res, 500, { error: 'Proxy request failed', details: String(error) });
-        }
-      });
-    },
-  };
+// The watcher hands its ignore functions native paths, with either separator; path.relative
+// compares them case-insensitively on Windows.
+function isInClaudeFolder(file: string): boolean {
+  const relative = path.relative(claudeFolder, path.resolve(__dirname, file));
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`);
 }
 
 export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig> {
@@ -193,6 +86,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
   const appVersionLabel = process.env.APP_VERSION_LABEL?.trim() || 'Realeco';
   const appReleaseChannel = process.env.APP_RELEASE_CHANNEL?.trim().toLowerCase() || 'realeco';
   const dockerStackVersion = process.env.DOCKER_STACK_VERSION?.trim() || '';
+  // The platforms the anonymous lyric fallback may stand in for (dev/build/lyricFallbackPlatforms.mjs).
+  const lyricFallbackPlatforms = resolveLyricFallbackPlatforms(process.env);
 
   // The /__folia_cover/ route (public/folia-cover-sw.js) runs inside the PWA worker instead of as a
   // worker of its own: a scope holds one registration, so a second script at '/' replaced sw.js and
@@ -269,9 +164,12 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
         // .claude holds the git worktrees of parallel sessions, each a full checkout of the repo:
         // watched, they cost one handle per file (hundreds of thousands on Windows), and setting
         // those up starves the dev server for minutes before it answers the first page.
+        // Only the .claude folder next to this config is left out: a session's dev server runs from
+        // its own worktree under <repo>/.claude/worktrees/, so a glob such as **/.claude/** matches
+        // every file it serves and hot reload never fires. The other worktrees are not under its root.
         // dist-mods/ is the build output of the source mods (dev/sources/build.mjs --watch rewrites it); the app's
         // main process reloads it, the page never imports it.
-        ignored: ['**/release/**', '**/models/**', '**/.claude/**', '**/dist-mods/**'],
+        ignored: ['**/release/**', '**/models/**', '**/dist-mods/**', isInClaudeFolder],
       },
     },
     plugins: [
@@ -281,6 +179,10 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       webSourcePlugin(),
       icuFoliaDataPlugin(),
       nebbiaStrokesPlugin(),
+      // Only the fallback platforms this build carries are bundled (virtual:folia-lyric-fallback-platforms).
+      lyricFallbackPlatformsPlugin({ platforms: lyricFallbackPlatforms }),
+      // The desktop build leaves the fallback's list in dist/, for the installer's to be checked against.
+      ...(process.env.ELECTRON === 'true' ? [lyricFallbackStampPlugin(lyricFallbackPlatforms)] : []),
       react(),
       VitePWA({
         registerType: 'autoUpdate',
@@ -302,6 +204,15 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
             options: {
               cacheName: 'folia-lucide-icons',
               expiration: { maxEntries: 400 },
+            },
+          }, {
+            // Tune's pixel font (~780 KB) is only fetched when that style is used, so it is cached then rather than
+            // precached for everyone; content-hashed like the icons, so a cached copy serves offline as-is.
+            urlPattern: /\/assets\/[^/]+\.fpx$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'folia-tune-font',
+              expiration: { maxEntries: 4 },
             },
           }],
           // API navigations must reach the deployment platform instead of the SPA shell. Opening a
@@ -336,13 +247,18 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       '__APP_VERSION__': JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version),
       '__APP_VERSION_LABEL__': JSON.stringify(appVersionLabel),
       '__APP_RELEASE_CHANNEL__': JSON.stringify(appReleaseChannel),
-      '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion)
+      '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion),
+      '__LYRIC_FALLBACK_PLATFORMS__': JSON.stringify(lyricFallbackPlatforms),
+      // Every platform the fallback knows, carried or not: only the ids, so the relay's table stays out of the page.
+      '__LYRIC_FALLBACK_KNOWN_PLATFORMS__': JSON.stringify(LYRIC_FALLBACK_PLATFORMS)
     },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
         // 音源模组共用的纯函数（packages/folium-source-kit），宿主和 sources/ 都从包的入口取。
         '@folia/folium-source-kit': path.resolve(__dirname, './packages/folium-source-kit/src/index.ts'),
+        // 宿主的匿名歌词保底（packages/lyric-fallback），只有 src/services/lyricFallback/ 取（D133）。
+        '@folia/lyric-fallback': path.resolve(__dirname, './packages/lyric-fallback/src/index.ts'),
       }
     }
   };

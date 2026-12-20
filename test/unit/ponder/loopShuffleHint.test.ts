@@ -239,6 +239,7 @@ describe('noteLoopButtonPress（按真实按钮的调用顺序：切循环 → �
         vi.advanceTimersByTime(1500);
         useStatusMessageStore.getState().message?.onAction?.();
         expect(usePonderStore.getState().session?.targetId).toBe('queue-shuffle');
-        expect(useStatusMessageStore.getState().message).toBeNull();
+        // Only the hint's own card closes; the loop mode's toast under it stays.
+        expect(useStatusMessageStore.getState().entries.map(entry => entry.message.channel)).toEqual(['play-mode']);
     });
 });

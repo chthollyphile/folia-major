@@ -94,7 +94,7 @@ describe('handleSetLoopMode', () => {
         expect(useStatusMessageStore.getState().message).toMatchObject({
             type: 'success',
             text: i18n.t('player.loopOne'),
-            nonce: expect.any(Number),
+            channel: 'play-mode',
         });
     });
 

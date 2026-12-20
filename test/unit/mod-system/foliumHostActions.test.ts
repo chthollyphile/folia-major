@@ -244,7 +244,7 @@ describe('folium volume, mute and repeat mode', () => {
         useStatusMessageStore.setState({ message: null });
         useAudioSettingsStore.getState().handleToggleLoopMode();
         const fromButton = useStatusMessageStore.getState().message;
-        expect(fromMod).toMatchObject({ type: 'success', nonce: expect.any(Number) });
+        expect(fromMod).toMatchObject({ type: 'success', channel: 'play-mode' });
         expect({ type: fromMod?.type, text: fromMod?.text }).toEqual({ type: fromButton?.type, text: fromButton?.text });
 
         useStatusMessageStore.setState({ message: null });

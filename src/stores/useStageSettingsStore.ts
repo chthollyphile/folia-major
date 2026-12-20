@@ -120,6 +120,8 @@ export const useStageSettingsStore = create<StageSettingsState>((set, get) => ({
             setStatusMessage({
                 type: 'info',
                 text: i18n.t('notifications.' + (nowEnabled ? 'stageModeOn' : 'stageModeOff')),
+                // One card for the stage mode, whichever of its two sources was switched.
+                channel: 'setting:enable_now_playing_stage',
             });
         }
     },
