@@ -36,6 +36,13 @@ const END_TOLERANCE_SEC = 0.75;
  */
 const REPEAT_WRAP_SLACK_SEC = 3;
 /**
+ * A player that goes on to a track of its own while the one it was told to play sounds this close
+ * to its end has finished it (a crossfade begins the next track up to 12 s early, and a player
+ * without an end event may say so only by moving on): the queue moves on instead of a pause. At
+ * most half of a short track, so a change mid-track is still one.
+ */
+const MOVED_ON_END_SLACK_SEC = 15;
+/**
  * A window that handed its player over is destroyed once its replacement shows, a second or two
  * later. Still here after this long, it was not replaced (the main process refused or gave up the
  * rebuild): it follows the player again.
@@ -318,8 +325,18 @@ const applyStatus = (status: ProviderExternalPlaybackStatus, sampledAtMs: number
         // rather than let a song Folia knows nothing about keep sounding under Folia's controls.
         if (!current.foreign) {
             current.foreign = true;
-            console.warn('[ExternalPlayback] the player has another track; it is paused');
             void omni.pauseExternalPlayback(current.song).catch(() => {});
+            // Only from a track that was sounding (or buffering) up to its end: one the listener
+            // paused there and then changed in the player's own window is not finished.
+            const reachedSec = current.clock.read();
+            const durationNow = current.durationSec;
+            if ((current.playing || current.starting) && durationNow !== null
+                && reachedSec >= durationNow - Math.min(MOVED_ON_END_SLACK_SEC, durationNow / 2)) {
+                console.info('[ExternalPlayback] the player went on to a track of its own at the end: the track ended', { songKey: current.songKey, reachedSec, durationSec: durationNow });
+                markEnded(durationNow);
+                return;
+            }
+            console.warn('[ExternalPlayback] the player has another track; it is paused', { reachedSec, durationSec: durationNow });
             markPaused(positionSec);
             emit({ type: 'foreign-track' });
         }
