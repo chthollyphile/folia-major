@@ -22,6 +22,11 @@ const parseTrackId = value => {
     return match ? match[1] : null;
 };
 
+const parseSkipTrackId = cmd => (
+    parseTrackId(cmd.track?.uri)
+    ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null)
+);
+
 const normalizeTrackIds = list => {
     if (!Array.isArray(list)) return [];
     const ids = [];
@@ -480,13 +485,11 @@ function parseDealerCommand(message, nowMs = Date.now()) {
         case 'resume':
             return { type: 'resume' };
         case 'skip_next': {
-            const trackId = parseTrackId(cmd.track?.uri)
-                ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null);
+            const trackId = parseSkipTrackId(cmd);
             return trackId ? { type: 'next', trackId } : { type: 'next' };
         }
         case 'skip_prev': {
-            const trackId = parseTrackId(cmd.track?.uri)
-                ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null);
+            const trackId = parseSkipTrackId(cmd);
             return trackId ? { type: 'previous', trackId } : { type: 'previous' };
         }
         case 'seek_to': {
@@ -527,6 +530,7 @@ function parseDealerCommand(message, nowMs = Date.now()) {
             const trackId = parseTrackId(cmd.track?.uri) ?? parseTrackId(cmd.uri);
             return trackId ? { type: 'enqueue', trackId } : null;
         }
+        // Only single-track append is supported via enqueue; batch queue edits, reordering, and removals are not mirrored.
         case 'set_queue': {
             const nextTracks = Array.isArray(cmd.next_tracks) ? cmd.next_tracks : [];
             let trackId = null;
