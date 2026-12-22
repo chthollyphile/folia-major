@@ -523,6 +523,23 @@ function parseDealerCommand(message, nowMs = Date.now()) {
             if (trackId) return { type: 'play', trackId, positionMs };
             return resolvePlayContext(cmd, positionMs);
         }
+        case 'add_to_queue': {
+            const trackId = parseTrackId(cmd.track?.uri) ?? parseTrackId(cmd.uri);
+            return trackId ? { type: 'enqueue', trackId } : null;
+        }
+        case 'set_queue': {
+            const nextTracks = Array.isArray(cmd.next_tracks) ? cmd.next_tracks : [];
+            let trackId = null;
+            for (const item of nextTracks) {
+                const isQueued = item?.metadata?.is_queued === 'true'
+                    || item?.metadata?.is_queued === true
+                    || item?.provider === 'queue';
+                if (!isQueued) continue;
+                const parsed = parseTrackId(item?.uri);
+                if (parsed) trackId = parsed;
+            }
+            return trackId ? { type: 'enqueue', trackId } : null;
+        }
         default:
             return null;
     }

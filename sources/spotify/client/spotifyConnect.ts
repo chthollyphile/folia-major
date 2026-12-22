@@ -61,6 +61,7 @@ export type SpotifyConnectCommand =
     | { type: 'transfer'; trackId?: string; positionMs?: number; paused?: boolean }
     | { type: 'cede' }
     | { type: 'play'; trackId: string; positionMs: number }
+    | { type: 'enqueue'; trackId: string }
     | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number }
     | { type: 'playPlaylistUid'; playlistId: string; trackUid: string; positionMs: number };
 
@@ -347,6 +348,13 @@ export function startSpotifyConnect(
         }
     };
 
+    const enqueueSpotifyTrack = async (trackId: string) => {
+        if (!TRACK_ID.test(trackId)) return;
+        const results = await folium.omni.resolveSongs([{ source: 'spotify', id: trackId }]);
+        if (results.length === 0 || results[0].status !== 'found') return;
+        folium.playback.enqueue(results[0].song);
+    };
+
     const transferToFolia = async (trackId: string | undefined, positionMs: number, paused: boolean) => {
         suppressNextPauseReport = false;
         const state = folium.playback.getState();
@@ -410,6 +418,9 @@ export function startSpotifyConnect(
                     break;
                 case 'play':
                     await playSpotifyTrack(raw.trackId, raw.positionMs);
+                    break;
+                case 'enqueue':
+                    await enqueueSpotifyTrack(raw.trackId);
                     break;
                 case 'playContext': {
                     const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);
