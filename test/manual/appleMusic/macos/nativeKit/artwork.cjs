@@ -33,7 +33,7 @@ module.exports=function artwork(pid){
     return request
 }
 function readArtwork(pid){
-    return new Promise(resolve=>execFile('/usr/bin/osascript',['-e',script,pid],{maxBuffer:22*1024*1024,timeout:5500},(err,raw)=>{
+    return new Promise(resolve=>execFile('/usr/bin/osascript',['-e',script,pid],{maxBuffer:22*1024*1024,timeout:3500,killSignal:'SIGKILL'},(err,raw)=>{
         try{
             if(err)throw err
             const hex=raw.trim().match(/^«data ....([a-fA-F0-9]+)»$/)?.[1]

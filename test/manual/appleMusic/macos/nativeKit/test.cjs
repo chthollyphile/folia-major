@@ -893,3 +893,118 @@ test('a queued skip cannot interrupt the web song that took over',async()=>{
         assert.equal(r.current,null)
     }
 })
+
+test('screen credits can differ without changing the local title or catalogue lyric identity',async()=>{
+    const track={...one,title:'天與地',artist:'Paul Wong',album:'Collection',durationMs:206000}
+    const tv={...catalog,title:'天與地(剧集《天與地》主题曲)',artists:[{name:'Paul Wong'}],durationMs:208000}
+    const other={...tv,id:'99',artists:[{name:'Faye Wong'}],title:'天與地'}
+    const window=new EventTarget()
+    const api=snippet('follow.js','({followMacTrack,macLyrics,chooseMacSong})',{window,CustomEvent,setTimeout,clearTimeout,
+        host:()=>({call:async()=>null}),searchAppleMusic:async()=>({items:[other,tv]}),
+        getAppleMusicTtml:async s=>'timed '+s.id})
+    const match=api.chooseMacSong(track,[other,tv])
+    assert.equal(match.id,tv.id)
+    assert.equal(match.title,track.title)
+    assert.equal(match.album.name,'Collection')
+    await api.followMacTrack(track,true)
+    assert.equal(await api.macLyrics({id:'i.Mac'+track.pid,data:{macPid:track.pid,macFollow:true}}),'timed 23')
+    for(const bad of ['天與地 (Live)','天與地 (Remix)','天與地 (现场版主题曲)','天與地 (國語版)','天與地 (Karaoke)','天與地 (伴奏)','天與地 (Acoustic)']){
+        assert.equal(api.chooseMacSong(track,[{...tv,title:bad}]),null)
+    }
+    assert.equal(api.chooseMacSong(track,[tv,{...tv,id:'102'}]),null)
+    assert.equal(api.chooseMacSong(track,[{...tv,durationMs:209000}]),null)
+    assert.equal(api.chooseMacSong(track,[other]),null)
+})
+test('Folia script conversion disambiguates a traditional title by album and duration',()=>{
+    const window=new EventTarget()
+    snippet('renderer.js','null',{window,bTe:s=>s.replaceAll('無','无').replaceAll('這','这').replaceAll('見','见')})
+    const select=snippet('follow.js','chooseMacSong',{window,CustomEvent})
+    const track={...one,title:'无悔这一生(无线电视剧《香港云起时》主题曲)',artist:'Beyond',album:'真的见证'}
+    const item={...catalog,title:'無悔這一生 (無綫電視劇「香港雲起時」主題曲)',artists:[{name:'Beyond'}],album:{name:'真的見证'}}
+    const other={...item,id:'75',album:{name:'精选'}}
+    assert.equal(select(track,[other,item]).id,item.id)
+    assert.equal(select({...track,album:''},[other,item]),null)
+    assert.equal(select({...track,artist:'歌手'},[item]),null)
+})
+
+test('stalled Music bounds the backlog, keeps the last position and never replays a queued skip',async()=>{
+    const {r,join,calls,set,advance,modes}=linkFixture()
+    await r.start({op:'status'})
+    await join(one)
+    set(Object.assign(Error('slow'),{code:'MUSIC_TIMEOUT'}))
+    const reads=Array.from({length:24},()=>r.request('playbackStatus'))
+    const skip=r.start({op:'next',pid:one.pid})
+    const seek=r.request('seek',{seconds:15})
+    for(const result of await Promise.all(reads)){
+        assert.equal(result.data.positionMs,one.positionMs)
+        assert.equal(result.data.isPlaying,false)
+        assert.equal(result.data.state,3)
+    }
+    assert.equal((await skip).error,'unresponsive')
+    assert.equal((await seek).ok,false)
+    assert.equal(r.stalled,true)
+    assert.equal(modes.at(-1),'等待「音乐」恢复')
+    assert.equal((await r.request('resume')).ok,false)
+    advance(1900)
+    await r.request('playbackStatus')
+    assert.equal(calls.length,3)
+    advance(150)
+    await r.request('playbackStatus')
+    assert.equal(calls.length,4)
+    set(two)
+    advance(3900)
+    await r.request('playbackStatus')
+    assert.equal(calls.length,4)
+    advance(150)
+    const replies=await Promise.all([r.request('playbackStatus'),r.request('playbackStatus')])
+    assert.equal(replies.filter(x=>x.data.macChange).length,1)
+    assert.equal(r.stalled,false)
+    assert.equal(r.current.pid,two.pid)
+    assert.equal(calls.length,5)
+    assert.ok(calls.every(x=>x==='status'))
+})
+test('a lost osascript exit callback cannot hold the command lane or dispatch a fallback play',async()=>{
+    let timeout,config,finish
+    const run=snippet('router.cjs','music',{__dirname,module:{},require:id=>id==='node:path'?path:{
+        execFile:(bin,args,options,callback)=>{config=options;finish=callback}
+    },setTimeout:(fn,ms)=>{timeout={fn,ms}},clearTimeout:()=>{}})
+    const result=run({op:'status'})
+    assert.equal(config.killSignal,'SIGKILL')
+    assert.ok(config.timeout<=1600&&timeout.ms>config.timeout&&timeout.ms<2000)
+    timeout.fn()
+    await assert.rejects(result,{code:'MUSIC_TIMEOUT'})
+    finish(null,JSON.stringify(one))
+})
+test('a failed native library lookup can recover on demand without starting web audio',async()=>{
+    let now=0,slow=true
+    const events=[]
+    const r=createRouter({request:()=>assert.fail('unexpected web playback')},async args=>{
+        events.push(args.op)
+        if(slow)throw Object.assign(Error('timeout'),{code:'MUSIC_TIMEOUT'})
+        return args.op==='library'?[one]:args.op==='status'?{state:'stopped'}:one
+    },()=>{},()=>now)
+    const play=()=>r.request('playSong',{catalogId:'1',mac:one})
+    assert.equal((await play()).ok,false)
+    assert.equal((await play()).ok,false)
+    slow=false
+    now=2100
+    assert.equal((await play()).data.native,true)
+    assert.deepEqual(events,['library','status','library','play'])
+})
+test('a lost passive queue read can be retried and its late result cannot replace the new snapshot',async()=>{
+    let release,calls=0
+    const data=title=>JSON.stringify({items:[{title,by:'artist',index:2}],count:3})
+    const q=createQueue(()=>({...one,follow:true}),()=>assert.fail(),async request=>{
+        assert.equal(JSON.parse(request).op,'read')
+        if(!calls++)return new Promise(resolve=>{release=resolve})
+        return data('fresh')
+    },70)
+    const read=()=>q({pid:one.pid,op:'read'})
+    assert.equal((await read()).error,'timeout')
+    const result=await read()
+    assert.equal(result.items[0].title,'fresh')
+    release(data('late'))
+    await new Promise(resolve=>setImmediate(resolve))
+    const top=await q({pid:one.pid,op:'top',version:result.version,offset:0})
+    assert.equal(top.items[0].title,'fresh')
+})

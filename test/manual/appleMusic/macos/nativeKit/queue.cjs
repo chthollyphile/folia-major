@@ -9,7 +9,16 @@ module.exports=function createQueue(current,next,native=s=>require('./musicqueue
     const call=async request=>{
         const budgetMs=Math.floor(deadline-performance.now())
         if(budgetMs<=0)return {error:'timeout'}
-        return JSON.parse(await native(JSON.stringify({...request,budgetMs})))
+        const task=native(JSON.stringify({...request,budgetMs}))
+        // A read can be abandoned safely. Keep writes serialized until the
+        // native worker answers, even when the caller has already timed out.
+        if(!['read','probe','advance','check'].includes(request.op))return JSON.parse(await task)
+        let timer
+        try{
+            const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),Math.max(0,budgetMs-2))})
+            const result=await Promise.race([task,timeout])
+            return result===null?{error:'timeout'}:JSON.parse(result)
+        }finally{clearTimeout(timer)}
     }
     const valid=pid=>{const a=current();return !!pid&&a?.follow===true&&a.pid===pid&&a.pending==null}
     const changed={error:'changed'}
@@ -122,6 +131,7 @@ module.exports=function createQueue(current,next,native=s=>require('./musicqueue
         if(remaining<=0)return skipped()
         const song=await next(pid,Date.now()+remaining)
         if(song?.error==='skipTimeout')return skipped()
+        if(song?.error==='unresponsive')return {error:'unresponsive'}
         return song?.pid?{switching:true}:changed
     }
     return async request=>{

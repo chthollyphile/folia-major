@@ -4,6 +4,8 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <unistd.h>
 #include <pthread.h>
+#include <libproc.h>
+#include <string.h>
 #ifndef QUEUE_FIXTURE
 #include <node_api.h>
 #endif
@@ -278,11 +280,37 @@ static BOOL isQueueHead(NSArray *rows,NSInteger index){
  return NO;
 }
 static NSDictionary *readApp(id app,NSDictionary *request);
+// Do not rely on an AppKit application list from a libuv worker. On a
+// background Folia window it can be empty even while Music is responding.
+// Cache only a pid, checking its exact system executable before every AX call.
+static BOOL isMusic(pid_t pid){
+ char path[PROC_PIDPATHINFO_MAXSIZE]={0};
+ return pid>0&&proc_pidpath(pid,path,sizeof(path))>0&&
+   strcmp(path,"/System/Applications/Music.app/Contents/MacOS/Music")==0;
+}
+static pid_t musicPid(void){
+ static pid_t cached;
+ if(isMusic(cached))return cached;
+ int size=proc_listpids(PROC_UID_ONLY,getuid(),NULL,0);
+ if(size<=0||size>16*1024*1024)return 0;
+ size+=128*sizeof(pid_t);
+ NSMutableData *buffer=[NSMutableData dataWithLength:size];
+ pid_t *pids=buffer.mutableBytes;
+ int count=proc_listpids(PROC_UID_ONLY,getuid(),pids,size)/(int)sizeof(pid_t);
+ for(int i=0;i<count;i++){
+   char name[64]={0};
+   if(proc_name(pids[i],name,sizeof(name))>0&&strcmp(name,"Music")==0&&isMusic(pids[i])){
+     cached=pids[i];
+     return cached;
+   }
+ }
+ return 0;
+}
 static NSDictionary *readQueue(NSDictionary *request){
  if(!AXIsProcessTrusted())return ERR(@"permission");
- NSRunningApplication *music=[NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.Music"].firstObject;
- if(!music)return ERR(@"closed");
- AXUIElementRef el=AXUIElementCreateApplication(music.processIdentifier);
+ pid_t pid=musicPid();
+ if(!pid)return ERR(@"closed");
+ AXUIElementRef el=AXUIElementCreateApplication(pid);
  if(!el)return ERR(@"closed");
  return readApp(CFBridgingRelease(el),request);
 }

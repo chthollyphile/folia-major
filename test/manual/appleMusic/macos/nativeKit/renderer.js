@@ -1,4 +1,11 @@
-/* global Qs, U, X, Z, q -- Provided by the pinned Folia client bundle at the insertion point in build.cjs. */
+/* global bTe, Qs, U, X, Z, q -- Provided by the pinned Folia client bundle at the insertion point in build.cjs. */
+// Use Folia's existing OpenCC converter. Only metadata for duration-compatible candidates crosses this event.
+window.addEventListener('folia-mac-fold',({detail})=>{
+    const values=detail?.values
+    if(Array.isArray(values)&&values.length<=78&&values.every(s=>typeof s==='string'&&s.length<=1024)){
+        detail.folded=values.map(s=>bTe(s))
+    }
+})
 // Included in the pinned renderer bundle. Reuse Folia's own setting rows and switches.
 // eslint-disable-next-line no-unused-vars -- Referenced by the host code in build.cjs after insertion.
 let macPrefs=null, macCachedFollow=false

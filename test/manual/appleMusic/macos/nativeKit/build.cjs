@@ -46,6 +46,7 @@ let b=archive.toString('utf8',base+off,base+off+entry.size)
 b=edit(b,'var cJ=500,',kit('renderer.js')+'\n'+kit('queue-panel.js')+'\nvar cJ=500,')
 const shortcutMatch=b.match(/load:\(\)=>l\(\(\)=>import\(`\.\/QueueSurfaceView-[^)]*\),[^;]+?import\.meta\.url\)/)
 if(!shortcutMatch)throw Error('Patch mismatch QueueSurfaceView')
+if(!b.includes('bTe=yTe({from:`t`,to:`cn`})'))throw Error('Patch mismatch OpenCC')
 const shortcut=shortcutMatch[0]
 b=edit(b,shortcut,shortcut+'.then(macQueueSurface)')
 b=edit(b,'buildMatches:({context:e,query:t})=>Ope(Cb(e,t),t,e)','buildMatches:({context:e,query:t})=>e.shared.currentSong?.sourceRef?.providerData?.macFollow?[]:Ope(Cb(e,t),t,e)')

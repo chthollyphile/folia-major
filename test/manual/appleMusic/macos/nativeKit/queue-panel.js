@@ -145,7 +145,7 @@ function MacQueue({currentSong,queueScrollRef,shouldScrollToCurrent:open,query='
     const muted='var(--st-t3)',accent='var(--st-accent)',normal='var(--st-t1)'
     const compact={whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',display:'block'}
     const button={padding:'4px 7px',fontSize:12,borderRadius:6,color:'var(--st-t2)',flexShrink:0,cursor:'pointer'}
-    const error=({ambiguous:'请直接在「音乐」中调整这个位置',permission:'请在系统设置中允许 Folia Native 控制「音乐」',hidden:'待播清单已收起',manualOpen:'请在「音乐」中手动展开待播清单，再刷新',closed:'「音乐」未打开',changed:'队列已变化，正在重新读取…',busy:'正在读取「音乐」…',menu:'无法打开歌曲菜单',menuTimeout:'等待歌曲菜单超时，未插播',skipTimeout:'切歌超时，未执行切歌。已完成的插播仍保留',unavailableAction:'「音乐」暂不支持此操作',unconfirmed:'操作结果未知，请核对「音乐」队列，勿重复操作',timeout:'「音乐」响应超时，正在重试…'})[data.error]||'暂时无法读取待播清单'
+    const error=({unresponsive:'「音乐」暂时无响应，已暂停队列操作，恢复后将自动核对',ambiguous:'请直接在「音乐」中调整这个位置',permission:'请在系统设置中允许 Folia Native 控制「音乐」',hidden:'待播清单已收起',manualOpen:'请在「音乐」中手动展开待播清单，再刷新',closed:'「音乐」未打开',changed:'队列已变化，正在重新读取…',busy:'正在读取「音乐」…',menu:'无法打开歌曲菜单',menuTimeout:'等待歌曲菜单超时，未插播',skipTimeout:'切歌超时，未执行切歌。已完成的插播仍保留',unavailableAction:'「音乐」暂不支持此操作',unconfirmed:'操作结果未知，请核对「音乐」队列，勿重复操作',timeout:'「音乐」响应超时，正在重试…'})[data.error]||'暂时无法读取待播清单'
     const locked=!!(data.acting||data.error||data.provisional)
     function row(song,i){
         const now=i<0

@@ -110,13 +110,13 @@ module.exports=function install(api,client){
         }
         return settings()
     })
-    const queue=require('./queue.cjs')(()=>!closed&&router.current,async (pid,deadlineMs)=>{
+    const queue=require('./queue.cjs')(()=>!closed&&!router.stalled&&router.current,async (pid,deadlineMs)=>{
         const song=await router.start({op:'next',pid,deadlineMs})
         if(!closed&&song?.pid)api.rpc.send('macFollow',song)
         return song
     })
-    api.rpc.handle('macQueue',queue)
-    api.rpc.handle('macArt',pid=>router.current?.pid===pid?require('./artwork.cjs')(pid):null)
+    api.rpc.handle('macQueue',params=>router.stalled?{error:'unresponsive'}:queue(params))
+    api.rpc.handle('macArt',pid=>!router.stalled&&router.current?.pid===pid?require('./artwork.cjs')(pid):null)
     api.rpc.handle('macSkip',op=>{if(router.current?.follow&&['next','previous'].includes(op))return follow(op)})
     api.rpc.handle('macReconnect',async state=>{
     // Older builds only stored enabled. During migration require a restored
