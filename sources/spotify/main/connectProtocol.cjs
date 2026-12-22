@@ -479,10 +479,16 @@ function parseDealerCommand(message, nowMs = Date.now()) {
             return { type: 'pause' };
         case 'resume':
             return { type: 'resume' };
-        case 'skip_next':
-            return { type: 'next' };
-        case 'skip_prev':
-            return { type: 'previous' };
+        case 'skip_next': {
+            const trackId = parseTrackId(cmd.track?.uri)
+                ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null);
+            return trackId ? { type: 'next', trackId } : { type: 'next' };
+        }
+        case 'skip_prev': {
+            const trackId = parseTrackId(cmd.track?.uri)
+                ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null);
+            return trackId ? { type: 'previous', trackId } : { type: 'previous' };
+        }
         case 'seek_to': {
             const positionMs = Number(cmd.value);
             if (!Number.isFinite(positionMs)) return null;
@@ -589,7 +595,7 @@ function buildPutStateBody({
     if (!active) return body;
 
     const trackUri = `spotify:track:${state.trackId}`;
-    const toNeighbor = id => ({ uri: `spotify:track:${id}`, provider: 'context' });
+    const toNeighbor = id => ({ uri: `spotify:track:${id}`, uid: id, provider: 'context' });
     body.device.player_state = {
         timestamp: String(nowMs),
         context_uri: trackUri,

@@ -257,6 +257,20 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             payload: { command: { endpoint: 'transfer', data: transferState.toString('base64') } },
         })).toEqual({ type: 'transfer', trackId: TRACK_A, positionMs: 12_000, paused: false });
 
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12b',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'skip_next', track: { uri: `spotify:track:${TRACK_C}` } } },
+        })).toEqual({ type: 'next', trackId: TRACK_C });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12c',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'skip_prev', track: { uid: TRACK_B } } },
+        })).toEqual({ type: 'previous', trackId: TRACK_B });
+
         expect(parseDealerCommand({ type: 'message' })).toBeNull();
     });
 
@@ -1054,6 +1068,31 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         }));
 
         emitRpc('connect.command', { type: 'next' });
+        await flushMicrotasks();
+        expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
+
+        dispose();
+    });
+
+    it('jumps directly to the chosen Up Next track when skip_next carries a trackId', async () => {
+        const songA = makeSong(TRACK_A, 'spotify', 'ref:A');
+        const songB = makeSong(TRACK_B, 'spotify', 'ref:B');
+        const songC = makeSong(TRACK_C, 'spotify', 'ref:C');
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, emitRpc } = createFakeFolium({
+            song: songA,
+            state: 'playing',
+            queue: [
+                { index: 0, song: songA },
+                { index: 1, song: songB },
+                { index: 2, song: songC },
+            ],
+            currentIndex: 0,
+            connectEnabled: true,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'next', trackId: TRACK_C });
         await flushMicrotasks();
         expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
 
