@@ -16,7 +16,7 @@ export const STROKES_MODEL_REV = '59909ddd';
 export const FONT_STROKES_FORMAT = 3;
 
 /** 上传字体注册时用的族名前缀（services/customLyricsFont.ts）。 */
-const UPLOADED_FAMILY_PREFIX = 'FoliaUploadedLyricsFont_';
+export const UPLOADED_FAMILY_PREFIX = 'FoliaUploadedLyricsFont_';
 const KEY_PREFIX = `m${STROKES_MODEL_REV}|f${FONT_STROKES_FORMAT}|`;
 /** 键末尾的字重段。 */
 const WEIGHT_SEP = '|w';

@@ -1,6 +1,6 @@
 import { runStrokesGpu, strokesGpuUnavailable } from '../analysis/beatThisGpu';
 import { createPlaybackDemandSource } from './fontStrokesDemand';
-import { fontLabelOfKey, fontStackOfKey, fontWeightOfKey } from './fontStrokesKey';
+import { fontLabelOfKey, fontStackOfKey, fontWeightOfKey, UPLOADED_FAMILY_PREFIX } from './fontStrokesKey';
 import { FontStrokesMemory } from './fontStrokesMemory';
 import { buildFontStrokesGlyph, type FontStrokesGlyph } from './fontStrokesOutline';
 import { FontStrokesPlanner } from './fontStrokesPlanner';
@@ -24,16 +24,64 @@ const FONT_WAIT_MS = 4000;
 const memory = new FontStrokesMemory();
 let planner: FontStrokesPlanner<NonNullable<ReturnType<typeof renderCanon>>, StrokesGpuGlyph> | null = null;
 
-/** 字体还没加载好时 canvas 会拿回退字体画（还按自定义字体的键存盘）：先等 document.fonts 把这个字重的这些字加载好。 */
-const prepareFont = async (family: string, weight: number, chars: string[]): Promise<boolean> => {
-    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+const UPLOADED_FAMILY_PREFIX_LOWER = UPLOADED_FAMILY_PREFIX.toLocaleLowerCase();
+
+const normalizeFamily = (name: string) => name.trim().replace(/^['"]|['"]$/g, '').trim().toLocaleLowerCase();
+
+const uploadedFamiliesInStack = (familyStack: string): string[] => familyStack
+    .split(',')
+    .map(normalizeFamily)
+    .filter(name => name.startsWith(UPLOADED_FAMILY_PREFIX_LOWER));
+
+const areUploadedFontsLoaded = (fonts: Iterable<Pick<FontFace, 'family' | 'status'>>, uploaded: readonly string[]): boolean => {
+    const loaded = new Set<string>();
+    for (const face of fonts) {
+        if (face.status === 'loaded') loaded.add(normalizeFamily(face.family));
+    }
+    return uploaded.every(name => loaded.has(name));
+};
+
+/**
+ * 字体还没加载好时 canvas 会拿回退字体画（还按自定义字体的键存盘）：先等 document.fonts 把这个字重的这些字加载好。
+ * 上传字体启动时从 IndexedDB 异步恢复，未注册前 fonts.check() 也会按回退返回 true，
+ * 所以额外核对它已以 loaded 状态出现在 document.fonts 里，没到就等 loadingdone，超时返回 false 让调度器稍后重试。
+ */
+export const prepareFontForStrokes = async (
+    family: string,
+    weight: number,
+    chars: string[],
+    fonts: FontFaceSet | undefined = typeof document === 'undefined' ? undefined : document.fonts,
+    waitMs = FONT_WAIT_MS,
+): Promise<boolean> => {
     if (!fonts) return true;
+    const uploaded = uploadedFamiliesInStack(family);
+    if (uploaded.length && typeof (fonts as Iterable<FontFace>)[Symbol.iterator] === 'function') {
+        const ready = () => areUploadedFontsLoaded(fonts, uploaded);
+        if (!ready()) {
+            if (typeof fonts.addEventListener === 'function') {
+                await new Promise<void>(resolve => {
+                    let settled = false;
+                    const finish = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        fonts.removeEventListener('loadingdone', onDone);
+                        resolve();
+                    };
+                    const onDone = () => { if (ready()) finish(); };
+                    const timer = setTimeout(finish, waitMs);
+                    fonts.addEventListener('loadingdone', onDone);
+                    if (ready()) finish();
+                });
+            }
+            if (!ready()) return false;
+        }
+    }
     const font = `${weight} 16px ${family}`;
     const text = chars.join('');
     const check = () => { try { return fonts.check(font, text); } catch { return true; } };
-    if (!check()) {
-        try { await Promise.race([fonts.load(font, text), new Promise(resolve => setTimeout(resolve, FONT_WAIT_MS))]); } catch { /* 加载失败：下面照 check 处理 */ }
-    }
+    if (check()) return true;
+    try { await Promise.race([fonts.load(font, text), new Promise(resolve => setTimeout(resolve, waitMs))]); } catch { /* 加载失败：下面照 check 处理 */ }
     return check();
 };
 
@@ -48,7 +96,7 @@ const getPlanner = () => {
         fontStackOf: fontStackOfKey,
         fontWeightOf: fontWeightOfKey,
         labelOf: fontLabelOfKey,
-        prepareFont,
+        prepareFont: (family, weight, chars) => prepareFontForStrokes(family, weight, chars),
         rasterize: (ch, family, weight) => {
             const canon = renderCanon(ch, family, weight);
             return canon ? { canon, features: glyphFeatures(canon.img) } : null;
