@@ -7,6 +7,7 @@ import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import type { DualTheme } from '@/types';
 import { ACTIVATE_CUSTOM_THEME_KEY, THEME_DARK_KEY } from '@/utils/appearanceImportPlan';
+import { compressConfig, decompressConfig } from '@/utils/appearanceCodec';
 
 // test/unit/settings/visualConfigTransfer.test.ts
 // Applying an imported config: which picked field ends up in which store, and what is left alone.
@@ -81,6 +82,19 @@ describe('applyImportedConfig', () => {
 
         applyImportedConfig({ followSystemTheme: false }, ['followSystemTheme'], controls());
         expect(useThemeSettingsStore.getState().followSystemTheme).toBe(false);
+    });
+
+    it('exports and imports the AI theme decorations master switch', () => {
+        const before = useThemeSettingsStore.getState().aiThemeDecorationsEnabled;
+        onTestFinished(() => useThemeSettingsStore.getState().handleToggleAiThemeDecorations(before));
+        useThemeSettingsStore.getState().handleToggleAiThemeDecorations(false);
+        const exported = buildCurrentConfig(controls(), 'none') as Record<string, unknown>;
+        expect(exported.aiThemeDecorationsEnabled).toBe(false);
+        expect(decompressConfig(compressConfig(exported)).aiThemeDecorationsEnabled).toBe(false);
+        applyImportedConfig({ aiThemeDecorationsEnabled: true }, ['aiThemeDecorationsEnabled'], controls());
+        expect(useThemeSettingsStore.getState().aiThemeDecorationsEnabled).toBe(true);
+        applyImportedConfig({ aiThemeDecorationsEnabled: false }, [], controls());
+        expect(useThemeSettingsStore.getState().aiThemeDecorationsEnabled).toBe(true);
     });
 
     it('writes numbering only the playing song to the tile wall store, and only when picked', () => {

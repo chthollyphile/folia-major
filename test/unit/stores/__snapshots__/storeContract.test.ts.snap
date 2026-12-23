@@ -5,6 +5,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "active_online_provider_id",
   "add_to_playlist_last_folia_playlist",
   "add_to_playlist_last_pane",
+  "ai_theme_decorations_enabled",
   "always_show_main_window_titlebar",
   "always_show_player_back_button",
   "always_show_track_switch_buttons",

@@ -16,6 +16,7 @@ import { canUninstall, primaryActionOf } from './modActions';
 import { modFeedbackOf } from './modFeedback';
 import { ModIcon, Mark } from './ModListEntry';
 import { ReadmeView } from './ReadmeView';
+import { readmeImageBase } from './readmeMarkdown';
 import { ModPermissionsSection, ModRuntimeSection, ModSettingsSection, ModVersionSection } from './ModDetailSections';
 import type { ModOps } from './ModsWorkbench';
 
@@ -27,7 +28,7 @@ const NO_CATEGORIES: readonly ModMarketCategory[] = [];
 // links to its author, repository and tracker, then tabs. Problems go to the author, so the tracker link is
 // in the header, in the "⋯" menu and beside an error.
 
-type Tab = 'readme' | 'settings' | 'permissions' | 'runtime' | 'version';
+type Tab = 'readme' | 'preview' | 'settings' | 'permissions' | 'runtime' | 'version';
 
 const openLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (!opensThroughDesktopApp()) return;
@@ -87,6 +88,7 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
     const action = primaryActionOf(item, busy);
     const feedback = modFeedbackOf({ installed: mod, market, awesome });
     const readmeUrl = market?.readmeUrl ?? null;
+    const readmeImageBaseUrl = market ? readmeImageBase(market.repository, market.sourceCommit ?? null) : null;
     const readme = useModMarketStore((state) => (readmeUrl ? state.readmes[readmeUrl] : undefined));
     const loadReadme = useModMarketStore((state) => state.loadReadme);
     const catalogOrigin = useModMarketStore((state) => state.catalog?.origin ?? null);
@@ -95,12 +97,13 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
 
     const tabs = useMemo(() => {
         const list: Array<{ id: Tab; label: string; dot?: boolean }> = [{ id: 'readme', label: t('mods.view.tabReadme') }];
+        if (market?.preview) list.push({ id: 'preview', label: t('mods.view.tabPreview') });
         if (mod) list.push({ id: 'settings', label: t('mods.view.tabSettings') });
         if (!awesome) list.push({ id: 'permissions', label: t('mods.view.tabPermissions') });
         if (mod) list.push({ id: 'runtime', label: t('mods.view.tabRuntime'), dot: Boolean(mod.error && mod.error !== 'community-off') || mod.trustStale });
         if (!awesome) list.push({ id: 'version', label: t('mods.view.tabVersion') });
         return list;
-    }, [awesome, mod, t]);
+    }, [awesome, market?.preview, mod, t]);
     // An installed mod opens on its own settings, the way the old list row did; anything else on its README.
     const [tab, setTab] = useState<Tab>(mod ? 'settings' : 'readme');
     // On another mod, or when this one is installed or removed; not on every refresh of the list, which hands over
@@ -271,9 +274,12 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
 
             <Tabs tabs={tabs} activeId={shownTab} onSelect={(id) => setTab(id as Tab)} label={item.name} className="mt-3" />
             <div className="pt-3">
+                {shownTab === 'preview' && market?.preview ? (
+                    <img src={market.preview.url} alt={t('mods.view.tabPreview')} className="max-h-[70vh] max-w-full self-start rounded-lg" />
+                ) : null}
                 {shownTab === 'readme' ? (
                     readmeUrl && readme?.text ? (
-                        <ReadmeView text={readme.text} base={readmeUrl} imageOrigin={catalogOrigin} />
+                        <ReadmeView text={readme.text} base={readmeUrl} imageOrigin={catalogOrigin} imageBase={readmeImageBaseUrl} previewImageUrl={market?.preview?.url ?? null} />
                     ) : readmeUrl && (!readme || (readme.text === null && !readme.error)) ? (
                         <div className="text-[12px] text-[color:var(--st-t3)]">{t('mods.view.loading')}</div>
                     ) : (

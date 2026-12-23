@@ -118,6 +118,7 @@ describe('reading a catalog', () => {
             origin: 'official', channel: 'beta', kind: 'source', category: 'lyrics', tags: ['node', 'network'],
             readme: '/readmes/nice-mod-1.2.0.md', owners: ['someone', { login: 'other', url: 'https://github.com/other' }, { login: '' }],
             bugs: 'https://bugs.example/nice', preview: { url: '/previews/nice.webp', width: 640, height: 360 },
+            sourceCommit: 'A'.repeat(40),
         })], {
             categories: [{ id: 'lyrics', label: { 'zh-CN': '歌词显示', en: 'Lyrics' } }, { id: 'Bad Id' }],
             awesome: [
@@ -133,6 +134,7 @@ describe('reading a catalog', () => {
             readmeUrl: `${ORIGIN}/readmes/nice-mod-1.2.0.md`, bugs: 'https://bugs.example/nice',
             owners: [{ login: 'someone', url: null }, { login: 'other', url: 'https://github.com/other' }],
             preview: { url: `${ORIGIN}/previews/nice.webp`, width: 640, height: 360 },
+            sourceCommit: 'a'.repeat(40),
         });
         expect(catalog.awesome.map((entry: { id: string }) => entry.id)).toEqual(['outside', 'plain']);
         expect(catalog.awesome[0]).toMatchObject({ kind: 'source', bugs: 'https://github.com/me/outside/issues' });

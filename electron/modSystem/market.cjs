@@ -203,6 +203,8 @@ const normalizeModEntry = (entry, origin) => {
     const size = Number(entry.download?.size);
     const previewUrl = marketLink(entry.preview?.url, origin, '/previews/');
     const source = httpsLink(entry.source);
+    const sourceCommit = typeof entry.sourceCommit === 'string' && /^[0-9a-f]{40}$/i.test(entry.sourceCommit)
+        ? entry.sourceCommit.toLowerCase() : null;
     const repository = httpsLink(entry.repository) ?? source;
     return {
         id,
@@ -223,6 +225,7 @@ const normalizeModEntry = (entry, origin) => {
         hasMain: entry.hasMain === true,
         owners: (Array.isArray(entry.owners) ? entry.owners : []).map(ownerOf).filter(Boolean).slice(0, 16),
         source,
+        sourceCommit,
         repository,
         bugs: httpsLink(entry.bugs) ?? issuesUrlOf(repository),
         readmeUrl: marketLink(entry.readme, origin, '/readmes/'),

@@ -33,6 +33,7 @@ export function buildVisualSettingsConfig(): Record<string, unknown> {
     songThemeAutoGenerateEnabled,
     themeGenerationSource: readStoredThemeGenerationSource(),
     followSystemTheme: storeThemeSettings.followSystemTheme,
+    aiThemeDecorationsEnabled: storeThemeSettings.aiThemeDecorationsEnabled,
     visualizerMode: storeVisualizer.visualizerMode,
     randomVisualizerModePerSong: storeVisualizer.randomVisualizerModePerSong,
     randomVisualizerModes: storeVisualizer.randomVisualizerModes,

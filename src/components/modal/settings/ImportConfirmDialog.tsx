@@ -74,6 +74,7 @@ const FIELD_LABEL_KEYS: Record<string, string> = {
     lyricsCustomFontFamily: 'options.customFont',
     songThemeAutoSwitchEnabled: 'options.autoSwitchSongTheme',
     songThemeAutoGenerateEnabled: 'options.autoGenerateSongTheme',
+    aiThemeDecorationsEnabled: 'options.aiThemeDecorations',
     randomVisualizerModePerSong: 'options.importFieldRandomMode',
     randomVisualizerModes: 'options.randomVisualizerModes',
     lyricsFontStyle: 'options.importFieldLyricsFontStyle',

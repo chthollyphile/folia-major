@@ -5,6 +5,7 @@ import { LyricRenderQualityGlobalContext } from '../visualizer/renderQuality/lyr
 import ObsNowPlayingCard from './ObsNowPlayingCard';
 import { useObsSourceLanguage } from './useObsSourceLanguage';
 import { NO_LYRIC_LINES } from '../../utils/lyrics/noLyricLines';
+import { applyAiThemeDecorationPreference } from '../../utils/aiThemeDecorations';
 import { buildVisualizerTheme } from '../app/presentation/buildVisualizerTheme';
 import type { DualTheme, Line, MonetPortraitImage, Theme } from '../../types';
 import type { VisualizerBackgroundConfig } from '../visualizer/backgrounds/definition';
@@ -163,7 +164,12 @@ const ObsWebSourceApp: React.FC<ObsWebSourceAppProps> = ({ source, appearance, l
         return () => { cancelled = true; };
     }, [coverUrl, cfgTheme, aiTheme]);
 
-    const theme: Theme = aiTheme ?? cfgTheme ?? (isDaylight ? builtinDualTheme.light : builtinDualTheme.dark);
+    const selectedTheme: Theme = aiTheme ?? cfgTheme ?? (isDaylight ? builtinDualTheme.light : builtinDualTheme.dark);
+    // The cfg carries the master switch for the dynamically generated AI theme too; a cfg theme was
+    // already filtered while building the appearance.
+    const theme: Theme = aiTheme && !appearance.aiThemeDecorationsEnabled
+        ? applyAiThemeDecorationPreference(selectedTheme, false)
+        : selectedTheme;
 
     // Clock + current line index: extrapolated by source.getCurrentTimeSec.
     useEffect(() => {

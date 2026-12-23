@@ -1,6 +1,7 @@
 import React from 'react';
 import { Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useThemeSettingsStore } from '../../../../../stores/useThemeSettingsStore';
 import { AI_PROVIDER_PRESETS, inferAiProviderFromUrl, modelAlwaysThinks, resolveAiConnection, resolveAiProviderPreset, retiredModelHint } from '../../../../../services/aiText';
 import { openAIEndpointOf } from '../../../../../utils/openAIEndpoint';
 import { Button, Group, NumberField, Reveal, Row, Select, TextField, Toggle, Value, option, parseNumberText, type SettingsGroupDef, type SettingsOptionDef } from '../../kit';
@@ -12,6 +13,7 @@ import { AiModelPicker } from './AiModelPicker';
 // asks services/aiText. The group id stays `electronSettings`: commands and links name that anchor.
 // It has a page of its own, so it shows open rather than folded into one row.
 const AI: SettingsGroupDef = { id: 'electronSettings', titleKey: 'options.aiServiceProviders', electronOnly: true };
+const AI_THEME: SettingsGroupDef = { id: 'aiThemeDecorations', titleKey: 'options.settingsHeadingAiThemeDecorations', electronOnly: true };
 const O = {
     provider: option(AI, 'aiProvider', 'options.aiProvider'),
     endpoint: option(AI, 'aiEndpoint', 'options.aiEndpoint'),
@@ -23,6 +25,7 @@ const O = {
     temperature: option(AI, 'openaiApiTemperature', 'options.openaiApiTemperature'),
     stream: option(AI, 'openaiApiStream', 'options.openaiApiStream'),
     proxy: option(AI, 'useSystemProxyAI', 'options.useSystemProxyAI'),
+    aiThemeDecorations: option(AI_THEME, 'aiThemeDecorations', 'options.aiThemeDecorations'),
 };
 export const AI_SETTINGS_OPTIONS: SettingsOptionDef[] = Object.values(O);
 
@@ -65,6 +68,8 @@ const AiKeyField: React.FC<{ value: string; saved: boolean; onChange: (key: stri
 const AiProviderSettings: React.FC = () => {
     const { t } = useTranslation();
     const { electronSettings: settings, setElectronSettings, onSaveElectronSettings, electronSaveStatus, savedAiApiKeys, savedOpenAIKeyEndpoint, onClearAiApiKey } = useSettingsPage().viewProps.desktop.model;
+    const aiThemeDecorationsEnabled = useThemeSettingsStore(state => state.aiThemeDecorationsEnabled);
+    const setAiThemeDecorations = useThemeSettingsStore(state => state.handleToggleAiThemeDecorations);
     const preset = resolveAiProviderPreset(settings);
     const gemini = preset.protocol === 'gemini';
     const keyName: AiApiKeyName = gemini ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY';
@@ -138,68 +143,75 @@ const AiProviderSettings: React.FC = () => {
     const temperature = adapter.temperature;
 
     return (
-        <Group def={AI}>
-            <Row option={O.provider}>
-                <Select value={preset.id} options={AI_PROVIDER_PRESETS.map(value => ({ value: value.id, label: t('options.aiProvider_' + value.id) }))} onChange={selectProvider} />
-            </Row>
-            {sites.length > 1 && (
-                <Row option={O.endpoint}>
-                    <Select value={site?.id ?? ''} options={siteOptions} onChange={id => {
-                        const next = sites.find(endpoint => endpoint.id === id);
-                        if (next) setAi({ OPENAI_API_URL: next.baseUrl });
-                    }} />
+        <>
+            <Group def={AI}>
+                <Row option={O.provider}>
+                    <Select value={preset.id} options={AI_PROVIDER_PRESETS.map(value => ({ value: value.id, label: t('options.aiProvider_' + value.id) }))} onChange={selectProvider} />
                 </Row>
-            )}
-            {unlistedAddress && (
-                <Row sub option={O.url} hint={t('options.aiApiUrlUnlistedDesc')}>
-                    <Value tip={apiUrl}>{apiUrl}</Value>
+                {sites.length > 1 && (
+                    <Row option={O.endpoint}>
+                        <Select value={site?.id ?? ''} options={siteOptions} onChange={id => {
+                            const next = sites.find(endpoint => endpoint.id === id);
+                            if (next) setAi({ OPENAI_API_URL: next.baseUrl });
+                        }} />
+                    </Row>
+                )}
+                {unlistedAddress && (
+                    <Row sub option={O.url} hint={t('options.aiApiUrlUnlistedDesc')}>
+                        <Value tip={apiUrl}>{apiUrl}</Value>
+                    </Row>
+                )}
+                {preset.id === 'custom' && (
+                    <Row option={O.url}>
+                        <TextField value={settings.OPENAI_API_URL} onChange={value => setAi({ OPENAI_API_URL: value })} placeholder={preset.baseUrl} />
+                    </Row>
+                )}
+                <Row option={gemini ? O.geminiKey : O.key} hint={keyHint}>
+                    <AiKeyField value={key} saved={usableSavedKey} onChange={value => setAi({ [keyName]: value })} onClear={() => void onClearAiApiKey(keyName)} />
                 </Row>
-            )}
-            {preset.id === 'custom' && (
-                <Row option={O.url}>
-                    <TextField value={settings.OPENAI_API_URL} onChange={value => setAi({ OPENAI_API_URL: value })} placeholder={preset.baseUrl} />
+                <AiModelPicker option={gemini ? O.geminiModel : O.model} payload={payload} keySaved={usableSavedKey} presetId={preset.id}
+                    suggestedModels={preset.suggestedModels} listsModels={preset.listsModels}
+                    defaultModel={model ? undefined : resolved.model || undefined}
+                    onChange={value => setAi({ [gemini ? 'GEMINI_API_MODEL' : 'OPENAI_API_MODEL']: value })} />
+                {retired && <Row notice={t('options.aiModelRetired', { model: retired.model, replacement: retired.replacement })} />}
+                {alwaysThinks && <Row notice={t('options.aiModelAlwaysThinks')} />}
+                {/* Shown only for providers that are sent a temperature, with their own range. */}
+                <Reveal when={!gemini && Boolean(temperature)}>
+                    <Row option={O.temperature} note={t('options.aiTemperatureNote')} hint={temperature ? t(adapter.temperaturePerModel ? 'options.aiTemperaturePerModelDesc' : 'options.aiTemperatureRangeDesc', temperature) : undefined}>
+                        <NumberField value={parseNumberText(settings.OPENAI_API_TEMPERATURE)}
+                            onChange={value => setAi({ OPENAI_API_TEMPERATURE: value === null ? '' : String(value) })}
+                            min={temperature?.min ?? 0} max={temperature?.max ?? 2} step={0.1} placeholder="0.7" />
+                    </Row>
+                </Reveal>
+                <Reveal when={!gemini && adapter.stream}>
+                    <Row option={O.stream} note={t('options.openaiApiStreamDesc')}>
+                        <Toggle checked={settings.OPENAI_API_STREAM} onChange={enabled => setAi({ OPENAI_API_STREAM: enabled })} />
+                    </Row>
+                </Reveal>
+                <Row option={O.proxy} hint={t('options.useSystemProxyAIDesc')}>
+                    <Toggle checked={settings.USE_SYSTEM_PROXY_FOR_AI} onChange={enabled => setAi({ USE_SYSTEM_PROXY_FOR_AI: enabled })} />
                 </Row>
-            )}
-            <Row option={gemini ? O.geminiKey : O.key} hint={keyHint}>
-                <AiKeyField value={key} saved={usableSavedKey} onChange={value => setAi({ [keyName]: value })} onClear={() => void onClearAiApiKey(keyName)} />
-            </Row>
-            <AiModelPicker option={gemini ? O.geminiModel : O.model} payload={payload} keySaved={usableSavedKey} presetId={preset.id}
-                suggestedModels={preset.suggestedModels} listsModels={preset.listsModels}
-                defaultModel={model ? undefined : resolved.model || undefined}
-                onChange={value => setAi({ [gemini ? 'GEMINI_API_MODEL' : 'OPENAI_API_MODEL']: value })} />
-            {retired && <Row notice={t('options.aiModelRetired', { model: retired.model, replacement: retired.replacement })} />}
-            {alwaysThinks && <Row notice={t('options.aiModelAlwaysThinks')} />}
-            {/* Shown only for providers that are sent a temperature, with their own range. */}
-            <Reveal when={!gemini && Boolean(temperature)}>
-                <Row option={O.temperature} note={t('options.aiTemperatureNote')} hint={temperature ? t(adapter.temperaturePerModel ? 'options.aiTemperaturePerModelDesc' : 'options.aiTemperatureRangeDesc', temperature) : undefined}>
-                    <NumberField value={parseNumberText(settings.OPENAI_API_TEMPERATURE)}
-                        onChange={value => setAi({ OPENAI_API_TEMPERATURE: value === null ? '' : String(value) })}
-                        min={temperature?.min ?? 0} max={temperature?.max ?? 2} step={0.1} placeholder="0.7" />
+                <Row
+                    label={connection.result && <AiConnectionTestStatus result={connection.result} />}
+                    below={connection.result && <AiConnectionTestReply result={connection.result} />}
+                >
+                    {electronSaveStatus === 'saved' && <Value>{t('options.settingsSaved')}</Value>}
+                    <Button icon={Zap} tip={t('options.aiTestConnectionDesc')} onClick={() => void connection.run()} disabled={connection.running || !connectionReady}>
+                        {t(connection.running ? 'options.aiTestRunning' : 'options.aiTestConnection')}
+                    </Button>
+                    <Button variant="primary" onClick={() => void onSaveElectronSettings()} disabled={electronSaveStatus === 'saving' || !connectionReady}>
+                        {t(electronSaveStatus === 'saving' ? 'options.settingsSaving' : 'options.save')}
+                    </Button>
                 </Row>
-            </Reveal>
-            <Reveal when={!gemini && adapter.stream}>
-                <Row option={O.stream} note={t('options.openaiApiStreamDesc')}>
-                    <Toggle checked={settings.OPENAI_API_STREAM} onChange={enabled => setAi({ OPENAI_API_STREAM: enabled })} />
+                {/* 这一份是所有 AI 功能共用的，不是某一个风格自己的。 */}
+                <Row notice={t('options.aiServiceDesc')} />
+            </Group>
+            <Group def={AI_THEME}>
+                <Row option={O.aiThemeDecorations} note={t('options.aiThemeDecorationsDesc')}>
+                    <Toggle checked={aiThemeDecorationsEnabled} onChange={setAiThemeDecorations} />
                 </Row>
-            </Reveal>
-            <Row option={O.proxy} hint={t('options.useSystemProxyAIDesc')}>
-                <Toggle checked={settings.USE_SYSTEM_PROXY_FOR_AI} onChange={enabled => setAi({ USE_SYSTEM_PROXY_FOR_AI: enabled })} />
-            </Row>
-            <Row
-                label={connection.result && <AiConnectionTestStatus result={connection.result} />}
-                below={connection.result && <AiConnectionTestReply result={connection.result} />}
-            >
-                {electronSaveStatus === 'saved' && <Value>{t('options.settingsSaved')}</Value>}
-                <Button icon={Zap} tip={t('options.aiTestConnectionDesc')} onClick={() => void connection.run()} disabled={connection.running || !connectionReady}>
-                    {t(connection.running ? 'options.aiTestRunning' : 'options.aiTestConnection')}
-                </Button>
-                <Button variant="primary" onClick={() => void onSaveElectronSettings()} disabled={electronSaveStatus === 'saving' || !connectionReady}>
-                    {t(electronSaveStatus === 'saving' ? 'options.settingsSaving' : 'options.save')}
-                </Button>
-            </Row>
-            {/* 这一份是所有 AI 功能共用的，不是某一个风格自己的。 */}
-            <Row notice={t('options.aiServiceDesc')} />
-        </Group>
+            </Group>
+        </>
     );
 };
 

@@ -182,6 +182,29 @@ describe('buildObsAppearanceFromShortcode', () => {
         expect(buildObsAppearanceFromShortcode(legacy, { isDaylight: false, transparent: true }).nowPlayingCard).toBeNull();
     });
 
+    it('carries the AI theme decorations master switch for static and dynamic OBS themes', () => {
+        const decorated = {
+            ...sampleConfig,
+            theme: {
+                ...sampleConfig.theme,
+                light: { ...sampleConfig.theme.light, wordColors: [{ word: 'day', color: '#123456' }], lyricsIcons: ['sun'] },
+                dark: { ...sampleConfig.theme.dark, wordColors: [{ word: 'night', color: '#654321' }], lyricsIcons: ['star'] },
+            },
+        };
+        const on = buildObsAppearanceFromShortcode(compressConfig(decorated), { isDaylight: false, transparent: true });
+        expect(on.aiThemeDecorationsEnabled).toBe(true);
+        expect(on.theme?.wordColors).toEqual(decorated.theme.dark.wordColors);
+        expect(on.theme?.lyricsIcons).toEqual(['star']);
+
+        const off = buildObsAppearanceFromShortcode(compressConfig({ ...decorated, aiThemeDecorationsEnabled: false }), { isDaylight: false, transparent: true });
+        expect(off.aiThemeDecorationsEnabled).toBe(false);
+        expect(off.theme?.wordColors).toEqual([]);
+        expect(off.theme?.lyricsIcons).toEqual([]);
+        expect(off.theme?.name).toBe('Dark X');
+        // A link copied before the switch existed keeps its decorations.
+        expect(buildObsAppearanceFromShortcode(compressConfig({ visualizerMode: 'monet' }), { isDaylight: false, transparent: true }).aiThemeDecorationsEnabled).toBe(true);
+    });
+
     it('drops a non-array urlBackgroundList instead of passing it through (render crash guard)', () => {
         const cfg = JSON.stringify({ visualizerMode: 'monet', visualizerBackgroundMode: 'url', urlBackgroundList: 'x' });
         const a = buildObsAppearanceFromShortcode(cfg, { isDaylight: false, transparent: false });
