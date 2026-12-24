@@ -9,7 +9,8 @@ import { hasReadEmbeddedMetadata } from './localSongMetadata';
 
 // src/utils/localSongFieldPlan.ts
 // Which layer each shown field of a local song comes from: manual > the file's tags > an online match (only where
-// its switch is on) > a value read off the file name > nothing. Pure; services/localLibraryFieldPlanWrites.ts
+// its switch is on) > a value read off the file name > nothing. One exception: a cover the user let a match replace
+// (LocalSongOnlineMetadata.replacesLocalCover) goes before the file's. Pure; services/localLibraryFieldPlanWrites.ts
 // writes the result back into the song record and its assignment.
 
 export type LocalSongPlannedField = 'title' | 'artists' | 'album' | 'cover';
@@ -118,6 +119,8 @@ const resolveCover = (song: LocalSong, online: boolean): LocalSongFieldSource =>
     if (song.onlineMetadata?.matchMode === 'manual') return 'manual';
     // An online cover shown since before the v8 migration may have been picked by hand: it is kept like one.
     if (song.onlineMetadata?.matchMode === 'legacy' && song.useOnlineCover) return 'manual';
+    // The user let this match replace the file's cover: it goes before the file's own while the switch allows it.
+    if (online && song.onlineMetadata?.replacesLocalCover && song.onlineMetadata.coverUrl) return 'online';
     if (hasLocalCoverForPlan(song)) return 'import';
     if (online && song.onlineMetadata?.coverUrl) return 'online';
     return 'empty';
@@ -148,19 +151,38 @@ export const isFillableFieldSource = (source: LocalSongFieldSource): boolean => 
  * name once what the song already has (including a stored strict match) is counted. A field shown from an older
  * loose match counts as missing: a strict search may replace it, and until one finds something it stays shown.
  * Empty for a song that must not be matched automatically, and for a record whose tags are not read yet.
+ * With `replaceLocalCover` (the folder batch's option) a cover from the file counts as one to fill too.
  */
 export const getLocalSongFieldsToFill = (
     song: LocalSong,
     assignment: LocalSongFieldPlanAssignment | undefined,
     settings: LocalSongFieldPlanSettings,
+    options: LocalSongFillOptions = {},
 ): LocalSongPlannedField[] => {
     if (isLocalSongExcludedFromAutoMatch(song)) return [];
     if (!isLocalSongReadyForFieldPlan(song)) return [];
     const plan = resolveLocalSongFieldPlan(song, assignment, settings);
-    return LOCAL_SONG_PLANNED_FIELDS.filter(field => (
-        settings[LOCAL_SONG_FIELD_SETTING[field]] && isFillableFieldSource(plan[field])
+    return LOCAL_SONG_PLANNED_FIELDS.filter(field => settings[LOCAL_SONG_FIELD_SETTING[field]] && (
+        isFillableFieldSource(plan[field]) || (field === 'cover' && options.replaceLocalCover === true && plan.cover === 'import')
     ));
 };
+
+/**
+ * The song with its stored match no longer replacing the file's cover: for a dialog where the user picked the file's
+ * cover, so the field plan does not switch the online one back in later.
+ */
+export const withoutLocalCoverReplacement = (song: LocalSong): LocalSong => {
+    if (!song.onlineMetadata?.replacesLocalCover) return song;
+    const { replacesLocalCover: _dropped, ...onlineMetadata } = song.onlineMetadata;
+    return { ...song, onlineMetadata };
+};
+
+export interface LocalSongFillOptions {
+    /** The match found may replace the file's own cover (stored as LocalSongOnlineMetadata.replacesLocalCover). */
+    replaceLocalCover?: boolean;
+    /** Only for this batch. A later background search must check the album again. */
+    allowDifferentAlbum?: boolean;
+}
 
 /** What a field should be set to; manual fields are never in it. */
 export interface LocalSongFieldTargets {

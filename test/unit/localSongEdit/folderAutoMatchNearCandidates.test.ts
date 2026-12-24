@@ -96,9 +96,37 @@ describe('folder batch near candidates', () => {
         expect(button('folderMatch.applyNear')).toBeUndefined();
     });
 
+    it('stops offering a pending candidate after a rescan replaces the file', async () => {
+        await click(button('localMusic.startAutoMatch'));
+        expect(button('folderMatch.applyNear')).toBeDefined();
+        act(() => root!.render(React.createElement(FolderAutoMatchEditor, {
+            songs: songs.map(item => ({ ...item, fileSignature: 'changed' })),
+            assignments: [], isDaylight: false, onManualMatch: vi.fn(), onChanged: vi.fn(async () => {}), onOpenLocalLibrarySettings: vi.fn(),
+        })));
+        expect(button('folderMatch.applyNear')).toBeUndefined();
+    });
+
+    it('withdraws a cover-only candidate when replacement is unticked after select all', async () => {
+        const complete = {
+            ...songs[0], localCoverAssetId: 'sha256:cover',
+            importedMetadata: { title: 'a', titleSource: 'embedded' as const, artistNames: ['Artist'], artistSource: 'embedded' as const, albumName: 'Album' },
+        };
+        act(() => root!.render(React.createElement(FolderAutoMatchEditor, {
+            songs: [complete, songs[1]], assignments: [], isDaylight: false, onManualMatch: vi.fn(), onChanged: vi.fn(async () => {}), onOpenLocalLibrarySettings: vi.fn(),
+        })));
+        const replace = [...host!.querySelectorAll('label')].find(label => label.textContent?.includes('replaceCover'))!.querySelector('input')!;
+        await act(async () => { replace.click(); });
+        await click(button('localMusic.startAutoMatch'));
+        expect(button('folderMatch.applyNear')).toBeDefined();
+        await act(async () => { replace.click(); });
+        expect(button('folderMatch.applyNear')).toBeUndefined();
+    });
+
     it('offers none of the songs the user unticked', async () => {
         await click(button('localMusic.startAutoMatch'));
-        const selectAll = host!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        const selectAll = [...host!.querySelectorAll('label')]
+            .find(label => label.textContent?.includes('AllSongs'))!
+            .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
         await act(async () => { selectAll.click(); });
         expect(button('folderMatch.applyNear')).toBeUndefined();
         expect(batchApplyConfirmedLocalSongMetadata).not.toHaveBeenCalled();

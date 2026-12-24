@@ -6545,7 +6545,11 @@ export default {
       "notReady": "Tag file belum terbaca; coba lagi nanti",
       "switchesOff": "Sakelar pengisian online untuk judul, artis, album, dan sampul semuanya mati, jadi tidak ada yang dicocokkan.",
       "noSource": "Saat ini tidak ada sumber yang bisa mencocokkan lagu lokal, jadi tidak ada yang dicocokkan.",
-      "openSettings": "Buka pengaturan pustaka lokal"
+      "openSettings": "Buka pengaturan pustaka lokal",
+      "replaceCover": "Ganti sampul bawaan file dengan sampul online",
+      "replaceCoverHint": "Jika album lokal memiliki nama, secara default nama album harus sama. Pilih “Gunakan info lokal” untuk memulihkan sampul.",
+      "allowDifferentAlbum": "Izinkan nama album berbeda atau kosong kali ini (sampul mungkin dari edisi lain)",
+      "replaceCoverSwitchOff": "Sakelar sampul online mati, jadi tidak ada yang bisa diganti"
     }
   },
   "librarySuiteOnboarding": {

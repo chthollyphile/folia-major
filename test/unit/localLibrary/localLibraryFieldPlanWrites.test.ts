@@ -203,6 +203,129 @@ describe('local song field plan writes', () => {
         expect((await appDatabase.local_music.get('cover'))?.useOnlineCover).toBeFalsy();
     });
 
+    it('rejects an old search and a pending confirmation after a file is replaced', async () => {
+        const original = tagged('stale', { localCoverAssetId: 'sha256:old' });
+        await assignImportedSongs([{ ...original, fileSignature: 'new', localCoverAssetId: 'sha256:new' }]);
+        const match = candidate({ album: { name: 'Tag Album' } });
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(match);
+        const options = { replaceLocalCover: true };
+        expect((await fillLocalSongMetadataOnline(original, options)).status).toBe('skipped');
+        expect((await applyConfirmedLocalSongMetadataCandidate(original, match, options)).status).toBe('skipped');
+        expect((await appDatabase.local_music.get('stale'))?.onlineMetadata).toBeUndefined();
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(null);
+        await fillLocalSongMetadataOnline(original, options);
+        expect((await appDatabase.local_music.get('stale'))?.metadataMatchState).toBeUndefined();
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockRejectedValueOnce(new Error('offline'));
+        await fillLocalSongMetadataOnline(original, options);
+        expect((await appDatabase.local_music.get('stale'))?.metadataMatchState).toBeUndefined();
+    });
+
+    it('only changes the artwork when a previous match filled all other gaps', async () => {
+        await assignImportedSongs([fromFileName('filled', { localCoverAssetId: 'sha256:own' })]);
+        await fill('filled');
+        const run = async (album: string) => {
+            vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({
+                album: { name: album }, artists: [{ name: 'Another Artist' }], coverUrl: 'https://example.test/new.jpg',
+            }));
+            return fillLocalSongMetadataOnline((await appDatabase.local_music.get('filled'))!, { replaceLocalCover: true });
+        };
+        expect((await run('Single')).changed).toBe(false);
+        expect(await shown('filled')).toMatchObject({ artists: ['Online Artist'], useOnlineCover: false });
+        expect((await run('Online Album')).changed).toBe(true);
+        expect(await shown('filled')).toMatchObject({ artists: ['Online Artist'], useOnlineCover: true });
+    });
+
+    it('protects existing artwork across releases, including after an explicit exception', async () => {
+        const cover = { localCoverAssetId: 'sha256:art', localCoverSource: 'embedded' as const };
+        await assignImportedSongs([tagged('own', cover), tagged('empty'), fromFileName('untagged', cover)]);
+        const run = async (id: string, options = {}) => fillLocalSongMetadataOnline((await appDatabase.local_music.get(id))!, options);
+        const replace = { replaceLocalCover: true };
+        for (const album of [undefined, { name: 'Tag Album (Deluxe)' }]) {
+            vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ album }));
+            expect((await run('own', replace)).coverToCache).toBeUndefined();
+            expect((await shown('own')).useOnlineCover).toBe(false);
+            expect((await appDatabase.local_music.get('own'))?.onlineMetadata?.replacesLocalCover).toBeUndefined();
+        }
+        await run('empty', replace);
+        expect((await shown('empty')).useOnlineCover).toBe(true);
+        expect((await appDatabase.local_music.get('empty'))?.onlineMetadata?.replacesLocalCover).toBeUndefined();
+        await run('untagged', replace);
+        expect((await shown('untagged')).useOnlineCover).toBe(true);
+        await run('own', { ...replace, allowDifferentAlbum: true });
+        expect((await shown('own')).useOnlineCover).toBe(true);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ coverUrl: 'https://example.test/single.jpg' }));
+        expect((await run('own')).coverToCache).toBeUndefined();
+        expect((await appDatabase.local_music.get('own'))?.onlineMetadata?.coverUrl).toBe('https://example.test/cover.jpg');
+    });
+
+    // 文件夹批量的「用在线封面替换文件自带的封面」：换上在线封面；封面开关关掉换回、再开又换上；后续自动匹配保留这个选择；恢复为文件信息时连选择一起忘掉。
+    it('replaces the file\'s cover when asked, and keeps that choice until the switch or a restore takes it back', async () => {
+        await assignImportedSongs([tagged('own', { localCoverAssetId: `sha256:${'c'.repeat(64)}`, localCoverSource: 'embedded' })]);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ album: { name: 'ＴＡＧ   album' } }));
+
+        await expect(fillLocalSongMetadataOnline((await appDatabase.local_music.get('own'))!, { replaceLocalCover: true }))
+            .resolves.toMatchObject({ status: 'matched', changed: true, coverToCache: 'https://example.test/cover.jpg' });
+        expect(await shown('own')).toMatchObject({ title: 'Tag Title', artists: ['Tag Artist'], useOnlineCover: true });
+        expect((await appDatabase.local_music.get('own'))?.onlineMetadata?.replacesLocalCover).toBe(true);
+
+        // A later automatic match (the background fill asks nothing about covers) keeps the choice.
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ album: { name: 'Tag Album' }, coverUrl: 'https://example.test/other.jpg' }));
+        await fillLocalSongMetadataOnline((await appDatabase.local_music.get('own'))!);
+        expect((await appDatabase.local_music.get('own'))?.onlineMetadata).toMatchObject({
+            replacesLocalCover: true, coverUrl: 'https://example.test/other.jpg',
+        });
+        expect((await shown('own')).useOnlineCover).toBe(true);
+
+        await reconcileLocalSongFieldPlans('all', { ...ALL_ON, autoMatchCover: false }, ['cover']);
+        expect((await shown('own')).useOnlineCover).toBe(false);
+        await reconcileLocalSongFieldPlans('all', ALL_ON, ['cover'], { mode: 'fill' });
+        expect((await shown('own')).useOnlineCover).toBe(true);
+
+        await restoreAutoMatchedMetadata('all');
+        expect((await shown('own')).useOnlineCover).toBe(false);
+        expect((await appDatabase.local_music.get('own'))?.onlineMetadata).toBeUndefined();
+    });
+
+    // 批量换了在线封面以后，用户在匹配窗口里只把封面改回文件的：之后开关关了再开也不能再换回在线封面。
+    it('stops replacing the file\'s cover once the user picks it back in a match window', async () => {
+        await assignImportedSongs([tagged('back', { localCoverAssetId: `sha256:${'e'.repeat(64)}`, localCoverSource: 'embedded' })]);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ album: { name: 'ＴＡＧ   album' } }));
+        await fillLocalSongMetadataOnline((await appDatabase.local_music.get('back'))!, { replaceLocalCover: true });
+        expect((await shown('back')).useOnlineCover).toBe(true);
+
+        await applyLocalSongMatchSelection({ songId: 'back', metadata: 'keep', cover: 'embedded', lyrics: 'keep' });
+        expect((await shown('back')).useOnlineCover).toBe(false);
+        expect((await appDatabase.local_music.get('back'))?.onlineMetadata).toMatchObject({ matchMode: 'strict' });
+        expect((await appDatabase.local_music.get('back'))?.onlineMetadata?.replacesLocalCover).toBeUndefined();
+
+        await reconcileLocalSongFieldPlans('all', { ...ALL_ON, autoMatchCover: false }, ['cover']);
+        await reconcileLocalSongFieldPlans('all', ALL_ON, ['cover'], { mode: 'fill' });
+        expect((await shown('back')).useOnlineCover).toBe(false);
+    });
+
+    it('replaces the file\'s cover with a near candidate the user confirmed when asked', async () => {
+        await assignImportedSongs([tagged('near', { localCoverAssetId: `sha256:${'f'.repeat(64)}`, localCoverSource: 'embedded' })]);
+        const near = candidate({ album: { name: 'Tag Album' }, artists: [{ name: 'Composer' }], artistMatched: false, score: 72 });
+
+        await expect(applyConfirmedLocalSongMetadataCandidate((await appDatabase.local_music.get('near'))!, near, { replaceLocalCover: true }))
+            .resolves.toMatchObject({ status: 'matched', changed: true });
+        expect(await shown('near')).toMatchObject({ artists: ['Tag Artist'], useOnlineCover: true });
+    });
+
+    it('leaves the file\'s cover when not asked, or when the match has no cover', async () => {
+        const ownCover = { localCoverAssetId: `sha256:${'d'.repeat(64)}`, localCoverSource: 'embedded' as const };
+        await assignImportedSongs([tagged('plain', ownCover), tagged('bare', ownCover)]);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate());
+        await fillLocalSongMetadataOnline((await appDatabase.local_music.get('plain'))!);
+        vi.mocked(findAutomaticOnlineMetadataCandidate).mockResolvedValue(candidate({ coverUrl: undefined }));
+        await fillLocalSongMetadataOnline((await appDatabase.local_music.get('bare'))!, { replaceLocalCover: true });
+
+        for (const songId of ['plain', 'bare']) {
+            expect((await shown(songId)).useOnlineCover).toBe(false);
+            expect((await appDatabase.local_music.get(songId))?.onlineMetadata?.replacesLocalCover).toBeUndefined();
+        }
+    });
+
     it('records no-match without touching the fields', async () => {
         await assignImportedSongs([fromFileName('none')]);
         const before = await shown('none');

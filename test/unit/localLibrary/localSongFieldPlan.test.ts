@@ -163,6 +163,33 @@ describe('getLocalSongFieldsToFill', () => {
     });
 });
 
+describe('a match let replace the file\'s cover', () => {
+    const tagged = (patch: Partial<LocalSong> = {}) => song({ localCoverAssetId: 'sha256:a', localCoverSource: 'embedded', ...patch });
+
+    it('shows the online cover over the file\'s while the cover switch is on', () => {
+        const replacing = tagged({ onlineMetadata: { ...online, replacesLocalCover: true } });
+        expect(resolveLocalSongFieldPlan(replacing, assignment(), ALL_ON).cover).toBe('online');
+        expect(resolveLocalSongFieldPlan(replacing, assignment(), { ...ALL_ON, autoMatchCover: false }).cover).toBe('import');
+        expect(resolveLocalSongFieldPlan(tagged(), assignment(), ALL_ON).cover).toBe('import');
+    });
+
+    it('replaces nothing from a match without a cover, a stale one or a song set to its own data', () => {
+        const flagged = { ...online, replacesLocalCover: true };
+        expect(resolveLocalSongFieldPlan(tagged({ onlineMetadata: { ...flagged, coverUrl: undefined } }), assignment(), ALL_ON).cover).toBe('import');
+        expect(resolveLocalSongFieldPlan(tagged({ onlineMetadata: flagged, fileSignature: 'sig-2' }), assignment(), ALL_ON).cover).toBe('import');
+        expect(resolveLocalSongFieldPlan(tagged({ onlineMetadata: flagged, noAutoMatch: true }), assignment(), ALL_ON).cover).toBe('import');
+    });
+
+    it('counts the file\'s cover as one to fill only when asked, and not once it is replaced', () => {
+        const unmatched = tagged({ onlineMetadata: undefined });
+        expect(getLocalSongFieldsToFill(unmatched, assignment(), ALL_ON)).toEqual([]);
+        expect(getLocalSongFieldsToFill(unmatched, assignment(), ALL_ON, { replaceLocalCover: true })).toEqual(['cover']);
+        expect(getLocalSongFieldsToFill(unmatched, assignment(), { ...ALL_ON, autoMatchCover: false }, { replaceLocalCover: true })).toEqual([]);
+        const replaced = tagged({ onlineMetadata: { ...online, replacesLocalCover: true } });
+        expect(getLocalSongFieldsToFill(replaced, assignment(), ALL_ON, { replaceLocalCover: true })).toEqual([]);
+    });
+});
+
 describe('buildLocalSongFieldTargets', () => {
     it('writes online values as auto-match and the file\'s own as import, and leaves manual fields out', () => {
         const filled = fromFileName();

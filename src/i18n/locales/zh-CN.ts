@@ -6545,7 +6545,11 @@ export default {
       "notReady": "文件标签还没读完，稍后再试",
       "switchesOff": "在线补全的歌名、歌手、专辑、封面开关都关着，所以不会匹配。",
       "noSource": "现在没有能匹配本地歌的音源，所以不会匹配。",
-      "openSettings": "打开本地曲库设置"
+      "openSettings": "打开本地曲库设置",
+      "replaceCover": "用在线封面替换文件自带的封面",
+      "replaceCoverHint": "本地有专辑名时，默认只替换同名专辑的封面。可用「使用本地信息」还原。",
+      "allowDifferentAlbum": "本次也允许专辑名不同或缺失（可能换成其他版本的封面）",
+      "replaceCoverSwitchOff": "在线补全的封面开关关着，不能替换"
     }
   },
   "librarySuiteOnboarding": {

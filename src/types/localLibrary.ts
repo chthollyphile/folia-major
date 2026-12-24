@@ -102,6 +102,13 @@ export interface LocalSongOnlineMetadata {
    * the match no longer fills anything.
    */
   fileSignature?: string;
+  /**
+   * A 'strict' match the user let replace the file's own cover (the folder batch's option): its cover is shown even
+   * where the file has one, as long as the cover switch is on. Kept when a later automatic match replaces this one;
+   * dropped when the user picks the file's cover in a match window, and gone with the match (a restore, "don't use
+   * online data") or once the file changes (a match for an earlier file fills nothing, its choice included).
+   */
+  replacesLocalCover?: boolean;
 }
 
 export interface LocalSongReference {

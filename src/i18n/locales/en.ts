@@ -6547,7 +6547,11 @@ export default {
       "notReady": "The file tags are not read yet; try again later",
       "switchesOff": "The online fill switches for title, artists, album and cover are all off, so nothing is matched.",
       "noSource": "No source can match local songs right now, so nothing is matched.",
-      "openSettings": "Open local library settings"
+      "openSettings": "Open local library settings",
+      "replaceCover": "Replace the files' own covers with online ones",
+      "replaceCoverHint": "If a local album is named, only matching albums are used by default. Use local info to restore the cover.",
+      "allowDifferentAlbum": "Allow different or missing album names for this run (may use another edition’s cover)",
+      "replaceCoverSwitchOff": "The online cover switch is off, so nothing can be replaced"
     }
   },
   "librarySuiteOnboarding": {
