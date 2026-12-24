@@ -6549,7 +6549,11 @@ export default {
       "notReady": "Chưa đọc xong thẻ của tệp; hãy thử lại sau",
       "switchesOff": "Các công tắc bổ sung trực tuyến cho tên, nghệ sĩ, album và ảnh bìa đều tắt nên không khớp gì.",
       "noSource": "Hiện không có nguồn nào khớp được bài hát nội bộ nên không khớp gì.",
-      "openSettings": "Mở cài đặt thư viện nội bộ"
+      "openSettings": "Mở cài đặt thư viện nội bộ",
+      "replaceCover": "Thay ảnh bìa có sẵn trong tệp bằng ảnh bìa trực tuyến",
+      "replaceCoverHint": "Nếu đã có tên album, mặc định chỉ thay khi tên trùng khớp. Chọn “Dùng thông tin nội bộ” để khôi phục.",
+      "allowDifferentAlbum": "Lần này cho phép tên album khác hoặc thiếu (có thể dùng ảnh bìa phiên bản khác)",
+      "replaceCoverSwitchOff": "Công tắc ảnh bìa trực tuyến đang tắt nên không thể thay"
     }
   },
   "librarySuiteOnboarding": {

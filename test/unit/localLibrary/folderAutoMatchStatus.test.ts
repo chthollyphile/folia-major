@@ -75,4 +75,12 @@ describe('folder auto match status', () => {
             { song: noCover, outcome: 'nothing-to-fill' },
         ]);
     });
+
+    it('searches a song whose only gap is its own cover once the replace option is on', () => {
+        const complete = tagged('complete');
+        expect(partitionFolderAutoMatchSongs([complete], new Map(), ALL_ON).settled).toEqual([
+            { song: complete, outcome: 'nothing-to-fill' },
+        ]);
+        expect(partitionFolderAutoMatchSongs([complete], new Map(), ALL_ON, { replaceLocalCover: true }).toSearch).toEqual([complete]);
+    });
 });

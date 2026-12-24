@@ -9,18 +9,23 @@ import {
     LOCAL_SONG_FIELD_PLAN_ALL_OFF,
     LOCAL_SONG_PLANNED_FIELDS,
     buildLocalSongFieldTargets,
+    canFillFromOnlineMetadata,
     completeTargetsFromFile,
     forgetOnlineMatch,
     getChangedFieldTargets,
+    getLocalSongFieldsToFill,
     hasAutoMatchToForget,
+    hasLocalCoverForPlan,
     isLocalSongExcludedFromAutoMatch,
     isLocalSongReadyForFieldPlan,
     keepFillingTargets,
     resolveLocalSongFieldPlan,
     type LocalSongFieldPlanSettings,
     type LocalSongFieldTargets,
+    type LocalSongFillOptions,
     type LocalSongPlannedField,
 } from '../utils/localSongFieldPlan';
+import { getImportedAlbumName, normalizeLocalLibraryName } from '../utils/localLibraryNames';
 import { appDatabase } from './appDatabase';
 import {
     emptyFieldPlanEntityLookup,
@@ -278,7 +283,7 @@ export const restoreAutoMatchedFieldPlans = async (
     forgetAutoMatchesAt: LOCAL_SONG_PLANNED_FIELDS.every(field => fields.includes(field)) ? Date.now() : undefined,
 });
 
-export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt' | 'fileSignature'>;
+export type AutoMatchedOnlineMetadata = Omit<LocalSongOnlineMetadata, 'matchMode' | 'matchedAt' | 'fileSignature' | 'replacesLocalCover'>;
 
 export type ApplyAutoMatchedOnlineMetadataResult =
     | { status: 'applied'; changed: boolean; coverChange?: LocalSongCoverChange }
@@ -289,7 +294,8 @@ export type ApplyAutoMatchedOnlineMetadataResult =
  * file as it is now), and fills what the plan lets it fill; it never takes back a shown value. Decided on the latest
  * record inside the transaction, not on the copy the search started from: a song marked instrumental, set to its own
  * data, matched by hand or not yet re-read meanwhile is left alone, and a local cover found meanwhile keeps the online
- * one out. Once `signal` is aborted (the run was cancelled, or the song restored) nothing is written: it is checked
+ * one out unless the match replaces the file's cover (replacesLocalCover: asked for now, or kept from the match it
+ * replaces). Once `signal` is aborted (the run was cancelled, or the song restored) nothing is written: it is checked
  * inside the transaction, right before the writes, so a restore that aborted it and then wrote its own transaction
  * always wins.
  */
@@ -298,7 +304,7 @@ export const applyAutoMatchedOnlineMetadata = async (
     metadata: AutoMatchedOnlineMetadata,
     settings: LocalSongFieldPlanSettings,
     now = Date.now(),
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; searchedSignature?: string } & LocalSongFillOptions = {},
 ): Promise<ApplyAutoMatchedOnlineMetadataResult> => appDatabase.transaction('rw', PLAN_TABLES(), async () => {
     const skipped = { status: 'skipped' } as const;
     if (options.signal?.aborted) return skipped;
@@ -308,12 +314,39 @@ export const applyAutoMatchedOnlineMetadata = async (
     ]);
     if (!song || isLocalSongExcludedFromAutoMatch(song)) return skipped;
     if (!isLocalSongReadyForFieldPlan(song)) return skipped;
+    if ('searchedSignature' in options && options.searchedSignature !== song.fileSignature) return skipped;
+    const coverOnly = options.replaceLocalCover && hasLocalCoverForPlan(song)
+        && getLocalSongFieldsToFill(song, assignment, settings).length === 0;
+    // A search may fall back to the same recording on another release. Keep the approved picture
+    // across those matches, even while the cover switch temporarily hides it.
+    const previous = canFillFromOnlineMetadata(song) ? song.onlineMetadata : undefined;
+    const previousCover = previous?.replacesLocalCover ? previous.coverUrl : undefined;
+    const wantsReplacement = hasLocalCoverForPlan(song) && (previousCover || (options.replaceLocalCover && settings.autoMatchCover));
+    let replacement: string | undefined;
+    if (wantsReplacement && metadata.coverUrl) {
+        const album = assignment?.albumEntityId
+            ? (await appDatabase.local_library_entities.get(assignment.albumEntityId))?.displayName
+            : getImportedAlbumName(song);
+        if (!album || (options.replaceLocalCover && options.allowDifferentAlbum)
+            || normalizeLocalLibraryName(album) === normalizeLocalLibraryName(metadata.album?.name ?? '')) {
+            replacement = metadata.coverUrl;
+        }
+    }
+    // A cover-only retry must not replace a previous match's credits or report a fill for a rejected picture.
+    if (coverOnly && !replacement) return { status: 'applied', changed: false } as const;
+    const approvedCover = replacement ?? previousCover;
     const matched = withShownCoverKept(song, {
         ...song,
-        onlineMetadata: { ...metadata, matchMode: 'strict', matchedAt: now, fileSignature: song.fileSignature },
+        onlineMetadata: {
+            ...(coverOnly && previous ? previous : metadata),
+            matchMode: 'strict',
+            matchedAt: now,
+            fileSignature: song.fileSignature,
+            ...(approvedCover ? { replacesLocalCover: true, coverUrl: approvedCover } : {}),
+        },
         metadataMatchState: { attemptedAt: now, result: 'matched' },
     }, assignment, settings);
-    const targets = decideTargets(matched, assignment, settings, LOCAL_SONG_PLANNED_FIELDS, 'fill');
+    const targets = decideTargets(matched, assignment, settings, coverOnly ? ['cover'] : LOCAL_SONG_PLANNED_FIELDS, 'fill');
     const needs = collectEntityNeeds([{ assignment, targets }]);
     const lookup = fieldPlanEntityNeedsReads(needs) ? await prefetchFieldPlanEntityLookup(needs) : emptyFieldPlanEntityLookup();
     if (options.signal?.aborted) return skipped;
@@ -359,13 +392,14 @@ const coverPictureChange = (before: LocalSong, after: LocalSong): LocalSongCover
 export const recordLocalSongMetadataMatchState = (
     songId: string,
     next: (previous: LocalSongMetadataMatchState | undefined) => LocalSongMetadataMatchState | undefined,
-    options: { signal?: AbortSignal } = {},
+    options: { signal?: AbortSignal; searchedSignature?: string } = {},
 ): Promise<boolean> => (
     // Whether it wrote: false when aborted, or when the song is gone or not ready for a field plan.
     appDatabase.transaction('rw', [appDatabase.local_music], async () => {
         if (options.signal?.aborted) return false;
         const song = await appDatabase.local_music.get(songId);
         if (!song || options.signal?.aborted || !isLocalSongReadyForFieldPlan(song)) return false;
+        if ('searchedSignature' in options && options.searchedSignature !== song.fileSignature) return false;
         await appDatabase.local_music.put(sanitizeLocalSongForStorage({ ...song, metadataMatchState: next(song.metadataMatchState) }));
         return true;
     })

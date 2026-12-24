@@ -11,7 +11,7 @@ import {
   getImportedArtistNames,
   splitLocalLibraryArtistNames,
 } from '../utils/localLibraryNames';
-import { forgetOnlineMatch } from '../utils/localSongFieldPlan';
+import { forgetOnlineMatch, withoutLocalCoverReplacement } from '../utils/localSongFieldPlan';
 import { appDatabase } from './appDatabase';
 import { createLocalLibraryAssignment, resolveEntityNames } from './localLibraryCatalogInternals';
 import { assignImportedSongs } from './localLibraryImportCatalog';
@@ -68,7 +68,9 @@ export const applyMatchedMetadata = async (
     async () => {
       const song = await appDatabase.local_music.get(songId);
       if (!song) return undefined;
-      const updatedSong: LocalSong = { ...song, ...options.songPatch };
+      const patched: LocalSong = { ...song, ...options.songPatch };
+      // The file's cover picked here: a match the folder batch let replace it must not switch it back later.
+      const updatedSong = options.songPatch?.useOnlineCover === false ? withoutLocalCoverReplacement(patched) : patched;
       if (metadata.source) {
         updatedSong.onlineMetadata = {
           source: metadata.source,
@@ -162,12 +164,13 @@ export const restoreImportedMetadata = async (
   async () => {
     const song = await appDatabase.local_music.get(songId);
     if (!song) return undefined;
-    const patched: LocalSong = {
+    const merged: LocalSong = {
       ...song,
       ...songPatch,
       title: song.importedMetadata.title,
       titleOrigin: 'import',
     };
+    const patched = songPatch.useOnlineCover === false ? withoutLocalCoverReplacement(merged) : merged;
     const restored = options.forgetOnlineMatch && patched.onlineMetadata ? forgetOnlineMatch(patched, Date.now()) : patched;
     const entities = await appDatabase.local_library_entities.toArray();
     const current = await appDatabase.local_library_assignments.get(songId);

@@ -6,6 +6,7 @@ import {
     isLocalSongExcludedFromAutoMatch,
     isLocalSongReadyForFieldPlan,
     type LocalSongFieldPlanSettings,
+    type LocalSongFillOptions,
 } from '../../utils/localSongFieldPlan';
 
 // src/components/local-library-entity/folderAutoMatchStatus.ts
@@ -39,13 +40,14 @@ const settledOutcome = (
     song: LocalSong,
     assignment: LocalLibraryAssignment | undefined,
     settings: LocalSongFieldPlanSettings,
+    fill: LocalSongFillOptions,
 ): SettledFolderAutoMatchOutcome | null => {
     // The same songs fillLocalSongMetadataOnline turns away before searching.
     if (isLocalSongExcludedFromAutoMatch(song)) return 'passed-over';
     // The field plan waits for the tags: a search now could fill nothing and would record a miss.
     if (!isLocalSongReadyForFieldPlan(song)) return 'not-ready';
-    // The strict fill only fills gaps: with every switched-on field in the file a search could change nothing.
-    if (getLocalSongFieldsToFill(song, assignment, settings).length === 0) return 'nothing-to-fill';
+    // The strict fill only fills gaps (and, when asked, the file's cover): with every switched-on field in the file a search could change nothing.
+    if (getLocalSongFieldsToFill(song, assignment, settings, fill).length === 0) return 'nothing-to-fill';
     return null;
 };
 
@@ -54,11 +56,12 @@ export const partitionFolderAutoMatchSongs = (
     songs: readonly LocalSong[],
     assignmentBySongId: ReadonlyMap<string, LocalLibraryAssignment>,
     settings: LocalSongFieldPlanSettings,
+    fill: LocalSongFillOptions = {},
 ): { toSearch: LocalSong[]; settled: Array<{ song: LocalSong; outcome: SettledFolderAutoMatchOutcome }> } => {
     const toSearch: LocalSong[] = [];
     const settled: Array<{ song: LocalSong; outcome: SettledFolderAutoMatchOutcome }> = [];
     songs.forEach(song => {
-        const outcome = settledOutcome(song, assignmentBySongId.get(song.id), settings);
+        const outcome = settledOutcome(song, assignmentBySongId.get(song.id), settings, fill);
         if (outcome) settled.push({ song, outcome });
         else toSearch.push(song);
     });
