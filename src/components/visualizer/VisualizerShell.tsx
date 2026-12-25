@@ -55,6 +55,7 @@ const VisualizerShell = forwardRef<HTMLDivElement, VisualizerShellProps>(({
     const backdrop = useContext(VisualizerBackdropContext);
     const isInBackdrop = backdrop !== null;
     const pointerArea = backdrop?.pointerArea ?? null;
+    const touchThrough = backdrop?.touchThrough ?? false;
     const resolvedIsDaylight = sharedProps?.isDaylight ?? false;
     const resolvedVisualizerOpacity = sharedProps?.visualizerOpacity ?? visualizerOpacity;
     const resolvedStaticMode = sharedProps?.staticMode ?? false;
@@ -141,8 +142,13 @@ const VisualizerShell = forwardRef<HTMLDivElement, VisualizerShellProps>(({
             )}
 
             {/* Without a box of its own, so the style lays out as before; it gives the style back the
-                pointer that the shell's box lets through. */}
-            {isInBackdrop ? <div style={{ display: 'contents', pointerEvents: 'auto' }}>{children}</div> : children}
+                pointer that the shell's box lets through. A declared-touch background below owns the
+                pointer instead: inherited none lets touches through, while interactive descendants
+                that set pointer-events:auto explicitly keep their clicks; an undeclared mod style's
+                container reads touchThrough and yields its own pointer as well. */}
+            {isInBackdrop
+                ? <div style={{ display: 'contents', pointerEvents: touchThrough ? 'none' : 'auto' }}>{children}</div>
+                : children}
 
             {showStageLayers && (
                 <FoliumStageLayerSlot

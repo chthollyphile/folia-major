@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useContext, useMemo } from 'react';
 import type { VisualizerSharedProps } from '@/components/visualizer/definition';
+import { VisualizerBackdropContext } from '@/components/visualizer/VisualizerBackdrop';
 import VisualizerShell from '@/components/visualizer/VisualizerShell';
 import VisualizerSubtitleOverlay from '@/components/visualizer/VisualizerSubtitleOverlay';
 import { resolveSubtitleFontSizes } from '@/components/visualizer/subtitleFontSizes';
@@ -75,6 +76,7 @@ const FoliumVisualizerStage: React.FC<{
     stored: StoredFoliumVisualizer;
     props: VisualizerSharedProps;
 }> = ({ id, modId, stored, props }) => {
+    const yieldsToBackgroundTouch = useContext(VisualizerBackdropContext)?.touchThrough === true;
     const transparent = Boolean(props.background?.transparent);
     const surface = useMemo(
         () => ({ transparent, hostBackground: stored.hostBackground && !transparent }),
@@ -125,6 +127,8 @@ const FoliumVisualizerStage: React.FC<{
             mount={stored.def.mount}
             ctx={ctx}
             className="absolute inset-0"
+            touchGestures={stored.def.gestures?.touch === true}
+            pointerEvents={yieldsToBackgroundTouch ? 'none' : 'auto'}
         />
     );
 };

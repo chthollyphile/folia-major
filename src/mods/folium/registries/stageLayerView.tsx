@@ -117,7 +117,8 @@ const FoliumStageLayer: React.FC<{
             shadow
             theme={foliumTheme}
             className="absolute inset-0"
-            pointerEvents={entry.def.interactive ? 'auto' : 'none'}
+            pointerEvents={entry.def.interactive || entry.def.gestures?.touch ? 'auto' : 'none'}
+            touchGestures={entry.def.gestures?.touch === true}
         />
     );
 };

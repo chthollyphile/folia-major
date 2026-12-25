@@ -43,22 +43,29 @@ export const classifyPlayerGesture = (
 const GESTURE_BLOCKED_SELECTOR = [
     'button', 'a', 'input', 'select', 'textarea', 'label', '[contenteditable="true"]', '[role="button"]',
     '[data-gesture-ignore]', '[data-scene]', '[data-scene-surface]', '[data-takes-drag]',
-    '[data-folium-kind]',
+    // Mod player layers own their touches only when their definition declares it. Other mod hosts are
+    // controls: a drag starting in one is never a player swipe.
+    '[data-folium-touch-gestures]',
+    '[data-folium-kind]:not([data-folium-kind="visualizer"]):not([data-folium-kind="background"])',
 ].join(',');
 
 /** Builtin visuals that turn a drag or a click into their own action. */
 const GESTURE_BLOCKED_MODES: ReadonlySet<string> = new Set(['monet', 'machi']);
 
-/** Whether this pointer press belongs to a widget or visual that handles its own drag/click. */
-export const isPlayerGestureBlocked = (target: EventTarget | null, mode: string): boolean => (
-    GESTURE_BLOCKED_MODES.has(mode)
-    // A mod's visualizer or interactive stage layer owns its pointer events; its ShadowRoot also
-    // retargets an inner button to the host, so the DOM check below cannot see what was clicked.
-    || mode.startsWith('mod:')
-    || typeof Element === 'undefined'
-    || !(target instanceof Element)
-    || target.closest(GESTURE_BLOCKED_SELECTOR) !== null
-);
+/**
+ * Whether this pointer press belongs to a widget or visual that handles its own drag/click.
+ * `path` is the event's composed path: an open ShadowRoot retargets its inner control to the host
+ * for `target`, so only the composed path can still see a button (or a gesture-ignoring line) inside.
+ */
+export const isPlayerGestureBlocked = (
+    target: EventTarget | null,
+    mode: string,
+    path: readonly EventTarget[] = target === null ? [] : [target],
+): boolean => {
+    if (GESTURE_BLOCKED_MODES.has(mode)) return true;
+    if (typeof Element === 'undefined') return false;
+    return path.some(node => node instanceof Element && node.closest(GESTURE_BLOCKED_SELECTOR) !== null);
+};
 
 interface GestureStart {
     id: number;
@@ -104,7 +111,7 @@ export const usePlayerGestures = ({ active, onTogglePlay, onNext, onPrevious }: 
             if (!event.isPrimary) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             if (event.defaultPrevented) return;
-            if (isPlayerGestureBlocked(event.target, current.mode)) {
+            if (isPlayerGestureBlocked(event.target, current.mode, event.nativeEvent.composedPath())) {
                 gestureRef.current = null;
                 lastTapRef.current = null;
                 return;

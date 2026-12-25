@@ -108,15 +108,46 @@ describe('isPlayerGestureBlocked', () => {
         seekableLyric.setAttribute('data-gesture-ignore', '');
         const modHost = document.createElement('div');
         modHost.setAttribute('data-folium-kind', 'visualizer');
+        const declaredModHost = document.createElement('div');
+        declaredModHost.setAttribute('data-folium-kind', 'visualizer');
+        declaredModHost.setAttribute('data-folium-touch-gestures', '');
+        const declaredBackground = document.createElement('div');
+        declaredBackground.setAttribute('data-folium-kind', 'background');
+        declaredBackground.setAttribute('data-folium-touch-gestures', '');
+        const declaredStageLayer = document.createElement('div');
+        declaredStageLayer.setAttribute('data-folium-kind', 'stage-layer');
+        declaredStageLayer.setAttribute('data-folium-touch-gestures', '');
+        const modControl = document.createElement('div');
+        modControl.setAttribute('data-folium-kind', 'progress-button');
         expect(isPlayerGestureBlocked(blank, 'classic')).toBe(false);
         expect(isPlayerGestureBlocked(button, 'classic')).toBe(true);
         expect(isPlayerGestureBlocked(drag, 'classic')).toBe(true);
         expect(isPlayerGestureBlocked(seekableLyric, 'classic')).toBe(true);
-        expect(isPlayerGestureBlocked(modHost, 'classic')).toBe(true);
+        expect(isPlayerGestureBlocked(modHost, 'classic')).toBe(false);
+        expect(isPlayerGestureBlocked(declaredModHost, 'classic')).toBe(true);
+        expect(isPlayerGestureBlocked(declaredBackground, 'classic')).toBe(true);
+        expect(isPlayerGestureBlocked(declaredStageLayer, 'classic')).toBe(true);
+        expect(isPlayerGestureBlocked(modControl, 'classic')).toBe(true);
         expect(isPlayerGestureBlocked(blank, 'monet')).toBe(true);
         expect(isPlayerGestureBlocked(blank, 'diorama')).toBe(false);
         expect(isPlayerGestureBlocked(blank, 'machi')).toBe(true);
-        expect(isPlayerGestureBlocked(blank, 'mod:probe')).toBe(true);
+        expect(isPlayerGestureBlocked(blank, 'mod:probe')).toBe(false);
+    });
+
+    it('sees a control or gesture-ignoring line inside an open shadow root through the composed path', () => {
+        const modHost = document.createElement('div');
+        modHost.setAttribute('data-folium-kind', 'visualizer');
+        const shadowHost = document.createElement('div');
+        modHost.appendChild(shadowHost);
+        const shadow = shadowHost.attachShadow({ mode: 'open' });
+        const button = document.createElement('button');
+        const seeking = document.createElement('div');
+        seeking.setAttribute('data-gesture-ignore', '');
+        shadow.append(button, seeking);
+        const path = [button, shadow, shadowHost, modHost];
+        expect(isPlayerGestureBlocked(shadowHost, 'mod:probe')).toBe(false);
+        expect(isPlayerGestureBlocked(shadowHost, 'mod:probe', path)).toBe(true);
+        expect(isPlayerGestureBlocked(shadowHost, 'mod:probe', [seeking, shadow, shadowHost, modHost])).toBe(true);
     });
 });
 
