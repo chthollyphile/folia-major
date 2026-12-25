@@ -87,46 +87,47 @@ export const AnimatedBubbleFrame: React.FC<{
     targetSize?: { width: number; height: number; };
     style: React.CSSProperties;
 }> = ({ children, className, floatingAdornment, targetSize, style }) => {
+    const minBubbleWidth = targetSize
+        ? Math.max(targetSize.width, typeof style.minWidth === 'number' ? style.minWidth : 0)
+        : style.minWidth;
+    const minBubbleHeight = targetSize
+        ? Math.max(targetSize.height, typeof style.minHeight === 'number' ? style.minHeight : 0)
+        : style.minHeight;
+
     return (
-        <motion.div
-            className="relative shrink-0"
-            animate={{
-                ...(targetSize ? {
-                    width: targetSize.width,
-                    height: targetSize.height,
-                } : {}),
-            }}
-            transition={{
-                scale: {
-                    type: 'spring',
-                    stiffness: 340,
-                    damping: 28,
-                    mass: 0.72,
-                },
-                ...(targetSize ? {
-                    width: { duration: 0.2, ease: 'easeOut' as const },
-                    height: { duration: 0.2, ease: 'easeOut' as const },
-                } : {}),
-            }}
-            style={{
-                width: targetSize ? targetSize.width : 'fit-content',
-                height: targetSize ? targetSize.height : 'auto',
-            }}
-        >
-            <div
+        // 尺寸只是动画目标；逐字显现和 active→passed 换全文都可能让实际内容暂时比目标大。
+        // 气泡自身用数值 min-width/min-height 提前展开，width/height 仍随内容自适应：
+        // 动画落后时由内容撑开，不裁字，外框也始终和实际气泡等宽高。
+        <div className="relative shrink-0" style={{ width: 'fit-content', height: 'auto' }}>
+            <motion.div
                 className={className}
+                animate={{
+                    ...(targetSize ? {
+                        minWidth: minBubbleWidth,
+                        minHeight: minBubbleHeight,
+                    } : {}),
+                }}
+                transition={{
+                    ...(targetSize ? {
+                        minWidth: { duration: 0.2, ease: 'easeOut' as const },
+                        minHeight: { duration: 0.2, ease: 'easeOut' as const },
+                    } : {}),
+                }}
                 style={{
                     ...style,
-                    height: targetSize ? '100%' : 'auto',
+                    width: 'fit-content',
+                    height: 'auto',
+                    minWidth: minBubbleWidth,
+                    minHeight: minBubbleHeight,
                     overflow: 'hidden',
                     whiteSpace: 'pre-wrap',
                     overflowWrap: 'anywhere',
                 }}
             >
                 {children}
-            </div>
+            </motion.div>
             {floatingAdornment}
-        </motion.div>
+        </div>
     );
 };
 
