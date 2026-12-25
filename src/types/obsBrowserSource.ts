@@ -24,11 +24,15 @@ import type {
 import type { VisualizerTuningBundle } from '../components/visualizer/tuningRegistry';
 import type { VisualizerBackgroundConfig } from '../components/visualizer/backgrounds/definition';
 import type { ObsNowPlayingCardConfig } from '../utils/obsNowPlayingCard';
+import type { readProjectionBeatFrame } from '../services/beatFx/beatFxLive';
 
 // src/types/obsBrowserSource.ts
 // Shared contracts for the local OBS browser source renderer.
 
 export interface ObsBrowserSourceStatus {
+    /** Local audience window. Independent of the optional HTTP listener and its clients. */
+    projecting?: boolean;
+    canChooseProjectionDisplay?: boolean;
     enabled: boolean;
     port: number;
     token: string | null;
@@ -117,6 +121,8 @@ export interface ObsBrowserSourceClock {
 }
 
 export interface ObsBrowserSourceAudio {
+    /** Local Diorama projection only. */
+    beatFrame?: ReturnType<typeof readProjectionBeatFrame>;
     audioPower: number;
     bands: {
         bass: number;

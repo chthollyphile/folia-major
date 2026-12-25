@@ -63,6 +63,8 @@ import { getObservedMedia } from '../services/hifi/hifiMediaShim';
 import { useStageSettingsStore } from '../stores/useStageSettingsStore';
 import { resolveObsNowPlayingCard } from '../utils/obsNowPlayingCard';
 import { useTranslation } from 'react-i18next';
+import { useProjectionVideoPublisher } from '../components/visualizer/videoLayer/projectionVideo';
+import { readProjectionBeatFrame } from '../services/beatFx/beatFxLive';
 
 // src/hooks/useObsBrowserSourcePublisher.ts
 // Publishes the single playback surface to the local OBS browser source.
@@ -97,6 +99,18 @@ const emptyObsStatus = (): ObsBrowserSourceStatus => ({
 const getSongArtist = (song: SongResult | null) => getSongArtistLabel(song) || null;
 
 const getSongAlbum = (song: SongResult | null) => getSongAlbumLabel(song) || null;
+
+// An inlined pack can lag behind a song switch. Publish only files still selected, in the
+// current order, until the asynchronous reads for the new pack finish.
+function currentStyleImages<T extends { id: string }>(
+    selected: readonly { id: string }[] | undefined,
+    inlined: T[],
+): T[] {
+    if (!selected?.length || !inlined.length) return [];
+    if (selected.length === inlined.length && selected.every((item, i) => item.id === inlined[i].id)) return inlined;
+    const byId = new Map(inlined.map(image => [image.id, image]));
+    return selected.flatMap(({ id }) => byId.get(id) ?? []);
+}
 
 /**
  * Loads the Tempera pool out of IndexedDB and inlines it as data URLs. The overlay is served
@@ -196,7 +210,10 @@ export const useObsBrowserSourcePublisher = ({
         monetPortrait: MonetPortraitImage | null;
         temperaLayer: { id: string; name: string; url: string }[];
     }>({ cappellaEmoji: [], cappellaAvatar: [], monetBackground: null, monetPortrait: null, temperaLayer: [] });
-    const isExternallyRendering = status.enabled && status.clientCount > 0;
+    const projecting = Boolean(status.projecting);
+    useProjectionVideoPublisher(projecting);
+    const publishVisuals = status.enabled || projecting;
+    const isExternallyRendering = (status.enabled && status.clientCount > 0) || projecting;
     const lastPublishedClockRef = useRef<ObsBrowserSourceClock | null>(null);
     const lastClockPublishMsRef = useRef(0);
     const configPublicationTrackerRef = useRef(new ObsBrowserSourceConfigPublicationTracker());
@@ -222,7 +239,7 @@ export const useObsBrowserSourcePublisher = ({
     // A blob: cover is read into a data URL only while the source is on. Off, nothing is published,
     // and reading every blob: cover here set this hook's state twice a song change - two renders
     // of the whole app - for a config nobody received.
-    const inlinesCover = status.enabled && isObsBrowserSourceBlobCoverUrl(coverUrl);
+    const inlinesCover = publishVisuals && isObsBrowserSourceBlobCoverUrl(coverUrl);
     useEffect(() => {
         if (!inlinesCover || !coverUrl) {
             return;
@@ -276,7 +293,8 @@ export const useObsBrowserSourcePublisher = ({
     const config = useMemo<ObsBrowserSourceConfig>(() => {
         const resolvedBackground = {
             ...background,
-            customImage: obsCustomImages.monetBackground,
+            customImage: background?.customImage?.id === obsCustomImages.monetBackground?.id
+                ? obsCustomImages.monetBackground : null,
         };
 
         return {
@@ -309,10 +327,11 @@ export const useObsBrowserSourcePublisher = ({
             subtitleContentMode,
             subtitleOverlayLayout,
             seed,
-            cappellaCustomEmojiImages: obsCustomImages.cappellaEmoji,
-            cappellaCustomAvatarImages: obsCustomImages.cappellaAvatar,
-            monetPortraitImage: obsCustomImages.monetPortrait,
-            temperaLayerImageAssets: obsCustomImages.temperaLayer,
+            cappellaCustomEmojiImages: currentStyleImages(cappellaCustomEmojiImages, obsCustomImages.cappellaEmoji),
+            cappellaCustomAvatarImages: currentStyleImages(cappellaCustomAvatarImages, obsCustomImages.cappellaAvatar),
+            monetPortraitImage: monetPortraitImage?.id === obsCustomImages.monetPortrait?.id
+                ? obsCustomImages.monetPortrait : null,
+            temperaLayerImageAssets: currentStyleImages(temperaLayerImages, obsCustomImages.temperaLayer),
             nowPlayingCard,
             language,
             updatedAt: Date.now(),
@@ -331,6 +350,10 @@ export const useObsBrowserSourcePublisher = ({
         lyrics,
         lyricsFontScale,
         subtitleFontScale,
+        cappellaCustomEmojiImages,
+        cappellaCustomAvatarImages,
+        monetPortraitImage,
+        temperaLayerImages,
         obsCustomImages,
         obsCoverUrl,
         seed,
@@ -376,8 +399,9 @@ export const useObsBrowserSourcePublisher = ({
             treble: audioBands.treble.get(),
         },
         spectrum: downsampleObsSpectrum(audioBands.spectrum?.get()),
+        beatFrame: projecting && visualizerMode === 'diorama' ? readProjectionBeatFrame() : undefined,
         sentAtMs: Date.now(),
-    }), [audioBands, audioPower]);
+    }), [audioBands, audioPower, projecting, visualizerMode]);
 
     const publishClock = useCallback(() => {
         if (!window.electron?.publishObsBrowserSourceClock) {
@@ -392,10 +416,14 @@ export const useObsBrowserSourcePublisher = ({
         });
     }, [buildClock]);
 
+    // A new local window needs its own initial settings even when OBS is already listening.
+    useEffect(() => {
+        configPublicationTrackerRef.current.reset();
+    }, [projecting]);
     useEffect(() => {
         const tracker = configPublicationTrackerRef.current;
         const publishConfig = window.electron?.publishObsBrowserSourceConfig;
-        if (!status.enabled || !publishConfig) {
+        if (!publishVisuals || !publishConfig) {
             tracker.reset();
             return;
         }
@@ -411,7 +439,7 @@ export const useObsBrowserSourcePublisher = ({
                 tracker.markFailed(publication.signature);
                 console.warn('[OBS] Failed to publish browser source config', error);
             });
-    }, [config, status.enabled]);
+    }, [config, publishVisuals, projecting]);
 
     useEffect(() => {
         if (!isExternallyRendering || !window.electron?.publishObsBrowserSourceClock) {
@@ -419,9 +447,9 @@ export const useObsBrowserSourcePublisher = ({
         }
 
         publishClock();
-        const intervalId = window.setInterval(publishClock, OBS_CLOCK_INTERVAL_MS);
+        const intervalId = window.setInterval(publishClock, projecting ? 80 : OBS_CLOCK_INTERVAL_MS);
         return () => window.clearInterval(intervalId);
-    }, [isExternallyRendering, publishClock]);
+    }, [isExternallyRendering, publishClock, projecting]);
 
     useEffect(() => {
         if (!isExternallyRendering) {
@@ -467,7 +495,7 @@ export const useObsBrowserSourcePublisher = ({
 
     return {
         obsBrowserSourceStatus: status,
-        isObsBrowserSourceRendering: isExternallyRendering,
+        isObsBrowserSourceRendering: status.enabled && status.clientCount > 0,
         refreshObsBrowserSourceStatus: refreshStatus,
     };
 };

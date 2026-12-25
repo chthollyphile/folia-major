@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { hasVisualizerMode } from '@/components/visualizer/registry';
 import { hasVisualizerBackgroundMode } from '@/components/visualizer/backgrounds/registry';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
+import { backgroundLock } from '@/components/visualizer/songBackground/control';
 import { visualizersRegistry } from '../folium/registries/visualizers';
 import { backgroundsRegistry } from '../folium/registries/backgrounds';
 
@@ -36,6 +37,8 @@ const ownerOf = (mode: string): string => mode.split(':')[1] ?? mode;
  * Uses notify:false: restoring is not a user action and must not toast.
  */
 export const restoreSavedFoliumSelections = () => {
+    // A global mod preference must not overwrite the active song after a hot reload.
+    if (backgroundLock.locked()) return;
     try {
         const store = useVisualizerSettingsStore.getState();
         const visualizer = readSaved(VISUALIZER_MODE_KEY);
@@ -61,10 +64,12 @@ const subscribe = (listener: () => void) => {
     const offVisualizers = visualizersRegistry.subscribe(listener);
     const offBackgrounds = backgroundsRegistry.subscribe(listener);
     const offStore = useVisualizerSettingsStore.subscribe(listener);
+    const offLock = backgroundLock.subscribe(listener);
     return () => {
         offVisualizers();
         offBackgrounds();
         offStore();
+        offLock();
     };
 };
 
@@ -73,12 +78,13 @@ let cachedValue: MissingFoliumSelection[] = [];
 
 const readMissing = (): MissingFoliumSelection[] => {
     const missing: MissingFoliumSelection[] = [];
-    const visualizer = readSaved(VISUALIZER_MODE_KEY);
-    if (visualizer && !hasVisualizerMode(visualizer)) {
+    const current = useVisualizerSettingsStore.getState();
+    const visualizer = backgroundLock.hasStyle() ? current.visualizerMode : readSaved(VISUALIZER_MODE_KEY);
+    if (visualizer?.startsWith('mod:') && !hasVisualizerMode(visualizer)) {
         missing.push({ kind: 'visualizer', mode: visualizer, modId: ownerOf(visualizer) });
     }
-    const background = readSaved(BACKGROUND_MODE_KEY);
-    if (background && !hasVisualizerBackgroundMode(background)) {
+    const background = backgroundLock.locked() ? current.visualizerBackgroundMode : readSaved(BACKGROUND_MODE_KEY);
+    if (background?.startsWith('mod:') && !hasVisualizerBackgroundMode(background)) {
         missing.push({ kind: 'background', mode: background, modId: ownerOf(background) });
     }
     // Stable identity between changes so useSyncExternalStore does not loop.

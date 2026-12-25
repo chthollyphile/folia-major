@@ -4,6 +4,7 @@ import { Button, Group, PictureGrid, Reveal, Row, Segmented, Select, Tabs, Value
 import type { SettingsGroupDef } from '../../modal/settings/kit';
 import { StudioColumnBody } from '../../shared/StudioWindow';
 import { percent, SliderRow, ToggleRow } from '../panelRows';
+import { backgroundLock, useBackgroundLock } from '../songBackground/control';
 import { type VisualizerRegistryEntry } from '../registry';
 import { type VisPlaygroundEditSection } from './VisPlaygroundPreviewHotspots';
 import { VIS_PLAYGROUND_SECTION_LABEL_KEYS, VIS_PLAYGROUND_SECTIONS } from './visPlaygroundSections';
@@ -196,6 +197,7 @@ const VisPlaygroundSettingsPanel: React.FC<VisPlaygroundSettingsPanelProps> = (p
         onSliderPointerDown,
         onSliderCommit,
     } = props;
+    const lock = useBackgroundLock();
     // A style that sizes its own lyrics: the font size row is disabled and its notice says why.
     const lyricsFontSizeAutoNoticeKey = visualizerEntry.ownFontSizeNoticeKey ?? null;
     const [fontWeightSliderValue, setFontWeightSliderValue] = useState(fontWeight ?? 400);
@@ -279,8 +281,19 @@ const VisPlaygroundSettingsPanel: React.FC<VisPlaygroundSettingsPanelProps> = (p
                     </span>
                 )}
             />
+            {window.electron?.lyricTimeline && (
+                <div className="px-4 sm:px-6">
+                    <ToggleRow
+                        label={t('timeline.lockBackground')}
+                        note={lock.failed ? t('timeline.lockFailed') : t('timeline.lockHint')}
+                        disabled={!lock.token}
+                        checked={lock.locked}
+                        onChange={checked => backgroundLock.set(lock.token, checked)}
+                    />
+                </div>
+            )}
             <StudioColumnBody>
-                <div key={activeSection === 'visualizer' && randomEnabled ? 'random' : activeSection} className="st-page-in">
+                <div key={(activeSection === 'visualizer' && randomEnabled ? 'random' : activeSection) + lock.editorId} className="st-page-in">
                     {activeSection === 'visualizer' && randomEnabled && <RandomPoolGroup />}
 
                     {activeSection === 'visualizer' && !randomEnabled && (

@@ -27,13 +27,14 @@ export const monetBackgroundImageActions = ({ held, hold }: HeldTuning<MonetBack
         }
 
         const image = buildStoredMonetBackgroundImage(file);
-        await saveMonetBackgroundImage(image);
+        // Publish the edit and let the caller select its source in this turn. A slow cache write
+        // must not assign the outgoing song's image to the next song when it finishes.
         useVisualizerAssetStore.setState({ storedMonetBackgroundImage: image });
+        void saveMonetBackgroundImage(image);
         setStatusMessage({ type: 'success', text: i18n.t('notifications.monetBgUpdated') });
         return { ok: true };
     },
     handleClearMonetBackgroundImage: async () => {
-        await clearMonetBackgroundImage();
         const prev = held();
         if (prev.backgroundSource === 'uploaded-global') {
             hold({ ...prev, backgroundSource: 'cover-derived' });
@@ -43,5 +44,6 @@ export const monetBackgroundImageActions = ({ held, hold }: HeldTuning<MonetBack
             monetBackgroundImage: null,
         });
         setStatusMessage({ type: 'info', text: i18n.t('notifications.monetBgCleared') });
+        await clearMonetBackgroundImage();
     },
 });

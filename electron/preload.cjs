@@ -1,6 +1,22 @@
 const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron');
 
+// Palette availability is synchronous. Reuse the player's status subscription, including hotplug updates.
+let projectionReady = false;
+let projectionChoice = false;
+
 contextBridge.exposeInMainWorld('electron', {
+    canControlProjection: action => action === 'choose' ? projectionChoice : projectionReady,
+    toggleProjection: (action = 'toggle') => ipcRenderer.send('projection-command', action),
+    sendProjectionVideo: video => ipcRenderer.send('projection-video', video),
+    lyricTimeline: {
+        toggleTimestamps: () => ipcRenderer.send('timeline-toggle-timestamps'),
+        publish: (owner, update) => ipcRenderer.send('timeline-publish', owner, update),
+        listen: (callback) => {
+            const receive = (_event, action) => callback(action);
+            ipcRenderer.on('timeline-action', receive);
+            return () => ipcRenderer.removeListener('timeline-action', receive);
+        },
+    },
     webUtils: {
       // File.path was removed in modern Electron; this is the supported way to
       // resolve the OS path of a dropped file from the renderer.
@@ -304,7 +320,11 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener('discord-presence-status-changed', listener);
     },
     onObsBrowserSourceStatusChanged: (callback) => {
-        const listener = (_event, status) => callback(status);
+        const listener = (_event, status) => {
+            projectionReady = Boolean(status.projecting);
+            projectionChoice = Boolean(status.canChooseProjectionDisplay);
+            callback(status);
+        };
         ipcRenderer.on('obs-browser-source-status-changed', listener);
         return () => ipcRenderer.removeListener('obs-browser-source-status-changed', listener);
     },

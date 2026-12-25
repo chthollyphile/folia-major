@@ -91,9 +91,10 @@ export const VisualizerBackdropLayers: React.FC<VisualizerBackdropLayersProps> =
                 render={inputs => <VisualizerBackgroundRenderer {...inputs} />}
             />
 
-            {/* The built-in video layer follows the same rule as stage layers and stays out of the OBS
-                sources, which cannot open the main window's local file handle. */}
-            {!sharedProps?.isPreviewMode && !staticMode && isMainAppSurface && <VideoLayer paused={paused} />}
+            {/* Only the same-session projector can share a picked video. External OBS pages cannot. */}
+            {!sharedProps?.isPreviewMode && !staticMode && (isMainAppSurface || window.foliaProjection) && (
+                <VideoLayer paused={paused} />
+            )}
         </>
     );
 };

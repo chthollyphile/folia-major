@@ -50,7 +50,7 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
     const video = useVideoLayerSettingsStore(state => state.videoLayerEnabled && state.videoLayerOpacity > 0
         && Boolean(state.localFileUrl ?? state.videoLayerUrl));
     const transparent = !props.isPreviewMode && (!!props.background?.transparent
-        || (!staticMode && (surface || (isMainAppSurface && video))));
+        || (!staticMode && (surface || ((isMainAppSurface || !!window.foliaProjection) && video))));
     // The shared harmony line sits over the top of the stage; banners start below it in songs that have one.
     const harmonyTop = useContext(HarmonyTopContext);
     const hasHarmony = useMemo(() => getLyricsBackgroundVocals(lines).length > 0, [lines]);

@@ -13,13 +13,13 @@ import StudioWindow from '../../shared/StudioWindow';
 import { visualizersRegistry } from '@/mods/folium/registries/visualizers';
 import { useFoliumRegistryEntries } from '@/mods/runtime/registry';
 import { colorWithAlpha } from '../../../utils/colorMix';
-import { type PreviewPlaceholderId } from '../PreviewPlaceholder';
 import { VISUALIZER_REGISTRY, getVisualizerModeLabel, getVisualizerRegistryEntry } from '../registry';
 import VisPlaygroundPreviewHotspots, { type VisPlaygroundEditSection, type VisPlaygroundHotspotSection } from './VisPlaygroundPreviewHotspots';
 import VisPlaygroundSampleStage, { SampleBox } from './VisPlaygroundSampleStage';
 import VisPlaygroundSettingsPanel from './VisPlaygroundSettingsPanel';
 import FontPicker, { type LocalFontEntry } from './FontPicker';
 import { useTuningDrafts } from './useTuningDrafts';
+import { useBackgroundLock, useStyleSample, writeStyleSample } from '../songBackground/control';
 import { useVisualizerStyleAssets } from '../useVisualizerStyleAssets';
 import type { VisualizerBackgroundActions, VisualizerBackgroundConfig } from '../backgrounds/definition';
 import { LyricPreviewProvider, type LyricPreviewLook } from '../preview/LyricPreviewContext';
@@ -181,7 +181,7 @@ const VisPlayground: React.FC<VisPlaygroundProps> = ({
         ?? (showSubtitleTranslation ? 'translation' : 'none');
     const { t } = useTranslation();
     const backgroundOpacity = backgroundConfig?.common?.opacity ?? 0.75;
-    const [previewPlaceholderId, setPreviewPlaceholderId] = useState<PreviewPlaceholderId>('default');
+    const previewPlaceholderId = useStyleSample();
     const [isPreviewPaused, setIsPreviewPaused] = useState(false);
     const [previewSource, setPreviewSource] = useState<PreviewSource>('builtin');
     const previewBoxRef = useRef<HTMLDivElement>(null);
@@ -232,6 +232,7 @@ const VisPlayground: React.FC<VisPlaygroundProps> = ({
     // The tunings of the lyric styles and the backgrounds: what is saved, and the one draft over it.
     const settings = useVisualizerSettingsStore(useShallow(selectVisualizerSettingsSnapshot));
     const tuningDrafts = useTuningDrafts(settings);
+    const backgroundToken = useBackgroundLock().editorId;
     const { gate } = tuningDrafts;
     const styleDraft = tuningDrafts.styleDraft(visualizerMode);
     const styleAssets = useVisualizerStyleAssets();
@@ -310,13 +311,13 @@ const VisPlayground: React.FC<VisPlaygroundProps> = ({
         { value: 'custom', label: currentSubtitleFontLabel },
     ]), [builtinFontOptions, currentSubtitleFontLabel]);
 
-    useEffect(() => { setDraftBackgroundOpacity(backgroundOpacity); }, [backgroundOpacity]);
-    useEffect(() => { setDraftVisualizerOpacity(visualizerOpacity); }, [visualizerOpacity]);
-    useEffect(() => { setDraftSubtitleOverlayOpacity(subtitleOverlayOpacity); }, [subtitleOverlayOpacity]);
-    useEffect(() => { setDraftFontScale(fontScale); }, [fontScale]);
-    useEffect(() => { setDraftSubtitleFontScale(subtitleFontScale); }, [subtitleFontScale]);
-    useEffect(() => { setDraftFontWeight(fontWeight); }, [fontWeight]);
-    useEffect(() => { setDraftSubtitleFontWeight(subtitleFontWeight); }, [subtitleFontWeight]);
+    useEffect(() => { setDraftBackgroundOpacity(backgroundOpacity); }, [backgroundOpacity, backgroundToken]);
+    useEffect(() => { setDraftVisualizerOpacity(visualizerOpacity); }, [visualizerOpacity, backgroundToken]);
+    useEffect(() => { setDraftSubtitleOverlayOpacity(subtitleOverlayOpacity); }, [subtitleOverlayOpacity, backgroundToken]);
+    useEffect(() => { setDraftFontScale(fontScale); }, [fontScale, backgroundToken]);
+    useEffect(() => { setDraftSubtitleFontScale(subtitleFontScale); }, [subtitleFontScale, backgroundToken]);
+    useEffect(() => { setDraftFontWeight(fontWeight); }, [fontWeight, backgroundToken]);
+    useEffect(() => { setDraftSubtitleFontWeight(subtitleFontWeight); }, [subtitleFontWeight, backgroundToken]);
     const lastFontWeightRef = useRef(fontWeight ?? 400);
     const lastSubtitleFontWeightRef = useRef(subtitleFontWeight ?? 400);
     useEffect(() => {
@@ -597,7 +598,7 @@ const VisPlayground: React.FC<VisPlaygroundProps> = ({
                 { value: 'default', label: t('options.previewTextDefault') },
                 { value: 'reserved', label: t('options.previewTextReserved') },
             ]}
-            onPreviewPlaceholderChange={setPreviewPlaceholderId}
+            onPreviewPlaceholderChange={writeStyleSample}
             visualizerOpacity={draftVisualizerOpacity}
             onVisualizerOpacityChange={handleVisualizerOpacityDraft}
             fontStyleValue={customFontFamily ? 'custom' : fontStyle}

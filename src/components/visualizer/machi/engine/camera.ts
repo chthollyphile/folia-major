@@ -129,6 +129,17 @@ export class MachiCamera {
         this.settle();
     }
 
+    // Reconnect only during a gesture or damping so a late pointer release cannot edit the next song.
+    finishSongEdit(element: HTMLElement) {
+        if (!this.controls || this.still) return;
+        const view = this.custom && (this.interacting || this.commitPending) ? this.offset() : null;
+        this.dispose();
+        this.setFraming(this.framing, view ?? this.custom);
+        this.attach(element);
+        if (view) this.onCommit?.(view);
+        this.onWake?.();
+    }
+
     /** 开关运镜：开了从静止位置慢慢走起来，关了慢慢回到静止位置。speed 是快慢的倍数（只改往后走的快慢，不跳）。 */
     setMotion(motion: boolean, speed = 1) {
         this.motionSpeed = speed;

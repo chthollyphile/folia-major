@@ -10,6 +10,7 @@ import { useVisualizerPixiHost } from '../pixi/pixiRuntimeHost';
 import { useGlobalLyricRenderQuality, useLyricRenderQualityPin } from '../renderQuality/lyricRenderQualityPin';
 import { useVisualizerRuntime } from '../runtime';
 import { useVisualizerSongCommit } from '../songHandover';
+import { beforeBackgroundChange } from '../songBackground/edits';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
@@ -182,6 +183,15 @@ const VisualizerMachi: React.FC<VisualizerMachiProps> = (props) => {
         onFailedChange: setRuntimeFailed,
     });
 
+    // Commit the outgoing camera and bar edits before the next song replaces the view.
+    useEffect(() => {
+        if (isPreviewMode) return;
+        return beforeBackgroundChange(() => {
+            runtimeRef.current?.finishCameraEdit();
+            flushBar();
+        });
+    }, [isPreviewMode, runtimeRef, flushBar]);
+
     useEffect(() => {
         let cancelled = false;
         void loadMachiIcons(theme).then(() => {
@@ -262,6 +272,7 @@ const VisualizerMachi: React.FC<VisualizerMachiProps> = (props) => {
 
             {cameraBarOpen && shownScene && onVisualizerTuningChange && (
                 <MachiCameraBar
+                    key={seed}
                     tuning={shownTuning}
                     scene={shownScene}
                     theme={theme}

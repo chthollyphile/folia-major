@@ -3,8 +3,9 @@ import { motion, AnimatePresence, MotionValue, useMotionValueEvent } from 'frame
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LyricData, Theme } from '../../types';
+import { withDesktopTimeline } from './timeline/desktopTimeline';
 
-interface LyricsTimelineModalProps {
+export interface LyricsTimelineModalProps {
     isOpen: boolean;
     onClose: () => void;
     lyrics: LyricData | null;
@@ -401,4 +402,4 @@ const LyricsTimelineModal: React.FC<LyricsTimelineModalProps> = ({
     );
 };
 
-export default LyricsTimelineModal;
+export default withDesktopTimeline(LyricsTimelineModal);

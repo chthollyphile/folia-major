@@ -21,10 +21,12 @@ import { usePlayerChromeSettingsStore } from '../stores/usePlayerChromeSettingsS
 import { readSystemThemeIsDaylight } from '../stores/useThemeSettingsStore';
 import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { useDesktopSettingsStore } from '../stores/useDesktopSettingsStore';
+import { useSongBackgrounds } from '../components/visualizer/songBackground/useSongBackgrounds';
 
 export { resolveStoredCappellaTuning, resolveStoredCustomLyricsFont, resolveStoredMonetBackgroundTuning, resolveVisualizerBackgroundMode };
 
 export function useAppPreferences() {
+    useSongBackgrounds();
     const followSystemTheme = useThemeSettingsStore(state => state.followSystemTheme);
     const setTransparentPlayerBackgroundFromSystem = usePlayerChromeSettingsStore(state => state.setTransparentPlayerBackgroundFromSystem);
     const setDesktopPreferenceSnapshot = useDesktopSettingsStore(state => state.setDesktopPreferenceSnapshot);
