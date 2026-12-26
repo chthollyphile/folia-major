@@ -102,6 +102,8 @@ export const resolveBeatFxBeatPeriod = (events: readonly BeatFxEvent[]): number 
     return median > 0 ? median : DEFAULT_BEAT_PERIOD;
 };
 const firedCounts = { beats: 0, downbeats: 0 };
+// Only the audience renderer receives snapshots. The player still owns its normal live clock.
+let projectionReady: boolean | null = null;
 
 /** The 轻拍 / 重拍 strengths (0..2) the envelopes are scaled by from the next step on. */
 export const setBeatFxIntensities = (beat: number, downbeat: number) => {
@@ -189,7 +191,7 @@ export const setBeatFxEvents = (
  * original frame rather than a beat FX frame with nothing driving it.
  */
 export const isBeatFxReady = (): boolean =>
-    trackKey !== null && (state.events.length > 0 || (holdUntil > 0 && performance.now() < holdUntil));
+    projectionReady ?? (trackKey !== null && (state.events.length > 0 || (holdUntil > 0 && performance.now() < holdUntil)));
 
 /** Whether a deck was being heard at the last step; continuous effects rest while it is not. */
 export const isBeatFxHearing = (): boolean => hearing;
@@ -270,3 +272,34 @@ export const tickBeatFx = (audioElement: HTMLMediaElement | null, context: BaseA
         debug.downbeatImpact = state.downbeatImpact;
     }
 };
+
+// Diorama needs the cumulative counts to distinguish a fired beat from a seek. Keep the event
+// list and track identity in the player, sending just the last accents and already-scaled pulses.
+export function readProjectionBeatFrame() {
+    return {
+        ready: isBeatFxReady(),
+        beatImpact: beatImpact.get(),
+        downbeatImpact: downbeatImpact.get(),
+        counts: { ...firedCounts },
+        strengths: { ...intensities },
+        lastBeat: state.lastBeat,
+        lastDownbeat: state.lastDownbeat,
+        trackScale: state.trackScale,
+    };
+}
+
+export function applyProjectionBeatFrame(frame: ReturnType<typeof readProjectionBeatFrame> | undefined) {
+    if (!frame && projectionReady === null) return;
+    projectionReady = frame?.ready ?? null;
+    if (frame) {
+        firedCounts.beats = frame.counts.beats;
+        firedCounts.downbeats = frame.counts.downbeats;
+        intensities.beat = frame.strengths.beat;
+        intensities.downbeat = frame.strengths.downbeat;
+    }
+    state.lastBeat = frame?.lastBeat ?? null;
+    state.lastDownbeat = frame?.lastDownbeat ?? null;
+    state.trackScale = frame?.trackScale ?? 1;
+    beatImpact.set(frame?.beatImpact ?? 0);
+    downbeatImpact.set(frame?.downbeatImpact ?? 0);
+}

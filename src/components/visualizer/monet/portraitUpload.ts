@@ -27,13 +27,13 @@ export const monetPortraitActions = ({ held, hold }: HeldTuning<MonetTuning>): M
         }
 
         const image = buildStoredMonetPortraitImage(file);
-        await saveMonetPortraitImage(image);
-        useVisualizerAssetStore.setState({ storedMonetPortraitImage: image });
+        // Let the picker select the new portrait in the same turn, before playback can move on.
+        useVisualizerAssetStore.setState({ storedMonetPortraitImage: image, monetPortraitImage: null });
+        void saveMonetPortraitImage(image);
         setStatusMessage({ type: 'success', text: i18n.t('notifications.monetPortraitUpdated') });
         return { ok: true };
     },
     handleClearMonetPortraitImage: async () => {
-        await clearMonetPortraitImage();
         const prev = held();
         if (prev.portraitSource === 'custom') {
             hold({ ...prev, portraitSource: 'cover' });
@@ -43,5 +43,6 @@ export const monetPortraitActions = ({ held, hold }: HeldTuning<MonetTuning>): M
             monetPortraitImage: null,
         });
         setStatusMessage({ type: 'info', text: i18n.t('notifications.monetPortraitCleared') });
+        await clearMonetPortraitImage();
     },
 });

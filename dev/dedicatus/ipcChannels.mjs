@@ -12,6 +12,13 @@
 
 /** @type {Record<string, { level: 'any' | 'first-party', why: string }>} */
 export const IPC_CHANNELS = {
+    'projection-command': { level: 'first-party', why: '只有播放器和当前时间线可以控制观众屏' },
+    'projection-video': { level: 'first-party', why: '仅播放器能向本机放映窗口发送静音视频层参数' },
+    'timeline-publish': { level: 'first-party', why: '仅主播放窗口可开关时间线、发送歌词与当前行' },
+    'timeline-lock-background': { level: 'first-party', why: '仅当前时间线可请求切换当前歌曲的背景锁定，歌曲和本地资源仍由主窗持有' },
+    'timeline-seek': { level: 'first-party', why: '仅当前时间线窗口可提交当前歌曲的行号，不能直接设置播放时间' },
+    'timeline-timestamps': { level: 'first-party', why: '仅时间线窗口可更改本次运行的时间戳显示选项' },
+    'timeline-toggle-timestamps': { level: 'first-party', why: '仅主窗口可通过命令面板切换时间戳' },
     'ai-list-models': { level: 'first-party', why: '现状：有来源校验' },
     'ai-test-connection': { level: 'first-party', why: '现状：有来源校验' },
     'app-quit': { level: 'first-party', why: '现状：有来源校验' },

@@ -114,13 +114,18 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
     const initialOffsetX = monetTuning.portraitOffsetX ?? 0;
     const initialScreenOffsetX = initialOffsetX * side;
     const offsetX = useMotionValue(initialScreenOffsetX);
-
-    useEffect(() => {
-        offsetX.set(initialScreenOffsetX);
-    }, [initialScreenOffsetX, offsetX]);
-
+    const songIdentifier = seed ?? songTitle ?? '';
     const dragControls = useDragControls();
     const isDraggingRef = useRef(false);
+
+    useEffect(() => {
+        // A position is only saved on confirmation. Discard an unfinished drag on handover.
+        dragControls.cancel();
+        isDraggingRef.current = false;
+        setIsEditingPosition(false);
+        offsetX.set(initialScreenOffsetX);
+    }, [dragControls, initialScreenOffsetX, offsetX, songIdentifier]);
+
     const shellRef = useRef<HTMLDivElement | null>(null);
 
     const [introKey, setIntroKey] = useState(0);
@@ -134,8 +139,6 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
         }
         lastTimeRef.current = latest;
     });
-
-    const songIdentifier = seed ?? songTitle ?? '';
 
     // A new song remounts the poster in the same render, not in an effect: an effect runs after the
     // commit, so the new song's text was painted for one frame in the old nodes before they remounted.
@@ -530,7 +533,6 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
                                                         // Saved as the original layout counts it (see initialOffsetX).
                                                         const finalOffset = Math.round(offsetX.get() * side);
                                                         handleSetMonetTuning?.({
-                                                            ...monetTuning,
                                                             portraitOffsetX: finalOffset,
                                                         });
                                                         setIsEditingPosition(false);

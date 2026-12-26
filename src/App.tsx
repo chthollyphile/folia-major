@@ -536,8 +536,9 @@ export default function App() {
         onModeChange: showPlayerChromeVisibilityModeStatus,
     });
 
+    const displaySong = usePlaybackStore(selectDisplaySong);
     useRandomVisualizerMode({
-        currentSong,
+        currentSong: displaySong,
         enabled: randomVisualizerModePerSong,
         modes: randomVisualizerModes,
         visualizerMode,
@@ -1180,7 +1181,6 @@ export default function App() {
     // Derived in usePlaybackStore now, so that any consumer can read the display layer without
     // being handed it. The ternaries (rather than `??`) live there for the same reason they lived
     // here: null is a real value for lyrics, cover and duration.
-    const displaySong = usePlaybackStore(selectDisplaySong);
     const displayCoverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const displayDuration = usePlaybackStore(selectDisplayDuration);
     /** While true the progress bar is driven by the deck that is finishing, not the active one. */

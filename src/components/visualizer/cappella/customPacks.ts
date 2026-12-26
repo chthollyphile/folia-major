@@ -10,6 +10,7 @@ import type { HeldTuning } from '../tuningDefinition';
 // The settings store's actions for Cappella's own pictures: a listener's emoji pack and avatars
 // are added to and cleared. Clearing the pack the tuning names puts the tuning back on the
 // built-in one; nothing is written where the tuning did not name it.
+// Change the active pack before awaiting its cache write. The displayed song can change mid-write.
 
 type UploadResult = Promise<{ ok: boolean; error?: string; }>;
 
@@ -34,25 +35,26 @@ export const cappellaPackActions = ({ held, hold }: HeldTuning<CappellaTuning>):
 
         const appendedPack = buildStoredCappellaEmojiPack(files);
         const storedPack = [...storedCappellaEmojiPack, ...appendedPack];
-        await saveCustomCappellaEmojiPack(storedPack);
         useVisualizerAssetStore.setState({ storedCappellaEmojiPack: storedPack });
         setStatusMessage({
             type: 'success',
             text: i18n.t('notifications.emojiPackAdded', { added: appendedPack.length, total: storedPack.length }),
         });
+        await saveCustomCappellaEmojiPack(storedPack);
 
         return { ok: true };
     },
     handleClearCustomCappellaEmojiPack: async () => {
-        await clearCustomCappellaEmojiPack();
         const prev = held();
         if (prev.emojiPackSource === 'custom') {
             hold({ ...prev, emojiPackSource: 'builtin' });
         }
         useVisualizerAssetStore.setState({
             storedCappellaEmojiPack: [],
+            cappellaCustomEmojiImages: [],
         });
         setStatusMessage({ type: 'info', text: i18n.t('notifications.emojiPackCleared') });
+        await clearCustomCappellaEmojiPack();
     },
     handleImportCustomCappellaAvatar: async (files) => {
         if (files.length === 0) {
@@ -67,24 +69,25 @@ export const cappellaPackActions = ({ held, hold }: HeldTuning<CappellaTuning>):
 
         const builtPack = buildStoredCappellaAvatar(files);
         const storedPack = [...storedCappellaAvatarPack, ...builtPack];
-        await saveCustomCappellaAvatar(storedPack);
         useVisualizerAssetStore.setState({ storedCappellaAvatarPack: storedPack });
         setStatusMessage({
             type: 'success',
             text: i18n.t('notifications.avatarAdded', { added: builtPack.length, total: storedPack.length }),
         });
+        await saveCustomCappellaAvatar(storedPack);
 
         return { ok: true };
     },
     handleClearCustomCappellaAvatar: async () => {
-        await clearCustomCappellaAvatar();
         const prev = held();
         if (prev.avatarSource === 'custom') {
             hold({ ...prev, avatarSource: 'builtin' });
         }
         useVisualizerAssetStore.setState({
             storedCappellaAvatarPack: [],
+            cappellaCustomAvatarImages: [],
         });
         setStatusMessage({ type: 'info', text: i18n.t('notifications.avatarCleared') });
+        await clearCustomCappellaAvatar();
     },
 });

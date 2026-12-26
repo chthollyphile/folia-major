@@ -1,0 +1,191 @@
+/* Folia's alternating spine in a wide window, a left rail for a narrow operator screen. */
+:root {
+    color-scheme: dark;
+    --surface: #19191c;
+    --text: #fafafa;
+    --secondary: #c3c3cd;
+    --rail: #858590;
+    --divider: #ffffff24;
+    --field: #0005;
+    --card: #0007;
+    --hover: #000b;
+    --accent: oklch(from var(--theme-accent, #f4f4f5) max(l, .78) c h);
+}
+
+:root.daylight {
+    color-scheme: light;
+    --surface: #efeff3;
+    --text: #202027;
+    --secondary: #555560;
+    --rail: #898994;
+    --divider: #0002;
+    --field: #fff8;
+    --card: #fff9;
+    --hover: #fffe;
+    --accent: oklch(from var(--theme-accent, #27272a) min(l, .5) c h);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+    margin: 0;
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    color: var(--text);
+    background:
+        radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 68%),
+        var(--surface);
+    font: 15px/1.4 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    user-select: none;
+}
+
+.heading, .tools, .search, label, #follow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+header { padding: 8px 14px 10px; border-bottom: 1px solid var(--divider); }
+.heading { justify-content: space-between; margin-bottom: 7px; flex-wrap: wrap; }
+h1 { margin: 0 auto 0 0; font-size: 21px; }
+#project, #output button {
+    border: 1px solid var(--divider);
+    border-radius: 9px;
+    background: var(--field);
+    font-size: 14px;
+    min-height: 32px;
+    padding: 3px 10px;
+}
+#project { background: var(--accent); color: var(--surface); font-weight: 600; }
+#project[aria-pressed="true"] { color: var(--text); background: var(--field); }
+#output {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 0 8px;
+}
+#output #display { margin-right: auto; font-variant-numeric: tabular-nums; }
+#output #display::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: #39b980;
+}
+#output #display:disabled { cursor: default; color: var(--secondary); }
+#output button:enabled:hover, #project:hover { border-color: var(--rail); }
+#output:has(#black[aria-pressed="true"]) #display::before { background: #e89f46; }
+#output #black[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+#failed, #lockFailed { margin: 0 0 8px; font-size: 14px; }
+label { color: var(--secondary); font-size: 14px; min-height: 32px; cursor: pointer; }
+#timestamps, #lockBackground { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.heading label { gap: 5px; }
+.heading label:has(#lockBackground:checked) { color: var(--accent); }
+.heading label:has(input:disabled) { opacity: .65; }
+
+button, input {
+    border: 0;
+    color: inherit;
+    font: inherit;
+    background: transparent;
+}
+
+button { cursor: pointer; }
+.search, #follow {
+    min-height: 34px;
+    border: 1px solid var(--divider);
+    border-radius: 9px;
+    padding: 0 10px;
+    font-size: 14px;
+    background: var(--field);
+}
+
+.search, #find { min-width: 0; flex: 1; }
+#find { padding: 6px 0; outline: none; }
+#find::placeholder, #count, #empty { color: var(--secondary); }
+#count { font-size: 12px; font-variant-numeric: tabular-nums; }
+#follow { max-width: 50%; overflow-wrap: anywhere; }
+#follow:hover { background: var(--hover); }
+#follow[aria-pressed="true"] { color: var(--surface); background: var(--accent); }
+
+#lines {
+    min-width: 0;
+    padding: 7px 5px 10px 10px;
+    overflow-y: auto;
+    overflow-anchor: none;
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--rail) transparent;
+    scrollbar-width: thin;
+}
+
+.line {
+    --axis: 9px;
+    position: relative;
+    display: grid;
+    width: 100%;
+    min-height: 38px;
+    padding: 2px 0 2px 26px;
+    background: linear-gradient(var(--divider), var(--divider)) var(--axis) center / 2px 100% no-repeat;
+    text-align: left;
+}
+
+.line::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: calc(var(--axis) + 1px);
+    transform: translate(-50%, -50%);
+    width: 9px;
+    height: 9px;
+    background: var(--rail);
+    border-radius: 50%;
+    transition: transform 140ms, background-color 140ms;
+}
+
+.card {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 10px;
+    padding: 5px 10px;
+    border: 1px solid var(--divider);
+    border-radius: 9px;
+    background: var(--card);
+    transition: background-color 120ms, border-color 120ms;
+}
+.stamp {
+    color: var(--secondary);
+    font: 13px/1.4 "Cascadia Mono", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+}
+body:has(#timestamps:not(:checked)) .stamp { display: none; }
+body:has(#timestamps:not(:checked)) .card { grid-template-columns: minmax(0, 1fr); }
+.lyric, .translation { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.translation { font-size: 13px; color: var(--secondary); }
+
+.line:hover .card { background-color: var(--hover); border-color: var(--rail); }
+.line[aria-current] .card {
+    background-color: color-mix(in srgb, var(--accent) 14%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.line[aria-current]::before {
+    background: var(--accent);
+    transform: translate(-50%, -50%) scale(1.45);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.line[aria-current] .stamp { color: var(--accent); }
+.line:disabled { pointer-events: none; }
+#lines[aria-disabled="true"] { cursor: not-allowed; }
+#empty { margin: auto; }
+.search:focus-within, button:focus-visible, #lines:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (min-width: 720px) {
+    #lines { padding-inline: 16px; }
+    .line { --axis: calc(50% - 1px); padding-left: calc(50% + 18px); }
+    .line:nth-child(odd of :not([hidden])) { padding-left: 0; padding-right: calc(50% + 18px); text-align: right; }
+}

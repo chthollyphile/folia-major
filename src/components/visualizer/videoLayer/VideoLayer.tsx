@@ -37,7 +37,7 @@ const VideoLayer: React.FC<VideoLayerProps> = ({ paused }) => {
     const active = enabled && Boolean(source);
 
     useEffect(() => {
-        ensureVideoLayerFileRestored();
+        if (!window.foliaProjection) ensureVideoLayerFileRestored();
     }, []);
 
     useEffect(() => {

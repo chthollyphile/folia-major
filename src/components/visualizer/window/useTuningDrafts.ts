@@ -8,6 +8,7 @@ import {
     type VisualizerTuningBundle,
 } from '../tuningRegistry';
 import { useVisualizerTunings } from '../useVisualizerTunings';
+import { beforeBackgroundChange } from '../songBackground/edits';
 import { createSaveGate, draftTarget, shownTuning, styleDraftTarget, withChange, withoutDraft, type DraftTarget, type SaveGate, type TuningDrafts } from './tuningDraft';
 
 // src/components/visualizer/window/useTuningDrafts.ts
@@ -37,6 +38,7 @@ export const useTuningDrafts = (settings: Fields) => {
     const gate = gateRef.current;
     // The window closes while a slider is held: what waited was shown, so it is saved.
     useEffect(() => () => gate.release(), [gate]);
+    useEffect(() => beforeBackgroundChange(gate.release), [gate]);
     const savedTunings = useVisualizerTunings() as VisualizerTuningBundle;
 
     // A change is saved under its tuning and its fields: while a slider is held, a change to

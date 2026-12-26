@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import FloatingPlayerControls from '../../FloatingPlayerControls';
+import { DesktopTimelineHost } from '../../modal/timeline/desktopTimeline';
 import SearchWorkspace from '../search/SearchWorkspace';
 import DevDebugOverlay from '../../DevDebugOverlay';
 import MemoryMonitorWindow from '../../debug/MemoryMonitorWindow';
@@ -61,6 +62,7 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
             {memoryMonitor && <MemoryMonitorWindow {...memoryMonitor} />}
 
             {floatingControls && showsCapsule && <FloatingPlayerControls {...floatingControls} />}
+            {floatingControls && window.electron?.lyricTimeline && <DesktopTimelineHost controls={floatingControls} />}
 
             {nowPlayingToast && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
 

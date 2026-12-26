@@ -2627,6 +2627,7 @@ const backgroundThrottling = createBackgroundThrottling({
   getStandDownReason: () => {
     if (isWallpaperModeEnabled()) return 'wallpaper mode';
     if (videoExportWindowRestoreState) return 'video export';
+    if (projector.active()) return 'projector';
     if (obsBrowserSourceClients.size > 0) return 'OBS browser source';
     return null;
   },
@@ -2889,6 +2890,8 @@ function buildObsBrowserSourceStatus() {
     token,
     url: token ? buildObsBrowserSourceUrl() : null,
     clientCount: obsBrowserSourceClients.size,
+    projecting: projector.active(),
+    canChooseProjectionDisplay: projector.canChoose(),
   };
 }
 
@@ -2952,6 +2955,13 @@ const displaySleepBlocker = createDisplaySleepBlocker(powerSaveBlocker);
 // The developer debug module: the runtime log and the memory monitor, both switched from
 // Settings > Developer. Created BEFORE the analysis host, which logs through it.
 createDebugHost({ app, ipcMain, store, BrowserWindow, isTrustedSender: isFirstPartyWindowContents });
+const timeline = require('./timeline/host.cjs').registerTimeline({
+  ipcMain, BrowserWindow, screen, icon: APP_ICON_PATH, isTrustedMainWindowContents,
+});
+const projector = require('./projector/host.cjs').registerProjector({
+  ipcMain, BrowserWindow, screen, Menu, timeline, loadAppEntry, isTrustedMainWindowContents,
+  notifyPlayer: broadcastObsBrowserSourceStatus,
+});
 // The performance check's window (electron/perfCheck.cjs, src/components/perfCheck/).
 const perfCheckHost = createPerfCheckHost({
   app,
@@ -5137,6 +5147,8 @@ function sendSerializedObsEvent(res, eventName, serializedPayload) {
 }
 
 function broadcastObsBrowserSourceEvent(eventName, payload) {
+  if (eventName !== 'audio') projector.publish(eventName, payload);
+  if (!obsBrowserSourceClients.size) return;
   const serializedPayload = JSON.stringify(payload);
   for (const client of Array.from(obsBrowserSourceClients)) {
     sendSerializedObsEvent(client, eventName, serializedPayload);
@@ -7761,7 +7773,8 @@ ipcMain.handle('obs-browser-source-publish-audio', (event, audio) => {
     throw new Error('Untrusted renderer attempted to publish OBS browser source audio.');
   }
 
-  latestObsBrowserSourceAudio = audio || null;
+  if (audio) projector.publish('audio', audio);
+  latestObsBrowserSourceAudio = audio?.beatFrame ? { ...audio, beatFrame: undefined } : audio || null;
   if (latestObsBrowserSourceAudio) {
     broadcastObsBrowserSourceEvent('audio', latestObsBrowserSourceAudio);
   }

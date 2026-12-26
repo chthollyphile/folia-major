@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- The native window supplies the draggable title bar and close button. -->
+<html>
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title></title>
+        <link rel="stylesheet" href="panel.css">
+        <script defer src="panel.js"></script>
+    </head>
+    <body>
+        <header>
+            <div class="heading">
+                <h1 id="title"></h1>
+                <label><input id="timestamps" type="checkbox" checked aria-controls="lines"><span id="timeLabel"></span></label>
+                <label><input id="lockBackground" type="checkbox" disabled><span id="lockLabel"></span></label>
+                <button id="project" type="button"></button>
+            </div>
+            <p id="lockFailed" role="alert" hidden></p>
+            <div id="output" hidden>
+                <button type="button" id="display"></button>
+                <button type="button" id="fullscreen"></button>
+                <button type="button" id="black"></button>
+            </div>
+            <p id="failed" role="alert" hidden></p>
+            <div class="tools">
+                <div class="search">
+                    <input id="find" type="search" autocomplete="off" spellcheck="false" aria-controls="lines">
+                    <output id="count" for="find" hidden></output>
+                </div>
+                <button id="follow" type="button" aria-controls="lines" aria-pressed="true"></button>
+            </div>
+        </header>
+        <main id="lines" tabindex="0"></main>
+        <p id="empty" role="status" hidden></p>
+    </body>
+</html>

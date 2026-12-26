@@ -11,6 +11,21 @@
 /** @type {FormalModelEntry[]} */
 export const FORMAL_MODELS = [
     {
+        module: 'src/components/visualizer/songBackground/locks.ts',
+        model: 'test/formal/songBackground.model.test.ts',
+        invariants: '未锁定沿用当前画面，锁定后修改只更新当前曲；解锁不改变画面，恢复不回写，过期操作不修改另一首歌',
+    },
+    {
+        module: 'electron/projector/host.cjs',
+        model: 'test/formal/projector.model.test.ts',
+        invariants: '只有主窗和它的时间线能控制投影，只有就绪的观众窗能收画面；关闭后旧回调不能干扰新窗，黑屏不跨会话；主窗销毁或断屏时释放窗口和监听',
+    },
+    {
+        module: 'electron/timeline/host.cjs',
+        model: 'test/formal/timelineWindow.model.test.ts',
+        invariants: '同一时刻至多一扇时间线窗口，加载完成只交付最新快照；只有就绪窗口对当前可跳转歌词的有效行号能触发跳转；过期或冒用来源的消息不起作用，关闭后释放监听并且不重复通知',
+    },
+    {
         module: 'src/stores/useWallHandoffStore.ts',
         model: 'test/formal/wallHandoffStore.model.test.ts',
         invariants: '会话在就有计时器推着走、不在就没有；过期会话的回报不改状态；阶段只往前；开翻后起点不变；放着不管一定结束',

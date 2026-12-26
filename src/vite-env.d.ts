@@ -3,8 +3,11 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { TimelineBridge } from './components/modal/timeline/desktopTimeline';
 import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
 import type { WallpaperTextInputApi, WallpaperTextInputOverlayApi } from './types/wallpaperTextInput';
+import type { ProjectionVideo } from './components/visualizer/videoLayer/projectionVideo';
+import type { ProjectionBridge } from './components/obs/projectionSource';
 
 declare global {
   const __COMMIT_HASH__: string;
@@ -27,6 +30,7 @@ declare global {
   const __LYRIC_FALLBACK_KNOWN_PLATFORMS__: string[];
 
   interface Window {
+    foliaProjection?: ProjectionBridge;
     __FOLIA_RUNTIME_CONFIG__?: {
       aiProvider?: 'gemini' | 'openai';
       /** Docker gateway 注入 'docker'；其他部署不带这个字段。 */
@@ -747,6 +751,9 @@ declare global {
 
   interface Window {
     electron?: {
+      canControlProjection?(action?: 'choose'): boolean;
+      toggleProjection?(action?: 'black' | 'fullscreen' | 'choose'): void;
+      sendProjectionVideo?(value: ProjectionVideo): void;
       webUtils?: {
         /** Resolves the OS path of a dropped File (File.path was removed in modern Electron). */
         getPathForFile: (file: File) => string;
@@ -1022,6 +1029,7 @@ declare global {
       onGlobalShortcut: (callback: (accelerator: string) => void) => () => void;
       updateTaskbarControls: (state: ElectronTaskbarControlState) => Promise<boolean>;
       onTaskbarControl: (callback: (action: ElectronTaskbarControlAction) => void) => () => void;
+      lyricTimeline?: TimelineBridge;
       openRemoteControl: () => Promise<boolean>;
       toggleRemoteControl: () => Promise<boolean>;
       closeRemoteControl: () => Promise<boolean>;

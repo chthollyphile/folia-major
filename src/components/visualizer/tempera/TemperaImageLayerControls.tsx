@@ -23,6 +23,7 @@ import TemperaImageLayerDialog, {
     type TemperaPoolBusyAction,
 } from './TemperaImageLayerDialog';
 import { useTemperaLayerImageThumbnails } from './useTemperaLayerImageThumbnails';
+import { beforeBackgroundChange, isLockedLayerImage, releaseLayerImage } from '../songBackground/edits';
 
 // src/components/visualizer/tempera/TemperaImageLayerControls.tsx
 // Summary row for the user's own canvas images (character art, logos, textures): a row of the
@@ -101,6 +102,8 @@ const TemperaImageLayerControls: React.FC<TemperaImageLayerControlsProps> = ({
     const [removedIds, setRemovedIds] = useState<string[]>([]);
     const [busy, setBusy] = useState<TemperaPoolBusyAction>('idle');
     const activeWriteAbortRef = useRef<AbortController | null>(null);
+    const isOpenRef = useRef(isDialogOpen);
+    isOpenRef.current = isDialogOpen;
 
     const previewImages = isDialogOpen ? draft.layerImages : images;
     const thumbnails = useTemperaLayerImageThumbnails(previewImages);
@@ -111,17 +114,21 @@ const TemperaImageLayerControls: React.FC<TemperaImageLayerControlsProps> = ({
         setDialogOpen(true);
     }, [depth, frequency, images]);
 
-    const commit = useCallback(() => {
+    const commit = useCallback((switching = false) => {
         // The dialog blocks its own close paths, but an outer unmount goes through none of them.
         // Its cleanup aborts the write and leaves the live tuning untouched.
-        if (isTemperaPoolWriteLocked(busy)) return;
+        if (!switching && isTemperaPoolWriteLocked(busy)) return;
+        isOpenRef.current = false;
         setDialogOpen(false);
-        void Promise.all(removedIds.map(id => clearTemperaLayerImage(id).catch(() => undefined)));
         setRemovedIds([]);
         const changed = draft.layerImageDepth !== depth
             || draft.layerImageFrequency !== frequency
             || !sameImages(draft.layerImages, images);
         if (changed) onCommit(draft);
+        // The committed tuning has released its old IDs. Other songs can still refer to them.
+        for (const id of removedIds) {
+            void releaseLayerImage(id, clearTemperaLayerImage).catch(() => undefined);
+        }
     }, [busy, depth, draft, frequency, images, onCommit, removedIds]);
 
     // Closing the whole playground while the dialog is open must not strand an upload the user
@@ -129,8 +136,13 @@ const TemperaImageLayerControls: React.FC<TemperaImageLayerControlsProps> = ({
     // this on `isDialogOpen` would fire the same commit a second time on every ordinary close.
     const commitRef = useRef(commit);
     commitRef.current = commit;
-    const isOpenRef = useRef(isDialogOpen);
-    isOpenRef.current = isDialogOpen;
+    // Finish the outgoing song's draft before the next preset replaces it. A pending file write
+    // rolls back its own new blobs and cannot append them to the next song's pool.
+    useEffect(() => beforeBackgroundChange(() => {
+        if (!isOpenRef.current) return;
+        activeWriteAbortRef.current?.abort();
+        commitRef.current(true);
+    }), []);
     // An outer settings close can unmount this component without going through ThemedDialog. Abort
     // first so an in-flight write rolls back its newly stored blobs; the locked commit then leaves
     // the unchanged live tuning alone.
@@ -216,7 +228,8 @@ const TemperaImageLayerControls: React.FC<TemperaImageLayerControlsProps> = ({
                     })
             )))).filter((image): image is StoredTemperaLayerImage => image !== null);
             if (abortController.signal.aborted || !isMountedRef.current) {
-                await Promise.all(saved.map(image => clearTemperaLayerImage(image.id).catch(() => undefined)));
+                await Promise.all(saved.filter(image => !isLockedLayerImage(image.id))
+                    .map(image => clearTemperaLayerImage(image.id).catch(() => undefined)));
                 return;
             }
             setDraft(current => ({
@@ -341,7 +354,7 @@ const TemperaImageLayerControls: React.FC<TemperaImageLayerControlsProps> = ({
                 signal: abortController.signal,
             });
             if (abortController.signal.aborted || !isMountedRef.current) {
-                await Promise.all(result.layerImages.map(image => (
+                await Promise.all(result.layerImages.filter(image => !isLockedLayerImage(image.id)).map(image => (
                     clearTemperaLayerImage(image.id).catch(() => undefined)
                 )));
                 return;

@@ -929,6 +929,10 @@ export class MachiRuntime {
         this.wantsFrame = true;
     }
 
+    finishCameraEdit() {
+        this.camera.finishSongEdit(this.renderer.domElement);
+    }
+
     swapSong(song: MachiSongContext) {
         const seedChanged = song.seed !== this.song.seed;
         this.song = song;
