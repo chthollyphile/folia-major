@@ -1591,13 +1591,13 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 55
+      "count": 53
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 79
+      "count": 78
     },
     "@typescript-eslint/only-throw-error": {
       "count": 2

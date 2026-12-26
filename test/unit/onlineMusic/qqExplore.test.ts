@@ -79,7 +79,7 @@ const answerAs = (overrides: Record<string, (params: any) => unknown> = {}) => {
 const FEED_SHELVES = [
     {
         id: '9001', titleTemplate: 'Hi {String}  今日为你推荐', titleContent: '示例昵称',
-        items: [{ type: 'playlist', playlist: { id: 700001, title: '私荐 1', subtitle: '说明', cover: 'https://img.example.test/f.jpg' } }],
+        items: [{ type: 'playlist', playlist: { id: 700001, title: '私荐 1', subtitle: '第一段<br>第二段', cover: 'https://img.example.test/f.jpg' } }],
     },
     { id: '9002', titleTemplate: '心动的歌曲推荐', titleContent: '种子歌', items: [{ type: 'song', song: track('feed-a', 801) }] },
     { id: '9003', titleTemplate: '', titleContent: '', items: [{ type: 'song', song: track('feed-b', 802) }] },
@@ -131,7 +131,7 @@ describe('QQ explore page', () => {
         ]);
         expect(first.sections[0].items).toHaveLength(10);
         expect(first.sections[1].items.map(item => item.kind === 'song' && item.song.id)).toEqual(tracks('daily', 500, 5).map(song => song.mid));
-        expect(first.sections[2].items.map(item => item.kind === 'collection' && item.collection.id)).toEqual(['700001']);
+        expect(first.sections[2].items).toMatchObject([{ kind: 'collection', collection: { id: '700001', description: '第一段\n第二段' } }]);
         expect(first.sections[3].items.map(item => item.kind === 'song' && item.song.id)).toEqual(['feed-a']);
         expect(first.sections.slice(2, 5).every(section => section.changesWithRead)).toBe(true);
         expect(first.sections[5].items.map(item => item.kind === 'collection' && item.collection.id)).toEqual(['9001', '9002', '9003']);

@@ -14,6 +14,7 @@ import { errorFields, errorMessage } from '@folia/folium-source-kit';
 import { isQqDesktop, isQqError, qqEnv, qqError, qqTextKey } from './qqEnv';
 import { fetchQQLyrics } from './qqLyricProvider';
 import { getQqLyricSearchAlias, normalizeQqCollection, normalizeQqSong, normalizeQqUser, qqSongMidOf } from './qqNormalize';
+import { normalizeQqDescription, withNormalizedQqDescription } from './qqDescription';
 import {
     clearQqSession,
     getQqTransportAvailability,
@@ -286,8 +287,9 @@ const playCountOf = (value: unknown): number | undefined => {
  * 已经带着播放数就不再请求，没带才读一次匿名的歌单详情。「我喜欢」、排行榜和电台没有播放数可补。
  * 读不到时照原样交回集合：这只是补资料，不该挡住歌单本身。
  */
-const getPlaylistDetail = async (id: string, collection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
-    if (!collection) return null;
+const getPlaylistDetail = async (id: string, cachedCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+    if (!cachedCollection) return null;
+    const collection = withNormalizedQqDescription(cachedCollection);
     const dirId = Number(collection.data?.dirId);
     const owned = collection.data?.owned === true;
     if (qqListKindOf(collection) || collection.isLiked || (owned && dirId === QQ_LIKED_DIR_ID)) return collection;
@@ -309,7 +311,7 @@ const getPlaylistDetail = async (id: string, collection?: FoliumSourceCollection
         const response = await requestQq<any>('song_list_detail', { disstid: id });
         const detail = Array.isArray(response?.response?.cdlist) ? response.response.cdlist[0] : undefined;
         const playCount = playCountOf(detail?.visitnum);
-        const description = typeof detail?.desc === 'string' ? detail.desc.trim() : '';
+        const description = normalizeQqDescription(detail?.desc);
         return {
             ...collection,
             ...(playCount === undefined ? {} : { playCount }),
@@ -867,13 +869,14 @@ const loadRawAlbum = async (id: string): Promise<{ album: Record<string, unknown
     return { album, tracks: Array.isArray(album?.list) ? album.list : [] };
 };
 
-const getAlbumDetail = async (id: string, existingCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+const getAlbumDetail = async (id: string, cachedCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+    const existingCollection = cachedCollection && withNormalizedQqDescription(cachedCollection);
     const { album } = await loadRawAlbum(id);
     if (!album) return existingCollection || null;
 
     const normalized = normalizeQqCollection({ ...album, albummid: album.mid ?? id }, 'album');
     const coverUrl = normalized.coverUrl || existingCollection?.coverUrl;
-    const description = normalized.description || existingCollection?.description;
+    const description = normalized.description ?? existingCollection?.description;
     const trackCount = normalized.trackCount !== undefined && normalized.trackCount > 0 ? normalized.trackCount : existingCollection?.trackCount;
     const artists = normalized.artists?.length ? normalized.artists : existingCollection?.artists;
     const publishedAt = normalized.publishedAt ?? existingCollection?.publishedAt;
@@ -882,7 +885,7 @@ const getAlbumDetail = async (id: string, existingCollection?: FoliumSourceColle
         ...normalized,
         name: normalized.name || existingCollection?.name || '',
         ...(coverUrl ? { coverUrl } : {}),
-        ...(description ? { description } : {}),
+        ...(description !== undefined ? { description } : {}),
         ...(trackCount !== undefined ? { trackCount } : {}),
         ...(artists ? { artists } : {}),
         ...(publishedAt !== undefined ? { publishedAt } : {}),
