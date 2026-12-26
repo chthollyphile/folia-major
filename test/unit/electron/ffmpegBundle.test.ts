@@ -17,6 +17,7 @@ describe("bundled Folia FFmpeg manifest", () => {
 
   it.each([
     ["win32", "x64", "win-x64", "ffmpeg.exe"],
+    ["win32", "arm64", "win-arm64", "ffmpeg.exe"],
     ["linux", "x64", "linux-x64", "ffmpeg"],
     ["linux", "arm64", "linux-arm64", "ffmpeg"],
     ["darwin", "x64", "mac-x64", "ffmpeg"],
@@ -29,7 +30,7 @@ describe("bundled Folia FFmpeg manifest", () => {
   });
 
   it("fails instead of silently bundling a binary for the wrong architecture", () => {
-    expect(() => resolveFfmpegAsset("win32", "arm64")).toThrow(
+    expect(() => resolveFfmpegAsset("win32", "ia32")).toThrow(
       "No bundled Folia FFmpeg release",
     );
   });
