@@ -513,7 +513,12 @@ export function useLibraryPlaybackController({
         const prefetched = getPrefetchedData(onlineSong, audioQuality);
         if (prefetched?.lyrics) return prefetched.lyrics;
 
-        return (await omni.getLyrics(onlineSong, { userId })).lyrics ?? fallbackLyrics;
+        try {
+            return (await omni.getLyrics(onlineSong, { userId })).lyrics ?? fallbackLyrics;
+        } catch (error) {
+            console.warn('[Playback] Failed to load base online lyrics; falling back:', error);
+            return fallbackLyrics;
+        }
     }, [audioQuality, lyrics, userId]);
 
     const resolveOnlineSongLyricsState = useCallback(async (
@@ -521,6 +526,12 @@ export function useLibraryPlaybackController({
         fallbackLyrics: LyricData | null = lyrics
     ): Promise<{ state: OnlineLyricsState | null; lyrics: LyricData | null; }> => {
         const state = await loadOnlineLyricsState(onlineSong);
+        if ((state?.lyricsSource === 'imported' && state.importedLyrics) || state?.hasOnlineOverride) {
+            return {
+                state,
+                lyrics: resolveOnlineLyrics(state, null),
+            };
+        }
         const baseLyrics = await loadBaseOnlineLyrics(onlineSong, fallbackLyrics);
         return {
             state,
@@ -1441,25 +1452,29 @@ export function useLibraryPlaybackController({
             return;
         }
 
-        const resolved = await resolveOnlineSongLyricsState(currentSong, lyrics);
-        if (!isStillPlaying(matchedFor)) {
-            return;
+        try {
+            const resolved = await resolveOnlineSongLyricsState(currentSong, lyrics);
+            if (!isStillPlaying(matchedFor)) {
+                return;
+            }
+            const updatedSong = {
+                ...currentSong,
+                onlineLyricsState: resolved.state ?? undefined,
+                isPureMusic: resolved.state?.lyricsSource === 'online' && typeof resolved.state.matchedIsPureMusic === 'boolean'
+                    ? resolved.state.matchedIsPureMusic
+                    : currentSong.isPureMusic,
+            };
+            setCurrentSong(prev => isSamePlaybackSong(prev, currentSong) ? updatedSong : prev);
+            setLyrics(resolved.lyrics);
+            setCurrentLineIndex(-1);
+            // Still playing (checked after the wait above); a match to an instrumental leaves no lyrics,
+            // and a mod may supply some.
+            supplyLyricsAfterEmptyLoad();
+            await persistLastPlaybackCache(updatedSong, playQueue);
+            setStatusMsg({ type: 'success', text: t('status.matchSuccessful') || 'Match successful' });
+        } catch (error) {
+            console.warn('[Playback] Failed to apply online lyric match:', error);
         }
-        const updatedSong = {
-            ...currentSong,
-            onlineLyricsState: resolved.state ?? undefined,
-            isPureMusic: resolved.state?.lyricsSource === 'online' && typeof resolved.state.matchedIsPureMusic === 'boolean'
-                ? resolved.state.matchedIsPureMusic
-                : currentSong.isPureMusic,
-        };
-        setCurrentSong(prev => isSamePlaybackSong(prev, currentSong) ? updatedSong : prev);
-        setLyrics(resolved.lyrics);
-        setCurrentLineIndex(-1);
-        // Still playing (checked after the wait above); a match to an instrumental leaves no lyrics,
-        // and a mod may supply some.
-        supplyLyricsAfterEmptyLoad();
-        await persistLastPlaybackCache(updatedSong, playQueue);
-        setStatusMsg({ type: 'success', text: t('status.matchSuccessful') || 'Match successful' });
     }, [closeLyricMatchOf, currentSong, lyrics, persistLastPlaybackCache, playQueue, resolveOnlineSongLyricsState, setCurrentLineIndex, setCurrentSong, setLyrics, setStatusMsg]);
 
     const handleClearOnlineLyricsState = useCallback(async () => {
@@ -1619,7 +1634,12 @@ export function useLibraryPlaybackController({
             const artistName = currentSongMetadata.artists.map(artist => artist.name).filter(Boolean).join(', ');
             const albumName = currentSongMetadata.album?.name || '';
             const sourceRef = getPlaybackSourceRef(currentSong);
-            const ownLyricsResult = await omni.getLyrics(currentSong);
+            let ownLyricsResult: Awaited<ReturnType<typeof omni.getLyrics>> | null = null;
+            try {
+                ownLyricsResult = await omni.getLyrics(currentSong);
+            } catch (error) {
+                console.warn('[Playback] Failed to load own lyrics before best-lyric match:', error);
+            }
             const ownLyricSource = getPlatformLyricSource(sourceRef.kind === 'online' ? sourceRef.providerId : null);
             const bestMatch = await autoMatchBestLyric(currentSong.name, artistName, currentSongMetadata.durationMs, {
                 album: albumName,
@@ -1627,8 +1647,8 @@ export function useLibraryPlaybackController({
                 keepOwnWordTiming: settingsLyricSettings.keepProviderWordTiming,
                 alternateArtist: () => omni.getAlternateArtistName(currentSong),
                 searchAlias: () => omni.getLyricSearchAlias(currentSong),
-                songHasLyrics: hasOwnLyricAnswer(ownLyricsResult.lyrics, ownLyricsResult.isPureMusic),
-                providerCandidate: ownLyricSource
+                songHasLyrics: hasOwnLyricAnswer(ownLyricsResult?.lyrics ?? null, ownLyricsResult?.isPureMusic ?? false),
+                providerCandidate: ownLyricSource && ownLyricsResult
                     ? { providerId: ownLyricSource.id, song: currentSong, lyricsResult: ownLyricsResult }
                     : undefined,
             });

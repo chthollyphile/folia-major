@@ -87,4 +87,21 @@ describe('the prefetch pass matching an online song\'s lyrics', () => {
         expect(options).toMatchObject({ album: 'Album' });
         expect(options.retryWithoutAlbum).not.toBe(true);
     });
+
+    it('continues cross-source matching when own getLyrics throws', async () => {
+        const matched = {
+            lines: [{ startTime: 0, endTime: 1, fullText: 'matched', words: [] }],
+            isWordByWord: false,
+        };
+        mocks.getLyrics.mockRejectedValueOnce(new Error('kugou network error'));
+        mocks.autoMatch.mockResolvedValueOnce({ lyrics: matched, source: 'qq', id: 'qq-1' });
+
+        await prefetchNearbySongs(playing, [playing, next], 'high');
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(mocks.autoMatch).toHaveBeenCalledOnce();
+        const [, , , options] = mocks.autoMatch.mock.calls[0];
+        expect(options.songHasLyrics).toBe(false);
+        expect(options.providerCandidate).toBeUndefined();
+    });
 });
