@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { type Line, type Theme } from '../../../types';
 import type { CappellaIntensityConfig, CappellaMessage, ChatSide } from './cappellaTypes';
@@ -85,17 +85,33 @@ export const AnimatedBubbleFrame: React.FC<{
     className: string;
     floatingAdornment?: React.ReactNode;
     targetSize?: { width: number; height: number; };
+    isActive: boolean;
     style: React.CSSProperties;
-}> = ({ children, className, floatingAdornment, targetSize, style }) => {
+}> = ({ children, className, floatingAdornment, targetSize, isActive, style }) => {
+    const bubbleRef = useRef<HTMLDivElement>(null);
+    const [heightFloor, setHeightFloor] = useState(0);
+
+    useLayoutEffect(() => {
+        if (!targetSize || !isActive) {
+            setHeightFloor(0);
+            return;
+        }
+        const bubble = bubbleRef.current;
+        if (!bubble) return;
+        const renderedHeight = bubble.offsetHeight;
+        setHeightFloor(current => renderedHeight > current ? renderedHeight : current);
+    }, [children, isActive, targetSize]);
+
     const minBubbleHeight = targetSize
-        ? Math.max(targetSize.height, typeof style.minHeight === 'number' ? style.minHeight : 0)
+        ? Math.max(typeof style.minHeight === 'number' ? style.minHeight : 0, heightFloor)
         : style.minHeight;
 
     return (
         // 外框只 tween 宽度：逐字显现时文字仍按原始节奏慢慢把气泡撑宽。
-        // 气泡高度不再固定成外框的 height，而是 auto + min-height 的 tween：
-        // 宽度动画暂时落后时文字会先多折一行，height:auto 立即把它整行露出来，不会被裁掉；
-        // 目标尺寸更大时 min-height 仍按 0.2s ease-out 提前展开 / 收缩。
+        // 气泡高度不再固定成外框的 height，而是 auto 加实时的 min-height 下限：
+        // 宽度动画暂时落后时文字会先多折一行，height:auto 立即把它整行露出来，不会被裁掉。
+        // 但宽度随后追上时，多折出来的那一行又会消失，中文逐字间隙短时会来回闪。
+        // 所以 active 期间把已经渲染出的高度记成只增不减的下限，等这行唱完再恢复收缩。
         <motion.div
             className="relative shrink-0"
             animate={targetSize ? { width: targetSize.width } : {}}
@@ -110,17 +126,8 @@ export const AnimatedBubbleFrame: React.FC<{
             }}
         >
             <motion.div
+                ref={bubbleRef}
                 className={className}
-                animate={{
-                    ...(targetSize ? {
-                        minHeight: minBubbleHeight,
-                    } : {}),
-                }}
-                transition={{
-                    ...(targetSize ? {
-                        minHeight: { duration: 0.2, ease: 'easeOut' as const },
-                    } : {}),
-                }}
                 style={{
                     ...style,
                     width: '100%',
