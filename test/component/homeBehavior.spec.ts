@@ -476,11 +476,14 @@ test.describe(`[${suite}] local tab`, () => {
 // 原先本地页签「歌单」section 上的两条（列出歌单、打开歌单）：本地歌单并进了 Folia 聚合歌单，改在 Folia 页上验证。
 if (hasFolia(suite)) {
 test.describe(`[${suite}] folia tab`, () => {
-    test('the Folia tab lists the aggregate playlists with Liked Songs first, without sections', async ({ mount, page }) => {
+    test('the Folia tab lists the aggregate playlists with Liked Songs first and exposes playlists/tags sections', async ({ mount, page }) => {
         await mountHome(mount, page, suite);
         await showList(page, 'folia');
         expect(await page.evaluate(() => window.__homeProbe!.tab())).toBe('folia');
-        expect(await page.evaluate(() => window.__homeProbe!.sections())).toEqual([]);
+        expect(await page.evaluate(() => window.__homeProbe!.sections())).toEqual([
+            { id: 'playlists', active: true },
+            { id: 'tags', active: false },
+        ]);
         // 歌单的隐藏沿用本地那一个作用域（从本地歌单迁来，卡片 id 没变）。
         expect(await scope(page)).toBe('local');
         const playlists = await items(page);
