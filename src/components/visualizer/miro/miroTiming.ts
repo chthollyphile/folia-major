@@ -1,4 +1,5 @@
 import type { Line, Theme } from '../../../types';
+import { resolveLyricAlternateText } from '../../../utils/lyrics/alternateText';
 import { buildLineGraphemeTimeline } from '../../../utils/lyrics/graphemeTiming';
 import { buildWordColorRanges } from '../wordColoring';
 import { resolveWriteWindowEnd } from '../fontStrokes/strokeWriteTiming';
@@ -24,4 +25,22 @@ export const miroTiming = (line: Line, next = Infinity, wordColors?: Theme['word
         const duration = Math.max(0.001, Math.min(natural, finish - startTime));
         return { ...g, color, startTime, duration, speed: natural / duration };
     });
+};
+
+export const readableMiroText = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+// 只用与选中译文匹配的时间轴。没有译文轴时交给字素时间线按整行均分。
+export const swapMiroLine = (line: Line, next = Infinity): Line => {
+    const text = resolveLyricAlternateText(line, 'translation');
+    if (!text || !readableMiroText(text) || text === line.fullText.trim()) return line;
+    const syllables = line.alternateTexts?.find(track =>
+        track.role === 'translation' && track.text.trim() === text && track.syllables?.length
+    )?.syllables;
+    const words = syllables?.every(s => Number.isFinite(s.startTime) && Number.isFinite(s.endTime)
+        && s.endTime > s.startTime && s.endTime > line.startTime && s.startTime < line.endTime) ? syllables : [];
+    return {
+        ...line, fullText: text, words, endTime: Math.min(line.endTime, next),
+        translation: line.fullText,
+        alternateTexts: line.alternateTexts?.filter(track => track.role !== 'translation'),
+    };
 };

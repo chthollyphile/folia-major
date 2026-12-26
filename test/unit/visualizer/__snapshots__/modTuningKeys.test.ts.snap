@@ -503,6 +503,12 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     "keywordColors": {
       "type": "boolean",
     },
+    "snowNight": {
+      "type": "boolean",
+    },
+    "swapTranslation": {
+      "type": "boolean",
+    },
     "themeColorMix": {
       "max": 1,
       "min": 0,

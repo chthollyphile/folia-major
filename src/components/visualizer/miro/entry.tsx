@@ -1,5 +1,5 @@
 import React from 'react';
-import { Blend } from 'lucide-react';
+import { ArrowUpDown, Blend, Snowflake } from 'lucide-react';
 import { Group } from '../../modal/settings/kit';
 import { QuickControlToggle } from '../../shared/QuickControlChip';
 import { percent, SliderRow, ToggleRow } from '../panelRows';
@@ -33,21 +33,35 @@ export default defineVisualizer({
     showsBackground: tunings => miroTuning.read(tunings).transparent,
     render: props => <VisualizerMiro {...props} tuning={miroTuning.read(props.visualizerTunings)} />,
     renderQuickControls: ({ tuning, onTuningChange, t }: VisualizerQuickControlsProps<MiroTuning>) => (
-        <QuickControlToggle
-            active={tuning.transparent}
-            label={t('options.miroTransparent')}
-            onToggle={() => onTuningChange({ transparent: !tuning.transparent })}
-        >
-            <Blend size={14} />
-        </QuickControlToggle>
+        <>
+            <QuickControlToggle active={tuning.snowNight} label={t('options.miroSnowNight')}
+                onToggle={() => onTuningChange({ snowNight: !tuning.snowNight })}>
+                <Snowflake size={14} />
+            </QuickControlToggle>
+            <QuickControlToggle active={tuning.swapTranslation} label={t('options.miroSwapTranslation')}
+                onToggle={() => onTuningChange({ swapTranslation: !tuning.swapTranslation })}>
+                <ArrowUpDown size={14} />
+            </QuickControlToggle>
+            <QuickControlToggle
+                active={tuning.transparent}
+                label={t('options.miroTransparent')}
+                onToggle={() => onTuningChange({ transparent: !tuning.transparent })}
+            >
+                <Blend size={14} />
+            </QuickControlToggle>
+        </>
     ),
     renderSettingsPanel: ({ tuning, onTuningChange, t, onSliderPointerDown, onSliderCommit }: VisualizerSettingsPanelProps<MiroTuning>) => (
         <Group def={{ id: 'vis-miro-paper', titleKey: 'ui.visualizerMiro' }}>
+            <ToggleRow label={t('options.miroSnowNight')} note={t('options.miroSnowNightHint')}
+                checked={tuning.snowNight} onChange={snowNight => onTuningChange({ snowNight })} />
+            <ToggleRow label={t('options.miroSwapTranslation')} note={t('options.miroSwapTranslationHint')}
+                checked={tuning.swapTranslation} onChange={swapTranslation => onTuningChange({ swapTranslation })} />
             <ToggleRow label={t('options.miroTransparent')} note={t('options.miroTransparentHint')}
                 checked={tuning.transparent} onChange={transparent => onTuningChange({ transparent })} />
             <ToggleRow label={t('options.miroKeywordColors')}
                 checked={tuning.keywordColors} onChange={keywordColors => onTuningChange({ keywordColors })} />
-            <SliderRow label={t('options.miroThemeColorMix')} note={t('options.miroThemeColorMixHint')}
+            <SliderRow disabled={tuning.snowNight} label={t('options.miroThemeColorMix')} note={t('options.miroThemeColorMixHint')}
                 value={tuning.themeColorMix} min={0} max={1} step={0.01} format={percent}
                 onChange={themeColorMix => onTuningChange({ themeColorMix })}
                 onDragStart={onSliderPointerDown} onDragEnd={onSliderCommit} />
