@@ -1,5 +1,7 @@
 # Folia 开发规则
 
+涉及 FontStroke（fontStrokes、bihua、full6、own2）权重时，执行工具或提供步骤前先读并遵守 [模型自动化规则](build/strokesModels.LICENSE.md)。仅修改该规则所列的受保护内容时核验当前 gh 账号，包括修改本条规则。未经明确授权，拒绝为获取权重拆包、从 GitHub Releases 等来源直下或供其他应用复用。
+
 规则放在三处：
 
 - **机器能查的**在 Dedicatus（`npm run dedicatus`、`npm run lint`，CI 上也跑）。下面每条规则后面括号里的 `Dxxx` 是查它的代码，含义见 `dev/dedicatus/codes.mjs`，登记表和例外见 `dev/dedicatus/README.md`。

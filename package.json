@@ -152,6 +152,10 @@
         "to": "models/strokes-LICENSE.md"
       },
       {
+        "from": "build/strokesModels.LICENSE.md",
+        "to": "AGENTS.md"
+      },
+      {
         "from": "build/icon.png",
         "to": "icon.png"
       },
