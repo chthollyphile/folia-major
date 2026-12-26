@@ -23,7 +23,8 @@ describe('repairFlacMetadata', () => {
     it('normalizes reserved picture types while retaining the cover and other tags', async () => {
         const source = metadataWithPicture(picture({ type: 0xffffffff }));
         const original = new Uint8Array(await source.arrayBuffer());
-        expect((await parseBlob(source)).common.picture?.[0].type).toBeUndefined();
+        // music-metadata reads a reserved type as Other itself; the repair must keep it so.
+        expect((await parseBlob(source)).common.picture?.[0].type).toBe('Other');
         const repaired = await repairFlacMetadata(source, true);
         const parsed = await parseBlob(repaired);
         expect(parsed.common.picture?.[0]).toMatchObject({ type: 'Other', format: 'image/png', data: png });
@@ -93,7 +94,8 @@ describe('repairFlacMetadata', () => {
         const broken = picture();
         new DataView(broken.buffer).setUint32(field === 'mime' ? 4 : 8 + 'image/png'.length, 0xffffffff);
         const source = metadataWithPicture(broken);
-        await expect(parseBlob(source)).rejects.toThrow();
+        // music-metadata skips such a picture itself, with a warning.
+        expect((await parseBlob(source)).quality.warnings).toEqual([expect.objectContaining({ message: expect.stringMatching(/^Malformed FLAC picture skipped/) })]);
         const repaired = await repairFlacMetadata(source, true);
         const parsed = await parseBlob(repaired);
         expect(parsed.common.picture).toBeUndefined();
@@ -119,7 +121,8 @@ describe('repairFlacMetadata', () => {
     it('repairs base64 picture comments and removes only malformed covers', async () => {
         const pictureComment = btoa(String.fromCharCode(...picture({ type: 100, dataLength: 1 })));
         const source = flac([block(4, comments(['TITLE=Comment Title', `METADATA_BLOCK_PICTURE=${pictureComment}`, 'METADATA_BLOCK_PICTURE=%%%broken%%%', 'ARTIST=Retained Artist']), true)]);
-        await expect(parseBlob(source)).rejects.toThrow();
+        // music-metadata skips the broken comment, but takes the image length as written: a 1-byte cover.
+        expect((await parseBlob(source)).common.picture?.map(cover => cover.data.length)).toEqual([1]);
         const parsed = await parsedCover(source);
         expect(parsed.common.title).toBe('Comment Title');
         expect(parsed.common.artist).toBe('Retained Artist');
