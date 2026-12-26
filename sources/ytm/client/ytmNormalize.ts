@@ -33,7 +33,7 @@ export const normalizeYtmSong = (raw: unknown): FoliumSourceSong => {
 export const normalizeYtmUser = (raw: unknown): FoliumSourceUser => {
     const item = (raw ?? {}) as Partial<FoliumSourceUser>;
     return {
-        id: String(item.id ?? ''),
+        id: item.id ?? '',
         nickname: String(item.nickname ?? ''),
         avatarUrl: item.avatarUrl || '',
         ...(item.vipType === undefined ? {} : { vipType: Number(item.vipType) || 0 }),

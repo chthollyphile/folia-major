@@ -2972,7 +2972,7 @@ const perfCheckHost = createPerfCheckHost({
 });
 logLinuxVulkanChoice(linuxVulkan, linuxGraphicsMode);
 
-const analysisHost = createAnalysisHost({
+createAnalysisHost({
   app, ipcMain, getModelsDir: getBundledModelsDirectory, isTrustedSender: isFirstPartyWindowContents,
 });
 
