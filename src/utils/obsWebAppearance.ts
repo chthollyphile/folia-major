@@ -45,8 +45,9 @@ export interface ObsWebAppearance {
   isDaylight: boolean;
   transparent: boolean;
   theme: Theme | null; // cfg theme (side picked by daylight); null -> shell uses cover colors
-  /** False when the copied cfg turned the AI theme's keyword colours and lyric icons off. */
-  aiThemeDecorationsEnabled: boolean;
+  /** Whether the copied cfg shows lyric keyword colours / lyric icons. */
+  aiThemeWordColorsEnabled: boolean;
+  aiThemeLyricsIconsEnabled: boolean;
   visualizerTunings?: VisualizerTuningBundle;
   visualizerOpacity?: number;
   lyricsFontScale?: number;
@@ -146,10 +147,17 @@ export function buildObsAppearanceFromShortcode(
   // them. With no mode stated the link predates the marker, so fall back to inferring it from the
   // payload — a baked theme meant static, none meant dynamic.
   const isDynamicMode = themeMode === 'builtin' || themeMode === 'ai';
-  const aiThemeDecorationsEnabled = (decoded as { aiThemeDecorationsEnabled?: unknown } | null)?.aiThemeDecorationsEnabled !== false;
+  const decorations = decoded as {
+    aiThemeDecorationsEnabled?: unknown;
+    aiThemeWordColorsEnabled?: unknown;
+    aiThemeLyricsIconsEnabled?: unknown;
+  } | null;
+  const legacyDecorationsEnabled = decorations?.aiThemeDecorationsEnabled;
+  const aiThemeWordColorsEnabled = (decorations?.aiThemeWordColorsEnabled ?? legacyDecorationsEnabled) !== false;
+  const aiThemeLyricsIconsEnabled = (decorations?.aiThemeLyricsIconsEnabled ?? legacyDecorationsEnabled) !== false;
   const themeConfig = (decoded as { theme?: { light: Theme; dark: Theme } | null } | null)?.theme;
   const theme: Theme | null = themeConfig && !isDynamicMode
-    ? applyAiThemeDecorationPreference(isDaylight ? themeConfig.light : themeConfig.dark, aiThemeDecorationsEnabled)
+    ? applyAiThemeDecorationPreference(isDaylight ? themeConfig.light : themeConfig.dark, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled)
     : null;
 
   // Guard urlBackgroundList: an untrusted cfg may carry a non-array value, and the URL
@@ -181,7 +189,8 @@ export function buildObsAppearanceFromShortcode(
     isDaylight,
     transparent,
     theme,
-    aiThemeDecorationsEnabled,
+    aiThemeWordColorsEnabled,
+    aiThemeLyricsIconsEnabled,
     visualizerTunings: decoded?.visualizerTunings,
     visualizerOpacity: decoded?.visualizerOpacity,
     lyricsFontScale: decoded?.lyricsFontScale,

@@ -1,11 +1,16 @@
 import type { Theme } from '../types';
 
 // src/utils/aiThemeDecorations.ts
-// The theme decorations master switch (under the AI settings): off removes keyword colours and
-// lyric icons, not the theme's colours or name.
+// The two lyric decoration switches (under the AI settings) hide keyword colours and lyric icons
+// independently, without changing the theme's own colours or name.
 
-export const applyAiThemeDecorationPreference = (theme: Theme, enabled: boolean): Theme => (
-    enabled || (!theme.wordColors?.length && !theme.lyricsIcons?.length)
-        ? theme
-        : { ...theme, wordColors: [], lyricsIcons: [] }
-);
+export const applyAiThemeDecorationPreference = (theme: Theme, wordColors: boolean, lyricsIcons: boolean): Theme => {
+    const keepWordColors = wordColors || !theme.wordColors?.length;
+    const keepLyricsIcons = lyricsIcons || !theme.lyricsIcons?.length;
+    if (keepWordColors && keepLyricsIcons) return theme;
+    return {
+        ...theme,
+        ...(keepWordColors ? {} : { wordColors: [] }),
+        ...(keepLyricsIcons ? {} : { lyricsIcons: [] }),
+    };
+};

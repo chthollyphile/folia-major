@@ -148,7 +148,8 @@ export const resolveControllerTheme = ({
     previousTheme,
     overrideTheme = null,
     customPreferred = false,
-    aiThemeDecorationsEnabled = true,
+    aiThemeWordColorsEnabled = true,
+    aiThemeLyricsIconsEnabled = true,
 }: {
     bgMode: ThemeMode;
     aiTheme: DualTheme | null;
@@ -160,10 +161,11 @@ export const resolveControllerTheme = ({
     previousTheme: Theme;
     overrideTheme?: DualTheme | null;
     customPreferred?: boolean;
-    aiThemeDecorationsEnabled?: boolean;
+    aiThemeWordColorsEnabled?: boolean;
+    aiThemeLyricsIconsEnabled?: boolean;
 }): Theme => {
     const normalizeTheme = (nextTheme: Theme) => applyStoredAnimationIntensityToTheme(nextTheme);
-    const decorate = (nextTheme: Theme) => applyAiThemeDecorationPreference(nextTheme, aiThemeDecorationsEnabled);
+    const decorate = (nextTheme: Theme) => applyAiThemeDecorationPreference(nextTheme, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled);
 
     if (overrideTheme && !(customPreferred && customTheme)) {
         return normalizeTheme(decorate(getSelectedDualTheme(overrideTheme, isDaylight)));
@@ -255,7 +257,8 @@ export function useThemeController({
     const [isGeneratingTheme, setIsGeneratingTheme] = useState(false);
     const themeOverride = useThemeOverrideStore(state => state.override);
     const overrideTheme = themeOverride?.theme ?? null;
-    const aiThemeDecorationsEnabled = useThemeSettingsStore(state => state.aiThemeDecorationsEnabled);
+    const aiThemeWordColorsEnabled = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
+    const aiThemeLyricsIconsEnabled = useThemeSettingsStore(state => state.aiThemeLyricsIconsEnabled);
     const customPreferredNow = isCustomThemePreferred && Boolean(customTheme);
     const activeThemeGenerationCountRef = useRef(0);
     const themeGenerationSongKeysRef = useRef(new Set<string>());
@@ -353,21 +356,21 @@ export function useThemeController({
     // restores its keyword colours and icons without regenerating or editing it.
     const visibleTheme = useMemo(() => resolveControllerTheme({
         bgMode, aiTheme, legacyTheme, customTheme, isDaylight, defaultTheme, daylightTheme, previousTheme: theme,
-        overrideTheme, customPreferred: customPreferredNow, aiThemeDecorationsEnabled,
-    }), [aiTheme, aiThemeDecorationsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, isDaylight, legacyTheme, overrideTheme, customPreferredNow, theme]);
+        overrideTheme, customPreferred: customPreferredNow, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled,
+    }), [aiTheme, aiThemeLyricsIconsEnabled, aiThemeWordColorsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, isDaylight, legacyTheme, overrideTheme, customPreferredNow, theme]);
 
     // The song's light and dark themes: the pair `theme` is picked from by the app's mode (a scene takes
     // the one that fits its own picture, whatever that mode).
     const songThemePair = useMemo((): DualTheme => {
         const sources = {
             bgMode, aiTheme, legacyTheme, customTheme, defaultTheme, daylightTheme, previousTheme: theme,
-            overrideTheme, customPreferred: customPreferredNow, aiThemeDecorationsEnabled,
+            overrideTheme, customPreferred: customPreferredNow, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled,
         };
         return {
             light: resolveControllerTheme({ ...sources, isDaylight: true }),
             dark: resolveControllerTheme({ ...sources, isDaylight: false }),
         };
-    }, [aiTheme, aiThemeDecorationsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, legacyTheme, theme, overrideTheme, customPreferredNow]);
+    }, [aiTheme, aiThemeLyricsIconsEnabled, aiThemeWordColorsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, legacyTheme, theme, overrideTheme, customPreferredNow]);
 
     const handleToggleDaylight = (isLight: boolean) => {
         setDaylightPreference(isLight);

@@ -342,7 +342,10 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'stage_track_pill_position': config('stageTrackPillPosition'),
     'stage_track_pill_timeout_sec': config('stageTrackPillTimeoutSec'),
     // src/stores/useThemeSettingsStore.ts
+    // The first combined switch is kept as a read-only default for the two independent switches.
     'ai_theme_decorations_enabled': config('aiThemeDecorationsEnabled'),
+    'ai_theme_word_colors_enabled': config('aiThemeWordColorsEnabled'),
+    'ai_theme_lyrics_icons_enabled': config('aiThemeLyricsIconsEnabled'),
     'follow_system_theme': config('followSystemTheme'),
     'static_mode': config('staticMode'),
     'use_cover_color_bg': config('useCoverColorBg'),

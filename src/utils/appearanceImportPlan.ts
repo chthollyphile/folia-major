@@ -136,6 +136,8 @@ const FIELD_GROUPS: Record<string, ImportGroup> = {
     themeGenerationSource: 'songTheme',
     followSystemTheme: 'theme',
     aiThemeDecorationsEnabled: 'songTheme',
+    aiThemeWordColorsEnabled: 'songTheme',
+    aiThemeLyricsIconsEnabled: 'songTheme',
 
     // Its own group rather than folded into visualizer: the card is chrome around the picture, not
     // part of it, and the three rows are read together — someone taking a configuration for its

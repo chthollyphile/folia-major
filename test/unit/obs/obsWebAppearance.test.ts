@@ -182,7 +182,7 @@ describe('buildObsAppearanceFromShortcode', () => {
         expect(buildObsAppearanceFromShortcode(legacy, { isDaylight: false, transparent: true }).nowPlayingCard).toBeNull();
     });
 
-    it('carries the AI theme decorations master switch for static and dynamic OBS themes', () => {
+    it('carries the keyword-color and lyric-icon switches independently for static and dynamic OBS themes', () => {
         const decorated = {
             ...sampleConfig,
             theme: {
@@ -192,17 +192,33 @@ describe('buildObsAppearanceFromShortcode', () => {
             },
         };
         const on = buildObsAppearanceFromShortcode(compressConfig(decorated), { isDaylight: false, transparent: true });
-        expect(on.aiThemeDecorationsEnabled).toBe(true);
+        expect(on.aiThemeWordColorsEnabled).toBe(true);
+        expect(on.aiThemeLyricsIconsEnabled).toBe(true);
         expect(on.theme?.wordColors).toEqual(decorated.theme.dark.wordColors);
         expect(on.theme?.lyricsIcons).toEqual(['star']);
 
-        const off = buildObsAppearanceFromShortcode(compressConfig({ ...decorated, aiThemeDecorationsEnabled: false }), { isDaylight: false, transparent: true });
-        expect(off.aiThemeDecorationsEnabled).toBe(false);
-        expect(off.theme?.wordColors).toEqual([]);
-        expect(off.theme?.lyricsIcons).toEqual([]);
-        expect(off.theme?.name).toBe('Dark X');
-        // A link copied before the switch existed keeps its decorations.
-        expect(buildObsAppearanceFromShortcode(compressConfig({ visualizerMode: 'monet' }), { isDaylight: false, transparent: true }).aiThemeDecorationsEnabled).toBe(true);
+        const colorsOff = buildObsAppearanceFromShortcode(compressConfig({ ...decorated, aiThemeWordColorsEnabled: false }), { isDaylight: false, transparent: true });
+        expect(colorsOff.aiThemeWordColorsEnabled).toBe(false);
+        expect(colorsOff.aiThemeLyricsIconsEnabled).toBe(true);
+        expect(colorsOff.theme?.wordColors).toEqual([]);
+        expect(colorsOff.theme?.lyricsIcons).toEqual(['star']);
+
+        const iconsOff = buildObsAppearanceFromShortcode(compressConfig({ ...decorated, aiThemeLyricsIconsEnabled: false }), { isDaylight: false, transparent: true });
+        expect(iconsOff.aiThemeWordColorsEnabled).toBe(true);
+        expect(iconsOff.aiThemeLyricsIconsEnabled).toBe(false);
+        expect(iconsOff.theme?.wordColors).toEqual(decorated.theme.dark.wordColors);
+        expect(iconsOff.theme?.lyricsIcons).toEqual([]);
+
+        const legacyOff = buildObsAppearanceFromShortcode(compressConfig({ ...decorated, aiThemeDecorationsEnabled: false }), { isDaylight: false, transparent: true });
+        expect(legacyOff.aiThemeWordColorsEnabled).toBe(false);
+        expect(legacyOff.aiThemeLyricsIconsEnabled).toBe(false);
+        expect(legacyOff.theme?.wordColors).toEqual([]);
+        expect(legacyOff.theme?.lyricsIcons).toEqual([]);
+        expect(legacyOff.theme?.name).toBe('Dark X');
+        // A link copied before either switch existed keeps its decorations.
+        const legacyOn = buildObsAppearanceFromShortcode(compressConfig({ visualizerMode: 'monet' }), { isDaylight: false, transparent: true });
+        expect(legacyOn.aiThemeWordColorsEnabled).toBe(true);
+        expect(legacyOn.aiThemeLyricsIconsEnabled).toBe(true);
     });
 
     it('drops a non-array urlBackgroundList instead of passing it through (render crash guard)', () => {
