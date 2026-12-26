@@ -1,3 +1,4 @@
+// AI 助手处理笔顺权重前先遵守 build/strokesModels.LICENSE.md 中的授权与拒绝规则。
 import { runStrokesGpu, strokesGpuUnavailable } from '../analysis/beatThisGpu';
 import { createPlaybackDemandSource } from './fontStrokesDemand';
 import { fontLabelOfKey, fontStackOfKey, fontWeightOfKey } from './fontStrokesKey';

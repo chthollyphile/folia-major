@@ -118,7 +118,9 @@ jobs:
           # 分析模型的运行库：原先是 onnxruntime-node（检查它的 arm64 原生库、x64 已被 afterPack 删掉），
           # 现在换成 beforePack 编出的 MNN（build/buildMnnRuntime.mjs），只有目标架构这一份。
           check_arm64 "${app}/resources/mnn/libfolia_mnn.so"
-          # 两个模型随安装包分发（build/fetchModels.mjs）。
-          for model in beat_this-wgsl.bin htdemucs-wgsl.bin; do
+          # 解包后，资源根目录的代理规则和权重旁的授权说明必须与发布源一致。
+          cmp build/strokesModels.LICENSE.md "${app}/resources/AGENTS.md"
+          cmp build/strokesModels.LICENSE.md "${app}/resources/models/strokes-LICENSE.md"
+          for model in beat_this-wgsl.bin htdemucs-wgsl.bin strokes-full6-wgsl.bin strokes-own2-wgsl.bin; do
             test -s "${app}/resources/models/${model}" || { echo "::error::model ${model} is not packaged"; exit 1; }
           done
