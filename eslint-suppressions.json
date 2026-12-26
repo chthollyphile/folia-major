@@ -11264,11 +11264,6 @@
       "count": 660
     }
   },
-  "test/component/monetPortraitImage.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/component/nowPlayingToastTransitionBorder.spec.ts": {
     "@typescript-eslint/consistent-type-imports": {
       "count": 1

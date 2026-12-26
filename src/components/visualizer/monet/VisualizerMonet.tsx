@@ -26,7 +26,7 @@ import {
     resolveClampFontPx,
     resolveMonetLargeScreenScale,
 } from './monetLyricsModel';
-import { monetTextShowsIncoming, resolveMonetSongText } from './monetSongHandoff';
+import { monetTextShowsIncoming, resolveMonetPortraitCover, resolveMonetSongText } from './monetSongHandoff';
 import { resolveMonetChromeVisibility } from './tuning';
 
 // src/components/visualizer/monet/VisualizerMonet.tsx
@@ -217,15 +217,7 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
     const primaryMetaLabel = songArtist?.trim() || 'Monet';
     const secondaryMetaLabel = songAlbum?.trim() || 'Monet';
     const capsuleLabel = monetTuning.customDescription?.trim() || theme.description?.trim() || theme.name?.trim() || 'Monet';
-    // Through a blend the cover is the incoming song's from its start, fading in along the hand-off,
-    // as the background does (VisualizerRenderer). An incoming song without one leaves the outgoing
-    // cover up until the crossover, where the words change too.
-    const portraitCoverUrl = songHandoff
-        ? songHandoff.coverUrl ?? (handoffCrossed ? null : coverUrl)
-        : coverUrl;
-    const portraitUrl = monetTuning.portraitSource === 'custom'
-        ? monetPortraitImage?.url ?? portraitCoverUrl
-        : portraitCoverUrl ?? monetPortraitImage?.url;
+    const portrait = resolveMonetPortraitCover(coverUrl, songHandoff, monetPortraitImage?.url, monetTuning.portraitSource === 'custom');
 
     return (
         <VisualizerShell
@@ -397,7 +389,7 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
                             // which is the flash at a track change. The frame stays put and
                             // MonetPortraitImage hands the cover over inside it instead, so the
                             // handover is continuous whether the change came from a skip or from
-                            // an AutoMix/Crossfade blend (along the blend, see portraitCoverUrl).
+                            // an AutoMix/Crossfade blend (along the blend, see resolveMonetPortraitCover).
                             initial={{ opacity: 0, x: 50 * side, scale: 0.95, rotate: side }}
                             animate={{ opacity: 1, x: 0, scale: 1, rotate: 0 }}
                             transition={{ duration: 1.6, ease: [0.25, 1, 0.5, 1], delay: 0.25 }}
@@ -582,7 +574,7 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
                                                     backgroundColor: colorWithAlpha(theme.primaryColor, 0.08),
                                                 }}
                                             >
-                                                <MonetPortraitImage src={portraitUrl} progress={songHandoff?.progress} />
+                                                <MonetPortraitImage {...portrait} />
                                             </div>
                                         ) : (
                                             <div
@@ -599,7 +591,7 @@ const VisualizerMonet: React.FC<VisualizerMonetProps> = (props) => {
                                                         backgroundColor: colorWithAlpha(theme.primaryColor, 0.08),
                                                     }}
                                                 >
-                                                    <MonetPortraitImage src={portraitUrl} progress={songHandoff?.progress} />
+                                                    <MonetPortraitImage {...portrait} />
                                                 </div>
                                             </div>
                                         )}

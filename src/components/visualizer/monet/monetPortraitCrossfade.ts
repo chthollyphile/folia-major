@@ -25,10 +25,8 @@ export interface MonetPortraitLayer {
 export const MONET_PORTRAIT_FADE_MS = 900;
 
 /**
- * How deep the stack may get before the bottom is dropped.
- *
- * Only reached by holding skip down, and by then the bottom layers are completely covered by the
- * ones above; the cap is there so a stuck fade cannot grow the stack without bound.
+ * Only the bottom layer is known to be opaque if several cached covers arrive in one frame.
+ * Limit the number of fading layers without evicting that base.
  */
 export const MONET_PORTRAIT_MAX_LAYERS = 4;
 
@@ -55,6 +53,8 @@ export const pushMonetPortraitLayer = (
     key: string,
     handoffAt?: number,
 ): MonetPortraitLayer[] => {
+    // Entering Monet partway through a paused blend must not freeze the only image at zero opacity.
+    if (!layers.length) return [{ key, src }];
     if (monetPortraitTargetSource(layers) === src) {
         return layers;
     }
@@ -63,9 +63,11 @@ export const pushMonetPortraitLayer = (
         return [...layers.slice(0, -1), { key, src, handoffFrom: top.handoffFrom }];
     }
     const next = [...layers, handoffAt === undefined ? { key, src } : { key, src, handoffFrom: handoffAt }];
-    return next.length > MONET_PORTRAIT_MAX_LAYERS
-        ? next.slice(next.length - MONET_PORTRAIT_MAX_LAYERS)
-        : next;
+    if (next.length <= MONET_PORTRAIT_MAX_LAYERS) return next;
+    // Several blends can be cancelled before any fade ends. Evict a retiring cover first so
+    // another cancellation can still return to the song that is actually playing.
+    const evict = Math.max(1, next.findIndex(layer => layer.leaving));
+    return next.filter((_, index) => index !== evict);
 };
 
 /**
@@ -92,14 +94,22 @@ export const settleMonetPortraitLayers = (
 export const endMonetPortraitHandoff = (layers: MonetPortraitLayer[], src?: string | null): MonetPortraitLayer[] => {
     const handoffIndex = layers.findIndex(layer => layer.handoffFrom !== undefined);
     if (handoffIndex < 0) return layers;
-    const wentBack = Boolean(src) && layers.slice(0, handoffIndex).some(layer => layer.src === src && !layer.leaving);
+    // An older occurrence of the incoming cover can still be visible below the outgoing song.
+    const wentBack = Boolean(src) && layers[handoffIndex].src !== src
+        && monetPortraitTargetSource(layers.slice(0, handoffIndex)) === src;
     return layers.map(layer => {
         if (layer.handoffFrom === undefined) return layer;
         return wentBack ? { key: layer.key, src: layer.src, leaving: true } : { key: layer.key, src: layer.src };
     });
 };
 
-/** The stack once the covers going back out have faded away. */
-export const dropLeavingMonetPortraitLayers = (layers: MonetPortraitLayer[]): MonetPortraitLayer[] => (
-    layers.some(layer => layer.leaving) ? layers.filter(layer => !layer.leaving) : layers
-);
+export const monetPortraitLeavingKey = (layers: MonetPortraitLayer[]) =>
+    layers.filter(layer => layer.leaving).at(-1)?.key;
+
+/** A second cancellation needs a full fade of its own before both covers can be retired. */
+export const dropLeavingMonetPortraitLayers = (
+    layers: MonetPortraitLayer[],
+    key = monetPortraitLeavingKey(layers),
+): MonetPortraitLayer[] => key && key === monetPortraitLeavingKey(layers)
+    ? layers.filter(layer => !layer.leaving)
+    : layers;

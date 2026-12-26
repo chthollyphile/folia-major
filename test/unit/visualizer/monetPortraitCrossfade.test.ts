@@ -61,6 +61,25 @@ describe('Monet portrait crossfade stack', () => {
 });
 
 describe('Monet portrait crossfade along a blend hand-off', () => {
+    it('preserves the original decoded cover through repeated cancellations before the fades settle', () => {
+        let layers = stack('a.jpg');
+        for (let i = 0; i <= MONET_PORTRAIT_MAX_LAYERS; i++) {
+            const next = pushMonetPortraitLayer(layers, 'b.jpg', `b${i}`, 0.25);
+            expect(next.length).toBeLessThanOrEqual(MONET_PORTRAIT_MAX_LAYERS);
+            layers = endMonetPortraitHandoff(next, 'a.jpg');
+            expect(monetPortraitTargetSource(layers)).toBe('a.jpg');
+            if (i > 0) expect(dropLeavingMonetPortraitLayers(layers, `b${i - 1}`)).toBe(layers);
+        }
+        expect(dropLeavingMonetPortraitLayers(layers)).toEqual(stack('a.jpg'));
+    });
+
+    it('completes a blend to the same cover as an older layer below the outgoing song', () => {
+        const layers = pushMonetPortraitLayer(stack('a.jpg', 'b.jpg'), 'a.jpg', 'new-a', 0.25);
+        const completed = endMonetPortraitHandoff(layers, 'a.jpg');
+        expect(monetPortraitTargetSource(completed)).toBe('a.jpg');
+        expect(settleMonetPortraitLayers(completed, 'new-a')).toEqual([{ key: 'new-a', src: 'a.jpg' }]);
+    });
+
     // Seen in the app: the incoming cover decoded twice at the start of a blend (two addresses), and
     // the first copy, no longer the one following the blend, faded in over 900 ms instead.
     it('lets a second address of the cover take the place of the one fading along the hand-off', () => {
