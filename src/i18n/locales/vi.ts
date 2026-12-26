@@ -5027,6 +5027,37 @@ export default {
         "description": "Sau khi đăng nhập, danh sách phát riêng tư của bạn nay có thể tải bài hát với phân trang thực tế. Máy chủ tự lưu trữ cần chạy qq-music-api 3.1.2 trở lên; phiên bản cũ hơn sẽ tự động quay về cơ chế dự phòng, và danh sách phát không đọc được sẽ báo rõ là danh sách không công khai thay vì hiển thị trống."
       }
     },
+    "v0_8_5": {
+      "intro": "Chào mừng bạn đến với 0.8.5, Neve Update. Ngắm lời bài hát hiện lên từng nét trong đêm tuyết và chỉnh thời gian từng từ trong trình chỉnh sửa FIA tích hợp.",
+      "fiaEditor": {
+        "title": "Trình chỉnh sửa lời bài hát FIA",
+        "description": "Kéo các từ trên dòng thời gian để căn giờ, lặp lại từng câu và sửa lời gốc hoặc bản dịch. Áp dụng thay đổi cho bài đang phát hoặc mở tệp .fia và lưu một bản sao đã chỉnh sửa."
+      },
+      "miro": {
+        "title": "Miro · Lời bài hát viết tay",
+        "description": "Những đường mảnh trôi trên nền giấy màu ấm ban ngày và nền xanh lam ban đêm. Lời bài hát hiện ra từng nét theo giọng hát. Bạn có thể hiển thị cả bản dịch và phiên âm Latinh."
+      },
+      "handwriting": {
+        "title": "Lời bài hát viết tay",
+        "description": "Bật Nét chữ viết tay trong Classic, Partita, Fume hoặc Cadenza để chữ Hán và kana được viết theo giọng hát. Nebbia cũng có thể viết theo phông chữ bạn chọn. Tạo nét mới cần có WebGPU."
+      },
+      "snowRide": {
+        "title": "Nebbia · Viết trực tiếp và tuyết đêm",
+        "description": "Nhấn biểu tượng bút bên phải để bật Viết trực tiếp, bỏ qua lớp kính mờ và giọt nước. Tắt để khôi phục cài đặt cũ. Bật Xe Lướt Tuyết ở Phố tuyết rơi. Sau khi phân tích bài hát, tuyết rơi theo độ lớn của giọng hát và xe buýt nảy theo nhịp trống kick."
+      },
+      "localCovers": {
+        "title": "Ảnh bìa cho nhạc cục bộ",
+        "description": "Bài hát thiếu ảnh bìa có thể dùng ảnh bìa album. Khi đối sánh cả thư mục, bạn có thể thay ảnh bìa cục bộ bằng ảnh trực tuyến. Mặc định Folia kiểm tra tên album nếu có. Bạn có thể khôi phục ảnh gốc."
+      },
+      "remotePlayback": {
+        "title": "Spotify Connect",
+        "description": "Bật Connect ở chế độ phát tiêu chuẩn của Spotify để xem và điều khiển Folia từ điện thoại hoặc thiết bị khác. Tính năng này mặc định tắt và chưa hỗ trợ chế độ Soloist."
+      },
+      "windowsMedia": {
+        "title": "Điều khiển đa phương tiện trên Windows",
+        "description": "Cho phép Folia tự đăng ký điều khiển đa phương tiện trong Cài đặt → Desktop rồi khởi động lại. Bạn có thể chọn kích thước ảnh bìa và dùng phím đa phương tiện ngay cả khi xuất HiFi độc quyền."
+      }
+    },
     "v0_8_4": {
       "intro": "Chào mừng bạn đến với 0.8.4, Fresco Update SP1. Bản này sửa lỗi ứng dụng tự thoát khoảng mười giây sau khi mở trên một số mạng (khi không kết nối được GitHub và việc kiểm tra cập nhật chuyển sang các máy chủ gương). Nếu bạn bỏ qua 0.8.3, đây là nội dung của bản cập nhật lớn: NetEase giờ do một mod nguồn cộng đồng cung cấp, và lời bài hát vẫn lấy được ẩn danh từ những nền tảng bạn chưa cài; thư viện nội bộ theo thẻ trong tệp và chỉ bổ sung phần còn thiếu từ mạng; có kiểu lời bài hát mới là Tune; và dải thông tin trang chủ Bravais mở thành hai cột khi cửa sổ đủ rộng.",
       "communitySources": {

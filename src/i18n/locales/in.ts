@@ -5027,6 +5027,37 @@ export default {
         "description": "Setelah masuk, playlist pribadi buatan Anda kini dapat memuat lagu dengan paging sungguhan. Backend yang di-host sendiri harus memakai qq-music-api 3.1.2 atau lebih baru; backend lama beralih otomatis, dan playlist yang tidak dapat dibaca kini menjelaskan bahwa playlist itu tidak publik, alih-alih tampil kosong tanpa keterangan."
       }
     },
+    "v0_8_5": {
+      "intro": "Selamat datang di 0.8.5, Neve Update. Nikmati lirik yang ditulis goresan demi goresan di malam bersalju dan atur waktu tiap kata di editor FIA bawaan.",
+      "fiaEditor": {
+        "title": "Editor lirik FIA",
+        "description": "Seret kata di linimasa untuk mengatur waktunya, ulangi satu baris, lalu edit lirik atau terjemahan. Terapkan perubahan pada lagu yang diputar atau buka berkas .fia dan simpan salinan hasil suntingan."
+      },
+      "miro": {
+        "title": "Miro · Lirik tulisan tangan",
+        "description": "Garis tipis mengalir di atas kertas bernuansa hangat pada siang hari dan latar biru pada malam hari. Lirik ditulis goresan demi goresan mengikuti vokal. Terjemahan dan romanisasi juga bisa ditampilkan."
+      },
+      "handwriting": {
+        "title": "Lirik tulisan tangan",
+        "description": "Aktifkan Goresan Tulisan Tangan di Luminous, Partita, Fume atau Mindscape agar aksara Han dan kana ditulis mengikuti vokal. Nebbia juga bisa mengikuti bentuk font pilihan Anda. Pembuatan goresan baru memerlukan WebGPU."
+      },
+      "snowRide": {
+        "title": "Nebbia · Tulisan langsung dan salju",
+        "description": "Ketuk ikon pena di kanan untuk mengaktifkan Tulisan langsung tanpa embun atau tetesan air. Matikan untuk memulihkan pengaturan semula. Aktifkan Perjalanan Salju di Jalanan bersalju. Setelah lagu dianalisis, lebatnya salju mengikuti vokal dan bus berguncang mengikuti bas drum."
+      },
+      "localCovers": {
+        "title": "Sampul musik lokal",
+        "description": "Lagu tanpa sampul bisa memakai sampul albumnya. Saat mencocokkan folder, Anda bisa mengganti sampul lokal dengan sampul daring. Folia memeriksa nama album yang tersedia secara default. Sampul asli bisa dipulihkan."
+      },
+      "remotePlayback": {
+        "title": "Spotify Connect",
+        "description": "Aktifkan Connect di mode pemutaran standar Spotify untuk melihat dan mengendalikan pemutaran Folia dari ponsel atau perangkat lain. Fitur ini nonaktif secara default dan tidak tersedia di mode Soloist."
+      },
+      "windowsMedia": {
+        "title": "Kontrol media Windows",
+        "description": "Izinkan Folia mendaftarkan kontrol media sendiri di Pengaturan → Desktop, lalu mulai ulang Folia. Anda bisa memilih ukuran sampul dan memakai tombol media bahkan saat menggunakan keluaran HiFi eksklusif."
+      }
+    },
     "v0_8_4": {
       "intro": "Selamat datang di 0.8.4, Fresco Update SP1. Versi ini memperbaiki aplikasi yang tertutup sekitar sepuluh detik setelah dibuka di beberapa jaringan (saat GitHub tidak bisa dijangkau dan pemeriksaan pembaruan beralih ke mirror). Jika Anda melewatkan 0.8.3, inilah isi pembaruan besarnya: NetEase kini disediakan oleh mod sumber komunitas, dan lirik tetap bisa diambil secara anonim dari platform yang belum dipasang; pustaka lokal mengikuti tag file dan hanya melengkapi yang kosong secara online; ada gaya lirik baru, Tune; dan strip info beranda Bravais terbuka menjadi dua kolom di jendela lebar.",
       "communitySources": {

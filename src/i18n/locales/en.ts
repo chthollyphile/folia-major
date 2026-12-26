@@ -5027,6 +5027,37 @@ export default {
         "description": "When signed in, your own private playlists now load their songs, with real paging. Self-hosted backends must run qq-music-api 3.1.2 or later; older backends fall back automatically, and a playlist that cannot be read now says it is not public instead of silently showing as empty."
       }
     },
+    "v0_8_5": {
+      "intro": "Welcome to 0.8.5, the Neve Update. Watch lyrics appear stroke by stroke on a snowy night, then fine-tune each word in the built-in FIA editor.",
+      "fiaEditor": {
+        "title": "FIA lyrics editor",
+        "description": "Drag words on the timeline to adjust their timing, loop a line and edit the lyrics or translation. Apply your changes to the current song or open an external .fia file and save an edited copy."
+      },
+      "miro": {
+        "title": "Miro · Handwritten lyrics",
+        "description": "Fine lines drift across warm paper by day and a blue background by night. Lyrics appear stroke by stroke in time with the vocals, with optional translation and romanization."
+      },
+      "handwriting": {
+        "title": "Handwritten lyrics",
+        "description": "Turn on Handwriting Strokes in Luminous, Partita, Fume or Mindscape to see Chinese characters and kana drawn in time with the vocals. Nebbia can follow your chosen font, too. Generating new strokes requires WebGPU."
+      },
+      "snowRide": {
+        "title": "Nebbia · Direct handwriting and snow",
+        "description": "Use the pen on the right to turn on Direct handwriting and skip the fogged glass and droplets. Turn it off to restore your settings. With Snow Ride on Snowy street, once the song is analysed, vocals control the snowfall and the bus bounces to the kick drum."
+      },
+      "localCovers": {
+        "title": "Cover art for local music",
+        "description": "Tracks without artwork can borrow their album cover. When matching a folder, you can replace local covers with online artwork. Folia checks existing album names by default, and you can restore the originals."
+      },
+      "remotePlayback": {
+        "title": "Spotify Connect",
+        "description": "Turn on Connect in standard Spotify playback mode to see and control playback in Folia from your phone or another device. It’s off by default and unavailable in Soloist mode."
+      },
+      "windowsMedia": {
+        "title": "Windows media controls",
+        "description": "Let Folia register its own media controls in Settings → Desktop, then restart. Choose the artwork size Windows shows and use media keys even with exclusive HiFi output."
+      }
+    },
     "v0_8_4": {
       "intro": "Welcome to 0.8.4, Fresco Update SP1. It fixes the app closing about ten seconds after start on some networks (when GitHub could not be reached and the update check asked the mirrors). If you skipped 0.8.3, here is what the major update brought: NetEase now comes from a community source mod, and lyrics can still be fetched anonymously from platforms you have not installed; the local library trusts your file tags and only fills gaps online; there is a new lyric style, Tune; and the Bravais home info strip opens into two columns on wide windows.",
       "communitySources": {
