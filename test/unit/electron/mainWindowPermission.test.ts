@@ -16,7 +16,11 @@ const {
     isSameAppPage: (currentUrl: string, nextUrl: string) => boolean;
     normalizeOrigin: (value: string | undefined) => string;
     isAudioMediaPermission: (permission: string, details?: { mediaType?: string; mediaTypes?: string[] }) => boolean;
-    isAllowedMainWindowPermission: (permission: string, details?: { mediaType?: string; mediaTypes?: string[] }) => boolean;
+    isAllowedMainWindowPermission: (
+        permission: string,
+        details?: { mediaType?: string; mediaTypes?: string[]; isMainFrame?: boolean },
+        exportingMainWindow?: boolean,
+    ) => boolean;
     isTrustedMainWindowRequest: (input: {
         isMainWindowContents: boolean;
         webContentsPresent?: boolean;
@@ -55,6 +59,17 @@ describe('main window permission guard', () => {
         expect(isAudioMediaPermission('media', { mediaTypes: ['audio', 'video'] })).toBe(false);
         expect(isAudioMediaPermission('media', { mediaTypes: [] })).toBe(false);
         expect(isAllowedMainWindowPermission('media', { mediaTypes: ['video'] })).toBe(false);
+    });
+
+    it('admits the display capture request only for the main frame during export, without granting camera access', () => {
+        const capture = { mediaTypes: [], isMainFrame: true };
+        expect(isAllowedMainWindowPermission('media', capture)).toBe(false);
+        expect(isAllowedMainWindowPermission('media', capture, true)).toBe(true);
+        expect(isAllowedMainWindowPermission('media', { mediaTypes: [] }, true)).toBe(false);
+        expect(isAllowedMainWindowPermission('media', { ...capture, isMainFrame: false }, true)).toBe(false);
+        for (const mediaTypes of [['video'], ['audio', 'video']]) {
+            expect(isAllowedMainWindowPermission('media', { ...capture, mediaTypes }, true)).toBe(false);
+        }
     });
 
     it('keeps existing mediaType behavior for setPermissionCheckHandler details', () => {

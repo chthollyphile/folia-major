@@ -97,7 +97,12 @@ function isAudioMediaPermission(permission, details) {
     return mediaType === 'audio' || mediaType === 'unknown' || typeof mediaType === 'undefined';
 }
 
-function isAllowedMainWindowPermission(permission, details) {
+function isAllowedMainWindowPermission(permission, details, exportingMainWindow = false) {
+    // Electron 43 sends getDisplayMedia through the media gate before the display
+    // handler selects the export window. No camera or microphone is requested.
+    if (permission === 'media' && Array.isArray(details?.mediaTypes) && details.mediaTypes.length === 0) {
+        return exportingMainWindow && details.isMainFrame === true;
+    }
     return (
         isFileSystemPermission(permission) ||
         isFontAccessPermission(permission) ||

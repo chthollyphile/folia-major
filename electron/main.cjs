@@ -3717,7 +3717,8 @@ function setupFileSystemAccessPermissionHandlers() {
 
   ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const trustedMainWindow = isTrustedMainWindowRequest(webContents, permission, details?.requestingUrl, details);
-    const allowedPermission = isAllowedMainWindowPermission(permission, details);
+    const exportingMainWindow = Boolean(videoExportWindowRestoreState) && isTrustedMainWindowContents(webContents);
+    const allowedPermission = isAllowedMainWindowPermission(permission, details, exportingMainWindow);
 
     if (!trustedMainWindow || !allowedPermission) {
       return callback(false);
