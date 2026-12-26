@@ -42,10 +42,14 @@ export const buildVisualizerCommandContext = (
             latest.handleSetNebbiaTuning({ behind: next });
             return next;
         },
+        toggleNebbiaDirectWrite: () => {
+            const latest = useVisualizerSettingsStore.getState();
+            latest.handleSetNebbiaTuning({ directWrite: !latest.nebbiaTuning.directWrite });
+        },
         cycleNebbiaGlass: () => {
             const latest = useVisualizerSettingsStore.getState();
             const next = NEBBIA_GLASS[(NEBBIA_GLASS.indexOf(latest.nebbiaTuning.glass) + 1) % NEBBIA_GLASS.length];
-            latest.handleSetNebbiaTuning({ glass: next });
+            latest.handleSetNebbiaTuning({ glass: next, directWrite: false });
             return next;
         },
         toggleVideoLayer: () => {

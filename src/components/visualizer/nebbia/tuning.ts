@@ -73,10 +73,16 @@ export const normalizeNebbiaTuning = (stored: unknown): NebbiaTuning => {
         // 窗外可以全关：只有没存过（旧的 tuning）才用默认
         scenery: Array.isArray(values.scenery) ? NEBBIA_SCENERY.filter(c => (values.scenery as unknown[]).includes(c)) : [...base.scenery],
         rain: NEBBIA_RAIN.find(r => r === values.rain) ?? base.rain,
+        directWrite: values.directWrite === true,
         credits: typeof values.credits === 'boolean' ? values.credits : base.credits,
         ...numbers,
     };
 };
+
+// 只给画面覆盖雾窗的出入场和玻璃，关掉直接手写时恢复用户原来的组合。
+export const nebbiaRenderTuning = (tuning: NebbiaTuning): NebbiaTuning => tuning.directWrite
+    ? { ...tuning, appear: ['write'], fade: ['fog'], glass: 'rain' }
+    : tuning;
 
 export default defineVisualizerTuning<NebbiaTuning>({
     mode: 'nebbia',
@@ -86,6 +92,7 @@ export default defineVisualizerTuning<NebbiaTuning>({
         behind: modChoice(NEBBIA_BEHIND),
         glass: modChoice(NEBBIA_GLASS),
         rain: modChoice(NEBBIA_RAIN),
+        directWrite: MOD_SWITCH,
         credits: MOD_SWITCH,
         ...Object.fromEntries(Object.entries(NEBBIA_LIMITS).map(([key, { min, max }]) => [key, modNumber(min, max)])),
         // A count of jellyfish: whole ones, as the panel's slider steps.

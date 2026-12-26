@@ -48,14 +48,21 @@ export class NebbiaMask {
         if (this.ice) this.ice.length = 0;
         const wetDue = !!this.wet && now - this.wetAt >= WET_EVERY;
         if (wetDue) { this.wet!.length = 0; this.wetAt = now; }
-        const ink: InkContext = { ctx, motion, strokeWidth: tuning.strokeWidth, writeSpeed: tuning.writeSpeed, busSpeed: tuning.busSpeed, sweeps: this.sweeps, wet: wetDue ? this.wet : null,
+        const ink: InkContext = { directWrite: tuning.directWrite, ctx, motion, strokeWidth: tuning.strokeWidth, writeSpeed: tuning.writeSpeed, busSpeed: tuning.busSpeed, sweeps: this.sweeps, wet: wetDue ? this.wet : null,
             ice: this.ice ? { out: this.ice, k: this.H / 1000, H: this.H } : null };
         laid.forEach((line, i) => {
+            if (tuning.directWrite) {
+                if (T < line.t - 0.5) return;
+                const opacity = (1 - smooth(clamp((T - line.fogAt) / tuning.refog))) * yieldFactor(line, T);
+                if (opacity > 0.002) for (const c of line.chars) drawChar(ink, c, T, opacity, 0);
+                return;
+            }
             if (line.breathAt < Infinity) this.breath.drawLine(line, i, T, line.breathAt, line.breathUntil, line.breathDur, true);
             if (line.appearBreathAt < Infinity) this.breath.drawLine(line, i, T, line.appearBreathAt, line.appearBreathUntil, NEBBIA_FIXED.breathSpread, false);
             if (T >= line.t - 0.5) this.drawLine(ink, line, i, T, tuning);
         });
         this.breath.end();
+        if (tuning.directWrite) return;
         hits.draw(ctx, motion, T, tuning.refog, NEBBIA_FIXED.beadHold, rainSize);
         this.drawTrails(motion, now, tuning);
     }

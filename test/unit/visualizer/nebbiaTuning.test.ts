@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import nebbiaTuning, { normalizeNebbiaTuning } from '@/components/visualizer/nebbia/tuning';
+import nebbiaTuning, { nebbiaRenderTuning, normalizeNebbiaTuning } from '@/components/visualizer/nebbia/tuning';
 import { DEFAULT_NEBBIA_TUNING } from '@/components/visualizer/nebbia/types';
 
 // test/unit/visualizer/nebbiaTuning.test.ts
 // 雾笺 tuning 的分辨率一项（#929）：旧存档的 resolution 滑块值换成共用的分辨率倍数，新存档的 render 原样读回。
 
 const GLOBAL = { scale: 'global', antialias: 'global' } as const;
+
+it('writes directly without replacing stored glass and transition choices', () => {
+    const original = normalizeNebbiaTuning({ glass: 'snow', appear: ['breath'], fade: ['fingers'] });
+    const merge = nebbiaTuning.storage!.merge;
+    const direct = merge(original, { directWrite: true });
+    expect(nebbiaRenderTuning(direct)).toMatchObject({ appear: ['write'], fade: ['fog'], glass: 'rain' });
+    expect(nebbiaRenderTuning(merge(direct, { directWrite: false }))).toEqual(original);
+    expect(normalizeNebbiaTuning({ directWrite: 'true' }).directWrite).toBe(false);
+});
 
 describe('nebbia render override', () => {
     it('follows the global level when nothing about resolution is stored', () => {
