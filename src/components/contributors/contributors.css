@@ -1,0 +1,141 @@
+/* The game owns its own backdrop, including in the desktop top layer. */
+.contributor-scene {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    width: 100%;
+    background: radial-gradient(ellipse at 30% 5%, #253b47, transparent 60%), #0b121c;
+    color: #f6fafc;
+    overflow: hidden;
+    user-select: none;
+    -webkit-app-region: no-drag;
+}
+.contributor-scene button { cursor: pointer; }
+.contributor-scene button:focus-visible { outline: 3px solid #c2ffe7; outline-offset: -3px; }
+.contributor-scene [data-contributor] {
+    overflow: hidden;
+    border-radius: 0;
+    box-shadow: 0 0 0 1px #ffffff20;
+}
+.contributor-portrait {
+    display: grid;
+    place-content: center;
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 600;
+    color: white;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: inherit;
+}
+.contributor-portrait small { font: 10px monospace; opacity: .8; }
+.contributor-portrait img:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.contributor-scene [data-contributor] .contributor-portrait {
+    opacity: .8;
+    transition: scale .18s, opacity .18s;
+}
+.contributor-scene [data-contributor]:is(:hover,:focus-visible,[aria-pressed=true]) .contributor-portrait { opacity: 1; }
+.contributor-scene [data-contributor]:hover .contributor-portrait { scale: 1.09; }
+.contributor-scene [data-contributor][aria-pressed=true] {
+    box-shadow: 0 0 0 3px #a0ffdf, 0 0 25px #68efcd91;
+}
+.contributor-lit {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    padding: 4px;
+    border-radius: 99px;
+    background: #a0ffdf;
+    color: #0e413d;
+    animation: contributor-pop .42s ease-out;
+    pointer-events: none;
+}
+.contributor-scene { position: relative; }
+.contributor-hud {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: clamp(16px, 3vw, 38px);
+    pointer-events: none;
+    background: radial-gradient(ellipse 380px 180px at top left, #061824f5, transparent);
+}
+.contributor-brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    text-shadow: 0 1px 6px #000;
+    padding: 12px 21px;
+    border: 1px solid #ffffff30;
+    border-radius: 30px 30px 30px 8px;
+    background: #0a1728ad;
+    backdrop-filter: blur(20px);
+}
+.contributor-console {
+    position: absolute;
+    left: 50%;
+    bottom: max(18px, 4vh, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(94%, 500px);
+    pointer-events: none;
+    gap: 9px;
+}
+.contributor-prompt, .contributor-feedback {
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+    pointer-events: auto;
+    background: #0a1828cf;
+    backdrop-filter: blur(22px) saturate(1.35);
+    border: 1px solid #ffffff42;
+    box-shadow: 0 10px 36px #01091c66;
+}
+.contributor-prompt {
+    gap: 21px;
+    padding: 12px 28px 12px 16px;
+    border-radius: 26px 50px 50px 26px;
+    min-width: min(100%, 262px);
+    min-height: 82px;
+}
+.contributor-feedback {
+    font-size: 13px;
+    border-radius: 30px;
+    padding: 7px 17px;
+    gap: 8px;
+}
+.contributor-target {
+    position: relative;
+    flex-shrink: 0;
+    width: 84px;
+    height: 84px;
+    margin: -25px 0 -12px -15px;
+    border: 3px solid #bffbe0;
+    background: #162735;
+    box-shadow: 0 6px 25px #040d20a6, 0 0 30px #81ffd538;
+    transform: rotate(-7deg);
+    animation: contributor-pop .35s ease-out;
+}
+@keyframes contributor-pop {
+    0% { scale: .68; }
+    65% { scale: 1.1; }
+    100% { scale: 1; }
+}
+:root[data-reduce-motion~='uiMicroMotion'] .contributor-scene * { animation: none; transition: none; }
+@media (max-width: 520px), (max-height: 560px) {
+    .contributor-prompt { min-height: 64px; }
+    .contributor-target { width: 64px; height: 64px; }
+    .contributor-brand { padding: 7px 15px; }
+    .contributor-console { bottom: max(12px, env(safe-area-inset-bottom)); }
+}

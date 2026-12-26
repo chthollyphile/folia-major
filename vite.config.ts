@@ -9,6 +9,7 @@ import { icuFoliaDataPlugin } from './dev/icuFolia/icuFoliaDataPlugin.mjs';
 import { nebbiaStrokesPlugin } from './dev/nebbia/nebbiaStrokesPlugin.mjs';
 import { normalizeBuildCommit, resolveBuildKind, resolveBuildRepo, resolveDevBuildKindOverride } from './dev/build/buildIdentity.mjs';
 import { lyricFallbackPlatformsPlugin, lyricFallbackStampPlugin, resolveLyricFallbackPlatforms } from './dev/build/lyricFallbackPlatforms.mjs';
+import { readContributors } from './dev/build/contributors.mjs';
 import { devLyricProxyPlugin } from './dev/lyricRelay/devLyricProxyPlugin.mjs';
 import { LYRIC_FALLBACK_PLATFORMS } from './shared/lyricRelay.mjs';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -88,6 +89,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
   const dockerStackVersion = process.env.DOCKER_STACK_VERSION?.trim() || '';
   // The platforms the anonymous lyric fallback may stand in for (dev/build/lyricFallbackPlatforms.mjs).
   const lyricFallbackPlatforms = resolveLyricFallbackPlatforms(process.env);
+  // Curated in CONTRIBUTORS.md; baked into this build so the Help page needs no GitHub request.
+  const contributors = readContributors(path.resolve(__dirname, 'CONTRIBUTORS.md'));
 
   // The /__folia_cover/ route (public/folia-cover-sw.js) runs inside the PWA worker instead of as a
   // worker of its own: a scope holds one registration, so a second script at '/' replaced sw.js and
@@ -252,7 +255,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       '__DOCKER_STACK_VERSION__': JSON.stringify(dockerStackVersion),
       '__LYRIC_FALLBACK_PLATFORMS__': JSON.stringify(lyricFallbackPlatforms),
       // Every platform the fallback knows, carried or not: only the ids, so the relay's table stays out of the page.
-      '__LYRIC_FALLBACK_KNOWN_PLATFORMS__': JSON.stringify(LYRIC_FALLBACK_PLATFORMS)
+      '__LYRIC_FALLBACK_KNOWN_PLATFORMS__': JSON.stringify(LYRIC_FALLBACK_PLATFORMS),
+      '__CONTRIBUTORS__': JSON.stringify(contributors)
     },
     resolve: {
       alias: {

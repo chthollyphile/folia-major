@@ -1,0 +1,12 @@
+// src/utils/projectContributors.ts
+// The contributor list is read from CONTRIBUTORS.md by Vite and injected as a compile-time define.
+
+export type ProjectContributor = {
+    name: string;
+    url: string | null;
+    avatar: string | null;
+};
+
+export const getProjectContributors = (): readonly ProjectContributor[] => (
+    typeof __CONTRIBUTORS__ === 'undefined' ? [] : __CONTRIBUTORS__
+);
