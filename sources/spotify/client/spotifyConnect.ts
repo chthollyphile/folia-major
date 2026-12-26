@@ -51,8 +51,8 @@ interface PlaylistUidAnswer {
 export type SpotifyConnectCommand =
     | { type: 'pause' }
     | { type: 'resume' }
-    | { type: 'next' }
-    | { type: 'previous' }
+    | { type: 'next'; trackId?: string }
+    | { type: 'previous'; trackId?: string }
     | { type: 'seek'; positionMs: number }
     | { type: 'volume'; volume: number }
     | { type: 'repeat'; mode: FoliumLoopMode }
@@ -61,6 +61,7 @@ export type SpotifyConnectCommand =
     | { type: 'transfer'; trackId?: string; positionMs?: number; paused?: boolean }
     | { type: 'cede' }
     | { type: 'play'; trackId: string; positionMs: number }
+    | { type: 'enqueue'; trackId: string }
     | { type: 'playContext'; contextKind: 'playlist' | 'album' | 'liked'; contextId: string; trackIndex: number; positionMs: number }
     | { type: 'playPlaylistUid'; playlistId: string; trackUid: string; positionMs: number };
 
@@ -91,15 +92,29 @@ const collectNeighborTracks = (items: readonly FoliumQueueItem[], currentIndex: 
     };
 };
 
-/** Finds the nearest Spotify track before or after `currentIndex` in the host queue. */
+/** Finds the target or nearest Spotify track before or after `currentIndex` in the host queue. */
 const findAdjacentSpotifyItem = (
     items: readonly FoliumQueueItem[],
     currentIndex: number,
     direction: 'next' | 'previous',
     loopMode: FoliumLoopMode,
+    targetTrackId?: string,
 ): FoliumQueueItem | null => {
     const spotifyItems = items.filter(item => isSpotifySong(item.song));
     if (spotifyItems.length === 0) return null;
+    if (targetTrackId) {
+        if (direction === 'next') {
+            const after = spotifyItems.find(item => item.index > currentIndex && item.song.id === targetTrackId);
+            if (after) return after;
+        } else {
+            for (let i = spotifyItems.length - 1; i >= 0; i -= 1) {
+                if (spotifyItems[i].index < currentIndex && spotifyItems[i].song.id === targetTrackId) {
+                    return spotifyItems[i];
+                }
+            }
+        }
+        return spotifyItems.find(item => item.song.id === targetTrackId) ?? null;
+    }
     if (direction === 'next') {
         const after = spotifyItems.find(item => item.index > currentIndex);
         if (after) return after;
@@ -287,17 +302,22 @@ export function startSpotifyConnect(
         if (enabled) schedulePush();
     };
 
-    const skipSpotify = async (direction: 'next' | 'previous') => {
+    const skipSpotify = async (direction: 'next' | 'previous', targetTrackId?: string) => {
         const queue = folium.playback.getQueue({ limit: QUEUE_PAGE_LIMIT });
-        if (queue.kind === 'fm') {
+        if (queue.kind === 'fm' && !targetTrackId) {
             if (direction === 'next') folium.playback.next();
             else folium.playback.previous();
             return;
         }
         const loopMode = folium.playback.getLoopMode();
-        const target = findAdjacentSpotifyItem(queue.items, queue.currentIndex, direction, loopMode);
-        if (!target) return;
-        await folium.playback.playQueueItem(target.index, target.song.ref ?? undefined);
+        const target = findAdjacentSpotifyItem(queue.items, queue.currentIndex, direction, loopMode, targetTrackId);
+        if (target) {
+            await folium.playback.playQueueItem(target.index, target.song.ref ?? undefined);
+            return;
+        }
+        if (targetTrackId) {
+            await playSpotifyTrack(targetTrackId, 0);
+        }
     };
 
     const playSpotifyTrack = async (trackId: string, positionMs: number, paused = false) => {
@@ -326,6 +346,13 @@ export function startSpotifyConnect(
                 folium.playback.seek(targetSec);
             }
         }
+    };
+
+    const enqueueSpotifyTrack = async (trackId: string) => {
+        if (!TRACK_ID.test(trackId)) return;
+        const results = await folium.omni.resolveSongs([{ source: 'spotify', id: trackId }]);
+        if (results.length === 0 || results[0].status !== 'found') return;
+        folium.playback.enqueue(results[0].song);
     };
 
     const transferToFolia = async (trackId: string | undefined, positionMs: number, paused: boolean) => {
@@ -384,13 +411,16 @@ export function startSpotifyConnect(
                     }
                     break;
                 case 'next':
-                    await skipSpotify('next');
+                    await skipSpotify('next', raw.trackId);
                     break;
                 case 'previous':
-                    await skipSpotify('previous');
+                    await skipSpotify('previous', raw.trackId);
                     break;
                 case 'play':
                     await playSpotifyTrack(raw.trackId, raw.positionMs);
+                    break;
+                case 'enqueue':
+                    await enqueueSpotifyTrack(raw.trackId);
                     break;
                 case 'playContext': {
                     const trackId = await resolveContextTrack(raw.contextKind, raw.contextId, raw.trackIndex);

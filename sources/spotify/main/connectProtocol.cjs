@@ -22,6 +22,11 @@ const parseTrackId = value => {
     return match ? match[1] : null;
 };
 
+const parseSkipTrackId = cmd => (
+    parseTrackId(cmd.track?.uri)
+    ?? (typeof cmd.track?.uid === 'string' && TRACK_ID.test(cmd.track.uid) ? cmd.track.uid : null)
+);
+
 const normalizeTrackIds = list => {
     if (!Array.isArray(list)) return [];
     const ids = [];
@@ -479,10 +484,14 @@ function parseDealerCommand(message, nowMs = Date.now()) {
             return { type: 'pause' };
         case 'resume':
             return { type: 'resume' };
-        case 'skip_next':
-            return { type: 'next' };
-        case 'skip_prev':
-            return { type: 'previous' };
+        case 'skip_next': {
+            const trackId = parseSkipTrackId(cmd);
+            return trackId ? { type: 'next', trackId } : { type: 'next' };
+        }
+        case 'skip_prev': {
+            const trackId = parseSkipTrackId(cmd);
+            return trackId ? { type: 'previous', trackId } : { type: 'previous' };
+        }
         case 'seek_to': {
             const positionMs = Number(cmd.value);
             if (!Number.isFinite(positionMs)) return null;
@@ -516,6 +525,24 @@ function parseDealerCommand(message, nowMs = Date.now()) {
             const trackId = resolvePlayTrackId(cmd);
             if (trackId) return { type: 'play', trackId, positionMs };
             return resolvePlayContext(cmd, positionMs);
+        }
+        case 'add_to_queue': {
+            const trackId = parseTrackId(cmd.track?.uri) ?? parseTrackId(cmd.uri);
+            return trackId ? { type: 'enqueue', trackId } : null;
+        }
+        // Only single-track append is supported via enqueue; batch queue edits, reordering, and removals are not mirrored.
+        case 'set_queue': {
+            const nextTracks = Array.isArray(cmd.next_tracks) ? cmd.next_tracks : [];
+            let trackId = null;
+            for (const item of nextTracks) {
+                const isQueued = item?.metadata?.is_queued === 'true'
+                    || item?.metadata?.is_queued === true
+                    || item?.provider === 'queue';
+                if (!isQueued) continue;
+                const parsed = parseTrackId(item?.uri);
+                if (parsed) trackId = parsed;
+            }
+            return trackId ? { type: 'enqueue', trackId } : null;
         }
         default:
             return null;
@@ -589,7 +616,7 @@ function buildPutStateBody({
     if (!active) return body;
 
     const trackUri = `spotify:track:${state.trackId}`;
-    const toNeighbor = id => ({ uri: `spotify:track:${id}`, provider: 'context' });
+    const toNeighbor = id => ({ uri: `spotify:track:${id}`, uid: id, provider: 'context' });
     body.device.player_state = {
         timestamp: String(nowMs),
         context_uri: trackUri,
