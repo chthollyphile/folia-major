@@ -79,6 +79,11 @@ const { createSenderGuardedHandler } = require('./ipcAccessGuard.cjs');
 const { DEFAULT_DISCORD_APPLICATION_ID, createDiscordPresenceController } = require('./discordPresence.cjs');
 const { createVoiceInputPauseMonitor } = require('./voiceInputPause.cjs');
 const { createWindowSystemMenuGuard } = require('./windowSystemMenu.cjs');
+const {
+  isSameAppPage,
+  isAllowedMainWindowPermission,
+  isTrustedMainWindowRequest: evaluateTrustedMainWindowRequest,
+} = require('./mainWindowPermission.cjs');
 const { createMacDockMenu } = require('./macDockMenu.cjs');
 const { createWindowsThumbar } = require('./windowsThumbar.cjs');
 const { createDisplaySleepBlocker } = require('./displaySleepBlocker.cjs');
@@ -3630,42 +3635,6 @@ async function ensureSystemProxySession() {
   return ses;
 }
 
-function isFileSystemPermission(permission) {
-  return permission === 'fileSystem' || permission === 'filesystem';
-}
-
-function isFontAccessPermission(permission) {
-  return permission === 'local-fonts';
-}
-
-function isClipboardWritePermission(permission) {
-  return permission === 'clipboard-sanitized-write';
-}
-
-function isSpeakerSelectionPermission(permission) {
-  return permission === 'speaker-selection';
-}
-
-function isAudioMediaPermission(permission, details) {
-  if (permission !== 'media') {
-    return false;
-  }
-
-  const mediaType = details?.mediaType;
-  return mediaType === 'audio' || mediaType === 'unknown' || typeof mediaType === 'undefined';
-}
-
-function isAllowedMainWindowPermission(permission, details) {
-  return (
-    isFileSystemPermission(permission) ||
-    isFontAccessPermission(permission) ||
-    isClipboardWritePermission(permission) ||
-    isSpeakerSelectionPermission(permission) ||
-    isAudioMediaPermission(permission, details) ||
-    permission === 'unknown'
-  );
-}
-
 function isTrustedMainWindowContents(webContents) {
   return Boolean(
     mainWindow &&
@@ -3713,18 +3682,6 @@ function isolateFirstPartyWindow(win) {
   });
 }
 
-// 应用自己的页面：开发时同一个源（Vite，默认 http://localhost:3000），打包后同一个 index.html（file:，查询参数可以不同）。
-function isSameAppPage(currentUrl, nextUrl) {
-  try {
-    const current = new URL(currentUrl);
-    const next = new URL(nextUrl);
-    if (current.protocol === 'file:') return next.protocol === 'file:' && next.pathname === current.pathname;
-    return next.origin === current.origin;
-  } catch {
-    return false;
-  }
-}
-
 function getMainWindowUrl() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return '';
@@ -3733,40 +3690,22 @@ function getMainWindowUrl() {
   return mainWindow.webContents.getURL() || '';
 }
 
-function normalizeOrigin(value) {
-  if (!value) {
-    return '';
-  }
-
-  try {
-    return new URL(value).origin;
-  } catch {
-    return '';
-  }
-}
-
-function isTrustedMainWindowRequest(webContents, requestingOrigin, details) {
-  if (isTrustedMainWindowContents(webContents)) {
-    return true;
-  }
-
-  const mainWindowUrl = getMainWindowUrl();
-  const mainWindowOrigin = normalizeOrigin(mainWindowUrl);
-  const requestOrigin = normalizeOrigin(requestingOrigin);
-  const requestUrlOrigin = normalizeOrigin(details?.requestingUrl);
-
-  if (!mainWindowOrigin) {
-    return false;
-  }
-
-  return requestOrigin === mainWindowOrigin || requestUrlOrigin === mainWindowOrigin;
+function isTrustedMainWindowRequest(webContents, permission, requestingOrigin, details) {
+  return evaluateTrustedMainWindowRequest({
+    isMainWindowContents: isTrustedMainWindowContents(webContents),
+    webContentsPresent: Boolean(webContents),
+    permission,
+    mainWindowUrl: getMainWindowUrl(),
+    requestingOrigin,
+    details,
+  });
 }
 
 function setupFileSystemAccessPermissionHandlers() {
   const ses = session.defaultSession;
 
   ses.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    const trustedMainWindow = isTrustedMainWindowRequest(webContents, requestingOrigin, details);
+    const trustedMainWindow = isTrustedMainWindowRequest(webContents, permission, requestingOrigin, details);
     const allowedPermission = isAllowedMainWindowPermission(permission, details);
 
     if (!trustedMainWindow || !allowedPermission) {
@@ -3777,8 +3716,9 @@ function setupFileSystemAccessPermissionHandlers() {
   });
 
   ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    const trustedMainWindow = isTrustedMainWindowRequest(webContents, details?.requestingUrl, details);
-    const allowedPermission = isAllowedMainWindowPermission(permission, details);
+    const trustedMainWindow = isTrustedMainWindowRequest(webContents, permission, details?.requestingUrl, details);
+    const exportingMainWindow = Boolean(videoExportWindowRestoreState) && isTrustedMainWindowContents(webContents);
+    const allowedPermission = isAllowedMainWindowPermission(permission, details, exportingMainWindow);
 
     if (!trustedMainWindow || !allowedPermission) {
       return callback(false);
