@@ -192,6 +192,8 @@ export interface VisualizerRegistryEntry {
     command?: VisualizerModeCommand;
     /** True when the renderer reads a click on a lyric line and the song should jump there. */
     seeksOnLineClick?: boolean;
+    /** A mod style that declared `gestures.touch`: its container handles player-page touches itself. */
+    touchGestures?: boolean;
     /** True when the renderer draws a blend's song hand-off (`songHandoff`); the rest are not fed one. */
     followsSongHandoff?: boolean;
     /*

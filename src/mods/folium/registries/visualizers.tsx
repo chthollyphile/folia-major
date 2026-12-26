@@ -69,6 +69,7 @@ const buildRegistryEntry = (id: string, modId: string, stored: StoredFoliumVisua
         labelFallback,
         previewSeed: stored.mode,
         previewStartOffset: 0,
+        touchGestures: stored.def.gestures?.touch === true,
         // The host draws the background a mod style asks for (hostLayers.background), as its shell does in visualizerRender.
         background: stored.hostBackground ? undefined : false,
         // Lazy like every builtin mode's renderer (callers provide Suspense): the

@@ -3,6 +3,7 @@ import type { MotionValue } from 'framer-motion';
 import type { AudioBands, Theme } from '../../types';
 import type { VisualizerRegistryEntry, VisualizerSharedProps } from './definition';
 import VisualizerBackgroundRenderer from './backgrounds/VisualizerBackgroundRenderer';
+import { DEFAULT_VISUALIZER_BACKGROUND_MODE, getVisualizerBackgroundRegistryEntry } from './backgrounds/registry';
 import VideoLayer from './videoLayer/VideoLayer';
 import VisualizerBackgroundTransition from './styleTransition/VisualizerBackgroundTransition';
 import type { LayerTransition } from './styleTransition/layerTransition';
@@ -28,6 +29,12 @@ import { useSurfaceShowing } from '../app/playback/surface/surfaceShowing';
  */
 export interface VisualizerBackdropFrame {
     pointerArea: HTMLElement | null;
+    /**
+     * The live background declared `gestures.touch`: it owns player-page touches even though the
+     * style is drawn over it. The style's non-explicit content yields the pointer to it; interactive
+     * descendants that set pointer-events themselves keep it.
+     */
+    touchThrough: boolean;
 }
 
 export const VisualizerBackdropContext = createContext<VisualizerBackdropFrame | null>(null);
@@ -116,13 +123,19 @@ interface VisualizerBackdropProps {
  */
 const VisualizerBackdrop: React.FC<VisualizerBackdropProps> = ({ entry, props, transition, waits, children }) => {
     const [pointerArea, setPointerArea] = useState<HTMLDivElement | null>(null);
-    const frame = useMemo<VisualizerBackdropFrame>(() => ({ pointerArea }), [pointerArea]);
     // Folium stage layers exist on the real player page only, never in previews.
     const showStageLayers = !props.isPreviewMode && !props.staticMode;
     const stageProps = { theme: props.theme, isDaylight: props.isDaylight ?? false, paused: props.paused ?? false };
     // A source's picture shows under the player page (playback.surface): the background is left out over it,
     // and the lyrics, the subtitles and the stage layers stay on top. Previews draw their own as ever.
     const surfaceShowing = useSurfaceShowing() && !props.isPreviewMode && !props.staticMode;
+    const backgroundDrawn = entry.background !== false && !surfaceShowing && !props.background?.transparent;
+    const touchThrough = isMainAppSurface
+        && showStageLayers
+        && backgroundDrawn
+        && entry.touchGestures !== true
+        && getVisualizerBackgroundRegistryEntry(props.background?.mode ?? DEFAULT_VISUALIZER_BACKGROUND_MODE).touchGestures === true;
+    const frame = useMemo<VisualizerBackdropFrame>(() => ({ pointerArea, touchThrough }), [pointerArea, touchThrough]);
 
     return (
         <div ref={setPointerArea} className="relative w-full h-full overflow-hidden" style={{ opacity: props.visualizerOpacity ?? 1 }}>
