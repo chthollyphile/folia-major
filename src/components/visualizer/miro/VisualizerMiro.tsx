@@ -13,7 +13,7 @@ import { drawMiroPaper } from './miroPaper';
 
 // 米偌把一句歌词当成一页，纸面、字和题注都用同一个播放时钟。
 const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
-    const { currentTime, lines, theme, subtitleTheme = theme, audioPower, audioBands,
+    const { currentTime, lines, theme, subtitleTheme = theme, audioPower, audioPowerMax, audioBands,
         showText = true, isDaylight = false, lyricsFontScale = 1, subtitleFontScale = 1, hideTranslationSubtitle,
         subtitleContentMode, showSubtitleTranslation, songTitle, songArtist, staticMode, backgroundStaticMode, isPreviewMode } = props;
     const transparent = !isPreviewMode && Boolean(props.background?.transparent);
@@ -48,7 +48,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
             ctx.save();
             ctx.scale(canvas.width / 1600, canvas.height / 900);
             if (transparent) ctx.clearRect(0, 0, 1600, 900);
-            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight);
+            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight, audioPowerMax);
             ctx.restore();
             if (!showText) return;
             ctx.save();
@@ -140,7 +140,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
             observer.disconnect();
             document.fonts.removeEventListener('loadingdone', layout);
         };
-    }, [currentTime, currentLineIndex, line, next, transparent, showSubtitleTranslation, paperTheme, weight, source, audioPower, isDaylight, showText, scale,
+    }, [currentTime, currentLineIndex, line, next, transparent, showSubtitleTranslation, paperTheme, weight, source, audioPower, audioPowerMax, isDaylight, showText, scale,
         lyricsFontScale, subtitleFontScale, subtitleTheme, hideTranslationSubtitle, subtitleContentMode, songTitle, songArtist, staticMode, backgroundStaticMode]);
 
     return (

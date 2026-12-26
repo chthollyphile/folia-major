@@ -165,6 +165,7 @@ const ThemePreview: React.FC<{
                             theme={theme}
                             isDaylight={mode === 'light'}
                             audioPower={audioPower}
+                            audioPowerMax={liveContent ? 255 : 1}
                             audioBands={audioBands}
                             songTitle={liveContent ? liveContent.songTitle : 'Cappella Preview'}
                             showText

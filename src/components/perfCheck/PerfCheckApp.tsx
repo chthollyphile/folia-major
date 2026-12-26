@@ -148,6 +148,7 @@ const PerfCheckApp: React.FC = () => {
                     theme={DEFAULT_THEME}
                     isDaylight={false}
                     audioPower={audioPower}
+                    audioPowerMax={1}
                     audioBands={audioBands}
                     songTitle={t('perfCheck.songTitle')}
                     songArtist="Folia"

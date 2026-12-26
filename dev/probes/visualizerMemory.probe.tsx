@@ -305,6 +305,7 @@ const VisualizerMemoryProbe: React.FC = () => {
                 lines: LINES,
                 theme: PROBE_THEME,
                 audioPower,
+                audioPowerMax: 1,
                 audioBands,
                 showText: !HIDE_TEXT,
                 paused: FREEZE,

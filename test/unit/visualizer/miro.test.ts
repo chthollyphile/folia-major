@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { drawMiroPaper } from '@/components/visualizer/miro/miroPaper';
 import { miroTiming } from '@/components/visualizer/miro/miroTiming';
 import { resolveWriteProgress } from '@/components/visualizer/fontStrokes/strokeWriteTiming';
 
@@ -23,4 +24,27 @@ it('keeps the sung starts when a line has room to finish', () => {
     const glyphs = miroTiming({ fullText: '初雪', words: [], startTime: 1, endTime: 5 });
     expect(glyphs.map(g => g.startTime)).toEqual([1, 3]);
     expect(glyphs.map(g => g.speed)).toEqual([1, 1]);
+});
+
+it('maps playback power to at most 40 pixels of paper motion', () => {
+    const firstCrest = (power: number, powerMax?: 1 | 255) => {
+        let crest: number | undefined;
+        const ctx = {
+            createRadialGradient: () => ({ addColorStop() {} }),
+            fillRect() {},
+            beginPath() {},
+            lineTo(x: number, y: number) {
+                if (x === 0) crest ??= y;
+            },
+            stroke() {},
+        } as unknown as CanvasRenderingContext2D;
+        drawMiroPaper(ctx, 0, power, false, powerMax);
+        return Number(crest);
+    };
+    const rest = firstCrest(0);
+    expect(firstCrest(1) - rest).toBeCloseTo(40 / 255);
+    expect(firstCrest(127.5) - rest).toBeCloseTo(20);
+    expect(firstCrest(255) - rest).toBeCloseTo(40);
+    expect(firstCrest(0.5, 1) - rest).toBeCloseTo(20);
+    expect(firstCrest(300) - rest).toBeCloseTo(40);
 });

@@ -34,6 +34,7 @@ const StyleOnStage: React.FC<{ mode: VisualizerMode; running: boolean }> = ({ mo
         theme,
         isDaylight,
         audioPower: tap.audioPower,
+        audioPowerMax: 1,
         audioBands: tap.audioBands,
         songTitle: clock.placeholder.title,
         coverUrl: clock.placeholder.coverUrl,

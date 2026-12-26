@@ -92,6 +92,7 @@ const PerfVisualizer: React.FC<PerfVisualizerProps> = ({ mode, quality, showText
                 lines,
                 theme: DEFAULT_THEME,
                 audioPower,
+                audioPowerMax: 1,
                 audioBands,
                 showText,
                 paused: false,
