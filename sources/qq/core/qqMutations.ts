@@ -116,7 +116,7 @@ const likeSong: NonNullable<FoliumSourceMutations['likeSong']> = async (song, li
 
 /** 收藏与取消收藏专辑，按专辑 mid 送；回包的 subscribed 对上才算成功，同样不重送。 */
 const subscribeAlbum: NonNullable<FoliumSourceMutations['subscribeAlbum']> = async (id, subscribed) => {
-    const albumMid = String(id ?? '').trim();
+    const albumMid = id.trim();
     if (!albumMid) throw qqError('invalid-response', 'QQ album has no mid for a subscription write');
     const response = await requestQq<any>('user_album_subscribe', {}, { id: albumMid, subscribed });
     if (response?.subscribed !== subscribed) {
@@ -130,7 +130,7 @@ const subscribeAlbum: NonNullable<FoliumSourceMutations['subscribeAlbum']> = asy
  */
 export const getQqSubscriptionStatus = async (type: 'playlist' | 'album', id: string): Promise<boolean> => {
     if (!hasUsableQqSession()) return false;
-    const key = type === 'playlist' ? positiveInteger(id) : String(id ?? '').trim();
+    const key = type === 'playlist' ? positiveInteger(id) : id.trim();
     if (key === null || key === '') return false;
     const response = await requestQq<any>('user_subscription_status', { type, ids: String(key) });
     const items = Array.isArray(response?.items) ? response.items : [];

@@ -184,7 +184,7 @@ const loadRawOwnedPlaylistTracks = async (
     if (ownedPlaylistRouteMissing) return null;
     try {
         const response = await requestQq<any>('user_playlist_detail', {
-            tid: String(tid),
+            tid,
             dirid: dirId,
             offset,
             limit,
@@ -306,7 +306,7 @@ const getPlaylistDetail = async (id: string, collection?: FoliumSourceCollection
             return playCount === undefined ? collection : { ...collection, playCount };
         }
         if (collection.playCount !== undefined) return collection;
-        const response = await requestQq<any>('song_list_detail', { disstid: String(id) });
+        const response = await requestQq<any>('song_list_detail', { disstid: id });
         const detail = Array.isArray(response?.response?.cdlist) ? response.response.cdlist[0] : undefined;
         const playCount = playCountOf(detail?.visitnum);
         const description = typeof detail?.desc === 'string' ? detail.desc.trim() : '';
@@ -861,7 +861,7 @@ const getUserAlbums = async (_userId: string, limit: number, offset: number): Pr
 
 // `/getAlbumInfo` 一次返回专辑详情与全部曲目，专辑详情与曲目两个方法共用同一份响应形状。
 const loadRawAlbum = async (id: string): Promise<{ album: Record<string, unknown> | undefined; tracks: unknown[] }> => {
-    const response = await requestQq<any>('album_info', { albummid: String(id ?? '').trim() });
+    const response = await requestQq<any>('album_info', { albummid: id.trim() });
     const data = response?.response?.data;
     const album = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : undefined;
     return { album, tracks: Array.isArray(album?.list) ? album.list : [] };
@@ -918,7 +918,7 @@ const getAlbumTracks = async (
 };
 
 const getArtistDetail = async (id: string): Promise<FoliumSourceCollection | null> => {
-    const singermid = String(id ?? '').trim();
+    const singermid = id.trim();
     if (!singermid) return null;
 
     // `get_singer_detail_info` 与歌手曲目共用一条路由，顺带返回 singer_info、singer_brief 与两个总数，
@@ -939,7 +939,7 @@ const getArtistSongs = async (id: string, limit: number, offset: number): Promis
     const pageSize = Math.max(1, limit);
     // `/getSingerHotsong` 的 page 是从 1 起算的页码，上游会换算成 sin = (page - 1) * num。
     const response = await requestQq<any>('artist_songs', {
-        singermid: String(id ?? '').trim(),
+        singermid: id.trim(),
         limit: pageSize,
         page: Math.floor(Math.max(0, offset) / pageSize) + 1,
     });
@@ -961,7 +961,7 @@ const getArtistAlbums = async (id: string, limit: number, offset: number): Promi
     const pageSize = Math.max(1, limit);
     // 同名参数在两个端点语意相反：`/getSingerAlbum` 把 page 直接当 begin 偏移量用，所以原样传 offset。
     const response = await requestQq<any>('artist_albums', {
-        singermid: String(id ?? '').trim(),
+        singermid: id.trim(),
         limit: pageSize,
         page: Math.max(0, offset),
     });
