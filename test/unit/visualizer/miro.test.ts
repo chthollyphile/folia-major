@@ -1,17 +1,17 @@
 import { expect, it } from 'vitest';
+import { parseLRC, parseYRC } from '@/utils/lyrics/parserCore';
 import { drawMiroPaper } from '@/components/visualizer/miro/miroPaper';
 import miro from '@/components/visualizer/miro/tuning';
-import { miroTiming, swapMiroLine } from '@/components/visualizer/miro/miroTiming';
-import { resolveWriteProgress } from '@/components/visualizer/fontStrokes/strokeWriteTiming';
+import { miroPage, miroPageMotion, miroTiming, swapMiroLine } from '@/components/visualizer/miro/miroTiming';
 
 // 单句切页之前，快句和尾标点都应完成书写。
 it('finishes a short word and its untimed punctuation before the next page', () => {
     const words = [{ text: '雪', startTime: 1.94, endTime: 2 }];
-    const glyphs = miroTiming({ fullText: '雪。', words, startTime: 1, endTime: 2.5 }, 2);
+    const line = { fullText: '雪。', words, startTime: 1, endTime: 2.5 };
+    const glyphs = miroTiming(line, 2);
     expect(glyphs.map(g => g.char)).toEqual(['雪', '。']);
     for (const g of glyphs) {
-        expect(g.startTime + g.duration).toBeLessThan(2);
-        expect(resolveWriteProgress(g.startTime, g.endTime, g.startTime + (1.99 - g.startTime) * g.speed)).toBeNull();
+        expect(g.startTime + g.duration).toBeLessThan(2 - miroPage(line, 2).exit);
     }
 });
 
@@ -22,9 +22,84 @@ it('finishes the final punctuation without waiting for a following lyric', () =>
 });
 
 it('keeps the sung starts when a line has room to finish', () => {
-    const glyphs = miroTiming({ fullText: '初雪', words: [], startTime: 1, endTime: 5 });
+    const words = [{ text: '初', startTime: 1, endTime: 2 }, { text: '雪', startTime: 3, endTime: 5 }];
+    const glyphs = miroTiming({ fullText: '初雪', words, startTime: 1, endTime: 5 });
     expect(glyphs.map(g => g.startTime)).toEqual([1, 3]);
-    expect(glyphs.map(g => g.speed)).toEqual([1, 1]);
+});
+
+it('holds a brief breath, dissolves over the last 160ms and eases the next page upward', () => {
+    const line = { fullText: '雪', words: [], startTime: 1, endTime: 3 };
+    const page = miroPage(line, 3.4);
+    const at = (t: number) => miroPageMotion(page, t);
+    expect(at(1).opacity).toBe(0);
+    expect(at(1 + 1 / 12).opacity).toBeCloseTo(0.5);
+    expect(at(1).lift).toBe(24);
+    expect(at(1.34).lift).toBe(0);
+    expect(at(3.2).opacity).toBe(1);
+    expect(at(3.32).opacity).toBeCloseTo(0.5);
+    expect(at(3.4).opacity).toBe(0);
+    expect(at(3.32).opacity).toBeCloseTo(0.5);
+    expect(miroPageMotion(page, 1.1, true)).toMatchObject({ zoom: 1, lift: 0 });
+    for (const next of [2, 9, Infinity]) {
+        const end = Math.min(line.endTime, next);
+        expect(miroPageMotion(miroPage(line, next), end - 0.08).opacity).toBeCloseTo(0.5);
+        expect(miroPageMotion(miroPage(line, next), end).opacity).toBe(0);
+    }
+});
+
+it('overlaps several strokes on line-timed and syllable-timed lyrics without changing the sung starts', () => {
+    const fullText = '白雪轻轻落在街边的树梢';
+    const beats = Array.from(fullText, (text, i) => ({ text, startTime: i * 0.2, endTime: (i + 1) * 0.2 }));
+    for (const words of [[], beats]) {
+        const glyphs = miroTiming({ fullText, words, startTime: 0, endTime: 2.2 }, 2.2);
+        const sample = glyphs[3].startTime + 0.01;
+        expect(glyphs.filter(g => g.startTime < sample && g.startTime + g.duration > sample).length).toBeGreaterThanOrEqual(3);
+        if (words.length) expect(glyphs[3].startTime).toBe(words[3].startTime);
+        expect(glyphs.every(g => g.startTime + g.duration <= 2.04)).toBe(true);
+    }
+});
+
+it('leaves time to read even a very short page before the fade', () => {
+    const line = { fullText: '风雪', words: [], startTime: 1, endTime: 1.12 };
+    const page = miroPage(line, Infinity);
+    const glyphs = miroTiming(line);
+    const finish = Math.max(...glyphs.map(g => g.startTime + g.duration));
+    expect(miroPageMotion(page, finish).opacity).toBe(1);
+    expect(miroPageMotion(page, 1.12).opacity).toBe(0);
+});
+
+it('keeps a staggered group writing across the spaces of a long caption', () => {
+    const line = { fullText: '雪落 在 街边 灯 照亮冬夜里的长街 和 归人', words: [], startTime: 0, endTime: 5.169 };
+    const glyphs = miroTiming(line, 5.219);
+    const active = glyphs.filter(g => g.char.trim() && 2.12 > g.startTime && 2.12 < g.startTime + g.duration);
+    expect(active.length).toBeGreaterThanOrEqual(4);
+    const fractions = active.map(g => (2.12 - g.startTime) / g.duration);
+    expect(fractions[0]).toBeCloseTo(0.635, 2);
+    expect(fractions.at(-1)).toBeCloseTo(0.042, 2);
+    expect(glyphs.at(-1)!.startTime + glyphs.at(-1)!.duration).toBeCloseTo(4.342);
+});
+
+it('uses the same writing rhythm for a line synced LRC as for an untimed translation', () => {
+    const lyrics = parseLRC('[00:01.000]雪落 在 街边 灯 照亮冬夜里的长街 和 归人\n[00:06.169]初雪');
+    const line = lyrics.lines[0];
+    expect(lyrics.isWordByWord).toBe(false);
+    expect(line.words.length).toBeGreaterThan(0);
+    const rhythm = (words: typeof line.words) => miroTiming({ ...line, words }).map(g => [g.startTime, g.duration]);
+    expect(rhythm(line.words)).toEqual(rhythm([]));
+    const edited = line.words.map((word, i) => i === 1 ? { ...word, startTime: 1.4 } : word);
+    expect(rhythm(edited)[1][0]).toBe(1.4);
+});
+
+it('keeps explicit original and translated starts even when they equal the estimated LRC timestamps', () => {
+    const line = parseLRC('[00:00.000]春雪\n[00:04.000]风').lines[0];
+    const sung = parseYRC('[0,4000](0,1800,0)春(1800,1800,0)雪').lines[0];
+    const translated = swapMiroLine({
+        ...line, fullText: 'Spring snow', translation: '春雪',
+        alternateTexts: [{ role: 'translation', text: '春雪', syllables: sung.words }],
+    });
+    expect(line.words).toEqual(sung.words);
+    expect(miroTiming(line)[1].startTime).toBeCloseTo(1.43);
+    expect([sung, translated].map(item => miroTiming(item)[1].startTime)).toEqual([1.8, 1.8]);
 });
 
 it('maps playback power to at most 40 pixels of paper motion', () => {
@@ -65,7 +140,9 @@ it('writes translated graphemes over the available line and keeps the original a
     expect(swapped.romanization).toBe('sno');
     const glyphs = miroTiming(swapped, 3, [{ word: '雪', color: '#ff8800' }]);
     expect(glyphs.map(g => g.char).join('')).toBe('雪 雪。');
-    expect(glyphs.map(g => g.startTime)).toEqual([1, 1.5, 2, 2.5]);
+    expect(glyphs[0].startTime).toBe(1);
+    expect(glyphs[2].startTime + glyphs[2].duration).toBeGreaterThan(glyphs[3].startTime);
+    expect(glyphs[3].startTime + glyphs[3].duration).toBeCloseTo(2.68);
     expect(glyphs[2].color).toBe('#ff8800');
     expect(line.words[0].text).toBe('Snow');
 });
@@ -97,5 +174,5 @@ it('uses only the matching translation timing when the line carries multiple lan
         ] };
     expect(miroTiming(swapMiroLine(line)).map(g => g.startTime)).toEqual([1, 4.5]);
     syllables[1].endTime = NaN;
-    expect(miroTiming(swapMiroLine(line)).map(g => g.startTime)).toEqual([1, 3]);
+    expect(miroTiming(swapMiroLine(line))).toEqual(miroTiming({ fullText: '春雪', startTime: 1, endTime: 5, words: [] }));
 });

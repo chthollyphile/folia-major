@@ -76,6 +76,8 @@ export type LyricChorusOrigin = 'source' | 'text';
 
 export interface Line {
   words: Word[];
+  // The parser supplied placeholder words for a line without an explicit word timeline.
+  estimatedWordTiming?: boolean;
   startTime: number;
   endTime: number;
   fullText: string;

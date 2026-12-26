@@ -179,9 +179,11 @@ const convertLine = (line: TtmlLyricLine, buildTimedWords: TimedWordBuilder): Li
         ...convertAlternateTexts('romanization', line.romanizations),
     ];
     const backgroundVocal = convertBackgroundVocal(line.backgroundVocal, buildTimedWords);
+    const words = buildWordsFromSyllables(line.words, line.text, startTime, endTime, buildTimedWords);
 
     return {
-        words: buildWordsFromSyllables(line.words, line.text, startTime, endTime, buildTimedWords),
+        words,
+        ...(words.length && !words[0].syllables ? { estimatedWordTiming: true } : {}),
         startTime,
         endTime,
         fullText: line.text,

@@ -411,6 +411,7 @@ export const parseLRC = (
         const endTime = estimateLrcLineEndTime(current.text, current.startTime, next?.startTime);
         lines.push({
             words: buildTimedWords(current.text, current.startTime, endTime),
+            estimatedWordTiming: true,
             startTime: current.startTime,
             endTime,
             fullText: current.text,
@@ -740,6 +741,7 @@ export const parseVTT = (
 
         lines.push({
             words: buildTimedWords(current.text, current.startTime, endTime),
+            estimatedWordTiming: true,
             startTime: current.startTime,
             endTime,
             fullText: current.text,
@@ -899,6 +901,7 @@ export const parseEnhancedLRC = (
 
         return {
             words,
+            ...(draft.words.length === 0 ? { estimatedWordTiming: true } : {}),
             startTime: draft.startTime,
             endTime: lineEndTime,
             fullText: draft.fullText,
@@ -928,12 +931,7 @@ export const parseKRC = (
     options: LyricProcessingOptions = {},
     romanizationString: string = ''
 ): LyricData => {
-    const rawLinesData: Array<{
-        words: Word[];
-        startTime: number;
-        endTime: number;
-        fullText: string;
-    }> = [];
+    const rawLinesData: Line[] = [];
 
     // Decode [language:...] tag from the KRC string itself if available
     let embeddedTranslations: string[] = [];
@@ -1008,7 +1006,8 @@ export const parseKRC = (
 
         // If no word tags but text is present, build timed words
         const trimmedRest = rest.trim();
-        if (words.length === 0 && trimmedRest.length > 0 && !trimmedRest.startsWith('[') && !trimmedRest.startsWith('<')) {
+        const estimatedWordTiming = words.length === 0;
+        if (estimatedWordTiming && trimmedRest.length > 0 && !trimmedRest.startsWith('[') && !trimmedRest.startsWith('<')) {
             words.push(...buildTimedWords(trimmedRest, lineStartTime, lineEndTime));
             fullText = trimmedRest;
         }
@@ -1020,6 +1019,7 @@ export const parseKRC = (
             lastStartTime = lineStartTime;
             rawLinesData.push({
                 words,
+                ...(estimatedWordTiming ? { estimatedWordTiming } : {}),
                 startTime: lineStartTime,
                 endTime: lineEndTime,
                 fullText
