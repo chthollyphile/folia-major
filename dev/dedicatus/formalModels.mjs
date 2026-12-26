@@ -146,6 +146,16 @@ export const FORMAL_MODELS = [
         invariants: '没在放时会话关着、在放时标题是当前这首；显示的缩略图总是当前这首的（别的歌的封面晚到不写）；同一首放着时不倒退回更早交的封面（晚到的旧下载被 artworkSeq 丢掉，去掉这道检查模型抓得到）；下载都了结后显示这首变成当前之后最后交的那张，下载失败就是没有；交封面至多 3 次的序列状态空间走完（exhausted）',
     },
     {
+        module: 'src/services/automix/profileService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '离开范围后旧地址不能入队，旧解码不能发布；仅替换相邻曲目时分析仍有效；重新入围后新请求在解码完成时只发布一次，队列能排空',
+    },
+    {
+        module: 'src/services/prefetchService.ts',
+        model: 'test/formal/automixProfileScope.model.test.ts',
+        invariants: '同一曲目、音质与授权共用查找；循环更新授权后，仅当前地址进入预取缓存和分析',
+    },
+    {
         module: 'sources/spotify/main/connect.cjs',
         model: 'test/formal/spotifyConnect.model.test.ts',
         invariants: '同一时刻最多一个打开的 dealer WebSocket 和最多一个在飞的 connect-state PUT；ready 状态必有打开的 socket；覆盖连接握手超时、心跳 ping/pong 超时、PUT 401/404 重连与旧 PUT 在新连接上回 404 不误杀新连接；stop/dispose 后旧 epoch 的异步回调不改状态、不建新资源；dispose 后进入 stopped 且无残留 socket 和定时器；放着不管最终停在稳定态',

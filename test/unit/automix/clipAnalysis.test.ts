@@ -1,5 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
+import { analyseTrackOffThread, measureProgramLoudnessOffThread } from '@/services/automix/analysisOffThread';
+import { omni } from '@/services/onlineMusic/omni';
+import { clearPrefetchRuntime, getPrefetchedData, prefetchNearbySongs, updatePrefetchedAudioUrl } from '@/services/prefetchService';
+import { useAudioSettingsStore } from '@/stores/useAudioSettingsStore';
+import { useAutomixSettingsStore } from '@/stores/useAutomixSettingsStore';
+import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { makeProfile } from './trackProfileFixture';
 
 // test/unit/automix/clipAnalysis.test.ts
 // What automix measures from a song's audio is kept per song, and read before anything is measured
@@ -15,7 +22,7 @@ import type { SongResult } from '@/types';
 const { stored, saveToCache, saveAudioBlob, saveSongAudioLevel, previews, cache, audioListeners, getCachedSongAudioBlob, keepProviderSongAudio, ownCache } = vi.hoisted(() => ({
     stored: new Map<string, unknown>(),
     saveToCache: vi.fn(),
-    saveAudioBlob: vi.fn(),
+    saveAudioBlob: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
     saveSongAudioLevel: vi.fn(),
     previews: new Set<string>(),
     cache: { copy: null as Blob | null },
@@ -44,17 +51,35 @@ vi.mock('@/services/onlineMusic/resourceCache', () => ({
     saveSongAudioLevel: (...args: unknown[]) => saveSongAudioLevel(...args),
 }));
 vi.mock('@/services/onlineMusic/omni', () => ({
-    omni: { levelOfAudioSource: () => 'high', isPreviewAudioSource: (url: string) => previews.has(url) },
+    omni: {
+        levelOfAudioSource: () => 'high',
+        isPreviewAudioSource: (url: string) => previews.has(url),
+        canPlaySong: () => true,
+        canPlayExternally: () => false,
+        isSourceSwitchedOn: () => true,
+        resolveAudioQuality: () => 'high',
+        getAudioSource: vi.fn(async () => ({ url: 'https://cdn.test/whole.mp3' })),
+        getLyrics: vi.fn(),
+    },
 }));
-vi.mock('@/services/onlineMusic/providerRegistry', () => ({
+vi.mock('@/services/onlineMusic/providerRegistry', async importOriginal => ({
+    ...await importOriginal<Record<string, unknown>>(),
     keepsOwnSongAudio: (song: SongResult) => ownCache.has(String(song.id)),
     hasProviderKeptSongAudio: vi.fn(async () => false),
     keepProviderSongAudio: (...args: unknown[]) => keepProviderSongAudio(...args),
 }));
 vi.mock('@/services/analysis/beatThis', () => ({ canRunBeatThis: () => false, analyseBeatGrid: vi.fn() }));
-vi.mock('@/services/automix/analysisOffThread', () => ({ analyseTrackOffThread: vi.fn(), melSpectrogramOffThread: vi.fn() }));
+vi.mock('@/services/volumeBalance/balanceRecords', () => ({ loadBalanceRecord: vi.fn() }));
+vi.mock('@/services/automix/analysisOffThread', () => ({
+    analyseTrackOffThread: vi.fn(),
+    measureProgramLoudnessOffThread: vi.fn(),
+    melSpectrogramOffThread: vi.fn(),
+}));
 
-const { clearTrackProfileRuntime, ensureTrackProfile, getTrackProfile, recordPlayedTail, setAnalysisScope } = await import('@/services/automix/profileService');
+const {
+    clearTrackProfileRuntime, describeProfileState, ensureTrackProfile, getTrackProfile, onProgramMeasured,
+    profilesSettled, recordPlayedTail, setAnalysisScope,
+} = await import('@/services/automix/profileService');
 const { ensureStems, setWantedStems, stemWindowKey } = await import('@/services/automix/stems');
 const { refreshModelAvailability } = await import('@/services/analysis/modelAvailability');
 const { TRACK_PROFILE_VERSION } = await import('@/services/automix/trackProfile');
@@ -89,6 +114,9 @@ class OfflineContext {
 
 beforeEach(async () => {
     vi.clearAllMocks();
+    decode.mockReset();
+    vi.mocked(analyseTrackOffThread).mockReset();
+    vi.mocked(measureProgramLoudnessOffThread).mockReset();
     clearTrackProfileRuntime();
     stored.clear();
     previews.clear();
@@ -319,5 +347,526 @@ describe('the automix profile and the shared bytes', () => {
         finishHead(new Error('no decoder here'));
         await profile;
         expect(peekTrackBytes(getPlaybackAnalysisKey(song))).toBeNull();
+    });
+});
+
+describe('the automix analysis scope', () => {
+    const buffer = {
+        numberOfChannels: 1,
+        sampleRate: 22050,
+        getChannelData: () => new Float32Array(256),
+    } as unknown as AudioBuffer;
+
+    const holdDecode = () => {
+        let decodeStarted = () => { };
+        let finishDecode: (decoded: AudioBuffer) => void = () => { };
+        const started = new Promise<void>(resolve => { decodeStarted = resolve; });
+        const decoding = new Promise<AudioBuffer>(resolve => { finishDecode = resolve; });
+        decode.mockImplementationOnce(() => {
+            decodeStarted();
+            return decoding;
+        });
+        return { started, finish: () => finishDecode(buffer) };
+    };
+
+    const holdAnalysis = (profile = makeProfile()) => {
+        let finishAnalysis = () => { };
+        let startAnalysis = () => { };
+        const started = new Promise<void>(resolve => { startAnalysis = resolve; });
+        const analysing = new Promise<ReturnType<typeof makeProfile>>(resolve => { finishAnalysis = () => resolve(profile); });
+        vi.mocked(analyseTrackOffThread).mockImplementationOnce(() => {
+            startAnalysis();
+            return analysing;
+        });
+        return { started, finish: finishAnalysis };
+    };
+
+    const request = (song: SongResult) => ensureTrackProfile({
+        song, wantGrid: false, audioUrl: 'https://cdn.test/whole.mp3', enableMediaCache: true,
+    });
+
+    describe('repeat-all at the queue tail', () => {
+        const head = songOf('wrap-to-head');
+        const tail = songOf('wrap-from-tail');
+        const nextTurn = () => new Promise<void>(resolve => { setImmediate(resolve); });
+
+        const captureIdle = () => {
+            const idle: Array<() => Promise<void>> = [];
+            const requestIdleCallback = (callback: () => Promise<void>) => idle.push(callback);
+            Object.assign(window, { requestIdleCallback });
+            vi.stubGlobal('requestIdleCallback', requestIdleCallback);
+            return () => {
+                const callback = idle.shift();
+                if (!callback) throw new Error('No queue-head prefetch was scheduled');
+                return callback();
+            };
+        };
+
+        const holdAudioSource = () => {
+            type AudioSource = Awaited<ReturnType<typeof omni.getAudioSource>>;
+            let start: (song: SongResult) => void = () => { };
+            let resolve: (source: AudioSource) => void = () => { };
+            const started = new Promise<SongResult>(done => { start = done; });
+            const source = new Promise<AudioSource>(done => { resolve = done; });
+            vi.mocked(omni.getAudioSource).mockImplementationOnce(song => {
+                start(song);
+                return source;
+            });
+            return {
+                started,
+                finish: (url: string) => { resolve({ url, quality: 'high', fetchedAt: Date.now() }); },
+            };
+        };
+
+        beforeEach(() => {
+            vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+            vi.mocked(omni.getAudioSource).mockReset();
+            useAudioSettingsStore.setState({ audioQuality: 'high', enableMediaCache: true, loopMode: 'off' });
+            useAutomixSettingsStore.setState({ automixEnabled: true, transitionMode: 'crossfade' });
+            usePlaybackStore.setState({ currentSong: tail, playQueue: [head, tail], isFmMode: false });
+        });
+
+        afterEach(() => {
+            usePlaybackStore.setState({ currentSong: null, playQueue: [] });
+            useAudioSettingsStore.setState({ loopMode: 'off' });
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            clearPrefetchRuntime();
+            vi.unstubAllGlobals();
+        });
+
+        it('replaces an in-flight analysis when the queue head re-enters the scope', async () => {
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            const previous = holdDecode();
+            const fresh = makeProfile({ bpm: 98 });
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+            decode.mockResolvedValue(buffer);
+            updatePrefetchedAudioUrl(head, 'https://cdn.test/whole.mp3', 'high');
+
+            handleSetLoopMode('all');
+            // A normal prefetch can also submit the same song. The analysis service should join it.
+            const work = request(head);
+            try {
+                const decoding = await Promise.race([previous.started.then(() => true), profilesSettled().then(() => false)]);
+                expect(decoding).toBe(true);
+                handleSetLoopMode('off');
+                await nextTurn();
+                handleSetLoopMode('all');
+            } finally {
+                previous.finish();
+            }
+            await work;
+            await profilesSettled();
+
+            expect(decode).toHaveBeenCalledTimes(2);
+            expect(getTrackProfile(head)).toEqual(fresh);
+            expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), fresh);
+            expect(omni.getAudioSource).not.toHaveBeenCalled();
+        });
+
+        it.each([null, 'CACHED_IN_DB'])('resolves the audio when the prefetch entry is %s', async (cachedUrl) => {
+            const fresh = makeProfile();
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+            decode.mockResolvedValue(buffer);
+            if (cachedUrl) updatePrefetchedAudioUrl(head, cachedUrl, 'high');
+
+            useAudioSettingsStore.getState().handleSetLoopMode('all');
+            await vi.waitFor(() => { expect(getTrackProfile(head)).toEqual(fresh); });
+
+            expect(omni.getAudioSource).toHaveBeenCalledExactlyOnceWith(head, 'high');
+            expect(omni.getLyrics).not.toHaveBeenCalled();
+            expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), fresh);
+        });
+
+        it('ignores the earlier audio URL when the queue head leaves and re-enters during lookup', async () => {
+            const oldLookup = holdAudioSource();
+            const newLookup = holdAudioSource();
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(makeProfile());
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+
+            handleSetLoopMode('all');
+            await oldLookup.started;
+            handleSetLoopMode('off');
+            handleSetLoopMode('all');
+            await newLookup.started;
+            oldLookup.finish('https://cdn.test/old.mp3');
+            await nextTurn();
+            newLookup.finish('https://cdn.test/new.mp3');
+            await vi.waitFor(() => { expect(getTrackProfile(head)).not.toBeNull(); });
+
+            expect(fetch).toHaveBeenCalledExactlyOnceWith('https://cdn.test/new.mp3');
+        });
+
+        it.each([
+            { scenario: 'the ordinary URL arrives first', freshFirst: false, oldFails: false, twoReentries: false },
+            { scenario: 'the new loop URL arrives first', freshFirst: true, oldFails: false, twoReentries: false },
+            { scenario: 'the earlier URL would fail to download', freshFirst: false, oldFails: true, twoReentries: false },
+            { scenario: 'the head re-enters again before either lookup returns', freshFirst: false, oldFails: false, twoReentries: true },
+        ])('uses the current loop lookup when $scenario', async ({ freshFirst, oldFails, twoReentries }) => {
+            const oldUrl = 'https://cdn.test/old.mp3';
+            const freshUrl = 'https://cdn.test/new.mp3';
+            const intermediateUrl = 'https://cdn.test/intermediate.mp3';
+            const profile = makeProfile({ bpm: 98 });
+            const queue = [head, songOf('wrap-middle'), tail];
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            usePlaybackStore.setState({ playQueue: queue });
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            handleSetLoopMode('all');
+            useAutomixSettingsStore.setState({ automixEnabled: true });
+
+            // Capture the real first prefetch callback. Other songs can stay idle during this trace.
+            const runOrdinary = captureIdle();
+            const ordinary = holdAudioSource();
+            const intermediate = twoReentries ? holdAudioSource() : null;
+            const fresh = holdAudioSource();
+            const audio = vi.mocked(fetch).getMockImplementation()!;
+            vi.mocked(fetch).mockImplementation((url, options) =>
+                oldFails && url === oldUrl ? Promise.resolve(new Response(null, { status: 403 })) : audio(url, options));
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(profile);
+
+            await prefetchNearbySongs(tail, queue, 'high');
+            const ordinaryWork = runOrdinary();
+            const reenter = async (lookup: ReturnType<typeof holdAudioSource>) => {
+                handleSetLoopMode('off');
+                await nextTurn();
+                handleSetLoopMode('all');
+                expect(await lookup.started).toBe(head);
+            };
+
+            try {
+                expect(await ordinary.started).toBe(head);
+                if (intermediate) await reenter(intermediate);
+                await reenter(fresh);
+
+                if (freshFirst) {
+                    fresh.finish(freshUrl);
+                    await vi.waitFor(() => expect(getTrackProfile(head)).toEqual(profile));
+                }
+                ordinary.finish(oldUrl);
+                await ordinaryWork;
+                intermediate?.finish(intermediateUrl);
+                await nextTurn();
+                fresh.finish(freshUrl);
+                await vi.waitFor(() => expect(getTrackProfile(head)).toEqual(profile));
+                await profilesSettled();
+
+                expect(fetch).toHaveBeenCalledExactlyOnceWith(freshUrl);
+                expect(decode).toHaveBeenCalledTimes(1);
+                expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), profile);
+                expect(getPrefetchedData(head, 'high')?.audioUrl).toBe(freshUrl);
+            } finally {
+                ordinary.finish(oldUrl);
+                intermediate?.finish(intermediateUrl);
+                fresh.finish(freshUrl);
+                await ordinaryWork;
+                await nextTurn();
+                await profilesSettled();
+            }
+        });
+
+        it.each([false, true])('shares one URL lookup with idle prefetch (ordinary pass replaced: %s)', async replaced => {
+            const queue = [head, tail];
+            const runOrdinary = captureIdle();
+            const lookup = holdAudioSource();
+            const fresh = makeProfile();
+            const url = 'https://cdn.test/shared.mp3';
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+            await prefetchNearbySongs(tail, queue, 'high');
+
+            useAudioSettingsStore.getState().handleSetLoopMode('all');
+            const ordinary = runOrdinary();
+            try {
+                expect(await lookup.started).toBe(head);
+                await nextTurn();
+                if (replaced) await prefetchNearbySongs(tail, queue, 'high');
+                lookup.finish(url);
+                await ordinary;
+                await vi.waitFor(() => expect(getTrackProfile(head)).toEqual(fresh));
+                expect(omni.getAudioSource).toHaveBeenCalledExactlyOnceWith(head, 'high');
+                expect(fetch).toHaveBeenCalledExactlyOnceWith(url);
+                expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), fresh);
+            } finally {
+                lookup.finish(url);
+                await ordinary;
+                await nextTurn();
+                await profilesSettled();
+            }
+        });
+
+        it('keeps an ordinary prefetch across loop changes while analysis is disabled', async () => {
+            const runOrdinary = captureIdle();
+            const lookup = holdAudioSource();
+            const url = 'https://cdn.test/lightweight.mp3';
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            await prefetchNearbySongs(tail, [head, tail], 'high');
+            const ordinary = runOrdinary();
+            try {
+                expect(await lookup.started).toBe(head);
+                useAudioSettingsStore.getState().handleSetLoopMode('all');
+            } finally {
+                lookup.finish(url);
+                await ordinary;
+            }
+            expect(omni.getAudioSource).toHaveBeenCalledExactlyOnceWith(head, 'high');
+            expect(getPrefetchedData(head, 'high')?.audioUrl).toBe(url);
+            expect(fetch).not.toHaveBeenCalled();
+        });
+
+        it('keeps the previous track address for playback after leaving scope and replaces it on re-entry', async () => {
+            const runOrdinary = captureIdle();
+            const old = holdAudioSource();
+            const next = holdAudioSource();
+            const oldUrl = 'https://cdn.test/previous.mp3';
+            const currentUrl = 'https://cdn.test/after-return.mp3';
+            const profile = makeProfile();
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            handleSetLoopMode('all');
+            useAutomixSettingsStore.setState({ automixEnabled: true });
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(profile);
+            await prefetchNearbySongs(tail, [head, tail], 'high');
+            const ordinary = runOrdinary();
+            try {
+                expect(await old.started).toBe(head);
+                handleSetLoopMode('off');
+                old.finish(oldUrl);
+                await ordinary;
+                expect(getPrefetchedData(head, 'high')?.audioUrl).toBe(oldUrl);
+                expect(fetch).not.toHaveBeenCalled();
+
+                handleSetLoopMode('all');
+                expect(await next.started).toBe(head);
+                next.finish(currentUrl);
+                await vi.waitFor(() => expect(getTrackProfile(head)).toEqual(profile));
+                expect(fetch).toHaveBeenCalledExactlyOnceWith(currentUrl);
+            } finally {
+                old.finish(oldUrl);
+                next.finish(currentUrl);
+                await ordinary;
+                await nextTurn();
+                await profilesSettled();
+            }
+        });
+
+        it('restarts the interrupted profile after the main queue is restored from the stage', async () => {
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            handleSetLoopMode('all');
+            useAutomixSettingsStore.setState({ automixEnabled: true });
+            updatePrefetchedAudioUrl(head, 'https://cdn.test/head.mp3', 'high');
+            updatePrefetchedAudioUrl(tail, 'https://cdn.test/tail.mp3', 'high');
+            stored.set(profileKey(tail), makeProfile({ duration: 200 }));
+            const held = holdDecode();
+            const fresh = makeProfile();
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+            const previous = request(head);
+            try {
+                await held.started;
+                const stage = songOf('stage-track');
+                usePlaybackStore.setState({ activePlaybackContext: 'stage', currentSong: stage, playQueue: [stage] });
+                usePlaybackStore.setState({ activePlaybackContext: 'main' });
+                usePlaybackStore.setState({ currentSong: tail, playQueue: [head, tail] });
+                await nextTurn();
+            } finally {
+                held.finish();
+                await previous;
+                await profilesSettled();
+            }
+            expect(getTrackProfile(head)).toEqual(fresh);
+            expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), fresh);
+            expect(decode).toHaveBeenCalledTimes(2);
+            expect(omni.getAudioSource).not.toHaveBeenCalled();
+        });
+
+        it('can analyse a still-wanted song if Automix is enabled while its address is pending', async () => {
+            const runOrdinary = captureIdle();
+            const lookup = holdAudioSource();
+            const url = 'https://cdn.test/unchanged-scope.mp3';
+            const fresh = makeProfile();
+            useAutomixSettingsStore.setState({ automixEnabled: false });
+            useAudioSettingsStore.getState().handleSetLoopMode('all');
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+            await prefetchNearbySongs(tail, [head, tail], 'high');
+            const ordinary = runOrdinary();
+            try {
+                expect(await lookup.started).toBe(head);
+                useAutomixSettingsStore.setState({ automixEnabled: true });
+            } finally {
+                lookup.finish(url);
+                await ordinary;
+                await profilesSettled();
+            }
+            expect(fetch).toHaveBeenCalledExactlyOnceWith(url);
+            expect(getTrackProfile(head)).toEqual(fresh);
+        });
+
+        it('preserves the playback URL when a pending loop lookup used the previous quality', async () => {
+            const lookup = holdAudioSource();
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            const currentUrl = 'https://cdn.test/lossless.flac';
+            handleSetLoopMode('all');
+            try {
+                expect(await lookup.started).toBe(head);
+                useAudioSettingsStore.setState({ audioQuality: 'lossless' });
+                updatePrefetchedAudioUrl(head, currentUrl, 'lossless', { trackGain: -4 });
+            } finally {
+                lookup.finish('https://cdn.test/prev-quality.mp3');
+                await nextTurn();
+                await profilesSettled();
+            }
+            expect(fetch).not.toHaveBeenCalled();
+            expect(getPrefetchedData(head, 'lossless')).toMatchObject({
+                audioUrl: currentUrl, audioUrlQuality: 'lossless', replayGain: { trackGain: -4 },
+            });
+        });
+
+        it('does not let a download from the old scope fill the media cache for its replacement', async () => {
+            const oldUrl = 'https://cdn.test/old.mp3';
+            const freshUrl = 'https://cdn.test/new.mp3';
+            const body = new Blob([new Uint8Array(32 * 1024)]);
+            let startDownload = () => { };
+            let finishDownload: (blob: Blob) => void = () => { };
+            const started = new Promise<void>(resolve => { startDownload = resolve; });
+            const downloading = new Promise<Blob>(resolve => { finishDownload = resolve; });
+            vi.mocked(fetch).mockImplementationOnce(async () => ({
+                ok: true,
+                blob: () => {
+                    startDownload();
+                    return downloading;
+                },
+            }) as Response);
+            saveAudioBlob.mockImplementation(async (_key, blob) => {
+                cache.copy = blob as Blob;
+                return true;
+            });
+            const fresh = makeProfile();
+            decode.mockResolvedValue(buffer);
+            vi.mocked(analyseTrackOffThread).mockResolvedValue(fresh);
+
+            const { handleSetLoopMode } = useAudioSettingsStore.getState();
+            updatePrefetchedAudioUrl(head, oldUrl, 'high');
+            handleSetLoopMode('all');
+            try {
+                await started;
+                handleSetLoopMode('off');
+                updatePrefetchedAudioUrl(head, freshUrl, 'high');
+                handleSetLoopMode('all');
+            } finally {
+                finishDownload(body);
+                await profilesSettled();
+                saveAudioBlob.mockResolvedValue(true);
+            }
+
+            expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([oldUrl, freshUrl]);
+            expect(saveAudioBlob).toHaveBeenCalledTimes(1);
+            expect(saveSongAudioLevel).toHaveBeenCalledTimes(1);
+            expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(head), fresh);
+        });
+    });
+
+    it.each([false, true])('discards a decode after its song leaves the scope (reenters: %s)', async (reenters) => {
+        const song = songOf(reenters ? 'reenters-during-decode' : 'leaves-during-decode');
+        const held = holdDecode();
+        vi.mocked(analyseTrackOffThread).mockResolvedValue(makeProfile());
+
+        setAnalysisScope([song]);
+        const pending = request(song);
+        await held.started;
+        setAnalysisScope([]);
+        if (reenters) setAnalysisScope([song]);
+        held.finish();
+        await pending;
+
+        expect({ profile: getTrackProfile(song), writes: saveToCache.mock.calls.length }).toEqual({ profile: null, writes: 0 });
+    });
+
+    it('admits a new request while a departed request for the same song is still decoding', async () => {
+        const song = songOf('fresh-request-after-reentry');
+        const oldDecode = holdDecode();
+        const freshProfile = makeProfile({ bpm: 98 });
+        vi.mocked(analyseTrackOffThread).mockResolvedValue(freshProfile);
+
+        setAnalysisScope([song]);
+        const oldRequest = request(song);
+        await oldDecode.started;
+        setAnalysisScope([]);
+        setAnalysisScope([song]);
+        const newDecode = holdDecode();
+        const freshRequest = request(song);
+
+        oldDecode.finish();
+        await oldRequest;
+        const started = await Promise.race([newDecode.started.then(() => true), freshRequest.then(() => false)]);
+        const afterOld = {
+            state: describeProfileState(song),
+            profile: getTrackProfile(song),
+            writes: saveToCache.mock.calls.length,
+        };
+        newDecode.finish();
+        await freshRequest;
+
+        expect(started).toBe(true);
+        expect(afterOld).toEqual({ state: 'queued, not finished yet', profile: null, writes: 0 });
+        expect(getTrackProfile(song)).toBe(freshProfile);
+        expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(song), freshProfile);
+    });
+
+    it('keeps the pending profile for a next track common to both queues', async () => {
+        const song = songOf('next-in-both-queues');
+        const nextCurrent = songOf('new-current');
+        const held = holdDecode();
+        const profile = makeProfile();
+        vi.mocked(analyseTrackOffThread).mockResolvedValue(profile);
+        setAnalysisScope([songOf('old-current'), song]);
+        const pending = request(song);
+        await held.started;
+
+        setAnalysisScope([nextCurrent], { waitForQueueWrite: true });
+        setAnalysisScope([nextCurrent, song]);
+        held.finish();
+        await pending;
+        expect(saveToCache).toHaveBeenCalledExactlyOnceWith(profileKey(song), profile);
+    });
+
+    it('applies a pending scope change even when the profile resolves before its microtask', async () => {
+        const song = songOf('not-in-the-new-scope');
+        const held = holdAnalysis();
+        decode.mockResolvedValueOnce(buffer);
+        setAnalysisScope([song]);
+        const pending = request(song);
+        await held.started;
+
+        held.finish();
+        setAnalysisScope([songOf('new-current-only')], { waitForQueueWrite: true });
+        await pending;
+        expect(getTrackProfile(song)).toBeNull();
+        expect(saveToCache).not.toHaveBeenCalled();
+    });
+
+    it('settles an announced loudness measurement when its profile is discarded', async () => {
+        const song = songOf('leaves-after-loudness');
+        const held = holdAnalysis();
+        vi.mocked(measureProgramLoudnessOffThread).mockResolvedValueOnce({ loudness: -14, peak: -1 });
+        decode.mockResolvedValueOnce(buffer);
+        const measured = vi.fn<Parameters<typeof onProgramMeasured>[0]>();
+        const stopListening = onProgramMeasured(measured);
+        try {
+            setAnalysisScope([song]);
+            const pending = request(song);
+            await held.started;
+            setAnalysisScope([]);
+            held.finish();
+            await pending;
+            expect(measured).toHaveBeenCalledTimes(1);
+            await expect(measured.mock.calls[0][0].profiled).resolves.toBeNull();
+            expect(saveToCache).not.toHaveBeenCalled();
+        } finally {
+            stopListening();
+        }
     });
 });
