@@ -86,6 +86,18 @@ uniform bool uNoiseOn; uniform sampler2D uNoise;
 // 光（聚光灯、擦痕边、水珠高光）只加颜色不加不透明度，叠在后面的东西上。雾的颜色跟主题日夜：日间乳白、夜间深色
 uniform bool uSeeThrough, uDirectWrite; uniform vec3 uMistTint;
 ${STATIC_NOISE}
+// 直接手写和擦雾共用玻璃后的两层风景，笔画在合成之后才叠上去。
+void sampleGlass(vec2 q, out vec3 blur, out vec3 glow) {
+#if NEBBIA_FOG_TEX
+  // 预渲染纹理的第 0 行是 vUv.y = 1（屏幕底部），所以纵向翻一下
+  vec2 fu = vec2(vUv.x, 1.0 - vUv.y);
+  blur = texture(uFogBlur, fu).rgb;
+  glow = texture(uFogGlow, fu).rgb;
+#else
+  blur = scene(q, 0.03);
+  glow = scene(q, 0.09);
+#endif
+}
 void main() {
   // 颠簸：玻璃上的东西（雾、擦痕、水珠）跟车身一起晃，窗外晃得更多
   vec2 gv = vUv + uGlassShift, sv = vUv + uSceneShift;
@@ -98,7 +110,15 @@ void main() {
     vec3 pen = light ? vec3(0.065, 0.094, 0.14) : vec3(1.0, 0.985, 0.93);
     float rim = texture(uMask, vUv - vec2(1.0, 2.0) / uRes).r * 0.42 * (1.0 - ink);
     vec4 textInk = vec4(pen * ink + vec3(light ? rim : 0.0), ink + rim);
-    outColor = uSeeThrough ? textInk : vec4(textInk.rgb + scene(q, 0.003) * (1.0 - textInk.a), 1.0);
+    if (uSeeThrough) {
+      outColor = textInk;
+      return;
+    }
+    vec3 base, bloom;
+    sampleGlass(q, base, bloom);
+    vec3 glass = mix(base, bloom, 0.65 * uMist);
+    glass = mix(glass, uMistTint, 0.32 * uMist);
+    outColor = vec4(textInk.rgb + glass * (1.0 - textInk.a), 1.0);
     return;
   }
   // 擦痕边缘：细噪声让边缘毛糙，大块噪声让重新起雾时一片片回来
@@ -151,15 +171,7 @@ void main() {
   vec3 haze = vec3(0.70, 0.74, 0.78);
   vec3 blur = vec3(0.0), glow = vec3(0.0);
   if (!uSeeThrough) {
-#if NEBBIA_FOG_TEX
-  // 预渲染纹理的第 0 行是 vUv.y = 1（屏幕底部），所以纵向翻一下
-  vec2 fu = vec2(vUv.x, 1.0 - vUv.y);
-  blur = texture(uFogBlur, fu).rgb;
-  glow = texture(uFogGlow, fu).rgb;
-#else
-  blur = scene(q, 0.03);
-  glow = scene(q, 0.09);
-#endif
+    sampleGlass(q, blur, glow);
   }
   // 密到普通雾的范围以上（哈气）时，窗外再暗一点、乳白再多一点
   vec3 fog = blur * max(0.08, 1.0 - 0.45 * dens - 0.25 * breath) + glow * 0.9 * dens + haze * (0.2 * dens + 0.25 * breath);
