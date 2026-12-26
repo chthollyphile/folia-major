@@ -20,6 +20,7 @@ import {
 } from '@/types';
 import { DEFAULT_HANABI_TUNING } from '@/components/visualizer/hanabi/types';
 import { DEFAULT_MACHI_TUNING } from '@/components/visualizer/machi/types';
+import { defaults as miroDefaults } from '@/components/visualizer/miro/tuning';
 import { defaults as tuneDefaults } from '@/components/visualizer/tune/tuning';
 import { DEFAULT_METAPHOR_TUNING } from '@/components/visualizer/metaphor/types';
 import { DEFAULT_NEBBIA_TUNING } from '@/components/visualizer/nebbia/types';
@@ -161,6 +162,7 @@ const CURRENT: Record<string, unknown> = {
         launches: !DEFAULT_HANABI_TUNING.launches, overlayFrame: !DEFAULT_HANABI_TUNING.overlayFrame, sky: 0.4, collage: 1.5,
     },
     machi_tuning: { ...DEFAULT_MACHI_TUNING, scene: 'konbini', timeOfDay: 'night', weather: 'snow', camera: 'custom', views: { ...DEFAULT_MACHI_TUNING.views, station: { azimuth: -20, elevation: 6, zoom: 1.6, panX: 1.5, panZ: -0.5 } }, motion: true, dof: 1.4, focus: 'lyrics', quality: { renderScale: 0.75, antialias: 'ssaa', shadows: 'low', reflections: 'off', glow: false, adaptive: false } },
+    miro_tuning: { transparent: true, keywordColors: false, themeColorMix: 0.4 },
     nebbia_tuning: { ...DEFAULT_NEBBIA_TUNING, appear: ['write'], fade: ['fingers'], layouts: ['ribbon', 'orbit'], jitter: 1.2, mist: 0.5, refog: 6, spot: 1.2, rainHit: 2, render: { scale: 0.75, antialias: 'global' } },
     tune_tuning: { character: 'gemini', scene: 'room', keywordColors: false },
     metaphor_tuning: { ...DEFAULT_METAPHOR_TUNING, cutPace: 1.4, cameraMotion: 0.5, flow: 1.6, blobs: 0.4, halftone: 1.5, grain: 0.6, negative: !DEFAULT_METAPHOR_TUNING.negative, transitions: !DEFAULT_METAPHOR_TUNING.transitions, render: { scale: 0.75, antialias: 'global' } },
@@ -195,6 +197,7 @@ const DEFAULTS: Record<string, unknown> = {
     tilt_tuning: DEFAULT_TILT_TUNING, diorama_tuning: DEFAULT_DIORAMA_TUNING, monet_tuning: DEFAULT_MONET_TUNING,
     pendolo_tuning: DEFAULT_PENDOLO_TUNING, sonnet_tuning: DEFAULT_SONNET_TUNING, tempera_tuning: DEFAULT_TEMPERA_TUNING,
     lumiere_tuning: DEFAULT_LUMIERE_TUNING, hanabi_tuning: DEFAULT_HANABI_TUNING, machi_tuning: DEFAULT_MACHI_TUNING, nebbia_tuning: DEFAULT_NEBBIA_TUNING,
+    miro_tuning: miroDefaults,
     tune_tuning: tuneDefaults,
     metaphor_tuning: DEFAULT_METAPHOR_TUNING,
     monet_background_tuning: DEFAULT_MONET_BACKGROUND_TUNING, nomand_background_tuning: DEFAULT_NOMAND_BACKGROUND_TUNING, latent_background_tuning: DEFAULT_LATENT_BACKGROUND_TUNING,
@@ -420,6 +423,7 @@ const UNITS: Array<{ key: string; field: string; set: string; reset: string; pat
     { key: 'lumiere_tuning', field: 'lumiereTuning', set: 'handleSetLumiereTuning', reset: 'handleResetLumiereTuning', patches: [{ lightIntensity: 1.4 }, { lightIntensity: 9, fogOctaves: 4.6, unlitOpacity: 0 }, { renderQuality: 'low', hideTrails: true, windowNeighbors: 2 }, { renderQuality: 'ultra', windowNeighbors: 3 }] },
     { key: 'hanabi_tuning', field: 'hanabiTuning', set: 'handleSetHanabiTuning', reset: 'handleResetHanabiTuning', patches: [{ sparkAmount: 1.4 }, { sparkAmount: 9, sky: -1, blockOpacity: 4 }, { colorMode: 'theme', launches: false, textOnly: true }, { colorMode: 'neon', riseSpeed: Number.NaN }] },
     { key: 'machi_tuning', field: 'machiTuning', set: 'handleSetMachiTuning', reset: 'handleResetMachiTuning', patches: [{ weather: 'snow' }, { scene: 'beach', timeOfDay: 'noon' }, { scene: 'konbini', timeOfDay: 'dusk', weather: 'fog' }, { weather: 'hail' }, { camera: 'custom', views: { konbini: { azimuth: 30, elevation: -5, zoom: 1.2, panX: 0, panZ: 2 } } }, { motion: true }, { dof: 5, focus: 'manual', focusOffset: -3 }, { quality: { renderScale: 0.5, antialias: 'fxaa', shadows: 'off', reflections: 'low', glow: true, adaptive: false } }] },
+    { key: 'miro_tuning', field: 'miroTuning', set: 'handleSetMiroTuning', reset: 'handleResetMiroTuning', patches: [{ transparent: true }, { themeColorMix: 0.25 }, { keywordColors: false }, { themeColorMix: 2, transparent: 'yes' }] },
     { key: 'nebbia_tuning', field: 'nebbiaTuning', set: 'handleSetNebbiaTuning', reset: 'handleResetNebbiaTuning', patches: [{ mist: 0.4 }, { mist: 9, refog: -1, spotX: 4 }, { appearMode: 'fade', fadeMode: 'fingers' }, { appearMode: 'type', busSpeed: Number.NaN }] },
     { key: 'tune_tuning', field: 'tuneTuning', set: 'handleSetTuneTuning', reset: 'handleResetTuneTuning', patches: [{ character: 'chatgpt' }, { character: 'bad' }, { scene: 'snow' }, { scene: 'beach' }, { keywordColors: false }] },
     { key: 'metaphor_tuning', field: 'metaphorTuning', set: 'handleSetMetaphorTuning', reset: 'handleResetMetaphorTuning', patches: [{ grain: 0.4 }, { cutPace: 9, flow: -1, halftone: 0 }, { negative: false, transitions: false }, { negative: 'yes', blobs: Number.NaN }] },

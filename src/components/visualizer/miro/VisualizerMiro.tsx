@@ -9,14 +9,16 @@ import { resolveSourceGlyphState } from '../fontStrokes/strokeWriteSource';
 import { useStrokeWriteSource } from '../fontStrokes/useStrokeWriteSource';
 import { useLyricRenderQuality } from '../renderQuality/useLyricRenderQuality';
 import VisualizerShell from '../VisualizerShell';
-import { drawMiroPaper } from './miroPaper';
+import type { MiroTuning } from './tuning';
+import { drawMiroPaper, miroPalette } from './miroPaper';
 
 // 米偌把一句歌词当成一页，纸面、字和题注都用同一个播放时钟。
-const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
+const VisualizerMiro: React.FC<VisualizerSharedProps & { tuning: MiroTuning }> = props => {
     const { currentTime, lines, theme, subtitleTheme = theme, audioPower, audioPowerMax, audioBands,
         showText = true, isDaylight = false, lyricsFontScale = 1, subtitleFontScale = 1, hideTranslationSubtitle,
         subtitleContentMode, showSubtitleTranslation, songTitle, songArtist, staticMode, backgroundStaticMode, isPreviewMode } = props;
-    const transparent = !isPreviewMode && Boolean(props.background?.transparent);
+    const { transparent: hidePaper, keywordColors, themeColorMix } = props.tuning;
+    const transparent = hidePaper || (!isPreviewMode && Boolean(props.background?.transparent));
     const ref = useRef<HTMLCanvasElement>(null);
     const paperTheme = useMemo(() => theme.fontFamily?.trim() ? theme : { ...theme, fontFamily: 'SimSun' }, [theme]);
     const weight = resolveThemeFontWeight(paperTheme, 400);
@@ -31,13 +33,14 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
         const canvas = ref.current;
         const ctx = canvas?.getContext('2d');
         if (!canvas || !ctx) return;
-        const timeline = line && showText ? miroTiming(line, next) : [];
+        const timeline = line && showText ? miroTiming(line, next, keywordColors ? paperTheme.wordColors : undefined) : [];
         const family = resolveThemeFontStack(paperTheme);
         const subFamily = subtitleTheme.fontFamily ? resolveThemeTranslationFontStack(subtitleTheme) : 'Georgia, serif';
         const mode = resolveSubtitleContentMode(subtitleContentMode, showSubtitleTranslation);
         const tracks = resolveLyricSubtitleTracks(line, hideTranslationSubtitle ? 'none' : mode, text => /[\p{L}\p{N}]/u.test(text));
         const subWeight = resolveThemeFontWeight(subtitleTheme, 400);
-        const color = isDaylight ? '#111925' : '#fff9eb';
+        const palette = miroPalette(paperTheme, subtitleTheme, isDaylight, themeColorMix);
+        const color = palette.ink;
         const frozen = staticMode || backgroundStaticMode;
         let width = 0, height = 0, fontPx = 0, margin = 0;
         let glyphs: (typeof timeline[number] & { x: number; key: string })[] = [];
@@ -48,7 +51,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
             ctx.save();
             ctx.scale(canvas.width / 1600, canvas.height / 900);
             if (transparent) ctx.clearRect(0, 0, 1600, 900);
-            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight, audioPowerMax);
+            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight, audioPowerMax, palette);
             ctx.restore();
             if (!showText) return;
             ctx.save();
@@ -85,13 +88,15 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
                     ctx.globalAlpha = 1;
                     const progress = resolveSourceGlyphState(source, key, char, startTime + (t - startTime) * glyph.speed, startTime, endTime);
                     if (progress === 'hidden') continue;
+                    const ink = glyph.color ?? color;
+                    ctx.fillStyle = ink;
                     const strokes = typeof progress === 'number' ? source.getStrokes(char) : null;
                     if (strokes && typeof progress === 'number' && drawStrokeWriteGlyph(ctx, strokes, progress,
                         placeLeftMiddleGlyph(ctx, char, x, 0, fontPx), target => {
                             target.font = font;
                             target.textAlign = 'left';
                             target.textBaseline = 'middle';
-                            target.fillStyle = color;
+                            target.fillStyle = ink;
                             target.fillText(char, x, 0);
                         })) continue;
                     ctx.globalAlpha = Math.min(1, (t - startTime) / Math.min(0.12, glyph.duration));
@@ -99,7 +104,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
                 }
                 if (tracks.length) {
                     ctx.globalAlpha = Math.min(1, elapsed * 6);
-                    ctx.fillStyle = isDaylight ? '#6a5941' : '#ffda98';
+                    ctx.fillStyle = palette.caption;
                     ctx.textAlign = 'center';
                     const size = Math.min(height * 0.07, small * 1.85 * subtitleFontScale);
                     ctx.font = `italic ${subWeight} ${size}px ${subFamily}`;
@@ -140,11 +145,11 @@ const VisualizerMiro: React.FC<VisualizerSharedProps> = props => {
             observer.disconnect();
             document.fonts.removeEventListener('loadingdone', layout);
         };
-    }, [currentTime, currentLineIndex, line, next, transparent, showSubtitleTranslation, paperTheme, weight, source, audioPower, audioPowerMax, isDaylight, showText, scale,
+    }, [currentTime, currentLineIndex, line, next, transparent, keywordColors, themeColorMix, showSubtitleTranslation, paperTheme, weight, source, audioPower, audioPowerMax, isDaylight, showText, scale,
         lyricsFontScale, subtitleFontScale, subtitleTheme, hideTranslationSubtitle, subtitleContentMode, songTitle, songArtist, staticMode, backgroundStaticMode]);
 
     return (
-        <VisualizerShell theme={theme} audioPower={audioPower} audioBands={audioBands} sharedProps={props} renderBackground={false}>
+        <VisualizerShell theme={theme} audioPower={audioPower} audioBands={audioBands} sharedProps={props} renderBackground={hidePaper}>
             <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" />
         </VisualizerShell>
     );

@@ -499,6 +499,20 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "type": "boolean",
     },
   },
+  "miro": {
+    "keywordColors": {
+      "type": "boolean",
+    },
+    "themeColorMix": {
+      "max": 1,
+      "min": 0,
+      "step": 0.01,
+      "type": "number",
+    },
+    "transparent": {
+      "type": "boolean",
+    },
+  },
   "monet": {
     "audioStyle": {
       "options": [

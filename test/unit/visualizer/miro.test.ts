@@ -48,3 +48,10 @@ it('maps playback power to at most 40 pixels of paper motion', () => {
     expect(firstCrest(0.5, 1) - rest).toBeCloseTo(20);
     expect(firstCrest(300) - rest).toBeCloseTo(40);
 });
+
+it('colours only matching graphemes across repeated text and emoji', () => {
+    const line = { fullText: '雪🌙初雪 Snow snowman', startTime: 0, endTime: 6, words: [] };
+    const glyphs = miroTiming(line, Infinity, [{ word: '初雪', color: '#ff8800' }, { word: 'snow', color: '#0088ff' }]);
+    expect(glyphs.filter(g => g.color === '#ff8800').map(g => g.char).join('')).toBe('初雪');
+    expect(glyphs.filter(g => g.color === '#0088ff').map(g => g.char).join('')).toBe('Snow');
+});
