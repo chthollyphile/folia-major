@@ -402,6 +402,8 @@ export interface ModMarketEntry {
     hasMain: boolean;
     owners: ModMarketOwner[];
     source: string | null;
+    /** The source commit this catalog entry was signed for, when the market recorded one. */
+    sourceCommit?: string | null;
     repository: string | null;
     bugs: string | null;
     readmeUrl: string | null;

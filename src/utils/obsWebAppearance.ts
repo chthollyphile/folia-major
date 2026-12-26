@@ -11,6 +11,7 @@ import type { ObsAiConfig } from '../services/aiText';
 import { getWebAiProvider } from '../services/runtimeConfig';
 import { resolveObsNowPlayingCard, type ObsNowPlayingCardConfig } from './obsNowPlayingCard';
 import { readCfgParam } from './obsUrl';
+import { applyAiThemeDecorationPreference } from './aiThemeDecorations';
 
 // src/utils/obsWebAppearance.ts
 // Parse the OBS URL params (including the appearance cfg shortcode) into the appearance
@@ -44,6 +45,8 @@ export interface ObsWebAppearance {
   isDaylight: boolean;
   transparent: boolean;
   theme: Theme | null; // cfg theme (side picked by daylight); null -> shell uses cover colors
+  /** False when the copied cfg turned the AI theme's keyword colours and lyric icons off. */
+  aiThemeDecorationsEnabled: boolean;
   visualizerTunings?: VisualizerTuningBundle;
   visualizerOpacity?: number;
   lyricsFontScale?: number;
@@ -143,8 +146,10 @@ export function buildObsAppearanceFromShortcode(
   // them. With no mode stated the link predates the marker, so fall back to inferring it from the
   // payload — a baked theme meant static, none meant dynamic.
   const isDynamicMode = themeMode === 'builtin' || themeMode === 'ai';
-  const theme: Theme | null = decoded?.theme && !isDynamicMode
-    ? (isDaylight ? decoded.theme.light : decoded.theme.dark)
+  const aiThemeDecorationsEnabled = (decoded as { aiThemeDecorationsEnabled?: unknown } | null)?.aiThemeDecorationsEnabled !== false;
+  const themeConfig = (decoded as { theme?: { light: Theme; dark: Theme } | null } | null)?.theme;
+  const theme: Theme | null = themeConfig && !isDynamicMode
+    ? applyAiThemeDecorationPreference(isDaylight ? themeConfig.light : themeConfig.dark, aiThemeDecorationsEnabled)
     : null;
 
   // Guard urlBackgroundList: an untrusted cfg may carry a non-array value, and the URL
@@ -176,6 +181,7 @@ export function buildObsAppearanceFromShortcode(
     isDaylight,
     transparent,
     theme,
+    aiThemeDecorationsEnabled,
     visualizerTunings: decoded?.visualizerTunings,
     visualizerOpacity: decoded?.visualizerOpacity,
     lyricsFontScale: decoded?.lyricsFontScale,

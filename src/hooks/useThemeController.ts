@@ -27,6 +27,7 @@ import { FALLBACK_AI_DUAL_THEME, sanitizeDualTheme, sanitizeTheme } from '../ser
 import { extractColors } from '../utils/colorExtractor';
 import { isPureMusicLyricText } from '../utils/lyrics/pureMusic';
 import {
+    applyAnimationIntensityChange,
     buildThemeSourceModel,
     buildBuiltinDualTheme,
     buildDefaultCustomDualTheme,
@@ -34,7 +35,9 @@ import {
     resolveBgModeTheme,
 } from './themeControllerState';
 import { getPlaybackSongKey } from '../utils/appPlaybackGuards';
+import { applyAiThemeDecorationPreference } from '../utils/aiThemeDecorations';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
+import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { setStatusMessage as setStatusMsg } from '../stores/useStatusMessageStore';
 import { endThemeOverrideForUserChoice, useThemeOverrideStore } from '../stores/useThemeOverrideStore';
 import { useStableCallbacks } from './useStableCallbacks';
@@ -145,6 +148,7 @@ export const resolveControllerTheme = ({
     previousTheme,
     overrideTheme = null,
     customPreferred = false,
+    aiThemeDecorationsEnabled = true,
 }: {
     bgMode: ThemeMode;
     aiTheme: DualTheme | null;
@@ -156,11 +160,13 @@ export const resolveControllerTheme = ({
     previousTheme: Theme;
     overrideTheme?: DualTheme | null;
     customPreferred?: boolean;
+    aiThemeDecorationsEnabled?: boolean;
 }): Theme => {
     const normalizeTheme = (nextTheme: Theme) => applyStoredAnimationIntensityToTheme(nextTheme);
+    const decorate = (nextTheme: Theme) => applyAiThemeDecorationPreference(nextTheme, aiThemeDecorationsEnabled);
 
     if (overrideTheme && !(customPreferred && customTheme)) {
-        return normalizeTheme(getSelectedDualTheme(overrideTheme, isDaylight));
+        return normalizeTheme(decorate(getSelectedDualTheme(overrideTheme, isDaylight)));
     }
 
     // The AI fallback below keeps the previous theme's keyword colors and icons; a mod's theme that was just
@@ -170,29 +176,30 @@ export const resolveControllerTheme = ({
         : previousTheme;
 
     if (bgMode === 'custom' && customTheme) {
-        return normalizeTheme(getSelectedDualTheme(customTheme, isDaylight));
+        return normalizeTheme(decorate(getSelectedDualTheme(customTheme, isDaylight)));
     }
 
     if (bgMode === 'ai') {
         if (aiTheme) {
-            return normalizeTheme(getSelectedDualTheme(aiTheme, isDaylight));
+            return normalizeTheme(decorate(getSelectedDualTheme(aiTheme, isDaylight)));
         }
 
         if (legacyTheme) {
-            return normalizeTheme(legacyTheme);
+            return normalizeTheme(decorate(legacyTheme));
         }
     }
 
     // The default source is the built-in theme itself: an AI or legacy theme stays loaded so the
     // user can switch back to it, but lends none of its colors here (#947).
-    return normalizeTheme(resolveBgModeTheme({
+    const fallbackTheme = resolveBgModeTheme({
         mode: bgMode === 'custom' ? 'default' : bgMode,
         aiTheme,
         isDaylight,
         defaultTheme,
         daylightTheme,
         previousTheme: carriedTheme,
-    }));
+    });
+    return normalizeTheme(decorate(fallbackTheme));
 };
 
 export function useThemeController({
@@ -248,6 +255,7 @@ export function useThemeController({
     const [isGeneratingTheme, setIsGeneratingTheme] = useState(false);
     const themeOverride = useThemeOverrideStore(state => state.override);
     const overrideTheme = themeOverride?.theme ?? null;
+    const aiThemeDecorationsEnabled = useThemeSettingsStore(state => state.aiThemeDecorationsEnabled);
     const customPreferredNow = isCustomThemePreferred && Boolean(customTheme);
     const activeThemeGenerationCountRef = useRef(0);
     const themeGenerationSongKeysRef = useRef(new Set<string>());
@@ -341,18 +349,25 @@ export function useThemeController({
         }));
     }, [aiTheme, bgMode, customTheme, daylightTheme, defaultTheme, isDaylight, legacyTheme, overrideTheme, customPreferredNow]);
 
+    // What the page paints: the stored theme itself stays intact, so turning the master switch back on
+    // restores its keyword colours and icons without regenerating or editing it.
+    const visibleTheme = useMemo(() => resolveControllerTheme({
+        bgMode, aiTheme, legacyTheme, customTheme, isDaylight, defaultTheme, daylightTheme, previousTheme: theme,
+        overrideTheme, customPreferred: customPreferredNow, aiThemeDecorationsEnabled,
+    }), [aiTheme, aiThemeDecorationsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, isDaylight, legacyTheme, overrideTheme, customPreferredNow, theme]);
+
     // The song's light and dark themes: the pair `theme` is picked from by the app's mode (a scene takes
     // the one that fits its own picture, whatever that mode).
     const songThemePair = useMemo((): DualTheme => {
         const sources = {
             bgMode, aiTheme, legacyTheme, customTheme, defaultTheme, daylightTheme, previousTheme: theme,
-            overrideTheme, customPreferred: customPreferredNow,
+            overrideTheme, customPreferred: customPreferredNow, aiThemeDecorationsEnabled,
         };
         return {
             light: resolveControllerTheme({ ...sources, isDaylight: true }),
             dark: resolveControllerTheme({ ...sources, isDaylight: false }),
         };
-    }, [aiTheme, bgMode, customTheme, daylightTheme, defaultTheme, legacyTheme, theme, overrideTheme, customPreferredNow]);
+    }, [aiTheme, aiThemeDecorationsEnabled, bgMode, customTheme, daylightTheme, defaultTheme, legacyTheme, theme, overrideTheme, customPreferredNow]);
 
     const handleToggleDaylight = (isLight: boolean) => {
         setDaylightPreference(isLight);
@@ -796,7 +811,9 @@ export function useThemeController({
         if (isThemeAnimationIntensity(nextTheme.animationIntensity)) {
             saveStoredAnimationIntensity(nextTheme.animationIntensity);
         }
-        setTheme(applyStoredAnimationIntensityToTheme(nextTheme));
+        // Theme surfaces pass the visible, decorations-filtered copy back. Only its animation
+        // intensity is edited; replace that field on the stored theme so hidden tokens survive.
+        setTheme(currentTheme => applyStoredAnimationIntensityToTheme(applyAnimationIntensityChange(currentTheme, nextTheme)));
     };
 
     // Every one of these is invoked from an event, an effect or async work - never read during
@@ -827,7 +844,7 @@ export function useThemeController({
     });
 
     return {
-        theme,
+        theme: visibleTheme,
         songThemePair,
         aiTheme,
         customTheme,

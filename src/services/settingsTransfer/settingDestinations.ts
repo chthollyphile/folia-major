@@ -342,6 +342,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'stage_track_pill_position': config('stageTrackPillPosition'),
     'stage_track_pill_timeout_sec': config('stageTrackPillTimeoutSec'),
     // src/stores/useThemeSettingsStore.ts
+    'ai_theme_decorations_enabled': config('aiThemeDecorationsEnabled'),
     'follow_system_theme': config('followSystemTheme'),
     'static_mode': config('staticMode'),
     'use_cover_color_bg': config('useCoverColorBg'),

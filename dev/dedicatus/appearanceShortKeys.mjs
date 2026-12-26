@@ -199,6 +199,7 @@ export const APPEARANCE_SHORT_KEYS = [
     'compressTilt.colorScheme=tcs',
     'compressTilt.splitProbability=sp',
     'compressTilt.tiltStyleProbability=tsp',
+    'config.aiThemeDecorationsEnabled=atd',
     'config.backgroundOpacity=bo',
     'config.cadenzaTuning=cat',
     'config.cappellaTuning=cpt',

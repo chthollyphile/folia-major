@@ -312,6 +312,9 @@ export const applyImportedConfig = (config: any, keys: string[], theme: ConfigTh
     if (has('followSystemTheme')) {
         storeThemeSettings.setFollowSystemTheme(Boolean(config.followSystemTheme));
     }
+    if (has('aiThemeDecorationsEnabled')) {
+        storeThemeSettings.handleToggleAiThemeDecorations(Boolean((config as Record<string, unknown>).aiThemeDecorationsEnabled));
+    }
 
     // The now playing card. Applied through the store's own setters, the ones its three controls
     // on the 播放页 page use, so an import and a click land in the same place.

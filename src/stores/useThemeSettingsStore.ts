@@ -18,6 +18,7 @@ import { setStatusMessage } from './useStatusMessageStore';
 import { isPerfCheckSurface } from '../utils/appSurface';
 
 export const FOLLOW_SYSTEM_THEME_STORAGE_KEY = 'follow_system_theme';
+export const AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY = 'ai_theme_decorations_enabled';
 
 export const readSystemThemeIsDaylight = (): boolean | null => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -58,12 +59,15 @@ export type ThemeSettingsState = {
     disableHomeDynamicBackground: boolean;
     isDaylight: boolean;
     followSystemTheme: boolean;
+    /** Whether theme keyword colours and lyric icons are shown. */
+    aiThemeDecorationsEnabled: boolean;
     handleToggleCoverColorBg: (enable: boolean) => void;
     handleToggleStaticMode: (enable: boolean) => void;
     handleToggleDisableHomeDynamicBackground: (disable: boolean) => void;
     setDaylightPreference: (isDaylight: boolean) => void;
     setDaylightPreferenceFromSystem: (isDaylight: boolean) => void;
     setFollowSystemTheme: (enabled: boolean) => void;
+    handleToggleAiThemeDecorations: (enabled: boolean) => void;
 };
 
 export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
@@ -72,6 +76,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
     disableHomeDynamicBackground: readStoredDisableHomeDynamicBackground(),
     followSystemTheme: initialFollowSystemTheme,
     isDaylight: initialDaylight,
+    aiThemeDecorationsEnabled: getStoredBoolean(AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY, true),
     handleToggleCoverColorBg: (enable) => {
         setStoredBoolean('use_cover_color_bg', enable);
         set({ useCoverColorBg: enable });
@@ -126,6 +131,10 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
             }
         }
     },
+    handleToggleAiThemeDecorations: (enabled) => {
+        setStoredBoolean(AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY, enabled);
+        set({ aiThemeDecorationsEnabled: enabled });
+    },
     setDaylightPreference: (enabled) => {
         const wasFollowingSystem = get().followSystemTheme;
         if (wasFollowingSystem) {
@@ -146,12 +155,14 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
 export const selectThemeSettingsSnapshot = (state: ThemeSettingsState) => ({
     isDaylight: state.isDaylight,
     followSystemTheme: state.followSystemTheme,
+    aiThemeDecorationsEnabled: state.aiThemeDecorationsEnabled,
     useCoverColorBg: state.useCoverColorBg,
     staticMode: state.staticMode,
     disableHomeDynamicBackground: state.disableHomeDynamicBackground,
     setDaylightPreference: state.setDaylightPreference,
     setDaylightPreferenceFromSystem: state.setDaylightPreferenceFromSystem,
     setFollowSystemTheme: state.setFollowSystemTheme,
+    handleToggleAiThemeDecorations: state.handleToggleAiThemeDecorations,
     handleToggleCoverColorBg: state.handleToggleCoverColorBg,
     handleToggleStaticMode: state.handleToggleStaticMode,
     handleToggleDisableHomeDynamicBackground: state.handleToggleDisableHomeDynamicBackground,
