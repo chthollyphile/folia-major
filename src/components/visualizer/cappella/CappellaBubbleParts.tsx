@@ -87,37 +87,44 @@ export const AnimatedBubbleFrame: React.FC<{
     targetSize?: { width: number; height: number; };
     style: React.CSSProperties;
 }> = ({ children, className, floatingAdornment, targetSize, style }) => {
-    const minBubbleWidth = targetSize
-        ? Math.max(targetSize.width, typeof style.minWidth === 'number' ? style.minWidth : 0)
-        : style.minWidth;
     const minBubbleHeight = targetSize
         ? Math.max(targetSize.height, typeof style.minHeight === 'number' ? style.minHeight : 0)
         : style.minHeight;
 
     return (
-        // 尺寸只是动画目标；逐字显现和 active→passed 换全文都可能让实际内容暂时比目标大。
-        // 气泡自身用数值 min-width/min-height 提前展开，width/height 仍随内容自适应：
-        // 动画落后时由内容撑开，不裁字，外框也始终和实际气泡等宽高。
-        <div className="relative shrink-0" style={{ width: 'fit-content', height: 'auto' }}>
+        // 外框只 tween 宽度：逐字显现时文字仍按原始节奏慢慢把气泡撑宽。
+        // 气泡高度不再固定成外框的 height，而是 auto + min-height 的 tween：
+        // 宽度动画暂时落后时文字会先多折一行，height:auto 立即把它整行露出来，不会被裁掉；
+        // 目标尺寸更大时 min-height 仍按 0.2s ease-out 提前展开 / 收缩。
+        <motion.div
+            className="relative shrink-0"
+            animate={targetSize ? { width: targetSize.width } : {}}
+            transition={{
+                ...(targetSize ? {
+                    width: { duration: 0.2, ease: 'easeOut' as const },
+                } : {}),
+            }}
+            style={{
+                width: targetSize ? targetSize.width : 'fit-content',
+                height: 'auto',
+            }}
+        >
             <motion.div
                 className={className}
                 animate={{
                     ...(targetSize ? {
-                        minWidth: minBubbleWidth,
                         minHeight: minBubbleHeight,
                     } : {}),
                 }}
                 transition={{
                     ...(targetSize ? {
-                        minWidth: { duration: 0.2, ease: 'easeOut' as const },
                         minHeight: { duration: 0.2, ease: 'easeOut' as const },
                     } : {}),
                 }}
                 style={{
                     ...style,
-                    width: 'fit-content',
+                    width: '100%',
                     height: 'auto',
-                    minWidth: minBubbleWidth,
                     minHeight: minBubbleHeight,
                     overflow: 'hidden',
                     whiteSpace: 'pre-wrap',
@@ -127,7 +134,7 @@ export const AnimatedBubbleFrame: React.FC<{
                 {children}
             </motion.div>
             {floatingAdornment}
-        </div>
+        </motion.div>
     );
 };
 
