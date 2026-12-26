@@ -1,17 +1,21 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotionFor } from '../../hooks/useReducedMotionFor';
 import { createQueueLayout } from '../app/lattice/wallLayout';
-import { MAX_RENDERED_INSTANCES, overlaps, toBounds, type Bounds } from '../wall/layout';
+import { MAX_RENDERED_INSTANCES, overlaps, toBounds, type Bounds, type QueueInstance } from '../wall/layout';
 import { useWallCameraPan, type LatticeCamera } from '../wall/useWallCameraPan';
 import { useWallPointerPan } from '../wall/useWallPointerPan';
 import { findNearestInstance, pickAdjacentInstance, type WallDirection } from '../wall/wallNavigation';
 import { cameraFromViewCenter, formatWorldTransform, getViewWorldBounds, viewCenterFromCamera } from '../wall/wallView';
+import { useAvatarDoublePress } from './useAvatarDoublePress';
+import { contributorFlight } from './contributorFlight';
 
 // 头像复用 Lattice 的无限墙。焦点按墙上的副本定位，点亮状态按贡献者共享。
 type Props = {
     count: number;
     renderTile: (index: number) => React.ReactNode;
     onPick: (index: number) => void;
+    onProfile: (index: number) => void;
+    locateRef: React.Ref<(index: number) => void>;
     nameAt: (index: number) => string;
     isLit: (index: number) => boolean;
 };
@@ -26,31 +30,63 @@ const getWorldBounds = (camera: LatticeCamera, viewport: { width: number; height
     return getViewWorldBounds(viewCenterFromCamera(camera, view), view);
 };
 
-export default function ContributorWall({ count, renderTile, onPick, nameAt, isLit }: Props) {
+export default function ContributorWall({ count, renderTile, onPick, onProfile, locateRef, nameAt, isLit }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const worldRef = useRef<HTMLDivElement>(null);
+    const labelRef = useRef<HTMLSpanElement>(null);
     const cameraRef = useRef<LatticeCamera>({ x: 0, y: 0, scale: 1 });
     const viewportRef = useRef({ width: 0, height: 0 });
     const pendingFocus = useRef<string | null>(null);
+    const isDoublePress = useAvatarDoublePress();
+    const [hint, setHint] = useState<string | null>(null);
     const reducedMotion = useReducedMotionFor('lattice');
     const [bounds, setBounds] = useState<Bounds>({ left: 0, top: 0, right: 0, bottom: 0 });
     const layout = useMemo(() => createQueueLayout(count, metrics), [count]);
-    const tiles = useMemo(() => layout.near(bounds, overscan).posters, [bounds, layout]);
+    const [flight, setFlight] = useState<QueueInstance[] | null>(null);
+    const tiles = useMemo(() => flight ?? layout.near(bounds, overscan).posters, [bounds, layout, flight]);
 
     const reserveBounds = useCallback((camera: LatticeCamera) => {
         setBounds(getWorldBounds(camera, viewportRef.current));
     }, []);
     const applyCamera = useCallback((next: LatticeCamera, updateBounds = false) => {
         cameraRef.current = next;
+        if (labelRef.current && !labelRef.current.hidden) labelRef.current.hidden = true;
         if (worldRef.current) worldRef.current.style.transform = formatWorldTransform(next.x, next.y, next.scale);
-        if (updateBounds) reserveBounds(next);
+        if (updateBounds) {
+            setFlight(null);
+            reserveBounds(next);
+        }
     }, [reserveBounds]);
     const { panTo, stopPan, animationRef } = useWallCameraPan({
         cameraRef, viewportRef, reducedMotion, applyCamera, reserveBounds,
     });
+    const centre = useCallback((next: QueueInstance) => {
+        const camera = cameraRef.current;
+        const view = { ...viewportRef.current, scale: camera.scale };
+        const destination = getViewWorldBounds({ x: next.x + next.width / 2, y: next.y + next.height / 2 }, view);
+        const path = reducedMotion ? null : contributorFlight(layout, getWorldBounds(camera, view), destination);
+        pendingFocus.current = next.instanceId;
+        setFlight(path);
+        panTo(next, !path);
+    }, [layout, panTo, reducedMotion]);
+    useImperativeHandle(locateRef, () => index => {
+        const camera = cameraRef.current;
+        const view = { ...viewportRef.current, scale: camera.scale };
+        const next = layout.nearest(index, viewCenterFromCamera(camera, view));
+        if (!next) return;
+        setHint(next.instanceId);
+        centre(next);
+    }, [layout, centre]);
+    // Pointer listeners cancel the current animation on cleanup. Keep this callback stable across camera moves.
+    const interrupt = useCallback(() => {
+        if (!animationRef.current) return;
+        stopPan();
+        setFlight(null);
+        reserveBounds(cameraRef.current);
+    }, [animationRef, reserveBounds, stopPan]);
     const pan = useWallPointerPan({
         cameraRef, viewportRef, containerRef, reducedMotion, applyCamera, animationRef,
-        stopPan, bounds, overscan, getWorldBounds,
+        stopPan: interrupt, bounds, overscan, getWorldBounds,
     });
 
     useLayoutEffect(() => {
@@ -103,8 +139,23 @@ export default function ContributorWall({ count, renderTile, onPick, nameAt, isL
             ? pickAdjacentInstance(from, direction, layout.stepCandidates(from), metrics)
             : middle;
         if (!next) return;
-        pendingFocus.current = next.instanceId;
-        panTo(next);
+        centre(next);
+    };
+
+    const hideName = () => {
+        if (labelRef.current) labelRef.current.hidden = true;
+    };
+    // The name follows the pointer outside the scaled world so it stays readable even on a partly visible tile.
+    const showName = (event: React.PointerEvent<HTMLDivElement>) => {
+        const label = labelRef.current;
+        const tile = event.target instanceof Element ? event.target.closest('[data-contributor]') : null;
+        if (!label || !tile || event.buttons || event.pointerType === 'touch') return hideName();
+        const name = tile.getAttribute('aria-label');
+        if (label.textContent !== name) label.textContent = name;
+        const left = event.clientX > window.innerWidth / 2;
+        const above = event.clientY > window.innerHeight / 2;
+        label.style.transform = `translate(${event.clientX + (left ? -12 : 14)}px, ${event.clientY + (above ? -12 : 18)}px) translate(${left ? '-100%' : '0'}, ${above ? '-100%' : '0'})`;
+        label.hidden = false;
     };
 
     return (
@@ -112,8 +163,13 @@ export default function ContributorWall({ count, renderTile, onPick, nameAt, isL
             onKeyDown={navigate}
             onDragStart={event => event.preventDefault()}
             // 墙的通用手势会排除卡片内的播放按钮。头像本身就是墙面，点按仍走原生按钮的 click。
-            onPointerDown={event => pan.onPointerDown({ ...event, target: event.currentTarget })}
+            onPointerDown={event => {
+                hideName();
+                pan.onPointerDown({ ...event, target: event.currentTarget });
+            }}
+            onPointerLeave={hideName}
             onPointerMove={event => {
+                showName(event);
                 const dragged = pan.didDragRef.current;
                 pan.onPointerMove(event);
                 // 拖走的头像会被裁掉，让方向键仍能从视口中心继续。
@@ -132,9 +188,16 @@ export default function ContributorWall({ count, renderTile, onPick, nameAt, isL
             <div ref={worldRef} className="absolute inset-0 origin-top-left">
                 {tiles.map(({ instanceId, queueIndex, x, y, width, height }) => (
                     <button key={instanceId} type="button" data-contributor={queueIndex} data-instance-id={instanceId}
-                        aria-pressed={isLit(queueIndex)} aria-label={nameAt(queueIndex)} title={nameAt(queueIndex)}
+                        aria-pressed={isLit(queueIndex)} aria-label={nameAt(queueIndex)} data-hint={instanceId === hint || undefined}
                         tabIndex={instanceId === middle?.instanceId ? 0 : -1}
-                        onClick={() => onPick(queueIndex)}
+                        onClick={event => {
+                            if (isDoublePress(event)) {
+                                onProfile(queueIndex);
+                                return;
+                            }
+                            setHint(null);
+                            onPick(queueIndex);
+                        }}
                         style={{ left: x, top: y, width, height }}
                         className="absolute cursor-pointer overflow-hidden rounded-none border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
                     >
@@ -142,6 +205,8 @@ export default function ContributorWall({ count, renderTile, onPick, nameAt, isL
                     </button>
                 ))}
             </div>
+            <span ref={labelRef} hidden aria-hidden="true" data-testid="contributor-hover-name"
+                className="pointer-events-none absolute left-0 top-0 z-10 max-w-[45vw] rounded-lg bg-[#071521ed] px-3 py-1.5 text-sm font-semibold text-white shadow-lg [overflow-wrap:anywhere]" />
         </div>
     );
 }

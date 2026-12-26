@@ -3,6 +3,7 @@
 
 export type ProjectContributor = {
     name: string;
+    login: string | null;
     url: string | null;
     avatar: string | null;
 };

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 // dev/build/contributors.mjs
 // Reads the curated all-contributors list in CONTRIBUTORS.md for Vite's build-time define.
@@ -48,5 +49,17 @@ export function parseContributors(markdown) {
 export function readContributors(file) {
     const contributors = parseContributors(fs.readFileSync(file, 'utf8'));
     if (contributors.length === 0) throw new Error(`No contributors found in ${file}`);
-    return contributors;
+    // The table's first link can be a personal site. Join the original login by GitHub avatar ID,
+    // keeping table membership, display order and each contributor's chosen homepage intact.
+    const config = JSON.parse(fs.readFileSync(path.join(path.dirname(file), '.all-contributorsrc'), 'utf8'));
+    const avatarId = avatar => /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/.exec(avatar)?.[1];
+    const accounts = new Map();
+    for (const { avatar_url, login } of config.contributors) {
+        const id = avatarId(avatar_url);
+        if (id && login) accounts.set(id, login);
+    }
+    return contributors.map(person => ({
+        ...person,
+        login: accounts.get(avatarId(person.avatar)) ?? null,
+    }));
 }

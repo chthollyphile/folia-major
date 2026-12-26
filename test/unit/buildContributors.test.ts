@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseContributors } from '../../dev/build/contributors.mjs';
+import { parseContributors, readContributors } from '../../dev/build/contributors.mjs';
 
 // test/unit/buildContributors.test.ts
 // The list the Help page gets is read from CONTRIBUTORS.md by Vite at build time.
@@ -10,6 +10,13 @@ import { parseContributors } from '../../dev/build/contributors.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('build contributors', () => {
+    it('includes a searchable account for every person, even when their homepage is a personal site', () => {
+        const list = readContributors(path.join(ROOT, 'CONTRIBUTORS.md'));
+        expect(list.every(person => !!person.login)).toBe(true);
+        expect(new Set(list.map(person => person.login)).size).toBe(list.length);
+        expect(list.find(person => person.url === 'https://tonysmith.vercel.app/')?.login).toBe('tonysmith1sme');
+    });
+
     it('reads the curated CONTRIBUTORS.md table, including paths, links and avatars', () => {
         const list = parseContributors(fs.readFileSync(path.join(ROOT, 'CONTRIBUTORS.md'), 'utf8'));
         expect(list.length).toBeGreaterThan(30);
