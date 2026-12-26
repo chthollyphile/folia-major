@@ -89,8 +89,11 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
   const dockerStackVersion = process.env.DOCKER_STACK_VERSION?.trim() || '';
   // The platforms the anonymous lyric fallback may stand in for (dev/build/lyricFallbackPlatforms.mjs).
   const lyricFallbackPlatforms = resolveLyricFallbackPlatforms(process.env);
-  // Curated in CONTRIBUTORS.md; baked into this build so the Help page needs no GitHub request.
-  const contributors = readContributors(path.resolve(__dirname, 'CONTRIBUTORS.md'));
+  // GitHub's Contributors list at build time; the snapshot keeps offline builds populated.
+  const contributors = await readContributors({
+    snapshotFile: path.resolve(__dirname, 'dev/build/contributors.json'),
+    token: process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN,
+  });
 
   // The /__folia_cover/ route (public/folia-cover-sw.js) runs inside the PWA worker instead of as a
   // worker of its own: a scope holds one registration, so a second script at '/' replaced sw.js and

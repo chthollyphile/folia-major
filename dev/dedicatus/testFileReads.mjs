@@ -11,7 +11,7 @@ export const TEST_READ_KINDS = ['data', 'execute', 'contract'];
 
 /** @type {{ file: string, kind: 'data' | 'execute' | 'contract', reads: string }[]} */
 export const TEST_FILE_READS = [
-    { file: 'test/unit/buildContributors.test.ts', kind: 'data', reads: 'CONTRIBUTORS.md 的 all-contributors 表，核对构建期注入的贡献者名单能读出姓名、资料链接和头像' },
+    { file: 'test/unit/buildContributors.test.ts', kind: 'data', reads: 'dev/build/contributors.json 的 GitHub Contributors 构建快照，核对构建期注入的名单能读出登录名、资料链接和头像' },
     { file: 'test/unit/dedicatus/contracts/appearanceConfig.test.ts', kind: 'contract', reads: 'D511/D512：visualConfigTransfer.ts 的 import 行，找出外观类 store，再核对它们的存储键都登记了去向' },
     { file: 'test/unit/dedicatus/contracts/builtinSourceKeys.test.ts', kind: 'contract', reads: 'D507：各平台主进程文件里的会话键常量，核对 builtinSources.cjs 的 storeKeys 和它们一致' },
     { file: 'test/unit/dedicatus/contracts/cacheCategories.test.ts', kind: 'contract', reads: 'D509：resourceKeys.ts 的 SongResourceKind，核对每种资源键都有分表和清理分类' },
