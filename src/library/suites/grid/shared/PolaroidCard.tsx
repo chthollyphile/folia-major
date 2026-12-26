@@ -1,9 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { Pencil } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type { SongResult, Theme, UnifiedSong } from '../../../../types';
+import { PlayerState } from '../../../../types';
 import { getTrackUnplayableLabel, isTrackShownUnplayable, isTrackSourceUnavailable, TRACK_SWAPPED_MARK } from '../../../../services/foliaPlaylist/trackSourceState';
 import { canResolveSongCatalogRef } from '../../../../services/onlineMusic/catalogRefs';
+import { selectDisplayPlayerState, usePlaybackStore } from '../../../../stores/usePlaybackStore';
+import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
 import { resolveTrackAlbumTargetId } from '../../../core/shared/trackLinks';
 import { CARD_TITLE_ATTR, MORPH_FRAME_ATTR } from '../transitions/gridMorphContract';
 import {
@@ -18,6 +21,7 @@ import {
     type PolaroidCardMode,
 } from './polaroidCardParts';
 import type { GridPlaybackMark } from './useGridStayPlayback';
+import { isWallDoubleClickOn, noteWallPress } from '../../../../components/wall/wallDoubleClick';
 
 // src/library/suites/grid/shared/PolaroidCard.tsx
 // The card the folia hex grids render. Two layouts share one component: the polaroid frame (square
@@ -25,6 +29,9 @@ import type { GridPlaybackMark } from './useGridStayPlayback';
 // copy sits on a gradient scrim. Moved out of GridView.tsx when the second layout arrived.
 
 export type { GridItem } from './polaroidCardParts';
+
+/** Inside a card, things that handle their own clicks; a double click there is not the card's. */
+const CARD_CONTROL_SELECTOR = 'button, input, a, [data-grid-card-link]';
 
 /** The gradient a full-bleed card paints over its artwork, under its copy. */
 export const fullBleedScrim = (isDaylight: boolean): string => {
@@ -102,6 +109,7 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
         sourceHue = 0,
         swappedFromLabel,
     }) => {
+        const cardId = useId();
         // 播不了的：平台说下架的，或者来源此刻不在（音源停用、卸载，Navidrome 没配置）。后一种仍能从歌单里移除。
         const isUnavailable = mode === 'tracks' && item.rawTrack ? isTrackShownUnplayable(item.rawTrack) : false;
         const isSourceGone = mode === 'tracks' && item.rawTrack ? isTrackSourceUnavailable(item.rawTrack) : false;
@@ -164,16 +172,42 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
         const dynamicWidth = cardWidth * scaleFactor;
         const dynamicHeight = cardHeight * scaleFactor;
 
+        // A double click on a song card starts it playing, as on the Bravais wall (#834). The key keeps
+        // the two clicks on the same card even though the first click re-centres the grid.
+        const pressKey = `grid:${cardId}:${mode}:${String(item.id)}`;
+
         const handleCardClick = (e: React.MouseEvent) => {
             if (isEditMode) {
                 e.stopPropagation();
                 return;
             }
+            noteWallPress(e, pressKey);
             if (openWhenFocusedOnCardClick && isFocused) {
                 onSelect();
                 return;
             }
             onCenter();
+        };
+
+        // Controls stop their click at the control. Capture it before that to forget the card the
+        // previous plain click noted, as `noteWallPress(event, '')` does on the walls.
+        const handleClickCapture = (e: React.MouseEvent) => {
+            if (e.target instanceof Element && e.target.closest(CARD_CONTROL_SELECTOR)) noteWallPress(e, '');
+        };
+
+        const handleDoubleClick = (e: React.MouseEvent) => {
+            if (mode !== 'tracks' || isEditMode || isUnavailable) return;
+            if (e.target instanceof Element && e.target.closest(CARD_CONTROL_SELECTOR)) return;
+            if (!isWallDoubleClickOn(pressKey)) return;
+            // As on the walls (#834), a double click on the song that is already playing never pauses it.
+            const state = usePlaybackStore.getState();
+            const current = state.currentSong;
+            if (
+                current && item.rawTrack
+                && getPlaybackSongKey(current) === getPlaybackSongKey(item.rawTrack)
+                && selectDisplayPlayerState(state) === PlayerState.PLAYING
+            ) return;
+            onSelect();
         };
 
         const openAlbum = (e: React.MouseEvent) => {
@@ -217,7 +251,9 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
                     {...{ [MORPH_FRAME_ATTR]: '' }}
                     className="group/card relative rounded-xl overflow-hidden border shadow-lg hover:shadow-2xl transition-shadow duration-300 theme-polaroid-card"
                     style={{ width: dynamicWidth, height: dynamicHeight }}
+                    onClickCapture={handleClickCapture}
                     onClick={handleCardClick}
+                    onDoubleClick={handleDoubleClick}
                 >
                     <div className="absolute inset-0 bg-zinc-200/60 dark:bg-zinc-800/60">
                         <PolaroidCardCover item={item} isUnavailable={isUnavailable} spinnerSize={56} />
@@ -264,6 +300,7 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
                                     <>
                                         <span
                                             onClick={openAlbum}
+                                            data-grid-card-link=""
                                             className={`text-[9px] opacity-55 font-mono line-clamp-1 break-all max-w-full ${
                                                 canOpenAlbum ? 'hover:underline hover:opacity-90 cursor-pointer' : ''
                                             }`}
@@ -300,7 +337,9 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
                     minHeight: dynamicHeight,
                     height: 'auto',
                 }}
+                onClickCapture={handleClickCapture}
                 onClick={handleCardClick}
+                onDoubleClick={handleDoubleClick}
             >
                 {/* Square Polaroid Photo Area */}
                 <div className="w-full aspect-square rounded-lg overflow-hidden bg-zinc-200/60 dark:bg-zinc-800/60 relative shadow-inner flex items-center justify-center shrink-0">
@@ -353,6 +392,7 @@ export const PolaroidCard = React.memo<PolaroidCardProps>(
                                 <>
                                     <span
                                         onClick={openAlbum}
+                                        data-grid-card-link=""
                                         className={`text-[9px] opacity-35 font-mono line-clamp-2 whitespace-normal break-words max-w-full ${
                                             canOpenAlbum ? 'hover:underline hover:opacity-85 cursor-pointer' : ''
                                         }`}
