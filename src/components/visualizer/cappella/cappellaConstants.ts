@@ -17,6 +17,10 @@ export const CAPPELLA_LAYOUT_CACHE_LIMIT = 32;
 // 气泡宽度动画约 0.2s。气泡尺寸使用提前后的时间轴，
 // 让横向扩展先于字符出现启动，避免临界换行时字符短暂掉到下一行。
 export const CAPPELLA_WIDTH_LOOKAHEAD_SECONDS = 0.2;
+// 只看时间提前量时，连续逐字更新（或掉帧）会让 min-width 的 tween 一直追赶新目标、
+// 落在当前文字的自然宽度后面，fit-content 就会被内容瞬间撑开、看不出气泡展开。
+// 再保底提前这么多字符，保证 tween 始终跑在已显示文字前面。
+export const CAPPELLA_WIDTH_LOOKAHEAD_CHARACTERS = 8;
 export const CAPPELLA_BUBBLE_TEXT_OPTIONS = { whiteSpace: 'pre-wrap' } satisfies PrepareOptions;
 export const CAPPELLA_BUBBLE_FONT_WEIGHT = 400;
 export const INTERLUDE_TEXT = '......';

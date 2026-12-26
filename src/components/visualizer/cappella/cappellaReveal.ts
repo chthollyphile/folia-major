@@ -1,7 +1,7 @@
 import { type Line } from '../../../types';
 import { buildLineGraphemeTimeline, buildWordGraphemeTimings, splitLyricGraphemes } from '../../../utils/lyrics/graphemeTiming';
 import type { CharacterRevealPlan, PreparedBubbleMetrics } from './cappellaTypes';
-import { DEFAULT_CHAR_FADE_MS, MIN_CHAR_FADE_MS } from './cappellaConstants';
+import { CAPPELLA_WIDTH_LOOKAHEAD_CHARACTERS, DEFAULT_CHAR_FADE_MS, MIN_CHAR_FADE_MS } from './cappellaConstants';
 
 // src/components/visualizer/cappella/cappellaReveal.ts
 // 逐字出现的时间表：每个字素的出现时刻、淡入时长与时间戳就绪时刻。
@@ -104,8 +104,17 @@ export const getCharacterCountAtTime = (revealTimes: number[], currentTime: numb
     return low;
 };
 
-export const getBubbleTargetCharacterCount = (metrics: PreparedBubbleMetrics, currentTime: number) =>
-    getCharacterCountAtTime(metrics.bubbleTargetTimes, currentTime);
+// 目标尺寸既按时间提前，也至少提前固定个数字符：连续逐字更新时
+// tween 的中间值会追着新目标跑，只靠 0.2s lookahead 仍可能落后于当前文字，
+// 让 fit-content 的即时宽度盖过 min-width 的展开动画。
+export const getBubbleTargetCharacterCount = (metrics: PreparedBubbleMetrics, currentTime: number) => {
+    const visibleCount = getCharacterCountAtTime(metrics.revealTimes, currentTime);
+    const timedCount = getCharacterCountAtTime(metrics.bubbleTargetTimes, currentTime);
+    return Math.min(
+        metrics.revealTimes.length,
+        Math.max(timedCount, visibleCount + CAPPELLA_WIDTH_LOOKAHEAD_CHARACTERS),
+    );
+};
 
 export const getTimestampReadyTime = (metrics: PreparedBubbleMetrics | null, line: Line) =>
     metrics?.timestampReadyTime ?? line.endTime;
