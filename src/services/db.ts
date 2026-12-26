@@ -78,10 +78,11 @@ export const clearSession = async (): Promise<void> => {
   }
 };
 
-export const saveToCache = async (key: string, data: unknown): Promise<void> => {
+export const saveToCache = async (key: string, data: unknown, options?: { requireSuccess: boolean }): Promise<void> => {
   try {
     await putCacheEntry(key, data);
   } catch (error) {
+    if (options?.requireSuccess) throw error;
     console.error('Cache save failed', error);
   }
 };
@@ -118,11 +119,14 @@ export const getCacheEntriesByKey = async <T>(
 export const getFromCacheWithMigration = async <T>(
   key: string,
   migrate: (data: T) => MigrationResult<T>,
+  options?: { forUpdate: boolean },
 ): Promise<T | null> => {
-  const cached = await getFromCache<T>(key);
+  // A read-modify-write must distinguish a missing record from a failed read.
+  // Its own write includes the migration, so a background write would race it.
+  const cached = options?.forUpdate ? await readCacheEntry<T>(key) : await getFromCache<T>(key);
   if (!cached) return null;
   const migration = migrate(cached);
-  if (migration.changed) {
+  if (migration.changed && !options?.forUpdate) {
     void saveToCache(key, migration.value).catch(error => {
       console.warn(`[DB] Failed to write back migrated cache entry: ${key}`, error);
     });

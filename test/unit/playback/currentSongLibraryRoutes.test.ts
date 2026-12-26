@@ -75,7 +75,7 @@ vi.mock('@/services/db', () => ({
     removeFromCache: async () => {},
     getLocalSongs: async () => env.songs,
     saveLocalSong: async () => { await env.duringSave?.(); },
-    getFromCacheWithMigration: async () => null,
+    getFromCacheWithMigration: vi.fn(async () => null),
 }));
 vi.mock('@/services/localMusicService', () => ({
     getAudioFromLocalSong: async (song: { id: string }) => {
@@ -739,13 +739,42 @@ describe('what follows a save that takes a moment', () => {
         expect(usePlaybackStore.getState().audioSrc).toBe('blob:l2');
     });
 
+    it('never replaces an online match when the previous record cannot be read', async () => {
+        const { LyricParserFactory } = await import('@/utils/lyrics/LyricParserFactory');
+        const { getFromCacheWithMigration } = await import('@/services/db');
+        vi.spyOn(LyricParserFactory, 'parse').mockResolvedValue({ lines: [] } as never);
+        makeSongCurrent(online('x1', 'X'));
+        const { library, watch } = mount();
+        const write = vi.fn(() => Promise.resolve());
+        env.duringCacheSave = write;
+        vi.mocked(getFromCacheWithMigration).mockImplementationOnce((_, __, options) => (
+            options?.forUpdate ? Promise.reject(new Error('Read failed')) : Promise.resolve(null)
+        ));
+        expect(await library.handleImportOnlineLyrics('[00:01.00]la', 'X.lrc')).toBe(false);
+        expect(write).not.toHaveBeenCalled();
+        expect(watch.take()).toEqual([]);
+        expect(status()).toMatchObject({ type: 'error' });
+    });
+
+    it('reports an unsuccessful online lyric import and keeps the old lyrics when storage fails', async () => {
+        const { LyricParserFactory } = await import('@/utils/lyrics/LyricParserFactory');
+        vi.spyOn(LyricParserFactory, 'parse').mockResolvedValue({ lines: [] } as never);
+        makeSongCurrent(online('x1', 'X'));
+        const { library, watch, persistLastPlaybackCache } = mount();
+        env.duringCacheSave = () => Promise.reject(new Error('Full'));
+        expect(await library.handleImportOnlineLyrics('[00:01.00]la', 'X.lrc')).toBe(false);
+        expect(watch.take()).toEqual([]);
+        expect(persistLastPlaybackCache).not.toHaveBeenCalled();
+        expect(status()).toMatchObject({ type: 'error' });
+    });
+
     it('lyrics uploaded for an online song are written to the song that plays only while it is still that song', async () => {
         // The parser runs in a worker, which this harness does not have.
         const { LyricParserFactory } = await import('@/utils/lyrics/LyricParserFactory');
         vi.spyOn(LyricParserFactory, 'parse').mockResolvedValue({ lines: [] } as never);
         makeSongCurrent(online('x1', 'X'));
         const stillPlaying = mount();
-        await stillPlaying.library.handleImportOnlineLyrics('[00:01.00]la', 'X.lrc');
+        expect(await stillPlaying.library.handleImportOnlineLyrics('[00:01.00]la', 'X.lrc')).toBe(true);
         expect(stillPlaying.watch.take()).toEqual(['song~X key=online:bodian:x1', 'lyrics=set | song=X key=online:bodian:x1']);
         expect(stillPlaying.persistLastPlaybackCache).toHaveBeenCalledTimes(1);
         expect(status()).toMatchObject({ type: 'success', text: 'Lyrics updated' });

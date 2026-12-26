@@ -11,6 +11,11 @@
 /** @type {FormalModelEntry[]} */
 export const FORMAL_MODELS = [
     {
+        module: 'src/components/fiaEditor/timing.ts',
+        model: 'test/formal/fiaTiming.model.test.ts',
+        invariants: '连续三词中间词任意裁剪、平移，共用边界不分离，外围不动，每词至少一毫秒，平移保持时长',
+    },
+    {
         module: 'src/stores/useWallHandoffStore.ts',
         model: 'test/formal/wallHandoffStore.model.test.ts',
         invariants: '会话在就有计时器推着走、不在就没有；过期会话的回报不改状态；阶段只往前；开翻后起点不变；放着不管一定结束',

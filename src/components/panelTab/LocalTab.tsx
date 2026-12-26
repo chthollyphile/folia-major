@@ -40,7 +40,7 @@ import {
 interface LocalTabProps {
     currentSong: UnifiedSong;
     onMatchOnline: () => void;
-    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => void;
+    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => Promise<boolean>;
     onChangeLyricsSource: (source: 'local' | 'embedded' | 'online') => void;
     replayGainMode: ReplayGainMode;
     onChangeReplayGainMode: (mode: ReplayGainMode) => void;

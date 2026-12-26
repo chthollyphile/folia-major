@@ -10,6 +10,7 @@ import {
     getCacheEntriesByPrefix,
     getCacheKeysByPrefix,
     getFromCache,
+    getFromCacheWithMigration,
     removeCacheEntriesByPrefix,
     saveToCache,
 } from '../../../src/services/db';
@@ -25,6 +26,23 @@ describe('db Dexie compatibility facade', () => {
 
     afterEach(async () => {
         await appDatabase.delete();
+    });
+
+    it('reports failed writes when a draft must survive until the data is stored', async () => {
+        const invalid = { uncloneable: () => undefined };
+        await expect(saveToCache('lyric_draft', invalid, { requireSuccess: true })).rejects.toThrow();
+        expect(await getFromCache('lyric_draft')).toBeNull();
+    });
+
+    it('distinguishes missing records from unavailable storage before replacing a lyric record', async () => {
+        const read = () => getFromCacheWithMigration('lyric_draft', value => ({ value, changed: false }), { forUpdate: true });
+        await expect(read()).resolves.toBeNull();
+        await saveToCache('lyric_draft', { matchedSongId: 'old' });
+        appDatabase.close();
+        await expect(read()).rejects.toThrow();
+        await expect(getFromCache('lyric_draft')).resolves.toBeNull();
+        await appDatabase.open();
+        await expect(read()).resolves.toEqual({ matchedSongId: 'old' });
     });
 
     it('routes cache values and migrates legacy user entries atomically', async () => {

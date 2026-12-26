@@ -1,4 +1,4 @@
-import type { Line, LyricBackgroundVocal, LyricData, Word } from '../../types';
+import type { Line, LyricAlternateText, LyricBackgroundVocal, LyricData, Word } from '../../types';
 import { ensureLyricDataRenderHints } from './renderHints';
 import { isValidWordSegmentation } from './wordSegmentation';
 
@@ -117,6 +117,35 @@ const isValidBackgroundVocal = (value: unknown): value is LyricBackgroundVocal =
 
 const optionalString = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
+// Editing a phrase traverses nested timings on every track, including backing voices.
+const sanitizeSyllables = <T extends Word | LyricAlternateText>(item: T): T => {
+    if (item.syllables === undefined) return item;
+    const copy = { ...item };
+    if (!Array.isArray(item.syllables) || !item.syllables.every(isValidWord)) {
+        delete copy.syllables;
+        return copy;
+    }
+    copy.syllables = item.syllables.map(part => {
+        if (part.ruby === undefined || (Array.isArray(part.ruby) && part.ruby.every(isValidWord))) return part;
+        const { ruby: _ruby, ...rest } = part;
+        return rest;
+    });
+    return copy;
+};
+
+const sanitizeAlternates = (value: unknown): LyricAlternateText[] | undefined => {
+    if (!Array.isArray(value)) return undefined;
+    const tracks = value.filter((item): item is LyricAlternateText =>
+        isRecord(item) && typeof item.text === 'string' && typeof item.role === 'string');
+    return tracks.length ? tracks.map(sanitizeSyllables) : undefined;
+};
+
+const sanitizeVocal = (vocal: LyricBackgroundVocal): LyricBackgroundVocal => ({
+    ...vocal,
+    words: vocal.words.map(sanitizeSyllables),
+    alternateTexts: sanitizeAlternates(vocal.alternateTexts),
+});
+
 /**
  * 可选字段逐个收窄：类型不对的直接丢掉，而不是整份拒收。
  *
@@ -130,14 +159,9 @@ const sanitizeLine = (line: Line): Line => {
         autoWordSegments: _autoWordSegments,
         ...rest
     } = line as Line & Record<string, unknown>;
-    const words = rest.words.map(word => (
-        word.syllables !== undefined && !(Array.isArray(word.syllables) && word.syllables.every(isValidWord))
-            ? { text: word.text, startTime: word.startTime, endTime: word.endTime }
-            : word
-    ));
     const result: Line = {
         ...rest,
-        words,
+        words: rest.words.map(sanitizeSyllables),
         endTime: Math.max(rest.endTime, rest.startTime),
     };
 
@@ -148,14 +172,12 @@ const sanitizeLine = (line: Line): Line => {
     if (isValidWordSegmentation(result.fullText, wordSegments as string[] | undefined)) {
         result.wordSegments = wordSegments as string[];
     }
-    if (Array.isArray(alternateTexts)) {
-        const kept = alternateTexts.filter(item => isRecord(item) && typeof item.text === 'string' && typeof item.role === 'string');
-        if (kept.length > 0) result.alternateTexts = kept as Line['alternateTexts'];
-    }
-    if (isValidBackgroundVocal(backgroundVocal)) result.backgroundVocal = backgroundVocal;
+    const tracks = sanitizeAlternates(alternateTexts);
+    if (tracks) result.alternateTexts = tracks;
+    if (isValidBackgroundVocal(backgroundVocal)) result.backgroundVocal = sanitizeVocal(backgroundVocal);
     if (Array.isArray(backgroundVocals)) {
         const kept = backgroundVocals.filter(isValidBackgroundVocal);
-        if (kept.length > 0) result.backgroundVocals = kept;
+        if (kept.length > 0) result.backgroundVocals = kept.map(sanitizeVocal);
     }
     return result;
 };
