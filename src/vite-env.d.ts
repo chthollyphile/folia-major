@@ -3,6 +3,7 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { ProjectContributor } from './utils/projectContributors';
 import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
 import type { WallpaperTextInputApi, WallpaperTextInputOverlayApi } from './types/wallpaperTextInput';
 
@@ -25,6 +26,8 @@ declare global {
   const __LYRIC_FALLBACK_PLATFORMS__: string[];
   /** Every platform the anonymous lyric fallback knows (shared/lyricFallbackHosts.mjs), carried by this build or not. */
   const __LYRIC_FALLBACK_KNOWN_PLATFORMS__: string[];
+  /** Contributors injected at build time from CONTRIBUTORS.md. */
+  const __CONTRIBUTORS__: readonly ProjectContributor[];
 
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {

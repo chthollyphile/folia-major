@@ -12,6 +12,7 @@ import { openOutsideLink } from '../../../../utils/system/outsideLink';
 import { FoundUpdateRow } from './FoundUpdateRow';
 import { ChinaDrivesRow } from './ChinaDrivesRow';
 import { iconLabel } from './iconLabel';
+import { getProjectContributors, type ProjectContributor } from '../../../../utils/projectContributors';
 
 // src/components/modal/settings/pages/HelpPage.tsx
 // The 帮助 page, reached from the foot of the side list: two entry cards (the release notes, the
@@ -35,6 +36,8 @@ const SHORTCUTS: SettingsGroupDef = { id: 'helpShortcuts', titleKey: 'help.keybo
 const PLAYER_KEYS: SettingsGroupDef = { id: 'helpPlayerControls', titleKey: 'help.playerControls' };
 const SUPPORT: SettingsGroupDef = { id: 'helpSupport', titleKey: 'aiHelp.title' };
 const ABOUT: SettingsGroupDef = { id: 'helpAbout', titleKey: 'help.version' };
+const CONTRIBUTORS: SettingsGroupDef = { id: 'helpContributors', titleKey: 'help.contributors' };
+const PROJECT_CONTRIBUTORS = getProjectContributors();
 
 /** Two columns that become one where a column would be narrower than 280px. */
 const COLUMNS_CLASS = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-x-3';
@@ -88,6 +91,38 @@ const KeyRow: React.FC<KeyRowProps> = ({ label, withPrimaryModifier, keys }) => 
         </span>
     </div>
 );
+
+const contributorInitial = (name: string) => Array.from(name.trim())[0]?.toUpperCase() ?? '?';
+
+/** One contributor chip: the build-time avatar with a text fallback, linked to their profile when known. */
+const ContributorChip: React.FC<{ contributor: ProjectContributor }> = ({ contributor }) => {
+    const content = (
+        <>
+            <span className="relative grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--st-fill)] text-[10px] font-semibold text-[color:var(--st-t2)]">
+                {contributorInitial(contributor.name)}
+                {contributor.avatar && (
+                    <img
+                        src={contributor.avatar}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={event => { event.currentTarget.style.display = 'none'; }}
+                    />
+                )}
+            </span>
+            <span className="max-w-[150px] truncate">{contributor.name}</span>
+        </>
+    );
+    const className = 'st-t-fast inline-flex min-h-8 max-w-full items-center gap-2 rounded-full bg-[var(--st-fill)] py-1 pl-1 pr-3 text-xs font-medium leading-5 text-[color:var(--st-t1)] shadow-[0_0_0_1px_var(--st-line)]';
+    return contributor.url ? (
+        <button type="button" title={contributor.name} onClick={() => { void openOutsideLink(contributor.url as string); }} className={`${className} cursor-pointer hover:bg-[var(--st-card)]`}>
+            {content}
+        </button>
+    ) : (
+        <span title={contributor.name} className={className}>{content}</span>
+    );
+};
 
 type HelpPageProps = {
     onOpenReleaseNotes: () => void;
@@ -177,6 +212,18 @@ const HelpPage: React.FC<HelpPageProps> = ({ onOpenReleaseNotes, onOpenAiHelp, o
                     </Button>
                 </Row>
             </Group>
+
+            {PROJECT_CONTRIBUTORS.length > 0 && (
+                <Group def={CONTRIBUTORS}>
+                    <ul className="flex flex-wrap gap-2 px-4 py-3">
+                        {PROJECT_CONTRIBUTORS.map((contributor, index) => (
+                            <li key={`${contributor.name}-${index}`}>
+                                <ContributorChip contributor={contributor} />
+                            </li>
+                        ))}
+                    </ul>
+                </Group>
+            )}
         </>
     );
 };

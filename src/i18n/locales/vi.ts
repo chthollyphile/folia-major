@@ -2709,6 +2709,7 @@ export default {
     "openCommandPaletteQueue": "Mở hàng đợi trong bảng lệnh",
     "browserFullscreen": "Toàn màn hình",
     "madeBy": "Dự án:",
+    "contributors": "Những người đóng góp",
     "joinCommunity": "Tham gia cộng đồng",
     "communityDiscord": "Máy chủ Discord",
     "communityDiscordHint": "Mở liên kết mời",
