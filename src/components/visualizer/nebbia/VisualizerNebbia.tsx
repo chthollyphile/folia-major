@@ -50,6 +50,10 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
     // 透出后面时（播放页透明）窗外不画，但选了水族箱时水珠里折射的还是水族箱（水母照样游，车不颠）；选了共用背景就折射街景
     const scene = nebbiaWindowScene(nebbiaTuning.behind);
     const glass = nebbiaTuning.glass;
+    // 共用背景在 WebGL 画布之外，只模糊下层，透明输出不铺底色。
+    const backdropFilter = nebbiaTuning.directWrite && seeThrough && nebbiaTuning.behind === 'backdrop' && !props.background?.transparent
+        ? `blur(${nebbiaTuning.mist * 2.4}vmin)`
+        : undefined;
 
     // 真正在画的歌：切歌时滞后于 props，免得对着还没到的歌词排版（songHandover.ts）
     const committed = useVisualizerSongCommit({ seed, lines, currentTime, readyGraceMs: 3000 });
@@ -119,7 +123,7 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
 
     return (
         <VisualizerShell theme={theme} audioPower={audioPower} audioBands={audioBands} sharedProps={props} renderBackground={seeThrough}>
-            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ background: seeThrough ? undefined : '#05070a' }}>
+            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ backdropFilter, background: seeThrough ? undefined : '#05070a' }}>
                 <div ref={hostRef} className="absolute inset-0" aria-hidden="true" {...(drawn ? {} : { [ARRIVING_MARK]: '' })} />
                 {failed && (
                     <div

@@ -309,7 +309,7 @@ export class NebbiaGl {
         // 楼群关着时不补画缓存；再打开时缓存发现位置对不上，自己整张重画。水族箱没有楼群（没有补画程序）
         const buildings = u.scenery & SCN_BUILDINGS && !this.seeThrough && bldFill && this.bld ? this.bld.update(u.time * u.bus, bldFill, this.B) : NO_BUILDINGS;
         const noiseOn = !u.directWrite && this.noise.update(noise);
-        if (fog && !this.seeThrough && (!u.directWrite || this.snow)) {
+        if (fog && !this.seeThrough) {
             gl.useProgram(fog);
             this.setScene(this.F, u);
             this.setBuildings(this.F, buildings);

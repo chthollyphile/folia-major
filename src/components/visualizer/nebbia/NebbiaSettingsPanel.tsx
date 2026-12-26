@@ -191,7 +191,7 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                     checked={resolved.directWrite}
                     onChange={directWrite => onTuningChange({ directWrite })}
                 />
-                {sliders(resolved.directWrite ? WRITING_SLIDERS.filter(([key]) => key !== 'mist') : WRITING_SLIDERS)}
+                {sliders(resolved.directWrite && transparent ? WRITING_SLIDERS.filter(([key]) => key !== 'mist') : WRITING_SLIDERS)}
                 <ToggleRow
                     label={t('options.nebbiaCredits')}
                     note={t('options.nebbiaCreditsHint')}
