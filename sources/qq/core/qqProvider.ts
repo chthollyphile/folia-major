@@ -283,8 +283,9 @@ const playCountOf = (value: unknown): number | undefined => {
 };
 
 /**
- * 歌单页上方的资料（播放数）。自建歌单带 `playCount=1` 读一首歌，播放数和这次回包一起来；收藏的、推荐的歌单
- * 已经带着播放数就不再请求，没带才读一次匿名的歌单详情。「我喜欢」、排行榜和电台没有播放数可补。
+ * 歌单页上方的资料（播放数、简介）。自建歌单带 `playCount=1` 读一首歌，播放数和这次回包一起来；别人的歌单播放数和
+ * 简介都带着就不再请求，缺一样就读一次匿名的歌单详情：推荐的两样都有，搜到的没有简介，收藏的两样都没有。
+ * 「我喜欢」、排行榜和电台没有可补的。
  * 读不到时照原样交回集合：这只是补资料，不该挡住歌单本身。
  */
 const getPlaylistDetail = async (id: string, cachedCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
@@ -307,7 +308,7 @@ const getPlaylistDetail = async (id: string, cachedCollection?: FoliumSourceColl
             const playCount = playCountOf(response?.play_cnt);
             return playCount === undefined ? collection : { ...collection, playCount };
         }
-        if (collection.playCount !== undefined) return collection;
+        if (collection.playCount !== undefined && collection.description) return collection;
         const response = await requestQq<any>('song_list_detail', { disstid: id });
         const detail = Array.isArray(response?.response?.cdlist) ? response.response.cdlist[0] : undefined;
         const playCount = playCountOf(detail?.visitnum);

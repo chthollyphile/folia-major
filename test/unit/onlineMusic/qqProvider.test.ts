@@ -2360,7 +2360,7 @@ describe('qqProvider (3.3.3 library)', () => {
             expect(requestMock).toHaveBeenCalledWith('user_playlist_detail', { tid: '70001', dirid: 5, offset: 0, limit: 1, playCount: 1 });
         });
 
-        it('reads another\'s playlist from the anonymous detail only where it has no play count yet', async () => {
+        it('reads another\'s playlist from the anonymous detail unless it has both its play count and its description', async () => {
             const favourite = normalizeQqCollection({ tid: 80001, dirId: 36, name: '收藏的歌单', songnum: 9 });
             requestMock.mockResolvedValueOnce({ response: { code: 0, cdlist: [{ dissname: '收藏的歌单', visitnum: 777, desc: '示例简介', songlist: [] }] } });
 
@@ -2374,6 +2374,26 @@ describe('qqProvider (3.3.3 library)', () => {
             await expect(qqProvider.catalog!.getPlaylistDetail!(cached.id, cached))
                 .resolves.toEqual({ ...cached, description: '第一段\n第二段' });
             expect(requestMock).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['fills the description in', { cdlist: [{ visitnum: 4321, desc: '第一段<br>第二段' }] }, { description: '第一段\n第二段' }],
+            ['leaves it out where the upstream has none', { cdlist: [{ visitnum: 4321, desc: '' }] }, {}],
+            ['leaves it out where the upstream answers no detail', { cdlist: [] }, {}],
+        ])('reads the detail of a searched playlist that has a play count but no description: %s', async (_label, response, added) => {
+            const searched = normalizeQqCollection({ dissid: 90001, dissname: '搜到的歌单', listennum: 4321 });
+            requestMock.mockResolvedValueOnce({ response });
+
+            await expect(qqProvider.catalog!.getPlaylistDetail!(searched.id, searched)).resolves.toEqual({ ...searched, ...added });
+            expect(requestMock.mock.calls).toEqual([['song_list_detail', { disstid: '90001' }]]);
+        });
+
+        it('keeps the play count of a searched playlist where its detail fails', async () => {
+            const searched = normalizeQqCollection({ dissid: 90001, dissname: '搜到的歌单', listennum: 4321 });
+            requestMock.mockRejectedValueOnce(new OnlineProviderError('network', 'QQMusicApi request failed: 502', 'qq', undefined, 502));
+
+            await expect(qqProvider.catalog!.getPlaylistDetail!(searched.id, searched)).resolves.toEqual(searched);
+            expect(requestMock).toHaveBeenCalledTimes(1);
         });
 
         it('asks nothing for the liked list, and hands the playlist back where the detail fails', async () => {
