@@ -313,7 +313,15 @@ export const applyImportedConfig = (config: any, keys: string[], theme: ConfigTh
         storeThemeSettings.setFollowSystemTheme(Boolean(config.followSystemTheme));
     }
     if (has('aiThemeDecorationsEnabled')) {
-        storeThemeSettings.handleToggleAiThemeDecorations(Boolean((config as Record<string, unknown>).aiThemeDecorationsEnabled));
+        const legacy = Boolean((config as Record<string, unknown>).aiThemeDecorationsEnabled);
+        storeThemeSettings.handleToggleAiThemeWordColors(legacy);
+        storeThemeSettings.handleToggleAiThemeLyricsIcons(legacy);
+    }
+    if (has('aiThemeWordColorsEnabled')) {
+        storeThemeSettings.handleToggleAiThemeWordColors(Boolean((config as Record<string, unknown>).aiThemeWordColorsEnabled));
+    }
+    if (has('aiThemeLyricsIconsEnabled')) {
+        storeThemeSettings.handleToggleAiThemeLyricsIcons(Boolean((config as Record<string, unknown>).aiThemeLyricsIconsEnabled));
     }
 
     // The now playing card. Applied through the store's own setters, the ones its three controls

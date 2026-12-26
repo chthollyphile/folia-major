@@ -25,7 +25,8 @@ const O = {
     temperature: option(AI, 'openaiApiTemperature', 'options.openaiApiTemperature'),
     stream: option(AI, 'openaiApiStream', 'options.openaiApiStream'),
     proxy: option(AI, 'useSystemProxyAI', 'options.useSystemProxyAI'),
-    aiThemeDecorations: option(AI_THEME, 'aiThemeDecorations', 'options.aiThemeDecorations'),
+    aiThemeWordColors: option(AI_THEME, 'aiThemeWordColors', 'options.aiThemeWordColors'),
+    aiThemeLyricsIcons: option(AI_THEME, 'aiThemeLyricsIcons', 'options.aiThemeLyricsIcons'),
 };
 export const AI_SETTINGS_OPTIONS: SettingsOptionDef[] = Object.values(O);
 
@@ -68,8 +69,10 @@ const AiKeyField: React.FC<{ value: string; saved: boolean; onChange: (key: stri
 const AiProviderSettings: React.FC = () => {
     const { t } = useTranslation();
     const { electronSettings: settings, setElectronSettings, onSaveElectronSettings, electronSaveStatus, savedAiApiKeys, savedOpenAIKeyEndpoint, onClearAiApiKey } = useSettingsPage().viewProps.desktop.model;
-    const aiThemeDecorationsEnabled = useThemeSettingsStore(state => state.aiThemeDecorationsEnabled);
-    const setAiThemeDecorations = useThemeSettingsStore(state => state.handleToggleAiThemeDecorations);
+    const aiThemeWordColorsEnabled = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
+    const aiThemeLyricsIconsEnabled = useThemeSettingsStore(state => state.aiThemeLyricsIconsEnabled);
+    const setAiThemeWordColors = useThemeSettingsStore(state => state.handleToggleAiThemeWordColors);
+    const setAiThemeLyricsIcons = useThemeSettingsStore(state => state.handleToggleAiThemeLyricsIcons);
     const preset = resolveAiProviderPreset(settings);
     const gemini = preset.protocol === 'gemini';
     const keyName: AiApiKeyName = gemini ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY';
@@ -207,8 +210,11 @@ const AiProviderSettings: React.FC = () => {
                 <Row notice={t('options.aiServiceDesc')} />
             </Group>
             <Group def={AI_THEME}>
-                <Row option={O.aiThemeDecorations} note={t('options.aiThemeDecorationsDesc')}>
-                    <Toggle checked={aiThemeDecorationsEnabled} onChange={setAiThemeDecorations} />
+                <Row option={O.aiThemeWordColors} note={t('options.aiThemeWordColorsDesc')}>
+                    <Toggle checked={aiThemeWordColorsEnabled} onChange={setAiThemeWordColors} />
+                </Row>
+                <Row option={O.aiThemeLyricsIcons} note={t('options.aiThemeLyricsIconsDesc')}>
+                    <Toggle checked={aiThemeLyricsIconsEnabled} onChange={setAiThemeLyricsIcons} />
                 </Row>
             </Group>
         </>

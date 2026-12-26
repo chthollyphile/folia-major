@@ -88,7 +88,8 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     onSaveAiTheme,
 }) => {
     const { t } = useTranslation();
-    const themeDecorationsEnabled = useThemeSettingsStore(state => state.aiThemeDecorationsEnabled);
+    const aiThemeWordColorsEnabled = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
+    const aiThemeLyricsIconsEnabled = useThemeSettingsStore(state => state.aiThemeLyricsIconsEnabled);
     // The app's own theme colours the window; the sample alone shows the theme being edited.
     const { theme: appTheme } = useSettingsKitTheme();
     const [isPaused, setIsPaused] = useState(false);
@@ -139,14 +140,14 @@ const ThemePark: React.FC<ThemeParkProps> = ({
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        }, themeDecorationsEnabled),
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
         dark: applyAiThemeDecorationPreference({
             ...safeDraft.dark,
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        }, themeDecorationsEnabled),
-    }), [safeDraft, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight, themeDecorationsEnabled]);
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
+    }), [safeDraft, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled]);
 
     const isNameValid = isDualThemeNameValid(draft);
 
