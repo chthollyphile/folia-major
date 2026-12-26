@@ -2,6 +2,7 @@
 
 exports[`config surface contract > keeps every field of the exportable visual config 1`] = `
 [
+  "aiThemeDecorationsEnabled",
   "backgroundOpacity",
   "cadenzaTuning",
   "cappellaTuning",
