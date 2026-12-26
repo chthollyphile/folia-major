@@ -1,5 +1,6 @@
 import React from 'react';
-import { QuickControlChip } from '../../shared/QuickControlChip';
+import { PenLine } from 'lucide-react';
+import { QuickControlChip, QuickControlToggle } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
 import { nebbiaBackgroundConfig, nebbiaBeatEffectOnScreen, nebbiaShowsBackground } from './nebbiaBehind';
 import NebbiaSettingsPanel, { NEBBIA_APPEAR_LABEL_KEYS, NEBBIA_FADE_LABEL_KEYS } from './NebbiaSettingsPanel';
@@ -119,16 +120,25 @@ export default defineVisualizer({
     renderQuickControls: ({ tuning, onTuningChange, t }: VisualizerQuickControlsProps<NebbiaTuning>) => {
         const ai = presetIndex(APPEAR_PRESETS, i => APPEAR_PRESETS[i].appear, tuning.appear);
         const fi = presetIndex(FADE_PRESETS, i => FADE_PRESETS[i].fade, tuning.fade);
-        const appear = t(ai >= 0 ? APPEAR_PRESETS[ai].labelKey : 'options.nebbiaCustom');
-        const fade = t(fi >= 0 ? FADE_PRESETS[fi].labelKey : 'options.nebbiaCustom');
+        const appear = tuning.directWrite ? t(NEBBIA_APPEAR_LABEL_KEYS.write) : t(ai >= 0 ? APPEAR_PRESETS[ai].labelKey : 'options.nebbiaCustom');
+        const fade = tuning.directWrite ? t('options.nebbiaDirectFade') : t(fi >= 0 ? FADE_PRESETS[fi].labelKey : 'options.nebbiaCustom');
         return (
             <>
+                <QuickControlToggle
+                    active={tuning.directWrite}
+                    label={t('options.nebbiaDirectWrite')}
+                    onToggle={() => onTuningChange({ directWrite: !tuning.directWrite })}
+                >
+                    <PenLine size={14} />
+                </QuickControlToggle>
                 <QuickControlChip
+                    disabled={tuning.directWrite}
                     label={appear}
                     title={`${t('options.nebbiaAppear')}: ${appear}`}
                     onClick={() => onTuningChange({ appear: APPEAR_PRESETS[(ai + 1) % APPEAR_PRESETS.length].appear })}
                 />
                 <QuickControlChip
+                    disabled={tuning.directWrite}
                     label={fade}
                     title={`${t('options.nebbiaFade')}: ${fade}`}
                     onClick={() => onTuningChange({ fade: FADE_PRESETS[(fi + 1) % FADE_PRESETS.length].fade })}

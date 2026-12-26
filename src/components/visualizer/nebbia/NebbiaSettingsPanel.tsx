@@ -127,7 +127,7 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
         <SliderRow
             key={key}
             {...drag}
-            label={t(labelKey)}
+            label={t(resolved.directWrite && key === 'refog' ? 'options.nebbiaDirectFade' : labelKey)}
             value={resolved[key]}
             min={NEBBIA_LIMITS[key].min}
             max={NEBBIA_LIMITS[key].max}
@@ -177,7 +177,7 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                 {/* 街景的雨只画在聚光灯光柱里（被照亮的雨丝），聚光灯关着或强度为 0 时这项看不出来；水族箱的细气泡不看聚光灯；雪窗或雪夜街道时街景窗外不下雨，这项不管用 */}
                 <Row label={t(rainKey)} note={t(`${rainKey}Hint`)}>
                     <Segmented<NebbiaTuning['rain']>
-                        disabled={resolved.behind === 'backdrop' || (!aquarium && (resolved.glass === 'snow' || snowNight || !resolved.scenery.includes('spot') || resolved.spot <= 0))}
+                        disabled={resolved.behind === 'backdrop' || (!aquarium && ((!resolved.directWrite && resolved.glass === 'snow') || snowNight || !resolved.scenery.includes('spot') || resolved.spot <= 0))}
                         value={resolved.rain}
                         options={NEBBIA_RAIN.map(rain => ({ value: rain, label: t(`${rainKey}_${rain}`) }))}
                         onChange={rain => onTuningChange({ rain })}
@@ -185,7 +185,13 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                 </Row>
             </Group>
             <Group def={WRITING_GROUP}>
-                {sliders(WRITING_SLIDERS)}
+                <ToggleRow
+                    label={t('options.nebbiaDirectWrite')}
+                    note={t('options.nebbiaDirectWriteHint')}
+                    checked={resolved.directWrite}
+                    onChange={directWrite => onTuningChange({ directWrite })}
+                />
+                {sliders(resolved.directWrite ? WRITING_SLIDERS.filter(([key]) => key !== 'mist') : WRITING_SLIDERS)}
                 <ToggleRow
                     label={t('options.nebbiaCredits')}
                     note={t('options.nebbiaCreditsHint')}
@@ -193,26 +199,32 @@ const NebbiaSettingsPanel: React.FC<VisualizerSettingsPanelProps<NebbiaTuning>> 
                     onChange={credits => onTuningChange({ credits })}
                 />
             </Group>
-            <Group def={APPEAR_GROUP} foot={t('options.nebbiaAppearHint')}>
-                {toggles(NEBBIA_APPEAR_STYLES, resolved.appear, NEBBIA_APPEAR_LABEL_KEYS, appear => ({ appear }))}
-            </Group>
-            <Group def={FADE_GROUP} foot={t('options.nebbiaFadeHint')}>
-                {toggles(NEBBIA_FADE_STYLES, resolved.fade, NEBBIA_FADE_LABEL_KEYS, fade => ({ fade }))}
-            </Group>
+            {!resolved.directWrite && (
+                <Group def={APPEAR_GROUP} foot={t('options.nebbiaAppearHint')}>
+                    {toggles(NEBBIA_APPEAR_STYLES, resolved.appear, NEBBIA_APPEAR_LABEL_KEYS, appear => ({ appear }))}
+                </Group>
+            )}
+            {!resolved.directWrite && (
+                <Group def={FADE_GROUP} foot={t('options.nebbiaFadeHint')}>
+                    {toggles(NEBBIA_FADE_STYLES, resolved.fade, NEBBIA_FADE_LABEL_KEYS, fade => ({ fade }))}
+                </Group>
+            )}
             <Group def={LAYOUT_GROUP} foot={t('options.nebbiaLayoutsHint')}>
                 {toggles(NEBBIA_LAYOUTS, resolved.layouts, LAYOUT_LABEL_KEYS, layouts => ({ layouts }))}
             </Group>
             <Group def={WINDOW_GROUP}>{sliders(aquarium ? AQUA_WINDOW_SLIDERS : WINDOW_SLIDERS)}{snowNight && sliders(SNOW_GROUND_SLIDERS)}</Group>
-            <Group def={GLASS_GROUP}>
-                <Row label={t('options.nebbiaGlassStyle')} note={t('options.nebbiaGlassHint')}>
-                    <Segmented<NebbiaTuning['glass']>
-                        value={resolved.glass}
-                        options={NEBBIA_GLASS.map(glass => ({ value: glass, label: t(`options.nebbiaGlass_${glass}`) }))}
-                        onChange={glass => onTuningChange({ glass })}
-                    />
-                </Row>
-                {sliders(GLASS_SLIDERS[resolved.glass])}
-            </Group>
+            {!resolved.directWrite && (
+                <Group def={GLASS_GROUP}>
+                    <Row label={t('options.nebbiaGlassStyle')} note={t('options.nebbiaGlassHint')}>
+                        <Segmented<NebbiaTuning['glass']>
+                            value={resolved.glass}
+                            options={NEBBIA_GLASS.map(glass => ({ value: glass, label: t(`options.nebbiaGlass_${glass}`) }))}
+                            onChange={glass => onTuningChange({ glass })}
+                        />
+                    </Row>
+                    {sliders(GLASS_SLIDERS[resolved.glass])}
+                </Group>
+            )}
             <Group def={RENDER_GROUP}>
                 <LyricRenderQualityRows
                     value={resolved.render}

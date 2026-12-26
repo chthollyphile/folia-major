@@ -84,7 +84,7 @@ uniform sampler2D uFogBlur, uFogGlow;
 uniform bool uNoiseOn; uniform sampler2D uNoise;
 // 透明（窗外是共用背景或桌面）：不画窗外，输出预乘的透明度。雾是一层半透明的雾，擦开的地方全透明，
 // 光（聚光灯、擦痕边、水珠高光）只加颜色不加不透明度，叠在后面的东西上。雾的颜色跟主题日夜：日间乳白、夜间深色
-uniform bool uSeeThrough; uniform vec3 uMistTint;
+uniform bool uSeeThrough, uDirectWrite; uniform vec3 uMistTint;
 ${STATIC_NOISE}
 void main() {
   // 颠簸：玻璃上的东西（雾、擦痕、水珠）跟车身一起晃，窗外晃得更多
@@ -92,6 +92,15 @@ void main() {
   vec2 px = gv * uRes;
   float aspect = uRes.x / uRes.y;
   vec2 q = vec2(sv.x * aspect, sv.y);
+  if (uDirectWrite) {
+    float ink = smoothstep(0.12, 0.87, texture(uMask, vUv).r);
+    bool light = uMistTint.r > 0.5;
+    vec3 pen = light ? vec3(0.065, 0.094, 0.14) : vec3(1.0, 0.985, 0.93);
+    float rim = texture(uMask, vUv - vec2(1.0, 2.0) / uRes).r * 0.42 * (1.0 - ink);
+    vec4 textInk = vec4(pen * ink + vec3(light ? rim : 0.0), ink + rim);
+    outColor = uSeeThrough ? textInk : vec4(textInk.rgb + scene(q, 0.003) * (1.0 - textInk.a), 1.0);
+    return;
+  }
   // 擦痕边缘：细噪声让边缘毛糙，大块噪声让重新起雾时一片片回来
   vec3 nz = uNoiseOn ? texture(uNoise, px / uRes).rgb : staticNoise(px);
   float fine = nz.r, blotch = nz.g;

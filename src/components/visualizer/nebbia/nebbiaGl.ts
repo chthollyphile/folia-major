@@ -28,7 +28,7 @@ const PALETTE_UNIFORMS = ['uSky0', 'uSky1', 'uLa', 'uLb', 'uLc'];
 // 水族箱的（uJelly 这些）在街景的程序里取不到位置，设了也没事
 const SCENE_UNIFORMS = ['uRes', 'uSceneShift', 'uTime', 'uBus', 'uNeon', 'uSnowNight', 'uDay', 'uSnowLight', ...PALETTE_UNIFORMS, 'uSpotSrc', 'uSpotSrc2', 'uSpotTgt', 'uSpotR', 'uSpotI', 'uScenery', 'uBldOn', 'uBldGeo',
     'uJelly', 'uJellyC', 'uJellyN', 'uBubbles', 'uSway', 'uBurst', 'uBurstN', 'uBeatRows', 'uWeedIdle'];
-const MAIN_UNIFORMS = [...SCENE_UNIFORMS, 'uDewGlint', 'uMist', 'uEdge', 'uRefract', 'uGlint', 'uGlassShift', 'uBreathOn', 'uBreathThick', 'uNoiseOn', 'uSeeThrough', 'uMistTint'];
+const MAIN_UNIFORMS = [...SCENE_UNIFORMS, 'uDewGlint', 'uMist', 'uEdge', 'uRefract', 'uGlint', 'uGlassShift', 'uBreathOn', 'uBreathThick', 'uNoiseOn', 'uSeeThrough', 'uMistTint', 'uDirectWrite'];
 
 /** uScenery 里楼群那一位（nebbiaFrameUniforms.ts 的 SCENERY_BITS），和关着时给着色器的楼群缓存状态。 */
 const SCN_BUILDINGS = 1;
@@ -299,17 +299,17 @@ export class NebbiaGl {
             else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
             this.breathVersion = breath.version; this.breathW = c.width; this.breathH = c.height;
         }
-        this.renderDrops(this.drop, drops);
+        if (!u.directWrite) this.renderDrops(this.drop, drops);
         // 雾上水珠没变（凝露的冷凝水珠隔一阵才更新）时纹理留着上次的
-        if (fieldChanged || !this.fieldValid) {
+        if (!u.directWrite && (fieldChanged || !this.fieldValid)) {
             this.renderDrops(this.field, field);
             this.fieldValid = this.spriteReady;
         }
         gl.bindVertexArray(this.quadVao);
         // 楼群关着时不补画缓存；再打开时缓存发现位置对不上，自己整张重画。水族箱没有楼群（没有补画程序）
         const buildings = u.scenery & SCN_BUILDINGS && !this.seeThrough && bldFill && this.bld ? this.bld.update(u.time * u.bus, bldFill, this.B) : NO_BUILDINGS;
-        const noiseOn = this.noise.update(noise);
-        if (fog && !this.seeThrough) {
+        const noiseOn = !u.directWrite && this.noise.update(noise);
+        if (fog && !this.seeThrough && (!u.directWrite || this.snow)) {
             gl.useProgram(fog);
             this.setScene(this.F, u);
             this.setBuildings(this.F, buildings);
@@ -323,6 +323,7 @@ export class NebbiaGl {
         gl.uniform2fv(U.uGlassShift, u.glassShift);
         gl.uniform1i(U.uBreathOn, breath ? 1 : 0);
         gl.uniform1i(U.uNoiseOn, noiseOn ? 1 : 0);
+        gl.uniform1i(U.uDirectWrite, u.directWrite ? 1 : 0);
         gl.uniform3fv(U.uMistTint, this.mistTint);
         gl.viewport(0, 0, this.canvas.width, this.canvas.height);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

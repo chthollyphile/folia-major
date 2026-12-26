@@ -42,10 +42,14 @@ export const nebbiaShowsBackground = (tunings: VisualizerTuningBundle) => (
  * 「疏雨轻车」的雨打在雨窗玻璃上、车只在不画水族箱时颠：雪夜街道归风雪行车，画水族箱又不是雨窗时两样都没有，都不算（不为它分离音轨）；
  * 播放页透明时透出后面，水珠里折射的还是选的窗外（水族箱照样算），所以不看页面透不透明。
  */
-export const nebbiaBeatEffectOnScreen = (effectId: string, tunings: VisualizerTuningBundle) => {
-    const { behind, glass } = nebbiaTuning.read(tunings);
+export const nebbiaBeatEffectOnScreen = (effectId: string, tunings: VisualizerTuningBundle, pageTransparent = false) => {
+    const { behind, glass, directWrite } = nebbiaTuning.read(tunings);
+    // 透明时直接书写没有折射或玻璃颠簸，只有雪夜的独立雪花层还在。
+    if (directWrite && (behind === 'backdrop' || pageTransparent)) {
+        return behind === 'snowNight' && effectId === BEAT_EFFECT_IDS.nebbiaSnowRide;
+    }
     if (effectId === BEAT_EFFECT_IDS.nebbiaAquaBeat) return behind === 'aquarium';
     if (effectId === BEAT_EFFECT_IDS.nebbiaSnowRide) return behind === 'snowNight';
-    if (effectId === BEAT_EFFECT_IDS.nebbiaDrizzleRide) return behind !== 'snowNight' && (behind !== 'aquarium' || glass === 'rain');
+    if (effectId === BEAT_EFFECT_IDS.nebbiaDrizzleRide) return behind !== 'snowNight' && (behind !== 'aquarium' || (!directWrite && glass === 'rain'));
     return true;
 };

@@ -582,6 +582,7 @@ export type CommandPaletteVisualizerContext = {
     setNomandBackgroundTuning: (patch: Partial<NomandBackgroundTuning>) => void;
     /** 雾笺: the next window scene (the front glass changes to that scene's usual pair, as in its settings) and the next front glass; each returns what it switched to. */
     cycleNebbiaBehind: () => NebbiaBehind;
+    toggleNebbiaDirectWrite: () => void;
     cycleNebbiaGlass: () => NebbiaGlass;
     /** The built-in video layer behind the lyrics. */
     toggleVideoLayer: () => void;

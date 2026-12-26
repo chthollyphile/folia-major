@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NebbiaSourceLine } from '@/components/visualizer/nebbia/nebbiaChars';
+import { buildNebbiaLines, type NebbiaSourceLine } from '@/components/visualizer/nebbia/nebbiaChars';
 import { measureGlyph, type Glyph, type Pt } from '@/components/visualizer/nebbia/nebbiaGlyphs';
 import { buildNebbiaScene } from '@/components/visualizer/nebbia/nebbiaScene';
 import { swapLineGlyphs } from '@/components/visualizer/nebbia/nebbiaSceneUpdate';
@@ -31,6 +31,24 @@ const cache = (variantOf: (ch: string) => number) => {
 };
 
 describe('nebbia scene update', () => {
+    it('finishes even dense direct handwriting before the lyric fades', () => {
+        const direct = normalizeNebbiaTuning({ directWrite: true, appear: ['write'], writeSpeed: 0.4 });
+        const laid = buildNebbiaScene(source, cache(() => 3), direct, size, 'dense');
+        for (const line of laid) {
+            for (const c of line.chars) {
+                expect(c.wd).toBeGreaterThan(0);
+                expect(c.wt + c.wd).toBeLessThanOrEqual(line.end + 1e-6);
+            }
+        }
+    });
+
+    it('shows punctuation before the song stops even with an exit tail', () => {
+        const words = [{ text: '雪', startTime: 1.94, endTime: 2 }];
+        const lines = buildNebbiaLines([{ fullText: '雪。', words, startTime: 1, endTime: 2 }], 'last', 0, []);
+        const [last] = buildNebbiaScene(lines, cache(() => 1), { ...tuning, directWrite: true }, size, 'last');
+        expect(last.chars[1].wt + last.chars[1].wd).toBeLessThan(2);
+    });
+
     const lineOf = (ch: string) => Math.floor((ch.codePointAt(0)! - 0x4e00) / 10);
 
     it('swapping a line\'s glyphs equals a full build with those glyphs', () => {

@@ -71,6 +71,7 @@ export interface NebbiaTuning {
     rain: NebbiaRain;
     /** 最后一句唱完后在玻璃上写出曲名和歌手（nebbiaCredits.ts）。 */
     credits: boolean;
+    directWrite: boolean;
     /** 手写歪斜：整字转动、上下错落、整行倾斜。 */
     jitter: number;
     /** 手写变形：字形斜切胖瘦、笔画长短偏移、手抖。 */
@@ -163,6 +164,7 @@ export const DEFAULT_NEBBIA_TUNING: NebbiaTuning = {
     glass: 'rain',
     scenery: [...NEBBIA_SCENERY],
     rain: 'slant',
+    directWrite: false,
     credits: true,
     jitter: 0.6,
     warp: 0.6,

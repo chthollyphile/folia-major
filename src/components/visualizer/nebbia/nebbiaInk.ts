@@ -11,6 +11,7 @@ import { putInkBead } from './nebbiaInkIce';
 // 擦痕边凝出小水珠，少数笔画写完后淌下一颗水珠、留下水痕。着色器再按噪声给遮罩取阈值，边缘毛糙。
 
 export interface InkContext {
+    directWrite?: boolean;
     ctx: NebbiaSegments;
     motion: NebbiaGlassMotion;
     strokeWidth: number;
@@ -119,7 +120,7 @@ export const drawChar = (ink: InkContext, c: LaidChar, T: number, clarityIn: num
     let clarity = clarityIn, beadV = beadIn;
     if (fadeIn) { const a = smooth(clamp((T - c.t) / c.appearDur)); clarity *= a; beadV *= a; }
     const wd = c.wd;
-    const gap = Math.min(0.06 / ink.writeSpeed, wd * 0.08);
+    const gap = Math.min(0.06 / ink.writeSpeed, wd * 0.08, ink.directWrite ? wd * 0.3 / g.strokes.length : Infinity);
     const inkTime = wd - gap * (g.strokes.length - 1);
     let local = T - (fadeIn ? c.t : c.wt);
     const k = MASK_SCALE, cs = Math.cos(c.rot), sn = Math.sin(c.rot);
@@ -144,7 +145,7 @@ export const drawChar = (ink: InkContext, c: LaidChar, T: number, clarityIn: num
         }
         if (ink.sweeps && !fadeIn && p > 0 && p < 1) pushPen(ink.sweeps, c, st, drawn, width);
         if (ink.wet && !fadeIn && drawn > 0 && beadV > 0.3) pushWet(ink.wet, c, st, drawn, width);
-        if (!fadeIn) {
+        if (!fadeIn && !ink.directWrite) {
             for (const b of c.beads[si]) {
                 if (b.s > drawn) break;
                 const br = b.r * beadScale;

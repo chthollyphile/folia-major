@@ -99,13 +99,24 @@ const scheduleWrite = (cs: LaidChar[], nat: number[], k: number) => {
  * 书写的两种（手指书写、哈气后书写）开着几种就按种子挑一种；慢慢显现也开着时，压到 0.3 倍都写不完的句子改成慢慢显现，
  * 只开慢慢显现就句句显现。
  */
-const applyAppear = (line: LaidLine, tuning: NebbiaTuning, idx: number, seed: number) => {
+const applyAppear = (line: LaidLine, tuning: NebbiaTuning, idx: number, seed: number, writeEnd = line.end) => {
     const kinds = tuning.appear.filter(a => a !== 'fade');
     const canFade = tuning.appear.includes('fade');
     const kind = kinds.length ? kinds[Math.floor(createVisualizerRng((seed + idx * 613 + 11) >>> 0)() * kinds.length)] : null;
     line.appearBreathAt = Infinity; line.appearBreathUntil = Infinity;
     const cs = line.chars.filter(c => c.glyph);
     const nat = cs.map(c => naturalWriteTime(c.glyph!, tuning.writeSpeed));
+    // 直接手写允许相邻字并写。顺写的最低速度在快句里可能把末字推到淡出以后。
+    if (tuning.directWrite) {
+        const finish = writeEnd - Math.min(0.06, Math.max(0, writeEnd - line.t) * 0.1);
+        const latest = finish - Math.min(0.12, Math.max(0, finish - line.t) * 0.4);
+        cs.forEach((c, i) => {
+            c.appearDur = 0;
+            c.wt = Math.min(c.t, latest);
+            c.wd = Math.max(0.001, Math.min(nat[i], Math.max(0.25, c.d), finish - c.wt));
+        });
+        return;
+    }
     const until = Math.max(line.next, line.end);
     let k = 1;
     if (scheduleWrite(cs, nat, 1).end > until) {
@@ -208,7 +219,7 @@ export const finishNebbiaScene = (
     laid.forEach((line, li) => {
         if (frozen(li)) return;
         line.fogAt = fogAt(li); line.yieldAt = Infinity; line.breathAt = Infinity; line.breathUntil = Infinity; line.breathDur = NEBBIA_FIXED.breathSpread;
-        applyAppear(line, tuning, li, seedHash);
+        applyAppear(line, tuning, li, seedHash, source[li].writeEnd);
     });
     alignCredits(laid, source, frozen);
     // 让位：后面第一句和这句重叠、且在这句（多留之后）消失前开始的，记下它开始的时刻。

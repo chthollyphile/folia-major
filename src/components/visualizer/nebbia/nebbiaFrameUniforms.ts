@@ -25,6 +25,7 @@ export const nebbiaFrameUniforms = (
     const asp = W / H;
     const srcY = aqua ? -0.04 : 0.595;
     return {
+        directWrite: t.directWrite,
         time,
         mist: t.mist, edge: NEBBIA_FIXED.edge, refract: NEBBIA_FIXED.refract, bus: t.busSpeed, glint: NEBBIA_FIXED.glint, neon: t.neon,
         glassShift: [-sx * 0.35 / W, -sy * 0.35 / H], sceneShift: [-sx / W, -sy / H],

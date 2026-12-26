@@ -591,6 +591,9 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "min": 0.5,
       "type": "number",
     },
+    "directWrite": {
+      "type": "boolean",
+    },
     "doodle": {
       "max": 1,
       "min": 0,

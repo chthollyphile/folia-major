@@ -144,6 +144,9 @@ export const visualizerCommands: CommandPaletteCommand[] = [
             return true;
         },
     }),
+    createToggleCommand('visualizer-nebbia-direct-write', 'visualizer', 'Nebbia: Direct handwriting', 'Write lyrics without fogged glass', ['nebbia', 'handwriting', '雾笺', '直接手写'], context => context.visualizer.toggleNebbiaDirectWrite(), {
+        isAvailable: context => context?.visualizer.visualizerMode === 'nebbia',
+    }),
     createToggleCommand('video-layer-toggle', 'visualizer', 'Video layer behind lyrics', 'Show or hide the muted video layer behind the lyrics', ['video layer', 'background video', 'video behind lyrics', '视频层', '背景视频', '歌词后方视频'], context => context.visualizer.toggleVideoLayer()),
     defineCommand({
         id: 'video-layer-pick',

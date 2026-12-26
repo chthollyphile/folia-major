@@ -12,6 +12,7 @@ import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import { useLyricRenderQuality } from '../renderQuality/useLyricRenderQuality';
+import { nebbiaRenderTuning } from './tuning';
 import { NebbiaRuntime } from './createNebbiaRuntime';
 import { nebbiaSeesThrough, nebbiaWindowScene } from './nebbiaBehind';
 import { DEFAULT_NEBBIA_TUNING, type NebbiaTuning } from './types';
@@ -30,8 +31,9 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
         showText = true, lyricsFontScale = 1, staticMode = false, paused = false, seed = 'nebbia', songTitle, songArtist,
         isPlayerChromeHidden = false, hideTranslationSubtitle = false, isPreviewMode = false,
         subtitleOverlayLayout, subtitleTheme, subtitleFontScale, subtitleOverlayOpacity, subtitleOverlayBackground, subtitleUpcomingLyricsBlur,
-        isDaylight = false, nebbiaTuning = DEFAULT_NEBBIA_TUNING,
+        isDaylight = false, nebbiaTuning: saved = DEFAULT_NEBBIA_TUNING,
     } = props;
+    const nebbiaTuning = useMemo(() => nebbiaRenderTuning(saved), [saved]);
     const { t } = useTranslation();
     const hostRef = useRef<HTMLDivElement>(null);
     const runtimeRef = useRef<NebbiaRuntime | null>(null);

@@ -1,7 +1,7 @@
 import { readStoredTuning } from '../../../stores/visualizerSettingsPersistence';
 import { nebbiaWindowScene } from './nebbiaBehind';
 import { canRenderFogToFloat, NebbiaProgramBuild } from './nebbiaPrograms';
-import nebbiaTuning from './tuning';
+import nebbiaTuning, { nebbiaRenderTuning } from './tuning';
 
 // src/components/visualizer/nebbia/nebbiaShaderWarmup.ts
 // 启动时预先编雾笺的着色器（entry.tsx 的 prewarm：保存的歌词样式是雾笺时应用一启动就调，否则首屏出来后空闲时调）。在一个不上屏的
@@ -37,7 +37,7 @@ export const warmNebbiaShaders = (): void => {
     const { defaults, storage } = nebbiaTuning;
     const saved = storage ? readStoredTuning({ defaults, storage }) : defaults;
     const scene = nebbiaWindowScene(saved.behind);
-    const build = new NebbiaProgramBuild(gl, canRenderFogToFloat(gl), scene, saved.glass);
+    const build = new NebbiaProgramBuild(gl, canRenderFogToFloat(gl), scene, nebbiaRenderTuning(saved).glass);
     const finish = (outcome: string, error?: unknown) => {
         gl.getExtension('WEBGL_lose_context')?.loseContext();
         const ms = Math.round(performance.now() - startedAt);

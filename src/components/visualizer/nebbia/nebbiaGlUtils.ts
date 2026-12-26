@@ -3,6 +3,7 @@
 
 export interface Tex { t: WebGLTexture; unit: number; fb?: WebGLFramebuffer }
 export interface NebbiaUniforms {
+    directWrite: boolean;
     time: number; mist: number; edge: number; refract: number; bus: number; glint: number; neon: number;
     glassShift: [number, number]; sceneShift: [number, number];
     spotSrc: [number, number]; spotSrc2: [number, number]; spotTgt: [number, number]; spotR: number; spotI: number;

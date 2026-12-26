@@ -22,6 +22,8 @@ export interface NebbiaSourceLine {
     words: number[][];
     t: number;
     end: number;
+    /** 退场可晚于唱完，主体书写不能占用这段时间。 */
+    writeEnd?: number;
     /** 下一句开始的时间，最后一句是 Infinity。 */
     next: number;
     /** 片尾的曲名、歌手（nebbiaCredits.ts），歌词没有。 */
@@ -101,6 +103,6 @@ export const buildNebbiaLines = (
             chars.push({ ch: ' ', t: at, d: 0 }, { ch: ICON_PREFIX + doodles[Math.floor(rng() * doodles.length)], t: at + 0.08, d: 1.1 });
             words.push([chars.length - 1]);
         }
-        return { chars, words, t: line.startTime, end, next };
+        return { chars, words, t: line.startTime, end, writeEnd: line.endTime, next };
     });
 };
