@@ -92,6 +92,25 @@ const buildCustomFontFamilyStack = (theme: Pick<Theme, 'fontFamily' | 'fontFamil
         .filter((fontFamily): fontFamily is string => Boolean(fontFamily));
 };
 
+// Whether a `loadingdone` event brought a face of one of the families in this CSS font stack.
+const loadEventHasFamilyOf = (event: Event | undefined, fontStack: string) => {
+    const faces = (event as { fontfaces?: readonly { family: string }[] } | undefined)?.fontfaces;
+    if (!faces?.length) return false;
+    const stack = new Set(fontStack.split(',').map(family => normalizeFontFamilyName(family).toLocaleLowerCase()));
+    return faces.some(face => stack.has(normalizeFontFamilyName(face.family).toLocaleLowerCase()));
+};
+
+/**
+ * Whether a `loadingdone` should make text drawn with the theme's font be drawn again: the font has just
+ * become usable (`wasReady` false, `ready` true), or the event brought one of the stack's families.
+ * `document.fonts.check()` is already true for a family that nothing has registered yet (the text falls
+ * back), so a family that turns up after first use - an uploaded lyric font restored at start-up - is only
+ * seen in the event. Glyph caches that trace the font (Nebbia, Metaphor) use this to know they are stale.
+ */
+export const themeFontArrived = (ready: boolean, wasReady: boolean, event: Event | undefined, fontStack: string) => (
+    ready && (!wasReady || loadEventHasFamilyOf(event, fontStack))
+);
+
 export const getBuiltinThemeFontStack = (fontStyle: Theme['fontStyle']) => {
     return BUILTIN_FONT_STACKS[fontStyle] ?? BUILTIN_FONT_STACKS.sans;
 };

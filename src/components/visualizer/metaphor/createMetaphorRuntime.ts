@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import type { Line, LyricRenderScale, Theme } from '../../../types';
-import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
+import { resolveThemeFontStack, resolveThemeFontWeight, themeFontArrived } from '../../../utils/fontStacks';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { getBeatEffectStrength, getBeatFxEvents, getBeatFxTrackScale, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
@@ -417,11 +417,12 @@ export class MetaphorRuntime {
         this.options.onContextLost();
     };
 
-    // 别的字体加载完也会触发：只在主题字体刚变成可用时重排（之前画的是回退字体）
-    private handleFontsLoaded = () => {
+    // 别的字体加载完也会触发：只在主题字体刚变成可用、或者事件带来了主题字体时重排（之前画的是回退字体）。
+    // check() 对还没注册的字体也是 true，晚到的主题字体（启动时恢复的上传字体）只能从事件里认
+    private handleFontsLoaded = (event?: Event) => {
         if (this.disposed) return;
         const ready = this.glyphs.fontReady();
-        const arrived = ready && !this.fontReady;
+        const arrived = themeFontArrived(ready, this.fontReady, event, resolveThemeFontStack(this.theme));
         this.fontReady = ready;
         if (!arrived) return;
         this.glyphs.clear();
