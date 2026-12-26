@@ -1,4 +1,4 @@
-import { Feather, Images, MonitorPlay, PenLine, SlidersHorizontal, Smartphone, Snowflake } from 'lucide-react';
+import { Images, Languages, Palette, PenLine, Snowflake } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 // src/components/modal/newFeaturesRelease.ts
@@ -18,15 +18,13 @@ type NewFeaturesRelease = {
 
 // Defines the current release's cards; their localized text lives under i18nKey in every locale.
 export const NEW_FEATURES_RELEASE: NewFeaturesRelease = {
-    i18nKey: 'releaseNotes.v0_8_5',
-    majorUpdate: { codename: 'Neve' },
+    i18nKey: 'releaseNotes.v0_8_6',
+    majorUpdate: { codename: 'Neve', servicePack: 1 },
     features: [
-        { id: 'fiaEditor', icon: SlidersHorizontal },
-        { id: 'miro', icon: Feather },
-        { id: 'handwriting', icon: PenLine },
-        { id: 'snowRide', icon: Snowflake },
-        { id: 'localCovers', icon: Images },
-        { id: 'remotePlayback', icon: Smartphone },
-        { id: 'windowsMedia', icon: MonitorPlay },
+        { id: 'miroSnow', icon: Snowflake },
+        { id: 'miroTranslation', icon: Languages },
+        { id: 'miroColors', icon: Palette },
+        { id: 'nebbiaGlass', icon: PenLine },
+        { id: 'modPreview', icon: Images },
     ],
 };

@@ -5040,6 +5040,29 @@ export default {
         "description": "Setelah masuk, playlist pribadi buatan Anda kini dapat memuat lagu dengan paging sungguhan. Backend yang di-host sendiri harus memakai qq-music-api 3.1.2 atau lebih baru; backend lama beralih otomatis, dan playlist yang tidak dapat dibaca kini menjelaskan bahwa playlist itu tidak publik, alih-alih tampil kosong tanpa keterangan."
       }
     },
+    "v0_8_6": {
+      "intro": "Selamat datang di 0.8.6, Neve Update SP1. Saksikan Miro menulis terjemahan lirik goresan demi goresan di jalan bersalju pada malam hari.",
+      "miroSnow": {
+        "title": "Miro · Jalan bersalju",
+        "description": "Tampilkan lampu jalan dan salju dari Nebbia di Miro, atau aktifkan latar transparan untuk memakai latar pilihanmu."
+      },
+      "miroTranslation": {
+        "title": "Miro · Terjemahan tulisan tangan",
+        "description": "Tukar lirik dan terjemahan agar terjemahan ditulis di baris utama dan lirik asli tampil di bawahnya. Baris tanpa terjemahan tetap menampilkan lirik asli."
+      },
+      "miroColors": {
+        "title": "Miro · Warna kertas",
+        "description": "Warnai kata kunci dan atur porsi warna tema pada kertas, riak, dan teks. Riak kini bergerak lebih lembut mengikuti musik."
+      },
+      "nebbiaGlass": {
+        "title": "Nebbia · Kaca buram",
+        "description": "Tulisan tangan langsung mempertahankan latar buram tanpa bekas usapan dan tetesan air. Sesuaikan ketebalan kabut untuk mengatur keburaman."
+      },
+      "modPreview": {
+        "title": "Pasar mod · Pratinjau",
+        "description": "Deskripsi mod kini mendukung gambar dan tabel. Buka tab pratinjau untuk memperbesar gambar jika tersedia."
+      }
+    },
     "v0_8_5": {
       "intro": "Selamat datang di 0.8.5, Neve Update. Nikmati lirik yang ditulis goresan demi goresan di malam bersalju dan atur waktu tiap kata di editor FIA bawaan.",
       "fiaEditor": {

@@ -5040,6 +5040,29 @@ export default {
         "description": "Sau khi đăng nhập, danh sách phát riêng tư của bạn nay có thể tải bài hát với phân trang thực tế. Máy chủ tự lưu trữ cần chạy qq-music-api 3.1.2 trở lên; phiên bản cũ hơn sẽ tự động quay về cơ chế dự phòng, và danh sách phát không đọc được sẽ báo rõ là danh sách không công khai thay vì hiển thị trống."
       }
     },
+    "v0_8_6": {
+      "intro": "Chào mừng bạn đến với 0.8.6, Neve Update SP1. Ngắm Miro viết từng nét lời dịch trên nền phố đêm tuyết rơi.",
+      "miroSnow": {
+        "title": "Miro · Phố đêm tuyết rơi",
+        "description": "Dùng ánh đèn đường và tuyết rơi của Nebbia trong Miro hoặc bật nền trong suốt để dùng hình nền riêng."
+      },
+      "miroTranslation": {
+        "title": "Miro · Viết tay lời dịch",
+        "description": "Hoán đổi lời gốc và bản dịch để viết từng nét lời dịch ở dòng chính và hiện lời gốc bên dưới. Dòng chưa có bản dịch vẫn hiện lời gốc."
+      },
+      "miroColors": {
+        "title": "Miro · Màu giấy",
+        "description": "Tô màu từ khóa và điều chỉnh mức độ áp dụng màu chủ đề cho giấy, gợn sóng và chữ. Gợn sóng chuyển động nhẹ nhàng hơn theo nhạc."
+      },
+      "nebbiaGlass": {
+        "title": "Nebbia · Kính mờ",
+        "description": "Khi viết tay trực tiếp, nền vẫn mờ nhưng không còn vệt lau và giọt nước. Điều chỉnh độ đậm của sương để thay đổi độ mờ."
+      },
+      "modPreview": {
+        "title": "Chợ mod · Xem trước",
+        "description": "Phần mô tả mod hỗ trợ hình ảnh và bảng. Nếu có ảnh xem trước, hãy mở thẻ xem trước để xem ảnh lớn hơn."
+      }
+    },
     "v0_8_5": {
       "intro": "Chào mừng bạn đến với 0.8.5, Neve Update. Ngắm lời bài hát hiện lên từng nét trong đêm tuyết và chỉnh thời gian từng từ trong trình chỉnh sửa FIA tích hợp.",
       "fiaEditor": {
