@@ -29,6 +29,7 @@ type LyricFileDialogProps = {
     isExporting: boolean;
     onExportCurrent: (format: LyricExportFormat) => void;
     onOpenBatchExport: () => void;
+    onEditFile?: () => void;
 };
 
 const LyricFileDialog: React.FC<LyricFileDialogProps> = ({
@@ -40,6 +41,7 @@ const LyricFileDialog: React.FC<LyricFileDialogProps> = ({
     isExporting,
     onExportCurrent,
     onOpenBatchExport,
+    onEditFile,
 }) => {
     const { t } = useTranslation();
     const inputRef = useRef<HTMLInputElement>(null);
@@ -56,6 +58,11 @@ const LyricFileDialog: React.FC<LyricFileDialogProps> = ({
         >
             {/* A group keeps the space a settings page has above its first card; here the sheet's header is close above it. */}
             <div data-ponder="lyric-file-dialog" className="-mt-4">
+                {onEditFile && (
+                    <Group def={{ id: 'fiaEditor', titleKey: 'fia.external' }} bare>
+                        <Row label={t('fia.external')} hint={t('fia.fileHint')} onClick={onEditFile} />
+                    </Group>
+                )}
                 {onImportChange && (
                     <Group def={IMPORT_GROUP}>
                         <Row

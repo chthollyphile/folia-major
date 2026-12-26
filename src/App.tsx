@@ -15,6 +15,7 @@ import { useReducedMotionFor } from './hooks/useReducedMotionFor';
 import AppShell from './components/app/AppShell';
 import Home from './components/app/Home';
 import PlayerPanel from './components/app/PlayerPanel';
+import { FiaEditorHost } from './components/fiaEditor/FiaEditorHost';
 import ThemeQuickEditorHost from './components/panelTab/ThemeQuickEditor';
 import AppDialogs from './components/app/dialogs/AppDialogs';
 import { useProviderSignOut } from './components/app/dialogs/useProviderSignOut';
@@ -2921,7 +2922,9 @@ export default function App() {
             <PonderHost theme={theme} isDaylight={isDaylight} />
 
             {currentView === 'player' && !(isLyricMatchOpen && isLocalPlaybackSong(currentSong)) && (
-                <PlayerPanel model={playerPanelModel} />
+                <FiaEditorHost audioRef={audioRef} listenFrom={handleMonetLyricLineSeek} toggle={togglePlay} disabled={isNowPlayingControlDisabled} isDaylight={isDaylight} preview={setLyricsStable}>
+                    <PlayerPanel model={playerPanelModel} />
+                </FiaEditorHost>
             )}
 
             <ThemeQuickEditorHost onSaveAiTheme={saveEditedAiDualTheme} onSaveCustomTheme={saveCustomDualTheme} />

@@ -65,7 +65,7 @@ const render = () => {
     act(() => root!.render(React.createElement(LocalTab, {
         currentSong: playing,
         onMatchOnline: () => {},
-        onUpdateLocalLyrics: () => {},
+        onUpdateLocalLyrics: async () => true,
         onChangeLyricsSource: () => {},
         replayGainMode: 'off',
         onChangeReplayGainMode: () => {},

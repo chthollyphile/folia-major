@@ -70,10 +70,10 @@ type UnifiedPanelPlaybackProps = {
     visualizerMode: VisualizerMode;
     onVisualizerModeChange: (mode: VisualizerMode) => void;
     onMatchOnline: () => void;
-    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => void;
+    onUpdateLocalLyrics: (content: string, isTranslation: boolean, fileName?: string) => Promise<boolean>;
     onChangeLyricsSource: (source: 'local' | 'embedded' | 'online') => void;
     onlineLyricsState: OnlineLyricsState | null;
-    onImportOnlineLyrics: (content: string, fileName: string) => void;
+    onImportOnlineLyrics: (content: string, fileName: string) => Promise<boolean>;
     onChangeOnlineLyricsSource: (source: 'online' | 'imported') => void;
     onMatchOnlineLyrics: () => void;
     onClearOnlineLyricsState: () => void;

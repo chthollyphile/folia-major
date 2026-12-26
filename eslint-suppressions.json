@@ -1954,7 +1954,7 @@
       "count": 2
     },
     "@typescript-eslint/no-misused-promises": {
-      "count": 25
+      "count": 23
     },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 7
@@ -10716,7 +10716,7 @@
   },
   "src/utils/lyrics/foliaLyricDocument.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/utils/lyrics/formatDetection.ts": {

@@ -3,6 +3,7 @@ import { RotateCcw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReplayGainMode } from '../../types';
 import LyricFileButton from './LyricFileButton';
+import { EditLyricsButton } from '../fiaEditor/EditLyricsButton';
 import LyricTimelineOffsetControl from './LyricTimelineOffsetControl';
 import ReplayGainControl, { type ReplayGainValues } from './ReplayGainControl';
 import { FactList, type Fact } from './shell/FactList';
@@ -37,7 +38,7 @@ type SourceTabProps<K extends string> = {
     onClearLyrics?: () => void;
     onMatchOnline: () => void;
     /** Left out for a song that cannot take a lyric file; the lyric file window then only exports. */
-    onImportLyrics?: (content: string, fileName: string) => void;
+    onImportLyrics?: (content: string, fileName: string) => Promise<boolean>;
     /** The gains measured for the song. */
     gainValues?: ReplayGainValues;
     replayGainMode: ReplayGainMode;
@@ -96,6 +97,7 @@ export const SourceTab = <K extends string>({
                         {lyricSources[0]?.label ?? t('localMusic.statusNone')}
                     </span>
                 )}
+                <EditLyricsButton apply={onImportLyrics} />
             </PanelRow>
             <LyricTimelineOffsetControl offsetMs={lyricTimelineOffsetMs} onOffsetChange={onLyricTimelineOffsetChange} />
             <div className="flex flex-wrap gap-2 px-1 py-2">
