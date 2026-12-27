@@ -573,7 +573,7 @@ async function matchUnderArtist(
                 sharedChorusSongId = String(song.id);
             }
         }
-        if (!hasRenderableLyrics(processed.lyrics)) return null;
+        if (processed.isPureMusic || !hasRenderableLyrics(processed.lyrics)) return null;
 
         const match = await platformMatch(source, song, processed, processed.lyrics);
         const acceptsExactNonWordByWord = options.exactMatchOnly
@@ -692,7 +692,7 @@ async function matchUnderArtist(
     // say (issue #1127). The rule lives here so every caller - playback, prefetch, a match
     // window - obeys it without repeating it.
     const ownLyrics = providerCandidate?.lyricsResult.lyrics;
-    if (providerCandidate && ownLyrics && keepsOwnWordTiming({
+    if (providerCandidate && ownLyrics && !providerCandidate.lyricsResult.isPureMusic && keepsOwnWordTiming({
         ownSource: providerCandidate.providerId,
         prefersOwn: getOnlineMusicProvider(providerCandidate.providerId)?.lyrics?.prefersOwnWordByWord === true,
         lyrics: ownLyrics,
