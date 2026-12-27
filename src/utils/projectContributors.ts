@@ -6,6 +6,7 @@ export type ProjectContributor = {
     login: string | null;
     url: string | null;
     avatar: string | null;
+    localAvatar?: string | null;
 };
 
 export const getProjectContributors = (): readonly ProjectContributor[] => (

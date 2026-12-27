@@ -63,6 +63,10 @@ test('the desktop contributor roster closes before the full-screen wall and sett
     await entry.press('Enter');
     const wall = page.locator('dialog[open]');
     const list = wall.getByRole('button', { name: 'Contributor list', exact: true });
+    const back = wall.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeVisible();
+    await expect(wall.locator('.contributor-portrait img[src$=".webp"]:visible').first()).toHaveAttribute('src', /\.webp$/);
+    expect((await back.boundingBox())!.x).toBeLessThan((await list.boundingBox())!.x);
     await list.click();
     const search = wall.getByRole('searchbox');
     await expect(search).toBeFocused();
@@ -74,6 +78,9 @@ test('the desktop contributor roster closes before the full-screen wall and sett
     await page.keyboard.press('Escape');
     await expect(wall).toHaveCount(0);
     await expect(entry).toBeVisible();
+    await page.getByText('Contributors', { exact: true }).click();
+    await back.click();
+    await expect(wall).toHaveCount(0);
 });
 
 test('one community capsule replaces the separate Discord and QQ buttons', async ({ page }) => {

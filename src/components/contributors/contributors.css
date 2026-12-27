@@ -31,6 +31,10 @@
     border-radius: inherit;
 }
 .contributor-portrait small { font: 10px monospace; opacity: .8; }
+.contributor-portrait img { visibility: hidden; }
+.contributor-portrait img[data-ready] { visibility: visible; }
+.contributor-portrait img:not([hidden]) ~ :not(img),
+.contributor-portrait img:has(~ img[data-ready]) { display: none; }
 .contributor-portrait img:not([hidden]) {
     position: absolute;
     inset: 0;
@@ -78,7 +82,7 @@
     pointer-events: none;
     background: radial-gradient(ellipse 380px 180px at top left, #061824f5, transparent);
 }
-.contributor-brand {
+.contributor-brand, .contributor-list {
     pointer-events: auto;
     display: flex;
     align-items: center;
@@ -91,8 +95,13 @@
     backdrop-filter: blur(20px);
     transition: background .2s, scale .18s;
 }
-.contributor-brand:hover { background: #153745e8; }
-.contributor-brand:active { scale: .97; }
+.contributor-list {
+    gap: 9px;
+    padding: 12px 16px;
+    border-radius: 30px 30px 8px;
+}
+.contributor-hud button:hover { background: #153745e8; }
+.contributor-hud button:active { scale: .97; }
 .contributor-console {
     position: absolute;
     left: 50%;
@@ -160,7 +169,7 @@
     100% { scale: 1; }
 }
 :root[data-reduce-motion~='uiMicroMotion'] .contributor-scene * { animation: none; transition: none; }
-:root[data-reduce-motion~='uiMicroMotion'] .contributor-scene :is(.contributor-brand,.contributor-portrait) { scale: 1; }
+:root[data-reduce-motion~='uiMicroMotion'] .contributor-scene :is(.contributor-brand,.contributor-list,.contributor-portrait) { scale: 1; }
 :root[data-reduce-motion~='uiMicroMotion'] .contributor-target:is(:hover,:focus-visible,:active) { transform: rotate(-7deg); }
 @media (max-width: 520px), (max-height: 560px) {
     .contributor-prompt { min-height: 64px; }

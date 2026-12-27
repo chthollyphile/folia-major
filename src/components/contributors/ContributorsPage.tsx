@@ -1,38 +1,44 @@
 import React, { useRef, useState } from 'react';
-import { ArrowUpRight, Check, Move, RotateCcw, Sparkles, Star, X } from 'lucide-react';
+import { motion, useIsPresent } from 'framer-motion';
+import { ArrowUpRight, Check, ChevronLeft, List, Move, RotateCcw, Sparkles, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getProjectContributors } from '../../utils/projectContributors';
 import { openOutsideLink } from '../../utils/system/outsideLink';
 import { FIELD_CLASS } from '../modal/settings/kit/TextField';
 import ConfirmDialog from '../shared/ConfirmDialog';
-import ThemedDialog from '../shared/ThemedDialog';
+import Sheet from '../shared/Sheet';
+import { kitTransition, useKitReducedMotion } from '../modal/settings/kit/motion';
 import { makeContributorOrder } from './contributorPuzzle';
 import ContributorWall from './ContributorWall';
 import { useAvatarDoublePress } from './useAvatarDoublePress';
 import './contributors.css';
 
 // Each copy on the repeating wall shares the same person and the same lit state.
-// CONTRIBUTORS.md requests 100px thumbnails. All copies of a person share the same source at each screen density.
 const people = getProjectContributors().map(person => {
-    const { avatar } = person;
-    if (!avatar?.startsWith('https://avatars.githubusercontent.com/')) return { ...person, srcSet: undefined };
-    const image = new URL(avatar);
-    image.searchParams.set('size', '256');
-    const src = image.href;
+    if (!person.avatar?.startsWith('https://avatars.githubusercontent.com/')) return { ...person, srcSet: undefined };
+    const image = new URL(person.avatar);
     image.searchParams.set('size', '512');
-    return { ...person, avatar: src, srcSet: `${src} 1x, ${image.href} 2x` };
+    const hd = image.href;
+    image.searchParams.set('size', '256');
+    // Web builds omit the local asset and keep density-based downloads.
+    if (person.localAvatar === undefined) return { ...person, avatar: image.href, srcSet: `${image.href} 1x, ${hd} 2x` };
+    return { ...person, avatar: hd, srcSet: undefined };
 });
 const nameAt = (index: number) => people[index].name;
 
+const showPortrait = (event: React.SyntheticEvent<HTMLImageElement>) => { event.currentTarget.dataset.ready = 'true'; };
+const hidePortrait = (event: React.SyntheticEvent<HTMLImageElement>) => { event.currentTarget.hidden = true; };
+
 const Portrait = ({ index }: { index: number }) => {
-    const { name, avatar, srcSet } = people[index];
+    const { name, avatar, localAvatar, srcSet } = people[index];
     const hue = Math.round(index * 137.5) % 360;
     return (
-        <span className="contributor-portrait" style={{ background: `linear-gradient(140deg,hsl(${hue} 46% 48%),hsl(${hue + 40} 54% 20%))` }}>
+        <span key={index} className="contributor-portrait" style={{ background: `linear-gradient(140deg,hsl(${hue} 46% 48%),hsl(${hue + 40} 54% 20%))` }}>
+            {localAvatar && <img src={localAvatar} alt="" draggable={false} onLoad={showPortrait} onError={hidePortrait} />}
+            {avatar && <img src={avatar} srcSet={srcSet} decoding="async" referrerPolicy="no-referrer" alt="" draggable={false}
+                onLoad={showPortrait} onError={hidePortrait} />}
             <span>{Array.from(name.trim())[0]?.toUpperCase()}</span>
             <small>{String(index + 1).padStart(2, '0')}</small>
-            {avatar && <img srcSet={srcSet} src={avatar} decoding="async" referrerPolicy="no-referrer" alt="" draggable={false}
-                onError={event => { event.currentTarget.hidden = true; }} />}
         </span>
     );
 };
@@ -78,6 +84,8 @@ const Roster = ({ lit }: { lit: Set<number> }) => {
 
 export default function ContributorsPage({ onClose }: { onClose: () => void }) {
     const { t } = useTranslation();
+    const reduced = useKitReducedMotion();
+    const isPresent = useIsPresent();
     const [order, setOrder] = useState(() => makeContributorOrder(people.length));
     const [found, setFound] = useState(0);
     const [picked, setPicked] = useState<number | null>(null);
@@ -99,7 +107,10 @@ export default function ContributorsPage({ onClose }: { onClose: () => void }) {
         setPicked(null);
     };
     return (
-        <main className="contributor-scene" aria-label={t('help.contributors')}>
+        <motion.main className="contributor-scene" aria-label={t('help.contributors')} inert={!isPresent}
+            initial={reduced ? false : { opacity: 0, scale: 1.035 }}
+            animate={{ opacity: 1, scale: 1, transition: kitTransition('unfold', reduced) }}
+            exit={{ opacity: 0, scale: 1.025, transition: kitTransition('move', reduced) }}>
             <div className="relative min-h-0 flex-1 overflow-hidden">
                 {people.length > 0 && (
                     <ContributorWall count={people.length} onPick={pick} nameAt={nameAt} isLit={index => lit.has(index)}
@@ -113,12 +124,11 @@ export default function ContributorsPage({ onClose }: { onClose: () => void }) {
                 )}
             </div>
             <header className="contributor-hud">
-                <button type="button" className="contributor-brand" aria-label={t('help.contributorList')}
-                    aria-haspopup="dialog" title={t('help.contributorList')} onClick={() => setShowRoster(true)}>
-                    <Sparkles size={25} className="text-[#bffbe0]" />
+                <button type="button" className="contributor-brand" aria-label={t('ui.back')} title={t('ui.back')} onClick={onClose}>
+                    <ChevronLeft size={24} className="shrink-0 text-[#bffbe0]" />
                     <span>
                         <span className="flex items-baseline gap-2 text-lg font-semibold">
-                            <span className="uppercase tracking-[.18em]">{t('home.foliaTab')}</span>
+                            <span className="hidden uppercase tracking-[.18em] sm:inline">{t('home.foliaTab')}</span>
                             <span className="text-sm font-medium">{t('help.contributors')}</span>
                         </span>
                         <span aria-live="polite" className="mt-1 flex items-center gap-2 text-xs tabular-nums text-[#ccffe9]">
@@ -127,8 +137,11 @@ export default function ContributorsPage({ onClose }: { onClose: () => void }) {
                         </span>
                     </span>
                 </button>
-                <button type="button" aria-label={t('ui.close')} onClick={onClose}
-                    className="pointer-events-auto grid size-10 place-items-center rounded-full border border-white/25 bg-black/45 backdrop-blur-lg hover:bg-black/70"><X size={19} /></button>
+                <button type="button" className="contributor-list" aria-label={t('help.contributorList')}
+                    aria-haspopup="dialog" aria-expanded={showRoster} title={t('help.contributorList')} onClick={() => setShowRoster(true)}>
+                    <List size={19} className="text-[#bffbe0]" />
+                    <span className="hidden text-sm font-medium sm:inline">{t('help.contributorList')}</span>
+                </button>
             </header>
             <footer className="contributor-console">
                 <div className="contributor-prompt" aria-live="polite">
@@ -167,15 +180,16 @@ export default function ContributorsPage({ onClose }: { onClose: () => void }) {
                     )}
                 </div>
             </footer>
-            <ThemedDialog isOpen={showRoster} onClose={() => setShowRoster(false)} title={t('help.contributorList')} size="m" fill>
+            <Sheet isOpen={showRoster} onClose={() => setShowRoster(false)} title={t('help.contributorList')}
+                isDaylight={false} size="m" body="fill" from={{ x: 48, y: -36 }}>
                 <Roster lit={lit} />
-            </ThemedDialog>
+            </Sheet>
             <ConfirmDialog isOpen={!!person} onClose={() => setProfile(null)}
                 title={t('help.contributorProfile', { name: person?.name })} description={person?.url}
                 onConfirm={() => {
                     if (person?.url) void openOutsideLink(person.url);
                     setProfile(null);
                 }} />
-        </main>
+        </motion.main>
     );
 }

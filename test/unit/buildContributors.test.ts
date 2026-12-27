@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { contributorAvatars } from '../../dev/build/contributorAvatars.mjs';
 import { parseContributors, readContributors } from '../../dev/build/contributors.mjs';
 
 // test/unit/buildContributors.test.ts
@@ -10,6 +11,36 @@ import { parseContributors, readContributors } from '../../dev/build/contributor
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 describe('build contributors', () => {
+    it('emits one relative desktop asset per known GitHub ID without fetching profile links', async () => {
+        const person = { avatar: 'https://avatars.githubusercontent.com/u/30263107?v=4', url: 'https://example.org' };
+        const { contributors, plugin } = await contributorAvatars([person, person, { avatar: person.url }], ROOT, true);
+        const emitFile = vi.fn();
+        plugin.generateBundle.call({ emitFile });
+        expect(emitFile).toHaveBeenCalledExactlyOnceWith({
+            type: 'asset', fileName: 'avatars/30263107.webp', source: expect.any(Uint8Array),
+        });
+        expect(contributors.map(entry => entry.localAvatar)).toEqual(['./avatars/30263107.webp', './avatars/30263107.webp', null]);
+    });
+
+    it('requests only a 256px thumbnail for a new account and keeps its remote URL on failure', async () => {
+        const person = { avatar: 'https://avatars.githubusercontent.com/u/123456789012345?size=100' };
+        const fetch = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array([255, 216, 255, 224])))
+            .mockResolvedValueOnce(new Response(null, { status: 404 }));
+        vi.stubGlobal('fetch', fetch);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const first = await contributorAvatars([person], ROOT, true);
+            expect(fetch).toHaveBeenCalledWith('https://avatars.githubusercontent.com/u/123456789012345?size=256', expect.objectContaining({ redirect: 'error' }));
+            expect(first.contributors[0].localAvatar).toBe('./avatars/123456789012345.jpg');
+            const missing = await contributorAvatars([person], ROOT, true);
+            expect(missing.contributors[0]).toEqual({ ...person, localAvatar: null });
+            expect(warn).toHaveBeenCalledOnce();
+        } finally {
+            warn.mockRestore();
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('includes a searchable account for every person, even when their homepage is a personal site', () => {
         const list = readContributors(path.join(ROOT, 'CONTRIBUTORS.md'));
         expect(list.every(person => !!person.login)).toBe(true);
