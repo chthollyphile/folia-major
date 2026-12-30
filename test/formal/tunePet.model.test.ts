@@ -54,11 +54,12 @@ interface System {
 function play(system: System, piece: Piece) {
     const lineIndex = piece.line ? ++system.line : -1;
     if (piece.seek) system.pet.seek();
+    // 一段里只有剩余时间会变。每次重放各自构造输入，逐帧调用和核对仍按原来的帧率。
+    const input: PetInput = {
+        dt: 1 / FPS, act: 'look', left: 1e9, standing: true, busy: false, calm: false, still: false,
+        character: 'claude', line: piece.line ? { index: lineIndex, text: piece.line } : null, ...piece.input,
+    };
     for (let k = 0; k < piece.seconds * FPS; k++) {
-        const input: PetInput = {
-            dt: 1 / FPS, act: 'look', left: 1e9, standing: true, busy: false, calm: false, still: false,
-            character: 'claude', line: piece.line ? { index: lineIndex, text: piece.line } : null, ...piece.input,
-        };
         // A short stop runs down as it is played.
         if (piece.input.left !== undefined) input.left = piece.input.left - k / FPS;
         system.t += input.dt;
@@ -98,8 +99,10 @@ function check(system: System, input: PetInput, doing: Doing | null, piece: Piec
         // The last three different doings, the latest last.
         const recent = [...new Set(system.started.map(s => s.id).reverse())].slice(0, 3).reverse();
         // Not one of them while anything else would do; never the latest.
-        const usable = TRICK_IDS.filter(id => id !== doing.id && !recent.includes(id) && idleFits(system, id, input));
-        if (recent.includes(doing.id) && (usable.length > 0 || recent[recent.length - 1] === doing.id)) fail(`${doing.id} 是最近三个之一`);
+        if (recent.includes(doing.id)) {
+            const alternative = TRICK_IDS.some(id => !recent.includes(id) && idleFits(system, id, input));
+            if (alternative || recent.at(-1) === doing.id) fail(`${doing.id} 是最近三个之一`);
+        }
         const ended = system.ended.get(doing.id);
         if (ended !== undefined && system.t - ended < cooldownOf(doing.id, input.character) - 1e-6) fail(`${doing.id} 还在冷却里`);
     }
@@ -117,6 +120,8 @@ function idleFits(system: System, id: TrickId, input: PetInput) {
 
 const model: FormalModel<System, { trace: string[]; broken: string | null }> = {
     name: 'tunePet',
+    reusableActions: true,
+    pureObservation: true,
     setup: () => ({ pet: createPet(3), t: 0, line: 0, last: null, started: [], ended: new Map(), trace: [], broken: null }),
     actions: () => PIECES.map((piece): FormalAction<System> => ({
         label: piece.label,
@@ -140,12 +145,13 @@ const model: FormalModel<System, { trace: string[]; broken: string | null }> = {
             drive: system => {
                 const before = system.started.length;
                 // In fifth-of-a-second frames, to keep the run short.
+                const flight = { label: 'calm flight', seconds: 150, input: {} };
+                const input: PetInput = {
+                    dt: 0.2, act: 'fly', left: Infinity, standing: true, busy: false, calm: true, still: false, character: 'claude', line: null,
+                };
                 for (let k = 0; k < 150 * 5 && !system.broken; k++) {
-                    const input: PetInput = {
-                        dt: 0.2, act: 'fly', left: Infinity, standing: true, busy: false, calm: true, still: false, character: 'claude', line: null,
-                    };
                     system.t += input.dt;
-                    check(system, input, system.pet.step(input), { label: 'calm flight', seconds: 150, input: {} });
+                    check(system, input, system.pet.step(input), flight);
                 }
                 if (system.started.length - before < 5) system.broken ??= `平缓主题的飞机上 150 s 只做了 ${system.started.length - before} 个`;
             },

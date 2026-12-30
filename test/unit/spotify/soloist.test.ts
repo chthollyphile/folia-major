@@ -232,9 +232,8 @@ describe('soloist', () => {
         run.send({ type: 'position_sync', position: { position_ms: 199_000, timestamp_ms: Date.now(), speed: 1 } });
         await settle();
         run.send({ type: 'track_changed', item: { uri: OTHER, duration_ms: 180_000 } });
-        await settle();
+        await vi.waitFor(() => expect(run.commands.at(-1)).toMatchObject({ command: 'pause' }));
         expect(soloist.status()).toMatchObject({ uri: URI, ended: true, positionMs: 200_000 });
-        expect(run.commands.at(-1)).toMatchObject({ command: 'pause' });
         await soloist.shutdown();
     });
 

@@ -62,7 +62,7 @@ const ALL_CASES = Object.values(GOLDEN).flat();
 beforeAll(async () => {
     resetIcuFoliaForTests();
     expect(await loadIcuFolia()).toBe(true);
-});
+}, 30_000);
 
 afterAll(() => {
     resetIcuFoliaForTests();

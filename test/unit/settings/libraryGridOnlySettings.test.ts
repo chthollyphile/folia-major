@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CommandPaletteContext } from '@/components/command-palette/types';
+import { useLibrarySuiteStore } from '@/library/core/suite/useLibrarySuiteStore';
+import { SETTINGS_PAGE_OPTIONS } from '@/components/modal/settings/pages';
+import { buildSettingsNavGroups } from '@/components/modal/settings/navigation/settingsNavModel';
+import { buildSettingsSearchEntries } from '@/components/modal/settings/navigation/settingsNavSearch';
+import { settingsCommands } from '@/components/command-palette/commands/settingsCommands';
 
 // test/unit/settings/libraryGridOnlySettings.test.ts
 // 设置里只对一种资料库界面起作用的项，在别的界面下不出现：首页卡片样式、记住首页卡片位置、「网格卡片」整组、
@@ -9,20 +14,15 @@ import type { CommandPaletteContext } from '@/components/command-palette/types';
 
 const echo = (key: string) => key;
 
-afterEach(async () => {
-    const { useLibrarySuiteStore } = await import('@/library/core/suite/useLibrarySuiteStore');
+afterEach(() => {
     useLibrarySuiteStore.setState({ suite: 'grid' });
 });
 
-const useSuite = async (suite: 'grid' | 'bravais') => {
-    const { useLibrarySuiteStore } = await import('@/library/core/suite/useLibrarySuiteStore');
+const useSuite = (suite: 'grid' | 'bravais') => {
     useLibrarySuiteStore.setState({ suite });
 };
 
-const searchTargets = async () => {
-    const { SETTINGS_PAGE_OPTIONS } = await import('@/components/modal/settings/pages');
-    const { buildSettingsNavGroups } = await import('@/components/modal/settings/navigation/settingsNavModel');
-    const { buildSettingsSearchEntries } = await import('@/components/modal/settings/navigation/settingsNavSearch');
+const searchTargets = () => {
     return new Set(buildSettingsSearchEntries(
         buildSettingsNavGroups(echo, { isElectron: false }),
         SETTINGS_PAGE_OPTIONS,
@@ -34,24 +34,22 @@ const searchTargets = async () => {
 const GRID_ONLY_TARGETS = ['grid3dCardStyle', 'rememberHomeCardPosition', 'gridViewCardSettings', 'gridViewFullBleedCover', 'gridSlideTarget'];
 
 describe('settings that only one library UI reads', () => {
-    it('are found by the search only under the UI that reads them', async () => {
-        await useSuite('grid');
-        const underGrid = await searchTargets();
+    it('are found by the search only under the UI that reads them', () => {
+        useSuite('grid');
+        const underGrid = searchTargets();
         for (const target of GRID_ONLY_TARGETS) expect(underGrid.has(target), target).toBe(true);
         expect(underGrid.has('stageTrackPillOnHome')).toBe(true);
 
-        await useSuite('bravais');
-        const underBravais = await searchTargets();
+        useSuite('bravais');
+        const underBravais = searchTargets();
         for (const target of GRID_ONLY_TARGETS) expect(underBravais.has(target), target).toBe(false);
         expect(underBravais.has('stageTrackPillOnHome')).toBe(false);
         // What every UI reads stays: the home entries, and the S key on a filtering surface.
         expect(underBravais.has('homeTabsVisibility')).toBe(true);
         expect(underBravais.has('gridPaletteHotkey')).toBe(true);
-        // The search module loads the whole command registry the first time.
-    }, 30000);
+    });
 
-    it('offer their commands only while the grid is the effective suite', async () => {
-        const { settingsCommands } = await import('@/components/command-palette/commands/settingsCommands');
+    it('offer their commands only while the grid is the effective suite', () => {
         const ids = [
             'settings-grid-card-style',
             'home-card-position-toggle',
@@ -70,5 +68,5 @@ describe('settings that only one library UI reads', () => {
             expect(command.isAvailable?.(contextFor(true)), command.id).toBe(true);
             expect(command.isAvailable?.(contextFor(false)), command.id).toBe(false);
         }
-    }, 30000);
+    });
 });

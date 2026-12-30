@@ -1,4 +1,5 @@
 // Copyright (c) 2026 chthollyphile
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import type { Line, Theme } from '@/types';
 import type { BlockStyle, EnterFx, ExitFx, HanabiPalette, SingFx, TextLayout, TextSpec } from '@/components/visualizer/hanabi/types';
@@ -69,14 +70,15 @@ describe('hanabi text layout', () => {
             for (const block of BLOCKS) {
                 for (const text of SAMPLES) {
                     const placement = placeLine(text, layout, block, region, 1, layout === 'center' ? 0.08 : 0);
+                    const context = `${layout}/${block}/${text}`;
                     placement.glyphs.forEach(glyph => {
                         if (glyph.blank) return;
                         const box = glyphAabb(glyph);
-                        expect(box.minX, `${layout}/${block}/${text}`).toBeGreaterThanOrEqual(-region.w / 2 - 0.5);
-                        expect(box.maxX, `${layout}/${block}/${text}`).toBeLessThanOrEqual(region.w / 2 + 0.5);
-                        expect(box.minY, `${layout}/${block}/${text}`).toBeGreaterThanOrEqual(-region.h / 2 - 0.5);
-                        expect(box.maxY, `${layout}/${block}/${text}`).toBeLessThanOrEqual(region.h / 2 + 0.5);
-                        expect(Number.isFinite(glyph.x) && Number.isFinite(glyph.y) && glyph.size > 0).toBe(true);
+                        assert.ok(box.minX >= -region.w / 2 - 0.5, `${context} minX ${box.minX}`);
+                        assert.ok(box.maxX <= region.w / 2 + 0.5, `${context} maxX ${box.maxX}`);
+                        assert.ok(box.minY >= -region.h / 2 - 0.5, `${context} minY ${box.minY}`);
+                        assert.ok(box.maxY <= region.h / 2 + 0.5, `${context} maxY ${box.maxY}`);
+                        assert.ok(Number.isFinite(glyph.x) && Number.isFinite(glyph.y) && glyph.size > 0, context);
                     });
                     expect(placement.bounds.width).toBeLessThanOrEqual(region.w + 0.5);
                     expect(placement.bounds.height).toBeLessThanOrEqual(region.h + 0.5);

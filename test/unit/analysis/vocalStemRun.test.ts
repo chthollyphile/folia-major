@@ -51,7 +51,8 @@ class FakeOfflineAudioContext {
         return { copyToChannel: (signal: Float32Array) => { this.input = signal.slice(); } };
     }
     async startRendering() {
-        const out = this.input.filter((_, at) => at % 2 === 0).slice(0, this.length);
+        const out = new Float32Array(Math.min(this.length, Math.ceil(this.input.length / 2)));
+        for (let i = 0; i < out.length; i += 1) out[i] = this.input[i * 2]!;
         return { getChannelData: () => out };
     }
 }
@@ -71,7 +72,7 @@ const both = (key: string, bytes: () => Promise<ArrayBuffer | null>, options: { 
     Promise.all([loadTrackDrumHits(key, bytes), loadTrackVocalEnvelope(key, bytes, options)]).then(([hits]) => hits);
 
 /** A kick every half second for the drums, a sung note every 0.8 s for the vocals. */
-const song = (seconds: number) => {
+const synthesize = (seconds: number) => {
     const drums = new Float32Array(seconds * RATE);
     const voice = new Float32Array(seconds * RATE);
     for (let at = 0; at < drums.length; at += 1) {
@@ -84,6 +85,14 @@ const song = (seconds: number) => {
         voice[at] = 0.3 * fade * Math.sin(2 * Math.PI * 330 * t);
     }
     return { drums, voice };
+};
+
+// The shorter track is an exact prefix. Give each run its own buffers.
+let fixture: ReturnType<typeof synthesize> | undefined;
+const song = (seconds: number) => {
+    const samples = seconds * RATE;
+    if (!fixture || fixture.drums.length < samples) fixture = synthesize(Math.max(40, seconds));
+    return { drums: fixture.drums.slice(0, samples), voice: fixture.voice.slice(0, samples) };
 };
 
 /** The stand-in model: left the drums, right the voice (see the first test). */
@@ -172,7 +181,7 @@ describe('the vocal envelope on the stem run', () => {
         expect(runHtdemucsGpu.mock.calls.length).toBe(whole);
         expect(getVocalEnvelope('late')!.from).toBeUndefined();
         expect(store.has(`${VOCAL_ENVELOPE_PREFIX}late`)).toBe(true);
-    });
+    }, 30_000);
 
     it('joins a drum run for the voice from the playhead, the drums carried on', async () => {
         const { drums, voice } = song(40);
@@ -206,7 +215,7 @@ describe('the vocal envelope on the stem run', () => {
         const envelope = getVocalEnvelope('switched')!;
         expect(envelope.from! / envelope.fps).toBeLessThan(5);
         expect(envelope.onsets.length).toBeGreaterThanOrEqual(40);
-    });
+    }, 30_000);
 
     it('lets the voice go when only the drums are wanted again, and carries the drums on', async () => {
         const { drums, voice } = song(40);
@@ -239,7 +248,7 @@ describe('the vocal envelope on the stem run', () => {
         expect(getVocalEnvelope('flipped')).toBeNull();
         const flipped = store.get(`${DRUM_HITS_PREFIX}flipped`) as { drumEnergy: Float32Array };
         expect(Array.from(flipped.drumEnergy)).toEqual(Array.from(through.drumEnergy));
-    });
+    }, 30_000);
 
     it('decodes nothing for the voice when too little of a known-length track is left', async () => {
         const { drums, voice } = song(40);

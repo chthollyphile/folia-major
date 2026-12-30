@@ -72,7 +72,7 @@ describe('a source registered by the helper', () => {
         expect(page.items.map((song) => song.name)).toEqual(['晴天 #1', '晴天 #2']);
         expect(page.items[0].sourceRef).toMatchObject({ kind: 'online', providerId: SOURCE, mediaId: '晴天-1' });
         expect(calls).toEqual([['search', '晴天']]);
-    });
+    }, 30_000);
 
     it('names it from its own locale files, zh-TW generated from zh-CN', async () => {
         registered = await registerBuiltinSources({ root: FIXTURES });

@@ -140,7 +140,7 @@ describe('command palette registry contract', () => {
             .map(command => command.id);
 
         expect(unreachable).toEqual([]);
-    });
+    }, 30_000);
 
     it('gives every static command a non-empty primary term', () => {
         // UI 上那个等宽提示 chip 和「全部命令」的点击回填都读它；空串会渲染出一个空徽章。

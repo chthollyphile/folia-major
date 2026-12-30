@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import { MACHI_BASE } from '@/components/visualizer/machi/engine/geometry/plinth';
 import type { MachiMaterials } from '@/components/visualizer/machi/engine/materials';
@@ -129,7 +130,13 @@ describe('kowloon facades', () => {
         return boxes;
     };
     // 两个盒子相交（各往里收 1 mm，只是贴着不算）。
-    const overlap = (a: THREE.Box3, b: THREE.Box3) => a.clone().expandByScalar(-0.001).intersectsBox(b.clone().expandByScalar(-0.001));
+    const left = new THREE.Box3();
+    const right = new THREE.Box3();
+    const checkApart = (a: THREE.Box3, b: THREE.Box3, seed: string) => {
+        left.copy(a).expandByScalar(-0.001);
+        right.copy(b).expandByScalar(-0.001);
+        assert.equal(left.intersectsBox(right), false, seed);
+    };
 
     it('keeps the drainpipes off the lyric screen, the signs, the bar front, the shopfronts and the window clutter', () => {
         const bar = BLOCKS.find(block => block.hollow)!;
@@ -139,10 +146,10 @@ describe('kowloon facades', () => {
             const pipes = named(blocks.group, 'Pipe');
             expect(pipes.length).toBeGreaterThan(10);
             const keepOut = [...street.signBoxes, kowloonScreenFront(), opening, ...street.footing];
-            pipes.forEach(pipe => keepOut.forEach(box => expect(overlap(pipe, box), seed).toBe(false)));
+            pipes.forEach(pipe => keepOut.forEach(box => checkApart(pipe, box, seed)));
             // 也不穿过冷气机、铁窗笼、加建、晾衫竹。
             const outward = ['AC', 'Cage', 'Addition', 'Bamboo'].flatMap(name => named(blocks.group, name));
-            pipes.forEach(pipe => outward.forEach(box => expect(overlap(pipe, box), seed).toBe(false)));
+            pipes.forEach(pipe => outward.forEach(box => checkApart(pipe, box, seed)));
         });
     });
 
@@ -158,14 +165,14 @@ describe('kowloon facades', () => {
                 return unit.clone().applyMatrix4(matrix);
             });
             expect(pieces.length).toBeGreaterThan(10);
-            pieces.forEach((a, index) => pieces.slice(index + 1).forEach(b => expect(overlap(a, b), seed).toBe(false)));
+            pieces.forEach((a, index) => pieces.slice(index + 1).forEach(b => checkApart(a, b, seed)));
             // 竹竿与衣服、冷气机、铁窗笼彼此不碰（同一样东西自己的几块除外）。
             const poles = named(blocks.group, 'Bamboo');
             const units = named(blocks.group, 'AC');
             const cages = named(blocks.group, 'Cage');
-            poles.forEach((pole, index) => [...poles.slice(index + 1), ...units, ...cages].forEach(other => expect(overlap(pole, other), seed).toBe(false)));
-            pieces.forEach(piece => [...units, ...cages].forEach(other => expect(overlap(piece, other), seed).toBe(false)));
-            units.forEach(unit => cages.forEach(cage => expect(overlap(unit, cage), seed).toBe(false)));
+            poles.forEach((pole, index) => [...poles.slice(index + 1), ...units, ...cages].forEach(other => checkApart(pole, other, seed)));
+            pieces.forEach(piece => [...units, ...cages].forEach(other => checkApart(piece, other, seed)));
+            units.forEach(unit => cages.forEach(cage => checkApart(unit, cage, seed)));
         });
     }, 30_000);
 });

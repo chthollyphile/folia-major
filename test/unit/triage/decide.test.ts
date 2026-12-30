@@ -233,6 +233,11 @@ describe('decidePr', () => {
         expect(parseConventionalTitle('修复了一些问题')).toBeNull();
     });
 
+    it('previews test selection without needing access to the PR checkout', () => {
+        expect(run().notes.join()).toContain('按依赖图');
+        expect(run({}, { files: [{ filename: 'package.json' }] }).notes.join()).toContain('全量');
+    });
+
     it('labels by title prefix', () => {
         expect(run().labelsAdd).toEqual(['bug']);
         expect(run({ title: 'perf!: 提速' }).labelsAdd).toEqual(['type: perf', 'breaking-change']);

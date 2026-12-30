@@ -7,10 +7,7 @@ on:
       - synchronize
       - reopened
       - ready_for_review
-  # main 上也跑一次，唯一目的是把 node_modules 缓存写进 base 分支的 scope。Actions 的缓存
-  # 作用域规则是「PR 能读 base 分支的缓存，分支之间互相不可见」，而这个 workflow 原本只在
-  # pull_request 触发，于是缓存只会写进各个 PR 自己的 scope 并随 PR 合并作废——每个新分支、
-  # 每个 fork PR 的首跑都必然冷启动装 1.4GB 依赖。
+  # main 做全量回归，同时为后续 PR 预热依赖和类型检查缓存。
   push:
     branches:
       - main
@@ -24,81 +21,120 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test-unit:
-    name: Run unit tests
+  plan:
+    name: Triage tests
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 15
+    outputs:
+      cache-key: ${{ steps.key.outputs.value }}
+      filters: ${{ steps.scope.outputs.filters }}
+      shards: ${{ steps.scope.outputs.shards }}
     steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
-          # PR 上检出的是合并提交：多取一层，Dedicatus 才能拿第一个父提交（目标分支）比基线和 @note。
           fetch-depth: 2
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
-      # Dedicatus 的模块图检查（分层边界、循环依赖、基线、@note）只用 Node 内置模块和 git、tar，放在装依赖之前，尽早出结果。
-      # PR 上和目标分支比，只追究这次带来的问题；push 到 main 时不和任何分支比，漏进 main 的问题在这里报出来。
-      # 问题只以注解和 job summary 出现，不发 PR 评论；模式（report / enforce）见 dev/dedicatus/codes.mjs。
-      - name: Dedicatus graph checks
-        run: npm run dedicatus -- --github ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--no-base' }}
+      # 与 triage bot 共用路径规则。只读任务自己计算合并提交的依赖闭包，不信任标签或评论。
+      - name: Select tests
+        id: scope
+        run: node dev/testing/changedTests.mjs --plan ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--full' }}
 
-      # 缓存 node_modules 本身而不是 ~/.npm：这棵树有 1.4GB（onnxruntime-node 的原生库 285MB、
-      # electron 43 自带的 dist 313MB，两者都在 tarball 里，没有可跳过的 install script），
-      # 而 npm ci 在 ~/.npm 命中的情况下仍然量到过 5 分钟，瓶颈是 1169 个包的解包落盘而不是下载。
-      # setup-node 的 cache: npm 与这里用同一个 lockfile hash 做 key，命中/落空完全同步，留着纯属
-      # 多下一份，所以上面没有开。
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
+      # 热缓存只查存在性。冷启动只安装、上传一次，避免每个分片都解包整棵依赖树。
+      - id: key
+        run: echo "value=node-modules-ubuntu-latest-node24-${{ hashFiles('package-lock.json') }}" >> "$GITHUB_OUTPUT"
+      - name: Check dependency cache
+        id: lookup
+        uses: actions/cache/restore@v4
+        with:
+          lookup-only: true
+          path: node_modules
+          key: ${{ steps.key.outputs.value }}
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
         with:
           path: node_modules
-          key: node-modules-ubuntu-latest-node24-${{ hashFiles('package-lock.json') }}
+          key: ${{ steps.key.outputs.value }}
 
-      - name: Install dependencies
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+  checks:
+    name: Dedicatus and typecheck
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+        with:
+          cache-key: ${{ needs.plan.outputs.cache-key }}
+      - name: Dedicatus graph checks
+        run: npm run dedicatus -- --github ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '--no-base' }}
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/folia
+          key: tsc-${{ needs.plan.outputs.cache-key }}-${{ github.sha }}
+          restore-keys: tsc-${{ needs.plan.outputs.cache-key }}-
+      - run: npm run typecheck
 
-      - name: Run typecheck
-        run: npm run typecheck
+  tests:
+    name: Vitest ${{ matrix.shard }}
+    needs: plan
+    if: needs.plan.outputs.filters != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
+        with:
+          cache-key: ${{ needs.plan.outputs.cache-key }}
+      - name: Run selected tests
+        run: node dev/testing/changedTests.mjs --execute-plan
+        env:
+          TEST_FILTERS: ${{ needs.plan.outputs.filters }}
+          TEST_SHARD: ${{ matrix.shard }}
 
-      - name: Run unit tests
-        run: npm run test:unit
+  # 保留分支保护使用的检查名。只有明确的空清单允许跳过 Vitest。
+  test-unit:
+    name: Run unit tests
+    needs: [plan, checks, tests]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify all required jobs
+        env:
+          PASSED: ${{ needs.plan.result == 'success' && needs.checks.result == 'success' && (needs.tests.result == 'success' || (needs.plan.outputs.filters == '[]' && needs.tests.result == 'skipped')) }}
+        run: test "$PASSED" = true
 
   lint:
     name: Lint
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # 和单测并行：带类型信息的 ESLint 全仓约两分钟，不串进关键路径。
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 2
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: ./.github/actions/test-runtime
         with:
-          node-version: 24
-
-      # 类型感知的规则要读项目依赖的类型，所以照样要项目的 node_modules（与单测任务同一个缓存键）。
-      - name: Restore node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-ubuntu-latest-node24-${{ hashFiles('package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+          cache-key: ${{ needs.plan.outputs.cache-key }}
 
       # ESLint 装在隔离环境里（钉 TypeScript 6.0，项目的 TypeScript 7 没有 typescript-eslint 要的编译器 API）。
       - name: Restore lint runtime
@@ -135,6 +171,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Restore sync-server node_modules
         id: sync-server-node-modules
@@ -145,7 +182,7 @@ jobs:
 
       - name: Install sync-server dependencies
         if: steps.sync-server-node-modules.outputs.cache-hit != 'true'
-        run: npm ci
+        run: npm ci --no-audit --no-fund
         working-directory: ./sync-server
 
       - name: Run sync-server typecheck
