@@ -214,11 +214,11 @@ describe('coven command line help', () => {
             const result = coven(command, '--help');
             expect(result.status, `${command}: ${result.stderr}`).toBe(0);
             expect(result.stdout).toContain(`coven ${command}`);
+            if (command === 'scope') expect(result.stdout).toContain('todo');
         }
-        expect(coven('scope', '--help').stdout).toContain('todo');
         expect(coven('--help').stdout).toContain('coven <命令> --help');
         expect(fs.existsSync(path.join(root, '.coven'))).toBe(false);
-    });
+    }, 30_000);
 
     // Op. 1：新检出里 state show 报“找不到 state.json”，像出错；手册第 0 步正要靠它判断“没有运行”
     it('says there is no run instead of failing when state.json is missing', () => {

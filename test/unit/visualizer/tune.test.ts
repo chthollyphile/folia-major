@@ -188,7 +188,7 @@ describe('Tune', () => {
                 const actor = drawScene(grid, scene, 1);
                 const sky = grid.data.slice(0, 32 * grid.cols * 4);
                 decorate(grid, actor, character);
-                expect(grid.data.slice(0, sky.length)).toEqual(sky);
+                expect(sky.every((value, index) => grid.data[index] === value)).toBe(true);
                 const marked = grid.data.filter((_, i) => i % 4 === 2);
                 expect(marked.some(Boolean)).toBe(character !== 'original');
                 marks.add(marked.join(','));

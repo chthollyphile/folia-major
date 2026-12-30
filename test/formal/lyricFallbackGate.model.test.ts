@@ -241,7 +241,14 @@ const exploreCalls = (
 ) => {
     return explore<System, CallsObserved>({
         name,
-        setup: () => newSystem(),
+        setup: () => {
+            const system = newSystem();
+            // view 首次读取时创建平台状态。先建好，此后的观察只读。
+            system.gate.view(P);
+            return system;
+        },
+        pureObservation: true,
+        reusableActions: true,
         actions: (system) => {
             const list: FormalAction<System>[] = [];
             if (system.calls < MAX_CALLS) {

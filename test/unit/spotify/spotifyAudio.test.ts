@@ -71,7 +71,9 @@ const setup = ({ file = plainFile(), format = 'OGG_VORBIS_320', directory, fail 
     const record = (...args: unknown[]) => { logs.push(args.join(' ')); };
     const onKept = vi.fn();
     const audio = createSpotifyAudio({
-        accessToken: async () => 'access-private', deviceId: () => 'device', fetch, openSession, now: () => clock, quietLimitMs: 30, log: record, warn: record,
+        accessToken: async () => 'access-private', deviceId: () => 'device', fetch, openSession, now: () => clock,
+        // 只有磁盘夹具要等真实文件 I/O；模拟断流的用例继续用 30 ms。
+        quietLimitMs: directory ? 1000 : 30, log: record, warn: record,
         ...(directory ? { disk: createSpotifyAudioFiles({ directory: () => directory }), onKept } : {}),
     });
     // A read of the `_media/audio` route for an address handed out, as the main entry passes it on (main/index.ts).

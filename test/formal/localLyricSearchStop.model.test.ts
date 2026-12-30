@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LocalSong } from '../../src/types';
 import type { AutoMatchBestLyricOptions, AutoMatchOutcome } from '../../src/utils/lyrics/autoMatchBestLyric';
 import { explore, type FormalAction } from './explorer';
@@ -17,6 +17,8 @@ import { explore, type FormalAction } from './explorer';
 // 库换成内存里的一条记录，事务按先后排队（和 Dexie 同表读写事务一样一个接一个）；搜索换成替身，由动作来了结；时间
 // （Date.now）只由「过 30 分钟」推进，观察值只看上次计数离现在是否不到 30 分钟。同时在跑的搜索最多 2 个、在等的播放最多
 // 2 个，状态走得完。
+
+class Offline extends Error {}
 
 const SONG_ID = 'quiet';
 const MAX_SEARCHES = 2;
@@ -125,7 +127,7 @@ vi.mock('../../src/utils/lyrics/autoMatchBestLyric', () => ({
             joined: false,
             settle: (outcome) => {
                 if (outcome === 'throw') {
-                    reject(new Error('offline'));
+                    reject(new Offline('offline'));
                     return;
                 }
                 options.onOutcome?.(outcome);
@@ -160,7 +162,8 @@ interface Observed {
 }
 
 const quiesce = async () => {
-    for (let round = 0; round < 4; round += 1) await new Promise<void>((resolve) => { setImmediate(resolve); });
+    // 搜索与事务替身只排 Promise，进入下一轮事件循环时整条微任务链已经排空。
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
 };
 
 const step = async (act: () => void | Promise<unknown>) => {
@@ -173,7 +176,8 @@ const step = async (act: () => void | Promise<unknown>) => {
 };
 
 const setup = async (): Promise<System> => {
-    vi.spyOn(Date, 'now').mockImplementation(() => world.now);
+    // 不把每条路径的时间查询、搜索日志和错误栈留到穷举结束。
+    vi.clearAllMocks();
     world.now = 1_000_000_000;
     world.ready = [...FEW];
     clearLyricPrematches();
@@ -338,6 +342,20 @@ const allPlaysEnded = (observed: Observed, system: System) => (
 );
 
 describe('formal: local lyric search stop', () => {
+    beforeAll(() => {
+        vi.spyOn(Date, 'now').mockImplementation(() => world.now);
+        // 每次重放都会输出相同的查询和未命中信息。只吞掉模型自己注入的离线异常。
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        vi.spyOn(console, 'info').mockImplementation(() => {});
+        for (const level of ['warn', 'error'] as const) {
+            const report = console[level].bind(console);
+            vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+                if (!args.some(arg => arg instanceof Offline)) report(...args);
+            });
+        }
+    });
+    afterAll(() => { vi.restoreAllMocks(); });
+
     const check = async (name: string, kinds: Kinds, maxDepth: number) => {
         const result = await explore<System, Observed>({
             name,
@@ -345,6 +363,7 @@ describe('formal: local lyric search stop', () => {
             maxStates: 60000,
             setup,
             actions: actionsOf(kinds),
+            pureObservation: true,
             observe,
             invariants: {
                 '没联系上的预匹配不留给播放': (observed) => (

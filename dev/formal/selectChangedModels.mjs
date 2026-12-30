@@ -6,8 +6,10 @@
 /** 这些文件改了就全跑：vitest 配置和 setupFiles、依赖版本。test/formal/ 下不是模型的文件（explorer.ts 等）另算。 */
 export const FULL_RUN_FILES = [
     'vitest.config.ts',
+    'dev/testing/testOrder.ts',
     'package.json',
     'package-lock.json',
+    'test/unit/compileCache.ts',
     'test/unit/jsdomLocalStorage.ts',
     'test/unit/helpers/builtinSources.ts',
 ];

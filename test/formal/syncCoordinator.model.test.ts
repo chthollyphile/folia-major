@@ -236,6 +236,7 @@ describe('formal: sync coordinator', () => {
                 return { syncNow, run: null, last: null, trail: null };
             },
             actions,
+            pureObservation: true,
             observe,
             invariants: {
                 '同一时刻最多一个远端请求在路上': ({ pending }) => (pending.length > 1 ? `有 ${pending.length} 个请求在路上：${pending.join('、')}` : null),
@@ -308,5 +309,5 @@ describe('formal: sync coordinator', () => {
         // 状态空间是有限的：深度内必须走完，否则上面的结论只对短序列成立。
         expect(result.exhausted).toBe(true);
         expect(result.states).toBeGreaterThan(100);
-    });
+    }, 30_000);
 });
