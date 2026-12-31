@@ -11,15 +11,20 @@ import { DEFAULT_LYRIC_RENDER_QUALITY } from '@/utils/lyricRenderQuality';
 import { reconcileFoliumClients } from '../runtime/clientLoader';
 import { waitForExportMode } from './exportStart';
 import { hydrateFoliumParamsForExport } from '../params/paramStore';
+import { audioFrameIndex, audioSpectrumForFrame, decodeAudioAnalysis, type DecodedAudioAnalysis } from './exportAudioAnalysis';
 import type { ModRuntimeInfo } from '../types';
-import type { AudioBands, Line, Theme, VisualizerMode } from '@/types';
+import type { Line, Theme, VisualizerMode } from '@/types';
+import type { VideoExportAudioAnalysis } from '../../types/videoExport';
+import { audioBands, audioPower } from '@/stores/motionSignals';
 import { NO_LYRIC_LINES } from '@/utils/lyrics/noLyricLines';
 
 // src/mods/export/modExportPage.tsx
 // Standalone hidden renderer for mod video export. It drives a chosen
-// visualizer on a synthetic clock (no real audio): the main process steps
-// time forward through window.__foliaModExport.renderFrame and captures the
-// transparent window after every frame has settled.
+// visualizer on a synthetic clock: the main process steps time forward
+// through window.__foliaModExport.renderFrame and captures the window after
+// every frame has settled. A transparent render has no sound; the opaque direct
+// render carries the song's audio and the precomputed audio-reactive series
+// (music spectrum, band energies and power) that the live analyser would feed.
 
 interface ExportPageConfig {
     lyricData: { lines: Line[] } | null;
@@ -41,15 +46,9 @@ interface ExportPageConfig {
     modClients?: ModRuntimeInfo[];
     /** Folium parameter values (settings, tunings) the user sees in the app. */
     foliumParams?: Record<string, Record<string, unknown>>;
+    /** Per-frame audio-reactive series for an opaque render with sound. */
+    audioAnalysis?: VideoExportAudioAnalysis | null;
 }
-
-const STATIC_AUDIO_BANDS: AudioBands = {
-    bass: motionValue(0),
-    lowMid: motionValue(0),
-    mid: motionValue(0),
-    vocal: motionValue(0),
-    treble: motionValue(0),
-};
 
 /*
  * Finds the active line index for a timestamp: the last line whose
@@ -89,7 +88,7 @@ const ModExportPage: React.FC = () => {
     const [config, setConfig] = useState<ExportPageConfig | null>(null);
     const [currentLineIndex, setCurrentLineIndex] = useState(-1);
     const currentTimeRef = useRef<MotionValue<number>>(motionValue(0));
-    const audioPowerRef = useRef<MotionValue<number>>(motionValue(0));
+    const audioAnalysisRef = useRef<DecodedAudioAnalysis | null>(null);
     const linesRef = useRef<Line[]>([]);
 
     const applyLineIndex = useCallback((tSec: number) => {
@@ -99,6 +98,17 @@ const ModExportPage: React.FC = () => {
 
     const renderFrame = useCallback(async (tSec: number) => {
         currentTimeRef.current.set(tSec);
+        const analysis = audioAnalysisRef.current;
+        if (analysis) {
+            const index = audioFrameIndex(analysis, tSec);
+            audioPower.set(analysis.power[index]);
+            audioBands.bass.set(analysis.bass[index]);
+            audioBands.lowMid.set(analysis.lowMid[index]);
+            audioBands.mid.set(analysis.mid[index]);
+            audioBands.vocal.set(analysis.vocal[index]);
+            audioBands.treble.set(analysis.treble[index]);
+            audioBands.spectrum.set(audioSpectrumForFrame(analysis, index));
+        }
         applyLineIndex(tSec);
         // One animation frame is enough: RAF-driven engines (particles, pixi,
         // canvas loops) advance one step, then capturePage forces the
@@ -116,6 +126,7 @@ const ModExportPage: React.FC = () => {
     // When the style is a mod's and is not there once that start has ended, the
     // answer says so and the export service stops there (exportStart.ts).
     const configure = useCallback(async (nextConfig: ExportPageConfig): Promise<{ ok: boolean; error?: string }> => {
+        audioAnalysisRef.current = decodeAudioAnalysis(nextConfig.audioAnalysis);
         hydrateFoliumParamsForExport(nextConfig.foliumParams ?? {});
         if (nextConfig.modClients?.length) {
             await reconcileFoliumClients(nextConfig.modClients, 'export');
@@ -165,8 +176,8 @@ const ModExportPage: React.FC = () => {
         currentLineIndex,
         lines,
         theme,
-        audioPower: audioPowerRef.current,
-        audioBands: STATIC_AUDIO_BANDS,
+        audioPower,
+        audioBands,
         showText: true,
         songTitle: config?.songMeta?.title ?? null,
         songArtist: config?.songMeta?.artist ?? null,

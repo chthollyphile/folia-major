@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AlphaVideoFormatId, VideoExportPreset, VideoExportStartMode, VideoExportState } from '../types/videoExport';
-import { idleVideoExportState } from '../types/videoExport';
+import type { AlphaVideoFormatId, VideoExportFrameRate, VideoExportPreset, VideoExportStartMode, VideoExportState } from '../types/videoExport';
+import { DEFAULT_VIDEO_EXPORT_FPS, idleVideoExportState, sanitizeVideoExportFrameRate } from '../types/videoExport';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
 import { currentTime } from '../stores/motionSignals';
 
@@ -12,8 +12,6 @@ import { currentTime } from '../stores/motionSignals';
 // the file keeps its alpha channel. Unlike the window recording it has no sound, does not resize or
 // take over the main window, and playback goes on meanwhile. Progress lands in the same export state
 // the remote window shows, with `kind: 'alpha'`.
-
-const ALPHA_EXPORT_FPS = 30;
 
 type UseAlphaVideoExportOptions = {
     setExportState: React.Dispatch<React.SetStateAction<VideoExportState>>;
@@ -29,7 +27,7 @@ export const useAlphaVideoExport = ({ setExportState, runningRef }: UseAlphaVide
         code ? t(`mods.errors.${code}`, { value: code, defaultValue: code }) : t('remote.error')
     ), [t]);
 
-    const startAlphaExport = useCallback(async (preset: VideoExportPreset, startMode: VideoExportStartMode, format: AlphaVideoFormatId) => {
+    const startAlphaExport = useCallback(async (preset: VideoExportPreset, startMode: VideoExportStartMode, format: AlphaVideoFormatId, fps: VideoExportFrameRate = DEFAULT_VIDEO_EXPORT_FPS) => {
         const electron = window.electron;
         if (runningRef.current) {
             return;
@@ -74,7 +72,7 @@ export const useAlphaVideoExport = ({ setExportState, runningRef }: UseAlphaVide
                 codec: format,
                 width: preset.width,
                 height: preset.height,
-                fps: ALPHA_EXPORT_FPS,
+                fps: sanitizeVideoExportFrameRate(fps),
                 startSec,
                 endSec,
                 defaultName: `${title}-${preset.width}x${preset.height}-alpha`,

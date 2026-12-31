@@ -2251,14 +2251,17 @@ ${partition}`;
         confirmModOverride,
         assignSourceClaim,
         probeFfmpeg,
-        // The host's own transparent export (alphaExport/alphaExportIpc.cjs) runs through the same service as a
-        // mod's, so the two can never run at once. `request`: { spec, hostState?, outputPath, onProgress }.
+        // The host's own direct render exports (alphaExport/alphaExportIpc.cjs, opaqueExport/opaqueExportIpc.cjs)
+        // run through the same service as a mod's, so the two can never run at once. `request`:
+        // { spec, hostState?, outputPath, onProgress, audioPath?, audioAnalysis? }.
         runHostExport: (request) => exportService.runExport({
             modId: null,
             spec: request.spec,
             hostState: request.hostState ?? runtimeSnapshot?.internal ?? null,
             outputPath: request.outputPath,
             onProgress: request.onProgress,
+            audioPath: request.audioPath ?? null,
+            audioAnalysis: request.audioAnalysis ?? null,
         }),
         cancelExport: () => exportService.cancelActiveExport('host'),
         registerIpc,

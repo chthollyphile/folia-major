@@ -59,6 +59,8 @@ export interface LocalTrackBytesOptions {
      * file on this machine", where reading the URL reads the kept file, not a download.
      */
     mayReadOnlineUrl?: (audioUrl: string) => Promise<boolean>;
+    /** Aborts pending fetches when the caller cancels (e.g. a cancelled export). */
+    signal?: AbortSignal;
 }
 
 /**
@@ -67,23 +69,27 @@ export interface LocalTrackBytesOptions {
  */
 export const readLocalTrackBytes = async (
     song: SongResult,
-    { representation, audioUrl, readLocalFile, mayReadOnlineUrl }: LocalTrackBytesOptions,
+    { representation, audioUrl, readLocalFile, mayReadOnlineUrl, signal }: LocalTrackBytesOptions,
 ): Promise<LocalTrackBytes> => {
+    if (signal?.aborted) return { skipped: 'aborted' };
     if (representation) {
         try {
-            const response = await fetch(representation.url);
+            const response = await fetch(representation.url, { signal });
             // An evicted transcode answers 404 with a text body. Decoding that would be stored as a
             // permanent "unsupported" verdict for a track that is merely no longer cached - and the
             // original's bytes are not what the key names, so there is no falling through either.
             if (!response.ok) throw new Error(`representation responded ${response.status}`);
             return { bytes: await response.arrayBuffer() };
         } catch (error) {
+            if (signal?.aborted) return { skipped: 'aborted' };
             console.warn('[Analysis] could not read the playback representation', error);
             return { skipped: 'the playback representation could not be read' };
         }
     }
 
+    if (signal?.aborted) return { skipped: 'aborted' };
     const cached = await getCachedSongAudioBlob(song);
+    if (signal?.aborted) return { skipped: 'aborted' };
     if (cached) {
         const notTheSong = await whyNotTheSong(song, null, cached);
         if (notTheSong) return { skipped: `the copy in the media cache is ${notTheSong}` };
@@ -92,7 +98,7 @@ export const readLocalTrackBytes = async (
 
     if (audioUrl && isLocalAudioUrl(song, audioUrl)) {
         try {
-            const response = await fetch(audioUrl);
+            const response = await fetch(audioUrl, { signal });
             if (!response.ok) throw new Error(`local source responded ${response.status}`);
             // A blob: or file: URL is the file itself. Anything else here is a library server over
             // http, and an expired token there answers an error page: decoded, that would be
@@ -104,6 +110,7 @@ export const readLocalTrackBytes = async (
             }
             return { bytes: await response.arrayBuffer() };
         } catch (error) {
+            if (signal?.aborted) return { skipped: 'aborted' };
             console.warn('[Analysis] could not read a local track', error);
             return { skipped: 'the local file could not be read' };
         }
@@ -111,7 +118,7 @@ export const readLocalTrackBytes = async (
 
     if (audioUrl && mayReadOnlineUrl && await mayReadOnlineUrl(audioUrl)) {
         try {
-            const response = await fetch(audioUrl);
+            const response = await fetch(audioUrl, { signal });
             // A URL the provider no longer honours answers with a status and no audio.
             if (!response.ok) throw new Error(`kept file responded ${response.status}`);
             const blob = await response.blob();
@@ -121,10 +128,13 @@ export const readLocalTrackBytes = async (
             if (notTheSong) return { skipped: `the file its provider keeps is ${notTheSong}` };
             return { bytes: await blob.arrayBuffer() };
         } catch (error) {
+            if (signal?.aborted) return { skipped: 'aborted' };
             console.warn('[Analysis] could not read a file its provider keeps', error);
             return { skipped: 'the file its provider keeps could not be read' };
         }
     }
+
+    if (signal?.aborted) return { skipped: 'aborted' };
 
     // A local track with no URL in hand - the next-up head (the prefetcher has none to give), or any
     // track whose blob: URL belongs to a deck rather than to us. Its file is read off its handle.

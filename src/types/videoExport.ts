@@ -24,8 +24,12 @@ export interface VideoExportPresetPair {
 
 export type VideoExportPresetValues = [VideoExportPresetPair, VideoExportPresetPair, VideoExportPresetPair];
 
-/** `window`: the real-time recording of the main window (MediaRecorder, with sound, no alpha). `alpha`: the off-screen transparent render through the user's ffmpeg. */
-export type VideoExportKind = 'window' | 'alpha';
+/**
+ * `window`: the real-time recording of the main window (MediaRecorder, with sound, no alpha).
+ * `alpha`: the off-screen transparent render through the user's ffmpeg, no sound.
+ * `opaque`: the off-screen opaque render through the user's ffmpeg, with the song's sound.
+ */
+export type VideoExportKind = 'window' | 'alpha' | 'opaque';
 
 export interface VideoExportState {
     status: VideoExportStatus;
@@ -42,12 +46,37 @@ export interface VideoExportState {
 
 export type VideoExportStartMode = 'from-start' | 'current';
 
+/** Frame rates offered for a direct render (opaque or transparent). */
+export const VIDEO_EXPORT_FRAME_RATES = [24, 30, 60] as const;
+export type VideoExportFrameRate = typeof VIDEO_EXPORT_FRAME_RATES[number];
+export const DEFAULT_VIDEO_EXPORT_FPS: VideoExportFrameRate = 30;
+export const sanitizeVideoExportFrameRate = (value: unknown): VideoExportFrameRate => (
+    typeof value === 'number' && (VIDEO_EXPORT_FRAME_RATES as readonly number[]).includes(value)
+        ? value as VideoExportFrameRate
+        : DEFAULT_VIDEO_EXPORT_FPS
+);
+
 /** The transparent formats (electron/alphaExport/ffmpegCapabilities.cjs ALPHA_FORMATS), in the order they are offered. */
 export const ALPHA_VIDEO_FORMAT_IDS = ['prores', 'vp9', 'qtrle'] as const;
 export type AlphaVideoFormatId = typeof ALPHA_VIDEO_FORMAT_IDS[number];
 
 export const isAlphaVideoFormatId = (value: unknown): value is AlphaVideoFormatId => (
     typeof value === 'string' && (ALPHA_VIDEO_FORMAT_IDS as readonly string[]).includes(value)
+);
+
+/** The opaque formats (electron/alphaExport/ffmpegCapabilities.cjs OPAQUE_FORMATS), in the order they are offered. */
+export const OPAQUE_VIDEO_FORMAT_IDS = ['mp4', 'webm'] as const;
+export type OpaqueVideoFormatId = typeof OPAQUE_VIDEO_FORMAT_IDS[number];
+
+export const isOpaqueVideoFormatId = (value: unknown): value is OpaqueVideoFormatId => (
+    typeof value === 'string' && (OPAQUE_VIDEO_FORMAT_IDS as readonly string[]).includes(value)
+);
+
+/** Hardware video encoders the opaque render can use (probed at runtime, see exportFfmpeg.cjs). */
+export const OPAQUE_HARDWARE_VIDEO_ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox'] as const;
+
+export const isHardwareVideoEncoder = (encoder: string | null | undefined): boolean => (
+    typeof encoder === 'string' && (OPAQUE_HARDWARE_VIDEO_ENCODERS as readonly string[]).includes(encoder)
 );
 
 /** Why a candidate ffmpeg cannot export transparent video. */
@@ -60,7 +89,12 @@ export interface VideoExportFfmpegStatus {
     source: 'manual' | 'auto' | null;
     path: string | null;
     version: string | null;
+    /** Transparent formats the build can write. */
     formats: string[];
+    /** Opaque (sound included) formats the build can write. */
+    opaqueFormats?: string[];
+    /** Video encoder chosen for each opaque format: a probed GPU encoder or the software fallback. */
+    opaqueEncoders?: Record<string, string>;
     /** The file chosen in Settings, kept even when it does not fit (then `manualProblem` says why). */
     manualPath: string | null;
     manualProblem: VideoExportFfmpegProblem | null;
@@ -83,6 +117,29 @@ export interface AlphaVideoExportRequest {
     startSec: number;
     endSec: number;
     defaultName: string;
+}
+
+export interface OpaqueVideoExportRequest extends Omit<AlphaVideoExportRequest, 'codec'> {
+    codec: OpaqueVideoFormatId;
+    /** The temp audio session opened and filled through the chunked audio writer. */
+    audioSessionId: string;
+}
+
+/** One audio-reactive signal series per export frame, base64-encoded for the export page. */
+export interface VideoExportAudioAnalysis {
+    fps: number;
+    startSec: number;
+    frameCount: number;
+    binCount: number;
+    /** Uint8 frequency bins, `frameCount * binCount` bytes. */
+    spectrum: string;
+    /** Float32 arrays, one value per frame. */
+    power: string;
+    bass: string;
+    lowMid: string;
+    mid: string;
+    vocal: string;
+    treble: string;
 }
 
 export interface AlphaVideoExportProgress {

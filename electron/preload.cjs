@@ -371,6 +371,17 @@ contextBridge.exposeInMainWorld('electron', {
         ipcRenderer.on('video-export-alpha-progress', listener);
         return () => ipcRenderer.removeListener('video-export-alpha-progress', listener);
     },
+    // The opaque direct render with sound through the user's full ffmpeg (electron/opaqueExport/).
+    openVideoExportAudio: () => ipcRenderer.invoke('video-export-opaque-audio-open'),
+    appendVideoExportAudioChunk: (sessionId, data) => ipcRenderer.invoke('video-export-opaque-audio-append', sessionId, data),
+    abortVideoExportAudio: (sessionId) => ipcRenderer.invoke('video-export-opaque-audio-abort', sessionId),
+    startOpaqueVideoExport: (request) => ipcRenderer.invoke('video-export-opaque-start', request),
+    cancelOpaqueVideoExport: () => ipcRenderer.invoke('video-export-opaque-cancel'),
+    onOpaqueVideoExportProgress: (callback) => {
+        const listener = (_event, progress) => callback(progress);
+        ipcRenderer.on('video-export-opaque-progress', listener);
+        return () => ipcRenderer.removeListener('video-export-opaque-progress', listener);
+    },
     getStageStatus: () => ipcRenderer.invoke('stage-get-status'),
     setStageEnabled: (enabled) => ipcRenderer.invoke('stage-set-enabled', enabled),
     regenerateStageToken: () => ipcRenderer.invoke('stage-regenerate-token'),

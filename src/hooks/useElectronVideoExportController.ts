@@ -35,6 +35,7 @@ import { isExternalRoute } from '../services/onlineMusic/externalPlayback';
 import { isSamePlaybackSong } from '../utils/appPlaybackGuards';
 import { shownLoopMode } from '../utils/loopMode';
 import { useAlphaVideoExport } from './useAlphaVideoExport';
+import { useOpaqueVideoExport } from './useOpaqueVideoExport';
 
 // src/hooks/useElectronVideoExportController.ts
 // Records the real player window so audio.currentTime remains the single animation clock.
@@ -67,6 +68,7 @@ export const useElectronVideoExportController = ({
     const audioSetupAbortRef = useRef<AbortController | null>(null);
     const runningRef = useRef(false);
     const { startAlphaExport, cancelAlphaExport } = useAlphaVideoExport({ setExportState, runningRef });
+    const { startOpaqueExport, cancelOpaqueExport } = useOpaqueVideoExport({ setExportState, runningRef });
 
     const stopActiveExport = useCallback((discard: boolean) => {
         if (discard) {
@@ -465,8 +467,12 @@ export const useElectronVideoExportController = ({
 
     const handleExportCommand = useCallback((command: RemoteControlCommand) => {
         if (command.type === 'start-export') {
+            if (command.opaqueFormat) {
+                void startOpaqueExport(command.preset, command.startMode, command.opaqueFormat, command.fps);
+                return true;
+            }
             if (command.alphaFormat) {
-                void startAlphaExport(command.preset, command.startMode, command.alphaFormat);
+                void startAlphaExport(command.preset, command.startMode, command.alphaFormat, command.fps);
                 return true;
             }
             void startExport(command.preset, command.startMode);
@@ -482,12 +488,15 @@ export const useElectronVideoExportController = ({
             if (cancelAlphaExport()) {
                 return true;
             }
+            if (cancelOpaqueExport()) {
+                return true;
+            }
             stopActiveExport(true);
             return true;
         }
 
         return false;
-    }, [cancelAlphaExport, startAlphaExport, startExport, stopActiveExport]);
+    }, [cancelAlphaExport, cancelOpaqueExport, startAlphaExport, startOpaqueExport, startExport, stopActiveExport]);
 
     // Automatically reset export status back to 'idle' after completion (3s) or error (4s)
     useEffect(() => {

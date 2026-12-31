@@ -5,7 +5,8 @@ import {
     DEFAULT_VIDEO_EXPORT_PRESET_VALUES,
     sanitizeVideoExportPresetValues,
 } from '../../types/videoExport';
-import type { AlphaVideoFormatId, VideoExportPreset, VideoExportPresetValues, VideoExportStartMode } from '../../types/videoExport';
+import type { AlphaVideoFormatId, OpaqueVideoFormatId, VideoExportFrameRate, VideoExportPreset, VideoExportPresetValues, VideoExportStartMode } from '../../types/videoExport';
+import { DEFAULT_VIDEO_EXPORT_FPS } from '../../types/videoExport';
 import { sendRemoteCommand } from './remoteWindowBridge';
 
 // src/components/remote/useRemoteExportChoices.ts
@@ -44,22 +45,35 @@ export interface RemoteExportChoices {
     saveCustomSize: (width: number, height: number) => void;
     startMode: VideoExportStartMode;
     setStartMode: (mode: VideoExportStartMode) => void;
-    /** Opaque: record the main window, with sound. Transparent: render a video with alpha through ffmpeg, no sound. */
+    /** `record`: capture the main window in real time. `render`: render the visualizer off-screen through ffmpeg. */
+    mode: RemoteExportMode;
+    setMode: (mode: RemoteExportMode) => void;
+    /** For a render: opaque carries the theme background and the song's sound; transparent keeps alpha and has no sound. */
     background: RemoteExportBackground;
     setBackground: (background: RemoteExportBackground) => void;
-    /** The format of a transparent export. */
+    /** The format of an opaque render. */
+    opaqueFormat: OpaqueVideoFormatId;
+    setOpaqueFormat: (format: OpaqueVideoFormatId) => void;
+    /** The format of a transparent render. */
     alphaFormat: AlphaVideoFormatId;
     setAlphaFormat: (format: AlphaVideoFormatId) => void;
+    /** The frame rate of a direct render. */
+    fps: VideoExportFrameRate;
+    setFps: (fps: VideoExportFrameRate) => void;
 }
 
+export type RemoteExportMode = 'record' | 'render';
 export type RemoteExportBackground = 'opaque' | 'transparent';
 
 export const useRemoteExportChoices = (): RemoteExportChoices => {
     const [selectedPresetId, setSelectedPresetId] = useState(DEFAULT_VIDEO_EXPORT_PRESET_ID);
     const [presetValues, setPresetValues] = useState<VideoExportPresetValues>(readStoredPresetValues);
     const [startMode, setStartMode] = useState<VideoExportStartMode>('from-start');
+    const [mode, setMode] = useState<RemoteExportMode>('record');
     const [background, setBackground] = useState<RemoteExportBackground>('opaque');
+    const [opaqueFormat, setOpaqueFormat] = useState<OpaqueVideoFormatId>('mp4');
     const [alphaFormat, setAlphaFormat] = useState<AlphaVideoFormatId>('prores');
+    const [fps, setFps] = useState<VideoExportFrameRate>(DEFAULT_VIDEO_EXPORT_FPS);
     const presets = useMemo(() => createVideoExportPresets(presetValues), [presetValues]);
     const selectedPreset = presets.find(preset => preset.id === selectedPresetId) ?? presets[1];
 
@@ -90,7 +104,24 @@ export const useRemoteExportChoices = (): RemoteExportChoices => {
         sendRemoteCommand({ type: 'resize-main-window', ...nextValues[index] });
     }, [presetValues, presets, selectedPreset.id]);
 
-    return { presets, selectedPreset, selectPreset, saveCustomSize, startMode, setStartMode, background, setBackground, alphaFormat, setAlphaFormat };
+    return {
+        presets,
+        selectedPreset,
+        selectPreset,
+        saveCustomSize,
+        startMode,
+        setStartMode,
+        mode,
+        setMode,
+        background,
+        setBackground,
+        opaqueFormat,
+        setOpaqueFormat,
+        alphaFormat,
+        setAlphaFormat,
+        fps,
+        setFps,
+    };
 };
 
 export type RemoteAspectKind = 'landscape' | 'portrait' | 'square' | 'ultrawide';

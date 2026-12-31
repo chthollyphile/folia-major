@@ -1,5 +1,5 @@
 import type { PlayerState, LyricData, SubtitleContentMode } from '../types';
-import type { AlphaVideoFormatId, VideoExportPreset, VideoExportStartMode, VideoExportState } from './videoExport';
+import type { AlphaVideoFormatId, OpaqueVideoFormatId, VideoExportFrameRate, VideoExportPreset, VideoExportStartMode, VideoExportState } from './videoExport';
 import type { FoliumRemoteActionDef } from '../mods/folium/contract';
 
 // src/types/remoteControl.ts
@@ -96,8 +96,12 @@ export type RemoteControlCommand =
     | { type: 'cycle-player-chrome-visibility-mode' }
     | { type: 'set-player-chrome-visibility-mode'; mode: PlayerChromeVisibilityMode }
     | { type: 'open-export' }
-    /** `alphaFormat`: render a transparent video with the user's ffmpeg instead of recording the window. */
-    | { type: 'start-export'; preset: VideoExportPreset; startMode: VideoExportStartMode; alphaFormat?: AlphaVideoFormatId }
+    /**
+     * `alphaFormat`: render a transparent video with the user's ffmpeg instead of recording the window.
+     * `opaqueFormat`: render an opaque video with the song's sound through the user's ffmpeg.
+     * `fps`: frame rate of a direct render; left out keeps 30.
+     */
+    | { type: 'start-export'; preset: VideoExportPreset; startMode: VideoExportStartMode; alphaFormat?: AlphaVideoFormatId; opaqueFormat?: OpaqueVideoFormatId; fps?: VideoExportFrameRate }
     | { type: 'stop-export' }
     | { type: 'cancel-export' }
     | { type: 'toggle-like' }
