@@ -29,6 +29,8 @@ FROM nginx:1.29-alpine AS runner
 RUN apk add --no-cache gettext
 
 COPY --from=builder /app/dist /usr/share/nginx/html
+# 构建时一次压缩，保留原文件供不接受 gzip 的客户端使用。
+RUN find /usr/share/nginx/html/assets -type f \( -name '*.js' -o -name '*.css' \) -size +1024c -exec gzip -6 -k {} +
 COPY deploy/docker/gateway/nginx.conf.template /etc/nginx/nginx.conf.template
 COPY deploy/docker/gateway/entrypoint.sh /usr/local/bin/folia-gateway
 RUN chmod 0555 /usr/local/bin/folia-gateway

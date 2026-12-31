@@ -84,6 +84,13 @@ http {
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         }
 
+        location /assets/ {
+            gzip_static on;
+            gzip_vary on;
+            gzip_proxied any;
+            try_files $uri $uri/ /index.html;
+        }
+
         location / {
             try_files $uri $uri/ /index.html;
         }
