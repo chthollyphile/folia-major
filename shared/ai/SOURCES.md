@@ -135,3 +135,17 @@ documentation (https://intl.cloud.tencent.com/zh/document/product/1300/80632) na
 | `[MiMo·hyperparameters]` | https://mimo.mi.com/static/docs/api/guidance/model-hyperparameters.md |
 | `[MiMo·list-models]` | https://mimo.mi.com/static/docs/api/model/list-models.md |
 | `[MiMo·deprecate]` | https://mimo.mi.com/static/docs/updates/deprecate.md |
+
+## LM Studio
+
+The local server's OpenAI-compatible layer speaks structured output as `json_schema` or `text`
+only; a `response_format` of `json_object` is refused with
+`'response_format.type' must be 'json_schema' or 'text'`, a wording the shared rejection detector
+does not name. The custom adapter (shared/ai/custom.mjs) takes a 400/422 naming the format as the
+format rejected for its two format knobs, which hands the request to the transport's
+response-format fallback.
+
+| Tag | Page |
+|---|---|
+| `[LMStudio·structured-output]` | https://lmstudio.ai/docs/developer/openai-compat/structured-output |
+
