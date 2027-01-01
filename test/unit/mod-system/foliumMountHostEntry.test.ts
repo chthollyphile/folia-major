@@ -36,6 +36,25 @@ describe('FoliumMountHost', () => {
         expect(container).not.toBeNull();
         expect(container!.getAttribute('data-folium-owner')).toBe('mod-a');
         expect(container!.getAttribute('data-folium-kind')).toBe('panel-tab');
+        expect(container!.hasAttribute('data-folium-touch-gestures')).toBe(false);
         expect(document.querySelector('[data-folium-kind="panel-tab"][data-folium-owner="mod-a"]')).toBe(container);
+    });
+
+    it('marks only a mount whose entry declares touch gestures as their owner', () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        root = createRoot(host);
+        const props = {
+            modId: 'mod-a',
+            where: 'visualizer mod-a:aurora',
+            entryKind: 'visualizer' as const,
+            entryId: 'mod-a:aurora',
+            mount: () => undefined,
+            ctx: { subscribe: () => () => {} },
+        };
+        act(() => root!.render(React.createElement(FoliumMountHost, { ...props, touchGestures: true })));
+        expect(document.querySelector('[data-folium-entry="mod-a:aurora"]')!.hasAttribute('data-folium-touch-gestures')).toBe(true);
+        act(() => root!.render(React.createElement(FoliumMountHost, props)));
+        expect(document.querySelector('[data-folium-entry="mod-a:aurora"]')!.hasAttribute('data-folium-touch-gestures')).toBe(false);
     });
 });

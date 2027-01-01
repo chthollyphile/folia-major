@@ -171,6 +171,8 @@ export type CommandPalettePlaybackContext = {
     queue: SongResult[];
     queuePaletteKeepOpen: boolean;
     setQueuePaletteKeepOpen: (enable: boolean) => void;
+    playerGesturesEnabled: boolean;
+    setPlayerGesturesEnabled: (enable: boolean) => void;
     playSong: (song: SongResult, queue?: SongResult[]) => void | Promise<void>;
     shuffleQueue: () => void;
     clearQueue: () => void;

@@ -47,6 +47,7 @@ exports[`command palette registry contract > keeps the registered command order 
   "execute-mode",
   "queue",
   "queue-keep-open",
+  "player-gestures",
   "playback-volume",
   "playback-fm-mode",
   "playback-station-mode",

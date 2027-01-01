@@ -57,6 +57,8 @@ interface FoliumMountHostProps<Ctx> {
      * Needed inside a ShadowRoot too, where `all: initial` would reset it.
      */
     pointerEvents?: 'auto' | 'none';
+    /** The entry declared touch gestures as its own; the player gesture recognizer leaves its pointers alone. */
+    touchGestures?: boolean;
     theme?: FoliumTheme | null;
     className?: string;
     style?: React.CSSProperties;
@@ -72,6 +74,7 @@ export function FoliumMountHost<Ctx>({
     shadow = false,
     fill = true,
     pointerEvents = 'auto',
+    touchGestures = false,
     theme,
     className,
     style,
@@ -121,6 +124,7 @@ export function FoliumMountHost<Ctx>({
             className={className}
             style={{ ...foliumThemeVars(theme), pointerEvents, ...style }}
             {...foliumEntryAttributes(modId, entryKind, entryId)}
+            {...(touchGestures ? { 'data-folium-touch-gestures': '' } : {})}
         />
     );
 }

@@ -17,7 +17,7 @@
 import type { FoliumI18nService, FoliumSourcesService } from './sources/contract';
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 5 });
+export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 6 });
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -772,6 +772,23 @@ export interface FoliumStageContext extends FoliumMountHelpers {
 
 // ---------------------------------------------------------------- Registry definitions
 
+/**
+ * Pointer ownership a mod layer on the player page declares. A declared owner receives the pointer
+ * events on its own container instead of the host turning them into player gestures.
+ */
+export interface FoliumGestureDeclaration {
+    /**
+     * The layer handles touch gestures itself. Touches, pen drags and mouse drags starting inside it
+     * are left for its DOM listeners: the host's swipe to change song and double tap to play/pause do
+     * not recognise them or capture their pointer. On a background, touches reach it even under the
+     * lyric style drawn above it, unless that style also declares touch; on a non-interactive stage
+     * layer, declaring it makes the whole layer take pointer events (an interactive stage layer already
+     * owns its pointers without this field). False or absent leaves built-in gestures working over an
+     * undeclared visualizer or background.
+     */
+    touch?: boolean;
+}
+
 /** A lyric animation mode. Its mode id is `mod:<modid>:<id>`. */
 export interface FoliumVisualizerDef {
     /** Local id; the mode id becomes `mod:<modid>:<id>`. */
@@ -791,6 +808,8 @@ export interface FoliumVisualizerDef {
     settingsPanel?: FoliumMount<FoliumSettingsPanelContext>;
     /** Host-rendered layers around the visualizer. Both default to true. */
     hostLayers?: { background?: boolean; subtitles?: boolean };
+    /** Declares the player-page gestures this visualizer handles itself. */
+    gestures?: FoliumGestureDeclaration;
 }
 
 /** Extra tuning knobs for a builtin visualizer mode that declares Folium tunables. */
@@ -883,6 +902,8 @@ export interface FoliumBackgroundDef {
     settings?: FoliumSetting[];
     /** Replaces the host-rendered form; values still follow `settings`. */
     settingsPanel?: FoliumMount<FoliumSettingsPanelContext>;
+    /** Declares the player-page gestures this background handles itself. */
+    gestures?: FoliumGestureDeclaration;
 }
 
 /**
@@ -910,6 +931,8 @@ export interface FoliumStageLayerDef {
      * When true the whole layer captures the pointer.
      */
     interactive?: boolean;
+    /** Declares the player-page gestures this layer handles itself; `touch` also makes the layer take the pointer. */
+    gestures?: FoliumGestureDeclaration;
     /** Draws the layer into its container. */
     mount: FoliumMount<FoliumStageContext>;
 }

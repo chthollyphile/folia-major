@@ -98,6 +98,7 @@ const FoliumBackgroundStage: React.FC<{
             mount={stored.def.mount}
             ctx={ctx}
             className="absolute inset-0 pointer-events-none"
+            touchGestures={stored.def.gestures?.touch === true}
         />
     );
 };
@@ -111,6 +112,7 @@ const buildRegistryEntry = (id: string, modId: string, stored: StoredFoliumBackg
         // Intentionally-unmapped key; see the visualizers registry for why ':' becomes '.'.
         labelKey: `ui.modBackground.${stored.mode.split(':').join('.')}`,
         labelFallback,
+        touchGestures: stored.def.gestures?.touch === true,
         render: (props) => <FoliumBackgroundStage id={id} modId={modId} stored={stored} props={props} />,
         renderSettingsPanel: settingsAccess
             ? (panelProps) => (

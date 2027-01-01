@@ -262,6 +262,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_stem_mixer_gains': bundle('playback', 'json', { note: 'per-stem gain of the mixer' }),
 
     // 快捷操作
+    'player_gestures_enabled': bundle('interaction', 'boolean'),
     'custom_shortcut_command': bundle('interaction', 'string'),
     'custom_shortcut_letter': bundle('interaction', 'string'),
     'global_shortcut_bindings': bundle('interaction', 'json'),

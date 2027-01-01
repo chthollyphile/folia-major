@@ -111,6 +111,11 @@ export interface VisualizerBackgroundRegistryEntry {
     order: number;
     labelKey: string;
     labelFallback: string;
+    /**
+     * A mod background that declared `gestures.touch`: it handles player-page touches itself, so the
+     * live style drawn above it must not take the pointer away from it.
+     */
+    touchGestures?: boolean;
     /*
      * The small line icon shown beside the background's name: the children of the 24x24 stroked
      * <svg> that modeGlyphs.tsx draws. A background without one (a mod's, say) gets the generic icon.

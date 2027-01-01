@@ -129,6 +129,7 @@ import { usePlaybackAudioBridge } from './components/app/playback/bridges/usePla
 import { useTranscodeFallback } from './hooks/useTranscodeFallback';
 import { useAutomixDecks, type AutomixDeckId } from './services/automix/useAutomixDecks';
 import { usePlaybackInteractionBridge } from './components/app/playback/bridges/usePlaybackInteractionBridge';
+import { usePlayerGestures } from './components/app/playback/bridges/usePlayerGestures';
 import { usePersonalFmModeController } from './hooks/usePersonalFmModeController';
 import { fmModeCommandIdNow } from './components/app/command-palette-context/personalFmPicker';
 import { usePlaybackUiEffects } from './components/app/playback/bridges/usePlaybackUiEffects';
@@ -1546,6 +1547,13 @@ export default function App() {
         syncStageLyricsClock,
     });
 
+    const playerGestureSurface = usePlayerGestures({
+        active: currentView === 'player' && !isNowPlayingStageActive,
+        onTogglePlay: togglePlay,
+        onNext: handleNextTrack,
+        onPrevious: handlePrevTrack,
+    });
+
     const { personalFmSelection, personalFmSelectionLabel, isPersonalFmModeSupported, setPersonalFmSelection } = usePersonalFmModeController({
         isFmMode,
         currentSong,
@@ -2874,8 +2882,9 @@ export default function App() {
                 className={`absolute inset-0 z-0${(shouldHidePlayerCursor || idleCursorHidden) ? ' cursor-auto-hidden' : ''}${visualizerAroundWall.fadesIn ? ' visualizer-comes-up' : ''}`}
                 data-testid="player-visual-surface"
                 data-library-backdrop-blur={blursVisualizerBackdrop || undefined}
-                style={visualizerBackdropStyle(blursVisualizerBackdrop)}
+                style={{ ...visualizerBackdropStyle(blursVisualizerBackdrop), ...playerGestureSurface.style }}
                 onClick={handleContainerClick}
+                {...playerGestureSurface.handlers}
             >
                 <PlayerBottomBarLayoutContext.Provider value={currentView === 'player'}>
                     {shouldMountVisualizer && <SceneHost {...visualizerRendererModel} songThemePair={songThemePair} animateStyleSwitch />}

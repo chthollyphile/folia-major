@@ -11,6 +11,7 @@ import { usePlaybackEntryViewStore } from '../../../../stores/usePlaybackEntryVi
 import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { usePlayerBottomBarLayoutStore } from '../../../../stores/usePlayerBottomBarLayoutStore';
 import { usePlayerChromeSettingsStore } from '../../../../stores/usePlayerChromeSettingsStore';
+import { useInteractionSettingsStore } from '../../../../stores/useInteractionSettingsStore';
 import { setStatusMessage } from '../../../../stores/useStatusMessageStore';
 import { hasNowPlayingCardSong, useNowPlayingCardLayoutStore } from '../../../app/overlays/now-playing-toast/nowPlayingCardLayoutStore';
 import { useStageSettingsStore } from '../../../../stores/useStageSettingsStore';
@@ -29,6 +30,7 @@ import { useSettingsPage } from './settingsPageContext';
 // while the home screen is a wall (bravais): the card is always on the wall, whatever it says.
 
 const VIEW: SettingsGroupDef = { id: 'playbackEntryView', titleKey: 'options.settingsHeadingView' };
+const GESTURES: SettingsGroupDef = { id: 'playerGestureSettings', titleKey: 'options.settingsHeadingPlayerGestures' };
 const BAR: SettingsGroupDef = { id: 'bottomUiSettings', titleKey: 'options.settingsHeadingControlBar' };
 const CARD: SettingsGroupDef = { id: 'stageTrackPill', titleKey: 'options.stageTrackPill' };
 const VIDEO: SettingsGroupDef = { id: 'videoLayerSettings', titleKey: 'options.videoLayerSettings' };
@@ -36,6 +38,7 @@ const PLAYER_UI: SettingsGroupDef = { id: 'labPlayerUi', titleKey: 'options.labP
 
 const O = {
     entryView: option(VIEW, 'playbackEntryViewChoice', 'options.playbackEntryView'),
+    gestures: option(GESTURES, 'playerGestures', 'options.playerGestures'),
     wallForm: option(VIEW, 'latticeWallForm', 'options.latticeWallForm'),
     radioHideUpcoming: option(VIEW, 'latticeRadioHideUpcoming', 'options.latticeRadioHideUpcoming'),
     autoFocusOnSongChange: option(VIEW, 'latticeAutoFocusOnSongChange', 'options.latticeAutoFocusOnSongChange'),
@@ -127,6 +130,10 @@ const PlayerPage: React.FC = () => {
         setAlwaysTrackSwitch: state.handleToggleAlwaysShowTrackSwitchButtons,
         setHeaderBlur: state.handleTogglePlayerHeaderBlur,
         setCardCloseButton: state.handleToggleOpenPanelCloseButton,
+    })));
+    const gestures = useInteractionSettingsStore(useShallow(state => ({
+        enabled: state.playerGesturesEnabled,
+        setEnabled: state.setPlayerGesturesEnabled,
     })));
     const card = useStageSettingsStore(useShallow(state => ({
         mode: state.stageTrackPillMode,
@@ -260,6 +267,12 @@ const PlayerPage: React.FC = () => {
                 </Reveal>
                 <Row option={O.badgeCurrentOnly} note={t('options.latticeBadgeCurrentOnlyDesc')}>
                     <Toggle checked={lattice.badgeCurrentOnly} onChange={lattice.setBadgeCurrentOnly} />
+                </Row>
+            </Group>
+
+            <Group def={GESTURES}>
+                <Row option={O.gestures} note={t('options.playerGesturesDesc')}>
+                    <Toggle checked={gestures.enabled} onChange={gestures.setEnabled} />
                 </Row>
             </Group>
 

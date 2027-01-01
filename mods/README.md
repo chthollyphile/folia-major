@@ -318,6 +318,7 @@ folium.registries.visualizers.register({
   settings: [/* FoliumSetting[]，可选 */],
   settingsPanel(container, panelCtx) { /* 可选：自绘设置面板，值仍按 settings 存 */ },
   hostLayers: { background: true, subtitles: true },   // 缺省都是 true
+  gestures: { touch: true },                           // 可选：自己的触摸手势，不让宿主识别成切歌 / 双击暂停
 });
 ```
 
@@ -339,6 +340,7 @@ folium.registries.visualizers.register({
 - **只在歌词数据、歌曲、`staticMode` 或静态预览行变化时重挂载**；换行不会重挂载，行号从 `getLineIndex()` 读。
 - `hostLayers.background`：宿主在你下面画用户选的背景；`getSurface().hostBackground` 为真时，画满整屏且不透明
   的模组应自己让位。`hostLayers.subtitles`：宿主在上面画底部字幕（翻译 / 下一句），走用户的字幕设置。
+- `gestures.touch`：声明自己处理触摸手势，见[模组自己的触摸手势](#模组自己的触摸手势)。
 - `settingsPanel` 必须配合 `settings`：它只替换「画法」，键、默认值和校验仍由 schema 决定，面板通过
   `panelCtx.settings`（`get / set / reset / onChange`）读写。
 - 用户的全局歌词字号是 `getDisplay().lyricsFontScale`，内置模式都乘上它；模组关掉 `hostLayers.subtitles`
@@ -439,6 +441,7 @@ folium.registries.tunings.register({ id: 'deep', target: 'sonnet', label: {…},
 `mount(container, ctx: FoliumBackgroundContext)`，没有歌词和时钟：`staticMode`、`isPaused()`、`getTheme()`、
 `getSettings()`、`getCoverUrl()`、`audio`（同上），`onChange()` 在暂停、主题、设置、封面变化时回调。可带 `settings` / `settingsPanel`。
 透明表面（OBS、透明导出）下宿主不渲染背景。
+想在背景上自己接收触摸 / 拖动，注册时声明 `gestures: { touch: true }`：即使上面画着歌词样式，触摸也会落到背景上。
 
 ### stageLayers（需 `stageLayers`）
 
@@ -453,7 +456,42 @@ folium.registries.stageLayers.register({ id: 'video', slot: 'player.stage.back',
 | `app.overlay` | 整个应用最上层 |
 
 只在真实播放页渲染（预览、OBS、导出窗口里没有）。默认**不拦截指针**：要点击的元素自己设 `pointer-events: auto`；
-`interactive: true` 则整层接管指针。ctx 同 visualizer 的 `FoliumStageContext`。
+`interactive: true` 则整层接管指针；`gestures: { touch: true }` 也会让整层接管指针并让宿主的手势让路。
+ctx 同 visualizer 的 `FoliumStageContext`。
+
+### 模组自己的触摸手势
+
+电脑版播放页默认把手势当播放操作：左滑下一首、右滑上一首，双击暂停 / 播放。模组想自己“吃”这些输入时，
+在 `visualizers.register`、`backgrounds.register` 或 `stageLayers.register` 的定义里声明
+`gestures: { touch: true }`：
+
+```js
+folium.registries.backgrounds.register({
+  id: 'ripple', label: { 'zh-CN': '涟漪', en: 'Ripple' },
+  gestures: { touch: true },
+  mount(container, ctx) {
+    const down = (event) => {
+      // 宿主不抢指针；要连续收到移出本层后的 move / up，就自己捕获它。
+      container.setPointerCapture(event.pointerId);
+      /* 自己的触摸 / 拖动从这里开始 */
+    };
+    container.addEventListener('pointerdown', down);
+    return () => container.removeEventListener('pointerdown', down);
+  },
+});
+```
+
+- 声明后，从这一层上开始的触摸、触控笔和鼠标拖动都留给模组自己的 `pointerdown` / `pointermove` / `pointerup`
+  / `pointercancel` 监听；宿主不把它识别成切歌或双击暂停，也不捕获它的指针。
+- 声明 `touch` 的歌词样式在整层接收指针；背景即使被上层歌词样式盖住也能收到，宿主会让那一层的样式内容
+  让出继承的指针（样式自己显式设了 `pointer-events: auto` 的控件仍可用）；如果上层歌词样式也声明了
+  `touch`，由上层样式优先。未设 `interactive` 的舞台图层声明后也会整层接管指针。舞台图层原有
+  `interactive: true` 的接管行为不变，不用再声明 `touch`。
+- 未声明的歌词样式和背景仍然让内置手势工作；其他模组控件宿主继续保留自己的指针。
+- 只影响播放页的内置手势；预览、OBS、导出窗口本来就没有这些手势。上层控件、可点击歌词以及它们自己的
+  `pointer-events` 命中规则仍照常优先，舞台图层也按自己的 `interactive` 命中；声明触摸的背景拿到的是
+  没有被这些上层交互占用的触摸。宿主不替你捕获指针：要在移出容器后继续收到 move / up，请在
+  `pointerdown` 里自己调用 `setPointerCapture`。
 
 ### settingsSections
 
@@ -1802,6 +1840,10 @@ const { body, accountKey } = await platform.request('netease', 'user_record', { 
 
 - 清单加两个可选字段 `repository`、`bugs`（https 链接，只限 `folium: 2`），「设置 → 模组」的详情与出错提示旁的「向作者反馈」用它们，让用户把模组的问题带给作者，而不是 Folia 主仓库。
   `folium: 1` 的模组冻结在 1.10，不能写这两个字段；面板改用模组市场登记的来源仓库。
+
+**Folium 2.6 的变化**（都是新增，为 2.5 写的模组不用改）：
+
+- 播放页触摸归属：`FoliumVisualizerDef`、`FoliumBackgroundDef`、`FoliumStageLayerDef` 多了可选的 `gestures: { touch: true }`，声明该模组自己接收触摸 / 拖动，宿主的内置切歌与双击暂停手势让路；背景、歌词样式和舞台图层都能用。不需要权限。旧宿主会忽略这个字段，仍按内置手势处理；要用这项能力时用 `folium.host.folium.minor >= 6` 判断。见[模组自己的触摸手势](#模组自己的触摸手势)。
 
 **Folium 2.5 的变化**（都是新增，为 2.4 写的模组不用改）：
 
