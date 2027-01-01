@@ -1,3 +1,4 @@
+import type { Arms } from './mood';
 import type { Character } from './tuning';
 import { paintPersona } from './portraits';
 import { paintProps } from './props';
@@ -64,7 +65,7 @@ export function paintActor(ctx: CanvasRenderingContext2D, s: Stage, beat: number
     ctx.clearRect(0, 0, 48, 48);
     ctx.save();
     // Extra rows above the original props accommodate horns and ears, and a jump.
-    ctx.translate(0, 16 - s.pose.air);
+    ctx.translate(s.pose.flip ? -s.pose.sway : s.pose.sway, 16 - s.pose.air);
     // A turn (the spin doing) mirrors the figure about its middle.
     if (s.pose.flip) {
         ctx.translate(48, 0);
@@ -91,21 +92,18 @@ function paintOutline(ctx: CanvasRenderingContext2D, color: string) {
 type Hands = { right: readonly [number, number]; left: readonly [number, number]; links?: number[][]; front?: boolean };
 
 /** The original figure's hands for each pose: the two squares, the pixels joining a raised one to the body. */
-function originalHands(y: number, arms: string, side: number, raised: number, gait: number, typing: number): Hands {
+function originalHands(y: number, arms: Arms, side: number, raised: number, gait: number, typing: number): Hands {
     const left = [16, y + 4 - Number(gait === 3) - typing] as const;
     switch (arms) {
-        case 'wave': return { right: [30 + side, y - 2], left, links: [[30, y]] };
-        case 'point': return { right: [31, y - 2], left, links: [[30, y]] };
-        case 'up': return { right: [31, y - 2], left: [15, y - 2], links: [[30, y], [17, y]] };
         // In front of the body, by the mouth (row y + 5, x 23–24): a cup or a flower held there reads as drunk or smelt.
         case 'mouth': return { right: [26, y + 4], left, front: true };
+        case 'head': return { right: [30, y + 1 + side], left };
+        case 'out': return { right: [31, y + 3], left, links: [[30, y + 4]] };
         case 'eyes': return { right: [30, y + 1 - side], left: [16, y + side] };
-        case 'head': return { right: [29 + side, y - 2], left, links: [[29 + side, y]] };
         case 'hold': return { right: [27, y + 5], left: [19, y + 5], front: true };
         case 'chest': return { right: [25, y + 4], left: [21, y + 4], front: true };
-        case 'out': return { right: [32, y + 3], left, links: [[30, y + 4], [31, y + 4]] };
-        case 'low': return { right: [31, y + 7], left, links: [[30, y + 6]] };
-        default: return { right: [30, y + 4 - raised], left };
+        case 'low': return { right: [31, y + 7], left, links: [[30, y + 7]] };
+        case 'down': return { right: [30, y + 4 - raised], left };
     }
 }
 
@@ -136,10 +134,13 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         const hands = originalHands(y, pose.arms, pose.side, raised, gait, Number(typing && key === 0));
         // A raised hand leaves the body's corner by a pixel; hands in front of the body are a shade darker.
         for (const [x, row] of hands.links ?? []) rect(x, row, 1, 1);
+        if (s.scene === 2 && !fly) {
+            rect(17, y - 1, 14, 1, dark);
+            for (const x of [16, 30]) rect(x, y + 1, 2, 3, gray);
+        }
         rect(hands.left[0], hands.left[1], 2, 2, hands.front ? shade : orange);
         rect(hands.right[0], hands.right[1], 2, 2, hands.front ? shade : orange);
         for (const x of [20, 27]) rect(x + glance, y + 4 - eyes - lookUp, 1, eyes, '#1c1c1c');
-        if (pose.mouth) rect(23, y + 5, 2, 2, '#1c1c1c');
         body = { top: y, eyes: y + 2, mouth: y + 5, ground: 22, hand: hands.right, held: [24, y + 5] };
     } else {
         body = paintPersona(ctx, character, s, y, shut, gait);
@@ -163,10 +164,7 @@ function paintPose(ctx: CanvasRenderingContext2D, s: Stage, beat: number, charac
         rect(44, y + 2 + spin * 4, 1, 12 - spin * 8, gray);
         return { anchor: 16, body };
     }
-    if (character === 'original' && s.scene === 2) {
-        rect(17, y - 1, 14, 1, dark);
-        for (const x of [16, 30]) rect(x, y + 1, 2, 3, gray);
-    } else if (character === 'original' && s.scene === 3) {
+    if (character === 'original' && s.scene === 3) {
         rect(19, y - 3, 10, 2, cream);
         rect(20, y - 4, 8, 1, cream);
         rect(18, y - 1, 12, 1, gray);

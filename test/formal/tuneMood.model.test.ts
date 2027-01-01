@@ -9,9 +9,9 @@ import { explore, type FormalAction, type FormalModel } from './explorer';
 // 主题、走路途中有节拍表。
 // 响度是连续值、藏在闭包里，状态空间不封闭，所以观察值就是走过的动作序列：深度 4 以内的每条序列都从头重放、逐帧核对。
 // 要保证的是：
-//   - 每帧：离地高度一帧最多变 2 像素、蹲坐一帧最多变一级；坐着时手放下；跳起只在空中停 0.45 s 以内；
-//   - 有节拍表时，点头只落在节拍表时钟的拍头上（不是歌词时钟的）；
-//   - 平缓主题不跳不挥手；没信号时不停步、不因为响度坐下；走路停步连续不超过 12 s，停着时脚在着地帧；
+//   - 每帧：离地高度一帧最多变 2 像素、蹲坐一帧最多变一级；侧移时抬起另一侧的脚，坐着时手放下、重心回正；跳起只在空中停 0.45 s 以内；
+//   - 有节拍表时，点头只落在节拍表时钟的拍头上。开唱时的微蹲跟歌词时钟，只能出现在歌词行内；
+//   - 平缓主题不跳不摇摆；没信号时不停步、不因为响度坐下；走路停步连续不超过 12 s，停着时脚在着地帧；
 //   - 除了拖进度之后，坐下或站起之间至少隔 1.3 s（姿势至少保持 1.5 s，坐下要先蹲 0.16 s，站起当时就离开坐姿）；
 //   - 放着不管：之后一直是中等音量的音乐、一句接一句地唱，角色最终站着、在地上、不停步（唱完最后一句后坐着听尾奏是有意的）。
 // 变异检查：相位改回按歌词时钟算、去掉换姿势的最短保持、坐下时不先蹲、没信号时照样按响度判断、停步不设上限，模型都要报错。
@@ -96,10 +96,15 @@ function check(system: System, frame: MoodFrame, piece: Piece, k: number) {
     if (last && !(piece.seek && k === 0) && Math.abs(pose.air - last.air) > 2) fail(`离地高度一帧变了 ${Math.abs(pose.air - last.air)}`);
     if (last && Math.abs(pose.low - last.low) > 1) fail(`从 ${last.low} 直接变到 ${pose.low}`);
     if (pose.low === 2 && pose.arms !== 'down') fail('坐着还举着手');
+    if (pose.sway !== 0) {
+        if (pose.low !== 0 || pose.air !== 0) fail('蹲坐或腾空时还在换重心');
+        if (Math.abs(pose.sway) !== 1 || pose.step !== (pose.sway < 0 ? 3 : 1)) fail('侧移时没有抬起另一侧的脚');
+    }
     system.airFor = pose.air > 0 ? system.airFor + 1 / FPS : 0;
     if (system.airFor > 0.45 + 1e-6) fail('在空中停太久');
-    if (system.config.calm && (pose.air > 0 || pose.arms === 'wave')) fail('平缓主题下跳或挥手');
-    if (system.config.list && pose.dip === 1) {
+    if (system.config.calm && (pose.air > 0 || pose.sway !== 0)) fail('平缓主题下跳或摇摆');
+    if (frame.cueing && !system.cues.some(cue => cue.start <= system.now && system.now < cue.end)) fail('歌词行外还在做开唱动作');
+    if (system.config.list && !frame.cueing && pose.dip === 1) {
         const phase = (((system.now + LAG) % 0.5) + 0.5) % 0.5;
         if (phase > 0.3 + 1 / FPS) fail(`点头不在节拍表的拍头上（相位 ${phase.toFixed(2)}）`);
     }
@@ -156,6 +161,8 @@ describe('tuneMood model', () => {
     ]) {
         it(`explores every order of loud, quiet, silent, lyric and seek stretches: ${config.name}`, async () => {
             const result = await explore(model(config));
+            // Four pieces cover a sit, a hook, a seek and a return to music. Longer traces are distinct by construction.
+            expect(result.exhausted).toBe(false);
             // 6 + 36 + 216 + 1296 sequences and the start.
             expect(result.states).toBe(1555);
         }, 300_000);
