@@ -12,8 +12,13 @@ const capabilities = require('../../../electron/alphaExport/ffmpegCapabilities.c
     ALPHA_FORMATS: readonly { id: string; encoder: string; extension: string; muxer: string; args: readonly string[] }[];
     parseFfmpegVersion: (stdout: string) => string | null;
     parseCodecList: (stdout: string) => Set<string>;
-    describeExportCapabilities: (input: { encoders: Set<string> | string[]; demuxers: Set<string> | string[] }) => {
-        rawvideo: boolean; formats: string[]; usable: boolean; problem: string | null;
+    describeExportCapabilities: (input: {
+        encoders: Set<string> | string[];
+        demuxers: Set<string> | string[];
+        hardwareEncoders?: Set<string> | string[];
+    }) => {
+        rawvideo: boolean; formats: string[]; opaqueFormats: string[]; opaqueEncoders: Record<string, string>;
+        opaqueSoftwareEncoders: Record<string, string>; usable: boolean; problem: string | null;
     };
 };
 const { listSystemFfmpegCandidates } = require('../../../electron/alphaExport/systemFfmpegLocator.cjs') as {
@@ -25,12 +30,16 @@ const { createExportFfmpegResolver, probeFfmpegBinary, MANUAL_PATH_STORE_KEY } =
         chooseManual: (filePath: string) => Promise<{ ok: boolean; problem: string | null; status: ResolvedStatus }>;
         clearManual: () => Promise<ResolvedStatus>;
     };
-    probeFfmpegBinary: (ffmpegPath: string, options: Record<string, unknown>) => Promise<{ ok: boolean; version: string | null; formats: string[]; problem: string | null }>;
+    probeFfmpegBinary: (ffmpegPath: string, options: Record<string, unknown>) => Promise<{
+        ok: boolean; version: string | null; formats: string[]; opaqueFormats: string[]; opaqueEncoders: Record<string, string>;
+        opaqueSoftwareEncoders: Record<string, string>; problem: string | null;
+    }>;
     MANUAL_PATH_STORE_KEY: string;
 };
 
 type ResolvedStatus = {
     available: boolean; source: string | null; path: string | null; version: string | null; formats: string[];
+    opaqueFormats?: string[]; opaqueSoftwareEncoders?: Record<string, string>;
     manualPath: string | null; manualProblem: string | null; checked: { path: string; problem: string | null }[];
 };
 
@@ -49,10 +58,13 @@ const ENCODERS_FULL = `Encoders:
  ------
  V....D a64multi             Multicolor charset for Commodore 64 (codec a64_multi)
  V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
+ V....D h264_nvenc           NVIDIA NVENC H.264 encoder (codec h264)
  VFS... prores_ks            Apple ProRes (iCodec Pro) (codec prores)
  V..... qtrle                QuickTime Animation (RLE) video
  V....D libvpx-vp9           libvpx VP9 (codec vp9)
  A....D flac                 FLAC (Free Lossless Audio Codec)
+ A....D aac                  AAC (Advanced Audio Coding)
+ A....D libopus              Opus
 `;
 // What the audio-only transcode runtime this app ships answers: no video encoder with alpha.
 const ENCODERS_AUDIO_ONLY = ` A..... = Audio
@@ -115,9 +127,18 @@ describe('ffmpeg output parsing', () => {
             encoders: capabilities.parseCodecList(ENCODERS_FULL),
             demuxers: capabilities.parseCodecList(DEMUXERS_FULL),
         });
-        expect(full).toEqual({ rawvideo: true, formats: ['prores', 'vp9', 'qtrle'], usable: true, problem: null });
+        expect(full).toEqual({
+            rawvideo: true,
+            formats: ['prores', 'vp9', 'qtrle'],
+            opaqueFormats: ['mp4', 'webm'],
+            opaqueEncoders: { mp4: 'libx264', webm: 'libvpx-vp9' },
+            opaqueSoftwareEncoders: { mp4: 'libx264', webm: 'libvpx-vp9' },
+            usable: true,
+            problem: null,
+        });
         const vp9Only = capabilities.describeExportCapabilities({ encoders: ['libvpx-vp9'], demuxers: ['rawvideo'] });
         expect(vp9Only.formats).toEqual(['vp9']);
+        expect(vp9Only.opaqueFormats).toEqual([]);
     });
 
     it('refuses the audio-only runtime and a build without alpha encoders', () => {
@@ -136,6 +157,62 @@ describe('ffmpeg output parsing', () => {
             expect(pixFmt, format.id).toMatch(/a/);
             expect(format.args).toContain(format.encoder);
         }
+    });
+
+    it('offers an opaque format only when both its video and audio encoders are present', () => {
+        const build = capabilities.describeExportCapabilities({ encoders: ['libx264', 'aac'], demuxers: ['rawvideo'] });
+        expect(build).toMatchObject({ usable: true, problem: null, formats: [], opaqueFormats: ['mp4'] });
+        const missingAudio = capabilities.describeExportCapabilities({ encoders: ['libx264'], demuxers: ['rawvideo'] });
+        expect(missingAudio.opaqueFormats).toEqual([]);
+    });
+
+    it('prefers a probed hardware encoder for mp4 and falls back to libx264 without one', () => {
+        const encoders = ['h264_nvenc', 'libx264', 'aac', 'libvpx-vp9', 'libopus'];
+        const gpu = capabilities.describeExportCapabilities({
+            encoders, demuxers: ['rawvideo'], hardwareEncoders: ['h264_nvenc'],
+        });
+        expect(gpu.opaqueEncoders).toEqual({ mp4: 'h264_nvenc', webm: 'libvpx-vp9' });
+        const failed = capabilities.describeExportCapabilities({
+            encoders, demuxers: ['rawvideo'], hardwareEncoders: [],
+        });
+        expect(failed.opaqueEncoders).toEqual({ mp4: 'libx264', webm: 'libvpx-vp9' });
+        const onlyGpu = capabilities.describeExportCapabilities({
+            encoders: ['h264_nvenc', 'aac'], demuxers: ['rawvideo'], hardwareEncoders: ['h264_nvenc'],
+        });
+        expect(onlyGpu.opaqueFormats).toEqual(['mp4']);
+        expect(onlyGpu.opaqueEncoders).toEqual({ mp4: 'h264_nvenc' });
+        expect(onlyGpu.opaqueSoftwareEncoders).toEqual({});
+    });
+
+    it('tests listed hardware encoders at runtime and falls back when the test encode fails', async () => {
+        const probeBuild = (hardwareWorks: boolean) => (
+            file: string,
+            args: string[],
+            _options: unknown,
+            callback: (error: Error | null, stdout?: string) => void,
+        ) => {
+            if (args.includes('-version')) { callback(null, VERSION_GYAN_5); return; }
+            if (args.includes('-encoders')) { callback(null, ENCODERS_FULL); return; }
+            if (args.includes('-demuxers')) { callback(null, DEMUXERS_FULL); return; }
+            if (args.includes('-f') && args.includes('null')) {
+                if (hardwareWorks) callback(null, '');
+                else callback(new Error('no usable GPU'));
+                return;
+            }
+            callback(new Error('unexpected ffmpeg call'));
+        };
+        const options = (hardwareWorks: boolean) => ({
+            exists: () => true,
+            execFileImpl: probeBuild(hardwareWorks),
+        });
+        await expect(probeFfmpegBinary('/x/ffmpeg', options(true))).resolves.toMatchObject({
+            ok: true,
+            opaqueEncoders: { mp4: 'h264_nvenc', webm: 'libvpx-vp9' },
+        });
+        await expect(probeFfmpegBinary('/x/ffmpeg', options(false))).resolves.toMatchObject({
+            ok: true,
+            opaqueEncoders: { mp4: 'libx264', webm: 'libvpx-vp9' },
+        });
     });
 
     it('names the container itself, so a typed file name cannot change it', () => {
@@ -210,6 +287,18 @@ const fakeExecFile = (builds: Record<string, FakeBuild>) => (
 
 const FULL: FakeBuild = { version: VERSION_GYAN_5, encoders: ENCODERS_FULL, demuxers: DEMUXERS_FULL };
 const AUDIO_ONLY: FakeBuild = { version: VERSION_BREW_7, encoders: ENCODERS_AUDIO_ONLY, demuxers: DEMUXERS_AUDIO_ONLY };
+const OPAQUE_ONLY: FakeBuild = {
+    version: VERSION_GYAN_5,
+    encoders: `Encoders:
+ ------
+ V....D libx264              libx264 H.264 / AVC (codec h264)
+ A....D aac                  AAC (Advanced Audio Coding)
+`,
+    demuxers: `Demuxers:
+ ------
+ D  rawvideo        raw video
+`,
+};
 
 const memoryStore = (initial: Record<string, unknown> = {}) => {
     const data = new Map(Object.entries(initial));
@@ -248,6 +337,16 @@ describe('export ffmpeg resolver', () => {
         const status = await resolver.resolve();
         expect(status).toMatchObject({ available: true, source: 'auto', path: '/opt/b/ffmpeg', formats: ['prores', 'vp9', 'qtrle'] });
         expect(status.checked.map(item => [item.path, item.problem])).toEqual([['/opt/a/ffmpeg', 'no-rawvideo'], ['/opt/b/ffmpeg', null]]);
+    });
+
+    it('keeps searching past an opaque-only build so a full one can still serve transparent export', async () => {
+        const resolver = makeResolver({ '/opt/a/ffmpeg': OPAQUE_ONLY, '/opt/b/ffmpeg': FULL });
+        const status = await resolver.resolve();
+        expect(status).toMatchObject({ available: true, source: 'auto', path: '/opt/b/ffmpeg', formats: ['prores', 'vp9', 'qtrle'] });
+
+        const opaqueOnly = await makeResolver({ '/opt/a/ffmpeg': OPAQUE_ONLY }).resolve();
+        expect(opaqueOnly).toMatchObject({ available: true, path: '/opt/a/ffmpeg', formats: [], opaqueFormats: ['mp4'] });
+        expect(opaqueOnly.opaqueSoftwareEncoders).toEqual({ mp4: 'libx264' });
     });
 
     it('says none fits when every build found is stripped', async () => {

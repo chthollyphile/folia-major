@@ -4,7 +4,7 @@ import { REMOTE_NO_DRAG_STYLE } from './remoteWindowBridge';
 // src/components/remote/RemoteSheetControls.tsx
 // The two controls the remote window's sheet is made of: a segmented choice and a switch.
 
-type RemoteSegProps<T extends string> = {
+type RemoteSegProps<T extends string | number> = {
     /** What the choice is about, for screen readers; the visible label sits beside it in the row. */
     label: string;
     value: T;
@@ -15,7 +15,7 @@ type RemoteSegProps<T extends string> = {
     onChange: (value: T) => void;
 };
 
-export function RemoteSeg<T extends string>({ label, value, options, disabled, quiet, onChange }: RemoteSegProps<T>) {
+export function RemoteSeg<T extends string | number>({ label, value, options, disabled, quiet, onChange }: RemoteSegProps<T>) {
     return (
         <div className={quiet ? 'remote-seg remote-seg--quiet' : 'remote-seg'} role="radiogroup" aria-label={label} style={REMOTE_NO_DRAG_STYLE}>
             {options.map(option => (

@@ -91,6 +91,8 @@ const { createVideoExportFileWriter } = require('./videoExportFileWriter.cjs');
 const { finalizeVideoExportFile } = require('./videoExportMp4.cjs');
 const { createExportFfmpegResolver } = require('./alphaExport/exportFfmpeg.cjs');
 const { registerAlphaExportIpc } = require('./alphaExport/alphaExportIpc.cjs');
+const { registerOpaqueExportIpc } = require('./opaqueExport/opaqueExportIpc.cjs');
+const { createTempAudioFileWriter } = require('./opaqueExport/audioFileWriter.cjs');
 const { createLyricApi } = require('./lyricApi.cjs');
 const { createLocalCoverAssetStore, getLocalCoverAssetDirectory } = require('./localCoverAssets.cjs');
 const {
@@ -2642,6 +2644,8 @@ const videoExportFileWriter = createVideoExportFileWriter({ finalizeFile: finali
 // The ffmpeg of the transparent export (the user's choice in Settings, else a checked search), shared by
 // the host's own export and the mods' api.render.exportVideo.
 const exportFfmpegResolver = createExportFfmpegResolver({ store, appGetAppPath: () => app.getAppPath() });
+// Temp files for the current song's audio during an opaque direct render (electron/opaqueExport/).
+const opaqueExportAudioWriter = createTempAudioFileWriter();
 let autoUpdater = null;
 // The updater's own check of GitHub is running: its failure is handled where it was started (the
 // mirrors get asked), so the updater's 'error' event leaves the state alone meanwhile.
@@ -6689,6 +6693,7 @@ app.on('before-quit', (event) => {
   // with the installer's sweep of leftovers next time.
   hifiInstaller.cancel();
   videoExportFileWriter.disposeSync();
+  opaqueExportAudioWriter.disposeSync();
   isAppQuitting = true;
   clearPendingWindowPlaybackHandoffRequests();
   // A question about a window that stopped answering is taken down: the app is leaving.
@@ -8222,6 +8227,17 @@ registerAlphaExportIpc({
   getSenderWindow: (event) => BrowserWindow.fromWebContents(event.sender),
   isFirstParty: isFirstPartyWindowContents,
   isMainWindowSender: (event) => isTrustedMainWindowContents(event.sender),
+});
+
+registerOpaqueExportIpc({
+  ipcMain,
+  dialog,
+  app,
+  resolver: exportFfmpegResolver,
+  getModSystem: () => modSystem,
+  getMainWindow: () => mainWindow,
+  isMainWindowSender: (event) => isTrustedMainWindowContents(event.sender),
+  audioWriter: opaqueExportAudioWriter,
 });
 
 ipcMain.handle('debug-get-rendered-fonts', async (event, selector) => {

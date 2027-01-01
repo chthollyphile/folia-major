@@ -20,6 +20,10 @@ const toRendererStatus = (status) => ({
     path: status?.path ?? null,
     version: status?.version ?? null,
     formats: Array.isArray(status?.formats) ? [...status.formats] : [],
+    opaqueFormats: Array.isArray(status?.opaqueFormats) ? [...status.opaqueFormats] : [],
+    opaqueEncoders: status?.opaqueEncoders && typeof status.opaqueEncoders === 'object'
+        ? { ...status.opaqueEncoders }
+        : {},
     manualPath: status?.manualPath ?? null,
     manualProblem: status?.manualProblem ?? null,
     checked: Array.isArray(status?.checked) ? status.checked.map((item) => ({ ...item })) : [],

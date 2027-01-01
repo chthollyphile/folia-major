@@ -5,7 +5,7 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const { listRuntimeSlotCandidates, pathExists, MODS_RUNTIME_DIR } = require('../ffmpeg.cjs');
 const { listSystemFfmpegCandidates } = require('./systemFfmpegLocator.cjs');
-const { parseFfmpegVersion, parseCodecList, describeExportCapabilities } = require('./ffmpegCapabilities.cjs');
+const { parseFfmpegVersion, parseCodecList, describeExportCapabilities, listOpaqueHardwareVariants } = require('./ffmpegCapabilities.cjs');
 
 // electron/alphaExport/exportFfmpeg.cjs
 // Which ffmpeg the transparent video export uses, and what it can write. A file the user chose in
@@ -27,11 +27,14 @@ const runFfmpeg = (execFileImpl, ffmpegPath, args) => new Promise((resolve) => {
 
 /**
  * Runs one file and says what it can export:
- * { path, ok, version, formats, problem } with `problem` one of `not-found`, `not-runnable`,
- * `not-ffmpeg`, `no-rawvideo`, `no-alpha-encoder` (null when ok).
+ * { path, ok, version, formats, opaqueFormats, opaqueEncoders, problem } with `problem` one of
+ * `not-found`, `not-runnable`, `not-ffmpeg`, `no-rawvideo`, `no-alpha-encoder` (null when ok).
  */
 const probeFfmpegBinary = async (ffmpegPath, { execFileImpl = execFile, exists = pathExists } = {}) => {
-    const base = { path: ffmpegPath, ok: false, version: null, formats: [], problem: null };
+    const base = {
+        path: ffmpegPath, ok: false, version: null, formats: [], opaqueFormats: [], opaqueEncoders: {},
+        opaqueSoftwareEncoders: {}, problem: null,
+    };
     if (typeof ffmpegPath !== 'string' || !ffmpegPath || !exists(ffmpegPath)) {
         return { ...base, problem: 'not-found' };
     }
@@ -47,11 +50,33 @@ const probeFfmpegBinary = async (ffmpegPath, { execFileImpl = execFile, exists =
     if (!version) {
         return { ...base, problem: 'not-ffmpeg' };
     }
-    const capabilities = describeExportCapabilities({
-        encoders: parseCodecList(encodersText),
-        demuxers: parseCodecList(demuxersText),
-    });
-    return { ...base, ok: capabilities.usable, version, formats: capabilities.formats, problem: capabilities.problem };
+    const encoders = parseCodecList(encodersText);
+    const demuxers = parseCodecList(demuxersText);
+    // A full build lists hardware encoders its GPU/driver cannot actually open (no NVIDIA card,
+    // no QSV, no AMF runtime): encode two tiny frames with each listed candidate before offering
+    // it, so a broken hardware path falls back to libx264 instead of failing the export.
+    const hardwareEncoders = [];
+    for (const variant of listOpaqueHardwareVariants(encoders)) {
+        const output = await runFfmpeg(execFileImpl, ffmpegPath, [
+            '-hide_banner', '-loglevel', 'error',
+            '-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=10',
+            '-frames:v', '2',
+            ...variant.args,
+            '-f', 'null', '-',
+        ]);
+        if (output !== null) hardwareEncoders.push(variant.encoder);
+    }
+    const capabilities = describeExportCapabilities({ encoders, demuxers, hardwareEncoders });
+    return {
+        ...base,
+        ok: capabilities.usable,
+        version,
+        formats: capabilities.formats,
+        opaqueFormats: capabilities.opaqueFormats,
+        opaqueEncoders: capabilities.opaqueEncoders,
+        opaqueSoftwareEncoders: capabilities.opaqueSoftwareEncoders,
+        problem: capabilities.problem,
+    };
 };
 
 /**
@@ -110,6 +135,8 @@ const createExportFfmpegResolver = ({
                 logger.info?.(`[VideoExportFfmpeg] using the chosen ffmpeg ${result.version}`);
                 return {
                     available: true, source: 'manual', path: result.path, version: result.version, formats: result.formats,
+                    opaqueFormats: result.opaqueFormats, opaqueEncoders: result.opaqueEncoders,
+                    opaqueSoftwareEncoders: result.opaqueSoftwareEncoders ?? {},
                     manualPath, manualProblem: null, checked: [{ path: result.path, problem: null, version: result.version }],
                     candidates: [manualPath],
                 };
@@ -119,22 +146,43 @@ const createExportFfmpegResolver = ({
             logger.warn?.(`[VideoExportFfmpeg] the chosen ffmpeg cannot export transparent video (${result.problem}); searching instead`);
         }
         const candidates = listAutoCandidates();
+        const describeFound = (result) => {
+            const hardware = Object.entries(result.opaqueEncoders ?? {})
+                .filter(([, encoder]) => !encoder.startsWith('lib'))
+                .map(([format, encoder]) => `${format}=${encoder}`)
+                .join(', ');
+            return `found ffmpeg ${result.version} with ${result.formats.join(', ')}${hardware ? ` (GPU: ${hardware})` : ''}`;
+        };
+        const autoStatus = (result) => ({
+            available: true, source: 'auto', path: result.path, version: result.version, formats: result.formats,
+            opaqueFormats: result.opaqueFormats, opaqueEncoders: result.opaqueEncoders,
+            opaqueSoftwareEncoders: result.opaqueSoftwareEncoders ?? {},
+            manualPath, manualProblem, checked, candidates,
+        });
+        // A build that can only write opaque formats is kept as a fallback while the search
+        // continues: a later full build serves both kinds of export, and stopping at the first
+        // would silently lose transparent export and mods' alpha formats.
+        let opaqueOnlyFallback = null;
         for (const candidate of candidates) {
             if (!exists(candidate)) continue;
             const result = await probe(candidate);
             checked.push({ path: candidate, problem: result.problem, version: result.version });
             if (result.ok) {
-                logger.info?.(`[VideoExportFfmpeg] found ffmpeg ${result.version} with ${result.formats.join(', ')}`);
-                return {
-                    available: true, source: 'auto', path: result.path, version: result.version, formats: result.formats,
-                    manualPath, manualProblem, checked, candidates,
-                };
+                if (result.formats.length > 0) {
+                    logger.info?.(`[VideoExportFfmpeg] ${describeFound(result)}`);
+                    return autoStatus(result);
+                }
+                if (!opaqueOnlyFallback) opaqueOnlyFallback = result;
             }
+        }
+        if (opaqueOnlyFallback) {
+            logger.info?.(`[VideoExportFfmpeg] ${describeFound(opaqueOnlyFallback)} (opaque only)`);
+            return autoStatus(opaqueOnlyFallback);
         }
         logger.info?.(`[VideoExportFfmpeg] no usable ffmpeg (${checked.length} found, none fit)`);
         return {
-            available: false, source: null, path: null, version: null, formats: [],
-            manualPath, manualProblem, checked, candidates,
+            available: false, source: null, path: null, version: null, formats: [], opaqueFormats: [], opaqueEncoders: {},
+            opaqueSoftwareEncoders: {}, manualPath, manualProblem, checked, candidates,
         };
     };
 

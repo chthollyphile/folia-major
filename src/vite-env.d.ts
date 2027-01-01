@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
-import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
+import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, OpaqueVideoExportRequest, OpaqueVideoFormatId, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
 import type { ProjectContributor } from './utils/projectContributors';
 import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
@@ -213,7 +213,7 @@ declare global {
     | { type: 'cycle-player-chrome-visibility-mode' }
     | { type: 'set-player-chrome-visibility-mode'; mode: import('./types/remoteControl').PlayerChromeVisibilityMode }
     | { type: 'open-export' }
-    | { type: 'start-export'; preset: ElectronVideoExportPreset; startMode: ElectronVideoExportStartMode; alphaFormat?: AlphaVideoFormatId }
+    | { type: 'start-export'; preset: ElectronVideoExportPreset; startMode: ElectronVideoExportStartMode; alphaFormat?: AlphaVideoFormatId; opaqueFormat?: OpaqueVideoFormatId; fps?: import('./types/videoExport').VideoExportFrameRate }
     | { type: 'stop-export' }
     | { type: 'cancel-export' }
     | { type: 'toggle-like' }
@@ -242,6 +242,7 @@ declare global {
 
   interface ElectronVideoExportState {
     status: ElectronVideoExportStatus;
+    kind?: import('./types/videoExport').VideoExportKind;
     presetId: string | null;
     progress: number;
     elapsed: number;
@@ -1063,6 +1064,12 @@ declare global {
       startAlphaVideoExport?: (request: AlphaVideoExportRequest) => Promise<AlphaVideoExportResult>;
       cancelAlphaVideoExport?: () => Promise<{ ok: boolean }>;
       onAlphaVideoExportProgress?: (callback: (progress: AlphaVideoExportProgress) => void) => () => void;
+      openVideoExportAudio?: () => Promise<string>;
+      appendVideoExportAudioChunk?: (sessionId: string, data: ArrayBuffer) => Promise<number>;
+      abortVideoExportAudio?: (sessionId: string) => Promise<boolean>;
+      startOpaqueVideoExport?: (request: OpaqueVideoExportRequest) => Promise<AlphaVideoExportResult>;
+      cancelOpaqueVideoExport?: () => Promise<{ ok: boolean }>;
+      onOpaqueVideoExportProgress?: (callback: (progress: AlphaVideoExportProgress) => void) => () => void;
       getStageStatus: () => Promise<StageStatus>;
       setStageEnabled: (enabled: boolean) => Promise<StageStatus>;
       regenerateStageToken: () => Promise<StageStatus>;

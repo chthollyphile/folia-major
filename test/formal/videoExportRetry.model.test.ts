@@ -42,6 +42,9 @@ vi.mock('@/utils/appPlaybackGuards', () => ({
 vi.mock('@/hooks/useAlphaVideoExport', () => ({
     useAlphaVideoExport: () => ({ cancelAlphaExport: () => false }),
 }));
+vi.mock('@/hooks/useOpaqueVideoExport', () => ({
+    useOpaqueVideoExport: () => ({ cancelOpaqueExport: () => false }),
+}));
 vi.mock('@/services/videoExportFramePipeline', () => ({
     createPresetSizedVideoStream: (stream: MediaStream) => ({ stream, cleanup: () => {} }),
     isVideoExportFramePipelineSupported: () => true,
