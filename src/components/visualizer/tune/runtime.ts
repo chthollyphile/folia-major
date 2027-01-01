@@ -156,10 +156,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             act,
             left,
             standing: moved.kind !== 'sit',
-            // The music's own move, where it is drawn: jumping where the figure hops (the free stops, the guitar),
-            // waving and pointing where the hands are free.
-            busy: moved.pose.air > 0 || ((hands || act === 'guitar') && moved.kind === 'jump')
-                || (hands && (moved.kind === 'wave' || moved.pose.arms === 'point')),
+            busy: moved.busy,
             calm,
             still: Boolean(props.staticMode),
             character: props.character,
@@ -171,7 +168,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
 
     /** The mood alone: the music's and the lyrics' moves. */
     function pace(props: RuntimeProps, now: number, dt: number, act: string) {
-        if (props.staticMode) return { pose: REST, beat: 0, hold: false, kind: 'idle' as const };
+        if (props.staticMode) return { pose: REST, beat: 0, hold: false, kind: 'idle' as const, cueing: false, busy: false };
         // 角色随拍 on: beat_this' list and its strength for the jump (0 keeps the feet down). Off or not ready yet:
         // beats guessed from the bass, jumping at full height. A list emptied by a song change counts as none.
         const fx = beatFxFor(props.currentTime, BEAT_EFFECT_IDS.tuneActorBeat);

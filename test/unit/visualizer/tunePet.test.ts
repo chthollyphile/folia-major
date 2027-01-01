@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { REST } from '../../../src/components/visualizer/tune/mood';
-import { allows, cooldownOf, createPet, type Doing, EDGE, keywordIn, keywordsIn, type PetInput, TRICK_IDS, TRICKS, weightOf } from '../../../src/components/visualizer/tune/pet';
+import { createMood, REST, type BeatMark } from '../../../src/components/visualizer/tune/mood';
+import { allows, cooldownOf, createPet, type Doing, EDGE, keywordIn, keywordsIn, type PetInput, PREFERENCES, TRICK_IDS, TRICKS, weightOf } from '../../../src/components/visualizer/tune/pet';
+import { actAt } from '../../../src/components/visualizer/tune/stage';
 import { perform } from '../../../src/components/visualizer/tune/tricks';
 import { characters } from '../../../src/components/visualizer/tune/tuning';
 
@@ -54,6 +55,31 @@ describe('Tune pet keywords', () => {
         // The earliest in the line comes first.
         expect(keywordIn('the moon and the stars')?.trick).toBe('moonGaze');
         expect(keywordsIn('我爱你 下雨天').map(hit => hit.trick)).toEqual(['heartHands', 'umbrella']);
+    });
+
+    it('recognises TV and ball props without treating planets or parts of words as toys', () => {
+        for (const text of ['打开电视机', '電視', 'テレビ', 'watch TV', 'television', 'xem tivi', 'truyền hình', 'televisi']) {
+            expect(keywordIn(text)?.trick, text).toBe('watchTV');
+        }
+        for (const text of ['球', '抛球', '投球', 'ボール', 'toss a ball', 'quả bóng', 'bola']) {
+            expect(keywordIn(text)?.trick, text).toBe('toss');
+        }
+        for (const text of ['地球', '月球', '全球', '气球', '星球', 'football', 'ballad', 'MTV']) {
+            const matches = keywordsIn(text).map(hit => hit.trick);
+            expect(matches, text).not.toContain('toss');
+            expect(matches, text).not.toContain('watchTV');
+        }
+    });
+
+    it('uses the first free stop to unpack a TV or toss a ball while that line is still playing', () => {
+        for (const [text, id] of [['电视', 'watchTV'], ['抛球', 'toss']]) {
+            const frames = run(10, t => ({
+                act: t < 2 ? 'tea' : 'listen',
+                left: t < 2 ? 2 - t : 10 - t,
+                line: { index: 0, text },
+            }));
+            expect(doings(frames)).toEqual([expect.objectContaining({ id, keyword: true, start: 2 })]);
+        }
     });
 
     it('leaves the common words a keyword character is part of alone', () => {
@@ -125,6 +151,42 @@ describe('Tune pet idle doings', () => {
         expect(new Set(list.map(d => d.id)).size).toBeGreaterThan(10);
         for (let k = 3; k < list.length; k++) {
             expect(list.slice(k - 3, k).map(d => d.id), `${list[k].id} at ${list[k].start}`).not.toContain(list[k].id);
+        }
+    });
+
+    it('leaves most of a song to listening and favours movement of the whole figure at a free stop', () => {
+        const whole = new Set(['stretch', 'swingLegs', 'kickStone', 'spin', 'butterfly', 'watchTV', 'toss']);
+        const starts = characters.flatMap(character => doings(run(600, () => ({ character }))));
+        expect(starts.length / (characters.length * 10)).toBeLessThanOrEqual(3.5);
+        const occupied = starts.reduce((sum, d) => sum + d.end - d.start + 1 / FPS, 0);
+        expect(occupied / (characters.length * 600)).toBeLessThan(0.3);
+        expect(starts.filter(d => whole.has(d.id)).length).toBeGreaterThan(starts.length * 0.45);
+    });
+
+    it('lets the first idle doing start at the first free stop on each ground scene', () => {
+        for (const scene of [1, 2, 3]) {
+            const first = run(35, t => actAt(scene, t)).find(frame => frame.doing);
+            expect(['look', 'listen']).toContain(first?.input.act);
+            expect(first?.input.left).toBeGreaterThan(7);
+        }
+    });
+
+    it('can show every favourite at an eight-second stop after a walk', () => {
+        for (const [character, preferences] of Object.entries(PREFERENCES)) {
+            const favourites = Object.keys(preferences ?? {});
+            const seen = new Set<string>();
+            const input: PetInput = {
+                dt: 0.25, act: 'walk', left: 20, standing: true, busy: false, calm: false, still: false, character, line: null,
+            };
+            for (let seed = 1; seed <= 256; seed++) {
+                const pet = createPet(seed);
+                for (let i = 0; i < 80; i++) pet.step(input);
+                for (let i = 0; i < 4; i++) {
+                    const doing = pet.step({ ...input, act: 'listen', left: 8 - i * input.dt });
+                    if (doing) seen.add(doing.id);
+                }
+            }
+            for (const id of favourites) expect(seen.has(id), character + ' ' + id).toBe(true);
         }
     });
 
@@ -200,6 +262,60 @@ describe('Tune doings on the figure', () => {
                 last = pose;
             }
         }
+    });
+
+    it.each(['watchTV', 'swingLegs'] as const)('hands the jump back to the beat after crouching out of %s', id => {
+        const pet = createPet(7);
+        const mood = createMood();
+        const beats: BeatMark[] = Array.from({ length: 12 }, (_, i) => ({ t: i * 0.6, kind: i % 4 ? 'beat' : 'downbeat' }));
+        const dt = 1 / FPS;
+        // At 100 bpm the swell puts the first jump on the downbeat at 4.8 s, three seconds into the sit.
+        const frames = Array.from({ length: 6 * FPS }, (_, k) => {
+            const now = k / FPS;
+            if (now === 1.8) pet.force(id);
+            const moved = mood.step({
+                now, dt, power: now < 3.4 ? 70 : 220, bass: 0, signal: true,
+                beats, heard: now, lift: 2, calm: false,
+            }, [], 'listen');
+            const doing = pet.step({
+                dt, act: 'listen', left: 15 - now, standing: moved.kind !== 'sit', busy: moved.busy,
+                calm: false, still: false, character: 'original', line: null,
+            });
+            return { moved, pose: perform(moved.pose, doing, true) };
+        });
+        const cut = frames.findIndex(f => f.moved.kind === 'jump');
+        expect(frames[cut - 1].pose.low).toBe(2);
+        expect(frames[cut].pose.low).toBe(1);
+        expect(frames[cut].pose.air).toBe(0);
+        const heights = frames.slice(cut).map(f => f.pose.air);
+        expect(Math.max(...heights.slice(1).map((height, i) => Math.abs(height - heights[i])))).toBeLessThanOrEqual(2);
+        expect(Math.max(...heights)).toBe(5);
+        for (let i = cut + 1; i < frames.length; i++) {
+            const { moved, pose } = frames[i];
+            expect(pose.air).toBe(moved.pose.air);
+            if (pose.air) expect(pose.low).toBe(0);
+        }
+    });
+
+    it.each([0.5, 3])('only crouches on interrupting the television at %f seconds if seated', stop => {
+        const frames = run(stop + 1, t => ({ line: { text: '电视', index: 0 }, busy: t >= stop }));
+        const posture = frames.map(frame => perform(REST, frame.doing, true).low);
+        const cut = stop * FPS;
+        expect(frames[cut - 1].doing?.id).toBe('watchTV');
+        expect(posture[cut - 1]).toBe(stop === 3 ? 2 : 0);
+        expect(posture[cut]).toBe(stop === 3 ? 1 : 0);
+        expect(posture.at(-1)).toBe(0);
+        expect(posture.every((low, i) => i === 0 || Math.abs(low - posture[i - 1]) <= 1)).toBe(true);
+    });
+
+    it('keeps the first crouch frame when the television is interrupted just as the actor rises', () => {
+        const line = { text: '电视', index: 0 };
+        const posture = ({ doing }: Frame) => perform(REST, doing, true).low;
+        const natural = run(8, () => ({ line })).map(posture);
+        const cut = natural.findIndex((low, i) => low === 1 && natural[i - 1] === 2);
+        expect(cut).toBeGreaterThan(0);
+        const interrupted = run(8, t => ({ line, busy: t >= cut / FPS })).map(posture);
+        expect(interrupted.slice(cut - 1, cut + 1)).toEqual([2, 1]);
     });
 
     it('leaves the hands to the act where they are busy', () => {

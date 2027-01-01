@@ -4,7 +4,7 @@ import { explore, type FormalAction, type FormalModel } from './explorer';
 
 // test/formal/tunePet.model.test.ts
 // 调谐小角色的「桌宠」小动作调度（src/components/visualizer/tune/pet.ts）的有界穷举模型。动作是一段场景时间：在站着的
-// 停留点闲着、音乐的动作开始（跳、挥手）、唱一句带关键字「雨」或「雪」的、音乐忙着时唱一句带「雨」的、唱一句不带的、走路、喝茶、坐着（脚不能用）、
+// 停留点闲着、音乐的动作开始（跳、随拍摇摆、开唱抬头）、唱一句带关键字「雨」或「雪」的、音乐忙着时唱一句带「雨」的、唱一句不带的、走路、喝茶、坐着（脚不能用）、
 // 只剩几秒的停留点、暂停、拖进度、平缓主题、静态模式、闲一长段，
 // 按场景帧一帧帧喂给真实的 createPet，走遍深度 4 以内的所有先后。
 // 观察值是走过的动作序列（冷却、随机数藏在闭包里），每条序列从头重放、逐帧核对。要保证的是：
@@ -37,7 +37,7 @@ const PIECES: Piece[] = [
     { label: 'short stop', seconds: 3, input: { left: 4 } },
     { label: 'paused', seconds: 2, input: { dt: 0 } },
     { label: 'seek', seconds: 1, input: {}, seek: true },
-    { label: 'long wait', seconds: 14, input: {} },
+    { label: 'long wait', seconds: 20, input: {} },
 ];
 
 interface System {
