@@ -193,7 +193,6 @@ export const APPEARANCE_SHORT_KEYS = [
     'compressTheme.lyricsIcons=li',
     'compressTheme.name=n',
     'compressTheme.primaryColor=pc',
-    'compressTheme.melaninWordsOnly=mwo',
     'compressTheme.provider=pv',
     'compressTheme.secondaryColor=sc',
     'compressTheme.wordColors=wc',
