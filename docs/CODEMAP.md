@@ -75,6 +75,7 @@
 | 32+ | `src/components/visualizer/tuningDefinition.ts` |
 | 32+ | `src/components/visualizer/tuningRegistry.ts` |
 | 32+ | `src/components/visualizer/visualizerSeedHash.ts` |
+| 32+ | `src/components/visualizer/wordColoring.ts` |
 | 32+ | `src/components/wall/layout.ts` |
 | 32+ | `src/components/wall/wallSlots.ts` |
 | 32+ | `src/hooks/useReducedMotionFor.ts` |
@@ -111,6 +112,7 @@
 | 32+ | `src/utils/lyrics/lyricSources.ts` |
 | 32+ | `src/utils/lyrics/parserCore.ts` |
 | 32+ | `test/component/fixtures.ts` |
+| 32+ | `test/formal/explorer.ts` |
 
 ## 动态注册点
 
