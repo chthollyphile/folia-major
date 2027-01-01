@@ -3,6 +3,7 @@ import { compressConfig, readSavedCustomTheme } from '../../utils/appearanceCode
 import { buildVisualSettingsConfig } from './visualSettingsConfig';
 import { buildObsSourceUrl } from '../../utils/obsUrl';
 import { applyStoredAnimationIntensityToDualTheme, readStoredLastAppliedThemePointer } from '../themePreferences';
+import { snapshotMelaninTheme } from '../localTheme/snapshotMelaninTheme';
 import { getLastDualTheme } from '../themeCache';
 import { BASE_DUAL_THEME } from '../baseThemes';
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
@@ -20,8 +21,7 @@ import i18n from '../../i18n/config';
 // pointer is synchronous, so the pointer — not the cache — decides which source is active;
 // getLastDualTheme() alone can return a theme left stale after a reset to default.
 // Every branch may yield null; deciding what to do with that belongs to the caller.
-export async function readEffectiveExportTheme(): Promise<DualTheme | null> {
-  const pointer = readStoredLastAppliedThemePointer();
+export async function readEffectiveExportTheme(pointer = readStoredLastAppliedThemePointer()): Promise<DualTheme | null> {
   if (pointer === 'ai') return (await getLastDualTheme()) ?? null;
   if (pointer === 'custom') return readSavedCustomTheme() ?? null;
   return null;
@@ -44,10 +44,17 @@ export async function buildCurrentObsUrl(obsSource: string, host = '', extra?: R
   // preset would silently get per-song colors after asking for a frozen link.
   // The saved custom and cached AI themes already carry the stored animation intensity; the base
   // preset is a plain constant, so apply it here or a user on 'calm' would get 'normal' in OBS.
+  const pointer = readStoredLastAppliedThemePointer();
   const theme = webObsThemeMode === 'static'
-    ? ((await readEffectiveExportTheme()) ?? applyStoredAnimationIntensityToDualTheme(BASE_DUAL_THEME))
+    ? ((await readEffectiveExportTheme(pointer)) ?? applyStoredAnimationIntensityToDualTheme(BASE_DUAL_THEME))
     : null;
-  const config = { theme, ...buildVisualSettingsConfig() };
+  const settings = buildVisualSettingsConfig();
+  const level = useThemeSettingsStore.getState().melaninChromaPercent;
+  const config = {
+    theme: theme && await snapshotMelaninTheme(theme, level),
+    obsAiSlot: !!theme && pointer === 'ai',
+    ...settings,
+  };
   const mergedExtra: Record<string, string> = {};
   // The mode marker is authoritative: the overlay resolves its theme from this, not from whether cfg
   // happens to carry one. It rides in the query string ahead of the cfg fragment, so the mode of a

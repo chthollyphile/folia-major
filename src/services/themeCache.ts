@@ -32,8 +32,9 @@ export async function getCachedThemeStateForSong(song: SongResult | null): Promi
         return { kind: 'none' };
     }
 
-    const registry = await readThemeSyncRegistry();
-    const registryRecord = createSongSyncFingerprintCandidates(song)
+    const candidates = createSongSyncFingerprintCandidates(song);
+    const registry = await readThemeSyncRegistry(candidates);
+    const registryRecord = candidates
         .map(fingerprint => registry[fingerprint])
         .find(Boolean);
     if (registryRecord) {

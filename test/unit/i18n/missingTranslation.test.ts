@@ -96,9 +96,9 @@ describe('player and playlist controls translations', () => {
         expect((zhCN.player as Record<string, string>)[key]).toBeTruthy();
     });
 
-    it('defines ui.generateAITheme as 生成AI主题 / Generate AI Theme', () => {
-        expect(en.ui.generateAITheme).toBe('Generate AI Theme');
-        expect(zhCN.ui.generateAITheme).toBe('生成AI主题');
+    it('names the generation action consistently for all sources', () => {
+        expect(en.ui.generateAITheme).toBe('Generate song theme');
+        expect(zhCN.ui.generateAITheme).toBe('生成歌曲主题');
     });
 });
 

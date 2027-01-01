@@ -63,7 +63,24 @@ export const writeOverlayWord = (nodes: OverlayWordNodes, next: OverlayWordFrame
     if (written?.font !== next.font) nodes.inner.style.font = next.font;
     if (written?.innerTransform !== next.innerTransform) nodes.inner.style.transform = next.innerTransform;
     // 手写笔画接上时正文是逐字的 span（cadenzaHandwriting.ts），文字由它管
-    if (written?.text !== next.text && !nodes.hw) nodes.body.textContent = next.text;
+    const glyphStyle = (i: number) => next.glyphColors
+        ? `color-mix(in srgb, ${next.glyphColors[i] ?? next.color} var(--word-mix), ${next.primary ?? next.color})` : '';
+    if (nodes.hw && (written?.glyphColors !== next.glyphColors || written?.primary !== next.primary)) {
+        nodes.hw.wraps.forEach((wrap, i) => { if (wrap) wrap.style.color = glyphStyle(i); });
+    }
+    if (!nodes.hw && (written?.text !== next.text || written.glyphColors !== next.glyphColors)) {
+        if (next.glyphColors && next.glyphs) {
+            nodes.body.replaceChildren(...next.glyphs.map((glyph, i) => {
+                const span = document.createElement('span');
+                span.textContent = glyph;
+                span.style.color = glyphStyle(i);
+                return span;
+            }));
+        } else nodes.body.textContent = next.text;
+    }
+    if (next.glyphColors && (written?.mix !== next.mix || written?.glyphColors !== next.glyphColors)) {
+        nodes.body.style.setProperty('--word-mix', `${Math.max(0, Math.min(1, next.mix ?? 1)) * 100}%`);
+    }
     if (written?.color !== next.color) nodes.body.style.color = next.color;
     if (written?.opacity !== next.opacity) nodes.body.style.opacity = next.opacity;
     if (written?.filter !== next.filter) nodes.body.style.filter = next.filter;

@@ -6,7 +6,7 @@ import { buildWordColorRangesFromMatchers, prepareWordColorMatchers, resolveToke
 import { colorWithAlpha, mixColors, resolveGlowColorStrength } from '../../../../utils/colorMix';
 import { getLineRenderEndTime } from '../../../../utils/lyrics/renderHints';
 import type { LatticeLyricInput } from './types';
-import type { LatticeLineLayout, LatticeTypography, LyricPiece } from './latticeLyricLayout';
+import { latticeColorPieces, type LatticeLineLayout, type LatticeTypography, type LyricPiece } from './latticeLyricLayout';
 import type { LatticeRaster } from './latticeLyricRaster';
 import { createLatticeQuadGeometry, createLatticeSweepShader, type LatticeSweep } from './latticeLyricFilters';
 
@@ -29,7 +29,9 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
     const pieces = new Map<number, PieceView>();
     const quad = createLatticeQuadGeometry(pixi);
     const matchers = prepareWordColorMatchers(input.theme.wordColors, input.keywordColoringEnabled);
-    const colors = resolveTokenColorMap(layout.pieces.map(p => p.token), buildWordColorRangesFromMatchers(entry.line.fullText, matchers));
+    const index = matchers[0]?.index;
+    const painted = index ? layout.pieces.flatMap(piece => latticeColorPieces(piece, offset => index.getColor(entry.line, offset))) : layout.pieces;
+    const colors = index ? undefined : resolveTokenColorMap(layout.pieces.map(p => p.token), buildWordColorRangesFromMatchers(entry.line.fullText, matchers, entry.line));
     const accent = chorus ? mixColors(input.theme.primaryColor, input.theme.accentColor, 0.48) : colorWithAlpha(input.theme.primaryColor, 0.98);
     const destroyPiece = (view: PieceView) => {
         view.sprite.destroy(); view.sweep.shader.destroy(); view.glow.forEach(sprite => sprite.destroy()); view.texture.destroy(true);
@@ -37,7 +39,7 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
     const createPiece = (piece: LyricPiece): PieceView => {
         const px = piece.translation ? type.translationPx : type.fontPx;
         const image = raster.rasterize(piece.text, piece.translation ? type.translationFont : type.font, px, resolution, piece.rtl);
-        const color = piece.translation ? (input.subtitleTheme ?? input.theme).primaryColor : colors.get(piece.token.key) ?? accent;
+        const color = piece.translation ? (input.subtitleTheme ?? input.theme).primaryColor : piece.color ?? colors?.get(piece.token.key) ?? accent;
         const base = new pixi.Color(input.theme.primaryColor).toArray();
         const sweep = createLatticeSweepShader(pixi, base, new pixi.Color(color).toArray(), image.texture);
         sweep.uniforms.uGlyphRange = [(image.pad - piece.tokenOffset) / image.width, (piece.offsets.at(-1) ?? piece.width) / image.width];
@@ -54,8 +56,8 @@ export function createLatticeLineView(pixi: Pixi, raster: LatticeRaster, parent:
         top: number, scale: number, quiet: boolean) => {
         const maxText = status === 'active' ? Infinity : type.lineHeight * 2;
         let glowing = false;
-        for (let i = 0; i < layout.pieces.length; i++) {
-            const piece = layout.pieces[i];
+        for (let i = 0; i < painted.length; i++) {
+            const piece = painted[i];
             const y = piece.translation && status !== 'active' ? Math.min(layout.textHeight, maxText) + type.fontPx * 0.3 + piece.row * type.translationLineHeight : piece.y;
             const visible = (piece.translation ? status === 'active' : piece.y < maxText) && (top + y * scale > -type.lineHeight * 2)
                 && (top + y * scale < viewportHeight + type.lineHeight * 2);

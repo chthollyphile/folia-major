@@ -1,3 +1,4 @@
+import { colorsOf, lyricColorRevision } from '../lyricColorScope';
 import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
@@ -115,10 +116,10 @@ declare global {
     }
 }
 
-/** 换主题时要重排的那部分（字体、关键词、动效强度）；只改颜色不算。 */
+/** 关键词只改变字形着色，布局仍由字体和动效强度决定。 */
 const themeLayoutKey = (theme: Theme) => [
     resolveThemeFontStack(theme), resolveThemeFontWeight(theme, DEFAULT_WEIGHT), theme.animationIntensity,
-    (theme.wordColors ?? []).map(entry => `${entry.word}:${entry.color}`).join(','),
+
 ].join('|');
 
 /** 注记的字在字形几何里的结束时间：着色器靠它认出注记（metaphorShaders.ts）。 */
@@ -346,12 +347,16 @@ export class MetaphorRuntime {
 
     setTheme(theme: Theme) {
         const key = themeLayoutKey(theme);
+        const previous = this.theme;
         this.theme = theme;
         this.applyPalette();
         if (key !== this.themeKey) {
             this.themeKey = key;
             if (this.glyphs.setFont(resolveThemeFontStack(theme), resolveThemeFontWeight(theme, DEFAULT_WEIGHT))) this.fontReady = this.glyphs.fontReady();
             this.rebuildProgram();
+        } else if (this.tuning.keywordColors && (lyricColorRevision(previous) !== lyricColorRevision(theme)
+            || previous.wordColors !== theme.wordColors)) {
+            this.clearSets();
         }
         this.requestFrame();
     }
@@ -535,10 +540,18 @@ export class MetaphorRuntime {
         const rng = createVisualizerRng(`metaphor:${this.song.seed}:${cueIndex}`);
         const line = cue.lineIndex >= 0 ? this.song.lines[cue.lineIndex] : null;
         const tokens = line ? buildMetaphorTokens(line) : cue.text ? buildMetaphorTextTokens(cue.text, cue.start - 10) : [];
+        const index = line && this.tuning.keywordColors && colorsOf(this.theme.wordColors);
+        let offset = 0;
+        const glyphTints = index ? tokens.map(token => token.chars.map(({ char }) => {
+            const tint = index.getColor(cue.lineIndex, offset);
+            offset += char.length;
+            return tint ?? null;
+        })) : undefined;
         const layout: MetaphorLayout = tokens.some(token => !token.space)
             ? buildMetaphorLayout({
                 tokens, composition: cue.composition, measure: this.glyphs.measure, rng,
-                tints: line ? this.keywordTints(tokens) : undefined,
+                glyphTints,
+                tints: line && !glyphTints ? this.keywordTints(tokens, cue.lineIndex) : undefined,
             })
             : { composition: 'block', glyphs: [], words: [], bounds: METAPHOR_EMPTY_STAGE };
         const interlude = cue.lineIndex < 0;
@@ -619,11 +632,11 @@ export class MetaphorRuntime {
      * 一句歌词每个 token 的关键字颜色（不是关键字的是 null）。匹配走各样式共用的 wordColoring：中日韩按短语包含、英文按词。
      * 「关键字着色」关着、主题没有关键字时全是 null。
      */
-    private keywordTints(tokens: readonly MetaphorToken[]): Array<string | null> {
+    private keywordTints(tokens: readonly MetaphorToken[], lineIndex: number): Array<string | null> {
         const matchers = prepareWordColorMatchers(this.theme.wordColors, this.tuning.keywordColors);
         const none = tokens.map(() => null);
         if (matchers.length === 0) return none;
-        const ranges = buildWordColorRangesFromMatchers(tokens.map(token => token.text).join(''), matchers);
+        const ranges = buildWordColorRangesFromMatchers(tokens.map(token => token.text).join(''), matchers, lineIndex);
         if (ranges.length === 0) return none;
         let offset = 0;
         const spans = tokens.map((token, index) => {

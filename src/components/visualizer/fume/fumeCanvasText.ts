@@ -6,6 +6,7 @@ import type { FumeBlock, RenderLineSlice, RenderSegmentSlice } from './fumeTypes
 import type { FumeBlockTiming } from './fumeBlockFrame';
 import { clamp, easeInOutCubic, easeOutCubic, isCJK, mix, resolveDelayedGlowEnvelope } from './fumeMath';
 import { resolvePrintedGraphemeCount, resolveVisualProgressWithCutoff } from './fumeReveal';
+import { colorsOf, fragmentColors, type LyricColors } from '../lyricColors';
 import { getActiveColor } from './fumeTextStyle';
 import { isModelChar } from '../../../services/fontStrokes/fontStrokesRaster';
 import type { FontStrokesGlyph } from '../../../services/fontStrokes/fontStrokesOutline';
@@ -16,6 +17,18 @@ import { buildFontSpec, resolveFumeFontWeight, resolveRenderLineOffset, resolveS
 
 // src/components/visualizer/fume/fumeCanvasText.ts
 // Canvas 2D text drawing for fume: fonts, clipped text runs and the static block snapshots.
+
+const liveColors = new WeakMap<FumeBlock, { index: LyricColors; colors: (string | undefined)[] }>();
+
+const blockColors = (block: FumeBlock, theme: Theme) => {
+    const index = colorsOf(theme.wordColors);
+    if (!index) return;
+    const cached = liveColors.get(block);
+    if (cached?.index === index) return cached.colors;
+    const colors = fragmentColors(index, block.line, block.graphemes);
+    liveColors.set(block, { index, colors });
+    return colors;
+};
 
 export const buildCanvasFont = (block: FumeBlock, theme: Theme) => {
     const fontFamily = resolveThemeFontStack(theme);
@@ -193,6 +206,7 @@ export const drawFumeLiveBlock = (
 
     // 手写笔画：每个字此刻的状态（一帧里两遍绘制共用，决定只做一次）；关着时是 null，下面的画法和原来完全一样
     const hwStates = handwriting ? new Map<number, WriteGlyphState>() : null;
+    const colors = blockColors(block, theme);
     const hwWeight = resolveFumeFontWeight(block.variant, theme);
     const hwStateOf = (globalOffset: number, grapheme: string): WriteGlyphState => {
         if (!handwriting || !hwStates || !isModelChar(grapheme)) return null;
@@ -382,7 +396,8 @@ export const drawFumeLiveBlock = (
                         ? clamp((time - glyphStartTime) / glyphDuration + 0.16, 0, 1)
                         : clamp(wordProgress * glyphCount - glyphIndexInRange + 0.16, 0, 1);
                     const easedGlyphProgress = easeOutCubic(glyphProgress);
-                    const activeColor = getActiveColor((colorRange ?? range).word.text, theme);
+                    const activeColor = colors ? colors[globalOffset] ?? theme.accentColor
+                        : getActiveColor((colorRange ?? range).word.text, theme);
                     const glyphTrailStart = glyphStartTime + glyphDuration * 0.18;
                     const colorTrailPhase = resolveVisualProgressWithCutoff(
                         glyphTrailStart,

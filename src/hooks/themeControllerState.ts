@@ -22,6 +22,7 @@ export type ThemeSourceModel = {
     editableSource: EditableThemeSourceKind | null;
     canOpenQuickEditor: boolean;
     hasLocalAiTheme: boolean;
+    canVary?: boolean;
 };
 
 export const getBaseThemeForMode = ({
@@ -73,6 +74,7 @@ export const buildThemeSourceModel = ({
     defaultTheme,
     daylightTheme,
     currentSongHasLocalAiTheme,
+    canVary,
 }: {
     bgMode: ThemeSourceKind;
     aiTheme: DualTheme | null;
@@ -82,6 +84,7 @@ export const buildThemeSourceModel = ({
     defaultTheme: Theme;
     daylightTheme: Theme;
     currentSongHasLocalAiTheme: boolean;
+    canVary?: boolean;
 }): ThemeSourceModel => {
     const defaultSourceTheme = getBaseThemeForMode({ defaultTheme, daylightTheme, isDaylight });
     const aiSourceTheme = aiTheme
@@ -109,6 +112,7 @@ export const buildThemeSourceModel = ({
         editableSource,
         canOpenQuickEditor: options.ai.editable || options.custom.editable,
         hasLocalAiTheme: currentSongHasLocalAiTheme,
+        canVary,
     };
 };
 

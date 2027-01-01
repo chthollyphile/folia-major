@@ -1,3 +1,4 @@
+import { themeExtensions } from './melaninChroma';
 import { normalizeNowPlayingCardPosition } from './nowPlayingCardPosition';
 import {
     DEFAULT_CLADDAGH_TUNING,
@@ -599,10 +600,12 @@ const decompressLumiere = (o: any) => normalizeLumiereTuning(Object.fromEntries(
 
 export const compressConfig = (config: any): string => {
     const minified: any = {};
-    if (config.theme) {
+    const theme = (config as { theme?: DualTheme }).theme;
+    if (theme) {
         minified.t = {
-            l: compressTheme(config.theme.light),
-            d: compressTheme(config.theme.dark),
+            x: themeExtensions(theme.extensions, theme).extensions,
+            l: compressTheme(theme.light),
+            d: compressTheme(theme.dark),
         };
     }
     if (config.visualizerMode) minified.vm = config.visualizerMode;
@@ -669,6 +672,9 @@ export const compressConfig = (config: any): string => {
     if (config.followSystemTheme !== undefined) minified.fst = config.followSystemTheme;
     // The old combined switch is still accepted and both new switches take precedence over it.
     if ((config as ConfigFields).aiThemeDecorationsEnabled !== undefined) (minified as ConfigFields).atd = (config as ConfigFields).aiThemeDecorationsEnabled;
+    if ((config as ConfigFields).obsAiSlot === true) (minified as ConfigFields).oas = true;
+    if ((config as ConfigFields).melaninChromaPercent !== undefined) (minified as ConfigFields).mcp = (config as ConfigFields).melaninChromaPercent;
+    if ((config as ConfigFields).melaninHighlightPercent !== undefined) (minified as ConfigFields).mhp = (config as ConfigFields).melaninHighlightPercent;
     if ((config as ConfigFields).aiThemeWordColorsEnabled !== undefined) (minified as ConfigFields).atwc = (config as ConfigFields).aiThemeWordColorsEnabled;
     if ((config as ConfigFields).aiThemeLyricsIconsEnabled !== undefined) (minified as ConfigFields).atli = (config as ConfigFields).aiThemeLyricsIconsEnabled;
     if (config.stageTrackPillMode !== undefined) minified.stp = config.stageTrackPillMode;
@@ -743,6 +749,8 @@ export const decompressConfig = (str: string): any => {
         || parsed.smb !== undefined
         || parsed.fst !== undefined
         || (parsed as { atd?: unknown }).atd !== undefined
+        || (parsed as ConfigFields).mcp !== undefined
+        || (parsed as ConfigFields).mhp !== undefined
         || (parsed as { atwc?: unknown }).atwc !== undefined
         || (parsed as { atli?: unknown }).atli !== undefined
         // The now playing card's three keys. Listed like the rest so a hand-written JSON that only
@@ -767,11 +775,10 @@ export const decompressConfig = (str: string): any => {
         || parsed.sphs !== undefined;
     if (isMinified) {
         const decompressed: any = {};
-        if (parsed.t) {
-            decompressed.theme = {
-                light: decompressTheme(parsed.t.l),
-                dark: decompressTheme(parsed.t.d),
-            };
+        const theme = (parsed as { t?: ConfigFields }).t;
+        if (theme) {
+            const pair = { light: decompressTheme(theme.l), dark: decompressTheme(theme.d) };
+            decompressed.theme = { ...pair, ...themeExtensions(theme.x, pair) };
         }
         if (parsed.vm) decompressed.visualizerMode = parsed.vm;
         if (parsed.rvms !== undefined) decompressed.randomVisualizerModePerSong = parsed.rvms;
@@ -836,6 +843,11 @@ export const decompressConfig = (str: string): any => {
         if (parsed.fst !== undefined) decompressed.followSystemTheme = parsed.fst;
         const atd: unknown = (parsed as { atd?: unknown }).atd;
         if (atd !== undefined) (decompressed as Record<string, unknown>).aiThemeDecorationsEnabled = atd;
+        if ((parsed as ConfigFields).oas === true) (decompressed as ConfigFields).obsAiSlot = true;
+        const mcp = (parsed as ConfigFields).mcp;
+        const mhp = (parsed as ConfigFields).mhp;
+        if (mcp !== undefined) (decompressed as ConfigFields).melaninChromaPercent = mcp;
+        if (mhp !== undefined) (decompressed as ConfigFields).melaninHighlightPercent = mhp;
         const atwc: unknown = (parsed as { atwc?: unknown }).atwc;
         if (atwc !== undefined) (decompressed as Record<string, unknown>).aiThemeWordColorsEnabled = atwc;
         const atli: unknown = (parsed as { atli?: unknown }).atli;
@@ -873,7 +885,7 @@ export const decompressConfig = (str: string): any => {
             'pendoloTuning', 'sonnetTuning', 'smartBeat', 'temperaTuning', 'lumiereTuning', 'foliumParams',
             'urlBackgroundList', 'urlBackgroundSelectedId',
             'songThemeAutoSwitchEnabled', 'songThemeAutoGenerateEnabled', 'themeGenerationSource', 'followSystemTheme',
-            'aiThemeDecorationsEnabled', 'aiThemeWordColorsEnabled', 'aiThemeLyricsIconsEnabled',
+            'melaninChromaPercent', 'melaninHighlightPercent', 'aiThemeDecorationsEnabled', 'aiThemeWordColorsEnabled', 'aiThemeLyricsIconsEnabled',
             'stageTrackPillMode', 'stageTrackPillTimeoutSec', 'stageTrackPillOnHome', 'stageTrackPillPosition',
             'stageTrackPillInObs',
             'libraryWallStackEdges',

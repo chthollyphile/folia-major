@@ -1,4 +1,5 @@
 import React from 'react';
+import type { LyricColors } from './lyricColors';
 import type { BeatEffectDef } from '../../services/beatFx/beatEffects';
 import { type MotionValue } from 'framer-motion';
 import {
@@ -63,6 +64,8 @@ export interface VisualizerSongHandoff {
 }
 
 export interface VisualizerSharedProps {
+    /** Runtime-only colours indexed by the original lyric line and UTF-16 position. */
+    lyricColors?: LyricColors;
     currentTime: MotionValue<number>;
     /** The song's length in seconds, 0 or absent while unknown; in a preview, the preview's length. Mod styles read it (getDuration). */
     duration?: number;

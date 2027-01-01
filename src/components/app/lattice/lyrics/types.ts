@@ -2,7 +2,7 @@ import type { VisualizerSharedProps } from '../../../visualizer/definition';
 
 // src/components/app/lattice/lyrics/types.ts
 export type LatticeLyricSource = Pick<VisualizerSharedProps,
-    'currentTime' | 'currentLineIndex' | 'lines' | 'theme' | 'subtitleTheme' |
+    'songTitle' | 'currentTime' | 'currentLineIndex' | 'lines' | 'theme' | 'subtitleTheme' |
     'showSubtitleTranslation' | 'hideTranslationSubtitle' | 'subtitleContentMode' |
     'showHarmonySubtitle' | 'harmonySubtitleBackground' |
     'paused' | 'staticMode'>;

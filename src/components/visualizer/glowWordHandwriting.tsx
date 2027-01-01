@@ -38,6 +38,9 @@ export const useGlowWordHandwriting = (
     currentTime: MotionValue<number>,
     activeColor: string,
     wordRevealMode: string | null | undefined,
+    glyphColors?: (string | undefined)[],
+    accentColor = activeColor,
+    singing = false,
 ): GlowWordHandwriting | null => {
     const nodes = useRef<HwNodes>({ body: [], glowWrap: [], glowInk: [] });
     const active = !!source && graphemeTimings.some(timing => isModelChar(timing.char));
@@ -48,13 +51,15 @@ export const useGlowWordHandwriting = (
         const body: React.ReactNode[] = [];
         let run = '';
         graphemeTimings.forEach((timing, index) => {
+            const color = singing && glyphColors ? glyphColors[index] ?? accentColor : undefined;
             if (!isModelChar(timing.char)) {
-                run += timing.char;
+                if (glyphColors) body.push(<span key={index} style={{ color }}>{timing.char}</span>);
+                else run += timing.char;
                 return;
             }
             if (run) body.push(run);
             run = '';
-            body.push(<span key={index} ref={el => { n.body[index] = el; }} style={INK_STYLE}>{timing.char}</span>);
+            body.push(<span key={index} ref={el => { n.body[index] = el; }} style={color ? { ...INK_STYLE, color } : INK_STYLE}>{timing.char}</span>);
         });
         if (run) body.push(run);
         return {
@@ -67,16 +72,17 @@ export const useGlowWordHandwriting = (
                 )
                 : char),
         };
-    }, [active, graphemeTimings]);
+    }, [active, graphemeTimings, singing, glyphColors, accentColor]);
 
     useLayoutEffect(() => {
         if (!source || !active) return undefined;
         const n = nodes.current;
-        const glowFilter = wordGlowWritingFilter(activeColor, wordRevealMode);
         const slots: { slot: StrokeWriteSlot; index: number }[] = [];
         graphemeTimings.forEach((timing, index) => {
             const bodyInk = n.body[index];
             if (!isModelChar(timing.char) || !bodyInk) return;
+            const ink = glyphColors ? glyphColors[index] ?? accentColor : activeColor;
+            const glowFilter = wordGlowWritingFilter(ink, wordRevealMode);
             const glowInk = n.glowInk[index];
             const glowWrap = n.glowWrap[index];
             const masked = glowInk ? [bodyInk, glowInk] : [bodyInk];
@@ -87,7 +93,7 @@ export const useGlowWordHandwriting = (
                     // text-shadow 是继承的：遮罩会把它硬切掉，正在写时光晕改由外层的 drop-shadow 画
                     glowInk.style.textShadow = writing ? 'none' : '';
                     if (glowFilter) {
-                        glowInk.style.color = writing ? activeColor : '';
+                        glowInk.style.color = writing ? ink : '';
                         if (glowWrap) glowWrap.style.filter = writing ? glowFilter : '';
                     }
                 },
@@ -108,7 +114,7 @@ export const useGlowWordHandwriting = (
             unsubscribe();
             for (const { slot } of slots) slot.dispose();
         };
-    }, [active, activeColor, currentTime, graphemeTimings, source, wordRevealMode, wordStartTime]);
+    }, [active, activeColor, currentTime, graphemeTimings, source, wordRevealMode, wordStartTime, glyphColors, accentColor]);
 
     return content;
 };

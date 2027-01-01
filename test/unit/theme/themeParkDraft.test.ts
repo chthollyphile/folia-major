@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    editThemeWordColors,
     isDualThemeNameValid,
     isThemeNameValid,
     getTargetProvider,
@@ -35,6 +36,41 @@ const buildDualTheme = (overrides: Partial<DualTheme> = {}): DualTheme => ({
 });
 
 describe('themeParkDraft', () => {
+    it('pins the displayed colour of each side separately when a word is renamed', () => {
+        const create = (color: string) => [{ word: 'summer', color }];
+        const base = buildDualTheme();
+        const draft = {
+            light: { ...base.light, provider: 'Melanin', wordColors: create('#224466') },
+            dark: { ...base.dark, provider: 'Melanin', wordColors: create('#aaccee') },
+        };
+        const visible = {
+            light: { ...draft.light, wordColors: create('#116699') },
+            dark: { ...draft.dark, wordColors: create('#77ccff') },
+        };
+        const renamed = editThemeWordColors(draft, 'dark', { kind: 'update', index: 0, patch: { word: 'ocean' } }, visible);
+        expect(renamed.light.wordColors).toEqual([{ word: 'ocean', color: '#116699', manual: true }]);
+        expect(renamed.dark.wordColors).toEqual([{ word: 'ocean', color: '#77ccff', manual: true }]);
+    });
+
+    it('keeps separate local palettes through a word edit, removal and a save', () => {
+        const theme = buildDualTheme();
+        theme.light.wordColors = [{ word: 'late summer', color: '#224466' }, { word: '海', color: '#006699' }];
+        theme.dark.wordColors = [{ word: 'late summer', color: '#aaccee' }, { word: '海', color: '#99ccff' }];
+        const recolored = editThemeWordColors(theme, 'light', { kind: 'update', index: 0, patch: { color: '#113355' } });
+        const renamed = editThemeWordColors(recolored, 'dark', { kind: 'update', index: 0, patch: { word: '寒露' } });
+        const result = normalizeThemeParkDualTheme(editThemeWordColors(renamed, 'dark', { kind: 'remove', index: 1 }), 'ai');
+        expect(result.light.wordColors).toEqual([{ word: '寒露', color: '#113355' }]);
+        expect(result.dark.wordColors).toEqual([{ word: '寒露', color: '#aaccee' }]);
+    });
+
+    it('still edits a shared palette together without overwriting unrelated imported entries', () => {
+        const added = editThemeWordColors(buildDualTheme(), 'dark', { kind: 'add', color: '#336699' });
+        const both = editThemeWordColors(added, 'light', { kind: 'update', index: 0, patch: { word: '海', color: '#6699aa' } });
+        expect(both.light.wordColors).toEqual(both.dark.wordColors);
+        both.light.wordColors = [{ word: '海岸', color: '#114477' }];
+        expect(editThemeWordColors(both, 'dark', { kind: 'remove', index: 0 }).light).toEqual(both.light);
+    });
+
     it('stamps the provider of the edit target', () => {
         expect(getTargetProvider('custom')).toBe('Custom');
         expect(getTargetProvider('ai')).toBe('AI');

@@ -239,7 +239,7 @@ const PonderThemeSettingsSurface: React.FC<SurfaceProps> = ({
             <ToggleRow marker="data-ponder-theme-auto-switch" rect={T.autoSwitch} line={line} accent={accent} on />
             <ToggleRow marker="data-ponder-theme-auto-generate" rect={T.autoGenerate} line={line} accent={accent} />
             <LabelRow marker="data-ponder-theme-source" rect={T.source} line={line}>
-                <Segments count={2} active={0} className="h-[62%] w-[34%]" line={line} outline={outline} accent={accent} />
+                <Segments count={3} active={0} className="h-[62%] w-[46%]" line={line} outline={outline} accent={accent} />
             </LabelRow>
             <ToggleRow marker="data-ponder-theme-prefer-custom" rect={T.preferCustom} line={line} accent={accent} />
         </PonderSurfaceBase>

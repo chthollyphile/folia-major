@@ -1,3 +1,5 @@
+import { colorsOf } from './lyricColorScope';
+import type { LineKey, LyricColors } from './lyricColors';
 import type { Theme } from '../../types';
 
 // src/components/visualizer/wordColoring.ts
@@ -18,6 +20,8 @@ export interface WordColorRange {
 }
 
 export interface WordColorMatcher {
+    index?: LyricColors;
+    phrase?: string[];
     color: string;
     cjkPhrases: string[];
     englishWords: string[];
@@ -30,7 +34,10 @@ const CJK_REGEX = /[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/;
 
 const isCJK = (text: string) => CJK_REGEX.test(text);
 
-const normalizeWordColorToken = (text: string) => text.toLowerCase().replace(/[^\w]/g, '');
+// Match complete words beside CJK runs and retain combining marks in the original UTF-16 ranges.
+const WORD_CHAR = '(?!' + CJK_REGEX.source + ')[\\p{L}\\p{M}\\p{N}_]';
+const WORD_PATTERN = new RegExp('(?:' + WORD_CHAR + ')+(?:[’\\x27](?:' + WORD_CHAR + ')+)*', 'gu');
+const normalizeWordColorToken = (text: string) => text.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
 
 const resolveWordColorEntryText = (entry: unknown) => {
     if (!entry || typeof entry !== 'object' || !('word' in entry)) {
@@ -62,11 +69,14 @@ const selectNonOverlappingRanges = (ranges: WordColorRange[]): WordColorRange[] 
         || a.endOffset - b.endOffset
     ));
 
-    prioritySorted.forEach(range => {
-        if (!selected.some(current => rangesOverlap(current, range))) {
-            selected.push(range);
-        }
-    });
+    const occupied = new Uint8Array(ranges.reduce((size, range) => Math.max(size, range.endOffset), 0));
+    for (const range of prioritySorted) {
+        let cursor = range.startOffset;
+        while (cursor < range.endOffset && !occupied[cursor]) cursor++;
+        if (cursor < range.endOffset) continue;
+        occupied.fill(1, range.startOffset, range.endOffset);
+        selected.push(range);
+    }
 
     return selected.sort((a, b) => a.startOffset - b.startOffset || a.endOffset - b.endOffset);
 };
@@ -74,7 +84,10 @@ const selectNonOverlappingRanges = (ranges: WordColorRange[]): WordColorRange[] 
 export const prepareWordColorMatchers = (
     wordColors: Theme['wordColors'],
     keywordColoringEnabled = true,
+    wholePhrases = false,
 ): WordColorMatcher[] => {
+    const index = keywordColoringEnabled && colorsOf(wordColors);
+    if (index) return [{ index, color: '', cjkPhrases: [], englishWords: [], priority: 0 }];
     if (!keywordColoringEnabled || !wordColors || wordColors.length === 0) {
         return [];
     }
@@ -108,10 +121,12 @@ export const prepareWordColorMatchers = (
             return [];
         }
 
+        const exact = (wholePhrases || entry.manual) && englishWords.length > 1;
         return [{
             color,
             cjkPhrases: [],
-            englishWords,
+            ...(exact ? { phrase: englishWords } : {}),
+            englishWords: exact ? [] : englishWords,
             priority: Math.max(...englishWords.map(word => word.length)),
         }];
     });
@@ -120,8 +135,10 @@ export const prepareWordColorMatchers = (
 /** Builds phrase color ranges once per line so token renderers can resolve colors with a single ordered pass. */
 export const buildWordColorRangesFromMatchers = (
     lineText: string,
-    matchers: WordColorMatcher[],
+    matchers: readonly WordColorMatcher[],
+    line?: LineKey,
 ): WordColorRange[] => {
+    if (line !== undefined && matchers[0]?.index) return matchers[0].index.getRanges(line);
     if (!lineText || matchers.length === 0) {
         return [];
     }
@@ -156,10 +173,23 @@ export const buildWordColorRangesFromMatchers = (
         });
     });
 
+    const phrases = matchers.filter(matcher => matcher.phrase);
+    if (phrases.length) {
+        const words = [...lineText.matchAll(WORD_PATTERN)];
+        const keys = words.map(match => normalizeWordColorToken(match[0]));
+        for (const { phrase, color } of phrases) {
+            if (!phrase) continue;
+            for (let i = 0; i <= words.length - phrase.length; i++) {
+                if (!phrase.every((word, j) => word === keys[i + j] && (!j ||
+                    /^\s+$/u.test(lineText.slice(words[i + j - 1].index + words[i + j - 1][0].length, words[i + j].index))))) continue;
+                const last = words[i + phrase.length - 1];
+                const endOffset = last.index + last[0].length;
+                ranges.push({ startOffset: words[i].index, endOffset, color, priority: endOffset - words[i].index });
+            }
+        }
+    }
     if (englishColorByWord.size > 0) {
-        const wordRegex = /\w+/g;
-        let match: RegExpExecArray | null;
-        while ((match = wordRegex.exec(lineText)) !== null) {
+        for (const match of lineText.matchAll(WORD_PATTERN)) {
             const wordColor = englishColorByWord.get(normalizeWordColorToken(match[0]));
             if (wordColor) {
                 ranges.push({

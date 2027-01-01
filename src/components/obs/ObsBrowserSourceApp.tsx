@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { restoreLyricPaint } from '../../utils/aiThemeDecorations';
 import { useMotionValue } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import VisualizerRenderer from '../visualizer/VisualizerRenderer';
@@ -124,7 +125,7 @@ const ObsBrowserSourceApp: React.FC = () => {
             const nextSignature = buildObsBrowserSourceConfigSignature(nextConfig);
             if (nextSignature === configSignatureRef.current) return;
             configSignatureRef.current = nextSignature;
-            setConfig(nextConfig);
+            setConfig({ ...nextConfig, theme: restoreLyricPaint(nextConfig.theme, nextConfig.lyricPaint) });
         });
         eventSource.addEventListener('clock', event => {
             const nextClock = JSON.parse((event as MessageEvent).data) as ObsBrowserSourceClock;

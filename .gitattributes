@@ -12,3 +12,6 @@
 # Signed mods and fixtures: the signature covers exact bytes, so no line-ending conversion.
 mods/** -text
 test/fixtures/folium-signature/** -text
+
+# The SDK release manifest covers the exact bytes, including embedded model data.
+public/folia-models/** -text

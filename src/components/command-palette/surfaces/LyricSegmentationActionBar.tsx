@@ -19,6 +19,7 @@ type LyricSegmentationActionBarProps = {
     t: (key: string, fallback?: string) => string;
     statusText: string;
     isAiAvailable: boolean;
+    needsConfiguration: boolean;
     isRunningAi: boolean;
     /** Replaces the AI button's label while a run is in flight; also acts as the cancel affordance. */
     aiRunningLabel: string;
@@ -65,6 +66,7 @@ const LyricSegmentationActionBar: React.FC<LyricSegmentationActionBarProps> = ({
     t,
     statusText,
     isAiAvailable,
+    needsConfiguration,
     isRunningAi,
     aiRunningLabel,
     isImporting,
@@ -96,7 +98,9 @@ const LyricSegmentationActionBar: React.FC<LyricSegmentationActionBarProps> = ({
                     }`}
                 >
                     {isRunningAi ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                    {isRunningAi ? aiRunningLabel : t('lyricSegmentation.runAi', 'Segment with AI')}
+                    {isRunningAi ? aiRunningLabel : needsConfiguration
+                        ? t('options.configureAiApiKey', 'Open AI settings')
+                        : t('lyricSegmentation.runAi', 'Segment with AI')}
                 </button>
             )}
 

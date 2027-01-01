@@ -37,6 +37,7 @@ const { useAutoLyricSegmentation } = await import('@/hooks/useAutoLyricSegmentat
 const { usePlaybackStore } = await import('@/stores/usePlaybackStore');
 const { useLyricSegmentationStore } = await import('@/stores/useLyricSegmentationStore');
 const { useLyricSettingsStore } = await import('@/stores/useLyricSettingsStore');
+const { useThemeSettingsStore } = await import('@/stores/useThemeSettingsStore');
 const { getPlaybackSongKey } = await import('@/utils/appPlaybackGuards');
 const { createLyricSegmentationRecord } = await import('@/utils/lyrics/lyricSegmentationRecord');
 
@@ -92,6 +93,17 @@ afterEach(() => {
 });
 
 describe('useAutoLyricSegmentation', () => {
+    it('does not spend an attempt without a key and starts when the service becomes ready', () => {
+        useThemeSettingsStore.setState({ aiApiKeyStatus: 'missing' });
+        play(song('a'));
+        render();
+        advance(SETTLE_MS * 2);
+        expect(ai.calls).toHaveLength(0);
+        act(() => useThemeSettingsStore.setState({ aiApiKeyStatus: 'configured' }));
+        advance(SETTLE_MS);
+        expect(ai.calls).toHaveLength(1);
+    });
+
     it('starts once the lyrics have settled, and saves the answer for the playing song', async () => {
         play(song('a'));
         render();

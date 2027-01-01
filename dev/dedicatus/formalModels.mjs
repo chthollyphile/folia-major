@@ -11,6 +11,26 @@
 /** @type {FormalModelEntry[]} */
 export const FORMAL_MODELS = [
     {
+        module: 'src/hooks/useMelaninReplay.ts',
+        model: 'test/formal/melaninReplay.model.test.ts',
+        invariants: '连续调节色彩浓度或回到已保存色板时，仅当前档位的成功结果可以替换预览，失败和迟到结果不改写当前色板。',
+    },
+    {
+        module: 'src/components/visualizer/useLyricColors.ts',
+        model: 'test/formal/lyricColors.model.test.ts',
+        invariants: '当前歌词版本的全文着色到达前保留核心词色，晚到或失败的旧结果不能覆盖当前版本，隐藏后不恢复颜色。',
+    },
+    {
+        module: 'src/hooks/themeGenerationRequests.ts',
+        model: 'test/formal/themeGenerationRequests.model.test.ts',
+        invariants: '每首歌至多一个未结束的请求，编辑只取消该曲在途请求的写入资格；过期请求不能重新获得资格或结束新请求，所有请求结束后不再忙。',
+    },
+    {
+        module: 'src/services/localTheme/modelClient.ts',
+        model: 'test/formal/themeModelClient.model.test.ts',
+        invariants: '同一模型至多一个活跃 Worker；多首歌乱序返回不串结果；加载失败、崩溃和超时释放挂起请求，重试不受旧回复影响；空闲后释放模型。',
+    },
+    {
         module: 'src/components/visualizer/bit/createBitRuntime.ts',
         model: 'test/formal/bitRuntime.model.test.ts',
         invariants: '播放、暂停、唤醒和销毁交错时最多一个待画帧，播放不断帧，暂停后最终停下，销毁后不再调度。',

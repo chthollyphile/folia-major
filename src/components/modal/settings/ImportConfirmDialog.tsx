@@ -75,6 +75,8 @@ const FIELD_LABEL_KEYS: Record<string, string> = {
     songThemeAutoSwitchEnabled: 'options.autoSwitchSongTheme',
     songThemeAutoGenerateEnabled: 'options.autoGenerateSongTheme',
     aiThemeDecorationsEnabled: 'options.aiThemeDecorations',
+    melaninChromaPercent: 'options.melaninChromaPercent',
+    melaninHighlightPercent: 'options.melaninHighlightPercent',
     aiThemeWordColorsEnabled: 'options.aiThemeWordColors',
     aiThemeLyricsIconsEnabled: 'options.aiThemeLyricsIcons',
     randomVisualizerModePerSong: 'options.importFieldRandomMode',

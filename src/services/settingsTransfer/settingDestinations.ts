@@ -344,6 +344,8 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     // src/stores/useThemeSettingsStore.ts
     // The first combined switch is kept as a read-only default for the two independent switches.
     'ai_theme_decorations_enabled': config('aiThemeDecorationsEnabled'),
+    'melanin_chroma_percent': config('melaninChromaPercent'),
+    'melanin_highlight_percent': config('melaninHighlightPercent'),
     'ai_theme_word_colors_enabled': config('aiThemeWordColorsEnabled'),
     'ai_theme_lyrics_icons_enabled': config('aiThemeLyricsIconsEnabled'),
     'follow_system_theme': config('followSystemTheme'),
@@ -411,6 +413,7 @@ export const SETTING_DESTINATIONS: Readonly<Record<string, SettingDestination>> 
     'folia_last_seen_ponder_onboarding_version': local('onboarding progress of this install'),
     'folia_ponder_seen': local('onboarding progress of this install'),
     'library_suite_prompt_seen': local('onboarding progress of this install'),
+    'theme_fusion_prompt_seen': local('one-time theme source choice on this install'),
     'folia_external_source_notices': local('which notices about sources Folia no longer ships this install answered'),
     // 会话与运行态
     'active_online_provider_id': local('the account session this install is on'),

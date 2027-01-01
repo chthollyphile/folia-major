@@ -31,6 +31,8 @@ exports[`config surface contract > keeps every field of the exportable visual co
   "lyricsFontScale",
   "lyricsFontStyle",
   "lyricsFontWeight",
+  "melaninChromaPercent",
+  "melaninHighlightPercent",
   "monetBackgroundTuning",
   "monetTuning",
   "nomandBackgroundTuning",

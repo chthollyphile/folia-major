@@ -1,6 +1,7 @@
 import { layoutWithLines, type LayoutCursor, type PreparedTextWithSegments } from '@chenglou/pretext';
 import { Line, Theme } from '../../../types';
 import { buildWordGraphemeTimings } from '../../../utils/lyrics/graphemeTiming';
+import { colorsOf } from '../lyricColors';
 import { resolveWordColor } from '../wordColoring';
 import type { SegmentMeta, WordRange } from './cadenzaTypes';
 import { clamp, splitGraphemes } from './cadenzaEnvelopes';
@@ -69,7 +70,7 @@ export const findWordRanges = (line: Line, graphemes: string[], theme: Theme) =>
             word,
             start,
             end,
-            color: getActiveColor(word.text, theme),
+            color: colorsOf(theme.wordColors) ? theme.accentColor : getActiveColor(word.text, theme),
             graphemeTimings: buildWordGraphemeTimings(word),
         });
 

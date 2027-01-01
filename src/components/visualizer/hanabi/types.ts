@@ -138,6 +138,7 @@ export interface HanabiTextOptions {
     /** 色块不透明度（tuning.blockOpacity）。 */
     blockOpacity: number;
     /** 关键字色（主题 wordColors），命中的字用这个颜色。 */
+    keywordOffsets?: (string | undefined)[];
     keywordColor?: (text: string) => number | null;
 }
 

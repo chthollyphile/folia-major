@@ -1119,9 +1119,11 @@ export function usePlaybackQueueController({
             setAudioSrc(audioResult.audioSrc);
         }
 
+        const match = { songKey };
+        const stillLoadingThisSong = () => askedSongKeyRef.current === songKey && startOfAskedSong() === askedStart;
         try {
             await loadOnlineSongLyrics(song, prefetched, userId, {
-                isCurrent: () => askedSongKeyRef.current === songKey,
+                isCurrent: stillLoadingThisSong,
                 onLyrics: resolvedLyrics => setLyrics(resolvedLyrics),
                 onPureMusicChange: isPureMusic => {
                     setCurrentSong(prev => {
@@ -1137,6 +1139,8 @@ export function usePlaybackQueueController({
                 },
                 onAutoMatchError: () => failStatusLoading(loadingMessage, t('status.bestLyricsMatchFailed')),
                 onAutoMatchStart: () => {
+                    if (!stillLoadingThisSong()) return;
+                    usePlaybackStore.getState().setPendingLyricMatch(match);
                     // A preview clip plays as it comes and is told of as it starts (previewNotice.ts),
                     // which is when this search starts too: its notice would take the preview's place.
                     if (!isExternal && !audioResult?.preview) loadingMessage = beginStatusLoading(t('status.matchingBestLyrics'), { channel: 'playback-load', isCurrent: isLatestPlaybackRequest });
@@ -1146,16 +1150,27 @@ export function usePlaybackQueueController({
                     completeStatusLoading(loadingMessage, t('status.loadingComplete'));
                 },
             });
-            if (askedSongKeyRef.current !== songKey || startOfAskedSong() !== askedStart) cancelStatusLoading(loadingMessage);
+            if (!stillLoadingThisSong()) {
+                cancelStatusLoading(loadingMessage);
+                return;
+            }
             // The load has ended; a song still asked for that it left without lyrics may get some from a mod
             // (not an item of a kind with no lyrics, plan §4.4).
             if (askedSongKeyRef.current === songKey && itemTraits(song).lyrics !== 'none') supplyLyricsAfterEmptyLoad();
         } catch (error) {
+            if (!stillLoadingThisSong()) {
+                cancelStatusLoading(loadingMessage);
+                return;
+            }
             console.warn('[App] Lyric fetch failed', error);
             failStatusLoading(loadingMessage, t('status.bestLyricsMatchFailed'));
             setLyrics(null);
             setIsLyricsLoading(false);
             if (askedSongKeyRef.current === songKey) supplyLyricsAfterEmptyLoad();
+        } finally {
+            if (usePlaybackStore.getState().pendingLyricMatch === match) {
+                usePlaybackStore.getState().setPendingLyricMatch(null);
+            }
         }
 
         try {

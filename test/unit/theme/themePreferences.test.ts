@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     isThemeGenerationSource,
+    readThemeGenerationStartup,
     readStoredThemeAutoGenerateEnabled,
     readStoredThemeGenerationSource,
     resolveCustomThemePreferenceChange,
@@ -70,6 +71,7 @@ describe('song theme preference resolvers, applied back to back', () => {
 
 describe('themePreferences', () => {
     afterEach(() => {
+        vi.unstubAllGlobals();
         delete (globalThis as { window?: unknown; }).window;
     });
 
@@ -132,24 +134,53 @@ describe('themePreferences', () => {
         });
     });
 
-    it('defaults the theme generation source to AI and round-trips a stored choice', () => {
+    it('defaults new installs to Fusion and round-trips later explicit choices', () => {
         const localStorage = createLocalStorageMock();
+        vi.stubGlobal('localStorage', localStorage);
         (globalThis as { window?: { localStorage: Storage; }; }).window = { localStorage };
 
-        expect(readStoredThemeGenerationSource()).toBe('ai');
+        expect(readStoredThemeGenerationSource()).toBe('fusion');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'fusion', ask: false });
 
         saveStoredThemeGenerationSource('cover');
         expect(localStorage.getItem('theme_generation_source')).toBe('cover');
         expect(readStoredThemeGenerationSource()).toBe('cover');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'cover', ask: false });
 
         // A stale or hand-edited value falls back rather than propagating an unknown source.
         localStorage.setItem('theme_generation_source', 'palette');
         expect(readStoredThemeGenerationSource()).toBe('ai');
     });
 
+    it('migrates an old cover choice once and keeps explicit changes on later starts', () => {
+        const localStorage = createLocalStorageMock();
+        vi.stubGlobal('localStorage', localStorage);
+        vi.stubGlobal('window', { localStorage });
+        localStorage.setItem('theme_generation_source', 'cover');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'fusion', ask: false });
+        saveStoredThemeGenerationSource('fusion');
+        saveStoredThemeGenerationSource('cover');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'cover', ask: false });
+    });
+
+    it.each(['ai', 'unknown', null])('asks upgrades from %s until an answer is recorded', previous => {
+        const localStorage = createLocalStorageMock();
+        vi.stubGlobal('localStorage', localStorage);
+        vi.stubGlobal('window', { localStorage });
+        if (previous) localStorage.setItem('theme_generation_source', previous);
+        localStorage.setItem('theme_auto_switch_enabled', 'false');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'ai', ask: true });
+        saveStoredThemeGenerationSource('ai', true);
+        expect(readThemeGenerationStartup().ask).toBe(true);
+        saveStoredThemeGenerationSource('ai');
+        expect(readThemeGenerationStartup()).toEqual({ source: 'ai', ask: false });
+        expect(localStorage.getItem('theme_auto_switch_enabled')).toBe('false');
+    });
+
     it('guards the theme generation source values', () => {
         expect(isThemeGenerationSource('ai')).toBe(true);
         expect(isThemeGenerationSource('cover')).toBe(true);
+        expect(isThemeGenerationSource('fusion')).toBe(true);
         expect(isThemeGenerationSource('palette')).toBe(false);
         expect(isThemeGenerationSource(undefined)).toBe(false);
     });

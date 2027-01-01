@@ -127,6 +127,7 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
             </div>
 
             <VisualizerSubtitleOverlay
+                keywordColorsEnabled={props.keywordColors}
                 showText={showText}
                 activeLine={activeLine}
                 recentCompletedLine={recentCompletedLine}

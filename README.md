@@ -265,3 +265,13 @@ Folia 会读取音频文件元数据、同目录歌词和封面，并可通过�
 ## 许可证
 
 本项目基于 `AGPL-3.0` 许可证开源。
+
+在「设置 → 外观 → 歌曲主题 → 主题生成来源」选择 **本地智能配色**，Melanin 会根据歌词或歌名生成明暗主题，有封面时用主色引导。首次生成使用模型的默认结果，再点「换一版」用新的随机种子生成配色。
+
+在快速主题编辑器的「智能着色」区域，「高亮比例」按重要性选择完整词语和短语。0% 关闭模型补色，保留手动词色和其他 AI 生成的关键词颜色，100% 为全曲着色。「色彩浓度」单独控制 Melanin 生成颜色的鲜艳程度，0% 恢复原色。两项都即时生效，不会改写已保存的主题。全曲位置索引只在本机内存中使用，不随主题同步或导出。
+
+只想改歌词高亮时，在「主题乐园 → 内容」用 Malvi-Nano-6 预览选词，再把词色应用到草稿。两者均在本机推理，提供商统一标为 **Melanin**。歌词动画默认使用 ICU-Folia 分词。可选的 AI 分词会把歌词发送到另行配置的 AI 服务，与主题来源无关。
+
+启用主题同步后，已保存的歌曲主题和词色（含选中的词语和短语）与其他 AI 主题一样参与同步。原始歌词、封面图片和模型中间结果不随主题上传。同步服务沿用原有的歌曲指纹匹配曲目，本地和 Navidrome 歌曲的指纹包含规范化的歌名、歌手和取整后的时长。
+
+随附的 Melanin-Fusion-5 和 Malvi-Nano-6 由 [chthollyphile](https://github.com/chthollyphile) 提供。模型材料采用 CC BY-NC-ND 4.0，SDK 与推理内核采用 MIT，[列明的共用组件](public/folia-models/licenses/FOLIA-COMPONENTS.md) 可选 MIT 或 AGPL-3.0-only。详见[许可范围](public/folia-models/LICENSE.md)和[官方发行额外许可](public/folia-models/OFFICIAL-GRANT.md)，第三方 fork 不自动取得该特许。感谢 [furry-maimai-fork](https://github.com/furry-maimai-fork) 提供主题缓存数据集，感谢贡献数据的 Folia Cloud Cache 用户，详见[署名与致谢](public/folia-models/NOTICE.md)。

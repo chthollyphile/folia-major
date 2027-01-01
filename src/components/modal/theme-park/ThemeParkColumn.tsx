@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tabs, useSettingsKitTheme } from '../settings/kit';
+import { Row, Tabs, useSettingsKitTheme } from '../settings/kit';
 import { settingsTokens } from '../settings/kit/kitTheme';
 import { kitMotionTokens, useKitReducedMotion } from '../settings/kit/motion';
 import type { AiThemePromptSource } from './aiThemeTransfer';
@@ -8,6 +8,8 @@ import ThemeParkAiPanel from './ThemeParkAiPanel';
 import ThemeParkColorPanel from './ThemeParkColorPanel';
 import ThemeParkContentPanel from './ThemeParkContentPanel';
 import ThemeParkDetailsPanel from './ThemeParkDetailsPanel';
+import { ThemeModeSwitch } from './ThemeColorParts';
+import { ThemeWordSuggestions } from './ThemeWordSuggestions';
 import { isDualThemeNameValid, type ThemeParkTab } from './themeParkDraft';
 import type { ThemeParkEditor } from './useThemeParkDraft';
 
@@ -26,17 +28,18 @@ const TABS: Array<{ id: ThemeParkTab; labelKey: string; }> = [
 ];
 
 type ThemeParkColumnProps = {
+    initialTab?: ThemeParkTab;
     /** The editing session: the drafts and everything that writes to them. */
     editor: ThemeParkEditor;
     recommendedColors: ReadonlyArray<string>;
     promptSource: AiThemePromptSource;
 };
 
-const ThemeParkColumn: React.FC<ThemeParkColumnProps> = ({ editor, recommendedColors, promptSource }) => {
+const ThemeParkColumn: React.FC<ThemeParkColumnProps> = ({ editor, recommendedColors, promptSource, initialTab = 'colors' }) => {
     const { t } = useTranslation();
     const { isDaylight, theme } = useSettingsKitTheme();
     const reduced = useKitReducedMotion();
-    const [activeTab, setActiveTab] = useState<ThemeParkTab>('colors');
+    const [activeTab, setActiveTab] = useState<ThemeParkTab>(initialTab);
     // The first pane is there with the column; a pane chosen later comes in.
     const tabChangedRef = useRef(false);
     const { draft, safeDraft, mode, baseTheme, updateModeField, updateSharedField, replaceDraft, buildFinalTheme } = editor;
@@ -57,6 +60,7 @@ const ThemeParkColumn: React.FC<ThemeParkColumnProps> = ({ editor, recommendedCo
                 className="px-6 pt-2"
             />
 
+            {editor.wrongSong && <Row notice={t('theme.draftSongChanged')} />}
             {/* A new pane starts at its top: the key makes the scrolling view anew. */}
             <div
                 key={activeTab}
@@ -76,18 +80,29 @@ const ThemeParkColumn: React.FC<ThemeParkColumnProps> = ({ editor, recommendedCo
                 )}
 
                 {activeTab === 'content' && (
-                    <ThemeParkContentPanel
-                        wordColors={draft.dark.wordColors ?? []}
-                        lyricsIcons={draft.dark.lyricsIcons ?? []}
-                        accentColor={safeDraft[mode].accentColor}
-                        recommendedColors={recommendedColors}
-                        onWordColorsChange={(wordColors) => updateSharedField({ wordColors })}
-                        onLyricsIconsChange={(lyricsIcons) => updateSharedField({ lyricsIcons })}
-                    />
+                    <div className="pt-5">
+                        <ThemeModeSwitch mode={mode} onChange={editor.setMode} />
+                        <ThemeWordSuggestions
+                            key={`${editor.target}:${safeDraft.light.backgroundColor}:${safeDraft.dark.backgroundColor}`}
+                            text={editor.wrongSong || promptSource.isPureMusic ? '' : promptSource.promptSourceText ?? ''}
+                            theme={safeDraft}
+                            mode={mode}
+                            onApply={editor.applyLocalWordColors}
+                        />
+                        <ThemeParkContentPanel
+                            wordColors={draft[mode].wordColors ?? []}
+                            lyricsIcons={draft.dark.lyricsIcons ?? []}
+                            accentColor={safeDraft[mode].accentColor}
+                            recommendedColors={recommendedColors}
+                            onEditWordColor={editor.editWordColor}
+                            onLyricsIconsChange={(lyricsIcons) => updateSharedField({ lyricsIcons })}
+                        />
+                    </div>
                 )}
 
                 {activeTab === 'ai' && (
                     <ThemeParkAiPanel
+                        target={editor.target}
                         promptSource={promptSource}
                         buildFinalTheme={buildFinalTheme}
                         fallbackTheme={baseTheme}

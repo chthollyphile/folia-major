@@ -3,6 +3,8 @@ import {
     resolveSongThemeAutoSwitchChange,
     type ThemePreferenceSwitchState,
 } from '../services/themePreferences';
+import { normalizeMelaninChromaPercent } from './melaninChroma';
+import { MELANIN_PROVIDER, normalizeMelaninHighlightPercent } from './aiThemeDecorations';
 import { mergeUrlBackgroundList } from './urlBackground';
 import { normalizeFontWeight } from './fontStacks';
 import type { UrlBackgroundItem } from '../types';
@@ -136,6 +138,8 @@ const FIELD_GROUPS: Record<string, ImportGroup> = {
     themeGenerationSource: 'songTheme',
     followSystemTheme: 'theme',
     aiThemeDecorationsEnabled: 'songTheme',
+    melaninChromaPercent: 'songTheme',
+    melaninHighlightPercent: 'songTheme',
     aiThemeWordColorsEnabled: 'songTheme',
     aiThemeLyricsIconsEnabled: 'songTheme',
 
@@ -250,7 +254,7 @@ const isSameValue = (a: unknown, b: unknown): boolean => {
     }
 };
 
-// A theme side is compared on what it renders as. name/provider/description are labels, and an empty
+// A theme side is compared on what it renders as. Most provider names are labels, and an empty
 // list is the same as an absent one — comparing those too would report a change the user cannot see.
 //
 // animationIntensity is deliberately absent: saveCustomDualTheme runs the saved theme through
@@ -271,9 +275,12 @@ const THEME_SIDE_FIELDS = [
 const isEmptyish = (value: unknown) =>
     value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 
+const melaninScope = (side: { provider?: unknown }) => side.provider === MELANIN_PROVIDER;
+
 const isSameThemeSide = (a: unknown, b: unknown): boolean => {
     if (a === b) return true;
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (melaninScope(a) !== melaninScope(b)) return false;
     return THEME_SIDE_FIELDS.every((field) => {
         const left = (a as Record<string, unknown>)[field];
         const right = (b as Record<string, unknown>)[field];
@@ -396,13 +403,13 @@ export function buildImportPlan({
     const record = (change: ImportChange, same: boolean) => (same ? unchanged : changes).push(change);
 
     if (incoming.theme) {
-        const incomingTheme = incoming.theme as { light?: unknown; dark?: unknown; };
-        const currentTheme = (current.theme ?? null) as { light?: unknown; dark?: unknown; } | null;
+        const incomingTheme = incoming.theme as { light?: unknown; dark?: unknown; extensions?: unknown; };
+        const currentTheme = (current.theme ?? null) as { light?: unknown; dark?: unknown; extensions?: unknown; } | null;
         for (const [key, side] of [[THEME_LIGHT_KEY, 'light'], [THEME_DARK_KEY, 'dark']] as const) {
             const from = currentTheme?.[side] ?? null;
             const to = incomingTheme[side];
             if (to === undefined) continue;
-            record({ group: 'theme', key, from, to }, isSameThemeSide(from, to));
+            record({ group: 'theme', key, from, to }, isSameThemeSide(from, to) && isSameValue(currentTheme?.extensions, incomingTheme.extensions));
         }
 
         // Switching to the custom theme is its own row, because a config whose theme already matches
@@ -468,6 +475,14 @@ export function buildImportPlan({
             const same = isSameValue(incoming[key], from);
             if (!same && incomingFontAvailable === false) change.note = 'fontUnavailable';
             record(change, same);
+            continue;
+        }
+
+        if (key === 'melaninChromaPercent' || key === 'melaninHighlightPercent') {
+            if (typeof incoming[key] !== 'number') continue;
+            const to = key === 'melaninChromaPercent'
+                ? normalizeMelaninChromaPercent(incoming[key]) : normalizeMelaninHighlightPercent(incoming[key]);
+            record({ group, key, from: current[key], to }, isSameValue(to, current[key]));
             continue;
         }
 

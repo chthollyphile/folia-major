@@ -2,6 +2,7 @@ import type { Line, Theme } from '../../../types';
 import { resolveLyricAlternateText } from '../../../utils/lyrics/alternateText';
 import { buildTimedWords } from '../../../utils/lyrics/estimatedLineTiming';
 import { buildLineGraphemeTimeline } from '../../../utils/lyrics/graphemeTiming';
+import { colorsOf, fragmentColors } from '../lyricColors';
 import { buildWordColorRanges } from '../wordColoring';
 import { resolveWriteWindowEnd } from '../fontStrokes/strokeWriteTiming';
 
@@ -54,14 +55,17 @@ export const miroTiming = (line: Line, next = Infinity, wordColors?: Theme['word
     const overlap = Math.max(1.35, glyphs.length * 0.22);
     const step = Math.min(span * 0.84, finish - line.startTime) / (glyphs.length - 1 + overlap);
     // 匹配和绘制使用同一串字，偏移按 UTF-16 累加，避免重复字、空格或 emoji 使颜色错位。
-    const ranges = buildWordColorRanges(glyphs.map(g => g.char).join(''), wordColors);
+    const indexColors = colorsOf(wordColors);
+    const chars = glyphs.map(g => g.char);
+    const mapped = indexColors && indexColors.hasLine?.(line) ? fragmentColors(indexColors, line, chars) : undefined;
+    const ranges = mapped ? [] : buildWordColorRanges(chars.join(''), indexColors ? wordColors?.slice() : wordColors);
     let offset = 0;
     let index = 0;
     return glyphs.map((g, i) => {
         while (index < ranges.length && ranges[index].endOffset <= offset) index++;
         const range = ranges.at(index);
         offset += g.char.length;
-        const color = range && range.startOffset < offset ? range.color : undefined;
+        const color = mapped ? mapped[i] : range && range.startOffset < offset ? range.color : undefined;
         const startTime = timed ? Math.max(line.startTime, Math.min(g.startTime, latestStart)) : line.startTime + i * step;
         const writeTime = timed
             ? Math.max(resolveWriteWindowEnd(startTime, g.endTime) - startTime, Math.min(1, span * overlap / glyphs.length))

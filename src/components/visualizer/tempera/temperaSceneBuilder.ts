@@ -441,7 +441,7 @@ export const buildTemperaScene = (
     const colorRangesByLine = new Map(paragraph.lines.map(line => [
         line.sourceIndex,
         wordColorMatchers.length > 0
-            ? buildWordColorRangesFromMatchers(line.line.fullText, wordColorMatchers)
+            ? buildWordColorRangesFromMatchers(line.line.fullText, wordColorMatchers, line.line)
             : [],
     ]));
 
@@ -459,6 +459,15 @@ export const buildTemperaScene = (
         })).filter(entry => entry.segments.length > 0);
         const linesSegments = sliceSegments.map(entry => entry.segments);
         const segmentColors = sliceSegments.map(entry => {
+            const index = wordColorMatchers[0]?.index;
+            if (index) return entry.segments.map(segment => {
+                let offset = segment.startOffset;
+                return segment.graphemes.map(glyph => {
+                    const color = index.getColor(entry.slice.lineIndex, offset);
+                    offset += glyph.char.length;
+                    return color ?? null;
+                });
+            });
             const ranges = colorRangesByLine.get(entry.slice.lineIndex) ?? [];
             return entry.segments.map(segment => ranges.find(range => (
                 range.startOffset < segment.endOffset && segment.startOffset < range.endOffset

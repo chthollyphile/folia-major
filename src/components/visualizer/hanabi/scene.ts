@@ -53,6 +53,7 @@ import type {
 
 /** 单元里的一个镜头（组件已经套进 profile）。 */
 export interface HanabiSceneShot {
+    keywordOffsets?: (string | undefined)[];
     id: string;
     profile: HanabiProfile;
     startTime: number;
@@ -320,6 +321,7 @@ export const createHanabiScene = (pixi: PixiModule, options: HanabiSceneOptions)
                 motion: Math.max(0, tuning.textMotion),
                 blockOpacity: Math.min(1, Math.max(0, tuning.blockOpacity)),
                 keywordColor,
+                keywordOffsets: shot.keywordOffsets,
             })
             : null;
         if (text) {

@@ -15,6 +15,7 @@ import { useVisualizerSettingsStore } from '../../../../../stores/useVisualizerS
 import type { DualTheme, ThemeMode, UrlBackgroundItem } from '../../../../../types';
 import { decompressConfig, readSavedCustomTheme } from '../../../../../utils/appearanceCodec';
 import { parseSubtitleOverlayLayout } from '../../../../../utils/lyrics/subtitleOverlayLayout';
+import { combineThemeSides } from '../../../../../utils/melaninChroma';
 import { ACTIVATE_CUSTOM_THEME_KEY, buildImportPlan, THEME_DARK_KEY, THEME_LIGHT_KEY, type ImportPlan } from '../../../../../utils/appearanceImportPlan';
 import { isFontFamilyAvailable } from '../../../../../utils/fontAvailability';
 import { isLibraryWallSeamStyle } from '../../../../../utils/libraryWallSeamStyle';
@@ -113,15 +114,15 @@ export const applyImportedConfig = (config: any, keys: string[], theme: ConfigTh
 
     // 1. Restore Theme, per side: taking someone's night colours must not drag their day
     // ones along, so the side that was not picked keeps whatever is saved now.
-    const savesTheme = Boolean(config.theme) && (has(THEME_LIGHT_KEY) || has(THEME_DARK_KEY));
-    if (savesTheme) {
-        const base = theme.customTheme ?? config.theme;
+    const incoming = (config as { theme?: DualTheme }).theme;
+    if (incoming && (has(THEME_LIGHT_KEY) || has(THEME_DARK_KEY))) {
+        const base = theme.customTheme ?? incoming;
         // Saving already switches the mode to custom (see saveCustomDualTheme), which is why
         // the plan links the activate row to the side rows instead of offering it separately.
-        theme.onSaveCustomTheme({
-            light: has(THEME_LIGHT_KEY) ? config.theme.light : base.light,
-            dark: has(THEME_DARK_KEY) ? config.theme.dark : base.dark,
-        });
+        theme.onSaveCustomTheme(combineThemeSides(
+            has(THEME_LIGHT_KEY) ? incoming : base,
+            has(THEME_DARK_KEY) ? incoming : base,
+        ));
     } else if (has(ACTIVATE_CUSTOM_THEME_KEY)) {
         // Nothing to save -- the incoming theme is the one already stored, so this row is
         // the whole of what the user asked for.
@@ -316,6 +317,14 @@ export const applyImportedConfig = (config: any, keys: string[], theme: ConfigTh
         const legacy = Boolean((config as Record<string, unknown>).aiThemeDecorationsEnabled);
         storeThemeSettings.handleToggleAiThemeWordColors(legacy);
         storeThemeSettings.handleToggleAiThemeLyricsIcons(legacy);
+    }
+    const chromaPercent = (config as Record<string, unknown>).melaninChromaPercent;
+    if (has('melaninChromaPercent') && typeof chromaPercent === 'number') {
+        storeThemeSettings.setMelaninChromaPercent(chromaPercent);
+    }
+    const highlightPercent = (config as Record<string, unknown>).melaninHighlightPercent;
+    if (has('melaninHighlightPercent') && typeof highlightPercent === 'number') {
+        storeThemeSettings.setMelaninHighlightPercent(highlightPercent);
     }
     if (has('aiThemeWordColorsEnabled')) {
         storeThemeSettings.handleToggleAiThemeWordColors(Boolean((config as Record<string, unknown>).aiThemeWordColorsEnabled));

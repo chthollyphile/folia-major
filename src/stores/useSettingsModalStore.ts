@@ -4,6 +4,7 @@
 //
 // Split out of useSettingsUiStore — this is chrome around the settings, not a setting itself.
 
+import type { DualTheme } from '../types';
 import { create } from 'zustand';
 import i18n from '../i18n/config';
 
@@ -15,13 +16,23 @@ import type { SettingsAnchorId } from '../utils/settingsAnchorModel';
 
 export type SettingsModalInitialTab = 'help' | 'options';
 
-export type SettingsSubviewId = 'appearance' | 'player' | 'home' | 'playback' | 'lyrics' | 'localLibrary' | 'sources' | 'general' | 'interaction' | 'integration' | 'ai' | 'storage' | 'desktop' | 'remote' | 'graphics' | 'mods' | 'visualizer' | 'themePark' | 'scene' | 'modsWindow' | 'lyricFilter' | 'globalLyricOffset';
+export type SettingsSubviewId = 'appearance' | 'player' | 'home' | 'playback' | 'lyrics' | 'localLibrary' | 'sources' | 'general' | 'interaction' | 'integration' | 'ai' | 'storage' | 'desktop' | 'remote' | 'graphics' | 'mods' | 'visualizer' | 'themePark' | 'themeWords' | 'scene' | 'modsWindow' | 'lyricFilter' | 'globalLyricOffset';
 
 /** 歌词动画调参台的五页。列成数组是为了让「思索」的设置直达在单测里能核对 section 真实存在。 */
 export const VISUALIZER_SETTINGS_SECTIONS = ['common', 'background', 'visualizer', 'subtitle', 'global'] as const;
 export type VisualizerSettingsSection = typeof VISUALIZER_SETTINGS_SECTIONS[number];
 
+// Scoped to one settings request. No editor draft belongs in the song cache until Save.
+export type ThemeParkHandoff = {
+    theme: DualTheme;
+    target: 'ai' | 'custom';
+    mode: 'light' | 'dark';
+    activeKey: 'backgroundColor' | 'primaryColor' | 'accentColor' | 'secondaryColor';
+    songKey: string | null;
+};
+
 export type SettingsModalState = {
+    themeParkDraft?: ThemeParkHandoff;
     isOpen: boolean;
     initialTab: SettingsModalInitialTab;
     initialSubview?: SettingsSubviewId | null;
@@ -62,6 +73,7 @@ export type SettingsModalUiState = {
         initialVisualizerSection?: VisualizerSettingsSection | null,
         initialAnchorId?: SettingsAnchorId | null,
         initialRowId?: string | null,
+        themeParkDraft?: ThemeParkHandoff,
     ) => void;
     closeSettings: () => void;
     handleSetAppLanguagePreference: (preference: AppLanguagePreference) => Promise<void>;
@@ -89,9 +101,10 @@ export const useSettingsModalStore = create<SettingsModalUiState>((set, get) => 
     },
     setIsUserGuideModalOpen: (isOpen) => set({ isUserGuideModalOpen: isOpen }),
     setIsSubSettingsViewOpen: (open) => set({ isSubSettingsViewOpen: open }),
-    openSettings: (initialTab = 'help', initialSubview = null, initialVisualizerSection = null, initialAnchorId = null, initialRowId = null) => set({
+    openSettings: (initialTab = 'help', initialSubview = null, initialVisualizerSection = null, initialAnchorId = null, initialRowId = null, themeParkDraft) => set({
         settingsModalState: {
             isOpen: true,
+            ...(themeParkDraft ? { themeParkDraft } : {}),
             initialTab,
             initialSubview,
             initialVisualizerSection,
@@ -108,6 +121,7 @@ export const useSettingsModalStore = create<SettingsModalUiState>((set, get) => 
     closeSettings: () => set(state => ({
         settingsModalState: {
             ...state.settingsModalState,
+            themeParkDraft: undefined,
             isOpen: false,
         },
     })),
@@ -175,4 +189,6 @@ export const openSettings = (
     initialAnchorId?: SettingsAnchorId | null,
     initialRowId?: string | null,
 ) => useSettingsModalStore.getState().openSettings(initialTab, initialSubview, initialVisualizerSection, initialAnchorId, initialRowId);
+export const openThemeParkWithDraft = (draft: ThemeParkHandoff) =>
+    useSettingsModalStore.getState().openSettings('options', 'themePark', null, null, null, draft);
 export const closeSettings = () => useSettingsModalStore.getState().closeSettings();

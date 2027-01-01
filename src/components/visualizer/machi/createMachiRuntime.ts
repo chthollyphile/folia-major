@@ -1,3 +1,4 @@
+import { lyricColorRevision } from '../lyricColorScope';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import type { AudioBands, Line, LyricRenderQuality, Theme } from '../../../types';
@@ -119,6 +120,7 @@ const throwIfAborted = (signal: AbortSignal) => {
 /** 换主题时只看真正影响画面的字段：主题对象在改字体时也会换引用。 */
 const themeKey = (theme: Theme) => [
     theme.backgroundColor, theme.primaryColor, theme.accentColor, theme.secondaryColor,
+    lyricColorRevision(theme),
     (theme.wordColors ?? []).map(entry => `${entry.word}=${entry.color}`).join(','),
     (theme.lyricsIcons ?? []).join(','),
     theme.fontStyle, theme.fontFamily ?? '', (theme.fontFamilyStack ?? []).join(','), String(theme.fontWeight ?? ''),
