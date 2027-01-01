@@ -287,6 +287,7 @@
 
 ### `src/components/visualizer/registry.tsx`
 
+- `src/components/visualizer/bit/entry.tsx`
 - `src/components/visualizer/cadenza/entry.tsx`
 - `src/components/visualizer/cappella/entry.tsx`
 - `src/components/visualizer/claddagh/entry.tsx`
@@ -315,6 +316,7 @@
 - `src/components/visualizer/backgrounds/nomand/tuning.ts`
 - `src/components/visualizer/backgrounds/sora/tuning.ts`
 - `src/components/visualizer/backgrounds/url/settings.ts`
+- `src/components/visualizer/bit/tuning.ts`
 - `src/components/visualizer/cadenza/tuning.ts`
 - `src/components/visualizer/cappella/tuning.ts`
 - `src/components/visualizer/claddagh/tuning.ts`
@@ -343,6 +345,7 @@
 
 ### `test/unit/visualizer/tuningBundleTransport.test.ts`
 
+- `src/components/visualizer/bit/tuning.ts`
 - `src/components/visualizer/cadenza/tuning.ts`
 - `src/components/visualizer/cappella/tuning.ts`
 - `src/components/visualizer/claddagh/tuning.ts`
