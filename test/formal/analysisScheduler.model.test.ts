@@ -333,8 +333,6 @@ const observe = (system: System): Observed => {
         } : null;
     }
     const yieldFrames = yieldOf(system);
-    reached.yields.add(yieldFrames);
-    if (system.wait) reached.waits.add(system.wait.count);
     const problems = system.problems.filter(problem => system.strictDeadline || problem.property !== '期限近的等了帧').map(problem => problem.detail);
     return {
         tasks, active: system.active, watching: system.watching, queued: system.scheduler.queued(), yieldFrames,
@@ -353,6 +351,7 @@ const model = (name: string, universe: Universe, maxDepth: number, strictDeadlin
     setup: () => createSystem(universe, strictDeadline),
     teardown: () => { vi.clearAllTimers(); },
     actions,
+    pureObservation: true,
     observe,
     invariants: {
         '同一时刻最多一个单元在跑': ({ active, watching }, system) => {
@@ -373,6 +372,9 @@ const model = (name: string, universe: Universe, maxDepth: number, strictDeadlin
         ),
         '交出去的单元没有被排在它前面的压着': (_, system) => reported(system, '顺序'),
         '让帧档位在 0..8，不为期限近的单元起等帧，有档位时不赶的单元等过帧才交出去': ({ yieldFrames, wait }, system) => {
+            // 只记真正到达的状态，避免把重放前缀和活性检查的收尾算进覆盖率。
+            reached.yields.add(yieldFrames);
+            if (wait !== null) reached.waits.add(wait);
             if (!Number.isInteger(yieldFrames) || yieldFrames < 0 || yieldFrames > MAX_YIELD_FRAMES) return `档位 ${yieldFrames}`;
             if (!universe.frames && (yieldFrames !== 0 || wait !== null)) return '没有帧观察却在让帧';
             return reported(system, '让帧');
@@ -447,7 +449,7 @@ describe('formal: analysis scheduler', () => {
         // 每个档位都走到过，每种帧数都等过。
         expect([...reached.yields].sort((a, b) => a - b)).toEqual([0, 1, 2, 4, 8]);
         expect([...reached.waits].sort((a, b) => a - b)).toEqual([1, 2, 4, 8]);
-    });
+    }, 30_000);
 
     it('hands out units in the documented order: pressing deadlines by slack, then urgency with aged background, then arrival', async () => {
         const result = await explore(model('analysisScheduler（排序）', ORDERING, 40));

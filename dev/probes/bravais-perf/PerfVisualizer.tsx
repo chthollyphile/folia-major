@@ -44,12 +44,12 @@ type PerfVisualizerProps = { mode: VisualizerMode; quality: LumiereRenderQuality
 
 const PerfVisualizer: React.FC<PerfVisualizerProps> = ({ mode, quality, showText }) => {
     const currentTime = useMotionValue(0);
-    const audioPower = useMotionValue(0.4);
-    const bass = useMotionValue(0.4);
-    const lowMid = useMotionValue(0.4);
-    const mid = useMotionValue(0.4);
-    const vocal = useMotionValue(0.4);
-    const treble = useMotionValue(0.4);
+    const audioPower = useMotionValue(255 * 0.4);
+    const bass = useMotionValue(255 * 0.4);
+    const lowMid = useMotionValue(255 * 0.4);
+    const mid = useMotionValue(255 * 0.4);
+    const vocal = useMotionValue(255 * 0.4);
+    const treble = useMotionValue(255 * 0.4);
     const audioBands = useMemo(() => ({ bass, lowMid, mid, vocal, treble }), [bass, lowMid, mid, vocal, treble]);
     const lines = useMemo(() => buildLines(400), []);
     const [lineIndex, setLineIndex] = useState(0);
@@ -66,12 +66,12 @@ const PerfVisualizer: React.FC<PerfVisualizerProps> = ({ mode, quality, showText
             last = now;
             currentTime.set(elapsed);
             const phase = now / 1000;
-            bass.set(0.35 + 0.3 * Math.sin(phase * 2.1));
-            lowMid.set(0.35 + 0.3 * Math.sin(phase * 1.7));
-            mid.set(0.35 + 0.3 * Math.sin(phase * 1.3));
-            vocal.set(0.35 + 0.3 * Math.sin(phase * 2.6));
-            treble.set(0.35 + 0.3 * Math.sin(phase * 3.1));
-            audioPower.set(0.4 + 0.3 * Math.sin(phase * 1.9));
+            bass.set(255 * (0.35 + 0.3 * Math.sin(phase * 2.1)));
+            lowMid.set(255 * (0.35 + 0.3 * Math.sin(phase * 1.7)));
+            mid.set(255 * (0.35 + 0.3 * Math.sin(phase * 1.3)));
+            vocal.set(255 * (0.35 + 0.3 * Math.sin(phase * 2.6)));
+            treble.set(255 * (0.35 + 0.3 * Math.sin(phase * 3.1)));
+            audioPower.set(255 * (0.4 + 0.3 * Math.sin(phase * 1.9)));
             const index = Math.min(lines.length - 1, Math.floor(elapsed / SECONDS_PER_LINE));
             if (index !== lineIndexRef.current) {
                 lineIndexRef.current = index;
@@ -92,7 +92,6 @@ const PerfVisualizer: React.FC<PerfVisualizerProps> = ({ mode, quality, showText
                 lines,
                 theme: DEFAULT_THEME,
                 audioPower,
-                audioPowerMax: 1,
                 audioBands,
                 showText,
                 paused: false,

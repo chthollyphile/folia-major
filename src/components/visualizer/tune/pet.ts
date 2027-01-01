@@ -4,12 +4,12 @@
 // so a new character runs with no change here. What a doing looks like is tricks.ts (the pose), props.ts (what it
 // holds) and effects.ts (what it puts into the scene).
 //
-// Precedence (the runtime passes `busy` and `standing` from the mood): the music's own moves (jumps, waving, pointing)
+// Precedence (the runtime passes `busy` and `standing` from the mood): the music's own moves (jumps, swaying, looking up as a line opens)
 // > a keyword's prop > an idle doing > nodding and stepping to the beat. A doing starts only if it fits the time left
 // at the stop, and ends early, through its short way out, when the music takes over or the stop no longer allows it.
 
 export type TrickId =
-    | 'stretch' | 'yawn' | 'swingLegs' | 'lookAround' | 'scratch' | 'rubEyes' | 'doze' | 'read' | 'drink' | 'hum'
+    | 'stretch' | 'yawn' | 'swingLegs' | 'lookAround' | 'scratch' | 'rubEyes' | 'doze' | 'read' | 'watchTV' | 'toss' | 'drink' | 'hum'
     | 'bubbles' | 'yoyo' | 'juggle' | 'paperPlane' | 'butterfly' | 'kickStone' | 'tinker' | 'spin'
     | 'umbrella' | 'stargaze' | 'smellFlower' | 'petCat' | 'catchSnow' | 'moonGaze' | 'kite' | 'heartHands'
     | 'sunglasses' | 'birdOnHead' | 'fireflies' | 'fish' | 'waveBye';
@@ -34,24 +34,26 @@ export type TrickDef = {
 };
 
 export const TRICKS: Record<TrickId, TrickDef> = {
-    stretch: { need: 'feet', seconds: [2.4, 3.4], cooldown: 40, weight: 1, calm: true },
-    yawn: { need: 'head', seconds: [2, 2.8], cooldown: 45, weight: 1, calm: true },
-    swingLegs: { need: 'free', seconds: [5, 8], cooldown: 50, weight: 1, calm: true },
-    lookAround: { need: 'head', seconds: [3, 5], cooldown: 25, weight: 1.2, calm: true },
-    scratch: { need: 'free', seconds: [2, 3], cooldown: 30, weight: 1 },
-    rubEyes: { need: 'free', seconds: [1.8, 2.6], cooldown: 40, weight: 0.8 },
-    doze: { need: 'head', seconds: [5, 8], cooldown: 60, weight: 0.8, calm: true },
-    read: { need: 'free', seconds: [6, 9], cooldown: 50, weight: 1, calm: true },
+    stretch: { need: 'feet', seconds: [2.4, 3.4], cooldown: 40, weight: 2.4, calm: true },
+    yawn: { need: 'head', seconds: [2, 2.8], cooldown: 45, weight: 0.5, calm: true },
+    swingLegs: { need: 'free', seconds: [5, 8], cooldown: 50, weight: 1.6, calm: true },
+    lookAround: { need: 'head', seconds: [3, 5], cooldown: 25, weight: 0.6, calm: true },
+    scratch: { need: 'free', seconds: [2, 3], cooldown: 30, weight: 0.4 },
+    rubEyes: { need: 'free', seconds: [1.8, 2.6], cooldown: 40, weight: 0.4 },
+    doze: { need: 'head', seconds: [5, 8], cooldown: 60, weight: 0.5, calm: true },
+    read: { need: 'free', seconds: [6, 9], cooldown: 50, weight: 1.7, calm: true },
+    watchTV: { need: 'feet', seconds: [5, 7], cooldown: 50, weight: 2, calm: true },
+    toss: { need: 'feet', seconds: [3, 4], cooldown: 35, weight: 2.2 },
     drink: { need: 'free', seconds: [4, 6], cooldown: 40, weight: 1, calm: true },
     hum: { need: 'head', seconds: [4, 6], cooldown: 30, weight: 1 },
     bubbles: { need: 'head', seconds: [4, 6], cooldown: 35, weight: 0.8 },
-    yoyo: { need: 'feet', seconds: [4, 6], cooldown: 40, weight: 0.8 },
+    yoyo: { need: 'feet', seconds: [4, 6], cooldown: 40, weight: 0.3 },
     juggle: { need: 'feet', seconds: [4, 6], cooldown: 40, weight: 0.8 },
-    paperPlane: { need: 'feet', seconds: [4.5, 5.2], cooldown: 50, weight: 0.8 },
-    butterfly: { need: 'feet', seconds: [5, 7], cooldown: 50, weight: 0.8 },
-    kickStone: { need: 'feet', seconds: [3, 3.6], cooldown: 35, weight: 0.8 },
-    tinker: { need: 'feet', seconds: [3, 4.5], cooldown: 40, weight: 0.9 },
-    spin: { need: 'feet', seconds: [1.6, 2.4], cooldown: 30, weight: 0.7 },
+    paperPlane: { need: 'feet', seconds: [4.5, 5.2], cooldown: 50, weight: 0.5 },
+    butterfly: { need: 'feet', seconds: [5, 7], cooldown: 50, weight: 2 },
+    kickStone: { need: 'feet', seconds: [3, 3.6], cooldown: 35, weight: 2.6 },
+    tinker: { need: 'feet', seconds: [3, 4.5], cooldown: 40, weight: 0.4 },
+    spin: { need: 'feet', seconds: [1.6, 2.4], cooldown: 30, weight: 2.6 },
     umbrella: { need: 'free', seconds: [5, 7], cooldown: 60, weight: 0, calm: true },
     stargaze: { need: 'head', seconds: [4, 6], cooldown: 60, weight: 0, calm: true },
     smellFlower: { need: 'free', seconds: [3, 4], cooldown: 60, weight: 0, calm: true },
@@ -75,12 +77,14 @@ export const TRICK_IDS = Object.keys(TRICKS) as TrickId[];
  * a weight here also turns up idly for that character.
  */
 export const PREFERENCES: Readonly<Partial<Record<string, Partial<Record<TrickId, number>>>>> = {
-    claude: { read: 3, scratch: 3 },
-    chatgpt: { paperPlane: 3 },
-    deepseek: { bubbles: 3 },
-    gemini: { spin: 3, stargaze: 2 },
-    folia: { hum: 3 },
-    original: { kickStone: 3, yoyo: 3 },
+    original: { kickStone: 3, swingLegs: 2, toss: 2 },
+    chatgpt: { paperPlane: 3, butterfly: 2, watchTV: 2 },
+    claude: { read: 3, stretch: 2 },
+    deepseek: { bubbles: 3, fish: 2 },
+    gemini: { spin: 3, stargaze: 2, toss: 2 },
+    folia: { hum: 3, swingLegs: 2, watchTV: 2 },
+    kimi: { moonGaze: 3, spin: 2, read: 2 },
+    glm: { butterfly: 3, kickStone: 2, watchTV: 2 },
 };
 
 /**
@@ -133,6 +137,12 @@ export const KEYWORDS: ReadonlyArray<{ trick: TrickId; words: readonly string[];
         words: ['书', '書', 'book', 'books', 'sách', 'buku'],
         except: ['書く', '書い', '書か', '書き', '書け', '書こ', '秘书', '秘書', '书记', '書記', '书法', '書法'],
     },
+    { trick: 'watchTV', words: ['电视', '電視', 'テレビ', 'tv', 'television', 'tivi', 'ti vi', 'truyền hình', 'televisi'] },
+    {
+        trick: 'toss',
+        words: ['球', 'ボール', 'ball', 'balls', 'quả bóng', 'trái bóng', 'bola'],
+        except: ['地球', '全球', '星球', '月球', '半球', '气球', '氣球', '眼球', '天球', '雪球', '光球', '球场', '球場', '球队', '球隊', '球迷', '球星'],
+    },
     { trick: 'spin', words: ['跳舞', '舞', '踊', 'dance', 'dancing', 'nhảy múa', 'khiêu vũ', 'menari', 'dansa'], except: ['舞台', '鼓舞'] },
     { trick: 'waveBye', words: ['再见', '再見', 'さよなら', 'さようなら', 'goodbye', 'bye', 'farewell', 'tạm biệt', 'selamat tinggal'] },
     {
@@ -174,10 +184,19 @@ export function keywordsIn(text: string): { trick: TrickId; word: string }[] {
 export const keywordIn = (text: string) => keywordsIn(text)[0] ?? null;
 
 /**
- * A doing under way. `age` and `length` in seconds; `clock` the seconds its moves have run, at half speed while the
- * theme is calm (the pose, the props and the effects all go by it); `variant` a fixed random 0..1 for small choices.
+ * A doing under way. `age` and `length` in seconds; whole actions fit that span.
+ * `clock` drives repeating moves at half speed in a calm theme; `variant` a fixed random 0..1 for small choices.
  */
-export type Doing = { id: TrickId; age: number; clock: number; length: number; keyword: boolean; variant: number };
+export type Doing = {
+    id: TrickId;
+    age: number;
+    clock: number;
+    length: number;
+    /** The pose at interruption depends on the original timeline, before putAway cut it short. */
+    originalLength?: number;
+    keyword: boolean;
+    variant: number;
+};
 
 /**
  * A doing's weight for a character, idle: the table's, times the character's preference. A keyword-only doing the
@@ -200,7 +219,7 @@ export type PetInput = {
     left: number;
     /** Not sitting an interlude out (the mood). */
     standing: boolean;
-    /** The music's own move is on: a jump, waving, pointing. */
+    /** The music's own move is on: a jump, a sway or a look up as a line opens. */
     busy: boolean;
     calm: boolean;
     /** Static mode: no doings at all. */
@@ -212,9 +231,9 @@ export type PetInput = {
 
 /** Ins and outs, seconds: the hands go down, a sit goes through a crouch (tricks.ts). */
 export const EDGE = 0.3;
-const FIRST_GAP = 3;
-const GAP: readonly [number, number] = [4, 10];
-const CALM_GAP: readonly [number, number] = [8, 16];
+const FIRST_GAP = 16;
+const GAP: readonly [number, number] = [16, 18];
+const CALM_GAP: readonly [number, number] = [18, 19];
 /** Between two keyword props, and before the same doing comes back by a keyword. */
 const KEYWORD_GAP = 25;
 const KEYWORD_AGAIN = 90;
@@ -289,8 +308,9 @@ export function createPet(seed = 1) {
     function finish(calm: boolean) {
         if (!doing) return;
         endedAt.set(doing.id, clock);
+        // Leave room for listening, but keep a free stop within twenty seconds of the last start.
+        wait = Math.min(between(calm ? CALM_GAP : GAP, false), 20 - doing.age);
         doing = null;
-        wait = between(calm ? CALM_GAP : GAP, false);
     }
 
     function pickIdle(input: PetInput): TrickId | null {
@@ -366,7 +386,10 @@ export function createPet(seed = 1) {
 
     /** Puts the doing away through its way out, if it is not already going. */
     function putAway() {
-        if (doing && doing.length - doing.age > EDGE) doing.length = doing.age + EDGE;
+        if (doing && doing.originalLength === undefined && doing.length - doing.age > EDGE) {
+            doing.originalLength = doing.length;
+            doing.length = doing.age + EDGE;
+        }
     }
 
     /** A seek: the doing put away, and the line under the playhead looked at again for a keyword. */

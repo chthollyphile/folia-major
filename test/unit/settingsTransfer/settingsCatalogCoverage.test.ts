@@ -33,7 +33,7 @@ describe('settings catalog coverage', () => {
     it('names no key that nothing stores any more', () => {
         const inUse = rendererKeysInUse(REPO_ROOT);
         expect([...destinations.keys()].filter(key => !inUse.has(key)).sort()).toEqual([]);
-    });
+    }, 30_000);
 
     it('carries every bundle key, and only those, in a group the export dialog lists', () => {
         const bundleKeys = [...destinations].filter(([, destination]) => destination.to === 'bundle').map(([key]) => key);

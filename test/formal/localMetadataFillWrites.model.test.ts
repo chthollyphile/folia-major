@@ -319,7 +319,6 @@ const step = async (act: () => unknown) => {
     world.requests = 0;
     await act();
     await quiesce();
-    await quiesce();
 };
 
 /** 还原、取消、全关时还在跑的那些：从此不许再写。 */
@@ -498,6 +497,18 @@ const exploreWrites = async (which: Variant) => {
     variant = which;
     SONGS = which === 'stops' ? ['a', 'b'] : ['a'];
     world.holdStores = which === 'cover';
+    const initialSettings = { autoMatchLyrics: true, ...ALL_METADATA(true), autoMatchCover: which !== 'asks' };
+    const loadSystem = async (): Promise<System> => {
+        vi.resetModules();
+        const store = (await import('../../src/stores/useLocalLibrarySettingsStore')).useLocalLibrarySettingsStore;
+        store.setState(initialSettings);
+        const fill = await import('../../src/services/localMetadataFill');
+        const { autoMatchedCoverLane } = await import('../../src/services/localMetadataCoverDownloads');
+        return { fill, store, coverLane: autoMatchedCoverLane };
+    };
+    // 只有 asks 会挂起读再跨过还原。每条路径都从还原计数为零开始，保留首次还原和后续还原的区别。
+    // 另两个变体的读在动作内完成，可在路径之间取消和复位，省去每条边重新加载依赖树的代价。
+    let shared: System | undefined;
     const result = await explore<System, Observed>({
         name: `localMetadataFillWrites/${which}`,
         // 'asks' 只有 a 一首、没有封面那一路：最长的有趣路径（两次带 force、两次不带 force 的入队各自读完、其间还原、搜索了结）
@@ -521,17 +532,30 @@ const exploreWrites = async (which: Variant) => {
             world.downloads = [];
             world.requests = 0;
             world.violations = [];
-            vi.resetModules();
-            const store = (await import('../../src/stores/useLocalLibrarySettingsStore')).useLocalLibrarySettingsStore;
-            store.setState({ autoMatchLyrics: true, ...ALL_METADATA(true), autoMatchCover: world.coverOn });
-            const fill = await import('../../src/services/localMetadataFill');
-            const { autoMatchedCoverLane } = await import('../../src/services/localMetadataCoverDownloads');
-            return { fill, store, coverLane: autoMatchedCoverLane };
+            if (which === 'asks') return loadSystem();
+            return shared ??= await loadSystem();
         },
-        teardown: async (system) => {
-            await system.fill.resetLocalMetadataFill();
+        teardown: async ({ fill, store, coverLane }) => {
+            await fill.resetLocalMetadataFill();
+            // abort 只标记取消。要让被替身挂起的操作结束，队列和封面通道才会真正释放槽位。
+            world.searches.forEach(search => search.resolve(false));
+            world.downloads.forEach(download => download.resolve());
+            world.stores.forEach(write => write.resolve());
+            await quiesce();
+            // 尚未交回的读没有外部引用，不能再放行旧快照。空库上复原开关，等订阅者做完再换歌。
+            world.reads = [];
+            if (!world.enabled || world.coverOn !== initialSettings.autoMatchCover) {
+                world.songs = {};
+                world.enabled = true;
+                store.setState(initialSettings);
+                await fill.resetLocalMetadataFill();
+            }
+            if (fill.getLocalMetadataFillProgress().active || coverLane.getProgress().active) {
+                throw new Error('[formal] 上一条路径仍有未结束的补缺或封面任务');
+            }
         },
         actions,
+        pureObservation: true,
         observe,
         invariants: {
             '每次写库和下载都带着那次运行的 signal，叫停之后的那次不再写': ({ violations }) => (violations.length > 0 ? violations.join('；') : null),
@@ -566,7 +590,12 @@ const exploreWrites = async (which: Variant) => {
             },
         },
     });
+    console.info(`[formal] ${which}: ${result.states} states, ${result.transitions} transitions`);
     expect(result.exhausted).toBe(true);
+    // 固定穷举下限，避免重放或复位漏掉分支时仍然「穷尽」。
+    const [states, edges] = { stops: [4661, 55412], cover: [3293, 29523], asks: [599, 2698] }[which];
+    expect(result.states).toBeGreaterThanOrEqual(states);
+    expect(result.transitions).toBeGreaterThanOrEqual(edges);
 };
 
 describe('formal: local metadata fill writes', () => {

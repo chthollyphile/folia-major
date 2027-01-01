@@ -133,16 +133,15 @@ const nameOf = (system: System, value: unknown): Item | '?' | null => {
 
 const sides = (system: System) => [system.main, system.shadow];
 
-const actions = (system: System): FormalAction<System>[] => {
+const actions = (): FormalAction<System>[] => {
     const list: FormalAction<System>[] = [];
-    const now = () => system.clock.now;
 
     for (const item of ['A', 'B'] as const) {
         list.push({
             label: `save ${item}`,
-            run: () => {
+            run: system => {
                 const [ok, shadowOk] = sides(system).map(side => side.store.save(system.handoffs[item]));
-                system.grant = { item, until: now() + TTL, delivered: false };
+                system.grant = { item, until: system.clock.now + TTL, delivered: false };
                 system.read?.since.add('save');
                 system.last = { ok, twin: ok === shadowOk };
             },
@@ -150,7 +149,7 @@ const actions = (system: System): FormalAction<System>[] => {
     }
     list.push({
         label: 'save invalid',
-        run: () => {
+        run: system => {
             const [ok, shadowOk] = sides(system).map(side => side.store.save('not a handoff'));
             system.grant = null;
             system.last = { ok, twin: ok === shadowOk };
@@ -160,10 +159,10 @@ const actions = (system: System): FormalAction<System>[] => {
     for (const by of [...WINDOWS, null]) {
         list.push({
             label: `consume ${by ?? 'nobody'}`,
-            run: () => {
+            run: system => {
                 const [got, shadowGot] = sides(system).map(side => nameOf(system, side.store.consume(by ? system.windows[by] : undefined)));
                 if (got === 'A' || got === 'B') {
-                    system.read = { by, item: got, at: now(), until: system.grant?.until ?? now(), since: new Set() };
+                    system.read = { by, item: got, at: system.clock.now, until: system.grant?.until ?? system.clock.now, since: new Set() };
                     if (system.grant) system.grant.delivered = true;
                 } else {
                     system.read?.since.add('miss');
@@ -175,23 +174,23 @@ const actions = (system: System): FormalAction<System>[] => {
 
     list.push({
         label: 'peek',
-        run: () => { system.last = { got: nameOf(system, system.main.store.peek()) }; },
+        run: system => { system.last = { got: nameOf(system, system.main.store.peek()) }; },
     });
 
     for (const win of WINDOWS) {
         list.push({
             label: `ask ${win}`,
-            run: () => {
-                system.askedAt[win] = now();
+            run: system => {
+                system.askedAt[win] = system.clock.now;
                 system.last = null;
             },
         });
         list.push({
             label: `carry ${win}`,
-            run: () => {
+            run: system => {
                 const [ok, shadowOk] = sides(system).map(side => side.store.carryForward(system.windows[win], system.askedAt[win] ?? undefined));
                 if (ok && system.read) {
-                    system.grant = { item: system.read.item, until: now() + TTL, delivered: false };
+                    system.grant = { item: system.read.item, until: system.clock.now + TTL, delivered: false };
                     system.read.since.add('carry');
                 }
                 system.last = { ok, twin: ok === shadowOk };
@@ -201,14 +200,14 @@ const actions = (system: System): FormalAction<System>[] => {
 
     list.push({
         label: 'tick',
-        run: () => {
+        run: system => {
             system.clock.now += 1;
             system.last = null;
         },
     });
     list.push({
         label: 'relaunch',
-        run: () => {
+        run: system => {
             const before = nameOf(system, system.main.store.peek());
             for (const side of sides(system)) side.store = openStore(system, side.disk);
             system.read?.since.add('relaunch');
@@ -282,6 +281,8 @@ describe('formal: window playback handoff', () => {
                 };
             },
             actions,
+            reusableActions: true,
+            pureObservation: true,
             observe,
             invariants: {},
             transitions: {
@@ -341,6 +342,7 @@ describe('formal: window playback handoff', () => {
         });
         // 状态空间是有限的：深度内必须走完，否则上面的结论只对短序列成立。
         expect(result.exhausted).toBe(true);
-        expect(result.states).toBeGreaterThan(1000);
-    });
+        expect(result.states).toBeGreaterThanOrEqual(3000);
+        expect(result.transitions).toBeGreaterThanOrEqual(39_000);
+    }, 30_000);
 });

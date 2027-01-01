@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createPreviewAudio, PREVIEW_BEAT_COUNT, updatePreviewAudio } from '../../../src/components/visualizer/preview/previewAudio';
 import { contrast, keywordTones, readable } from '../../../src/components/visualizer/tune/keywords';
 import { prepareLyrics, pixelFont } from '../../../src/components/visualizer/tune/lyrics';
 import { type BeatMark, createMood, type Cue, type Hearing, lyricCues, type Pose } from '../../../src/components/visualizer/tune/mood';
@@ -13,7 +14,7 @@ const FPS = 30;
 /** A 120 bpm beat list, a downbeat every fourth beat. */
 const beats: BeatMark[] = Array.from({ length: 400 }, (_, i) => ({ t: i * 0.5, kind: i % 4 === 0 ? 'downbeat' : 'beat' }));
 
-type Frame = { now: number; pose: Pose; beat: number; hold: boolean };
+type Frame = { now: number; busy: boolean; cueing: boolean; pose: Pose; beat: number; hold: boolean };
 
 function run(options: {
     seconds: number;
@@ -68,18 +69,56 @@ describe('Tune mood', () => {
 
     it('stays on the ground with a calm theme', () => {
         const frames = run({ seconds: 30, cues: lyricCues([line('la la', 4), line('la la', 10)]), power: () => 220, calm: true });
-        expect(frames.every(f => f.pose.air === 0 && f.pose.arms !== 'wave')).toBe(true);
+        expect(frames.every(f => f.pose.air === 0 && f.pose.sway === 0)).toBe(true);
         expect(frames.some(f => f.pose.dip === 1 || f.pose.step > 0)).toBe(true);
     });
 
-    it('waves through a repeated line and points up at the first line after a break', () => {
+    it('dips then stands tall for the opening line and shifts weight through the chorus', () => {
         const cues = lyricCues([line('sing it again', 10, 16), line('a verse', 17, 20), line('sing it again', 30, 36)]);
         const frames = run({ seconds: 36, cues, power: () => 100 });
-        expect(frames.some(f => f.now > 10 && f.now < 11.6 && f.pose.arms === 'point' && f.pose.up)).toBe(true);
-        expect(frames.some(f => f.now > 12 && f.now < 16 && f.pose.arms === 'wave')).toBe(true);
+        const opening = frames.filter(f => f.now >= 10 && f.now < 11.6 && f.cueing);
+        expect(opening.every(f => f.pose.up)).toBe(true);
+        const dips = opening.map(f => f.pose.dip);
+        expect(dips.indexOf(1)).toBeGreaterThanOrEqual(0);
+        expect(dips.indexOf(-1)).toBeGreaterThan(dips.indexOf(1));
+        const chorus = frames.filter(f => f.now > 12 && f.now < 16);
+        expect(chorus.some(f => f.pose.sway === -1 && f.pose.step === 3)).toBe(true);
+        expect(chorus.some(f => f.pose.sway === 1 && f.pose.step === 1)).toBe(true);
+        expect(chorus.some(f => f.pose.sway === 0 && f.pose.step === 0)).toBe(true);
+        for (let k = 1; k < chorus.length; k++) {
+            expect(Math.abs(chorus[k].pose.sway - chorus[k - 1].pose.sway)).toBeLessThanOrEqual(1);
+        }
         // A line just started: eyes up; a second later, back down.
         expect(frames.find(f => Math.abs(f.now - 17.3) < 0.02)?.pose.up).toBe(true);
         expect(frames.find(f => Math.abs(f.now - 19) < 0.02)?.pose.up).toBe(false);
+    });
+
+    it('looks up for a brief lyric without squeezing a full bounce into it', () => {
+        const frames = run({ seconds: 4, cues: lyricCues([line('oh', 2, 2.3)]), power: () => 80 });
+        const cue = frames.filter(f => f.cueing);
+        expect(cue.length).toBeGreaterThan(0);
+        expect(cue.every(f => f.pose.up && f.pose.dip === 0 && f.pose.step === 0)).toBe(true);
+    });
+
+    it('leaves room for a prop when a repeated line has no beat to sway to', () => {
+        const frames = run({
+            seconds: 8, cues: [{ start: 0, end: 8, hook: true }],
+            power: () => 0, list: null, signal: false, act: 'listen',
+        });
+        expect(frames.some(f => f.cueing && f.busy)).toBe(true);
+        expect(frames.filter(f => f.now > 2).every(f => !f.busy && f.pose.sway === 0)).toBe(true);
+    });
+
+    it('reserves the whole beat for a sway, then releases it when the lone onset expires', () => {
+        const frames = run({
+            seconds: 5, cues: [{ start: 0, end: 5, hook: true }],
+            power: () => 80, list: null, bass: t => t === 2 ? 150 : 0,
+        });
+        const pulse = frames.filter(f => f.now >= 2 && f.now < 2.5);
+        expect(pulse.some(f => f.pose.sway !== 0)).toBe(true);
+        expect(pulse.some(f => f.pose.sway === 0)).toBe(true);
+        expect(pulse.every(f => f.busy)).toBe(true);
+        expect(frames.filter(f => f.now >= 2.5).every(f => !f.busy)).toBe(true);
     });
 
     it('sits out a long interlude through a crouch and stands again before the next line', () => {
@@ -128,6 +167,44 @@ describe('Tune mood', () => {
         expect(free.every(f => f.pose.low === 0)).toBe(true);
         expect(free.some(f => f.pose.step > 0)).toBe(true);
         expect(run({ seconds: 40, cues: [], power: () => 60, act: 'walk' }).some(f => f.hold)).toBe(false);
+    });
+
+    it.each([
+        [30, 14.4], [60, 14.4], [120, 14.4],
+        [30, 13.6], [60, 13.6], [120, 13.6],
+    ])('finds the demo beat, steps and jumps without a beat list at %i fps for %f seconds', (fps, duration) => {
+        const audio = createPreviewAudio(0, duration);
+        const free = createMood();
+        const walk = createMood();
+        const steps = new Set<number>();
+        const jumps = new Set<number>();
+        let count = 0;
+        for (let k = 0; k < duration * fps; k++) {
+            // An animation frame rarely coincides exactly with the kick.
+            const now = (k + 0.7) / fps;
+            updatePreviewAudio(audio, now, duration);
+            const hearing: Hearing = {
+                now, dt: 1 / fps, heard: now, beats: null, lift: 1, calm: false,
+                power: audio.audioPower.get(),
+                bass: audio.audioBands.bass.get(),
+                signal: Boolean(audio.audioBands.spectrum?.get().length),
+            };
+            const { beat, pose } = free.step(hearing, [], 'look');
+            count = beat;
+            if (pose.step) steps.add(Math.floor(beat));
+            if (pose.air) jumps.add(Math.floor(beat));
+            // Landing briefly crouches (1), but only silence should make the actor sit (2).
+            expect(pose.low).not.toBe(2);
+            expect(walk.step(hearing, [], 'walk').hold).toBe(false);
+        }
+        expect(count).toBeCloseTo(PREVIEW_BEAT_COUNT, 0);
+        expect(steps.size).toBeGreaterThan(1);
+        expect(jumps.size).toBeGreaterThan(1);
+    });
+
+    it('still sits in sustained silence with an active analyser', () => {
+        const silent = run({ seconds: 6, cues: [], power: () => 0, list: null });
+        expect(silent.at(-1)?.pose.low).toBe(2);
     });
 
     it('ignores the made-up breath when the analyser has no signal', () => {

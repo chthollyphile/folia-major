@@ -6,8 +6,7 @@ import { audioBands as liveAudioBands, audioPower as liveAudioPower } from '@/st
 import { installFoliumHostAudio } from '@/mods/runtime/audio/hostAudio';
 
 // test/unit/mod-system/foliumAudio.test.ts
-// ctx.audio gives mods one 0..1 scale although the host feeds two:
-// the live analyser writes 0..255, previews a synthetic 0..1 signal.
+// ctx.audio reports both playback and previews on the public 0..1 scale.
 
 const makeBands = (value: number, spectrum = new Uint8Array(0)): AudioBands => ({
     bass: motionValue(value),
@@ -25,10 +24,10 @@ describe('createFoliumAudio', () => {
         expect(audio.getBands()).toEqual({ bass: 1, lowMid: 1, mid: 1, vocal: 1, treble: 1 });
     });
 
-    it('passes the synthetic 0..1 preview signal through', () => {
+    it('keeps fractional analyser levels near silence', () => {
         const audio = createFoliumAudio(() => ({ audioPower: motionValue(0.3), audioBands: makeBands(0.2) }));
-        expect(audio.getPower()).toBeCloseTo(0.3);
-        expect(audio.getBands().bass).toBeCloseTo(0.2);
+        expect(audio.getPower()).toBeCloseTo(0.3 / 255, 8);
+        expect(audio.getBands().bass).toBeCloseTo(0.2 / 255, 8);
     });
 
     it('reads silence and a missing analyser as 0, and an empty spectrum as null', () => {
@@ -43,7 +42,7 @@ describe('createFoliumAudio', () => {
         let source: FoliumAudioSource = { audioBands: makeBands(0) };
         const audio = createFoliumAudio(() => source);
         const first = audio.getBands();
-        source = { audioBands: makeBands(0.5) };
+        source = { audioBands: makeBands(127.5) };
         const second = audio.getBands();
         expect(second).toBe(first);
         expect(second.mid).toBeCloseTo(0.5);

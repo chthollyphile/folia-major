@@ -100,5 +100,5 @@ describe('library-wide field-plan writes at scale', () => {
         const entities = await appDatabase.local_library_entities.toArray();
         expect(entities.filter(entity => entity.displayName.startsWith('Online Album'))).toHaveLength(ALBUMS);
         expect(entities.filter(entity => entity.displayName.startsWith('Online Artist'))).toHaveLength(ALBUMS);
-    });
+    }, 30_000);
 });

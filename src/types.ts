@@ -1749,6 +1749,7 @@ export type ReplayGainMode = 'off' | 'track' | 'album' | 'auto';
 // Audio Analysis Types
 import { MotionValue } from 'framer-motion';
 
+/** Band energies use the 0..255 analyser scale and may be fractional after averaging. */
 export interface AudioBands {
     bass: MotionValue<number>;    // 20-150Hz (Circles)
     lowMid: MotionValue<number>;  // 150-400Hz (Squares)

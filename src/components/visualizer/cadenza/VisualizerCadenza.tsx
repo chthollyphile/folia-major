@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_CADENZA_TUNING, Line } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import { getLineRenderEndTime } from '../../../utils/lyrics/renderHints';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { colorsOf, wordPaint } from '../lyricColors';
@@ -316,7 +317,7 @@ const VisualizerCadenza: React.FC<VisualizerProps> = (props) => {
             const isInstantWordReveal = wordRevealMode === 'instant';
             const lineSeed = Math.abs(Math.sin(activeLine.startTime * 997.1));
             const linePerspective = theme.animationIntensity === 'chaotic' ? 500 + Math.round(lineSeed * 500) : 1000;
-            const energy = clamp(audioPower.get() / 255, 0, 1);
+            const energy = normalizeAudioLevel(audioPower.get());
             const motionEnergy = energy * tuning.motionAmount;
             const verticalLift = Math.sin(time * 2.3) * (3 + motionEnergy * 8);
             const focusY = height * 0.42 + verticalLift;

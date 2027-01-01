@@ -57,7 +57,8 @@ const checkStep = (before: Entry[], after: Entry[]): string | null => {
     const beforeKeys = before.map(entry => entry.key);
     const afterKeys = after.map(entry => entry.key);
     const kept = afterKeys.filter(key => beforeKeys.includes(key));
-    if (JSON.stringify(kept) !== JSON.stringify(beforeKeys.filter(key => afterKeys.includes(key)))) return `留下的卡换了次序：${beforeKeys.join('、')} → ${afterKeys.join('、')}`;
+    const previous = beforeKeys.filter(key => afterKeys.includes(key));
+    if (kept.length !== previous.length || kept.some((key, index) => key !== previous[index])) return `留下的卡换了次序：${beforeKeys.join('、')} → ${afterKeys.join('、')}`;
     const added = afterKeys.filter(key => !beforeKeys.includes(key));
     if (afterKeys.slice(afterKeys.length - added.length).some(key => !added.includes(key))) return `新卡没有压在最上面：${afterKeys.join('、')}`;
     if (added.length > 0 && before.length >= 5 && afterKeys.includes(beforeKeys[0])) return `满了还压新卡，最老的那张没被挤掉：${afterKeys.join('、')}`;
@@ -104,56 +105,61 @@ const observe = (system: System): Observed => ({
     broken: system.broken,
 });
 
-const actions = (system: System): FormalAction<System>[] => {
-    const { store } = system;
+const actions = (source: System): FormalAction<System>[] => {
     const list: FormalAction<System>[] = [];
     for (const op of OPS) {
-        const state = system.ops[op];
-        if (state.phase === 'idle') {
+        const phase = source.ops[op].phase;
+        if (phase === 'idle') {
             list.push({
                 label: `begin ${op}`,
-                run: () => {
+                run: system => {
                     // The next song (b) overtakes the song before it (a).
                     const isCurrent = op === 'a' ? () => system.ops.b.phase === 'idle' : undefined;
-                    state.message = store.beginStatusLoading(`loading ${op}`, { channel: 'playback-load', isCurrent });
-                    state.phase = 'running';
+                    system.ops[op].message = system.store.beginStatusLoading(`loading ${op}`, { channel: 'playback-load', isCurrent });
+                    system.ops[op].phase = 'running';
                 },
             });
-        } else if (state.phase === 'running') {
-            const settle = (label: string, run: (message: StatusMessage) => void) => list.push({
+        } else if (phase === 'running') {
+            const settle = (label: string, run: (store: typeof StoreModule, message: StatusMessage) => void) => list.push({
                 label: `${label} ${op}`,
-                run: () => { run(state.message!); state.phase = 'settled'; },
+                run: system => {
+                    run(system.store, system.ops[op].message!);
+                    system.ops[op].phase = 'settled';
+                },
             });
-            settle('complete', message => store.completeStatusLoading(message, `done ${op}`));
-            settle('fail', message => store.failStatusLoading(message, `failed ${op}`));
-            settle('cancel', message => store.cancelStatusLoading(message));
-            list.push({ label: `revise ${op}`, run: () => store.reviseStatusLoading(state.message, { text: `retrying ${op}` }) });
-            // The real failure paths: the failure is said in the channel, with the play's own loader, and that
-            // loader is never settled after.
+            settle('complete', (store, message) => store.completeStatusLoading(message, `done ${op}`));
+            settle('fail', (store, message) => store.failStatusLoading(message, `failed ${op}`));
+            settle('cancel', (store, message) => store.cancelStatusLoading(message));
+            list.push({
+                label: `revise ${op}`,
+                run: system => system.store.reviseStatusLoading(system.ops[op].message, { text: `retrying ${op}` }),
+            });
+            // The real failure paths say the failure with their own loader and never settle it afterwards.
             list.push({
                 label: `say failure ${op}`,
-                run: () => {
-                    system.sayResult({ type: 'error', text: `failure ${op}`, persistent: true, channel: 'playback-load' }, state.message);
-                    state.phase = 'said';
+                run: system => {
+                    system.sayResult({ type: 'error', text: `failure ${op}`, persistent: true, channel: 'playback-load' }, system.ops[op].message);
+                    system.ops[op].phase = 'said';
                 },
             });
         }
     }
     for (const [name, channel] of SAYS) {
-        list.push({ label: `say ${name}`, run: () => store.setStatusMessage({ type: 'info', text: name, channel }) });
+        list.push({ label: `say ${name}`, run: system => system.store.setStatusMessage({ type: 'info', text: name, channel }) });
     }
     list.push(
-        { label: 'say plain', run: () => store.setStatusMessage({ type: 'success', text: 'plain', nonce: Math.random() }) },
-        { label: 'dismiss playback-load', run: () => store.dismissStatusChannel('playback-load') },
-        { label: 'clear', run: () => store.setStatusMessage(null) },
+        { label: 'say plain', run: system => system.store.setStatusMessage({ type: 'success', text: 'plain', nonce: Math.random() }) },
+        { label: 'dismiss playback-load', run: system => system.store.dismissStatusChannel('playback-load') },
+        { label: 'clear', run: system => system.store.setStatusMessage(null) },
     );
-    const top = entriesOf(system).at(-1);
-    if (top) list.push({ label: 'dismiss top', run: () => store.dismissToast(top.key) });
+    if (entriesOf(source).length) list.push({
+        label: 'dismiss top', run: system => system.store.dismissToast(entriesOf(system).at(-1)!.key),
+    });
     if (vi.getTimerCount() > 0) list.push({ label: 'timer', run: () => { vi.advanceTimersToNextTimer(); } });
-    // Every action is one change of the stack as its callers see it (a mutation's rewrite included).
+    // Replays use the current stack, including for every intermediate step and mutation.
     return list.map(action => ({
-        ...action,
-        run: async () => {
+        label: action.label,
+        run: async system => {
             const before = entriesOf(system);
             await action.run(system);
             const after = entriesOf(system);
@@ -261,15 +267,11 @@ const mutate = (store: typeof StoreModule, mutation: Mutation) => {
     }
 };
 
-const model = (mutation: Mutation): FormalModel<System, Observed> => ({
+const model = (mutation: Mutation, store: typeof StoreModule): FormalModel<System, Observed> => ({
     name: `statusMessageStore${mutation === 'none' ? '' : `（变异：${mutation}）`}`,
     maxDepth: 12,
     maxStates: 200_000,
-    setup: async () => {
-        vi.useFakeTimers();
-        vi.resetModules();
-        const store = await import('../../src/stores/useStatusMessageStore');
-        mutate(store, mutation);
+    setup: () => {
         const system: System = {
             store,
             ops: { a: { phase: 'idle', message: null }, b: { phase: 'idle', message: null } },
@@ -283,10 +285,14 @@ const model = (mutation: Mutation): FormalModel<System, Observed> => ({
         return system;
     },
     teardown: () => {
+        store.dropWaitingStatusLoaders();
+        rewrite(store, []);
         vi.clearAllTimers();
-        vi.useRealTimers();
     },
     actions,
+    pureObservation: true,
+    reusableActions: true,
+    reuseForLiveness: true,
     observe,
     invariants: {
         'key 不重复': (_observed, system) => {
@@ -361,10 +367,28 @@ const model = (mutation: Mutation): FormalModel<System, Observed> => ({
     },
 });
 
+// 每个变异只装一次，独占订阅和方法替换。路径间清空卡片与等待中的加载器。
+// 单调递增的编号只用来区分卡片，keyKind 和 opOf 按本条路径的归属观察它们。
+const checkStack = async (mutation: Mutation) => {
+    vi.resetModules();
+    const store = await import('../../src/stores/useStatusMessageStore');
+    mutate(store, mutation);
+    vi.useFakeTimers();
+    try {
+        return await explore(model(mutation, store));
+    } finally {
+        vi.useRealTimers();
+    }
+};
+
 describe('formal: status message stack', () => {
     it('keeps one card per channel and activity, and ends every loader wherever it is', async () => {
-        const result = await explore(model('none'));
+        const result = await checkStack('none');
+        console.info(`[formal] statusMessageStore: ${result.states} states, ${result.transitions} transitions`);
         expect(result.exhausted).toBe(true);
+        // 动作重放优化前已穷尽的规模。缺少分支也可能提前穷尽。
+        expect(result.states).toBeGreaterThanOrEqual(64_306);
+        expect(result.transitions).toBeGreaterThanOrEqual(767_361);
     }, 900_000);
 
     // 只看栈顶：加载卡被别的频道压住以后完成不了，卡住不消失；频道不去重：同一频道连发堆成好几张。
@@ -378,7 +402,7 @@ describe('formal: status message stack', () => {
         ['no-cap', '最多 5 张'],
         ['result-keeps-waiting-loader', '都了结、时间走完后没有常驻的 loading 卡'],
     ] as const)('notices the regression %s', async (mutation, property) => {
-        const caught = await explore(model(mutation)).then(() => null, (error: unknown) => error);
+        const caught = await checkStack(mutation).then(() => null, (error: unknown) => error);
         expect(caught).toBeInstanceOf(FormalViolation);
         expect((caught as FormalViolation).message).toContain(property);
     }, 900_000);

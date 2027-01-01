@@ -246,7 +246,6 @@ export const buildSonnetScene = (
             height,
             shotSeed,
             iconTextures,
-            options.smartBeatEnabled,
         );
         shotContainer.addChild(mgLayer);
         const mgBackgroundLayer = (mgLayer as any).bgLayer as import('pixi.js').Container | undefined;

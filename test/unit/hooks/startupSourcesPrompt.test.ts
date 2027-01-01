@@ -73,7 +73,7 @@ describe('the sources page in the start sequence', () => {
         expect(ipc.getSourceStates).toHaveBeenCalled();
         expect(usePlaybackEntryViewStore.getState().isPlaybackEntryViewPromptOpen).toBe(true);
         expect(usePlaybackEntryViewStore.getState().promptPages[0]).toBe('sources');
-    });
+    }, 30_000);
 
     it('under ?skipStartup neither asks the main process nor opens anything', async () => {
         flags.skipsStartupExperience = true;

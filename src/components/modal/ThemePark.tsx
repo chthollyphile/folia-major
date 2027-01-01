@@ -30,7 +30,7 @@ import ThemePreview from './theme-park/ThemeParkPreview';
 import { ThemeParkHeaderActions, ThemeParkHeaderSlot } from './theme-park/ThemeParkHeader';
 import ThemeParkColumn from './theme-park/ThemeParkColumn';
 import { useThemeParkDraft } from './theme-park/useThemeParkDraft';
-import { useThemeParkPreviewClock } from './theme-park/useThemeParkPreviewClock';
+import { usePreviewClock } from '../visualizer/preview/usePreviewClock';
 import type { PreviewSource } from '../visualizer/preview/PreviewSourceSwitch';
 import { useLivePreviewFeed } from '../visualizer/preview/useLivePreviewFeed';
 import { useStillClockPulse } from '../visualizer/preview/stillClockPulse';
@@ -140,7 +140,7 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     const { target, setTarget, mode, draft, safeDraft, baseTheme, reset, buildFinalTheme } = editor;
 
     // The sample's clock rests while the live picture is drawn.
-    const sampleClock = useThemeParkPreviewClock(visualizerMode, isPaused || liveContent !== null);
+    const sampleClock = usePreviewClock({ mode: visualizerMode, paused: isPaused || liveContent !== null });
     // The sample, paused, has no change of time for a style mounted anew (a switch from the live picture).
     useStillClockPulse({ time: sampleClock.currentTime, still: isPaused && liveContent === null, boxRef: previewBoxRef, restartKey: previewSource });
     const { currentTime, audioPower, audioBands } = liveContent ? livePreview : sampleClock;

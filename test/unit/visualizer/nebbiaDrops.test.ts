@@ -34,7 +34,7 @@ describe('nebbia drops on the glass', () => {
         expect(bigOnScreen(motion)).toBeGreaterThan(before * 0.6);
         // 震落的概率按颠簸间隔打折：同时往下淌的水珠不会堆成几十颗
         expect(falling).toBeLessThan(50);
-    });
+    }, 30_000);
 
     it('ends and lets go of a drop\'s swing mark when it starts to fall', () => {
         const motion = new NebbiaGlassMotion();

@@ -29,7 +29,7 @@ import type { FormalAction, FormalModel } from './explorer';
 // 都到点时最终停下。
 //
 // process 换成替身：调用时记下来，交回一个由动作来了结的 promise。schedule 换成替身计时器，由动作来触发（暂停的计时器按时长认）。
-// 每个动作之后等到微任务全部跑完再看结果。连续失败次数、这一串失败、退避和这一轮怎么结束是模型自己按规格记的账。
+// 每个动作之后等队列接收这一步的结果。连续失败次数、这一串失败、退避和这一轮怎么结束是模型自己按规格记的账。
 
 const SONGS = ['a', 'b', 'c'] as const;
 type Song = typeof SONGS[number];
@@ -79,6 +79,8 @@ interface Timer {
 
 interface System {
     queue: LocalMetadataFillQueue;
+    /** 每步稳定后取一次，只在下一次调用真实队列之前使用。 */
+    state: ReturnType<LocalMetadataFillQueue['getState']>;
     runs: Run[];
     timers: Timer[];
     /** 按规格记的连续失败次数。 */
@@ -98,8 +100,8 @@ interface System {
     /** 这一步里开跑的歌。 */
     started: Song[];
     /** 按规格记的插队的歌：还在等着的，后插的在前。这一步开始时（含这一步插的）是哪些。 */
-    urgent: Song[];
-    urgentBefore: Song[];
+    urgent: readonly Song[];
+    urgentBefore: readonly Song[];
     /** 这一步里插队的歌还能跑却在等，没插队的倒先开跑了。 */
     outOfTurn: string | null;
     /**
@@ -124,7 +126,7 @@ interface Observed {
     backoff: number;
     pauses: number;
     violations: string[];
-    pending: string[];
+    pending: readonly string[];
     running: Array<{ song: Song; aborted: boolean }>;
     retry: string[];
     timers: number;
@@ -137,13 +139,11 @@ interface Observed {
     lastEnd?: 'finished' | 'stopped' | 'unreachable';
     /** 不可枚举，不算进状态的指纹。 */
     started?: Song[];
-    progress?: { completed: number; total: number };
+    progress?: ReturnType<LocalMetadataFillQueue['getProgress']>;
     backoffReset?: boolean;
     endedNow?: boolean;
     outOfTurn?: string | null;
 }
-
-const quiesce = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
 const setup = (): System => {
     const system = {
@@ -192,28 +192,36 @@ const setup = (): System => {
             }
         },
     });
+    system.state = system.queue.getState();
     return system;
 };
 
-const step = async (system: System, act: () => void) => {
+const step = async (system: System, act: () => void | Promise<void>) => {
     system.started = [];
     system.backoffReset = false;
     system.endedNow = false;
-    system.urgentBefore = [...system.urgent];
-    act();
-    await quiesce();
+    system.urgentBefore = system.urgent;
+    // 只有交回运行结果会排入 settle 微任务。其他动作同步完成，新启动的运行要等模型显式交回。
+    const settled = act();
+    if (settled) await settled;
     // 离开等着的（开跑、放弃、取消）就不再算插队的歌：之后再回来排队（重试到点、从外面入队）排在后面；熔断撤回的
     // 开跑时插队的那首例外（finish 里放回 urgent 的最前面）。
-    const state = system.queue.getState();
-    system.urgent = system.urgent.filter(song => state.pendingSongIds.includes(song));
-    const urgentBefore = new Set([...system.urgentBefore, ...system.urgent]);
-    const jumped = system.started.filter(song => !urgentBefore.has(song));
-    const waiting = system.urgent.filter(song => !state.runningSongIds.includes(song));
-    system.outOfTurn = jumped.length > 0 && waiting.length > 0 ? `${jumped.join('、')} 开跑了，插队的 ${waiting.join('、')} 还在等` : null;
-    system.started.forEach((song) => {
-        system.startedUrgent = system.startedUrgent.filter(candidate => candidate !== song);
-        if (urgentBefore.has(song)) system.startedUrgent.push(song);
-    });
+    system.state = system.queue.getState();
+    const state = system.state;
+    system.outOfTurn = null;
+    if (system.urgentBefore.length || system.urgent.length || system.startedUrgent.length) {
+        system.urgent = system.urgent.filter(song => state.pendingSongIds.includes(song));
+        if (system.started.length) {
+            const urgentBefore = system.urgentBefore.concat(system.urgent);
+            const jumped = system.started.filter(song => !urgentBefore.includes(song));
+            const waiting = system.urgent.filter(song => !state.runningSongIds.includes(song));
+            system.outOfTurn = jumped.length > 0 && waiting.length > 0 ? `${jumped.join('、')} 开跑了，插队的 ${waiting.join('、')} 还在等` : null;
+            system.started.forEach((song) => {
+                system.startedUrgent = system.startedUrgent.filter(candidate => candidate !== song);
+                if (urgentBefore.includes(song)) system.startedUrgent.push(song);
+            });
+        }
+    }
     // 无事可做：暂停立刻结束；上次熔断后没有回答就跑完的这一轮记作音源连不上。
     if (isIdle(system)) {
         system.paused = false;
@@ -247,7 +255,7 @@ const resetLedger = (system: System) => {
 };
 
 const isIdle = (system: System) => {
-    const state = system.queue.getState();
+    const state = system.state;
     return state.pendingSongIds.length === 0 && state.runningSongIds.length === 0 && state.retrySongIds.length === 0;
 };
 
@@ -286,7 +294,7 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
                     });
                     system.streak = [];
                     // 撤回之后还有没有事可做：别的在跑的（含已 abort 的）、在等的、重试，和这一首自己的重试。
-                    const state = system.queue.getState();
+                    const state = system.state;
                     const ownRetry = system.failures[run.song] < MAX_FAILURES && state.enabled && !state.pendingSongIds.includes(run.song);
                     const busy = system.runs.length > 0 || state.pendingSongIds.length > 0 || state.retrySongIds.length > 0 || ownRetry;
                     if (forgiven.length === 0 && (!busy || (system.pauses > 0 && pauseLength(system.pauses - 1) >= MAX_PAUSE_MS))) {
@@ -302,15 +310,17 @@ const finish = (system: System, run: Run, outcome: LocalMetadataFillOutcome) => 
         }
     }
     run.resolve(outcome);
+    // queue.start 直接在这份 Promise 上注册 settle，它会先于 step 的续体运行。
+    return Promise.resolve();
 };
 
 const isPauseTimer = (timer: { delayMs: number }) => timer.delayMs >= PAUSE_MS;
 
-const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[] => {
+const actionsFor = (variant: Variant) => (source: System): FormalAction<System>[] => {
     const list: FormalAction<System>[] = variant.enqueue.map(song => ({
         label: `enqueue ${song}`,
-        run: () => step(system, () => {
-            if (system.queue.getState().enabled) {
+        run: system => step(system, () => {
+            if (system.state.enabled) {
                 // 空闲时入队是新的一轮：这一串和退避从头算。
                 if (isIdle(system)) {
                     system.streak = [];
@@ -324,15 +334,15 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
             system.queue.enqueue([song]);
         }),
     }));
-    variant.prioritize.filter(song => system.failures[song] < MAX_FAILURES).forEach(song => list.push({
+    variant.prioritize.filter(song => source.failures[song] < MAX_FAILURES).forEach(song => list.push({
         label: `prioritize ${song}`,
-        run: () => step(system, () => {
+        run: system => step(system, () => {
             // 名单就是整个插队的位置：之前插队、这次不在名单里的回到普通位置，在跑的也不再算插队开跑的（插队的只有 c，
             // 这里不会有）。
             system.urgent = system.urgent.filter(candidate => candidate === song);
             system.startedUrgent = system.startedUrgent.filter(candidate => candidate === song);
-            system.urgentBefore = [...system.urgent];
-            const state = system.queue.getState();
+            system.urgentBefore = system.urgent;
+            const state = system.state;
             const live = system.runs.some(run => run.song === song && !run.signal.aborted);
             // 空闲（abort 了还没了结的不算在跑）且上一轮是停下或连不上结束的：不插队，不开新的一轮。
             const underWay = state.pendingSongIds.length > 0 || state.retrySongIds.length > 0
@@ -348,7 +358,7 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
                     system.lastEnd = 'finished';
                 }
                 system.urgent = [song];
-                system.urgentBefore = [...system.urgent];
+                system.urgentBefore = system.urgent;
             }
             system.queue.prioritize([song]);
         }),
@@ -356,9 +366,9 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
     // 插队的歌开始播了：撤回插队的位置（排到等着的最后面），只撤位置；它在跑的那次也不再算插队开跑的。
     variant.prioritize.forEach(song => list.push({
         label: `unprioritize ${song}`,
-        run: () => step(system, () => {
+        run: system => step(system, () => {
             system.urgent = system.urgent.filter(candidate => candidate !== song);
-            system.urgentBefore = [...system.urgent];
+            system.urgentBefore = system.urgent;
             system.startedUrgent = system.startedUrgent.filter(candidate => candidate !== song);
             system.queue.unprioritize([song]);
         }),
@@ -368,7 +378,7 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
     if (variant.prioritize.length > 0) {
         list.push({
             label: 'prioritize none',
-            run: () => step(system, () => {
+            run: system => step(system, () => {
                 system.urgent = [];
                 system.urgentBefore = [];
                 system.startedUrgent = [];
@@ -376,30 +386,39 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
             }),
         });
     }
-    system.runs.forEach(run => {
+    source.runs.forEach(({ song }) => {
         (['matched', 'no-match', 'failed'] as const).forEach(outcome => list.push({
-            label: `${run.song} ${outcome}`,
-            run: () => step(system, () => finish(system, run, outcome)),
+            label: `${song} ${outcome}`,
+            run: target => step(target, () => {
+                const current = target.runs.find(candidate => candidate.song === song);
+                if (!current) throw new Error(`没有在跑的 ${song}`);
+                return finish(target, current, outcome);
+            }),
         }));
     });
-    system.timers.forEach((timer, index) => list.push({
-        label: isPauseTimer(timer) ? 'pause over' : `fire timer ${index}`,
-        run: () => step(system, () => {
-            if (isPauseTimer(timer)) {
-                firePause(system, timer);
-                return;
-            }
-            system.timers = system.timers.filter(candidate => candidate !== timer);
-            timer.callback();
-        }),
-    }));
-    const reset = () => {
+    source.timers.forEach((entry, index) => {
+        const pause = isPauseTimer(entry);
+        list.push({
+            label: pause ? 'pause over' : `fire timer ${index}`,
+            run: system => step(system, () => {
+                const timer = pause ? system.timers.find(isPauseTimer) : system.timers[index];
+                if (!timer || isPauseTimer(timer) !== pause) throw new Error('重放时计时器不匹配');
+                if (pause) {
+                    firePause(system, timer);
+                    return;
+                }
+                system.timers = system.timers.filter(candidate => candidate !== timer);
+                timer.callback();
+            }),
+        });
+    });
+    const reset = (system: System) => {
         if (!isIdle(system)) system.lastEnd = 'stopped';
         resetLedger(system);
     };
     variant.drop.forEach(song => list.push({
         label: `drop ${song}`,
-        run: () => step(system, () => {
+        run: system => step(system, () => {
             system.failures[song] = 0;
             system.streak = system.streak.filter(([candidate]) => candidate !== song);
             system.forgivenOnce = system.forgivenOnce.filter(candidate => candidate !== song);
@@ -407,13 +426,13 @@ const actionsFor = (variant: Variant) => (system: System): FormalAction<System>[
             system.queue.drop([song]);
         }),
     }));
-    list.push({ label: 'cancel', run: () => step(system, () => { reset(); system.queue.cancel(); }) });
+    list.push({ label: 'cancel', run: system => step(system, () => { reset(system); system.queue.cancel(); }) });
     if (variant.toggle) {
         list.push({
-            label: system.queue.getState().enabled ? 'disable' : 'enable',
-            run: () => step(system, () => {
-                const enabled = system.queue.getState().enabled;
-                if (enabled) reset();
+            label: source.state.enabled ? 'disable' : 'enable',
+            run: system => step(system, () => {
+                const enabled = system.state.enabled;
+                if (enabled) reset(system);
                 system.queue.setEnabled(!enabled);
             }),
         });
@@ -436,12 +455,12 @@ const observeFor = (variant: Variant) => (system: System): Observed => {
     const observed: Observed = {
         enabled: state.enabled,
         paused: state.paused,
-        streak: system.streak.map(([song]) => song),
+        streak: ledger,
         forgivenOnce: [...system.forgivenOnce].sort(),
         backoff: state.backoffMs,
         pauses: Math.min(system.pauses, 2),
         violations,
-        pending: [...state.pendingSongIds],
+        pending: state.pendingSongIds,
         running: system.runs.map(run => ({ song: run.song, aborted: run.signal.aborted })),
         retry: [...state.retrySongIds].sort(),
         timers: system.timers.filter(timer => !isPauseTimer(timer)).length,
@@ -451,7 +470,7 @@ const observeFor = (variant: Variant) => (system: System): Observed => {
         ...(variant.prioritize.length > 0 ? { lastEnd: system.lastEnd } : {}),
     };
     Object.defineProperty(observed, 'started', { value: [...system.started], enumerable: false });
-    Object.defineProperty(observed, 'progress', { value: { completed: progress.completed, total: progress.total }, enumerable: false });
+    Object.defineProperty(observed, 'progress', { value: { ...progress }, enumerable: false });
     Object.defineProperty(observed, 'backoffReset', { value: system.backoffReset, enumerable: false });
     Object.defineProperty(observed, 'endedNow', { value: system.endedNow, enumerable: false });
     Object.defineProperty(observed, 'outOfTurn', { value: system.outOfTurn, enumerable: false });
@@ -469,7 +488,7 @@ const drain = (outcome: LocalMetadataFillOutcome, fresh = false) => async (syste
         const run = system.runs[0];
         if (run) {
             // 曲库无限大：每了结一次之前，三首都当新歌再入队（次数和「放过一次」从头算，在跑的排进在等的），直到这一轮结束。
-            if (feeding && !run.signal.aborted && system.queue.getState().enabled) {
+            if (feeding && !run.signal.aborted && system.state.enabled) {
                 system.fed = true;
                 await step(system, () => {
                     if (isIdle(system)) {
@@ -511,6 +530,35 @@ const completedOutcome = (label: string): { song: Song; outcome: string } | null
     return match ? { song: match[1] as Song, outcome: match[2] } : null;
 };
 
+/**
+ * 只认不会结束运行、触发计时器或重置整轮的局部空操作。还要由探索器核对完整指纹。
+ * started、urgentBefore 等单步记录在下一步入口重建；进度不进指纹，单独核对。
+ * 取消、开关、计时器、运行结束即使指纹相同也不能共用：可能清掉退避、改变计时器次序或换了 signal。
+ */
+const isStutter = (before: Observed, label: string, after: Observed) => {
+    if (after.started?.length || after.backoffReset || after.endedNow || after.outOfTurn) return false;
+    const song = label.slice(-1) as Song;
+    let candidate = false;
+    if (label.startsWith('enqueue ')) {
+        // 已在等，且没有失败、放过一次或重试的账要清。
+        candidate = !before.enabled || (before.pending.includes(song) && !before.failures[song]
+            && !before.forgivenOnce.includes(song) && !before.retry.includes(song));
+    } else if (label.startsWith('drop ')) {
+        // 只放弃没在队里的歌，不 abort、不撤计时器，也不让空队列重新记结束时间。
+        candidate = before.progress!.active && !before.pending.includes(song) && !before.retry.includes(song)
+            && !before.running.some(run => run.song === song) && !before.streak.includes(song)
+            && !before.failures[song] && !before.forgivenOnce.includes(song)
+            && !before.startedUrgent.includes(song);
+    } else if (label === 'unprioritize c' || label === 'prioritize none') {
+        candidate = !before.urgent.length && !before.startedUrgent.length;
+    } else if (label === 'prioritize c') {
+        // 插队模型只有 c 能插队，不会顺便撤掉别的歌。
+        candidate = !before.enabled || before.retry.includes('c')
+            || before.running.some(run => run.song === 'c' && !run.aborted);
+    }
+    return candidate && JSON.stringify(before.progress) === JSON.stringify(after.progress);
+};
+
 /** 一遍模型：交给 explore()，两遍各在自己的文件里跑（localMetadataFillQueue*.model.test.ts），vitest 并行跑这两个文件。 */
 export const fillQueueModel = (variant: Variant): FormalModel<System, Observed> => ({
     name: variant.name,
@@ -518,6 +566,10 @@ export const fillQueueModel = (variant: Variant): FormalModel<System, Observed> 
     maxStates: variant.maxStates,
     setup,
     actions: actionsFor(variant),
+    pureObservation: true,
+    reusableActions: true,
+    reuseForLiveness: true,
+    isStutter,
     observe: observeFor(variant),
     invariants: {
         '同一首同时最多一次在跑': ({ running }) => {

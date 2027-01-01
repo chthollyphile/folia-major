@@ -19,5 +19,8 @@ describe('formal: local metadata fill queue', () => {
         const result = await explore(fillQueueModel(PLAIN));
         console.info(`[formal] ${result.states} states, ${result.transitions} transitions`);
         expect(result.exhausted).toBe(true);
+        // 动作重放优化前已穷尽的规模。缺少分支也可能提前穷尽。
+        expect(result.states).toBeGreaterThanOrEqual(114_902);
+        expect(result.transitions).toBeGreaterThanOrEqual(1_524_687);
     }, 1_200_000);
 });

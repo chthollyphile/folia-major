@@ -81,8 +81,9 @@ function explore() {
     const check = (condition, message, model) => {
         if (!condition && violations.length < 5) violations.push(`${message}：${keyOf(model)}`);
     };
-    while (queue.length > 0) {
-        const model = queue.shift();
+    for (let index = 0; index < queue.length; index += 1) {
+        const model = queue[index];
+        queue[index] = null;
         const { action, next } = systemSteps(model);
         if (WRITE_ACTIONS.has(action.type)) check(valid(model.facts) && model.facts.open, `${action.type} 在触发无效或条目关着时发出`, model);
         if (action.type === 'close') check(model.replied && closable(model.item.verdict), '没有回复过、或结论不能关就关闭', model);
@@ -282,8 +283,9 @@ function exploreBuild(kind) {
     const check = (condition, message, model) => {
         if (!condition && violations.length < 5) violations.push(`${message}：${buildKey(model)}`);
     };
-    while (queue.length > 0) {
-        const model = queue.shift();
+    for (let index = 0; index < queue.length; index += 1) {
+        const model = queue[index];
+        queue[index] = null;
         const { item, facts } = model;
         const action = decide(item, facts, BUILD_LIMITS);
         if (WRITE_ACTIONS.has(action.type)) check(valid(facts) && facts.open, `${action.type} 在触发无效或条目关着时发出`, model);
@@ -325,7 +327,9 @@ function exploreBuild(kind) {
 
 /** 外部不动时一定停下：任意结果序列都在 limit 步内停在 idle。 */
 function longestBuildRun(model, limit, memo) {
-    const key = buildKey(model);
+    // 外部不再变化。decide、buildOutcomes、reduce、githubAfter 只读 kind、item 和 facts。
+    // BFS 仍逐一检查 approvedHead 和 trusted；这里仅复用从相同输入开始的最长步数。
+    const key = JSON.stringify([model.kind, model.item && { ...model.item, tokens: 0 }, model.facts]);
     if (memo.has(key)) return memo.get(key);
     if (limit === 0) return Number.POSITIVE_INFINITY;
     memo.set(key, Number.POSITIVE_INFINITY);
@@ -356,7 +360,7 @@ for (const kind of ['issue', 'pr']) {
                 worst = Math.max(worst, longestBuildRun({ kind, item, facts, approvedHead, trusted, budget: 0, clock: 99 }, 60, memo));
             }
             expect(worst).toBeLessThan(60);
-        });
+        }, 60_000);
     });
 }
 

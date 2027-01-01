@@ -91,6 +91,7 @@ it('keeps the Monet portrait across interrupted fades and retires only covered o
     const result = await explore<System, ReturnType<typeof observe>>({
         name: 'monetPortraitCrossfade',
         setup: () => ({ shown: null, layers: [], serial: 0 }),
+        pureObservation: true,
         actions, observe,
         maxDepth: 24,
         invariants: {

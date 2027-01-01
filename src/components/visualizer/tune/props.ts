@@ -1,5 +1,6 @@
 import type { Body } from './actor';
-import { EDGE } from './pet';
+import { paintInteraction } from './interactions';
+import { edgeOf } from './tricks';
 import type { Stage } from './stage';
 
 // What a little doing holds or brings onto the sheet, in the same pixel strings as the figures: a book, a cup, a
@@ -12,7 +13,6 @@ const COLORS: Record<string, string> = {
 };
 
 const BOOK = ['bbbbb.bbbbb', 'bcccckccccb', 'bckkcbckkcb', 'bcccckccccb', 'bbbbbbbbbbb'];
-const PAGE = ['....c', '...cc', '..ccc'];
 const CUP = ['ccc.', 'cccc', 'ccc.'];
 const PLANE = ['w....', 'www..', 'wwwww'];
 const STONE = ['ss', 'ss'];
@@ -56,17 +56,20 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
     const d = s.trick;
     if (!d) return;
     // Props come and go with the doing's way in and out, held only in between.
-    const on = d.age >= EDGE && d.length - d.age >= EDGE;
+    const on = !edgeOf(d);
     const c = d.clock;
     const [hx, hy] = body.hand;
     const [mx, my] = body.held;
     switch (d.id) {
         case 'read':
+        case 'watchTV':
+        case 'toss':
+            if (on) paintInteraction(ctx, d, body, stamp);
+            return;
         case 'doze':
             if (!on || s.pose.arms !== 'hold') return;
             // Above the ground when sitting with it in the lap.
             stamp(ctx, mx - 5, Math.min(my - 1, body.ground - BOOK.length - 1), BOOK);
-            if (d.id === 'read' && c % 3 > 2.6) stamp(ctx, mx - 4, my - 4, PAGE);
             return;
         case 'drink':
             if (!on || s.pose.arms === 'down') return;
@@ -112,7 +115,7 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
             return;
         case 'umbrella':
             if (!on) return;
-            // Held by the hand on the head: the shaft up from it, the canopy over the whole figure (x 14..34).
+            // Held beside the cheek: the shaft up from the hand, the canopy over the whole figure (x 14..34).
             stamp(ctx, 14, body.top - 8, UMBRELLA);
             for (let y = body.top - 4; y < hy; y++) dot(ctx, hx + 1, y, COLORS.k);
             return;
@@ -133,7 +136,7 @@ export function paintProps(ctx: CanvasRenderingContext2D, s: Stage, body: Body) 
             return;
         case 'kite':
             if (!on) return;
-            // The string leaves the raised hand towards the kite, up and right off the sheet (effects.ts draws it).
+            // The string leaves the hand towards the kite, up and right off the sheet (effects.ts draws it).
             for (let i = 1; i < 12; i += 2) dot(ctx, hx + 1 + i, hy - Math.round(i * 0.9), COLORS.c);
             return;
         case 'sunglasses':

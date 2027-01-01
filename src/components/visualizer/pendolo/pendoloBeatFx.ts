@@ -88,9 +88,9 @@ export interface PendoloBeatCounter {
 
 export const createPendoloBeatCounter = (): PendoloBeatCounter => ({ beats: 0, downbeats: 0, synced: false });
 
-const NO_TRIGGERS: PendoloBeatTriggers = {
+export const createPendoloBeatTriggers = (): PendoloBeatTriggers => ({
     beats: 0, downbeats: 0, beatGain: 0, downbeatGain: 0, beatAccentGain: 0, downbeatAccentGain: 0,
-};
+});
 
 type FiredBeat = Pick<BeatFxEvent, 't' | 'rhythmic' | 'impact'>;
 
@@ -115,7 +115,7 @@ export const resolvePendoloBeatTriggers = (
     lastDownbeat: FiredBeat | null,
     trackScale: number,
     intensities: Readonly<{ beat: number; downbeat: number }>,
-    out: PendoloBeatTriggers = { ...NO_TRIGGERS },
+    out: PendoloBeatTriggers = createPendoloBeatTriggers(),
 ): PendoloBeatTriggers => {
     const beats = counter.synced ? Math.max(0, fired.beats - counter.beats) : 0;
     const downbeats = counter.synced ? Math.max(0, fired.downbeats - counter.downbeats) : 0;

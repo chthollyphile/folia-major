@@ -16,7 +16,7 @@ import { explore, type FormalAction } from './explorer';
 // （在等时被替掉、放弃、取消是 dropped；abort 过的不管下载怎么回都是 dropped；下完是 done，回 false 或抛错是 failed）；放着不管
 // （在下的都下完）最终停下，每次要的都结束了。
 //
-// download 换成替身：调用时记下来，交回一个由动作来了结的 promise。每个动作之后等到微任务全部跑完再看结果。
+// download 换成替身：调用时记下来，交回一个由动作来了结的 promise。每个动作之后等队列接收这一步的结果。
 // 每次要的封面 URL 按次编号（只增），观察值里只记“是不是这首最后要的那张”，状态才走得完。
 
 const SONGS = ['a', 'b', 'c'] as const;
@@ -68,8 +68,6 @@ interface Observed {
     started?: Array<{ song: Song; owner: Owner }>;
 }
 
-const quiesce = () => new Promise<void>((resolve) => { setImmediate(resolve); });
-
 const setup = (): System => {
     const system = { downloads: [], requests: [], latest: {}, started: [], counter: 0, violations: [] } as unknown as System;
     system.lane = createLocalMetadataCoverLane({
@@ -85,7 +83,9 @@ const setup = (): System => {
 const step = async (system: System, act: () => void) => {
     system.started = [];
     act();
-    await quiesce();
+    // 替身只由本动作同步 resolve/reject。真实队列直接在该 Promise 上注册 settle，
+    // 因此其回调排在本次 await 的续体之前；新任务仍挂起，直到对应的动作到来。
+    await Promise.resolve();
 };
 
 const requestOf = (system: System, coverUrl: string) => system.requests.find(request => request.coverUrl === coverUrl)!;
@@ -133,39 +133,43 @@ const markDropped = (system: System, songs: readonly Song[], owner?: Owner) => {
         .forEach(request => { request.expected = 'dropped'; });
 };
 
-const actions = (system: System): FormalAction<System>[] => {
+const actions = (source: System): FormalAction<System>[] => {
     const list: FormalAction<System>[] = SONGS.flatMap(song => OWNERS.map(owner => ({
         label: `submit ${song} ${owner}`,
-        run: () => step(system, () => submit(system, song, owner)),
+        run: (system: System) => step(system, () => submit(system, song, owner)),
     })));
-    system.downloads.forEach((download) => {
+    source.downloads.forEach(({ song }) => {
         (['done', 'false', 'throws', 'abort-error'] as const).forEach(outcome => list.push({
-            label: `${download.song} ${outcome}`,
-            run: () => step(system, () => finish(system, download, outcome)),
+            label: `${song} ${outcome}`,
+            run: (system: System) => step(system, () => {
+                const current = system.downloads.find(download => download.song === song);
+                if (!current) throw new Error(`重放时找不到 ${song} 的下载`);
+                finish(system, current, outcome);
+            }),
         }));
     });
     SONGS.forEach(song => list.push({
         label: `drop ${song}`,
-        run: () => step(system, () => {
+        run: (system: System) => step(system, () => {
             markDropped(system, [song]);
             system.lane.drop([song]);
         }),
     }, {
         label: `drop ${song} batch`,
-        run: () => step(system, () => {
+        run: (system: System) => step(system, () => {
             markDropped(system, [song], 'batch');
             system.lane.drop([song], 'batch');
         }),
     }));
     list.push({
         label: 'cancel',
-        run: () => step(system, () => {
+        run: (system: System) => step(system, () => {
             markDropped(system, SONGS);
             system.lane.cancel();
         }),
     }, {
         label: 'cancel bg',
-        run: () => step(system, () => {
+        run: (system: System) => step(system, () => {
             markDropped(system, SONGS, 'bg');
             system.lane.cancel('bg');
         }),
@@ -232,6 +236,9 @@ describe('formal: local metadata cover lane', () => {
             maxStates: 60000,
             setup,
             actions,
+            pureObservation: true,
+            reusableActions: true,
+            reuseForLiveness: true,
             observe,
             invariants: {
                 '每次要的封面至多结束一次，且结束得对': ({ violations }) => (violations.length > 0 ? violations.join('；') : null),

@@ -3,6 +3,7 @@
 // 只看 PR 的元数据和改动文件名，从不读取或执行 PR 里的代码。
 
 import { isMaintainerAssociation } from './config.mjs';
+import { testScope } from './testScope.mjs';
 import { renderPrComment } from './comments.mjs';
 import { createPlan, finalizePlan } from './plan.mjs';
 
@@ -76,6 +77,9 @@ export function decidePr({ pr, files, announcements, botOwnedLabels, config, has
         plan.notes.push('豁免作者或带 bot: skip，跳过');
         return finalizePlan(plan, pr.labels, config);
     }
+
+    const scope = testScope(files);
+    plan.notes.push(`单测预分拣：${{ full: '全量', guides: '仅指南', related: '按依赖图选取，范围不明时全量' }[scope]}。最终清单见 PR Unit Tests。`);
 
     const typeLabelSet = new Set(Object.values(config.pr.typeLabels));
     const parsed = parseConventionalTitle(pr.title);

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 // the same bytes and nobody has to keep an 8 MB WAV in git. The lyrics are invented for this rig;
 // they are no real song's words.
 //
-//   node dev/perf/song.mjs            writes dev/perf/.build/public/{song.wav,lyrics.json,cover.png,cover-b.png,signal.bin}
+//   node dev/perf/song.mjs            writes dev/perf/.build/public/{song.wav,lyrics.json,cover.png,cover-b.png,signal-v2.bin}
 //
 // What is in the song and why:
 //   - a kick on every beat and a bass line, so `bass` / `audioPower` pulse;
@@ -317,12 +317,14 @@ const buildSignal = (samples) => {
     const bytes = new Uint8Array(FFT_SIZE / 2);
     const real = new Float64Array(FFT_SIZE);
     const imaginary = new Float64Array(FFT_SIZE);
+    const hzPerBin = SAMPLE_RATE / FFT_SIZE;
     const energy = (minHz, maxHz) => {
-        const start = Math.floor(minHz / 21.5);
-        const end = Math.floor(maxHz / 21.5);
+        const start = Math.ceil(minHz / hzPerBin);
+        const end = Math.min(bytes.length, Math.ceil(maxHz / hzPerBin));
+        if (start >= end) return 0;
         let sum = 0;
-        for (let bin = start; bin <= end; bin += 1) sum += bytes[bin];
-        return sum / (end - start + 1);
+        for (let bin = start; bin < end; bin += 1) sum += bytes[bin];
+        return sum / (end - start);
     };
     const shape = (value, boost) => Math.round(Math.pow(value / 255, boost) * 255);
 
@@ -422,7 +424,7 @@ export const buildCover = (seed, [fromColor, toColor, discColor]) => {
 
 /** Writes the song's files; with `onlyIfMissing` it leaves a complete set alone. */
 export const writeSong = ({ onlyIfMissing = false } = {}) => {
-    const files = ['song.wav', 'lyrics.json', 'cover.png', 'cover-b.png', 'signal.bin'].map(name => path.join(PUBLIC_DIR, name));
+    const files = ['song.wav', 'lyrics.json', 'cover.png', 'cover-b.png', 'signal-v2.bin'].map(name => path.join(PUBLIC_DIR, name));
     if (onlyIfMissing && files.every(file => fs.existsSync(file))) {
         return false;
     }

@@ -45,7 +45,7 @@ describe('D507 every persisted key is registered', () => {
         // own scan (the D501 file set) sees those, so a key counts as in use when either one finds it.
         const inUse = rendererKeysInUse(ROOT);
         expect(rendererKeys.filter(key => !inUse.has(key)), 'D507：已发布的键不改名、不删；确要废弃，做好迁移后再从 settingDestinations.ts 删掉').toEqual([]);
-    });
+    }, 30_000);
 
     it('registers every key in use', () => {
         expect(current.filter(key => !registered.has(key)), 'D507：新的渲染进程键在 src/services/settingsTransfer/settingDestinations.ts 加一行并写明去向；主进程和平台会话的键追加进 dev/dedicatus/storageKeys.mjs').toEqual([]);

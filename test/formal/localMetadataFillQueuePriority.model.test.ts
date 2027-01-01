@@ -19,5 +19,8 @@ describe('formal: local metadata fill queue, songs put at the front', () => {
         const result = await explore(fillQueueModel(WITH_PRIORITY));
         console.info(`[formal] ${result.states} states, ${result.transitions} transitions`);
         expect(result.exhausted).toBe(true);
+        // 动作重放优化前已穷尽的规模。缺少分支也可能提前穷尽。
+        expect(result.states).toBeGreaterThanOrEqual(156_304);
+        expect(result.transitions).toBeGreaterThanOrEqual(2_030_786);
     }, 1_200_000);
 });
