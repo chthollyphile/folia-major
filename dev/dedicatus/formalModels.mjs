@@ -31,6 +31,11 @@ export const FORMAL_MODELS = [
         invariants: '同一模型至多一个活跃 Worker；多首歌乱序返回不串结果；加载失败、崩溃和超时释放挂起请求，重试不受旧回复影响；空闲后释放模型。',
     },
     {
+        module: 'src/components/visualizer/bit/createBitRuntime.ts',
+        model: 'test/formal/bitRuntime.model.test.ts',
+        invariants: '播放、暂停、唤醒和销毁交错时最多一个待画帧，播放不断帧，暂停后最终停下，销毁后不再调度。',
+    },
+    {
         module: 'src/components/visualizer/monet/monetPortraitCrossfade.ts',
         model: 'test/formal/monetPortraitCrossfade.model.test.ts',
         invariants: '第一张图和保底图不等播放继续才能显示。连续切歌和取消交接时保留可回退的底图，完成交接后显示目标封面。过期回收不误删新图，图层数有上限，停止切歌后最终只剩当前封面。',

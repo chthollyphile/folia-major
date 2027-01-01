@@ -24,6 +24,7 @@ describe('visualizer registry', () => {
             'lumiere',
             'hanabi',
             'machi',
+            'bit',
             'nebbia',
             'miro',
             'metaphor',
