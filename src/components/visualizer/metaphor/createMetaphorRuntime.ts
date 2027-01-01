@@ -1,10 +1,11 @@
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import type { Line, LyricRenderScale, Theme } from '../../../types';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxEvents, getBeatFxTrackScale, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import type { BeatFxEvent } from '../../../services/beatFx/clock';
 import { whenIdle } from '../../../utils/whenIdle';
 import { createVisualizerRng } from '../visualizerSeedHash';
@@ -184,11 +185,10 @@ export class MetaphorRuntime {
     private layoutAspect = 1.6;
     private raf = 0;
     private disposed = false;
-    /** 音量 0..1（起音快、释放慢）；见过大于 1 的值就按 0..255 换算（主播放器是 0..255，预览是 0..1）。 */
+    /** 音量 0..1（起音快、释放慢）。 */
     private audio = 0;
     private palette: MetaphorPalette | null = null;
     private paletteKey = '';
-    private audioRaw = false;
     private audioAt = 0;
     private debugTime: number | null = null;
     /** 正在画的 cue。 */
@@ -683,9 +683,7 @@ export class MetaphorRuntime {
     }
 
     private sampleAudio(now: number) {
-        const raw = this.options.audioPower.get();
-        if (raw > 1) this.audioRaw = true;
-        const level = this.paused || !Number.isFinite(raw) ? 0 : Math.min(1, Math.max(0, this.audioRaw ? raw / 255 : raw));
+        const level = this.paused ? 0 : normalizeAudioLevel(this.options.audioPower.get());
         const dt = this.audioAt > 0 ? Math.min(0.1, (now - this.audioAt) / 1000) : 0.016;
         this.audioAt = now;
         this.audio += (level - this.audio) * (1 - Math.exp(-dt / (level > this.audio ? 0.3 : 0.9)));
@@ -738,11 +736,12 @@ export class MetaphorRuntime {
         if (!still) {
             if (this.showText) count = writeMetaphorPairs(set.layout.glyphs, safeTime, this.shapeData, count);
             // 智能动感的「湮灭对撞」：对撞挪到拍上，平常的拍从对撞点放小环。没就绪、关着时走原来的那一组
-            const strength = isBeatFxReady() ? getBeatEffectStrength(BEAT_EFFECT_IDS.metaphorAnnihilation) : 0;
-            const events = strength > 0 ? getBeatFxEvents() : null;
+            const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.metaphorAnnihilation);
+            const strength = fx.isBeatFxReady() ? fx.getBeatEffectStrength(BEAT_EFFECT_IDS.metaphorAnnihilation) : 0;
+            const events = strength > 0 ? fx.getBeatFxEvents() : null;
             const collisions = events ? this.snappedCollisions(set, cue, events) : set.collisions;
             count = writeMetaphorCollisions(collisions, cueTime, this.shapeData, count);
-            if (events) count = writeMetaphorBeatRings(collisions, events, safeTime, cueTime - safeTime, strength, getBeatFxTrackScale(), this.shapeData, count);
+            if (events) count = writeMetaphorBeatRings(collisions, events, safeTime, cueTime - safeTime, strength, fx.getBeatFxTrackScale(), this.shapeData, count);
         }
         // 和流场一样每秒 8 格地跳
         this.shapeMaterial.uniforms.uTime.value = Math.floor(fluidTime * 8) / 8;

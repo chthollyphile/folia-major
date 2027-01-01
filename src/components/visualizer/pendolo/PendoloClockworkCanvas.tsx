@@ -6,11 +6,10 @@ import { colorWithAlpha } from '../../../utils/colorMix';
 import { drawPendoloClockwork2d } from './pendoloClockworkDraw2d';
 import {
     createPendoloBeatCounter,
+    createPendoloBeatTriggers,
     isPendoloBeatFxIdle,
     readPendoloBeatTriggers,
 } from './pendoloBeatFx';
-import { getBeatEffectStrength } from '../../../services/beatFx/beatFxLive';
-import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import {
     drawPendoloBeatFxOverlay2d,
     drawPendoloWaveLens2d,
@@ -88,7 +87,7 @@ const PendoloClockworkCanvas: React.FC<PendoloClockworkCanvasProps> = ({
     lyricRingRadius,
     escapementAngleMotionValue,
     audioBassMotionValue,
-    audioBass = 0.18,
+    audioBass = 0.18 * 255,
     primaryTextColor,
     accentTextColor,
     backgroundColor = '#000000',
@@ -126,7 +125,7 @@ const PendoloClockworkCanvas: React.FC<PendoloClockworkCanvasProps> = ({
     // Beats for the gear train come from the clock through a counter of the canvas's own, so the
     // seconds gear and the balance step on the frame they fire, independent of the FX loop.
     const beatCounterRef = useRef(createPendoloBeatCounter());
-    const beatTriggersRef = useRef(readPendoloBeatTriggers(createPendoloBeatCounter()));
+    const beatTriggersRef = useRef(createPendoloBeatTriggers());
     const beatInputRef = useRef<PendoloClockworkBeatInput>({ beats: 0, downbeats: 0, beatGain: 0, downbeatGain: 0 });
     const beatFxFrameRef = useRef<PendoloBeatFxDrawFrame | null>(null);
     const waveScratchRef = useRef<HTMLCanvasElement | null>(null);
@@ -322,7 +321,7 @@ const PendoloClockworkCanvas: React.FC<PendoloClockworkCanvasProps> = ({
             const rawBass = audioBassMotionValue ? audioBassMotionValue.get() : p.audioBass;
             // The gears step on beat_this' beats only while 齿轮随拍 plays; it is retired (2026-10-17),
             // so they keep their own motion, and beat_this does not run for 时计 at all.
-            const gearBeats = beatFxRef?.current.active && getBeatEffectStrength(BEAT_EFFECT_IDS.pendoloGearBeats) > 0;
+            const gearBeats = beatFxRef?.current.active && beatFxRef.current.gearBeats;
             // What 仿真鼓面 lights on this canvas - the jewels, the tick and outer dials - is drawn whenever the
             // effect frame is active, not only under 齿轮随拍: gated on that retired effect, the drumhead's
             // jewels and dials were never drawn, only its DOM halo and shake (2026-10-18).

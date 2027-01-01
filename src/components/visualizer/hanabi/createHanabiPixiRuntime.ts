@@ -3,17 +3,9 @@ import type { MotionValue } from 'framer-motion';
 import type { Container } from 'pixi.js';
 import type { LyricRenderScale, Theme } from '../../../types';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
-import {
-    getBeatEffectStrength,
-    getBeatFxEvents,
-    getBeatFxIntensities,
-    getBeatFxRotationSign,
-    getBeatFxTrackScale,
-    isBeatFxReady,
-} from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import { resolveLucideIconNames } from '../../../services/lucideIconResolver';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
-import { beatImpact, downbeatImpact } from '../../../stores/motionSignals';
 import { loadPixi } from '../pixi/loadPixi';
 import { linkPixiPrograms } from '../pixi/pixiProgramLinks';
 import { makePixiContext } from '../pixi/pixiWebGLContext';
@@ -396,12 +388,14 @@ export class HanabiPixiRuntime {
 
     /** 「随拍开花」这一帧的输入；节拍表没装好、效果关着、静态模式时为 null。 */
     private readBeatSource(): HanabiBeatSource | null {
-        if (this.options.staticMode || this.options.tuning.textOnly || !isBeatFxReady()) return null;
-        const strength = getBeatEffectStrength(BEAT_EFFECT_IDS.hanabiBeatBursts);
+        if (this.options.staticMode || this.options.tuning.textOnly) return null;
+        const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.hanabiBeatBursts);
+        if (!fx.isBeatFxReady()) return null;
+        const strength = fx.getBeatEffectStrength(BEAT_EFFECT_IDS.hanabiBeatBursts);
         if (strength <= 0) return null;
-        this.beatSource.events = getBeatFxEvents();
+        this.beatSource.events = fx.getBeatFxEvents();
         this.beatSource.strength = strength;
-        this.beatSource.trackScale = getBeatFxTrackScale();
+        this.beatSource.trackScale = fx.getBeatFxTrackScale();
         return this.beatSource;
     }
 
@@ -434,9 +428,10 @@ export class HanabiPixiRuntime {
 
     /** 「随拍推镜」：整个场景层以画面中心推近、左右轻摆；没有拍时复原。 */
     private applyBeatPulse() {
-        const strength = this.options.staticMode || this.options.tuning.textOnly || !isBeatFxReady()
+        const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.hanabiBeatPulse);
+        const strength = this.options.staticMode || this.options.tuning.textOnly || !fx.isBeatFxReady()
             ? 0
-            : getBeatEffectStrength(BEAT_EFFECT_IDS.hanabiBeatPulse);
+            : fx.getBeatEffectStrength(BEAT_EFFECT_IDS.hanabiBeatPulse);
         this.sceneLayer.pivot.set(this.width / 2, this.height / 2);
         this.sceneLayer.position.set(this.width / 2, this.height / 2);
         if (strength <= 0) {
@@ -444,11 +439,11 @@ export class HanabiPixiRuntime {
             this.sceneLayer.rotation = 0;
             return;
         }
-        const clock = getBeatFxIntensities();
+        const clock = fx.getBeatFxIntensities();
         const pulse = resolveHanabiBeatPulse(
-            rescaleBeatEnvelope(beatImpact.get(), clock.beat, strength),
-            rescaleBeatEnvelope(downbeatImpact.get(), clock.downbeat, strength),
-            getBeatFxRotationSign(),
+            rescaleBeatEnvelope(fx.beatImpact, clock.beat, strength),
+            rescaleBeatEnvelope(fx.downbeatImpact, clock.downbeat, strength),
+            fx.getBeatFxRotationSign(),
         );
         this.sceneLayer.scale.set(pulse.scale);
         this.sceneLayer.rotation = pulse.rotation;

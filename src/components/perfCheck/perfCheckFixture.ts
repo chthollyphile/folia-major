@@ -71,16 +71,16 @@ export const buildFixtureMel = (frames: number): Float32Array => {
     return mel;
 };
 
-/** Band levels for the picture at song time `t`, 0-1: a kick every half second over a slow swell. */
+/** Band levels for the picture at song time `t`, 0-255: a kick every half second over a slow swell. */
 export const fixtureBands = (t: number) => {
     const beat = Math.exp(-(t % 0.5) * 9);
     const swell = 0.5 + 0.5 * Math.sin(t * 0.7);
     return {
-        power: 0.35 + 0.4 * beat * swell,
-        bass: 0.4 + 0.55 * beat,
-        lowMid: 0.35 + 0.3 * swell,
-        mid: 0.3 + 0.3 * Math.sin(t * 2.1) ** 2,
-        vocal: 0.3 + 0.4 * Math.sin(t * 1.3) ** 2,
-        treble: 0.2 + 0.4 * Math.exp(-(t % 0.25) * 14),
+        power: 255 * (0.35 + 0.4 * beat * swell),
+        bass: 255 * (0.4 + 0.55 * beat),
+        lowMid: 255 * (0.35 + 0.3 * swell),
+        mid: 255 * (0.3 + 0.3 * Math.sin(t * 2.1) ** 2),
+        vocal: 255 * (0.3 + 0.4 * Math.sin(t * 1.3) ** 2),
+        treble: 255 * (0.2 + 0.4 * Math.exp(-(t % 0.25) * 14)),
     };
 };

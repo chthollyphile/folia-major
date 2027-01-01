@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { motionValue } from 'framer-motion';
+import { DAYLIGHT_THEME, DEFAULT_THEME } from '../../../src/services/baseThemes';
 import type { SceneManifest } from '../../../src/components/scenes/definition';
 import { createSceneEventBus } from '../../../src/components/scenes/engine/sceneEvents';
 import { computeLyricPhase } from '../../../src/components/scenes/engine/lyricPhase';
@@ -8,7 +10,7 @@ import {
     sceneOffersBackground,
     sceneOffersLyricStyle,
 } from '../../../src/components/scenes/engine/scenePlacement';
-import { diffSceneSignals, type SceneSignalSnapshot } from '../../../src/components/scenes/engine/sceneSignals';
+import { createSceneSignals, diffSceneSignals, type SceneSignalSnapshot } from '../../../src/components/scenes/engine/sceneSignals';
 import { quadHomography, quadToMatrix3d } from '../../../src/components/scenes/engine/surfaceQuad';
 import * as THREE from 'three';
 import { chooseDirectorShot, viewpointRig } from '../../../src/components/scenes/kit/camera';
@@ -70,6 +72,24 @@ describe('scene placement', () => {
         expect(resolveSceneOffered(mode => sceneOffersLyricStyle(hall, mode), 'still', ['still', 'classic'])).toBe('classic');
         expect(resolveSceneOffered(mode => sceneOffersLyricStyle(hall, mode), 'classic', ['still', 'classic'])).toBe('classic');
     });
+});
+
+it('reports quiet and loud analyser levels on the same scene music scale', () => {
+    const theme = { light: DAYLIGHT_THEME, dark: DEFAULT_THEME };
+    const level = motionValue(1);
+    const { music } = createSceneSignals(() => ({
+        currentTime: motionValue(0),
+        currentLineIndex: -1,
+        lines: [],
+        theme: DEFAULT_THEME,
+        audioPower: level,
+        audioBands: { bass: level, lowMid: level, mid: level, vocal: level, treble: level },
+    }), () => ({ shown: theme, incoming: theme }));
+    expect(music.power()).toBeCloseTo(1 / 255, 8);
+    expect(music.bands().bass).toBeCloseTo(1 / 255, 8);
+    level.set(127.5);
+    expect(music.power()).toBeCloseTo(0.5);
+    expect(music.bands().bass).toBeCloseTo(0.5);
 });
 
 describe('scene events', () => {

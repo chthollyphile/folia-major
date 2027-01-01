@@ -1,3 +1,4 @@
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import type { Theme } from '../../../types';
 import type { SonnetShotKind } from './types';
 import {
@@ -31,14 +32,12 @@ import {
 import { SONNET_THEMED_GEO_VARIANT_START } from './sonnetThemedShotMg';
 import { resolveSonnetShotMgBleed } from './sonnetShotMgViewport';
 import { resolveSonnetIconOnsetPop, resolveSonnetIconPopScale } from './sonnetBeatFx';
-import { isBeatFxReady } from '../../../services/beatFx/beatFxLive';
 
 // src/components/visualizer/sonnet/sonnetShotMg.ts
 // Builds PV style high-density semantic decorative elements (HUD, Geometric Chaos, Particles)
 type PixiModule = typeof import('pixi.js');
 
 const colorNumber = (pixi: PixiModule, color: string) => pixi.Color.shared.setValue(color).toNumber();
-const normalizeAudioLevel = (value: number) => Math.min(1, Math.max(0, value > 1 ? value / 255 : value));
 
 export const buildSonnetShotMg = (
     pixi: PixiModule,
@@ -48,8 +47,6 @@ export const buildSonnetShotMg = (
     height: number,
     seed: number,
     iconTextures: Map<string, import('pixi.js').Texture>,
-    /** 智能动感模式: icons pop on lyric onsets, once the track's beats are installed. */
-    smartBeatEnabled = false,
 ) => {
     const { Container } = pixi;
     const container = new Container();
@@ -750,6 +747,7 @@ export const buildSonnetShotMg = (
         audioBass = 0,
         audioPower = 0,
         audioVocal = 0,
+        onsetPop = false,
     ) => {
         // Continuous bezier curve animation (ease-out cubic), ignoring rhythm cues for jumping,
         // but spanning the progress across the actual duration of the lyrics in this shot.
@@ -785,7 +783,6 @@ export const buildSonnetShotMg = (
 
         // 智能动感模式, once the beats are in: icons pop on lyric segment onsets instead of breathing
         // with the bands. Replaces the band mix below rather than stacking on it.
-        const onsetPop = smartBeatEnabled && isBeatFxReady();
         const onsetK = onsetPop ? resolveSonnetIconOnsetPop(time, cues) : 0;
         const onsetScale = onsetPop ? resolveSonnetIconPopScale(onsetK) : 1;
         if (!onsetPop) {

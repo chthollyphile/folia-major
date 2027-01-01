@@ -24,7 +24,7 @@ import { destroyTemperaGradientFills } from './temperaShapes';
 import { TemperaImageTextures } from './temperaImageTextures';
 import { TemperaOverlay } from './temperaOverlay';
 import { TemperaInkFlash } from './temperaInkFlash';
-import { getBeatEffectStrength, getBeatFxHeard } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor, type BeatFxReader } from '../preview/beatFxFor';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { getDrumHits } from '../../../services/analysis/drumHits';
 import { resolveTemperaCreditsFrame, TemperaCreditsLayer } from './temperaCreditsLayer';
@@ -219,7 +219,8 @@ export class TemperaPixiRuntime {
         });
         const runtime = new TemperaPixiRuntime(pixi, options, app);
         runtime.renderResolution = resolution;
-        runtime.depthOn = getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash) > 0;
+        runtime.depthOn = beatFxFor(options.currentTime, BEAT_EFFECT_IDS.temperaInkFlash)
+            .getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash) > 0;
         runtime.depthMix = runtime.depthOn ? 1 : 0;
         runtime.sceneContainer = new pixi.Container();
         // Paragraph scenes overlap during a boundary, so they must stack by paragraph order.
@@ -440,7 +441,8 @@ export class TemperaPixiRuntime {
         // Advanced before the paragraph lookup so a cut lands on this frame's scene selection
         // instead of leaving one frame of the outgoing program on the incoming one.
         this.songSwap.advance();
-        this.updateDepthSwitch();
+        const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.temperaInkFlash);
+        this.updateDepthSwitch(fx);
         if (this.options.program.paragraphs.length === 0) return;
         const paragraphIndex = findTemperaParagraphIndexAtTime(this.options.program, time);
         if (paragraphIndex !== this.activeParagraphIndex) {
@@ -561,7 +563,7 @@ export class TemperaPixiRuntime {
         });
 
         if (!wipeDrawn) this.overlay.drawWipe(0, 0, width, height, '#000000');
-        this.updateInkFlash(time, width, height, paragraphIndex);
+        this.updateInkFlash(time, width, height, paragraphIndex, fx);
         this.creditsLayer.applyFrame(creditsFrame, hasCredits, time, finalParagraph?.endTime, width, height);
     };
 
@@ -570,8 +572,8 @@ export class TemperaPixiRuntime {
      * change rebuilds them (once, on the frame it lands; not mid song handover); the camera and glyph
      * depth ease in and out over DEPTH_EASE_SECONDS instead of jumping.
      */
-    private updateDepthSwitch() {
-        const on = getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash) > 0;
+    private updateDepthSwitch(fx: BeatFxReader) {
+        const on = fx.getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash) > 0;
         if (on !== this.depthOn && !this.songSwap.active) {
             this.depthOn = on;
             this.clearScenes();
@@ -587,13 +589,13 @@ export class TemperaPixiRuntime {
      * 墨染奥行's ink reads the drum hits off the beat clock's heard track, as 时计 does: nothing until the
      * playing track's hits are in, and nothing past where a track still separating has them.
      */
-    private updateInkFlash(time: number, width: number, height: number, paragraphIndex: number) {
+    private updateInkFlash(time: number, width: number, height: number, paragraphIndex: number, fx: BeatFxReader) {
         // The ink shader is GLSL ES 3.0; on a WebGL1 or WebGPU fallback the effect stays off.
         this.inkFlashSupported ??= typeof WebGL2RenderingContext !== 'undefined'
             && (this.app.renderer as { gl?: unknown }).gl instanceof WebGL2RenderingContext;
-        const strength = this.options.staticMode || !this.inkFlashSupported ? 0 : getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash);
-        const heard = getBeatFxHeard();
-        const known = strength > 0 ? getDrumHits(heard.key) : null;
+        const strength = this.options.staticMode || !this.inkFlashSupported ? 0 : fx.getBeatEffectStrength(BEAT_EFFECT_IDS.temperaInkFlash);
+        const heard = fx.getBeatFxHeard();
+        const known = strength > 0 ? (fx.preview ? fx.preview.drums : getDrumHits(heard.key)) : null;
         const hitTime = heard.time ?? time;
         const hits = known && (known.until === undefined || hitTime < known.until) ? known : null;
         if (!hits) {

@@ -134,7 +134,7 @@ export class SonnetPixiRuntime {
     private activeParagraphIndex = -1;
     private destroyed = false;
     /** 智能动感模式 frame reader; yields null unless it is on and the track's beats are installed. */
-    private readonly readBeatFx = createSonnetBeatFxReader();
+    private readonly readBeatFx: ReturnType<typeof createSonnetBeatFxReader>;
     /**
      * An in-flight song handover. Driven by the wall clock, unlike every other transition here:
      * those derive their progress from absolute playback time so a seek stays stable, but that
@@ -166,7 +166,9 @@ export class SonnetPixiRuntime {
         private readonly pixi: PixiModule,
         private readonly options: SonnetRuntimeOptions,
         private readonly app: import('pixi.js').Application,
-    ) { }
+    ) {
+        this.readBeatFx = createSonnetBeatFxReader(options.currentTime);
+    }
 
     static async create(options: SonnetRuntimeOptions) {
         const pixi = await loadPixi();

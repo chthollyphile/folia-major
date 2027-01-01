@@ -9,6 +9,7 @@ import {
     type LatentBackgroundTuning,
     type Theme,
 } from '../../../../types';
+import { normalizeAudioLevel } from '../../../../utils/audioLevel';
 import { extractRepresentativeColors } from '../../../../utils/colorExtractor';
 import { updatePaperShaderUniforms } from '../../../../utils/paperShaderUniforms';
 import { createPaperShaderReleaseRef, PAPER_SHADER_CONTEXT_ATTRIBUTES } from '../../../../utils/paperShaderContext';
@@ -45,7 +46,6 @@ const MAX_SHADER_PIXELS = 1280 * 720;
 const PAUSED_SPEED_SCALE = 0.12;
 // How fast the speed goes from playing to paused or back, as a time constant: settled in about a second.
 const PAUSE_EASE_MS = 300;
-const normalizeAudio = (value: number) => Math.min(1, Math.max(0, value / 255));
 const clampShaderSpeed = (value: number) => Math.min(2, Math.max(0, value));
 const clampAudioAmount = (value: number) => Math.min(1, Math.max(0, value));
 const easeTowards = (current: number, target: number, amount: number) => (
@@ -59,11 +59,11 @@ export const resolveLatentBroadbandEnergy = (
     treble: number,
 ) => {
     const broadbandEnergy = (
-        normalizeAudio(bass) * 0.22
-        + normalizeAudio(lowMid) * 0.18
-        + normalizeAudio(mid) * 0.22
-        + normalizeAudio(vocal) * 0.28
-        + normalizeAudio(treble) * 0.1
+        normalizeAudioLevel(bass) * 0.22
+        + normalizeAudioLevel(lowMid) * 0.18
+        + normalizeAudioLevel(mid) * 0.22
+        + normalizeAudioLevel(vocal) * 0.28
+        + normalizeAudioLevel(treble) * 0.1
     );
     return Math.pow(broadbandEnergy, 0.55);
 };
@@ -250,8 +250,8 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
             const pauseStep = lastFrameAt === null ? 0 : 1 - Math.exp((lastFrameAt - frameAt) / PAUSE_EASE_MS);
             lastFrameAt = frameAt;
             playingRef.current = easeTowards(playingRef.current, isPaused ? 0 : 1, pauseStep);
-            const targetPower = isPaused ? 0 : normalizeAudio(audioPower.get());
-            const targetBass = isPaused ? 0 : normalizeAudio(audioBands.bass.get());
+            const targetPower = isPaused ? 0 : normalizeAudioLevel(audioPower.get());
+            const targetBass = isPaused ? 0 : normalizeAudioLevel(audioBands.bass.get());
             const targetBeatEnergy = isPaused
                 ? 0
                 : resolveLatentBroadbandEnergy(
@@ -263,7 +263,7 @@ const LatentBackground: React.FC<LatentBackgroundProps> = ({
                 );
             const targetMid = isPaused
                 ? 0
-                : normalizeAudio(Math.max(audioBands.mid.get(), audioBands.vocal.get()));
+                : normalizeAudioLevel(Math.max(audioBands.mid.get(), audioBands.vocal.get()));
             smoothedPower = easeTowards(smoothedPower, targetPower, 0.12);
             smoothedBass = easeTowards(smoothedBass, targetBass, 0.16);
             smoothedMid = easeTowards(

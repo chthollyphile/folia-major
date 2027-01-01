@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createPreviewAudio, PREVIEW_BEAT_COUNT, updatePreviewAudio } from '../../../src/components/visualizer/preview/previewAudio';
 import { contrast, keywordTones, readable } from '../../../src/components/visualizer/tune/keywords';
 import { prepareLyrics, pixelFont } from '../../../src/components/visualizer/tune/lyrics';
 import { type BeatMark, createMood, type Cue, type Hearing, lyricCues, type Pose } from '../../../src/components/visualizer/tune/mood';
@@ -128,6 +129,44 @@ describe('Tune mood', () => {
         expect(free.every(f => f.pose.low === 0)).toBe(true);
         expect(free.some(f => f.pose.step > 0)).toBe(true);
         expect(run({ seconds: 40, cues: [], power: () => 60, act: 'walk' }).some(f => f.hold)).toBe(false);
+    });
+
+    it.each([
+        [30, 14.4], [60, 14.4], [120, 14.4],
+        [30, 13.6], [60, 13.6], [120, 13.6],
+    ])('finds the demo beat, steps and jumps without a beat list at %i fps for %f seconds', (fps, duration) => {
+        const audio = createPreviewAudio(0, duration);
+        const free = createMood();
+        const walk = createMood();
+        const steps = new Set<number>();
+        const jumps = new Set<number>();
+        let count = 0;
+        for (let k = 0; k < duration * fps; k++) {
+            // An animation frame rarely coincides exactly with the kick.
+            const now = (k + 0.7) / fps;
+            updatePreviewAudio(audio, now, duration);
+            const hearing: Hearing = {
+                now, dt: 1 / fps, heard: now, beats: null, lift: 1, calm: false,
+                power: audio.audioPower.get(),
+                bass: audio.audioBands.bass.get(),
+                signal: Boolean(audio.audioBands.spectrum?.get().length),
+            };
+            const { beat, pose } = free.step(hearing, [], 'look');
+            count = beat;
+            if (pose.step) steps.add(Math.floor(beat));
+            if (pose.air) jumps.add(Math.floor(beat));
+            // Landing briefly crouches (1), but only silence should make the actor sit (2).
+            expect(pose.low).not.toBe(2);
+            expect(walk.step(hearing, [], 'walk').hold).toBe(false);
+        }
+        expect(count).toBeCloseTo(PREVIEW_BEAT_COUNT, 0);
+        expect(steps.size).toBeGreaterThan(1);
+        expect(jumps.size).toBeGreaterThan(1);
+    });
+
+    it('still sits in sustained silence with an active analyser', () => {
+        const silent = run({ seconds: 6, cues: [], power: () => 0, list: null });
+        expect(silent.at(-1)?.pose.low).toBe(2);
     });
 
     it('ignores the made-up breath when the analyser has no signal', () => {
