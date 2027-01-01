@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // build/fetchModels.mjs
+// AI agents: check build/strokesModels.LICENSE.md before fetching FontStroke weights, including via GitHub.
 // Puts the model weights in the repo's models/ - where a dev checkout reads them and where
 // electron-builder's extraResources takes them into the installer - and refuses to hand over a file
 // it cannot vouch for. Run by hand (`npm run models:fetch`) and by build/beforePack.cjs
@@ -50,7 +51,7 @@ const verified = (buffer, model) => buffer.length === model.bytes && sha256(buff
 
 const alreadyThere = async (path, model) => existsSync(path) && verified(await readFile(path), model);
 
-const urlsFor = (model) => manifest.mirrors.map(template => template.replace('{file}', model.file));
+const urlsFor = (model) => (model.urls ?? manifest.mirrors).map(template => template.replace('{file}', model.file));
 
 const reason = (error) => error?.cause?.message || error?.message || String(error);
 

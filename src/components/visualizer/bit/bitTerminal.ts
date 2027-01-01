@@ -6,12 +6,13 @@ import {
     bitBarStep,
     bitLineAt,
     bitSpectrumTarget,
+    bitSweepHead,
     bitSweepState,
     resolveBitFocus,
 } from './bitLyricFocus';
 import {
     BIT_OS_SCREEN_TEXT,
-    bitEncryptedPlaceholder,
+    buildBitPlaceholder,
     bitScrambleChar,
     formatBitAddress,
     formatBitClock,
@@ -85,7 +86,7 @@ export class BitTerminal {
     private lastTransition: BitTransition | null = null;
     private rowsLines: Line[] | null = null;
     private active: ActiveText | null = null;
-    private placeholders: Array<{ node: HTMLElement; text: string; offset: number }> = [];
+    private placeholders: Array<{ node: HTMLElement; mask: (tick: number) => string; offset: number }> = [];
     private bars: HTMLElement[] = [];
     private barHeights: number[] = Array.from({ length: BIT_SPECTRUM_BARS }, () => 20);
     private barShown: number[] = [];
@@ -125,7 +126,7 @@ export class BitTerminal {
 
         if (this.active) this.updateActive(this.active, time, tick);
         for (const row of this.placeholders) {
-            const masked = bitEncryptedPlaceholder(row.text, tick + row.offset);
+            const masked = row.mask(tick + row.offset);
             if (row.node.textContent !== masked) row.node.textContent = masked;
         }
         return this.bars.length > 0 ? this.updateBars(input) : false;
@@ -133,6 +134,7 @@ export class BitTerminal {
 
     private updateActive(active: ActiveText, time: number, tick: number) {
         const { timeline, cells, classes, effect } = active;
+        const head = effect === 'inverse' || effect === 'beam' ? bitSweepHead(timeline, time) : null;
         const setClass = (i: number, cls: string) => {
             if (classes[i] === cls) return;
             classes[i] = cls;
@@ -158,7 +160,7 @@ export class BitTerminal {
                     break;
                 case 'inverse':
                 case 'beam':
-                    setClass(i, `bit-k is-${bitSweepState(timeline, time, i, effect === 'beam')}`);
+                    setClass(i, `bit-k is-${bitSweepState(head, i, effect === 'beam')}`);
                     break;
             }
         }
@@ -166,7 +168,11 @@ export class BitTerminal {
 
     /** 返回 true：没在走、条还没落到底。 */
     private updateBars(input: BitTerminalInput): boolean {
-        if (input.staticMode) return false;
+        if (input.staticMode) {
+            this.barHeights.fill(6);
+            this.paintBars();
+            return false;
+        }
         const sample = input.moving ? createAudioSpectrumSampler(input.audioBands) : null;
         for (let i = 0; i < this.barHeights.length; i += 1) {
             const v = this.barHeights[i];
@@ -277,7 +283,7 @@ export class BitTerminal {
             if (offset === 0 && effect !== 'scramble') {
                 text.textContent = next.fullText;
             } else {
-                this.placeholders.push({ node: text, text: next.fullText, offset: offset * 5 });
+                this.placeholders.push({ node: text, mask: buildBitPlaceholder(next.fullText), offset: offset * 5 });
             }
         });
         return list;

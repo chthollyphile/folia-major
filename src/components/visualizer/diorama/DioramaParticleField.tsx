@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { type MotionValue } from 'framer-motion';
 import * as THREE from 'three';
 import { type AudioBands, type DioramaGeometryMode } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import { DIORAMA_STEP_DISTANCE, hashSeed, seededUnit } from './cameraPath';
 import { type DioramaParticleClusterAnchor } from './dioramaGeometry';
 import {
@@ -32,15 +33,8 @@ import {
     resolveDioramaBeatRipple,
     stepDioramaBeatCounter,
 } from './dioramaBeatRipples';
-import { beatImpact, downbeatImpact } from '../../../stores/motionSignals';
-import {
-    getBeatFxFiredCounts,
-    getBeatFxIntensities,
-    getBeatFxLastBeat,
-    getBeatFxLastDownbeat,
-    getBeatFxTrackScale,
-    isBeatFxReady,
-} from '../../../services/beatFx/beatFxLive';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { beatFxFor } from '../preview/beatFxFor';
 import {
     createDioramaParticleGlowMaterial,
     createDioramaParticleMaterial,
@@ -64,6 +58,7 @@ interface DioramaParticleFieldProps {
     particleGlowEnabled: boolean;
     particleGlowIntensity: number;
     currentTime: MotionValue<number>;
+    staticMode: boolean;
     audioPower: MotionValue<number>;
     audioBands: AudioBands;
     audioLevel: number;
@@ -191,6 +186,7 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
     particleGlowEnabled,
     particleGlowIntensity,
     currentTime,
+    staticMode,
     audioBands,
     audioLevel,
     primaryColor,
@@ -264,7 +260,7 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
         // song's floor and peak across (which would mis-read the first seconds in both directions).
         trackersRef.current = RIPPLE_BANDS.map(() => createDioramaBandTracker());
         beatCounterRef.current = createDioramaBeatCounter();
-    }, [resetKey]);
+    }, [resetKey, currentTime]);
 
     useFrame((frameState, rawDelta) => {
         const delta = Math.min(rawDelta, 0.1);
@@ -273,9 +269,9 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
         // and the reference it was compared against by the same factor - so it barely reached the ripples,
         // and past a point made them WORSE by saturating the bands. Detection stays loudness-invariant and
         // the slider applies once, at the output, as `gain` below.
-        const bassTarget = Math.min(1, audioBands.bass.get() / 255);
-        const midTarget = Math.min(1, (audioBands.lowMid.get() * 0.5 + audioBands.mid.get() * 0.5) / 255);
-        const trebleTarget = Math.min(1, audioBands.treble.get() / 255);
+        const bassTarget = normalizeAudioLevel(audioBands.bass.get());
+        const midTarget = normalizeAudioLevel(audioBands.lowMid.get() * 0.5 + audioBands.mid.get() * 0.5);
+        const trebleTarget = normalizeAudioLevel(audioBands.treble.get());
         const trackers = trackersRef.current;
         const bass = stepDioramaBandTracker(trackers[0], bassTarget, delta);
         const mid = stepDioramaBandTracker(trackers[1], midTarget, delta);
@@ -283,8 +279,10 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
         const bands: DioramaBandSignal[] = [bass, mid, treble];
         const response = resolveDioramaParticleAudioResponse(bass, mid);
         // Stepped every frame, ready or not, so the counts are current the frame the beats arrive.
-        const beatTriggers = stepDioramaBeatCounter(beatCounterRef.current, getBeatFxFiredCounts());
-        const beatFxActive = isBeatFxReady();
+        const fx = beatFxFor(currentTime, BEAT_EFFECT_IDS.dioramaRipple);
+        const playbackTime = Math.max(0, currentTime.get());
+        const beatTriggers = stepDioramaBeatCounter(beatCounterRef.current, fx.getBeatFxFiredCounts(), playbackTime, fx.preview?.duration);
+        const beatFxActive = !staticMode && fx.isBeatFxReady();
         // The one place the slider lands. 0 disables the audio response entirely; 1 is the designed feel;
         // the top of the range genuinely overdrives it, because it scales the DISPLACEMENT rather than a
         // detection threshold that was already saturated.
@@ -292,7 +290,6 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
 
         // Flow time advances with playback (not wall-clock), so a pause freezes drift and a seek/loop
         // jumps rather than smears. Bass accelerates the flow - the music drives the world.
-        const playbackTime = Math.max(0, currentTime.get());
         const previousPlaybackTime = previousPlaybackTimeRef.current;
         const playbackDelta = previousPlaybackTime == null ? 0 : playbackTime - previousPlaybackTime;
         const playbackDiscontinuity = previousPlaybackTime == null
@@ -323,15 +320,15 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
                 spawnRipple(pool, index, signal.transient, flowTimeRef.current, isCorridor, readHeadAlong);
             });
             if (beatFxActive) {
-                const intensities = getBeatFxIntensities();
-                const trackScale = getBeatFxTrackScale();
+                const intensities = fx.getBeatFxIntensities();
+                const trackScale = fx.getBeatFxTrackScale();
                 if (beatTriggers.downbeat && intensities.downbeat > 0) {
-                    const ripple = resolveDioramaBeatRipple('downbeat', getBeatFxLastDownbeat(), trackScale, intensities.downbeat);
+                    const ripple = resolveDioramaBeatRipple('downbeat', fx.getBeatFxLastDownbeat(), trackScale, intensities.downbeat);
                     // A beat in a bar with no rhythm has strength 0: no ripple, no pool slot taken.
                     if (ripple.strength > 0) spawnRipple(pool, ripple.index, ripple.strength, flowTimeRef.current, isCorridor, readHeadAlong);
                 }
                 if (beatTriggers.beat && intensities.beat > 0) {
-                    const ripple = resolveDioramaBeatRipple('beat', getBeatFxLastBeat(), trackScale, intensities.beat);
+                    const ripple = resolveDioramaBeatRipple('beat', fx.getBeatFxLastBeat(), trackScale, intensities.beat);
                     // A beat in a bar with no rhythm has strength 0: no ripple, no pool slot taken.
                     if (ripple.strength > 0) spawnRipple(pool, ripple.index, ripple.strength, flowTimeRef.current, isCorridor, readHeadAlong);
                 }
@@ -344,7 +341,7 @@ export const DioramaParticleField: React.FC<DioramaParticleFieldProps> = ({
         const elasticPulse = stepDioramaParticleElasticResponse(
             elasticStateRef.current,
             resolveDioramaPulseTarget(
-                beatFxActive ? resolveDioramaBeatClusterPulse(beatImpact.get(), downbeatImpact.get()) : response.clusterPulse,
+                beatFxActive ? resolveDioramaBeatClusterPulse(fx.beatImpact, fx.downbeatImpact) : response.clusterPulse,
                 gain,
                 isCorridor,
             ),

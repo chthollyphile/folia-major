@@ -8,15 +8,11 @@ import {
     setLocalSearchCollectionsReader,
     useSearchNavigationStore,
 } from '@/stores/useSearchNavigationStore';
-import { neteaseApi } from '../../../sources/netease/core/netease';
 import { getNavidromeConfig, navidromeApi } from '@/services/navidromeService';
+import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import type { UnifiedSong } from '@/types';
+import type { OnlineSearchProvider, ProviderCollection } from '@/types/onlineMusic';
 import type { LocalLibraryAssignment, LocalLibraryEntity } from '@/types/localLibrary';
-
-// The module's own pure helpers stay real (the source reads songs through them); the search is mocked.
-vi.mock('../../../sources/netease/core/netease', async (importOriginal) => {
-    const original = await importOriginal<{ neteaseApi: object }>();
-    return { ...original, neteaseApi: { ...original.neteaseApi, cloudSearch: vi.fn() } };
-});
 
 vi.mock('@/services/navidromeService', () => ({
     getNavidromeConfig: vi.fn(() => null),
@@ -28,8 +24,19 @@ vi.mock('@/services/navidromeService', () => ({
     },
 }));
 
+// An online source's search, as omni reaches it: QQ's source mod (registered here by @builtin-sources), whose
+// provider's song and album searches are replaced below. A page is what a provider's search answers.
+type SongPage = Awaited<ReturnType<OnlineSearchProvider['searchSongs']>>;
+const songOf = (id: number, name: string): UnifiedSong => ({
+    id, name, artists: [], album: { id, name: '' }, durationMs: 1000, sourceRef: { kind: 'online', providerId: 'qq', mediaId: String(id) },
+});
+const pageOf = <T>(items: T[], offset: number, total: number) => ({
+    items, hasMore: offset + items.length < total, nextOffset: offset + items.length, total,
+});
+
 describe('useSearchNavigationStore', () => {
-    const cloudSearchMock = vi.mocked(neteaseApi.cloudSearch);
+    let searchSongsMock: ReturnType<typeof vi.fn<OnlineSearchProvider['searchSongs']>>;
+    let searchAlbumsMock: ReturnType<typeof vi.fn<NonNullable<OnlineSearchProvider['searchAlbums']>>>;
     const getNavidromeConfigMock = vi.mocked(getNavidromeConfig);
     const navidromeSearchMock = vi.mocked(navidromeApi.search);
     const toNavidromeSongMock = vi.mocked(navidromeApi.toNavidromeSong);
@@ -40,7 +47,11 @@ describe('useSearchNavigationStore', () => {
     };
 
     beforeEach(() => {
-        cloudSearchMock.mockReset();
+        const search = getOnlineMusicProvider('qq')!.search!;
+        searchSongsMock = vi.fn<OnlineSearchProvider['searchSongs']>(() => Promise.reject(new Error('no answer set')));
+        searchAlbumsMock = vi.fn<NonNullable<OnlineSearchProvider['searchAlbums']>>(() => Promise.reject(new Error('no answer set')));
+        vi.spyOn(search, 'searchSongs').mockImplementation(searchSongsMock);
+        vi.spyOn(search, 'searchAlbums').mockImplementation(searchAlbumsMock);
         getNavidromeConfigMock.mockReset();
         getNavidromeConfigMock.mockReturnValue(null);
         navidromeSearchMock.mockReset();
@@ -89,32 +100,31 @@ describe('useSearchNavigationStore', () => {
         const info = vi.spyOn(console, 'info').mockImplementation(() => {});
         const didSearch = await useSearchNavigationStore.getState().submitSearch({ query: 'test', sourceTab: 'not-registered-source', deps });
         expect(didSearch).toBe(false);
-        expect(cloudSearchMock).not.toHaveBeenCalled();
+        expect(searchSongsMock).not.toHaveBeenCalled();
         expect(useSearchNavigationStore.getState().isSearchOpen).toBe(false);
         expect(useSearchNavigationStore.getState().searchError).toBeNull();
         info.mockRestore();
     });
 
     it('searches albums through omni, keeps the kind and caches the page apart from the songs', async () => {
-        cloudSearchMock.mockResolvedValueOnce({
-            result: { albums: [{ id: 18909, name: 'Partners', size: 13, artists: [{ id: 6452, name: 'Jay' }] }], albumCount: 40 },
-        } as any);
+        const album: ProviderCollection = { providerId: 'qq', id: '18909', name: 'Partners', type: 'album', trackCount: 13, artists: [{ id: 6452, name: 'Jay' }] };
+        searchAlbumsMock.mockResolvedValueOnce(pageOf([album], 0, 40));
 
-        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'album', deps });
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', kind: 'album', deps });
 
         let state = useSearchNavigationStore.getState();
-        expect(cloudSearchMock).toHaveBeenLastCalledWith('jay', 30, 0, 10);
+        expect(searchAlbumsMock).toHaveBeenLastCalledWith('jay', 30, 0);
         expect(state.searchKind).toBe('album');
         expect(state.searchResults).toEqual([]);
-        expect(state.collectionResults).toEqual([expect.objectContaining({ providerId: 'netease', id: '18909', type: 'album' })]);
+        expect(state.collectionResults).toEqual([expect.objectContaining({ providerId: 'qq', id: '18909', type: 'album' })]);
         expect(state).toMatchObject({ resultTotal: 40, hasMore: true, offset: 1 });
 
         // Songs of the same query are another search; going back to the albums restores them from the cache.
-        cloudSearchMock.mockResolvedValueOnce({ result: { songs: [], songCount: 0 } } as any);
-        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'song', deps });
+        searchSongsMock.mockResolvedValueOnce(pageOf<UnifiedSong>([], 0, 0));
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', kind: 'song', deps });
         expect(useSearchNavigationStore.getState().collectionResults).toEqual([]);
 
-        useSearchNavigationStore.getState().restoreSearch({ query: 'jay', sourceTab: 'netease', kind: 'album' });
+        useSearchNavigationStore.getState().restoreSearch({ query: 'jay', sourceTab: 'qq', kind: 'album' });
         state = useSearchNavigationStore.getState();
         expect(state.searchKind).toBe('album');
         expect(state.collectionResults).toEqual([expect.objectContaining({ id: '18909' })]);
@@ -122,43 +132,43 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('starts the results of a new search at the top, whatever the list before wrote back while it unmounted', async () => {
-        cloudSearchMock.mockImplementationOnce(async () => {
+        searchAlbumsMock.mockImplementationOnce(async () => {
             // The list of the previous results unmounts once the search starts, and writes its scroll position back.
             useSearchNavigationStore.getState().setSearchScrollTop(2000);
-            return { result: { albums: [], albumCount: 0 } } as any;
+            return pageOf<ProviderCollection>([], 0, 0);
         });
 
-        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'album', deps });
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', kind: 'album', deps });
 
         expect(useSearchNavigationStore.getState().scrollTop).toBe(0);
         expect(useSearchNavigationStore.getState().submittedQuery).toBe('jay');
     });
 
     it('loads more of the results on screen by the query that found them, not the one still being typed', async () => {
-        cloudSearchMock
-            .mockResolvedValueOnce({ result: { songs: [{ id: 1, name: 'A', artists: [], album: { id: 1, name: '' }, durationMs: 1 }], songCount: 2 } } as any)
-            .mockResolvedValueOnce({ result: { songs: [{ id: 2, name: 'B', artists: [], album: { id: 2, name: '' }, durationMs: 1 }], songCount: 2 } } as any);
-        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'song', deps });
+        searchSongsMock
+            .mockResolvedValueOnce(pageOf([songOf(1, 'A')], 0, 2))
+            .mockResolvedValueOnce(pageOf([songOf(2, 'B')], 1, 2));
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', kind: 'song', deps });
 
         useSearchNavigationStore.getState().setSearchQuery('jay cho');
         await useSearchNavigationStore.getState().loadMoreSearchResults({ deps });
         useSearchNavigationStore.getState().setSearchScrollTop(120);
 
         const state = useSearchNavigationStore.getState();
-        expect(cloudSearchMock).toHaveBeenLastCalledWith('jay', 30, 1);
+        expect(searchSongsMock).toHaveBeenLastCalledWith('jay', 30, 1);
         expect(state.searchResults).toHaveLength(2);
         expect(state.searchQuery).toBe('jay cho');
-        expect(state.searchCache['netease:song:jay']).toMatchObject({ offset: 2, scrollTop: 120 });
-        expect(state.searchCache['netease:song:jay cho']).toBeUndefined();
+        expect(state.searchCache['qq:song:jay']).toMatchObject({ offset: 2, scrollTop: 120 });
+        expect(state.searchCache['qq:song:jay cho']).toBeUndefined();
     });
 
     it('drops a search answer that arrives after another search was restored from history', async () => {
-        let answer: (value: unknown) => void = () => undefined;
-        cloudSearchMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }) as any);
-        const pending = useSearchNavigationStore.getState().submitSearch({ query: 'late', sourceTab: 'netease', kind: 'song', deps });
+        let answer: (value: SongPage) => void = () => undefined;
+        searchSongsMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+        const pending = useSearchNavigationStore.getState().submitSearch({ query: 'late', sourceTab: 'qq', kind: 'song', deps });
 
-        useSearchNavigationStore.getState().restoreSearch({ query: 'earlier', sourceTab: 'netease', kind: 'song' });
-        answer({ result: { songs: [{ id: 9, name: 'Late', artists: [], album: { id: 9, name: '' }, durationMs: 1 }], songCount: 1 } });
+        useSearchNavigationStore.getState().restoreSearch({ query: 'earlier', sourceTab: 'qq', kind: 'song' });
+        answer(pageOf([songOf(9, 'Late')], 0, 1));
         // The caller must not push the dropped search onto the history: that would bring back a search page without results.
         await expect(pending).resolves.toBe(false);
 
@@ -196,10 +206,10 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('stops paging when a page says there is more but brings nothing', async () => {
-        cloudSearchMock
-            .mockResolvedValueOnce({ result: { songs: [{ id: 1, name: 'A', artists: [], album: { id: 1, name: '' }, durationMs: 1 }], songCount: 999 } } as any)
-            .mockResolvedValueOnce({ result: { songs: [], songCount: 999 } } as any);
-        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', kind: 'song', deps });
+        searchSongsMock
+            .mockResolvedValueOnce(pageOf([songOf(1, 'A')], 0, 999))
+            .mockResolvedValueOnce(pageOf<UnifiedSong>([], 1, 999));
+        await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', kind: 'song', deps });
         const { offset } = useSearchNavigationStore.getState();
         expect(useSearchNavigationStore.getState().hasMore).toBe(true);
 
@@ -266,30 +276,14 @@ describe('useSearchNavigationStore', () => {
         expect(state.hasMore).toBe(false);
     });
 
-    it('appends more netease results when loading the next page', async () => {
-        cloudSearchMock
-            .mockResolvedValueOnce({
-                result: {
-                    songs: [
-                        { id: 1, name: 'Track 1', artists: [], album: { id: 1, name: 'Album 1' }, durationMs: 1000 },
-                        { id: 2, name: 'Track 2', artists: [], album: { id: 2, name: 'Album 2' }, durationMs: 1000 },
-                    ],
-                    songCount: 4,
-                },
-            } as any)
-            .mockResolvedValueOnce({
-                result: {
-                    songs: [
-                        { id: 3, name: 'Track 3', artists: [], album: { id: 3, name: 'Album 3' }, durationMs: 1000 },
-                        { id: 4, name: 'Track 4', artists: [], album: { id: 4, name: 'Album 4' }, durationMs: 1000 },
-                    ],
-                    songCount: 4,
-                },
-            } as any);
+    it('appends more online results when loading the next page', async () => {
+        searchSongsMock
+            .mockResolvedValueOnce(pageOf([songOf(1, 'Track 1'), songOf(2, 'Track 2')], 0, 4))
+            .mockResolvedValueOnce(pageOf([songOf(3, 'Track 3'), songOf(4, 'Track 4')], 2, 4));
 
         await useSearchNavigationStore.getState().submitSearch({
             query: 'folio',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
 
@@ -297,23 +291,18 @@ describe('useSearchNavigationStore', () => {
 
         const state = useSearchNavigationStore.getState();
 
-        expect(cloudSearchMock).toHaveBeenNthCalledWith(1, 'folio', 30, 0);
-        expect(cloudSearchMock).toHaveBeenNthCalledWith(2, 'folio', 30, 2);
+        expect(searchSongsMock).toHaveBeenNthCalledWith(1, 'folio', 30, 0);
+        expect(searchSongsMock).toHaveBeenNthCalledWith(2, 'folio', 30, 2);
         expect(state.searchResults).toHaveLength(4);
         expect(state.hasMore).toBe(false);
         expect(state.offset).toBe(4);
     });
 
     it('restores the matching cached search results and scroll position', async () => {
-        cloudSearchMock.mockResolvedValueOnce({
-            result: {
-                songs: [{ id: 9, name: 'Cached', artists: [], album: { id: 1, name: 'Album' }, durationMs: 1000 }],
-                songCount: 1,
-            },
-        } as any);
+        searchSongsMock.mockResolvedValueOnce(pageOf([songOf(9, 'Cached')], 0, 1));
         await useSearchNavigationStore.getState().submitSearch({
             query: 'cached',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
         useSearchNavigationStore.getState().setSearchScrollTop(240);
@@ -321,7 +310,7 @@ describe('useSearchNavigationStore', () => {
 
         useSearchNavigationStore.getState().restoreSearch({
             query: 'cached',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
         });
 
         const state = useSearchNavigationStore.getState();
@@ -332,21 +321,16 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('does not reuse cached results from a different query', async () => {
-        cloudSearchMock.mockResolvedValueOnce({
-            result: {
-                songs: [{ id: 9, name: 'Cached', artists: [], album: { id: 1, name: 'Album' }, durationMs: 1000 }],
-                songCount: 1,
-            },
-        } as any);
+        searchSongsMock.mockResolvedValueOnce(pageOf([songOf(9, 'Cached')], 0, 1));
         await useSearchNavigationStore.getState().submitSearch({
             query: 'cached',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
 
         useSearchNavigationStore.getState().restoreSearch({
             query: 'different',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
         });
 
         expect(useSearchNavigationStore.getState().searchResults).toBeNull();
@@ -482,34 +466,24 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('keeps the newest result when an older request resolves later', async () => {
-        let resolveFirst: ((value: any) => void) | undefined;
-        cloudSearchMock
+        let resolveFirst: ((value: SongPage) => void) | undefined;
+        searchSongsMock
             .mockImplementationOnce(() => new Promise(resolve => {
                 resolveFirst = resolve;
             }))
-            .mockResolvedValueOnce({
-                result: {
-                    songs: [{ id: 2, name: 'Newest', artists: [], album: { id: 2, name: 'Album' }, durationMs: 1000 }],
-                    songCount: 1,
-                },
-            } as any);
+            .mockResolvedValueOnce(pageOf([songOf(2, 'Newest')], 0, 1));
 
         const firstRequest = useSearchNavigationStore.getState().submitSearch({
             query: 'old',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
         await useSearchNavigationStore.getState().submitSearch({
             query: 'new',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
-        resolveFirst?.({
-            result: {
-                songs: [{ id: 1, name: 'Old', artists: [], album: { id: 1, name: 'Album' }, durationMs: 1000 }],
-                songCount: 1,
-            },
-        });
+        resolveFirst?.(pageOf([songOf(1, 'Old')], 0, 1));
         await firstRequest;
 
         expect(useSearchNavigationStore.getState().searchQuery).toBe('new');
@@ -517,11 +491,11 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('exposes a recoverable error state after a failed search', async () => {
-        cloudSearchMock.mockRejectedValueOnce(new Error('network'));
+        searchSongsMock.mockRejectedValueOnce(new Error('network'));
 
         await useSearchNavigationStore.getState().submitSearch({
             query: 'failure',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
 
@@ -533,24 +507,14 @@ describe('useSearchNavigationStore', () => {
     });
 
     it('retains paged results and can retry after a load-more error', async () => {
-        cloudSearchMock
-            .mockResolvedValueOnce({
-                result: {
-                    songs: [{ id: 1, name: 'First', artists: [], album: { id: 1, name: 'Album' }, durationMs: 1000 }],
-                    songCount: 2,
-                },
-            } as any)
+        searchSongsMock
+            .mockResolvedValueOnce(pageOf([songOf(1, 'First')], 0, 2))
             .mockRejectedValueOnce(new Error('page failed'))
-            .mockResolvedValueOnce({
-                result: {
-                    songs: [{ id: 2, name: 'Second', artists: [], album: { id: 1, name: 'Album' }, durationMs: 1000 }],
-                    songCount: 2,
-                },
-            } as any);
+            .mockResolvedValueOnce(pageOf([songOf(2, 'Second')], 1, 2));
 
         await useSearchNavigationStore.getState().submitSearch({
             query: 'paged',
-            sourceTab: 'netease',
+            sourceTab: 'qq',
             deps,
         });
         await useSearchNavigationStore.getState().loadMoreSearchResults({ deps });
@@ -633,8 +597,8 @@ describe('useSearchNavigationStore', () => {
         });
 
         it('records a search whose request failed: the word was still searched', async () => {
-            cloudSearchMock.mockRejectedValueOnce(new Error('offline'));
-            const didSearch = await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'netease', deps });
+            searchSongsMock.mockRejectedValueOnce(new Error('offline'));
+            const didSearch = await useSearchNavigationStore.getState().submitSearch({ query: 'jay', sourceTab: 'qq', deps });
             expect(didSearch).toBe(true);
             expect(useSearchNavigationStore.getState().searchHistory).toEqual(['jay']);
         });

@@ -101,7 +101,9 @@ export function tryGit(cwd, args) {
 /** gh 卡住（网络、登录弹窗）时不要一直等：监控 session 和 Compass 都是一条一条同步调用的，卡一条就全停。 */
 const GH_TIMEOUT_MS = 120_000;
 
-export const gh = (args, options) => run('gh', args, { timeout: GH_TIMEOUT_MS, ...options }).stdout;
+// 单独的进程组（Windows 上没有控制台）：维护者在终端里按 Ctrl+C 停 Aeolian 时，正在跑的 gh 不跟着被杀，
+// 手上这一步照常做完再停（不然代理刚跑完的结论会因为一次被打断的 gh 作废）
+export const gh = (args, options) => run('gh', args, { timeout: GH_TIMEOUT_MS, detached: true, windowsHide: true, ...options }).stdout;
 
 /** gh api 的分页结果，配 --jq 输出一行一个 JSON。 */
 export function ghApiLines(endpoint, jq) {

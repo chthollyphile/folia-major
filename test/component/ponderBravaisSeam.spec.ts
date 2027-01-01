@@ -64,6 +64,8 @@ test('锚点和合成界面里画出来的信息条严丝合缝', async ({ mount
     stage = await openScene(page, null, 'home-navigation');
     await settled(stage);
     await expectAligned(stage, 'homeSeam', '[data-ponder-bravais-home-seam]');
+    await expectAligned(stage, 'homeSpine', '[data-ponder-bravais-home-spine]');
+    await expectAligned(stage, 'homeContents', '[data-ponder-bravais-home-contents]');
     await expectAligned(stage, 'tabs', '[data-ponder-bravais-tabs]');
     await expectAligned(stage, 'account', '[data-ponder-bravais-account]');
     await expectAligned(stage, 'tools', '[data-ponder-bravais-tools]');
@@ -83,15 +85,30 @@ test('三档：点标题收成书脊，「⋯ 更多」里折叠之后只剩侧�
     await expect(hidden.locator('[data-ponder-bravais-wall="closed"]')).toBeAttached();
 });
 
-test('首页：换到本地页签之后多出二级切换，直达入口换成本地的', async ({ mount, page }) => {
+test('首页：换到本地页签之后目录换成本地的三行，锚点落在本地那一页的目录、直达和本页工具上', async ({ mount, page }) => {
     const stage = await openScene(page, mount as unknown as Mount, 'home-navigation');
     const local = stage.locator('[data-ponder-surface-state="home-local"]');
     await seekUntilShown(page, local);
-    await expect(local.locator('[data-ponder-bravais-sections]')).toBeVisible();
+    await expect(local.locator('[data-ponder-bravais-section]')).toHaveCount(3);
+    await expect(stage.locator('[data-ponder-surface-state="base"] [data-ponder-bravais-section]')).toHaveCount(4);
     // 一级页签是组：Folia、当前在线音源、本地、Navidrome——本地是第 3 个（下标 2）。
     await expect(local.locator('[data-ponder-bravais-tab="2"][data-active]')).toBeVisible();
     await expect(local.locator('[data-ponder-bravais-tab][data-active]')).toHaveCount(1);
-    await expect(stage.locator('[data-ponder-surface-state="base"] [data-ponder-bravais-sections]')).toHaveCount(0);
+    await expectAligned(stage, 'shortcuts', '[data-ponder-surface-state="home-local"] [data-ponder-bravais-shortcuts]');
+    await expectAligned(stage, 'pageTools', '[data-ponder-surface-state="home-local"] [data-ponder-bravais-page-tools]');
+});
+
+test('书背底部：舞台开着时工具列多一颗，没登录时头像换成横跨两栏的腰封', async ({ mount, page }) => {
+    const stage = await openScene(page, mount as unknown as Mount, 'home-dock');
+    const stageOn = stage.locator('[data-ponder-surface-state="stage-on"]');
+    await seekUntilShown(page, stageOn);
+    await expectAligned(stage, 'stageRow', '[data-ponder-surface-state="stage-on"] [data-ponder-bravais-stage-row]');
+
+    const guest = stage.locator('[data-ponder-surface-state="guest"]');
+    await seekUntilShown(page, guest);
+    await expect(guest.locator('[data-ponder-bravais-obi]')).toBeVisible();
+    await expect(guest.locator('[data-ponder-bravais-account]')).toHaveCount(0);
+    await expectAligned(stage, 'obi', '[data-ponder-surface-state="guest"] [data-ponder-bravais-obi]');
 });
 
 test('过滤与搜索是两个样子：打字出过滤位，放大镜换成搜索框', async ({ mount, page }) => {

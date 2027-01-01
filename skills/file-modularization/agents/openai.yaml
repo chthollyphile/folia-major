@@ -1,4 +1,4 @@
 interface:
   display_name: "File Modularization"
-  short_description: "Keep files short and split features into modules."
-  default_prompt: "Use this skill to keep changes modular, avoid bloated entry files, and split large UI or logic changes into focused files."
+  short_description: "Keep a feature's code in one place; move files safely"
+  default_prompt: "Use $file-modularization to decide where new code goes, what must not be moved, and how to keep entry files from growing."

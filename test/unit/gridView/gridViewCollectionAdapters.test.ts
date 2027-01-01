@@ -97,7 +97,9 @@ describe('gridViewCollectionAdapters', () => {
         expect(tracks.every(track => (track as any).isLocal)).toBe(true);
     });
 
-    it('uses enabled online title, metadata, and cover even when imported album metadata is missing', () => {
+    // 第二轮中-4：歌手和专辑按 assignment（采纳在线匹配时写进去的 manual-match 实体）显示；没有目录时退到文件值，
+    // 不按 titleOrigin 整首拿存着的在线匹配兜底。
+    it('uses the picked online title, the assigned artist and album, and the online cover even when imported album metadata is missing', () => {
         const song = {
             ...buildLocalSong('song-online', 'Imported Title'),
             title: 'Online Title',
@@ -121,10 +123,27 @@ describe('gridViewCollectionAdapters', () => {
             songs: [song],
         });
 
-        const [track] = resolveLocalGridViewTracks(descriptor, [song]);
+        const entities: LocalLibraryEntity[] = [
+            { id: 'artist-online', kind: 'artist', displayName: 'Online Artist', aliases: ['Online Artist'], normalizedAliases: ['online artist'], createdAt: 1, updatedAt: 1 },
+            { id: 'album-online', kind: 'album', displayName: 'Online Album', aliases: ['Online Album'], normalizedAliases: ['online album'], createdAt: 1, updatedAt: 1 },
+        ];
+        const assignments: LocalLibraryAssignment[] = [{
+            songId: song.id,
+            artistEntityIds: ['artist-online'],
+            artistOrigin: 'manual-match',
+            albumEntityId: 'album-online',
+            albumOrigin: 'manual-match',
+            updatedAt: 1,
+        }];
+
+        const [track] = resolveLocalGridViewTracks(descriptor, [song], { entities, assignments });
         expect(track.name).toBe('Online Title');
         expect(track.artists[0]?.name).toBe('Online Artist');
         expect(track.album).toMatchObject({ name: 'Online Album', coverUrl: 'https://example.com/online.jpg' });
+
+        const [withoutCatalog] = resolveLocalGridViewTracks(descriptor, [song]);
+        expect(withoutCatalog.artists[0]?.name).toBe('Artist');
+        expect(withoutCatalog.album?.name).toBe('');
     });
 
     it('exposes assigned local artists as separate entity links', () => {

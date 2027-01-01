@@ -19,6 +19,7 @@ export const BUILTIN_VISUALIZER_MODES = [
     'claddagh',
     'classic',
     'diorama',
+    'miro',
     'nebbia',
     'fume',
     'hanabi',
@@ -32,6 +33,7 @@ export const BUILTIN_VISUALIZER_MODES = [
     'still',
     'tempera',
     'tilt',
+    'tune',
 ] as const;
 
 export const BUILTIN_VISUALIZER_BACKGROUND_MODES = [

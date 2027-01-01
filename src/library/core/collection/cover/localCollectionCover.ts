@@ -54,6 +54,23 @@ export const resolveLocalCollectionCover = (
     return (key ? overrides.get(key) : undefined) ?? automaticCoverUrl;
 };
 
+/**
+ * 画集合里的曲目时，自己没封面的歌用的那张（集合描述的 automaticCoverUrl，Bravais 的专辑墙用它）。本地专辑是专辑借给
+ * 歌的封面（#1507）：设了自定义专辑封面就是它，否则是按播放器规则推出来的自动封面——和播放器、列表行是同一张查表
+ * （collection/cover/localAlbumCoverFallback，经 catalog 的 albumCoverOf 交来）。专辑什么都借不出时（比如歌只有没启用的
+ * 在线匹配封面），退回集合的自动封面，墙上照旧拼它，不留一面空墙。catalog 还不能借（没读好）时，以及文件夹、歌单
+ * （不借），也是集合的自动封面。自带封面的歌照旧画自己的，不经这里。
+ */
+export const resolveLocalCollectionTrackCover = (
+    target: LocalCollectionCoverTarget,
+    automaticCoverUrl: string | undefined,
+    albumCoverOf: ((albumEntityId: string, size?: number) => string | undefined) | undefined,
+    size: number,
+): string | undefined => {
+    if (target.type !== 'album' || !target.entityId || !albumCoverOf) return automaticCoverUrl;
+    return albumCoverOf(target.entityId, size) ?? automaticCoverUrl;
+};
+
 /** 一组带封面的条目按各自的键换上自定义封面；没有一个要换时返回原数组（memo 的下游不白算）。 */
 const applyCoverOverrides = <T extends { readonly coverUrl?: unknown }>(
     items: readonly T[],

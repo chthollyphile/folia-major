@@ -97,5 +97,11 @@
             "startFailed": "Soloist did not start.",
             "failed": "That did not work; the runtime log says why."
         }
+    },
+    "connect": {
+        "title": "Spotify Connect",
+        "description": "Register Folia as a Spotify Connect device to view and control playback from your phone or other devices (standard playback mode only).",
+        "enabled": "Enable Spotify Connect",
+        "enabledDescription": "When off, Folia does not connect to Spotify Connect or appear in your account's device list."
     }
 }

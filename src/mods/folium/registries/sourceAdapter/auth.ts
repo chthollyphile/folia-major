@@ -87,6 +87,7 @@ export const buildAuth = (kit: SourceAdapterKit, auth: FoliumSourceAuth): Online
         startLogin: auth.startLogin?.bind(auth),
         getLoginForm: auth.getLoginForm?.bind(auth),
         submitLoginForm: auth.submitLoginForm?.bind(auth),
+        submitLoginMethodForm: auth.submitLoginMethodForm?.bind(auth),
         describeLoginFailure: auth.describeLoginFailure?.bind(auth),
         createQr: auth.createQr?.bind(auth),
         openLoginPage: auth.openLoginPage?.bind(auth),
@@ -129,18 +130,7 @@ export const buildAuth = (kit: SourceAdapterKit, auth: FoliumSourceAuth): Online
         if (notesOf()) Object.defineProperty(live, 'caseNotes', { get: notesOf, enumerable: true });
         return live;
     });
-    const methodsOf = lastOf((value: unknown): LoginMethod[] => list(value).flatMap((item): LoginMethod[] => {
-        const method = record(item);
-        if (!method) return [];
-        return [{
-            id: text(method.id),
-            labelKey: kit.key(method.label, 'loginMethod.label') ?? '',
-            iconKey: pictureOf(modId, method.icon),
-            ...(method.note !== undefined ? { noteKey: kit.key(method.note, 'loginMethod.note') } : {}),
-            ...(method.preferred === true ? { preferred: true } : {}),
-        }];
-    }));
-    const formOf = lastOf((value: unknown): ProviderLoginForm => {
+    const formFrom = (value: unknown): ProviderLoginForm => {
         const form = record(value);
         const errors = record(form?.errors);
         return {
@@ -159,7 +149,24 @@ export const buildAuth = (kit: SourceAdapterKit, auth: FoliumSourceAuth): Online
             ...(form?.note !== undefined ? { noteKey: kit.key(form.note, 'loginForm.note') } : {}),
             ...(errors ? { errorKeys: Object.fromEntries(Object.entries(errors).map(([code, error]) => [code, kit.key(error, 'loginForm.errors') ?? ''])) } : {}),
         };
-    });
+    };
+    const formOf = lastOf(formFrom);
+    // A way with a form signs in only through submitLoginMethodForm: from a source without it, the way is left out
+    // rather than started as a code it never meant to show.
+    const methodsOf = lastOf((value: unknown): LoginMethod[] => list(value).flatMap((item): LoginMethod[] => {
+        const method = record(item);
+        if (!method) return [];
+        const hasForm = method.form !== undefined;
+        if (hasForm && !bound.submitLoginMethodForm) return [];
+        return [{
+            id: text(method.id),
+            labelKey: kit.key(method.label, 'loginMethod.label') ?? '',
+            iconKey: pictureOf(modId, method.icon),
+            ...(method.note !== undefined ? { noteKey: kit.key(method.note, 'loginMethod.note') } : {}),
+            ...(method.preferred === true ? { preferred: true } : {}),
+            ...(hasForm ? { form: formFrom(method.form) } : {}),
+        }];
+    }));
     const describe = <Args extends unknown[], Result>(where: string, member: ((...args: Args) => Result) | undefined) => (
         member
             ? (...args: Args): Result | null => {
@@ -175,8 +182,8 @@ export const buildAuth = (kit: SourceAdapterKit, auth: FoliumSourceAuth): Online
     const describeLoginFailure = describe('describeLoginFailure', bound.describeLoginFailure);
     const {
         signInRanOut, oldKeptAccount, forgetOldKeptAccount, getLoginTexts, getLoginMethods, resolveLoginMethods, startLogin,
-        getLoginForm, submitLoginForm, createQr, openLoginPage, opensLoginPageItself, checkLogin, cancelLogin, getLoginTtlMs,
-        getLoginDiagnostics, canRunLoginSelfCheck, runLoginSelfCheck, checkAfterLogin, getSetup, runSetupAction,
+        getLoginForm, submitLoginForm, submitLoginMethodForm, createQr, openLoginPage, opensLoginPageItself, checkLogin, cancelLogin,
+        getLoginTtlMs, getLoginDiagnostics, canRunLoginSelfCheck, runLoginSelfCheck, checkAfterLogin, getSetup, runSetupAction,
     } = bound;
     const built: OnlineAuthProvider = {
         getLoginStatus: async () => {
@@ -206,6 +213,9 @@ export const buildAuth = (kit: SourceAdapterKit, auth: FoliumSourceAuth): Online
         ...(startLogin ? { startLogin: async (methodId) => text(await kit.run('startLogin', () => startLogin(methodId))) } : {}),
         ...(getLoginForm ? { getLoginForm: kit.sync('getLoginForm', () => formOf(getLoginForm()), () => ({ fields: [] })) } : {}),
         ...(submitLoginForm ? { submitLoginForm: (values) => kit.run('submitLoginForm', () => submitLoginForm({ ...values })) } : {}),
+        ...(submitLoginMethodForm ? {
+            submitLoginMethodForm: (methodId, values) => kit.run('submitLoginMethodForm', () => submitLoginMethodForm(methodId, { ...values })),
+        } : {}),
         ...(describeLoginFailure ? { describeLoginFailure } : {}),
         ...(createQr ? { createQr: async (key) => text(await kit.run('createQr', () => createQr(key))) } : {}),
         ...(openLoginPage ? {

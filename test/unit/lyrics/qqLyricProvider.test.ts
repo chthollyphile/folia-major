@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FoliumSourceSong } from '@/mods/folium/sources/contract';
-import { qrcDecrypt } from '../../../sources/qq/core/qrcDecrypt';
+import { qrcDecrypt } from '@folia/folium-source-kit';
 import { fetchQQLyrics, searchQQSongs } from '../../../sources/qq/core/qqLyricProvider';
 import { createQqCore } from '../helpers/qqSource';
 
@@ -9,7 +9,8 @@ import { createQqCore } from '../helpers/qqSource';
 // that the anonymous song search the lyric match uses stays anonymous. Only the core (createQqCore, the web build: the
 // requests go through the lyric relay to the stubbed fetch).
 
-vi.mock('../../../sources/qq/core/qrcDecrypt', () => ({
+vi.mock('@folia/folium-source-kit', async importOriginal => ({
+    ...await importOriginal<Record<string, unknown>>(),
     qrcDecrypt: vi.fn(),
 }));
 

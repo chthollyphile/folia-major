@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Line } from '@/types';
-import { bitBarStep, bitSpectrumTarget, bitSweepState, resolveBitFocus } from '@/components/visualizer/bit/bitLyricFocus';
+import { bitBarStep, bitSpectrumTarget, bitSweepHead, bitSweepState, resolveBitFocus } from '@/components/visualizer/bit/bitLyricFocus';
 import { normalizeBitTuning } from '@/components/visualizer/bit/tuning';
 import { DEFAULT_BIT_TUNING, pickBitTransition, resolveBitEffect } from '@/components/visualizer/bit/types';
 import { createBitCity, stepBitCity } from '@/components/visualizer/bit/bitCity';
 import {
-    bitEncryptedPlaceholder,
+    buildBitPlaceholder,
     formatBitAddress,
     formatBitClock,
     formatBitProgress,
@@ -23,6 +23,7 @@ describe('比特终端文本', () => {
     });
 
     it('时钟把负数当 0', () => {
+        expect(formatBitClock(65.1)).toBe('01:05.1');
         expect(formatBitClock(-3)).toBe('00:00.0');
         expect(formatBitClock(75.46)).toBe('01:15.4');
     });
@@ -33,10 +34,10 @@ describe('比特终端文本', () => {
     });
 
     it('加密占位按字素计、保留空格、最多 24 个', () => {
-        const masked = bitEncryptedPlaceholder('穿过 黑墙', 0);
+        const masked = buildBitPlaceholder('穿过 黑墙')(0);
         expect(Array.from(masked)).toHaveLength(5);
         expect(masked[2]).toBe(' ');
-        expect(Array.from(bitEncryptedPlaceholder('x'.repeat(40), 0))).toHaveLength(24);
+        expect(Array.from(buildBitPlaceholder('x'.repeat(40))(0))).toHaveLength(24);
     });
 });
 
@@ -74,7 +75,7 @@ describe('比特的当前行', () => {
 
     it('扫描动效：正在唱的是 head，电子束前一个是拖尾，唱完全是 sung', () => {
         const timeline = [0, 1, 2, 3].map(i => ({ char: String(i), startTime: i, endTime: i + 1 }));
-        const states = (time: number, trail: boolean) => timeline.map((_, i) => bitSweepState(timeline, time, i, trail));
+        const states = (time: number, trail: boolean) => timeline.map((_, i) => bitSweepState(bitSweepHead(timeline, time), i, trail));
         expect(states(2.5, true)).toEqual(['sung', 'trail', 'head', 'unsung']);
         expect(states(2.5, false)).toEqual(['sung', 'sung', 'head', 'unsung']);
         expect(states(-1, true)).toEqual(['unsung', 'unsung', 'unsung', 'unsung']);
@@ -111,6 +112,7 @@ describe('比特的 tuning', () => {
     it('读不认识的选项和越界的数时退回默认、夹进范围', () => {
         const read = normalizeBitTuning({ layout: 'grid', phosphor: 'violet', speed: 9, mask: -1, skaters: 'no' });
         expect(read).toEqual({ ...DEFAULT_BIT_TUNING, speed: 2.5, mask: 0 });
+        expect(normalizeBitTuning({ layout: 'hud' })).toEqual({ ...DEFAULT_BIT_TUNING, layout: 'hud' });
         expect(normalizeBitTuning(null)).toEqual(DEFAULT_BIT_TUNING);
     });
 

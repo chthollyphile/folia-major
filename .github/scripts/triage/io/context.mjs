@@ -22,7 +22,7 @@ export function loadTemplateLines() {
     return templateLinesFrom(readdirSync(dir).filter(name => name.endsWith('.md')).map(name => readFileSync(join(dir, name), 'utf8')));
 }
 
-// 读取 prompt 模板并填入模块列表和超范围主题。
+// 读取 prompt 模板并填入模块列表、超范围主题和已支持的平台（config.supportedPlatforms，单测核对它和 sources/ 下的音源一致）。
 export function loadPrompts(config) {
     const read = name => readFileSync(join(GITHUB_DIR, 'triage/prompts', name), 'utf8');
     const modules = Object.entries(config.modules).map(([id, description]) => `  - \`${id}\`：${description}`).join('\n');
@@ -31,7 +31,7 @@ export function loadPrompts(config) {
         .map(cause => `- \`${cause.id}\`（${cause.providers.join(' / ') || '所有平台'}）：${cause.title}。特征：${cause.symptoms}`)
         .join('\n');
     return {
-        classify: read('issue-classify.md').replace('{{modules}}', modules).replace('{{outOfScope}}', outOfScope),
+        classify: read('issue-classify.md').replace('{{modules}}', modules).replace('{{outOfScope}}', outOfScope).replaceAll('{{supportedPlatforms}}', config.supportedPlatforms.join('、')),
         duplicateConfirm: read('duplicate-confirm.md'),
         loginDiagnose: read('login-diagnose.md').replace('{{playbook}}', playbook),
     };

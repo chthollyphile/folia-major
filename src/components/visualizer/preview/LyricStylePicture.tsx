@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { useFoliumTunings } from '@/mods/folium/registries/tunings';
 import { useFoliumVisualizerSettings } from '@/mods/folium/registries/visualizers';
+import { useVisualizerSettingsStore } from '../../../stores/useVisualizerSettingsStore';
 import type { VisualizerMode } from '../../../types';
 import type { VisualizerBackgroundConfig } from '../backgrounds/definition';
 import { DEFAULT_VISUALIZER_BACKGROUND_MODE } from '../backgrounds/registry';
@@ -9,7 +10,7 @@ import { getVisualizerRegistryEntry, getVisualizerScopedSeed } from '../registry
 import { applyVisualizerTuning } from '../tuningRegistry';
 import LivePicture from './LivePicture';
 import { useLyricPreview } from './LyricPreviewContext';
-import { stylePictureKey } from './pictureImages';
+import { stylePictureBeatKey, stylePictureKey } from './pictureImages';
 import { useClockTap } from './usePreviewClock';
 
 // src/components/visualizer/preview/LyricStylePicture.tsx
@@ -61,6 +62,8 @@ export const LyricStylePicture: React.FC<LyricStylePictureProps> = memo(({ mode,
     // What mods add to how this style draws: a mod style's own settings, and the multipliers other mods put on a built-in style.
     const modSettings = useFoliumVisualizerSettings(mode);
     const modTunings = useFoliumTunings(mode);
+    const entry = getVisualizerRegistryEntry(mode);
+    const beatEffects = useVisualizerSettingsStore(settings => stylePictureBeatKey(entry, settings.smartBeat, look.visualizerTunings));
     const imageKey = stylePictureKey(
         {
             mode,
@@ -70,6 +73,7 @@ export const LyricStylePicture: React.FC<LyricStylePictureProps> = memo(({ mode,
             sample: clock.placeholder.id,
             fontScale: look.lyricsFontScale,
             tuning: (look.visualizerTunings as Record<string, unknown> | undefined)?.[mode],
+            beatEffects,
             modSettings,
             modTunings,
         },

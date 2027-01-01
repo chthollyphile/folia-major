@@ -1,0 +1,11 @@
+{
+  "name": "@folia/lyric-fallback",
+  "version": "0.1.0",
+  "private": true,
+  "description": "宿主的匿名歌词与元数据保底：每个平台一个子目录，拼请求、读响应、整理成统一形状；请求由宿主注入的 env.request 发，包内不联网。",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

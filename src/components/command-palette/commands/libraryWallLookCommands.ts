@@ -1,4 +1,4 @@
-import { Blinds, Captions, CornerUpRight, Droplets, Frame, GalleryVerticalEnd, Grid2x2, Palette, Rows3, SquareDashed } from 'lucide-react';
+import { Blinds, BookOpen, Captions, CornerUpRight, Droplets, Frame, GalleryVerticalEnd, Grid2x2, Palette, Rows3, SquareDashed } from 'lucide-react';
 import type { CommandPaletteCommand, CommandPaletteContext } from '../types';
 import { createSettingsAnchorCommand, createToggleCommand, defineCommand } from '../commandFactories';
 import {
@@ -71,6 +71,15 @@ export const libraryWallLookCommands: CommandPaletteCommand[] = [
         ['finite wall', 'no repeat', 'no loop', 'home wall', 'bravais', '有限墙', '不重复', '不循环', '首页墙'],
         context => context.settings.toggleLibraryWallHomeFinite(),
         { icon: Frame, isAvailable: isLibraryWallLookCommandAvailable },
+    ),
+    createToggleCommand(
+        'library-wall-home-wide-seam-toggle',
+        'settings',
+        'Wide home info strip',
+        'On wide screens, open the home info strip as a spine and contents page, or keep the narrow strip',
+        ['wide strip', 'narrow strip', 'two columns', 'spine', 'contents', 'home seam', 'bravais', '宽信息条', '窄缝', '双栏', '书背', '目录页', '首页信息条'],
+        context => context.settings.toggleLibraryWallHomeWideSeam(),
+        { icon: BookOpen, isAvailable: isLibraryWallLookCommandAvailable },
     ),
     createToggleCommand(
         'library-wall-stack-edges-toggle',

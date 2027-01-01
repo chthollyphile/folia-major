@@ -1,19 +1,20 @@
 import React from 'react';
 import { PersonStanding } from 'lucide-react';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { cycleValue, QuickControlChip, QuickControlToggle } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
 import { BIT_LAYOUT_LABEL_KEYS, BIT_PHOSPHOR_LABEL_KEYS } from './bitLabels';
 import bitTuning from './tuning';
-import { BIT_LAYOUTS, BIT_PHOSPHORS, type BitTuning } from './types';
+import { BIT_LAYOUTS, BIT_PHOSPHORS, BIT_SKATE_THRESHOLD, type BitTuning } from './types';
 
 const VisualizerBit = React.lazy(() => import('./VisualizerBit'));
 // 面板也按需加载，和别的样式一样不让设置窗口的模块进 entry 的依赖
 const BitSettingsPanel = React.lazy(() => import('./BitSettingsPanel'));
 
 // src/components/visualizer/bit/entry.tsx
-// Registers 比特 (Bit), a draft style: an 8-bit "hacker terminal" laid over the whole stage, half see-through, with a
+// Registers 比特 (Bit), an 8-bit "hacker terminal" laid over the whole stage, half see-through, with a
 // WebGL scene behind it. The first (and for now only) scene is 码城: towers of falling code along a diagonal boulevard,
-// a PCB-circuit obsidian floor, glyph meteors, chasing pixel orbs and a crew of 8-bit skaters. More scenes come later.
+// a PCB-circuit obsidian floor, glyph meteors, chasing pixel orbs and a crew of 8-bit skaters.
 export default defineVisualizer({
     mode: 'bit',
     order: 27.5,
@@ -36,6 +37,16 @@ export default defineVisualizer({
     },
     // The scene draws its own sky and ground: no shared background under it.
     background: false,
+    beatEffects: [{
+        id: BEAT_EFFECT_IDS.bitSkaterJump,
+        nameKey: 'options.beatEffect_bitSkaterJump',
+        descKey: 'options.beatEffect_bitSkaterJumpDesc',
+        source: 'beats',
+    }],
+    beatEffectOnScreen: (_, tunings) => {
+        const { skaters, speed } = bitTuning.read(tunings);
+        return skaters && speed > BIT_SKATE_THRESHOLD;
+    },
     render: props => <VisualizerBit {...props} bitTuning={bitTuning.read(props.visualizerTunings)} />,
     renderSettingsPanel: props => (
         <React.Suspense fallback={null}>

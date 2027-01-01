@@ -86,6 +86,13 @@ describe('collection tracks', () => {
         expect(projectCollectionTracks(ranked, index => `entry-${index}`, describe_, 'Unknown')[0].subtitle).toBe('Singer A, Singer B');
     });
 
+    it('marks the cover a local album lent a song without one (#1507), and only that one', () => {
+        const lentDescribe = (track: SongResult): TrackDescription => ({ ...describe_(track), albumCoverLent: track.name === 'Two' });
+        const items = projectCollectionTracks(tracks, index => `entry-${index}`, lentDescribe, 'Unknown');
+        expect(items.map(item => item.albumCoverLent ?? false)).toEqual([false, true, false]);
+        expect(items[1].coverUrl).toBe('Two.jpg');
+    });
+
     it('pads the badge to the width of the total', () => {
         expect(formatEntryBadge(0, 9)).toBe('01');
         expect(formatEntryBadge(4, 120)).toBe('005');

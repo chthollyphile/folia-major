@@ -196,11 +196,11 @@ describe('online music provider registry', () => {
     });
 });
 
-// Folium 2.0 plan §10 (the remaining stages, step 2): the nine built-in platforms keep the order the host
+// Folium 2.0 plan §10 (the remaining stages, step 2): the built-in platforms keep the order the host
 // registered them in before any moved to a source mod, however they register now; any other source follows them,
 // in the order it registered.
 describe('online music provider registry · the order of the sources', () => {
-    const NINE = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic'];
+    const BUILT_IN = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic'];
     const stub = (id: string): OnlineMusicProvider => ({ ...partialProvider, id, displayName: id });
     const listedIds = () => listOnlineMusicProviders().map(provider => provider.id);
 
@@ -220,32 +220,32 @@ describe('online music provider registry · the order of the sources', () => {
         let modLast: string[] = [];
         let modFirst: string[] = [];
         withEmptyRegistry(() => {
-            NINE.filter(id => id !== 'bodian').forEach(id => registerOnlineMusicProvider(stub(id)));
+            BUILT_IN.filter(id => id !== 'bodian').forEach(id => registerOnlineMusicProvider(stub(id)));
             registerOnlineMusicProvider(stub('bodian'));
             modLast = listedIds();
         });
         withEmptyRegistry(() => {
             registerOnlineMusicProvider(stub('bodian'));
-            NINE.filter(id => id !== 'bodian').forEach(id => registerOnlineMusicProvider(stub(id)));
+            BUILT_IN.filter(id => id !== 'bodian').forEach(id => registerOnlineMusicProvider(stub(id)));
             modFirst = listedIds();
         });
-        expect(modLast).toEqual(NINE);
-        expect(modFirst).toEqual(NINE);
+        expect(modLast).toEqual(BUILT_IN);
+        expect(modFirst).toEqual(BUILT_IN);
     });
 
-    it('keeps the order whatever order the nine register in, and with some of them missing', () => {
+    it('keeps the order whatever order the built-in ones register in, and with some of them missing', () => {
         withEmptyRegistry(() => {
-            [...NINE].reverse().forEach(id => registerOnlineMusicProvider(stub(id)));
-            expect(listedIds()).toEqual(NINE);
+            [...BUILT_IN].reverse().forEach(id => registerOnlineMusicProvider(stub(id)));
+            expect(listedIds()).toEqual(BUILT_IN);
             unregisterOnlineMusicProvider('qq');
             unregisterOnlineMusicProvider('spotify');
-            expect(listedIds()).toEqual(NINE.filter(id => id !== 'qq' && id !== 'spotify'));
+            expect(listedIds()).toEqual(BUILT_IN.filter(id => id !== 'qq' && id !== 'spotify'));
             registerOnlineMusicProvider(stub('qq'));
-            expect(listedIds()).toEqual(NINE.filter(id => id !== 'spotify'));
+            expect(listedIds()).toEqual(BUILT_IN.filter(id => id !== 'spotify'));
         });
     });
 
-    it('puts other sources after the nine, in the order they registered, a new registration counting anew', () => {
+    it('puts other sources after the built-in ones, in the order they registered, a new registration counting anew', () => {
         withEmptyRegistry(() => {
             registerOnlineMusicProvider(stub('folium.third.b'));
             registerOnlineMusicProvider(stub('kugou'));

@@ -4,6 +4,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { pathToFileURL } from 'node:url';
 import type {
     FoliumAccountState,
     FoliumClientApi,
@@ -28,7 +29,7 @@ import type {
 // test/unit/mod-system/devFoliumSamples.test.ts
 // The demonstration mods under dev/folium/ (every directory there holding a mod.json) are Folium 1
 // mods like the signed samples in mods/: the manifest validates, the declared entries exist, and the
-// client uses the literal `export default function activate(folium)` form authors copy. Unlike
+// client's default export is the function the loader calls. Unlike
 // mods/ they are unsigned (installed by hand, never scanned by the loader), so no signature check.
 // sample-playback-console also runs here: its main entry against the real api.storage.paths
 // (append, cache, rebuild after the cache is emptied) and its client against a stand-in folium.
@@ -65,7 +66,7 @@ describe('dev/folium sample mods', () => {
         ]));
     });
 
-    it.each(samples)('%s is a valid Folium 1 mod', (_name, directory) => {
+    it.each(samples)('%s is a valid Folium 1 mod', async (_name, directory) => {
         const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'mod.json'), 'utf8'));
         const result = validateManifest(manifest);
         expect(result.ok ? [] : result.errors).toEqual([]);
@@ -74,7 +75,9 @@ describe('dev/folium sample mods', () => {
         if (result.value.client) {
             const clientPath = path.join(directory, result.value.client);
             expect(fs.existsSync(clientPath)).toBe(true);
-            expect(fs.readFileSync(clientPath, 'utf8')).toMatch(/export default function activate\(folium\)/);
+            // 加载器要的就是这个：默认导出一个 activate 函数。
+            const client = await import(/* @vite-ignore */ pathToFileURL(clientPath).href);
+            expect(typeof client.default).toBe('function');
         }
     });
 

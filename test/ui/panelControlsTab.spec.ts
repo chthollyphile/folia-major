@@ -29,7 +29,7 @@ const openPlayerPage = async (page: import('@playwright/test').Page, bottomBarOf
         guideKey: GUIDE_VERSION_STORAGE_KEY,
         offset: bottomBarOffset,
     });
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
 

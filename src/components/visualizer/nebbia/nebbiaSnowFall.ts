@@ -33,8 +33,11 @@ export class NebbiaSnowFall {
 
     get count() { return this.layers[0].length + this.layers[1].length; }
 
-    /** 走 dt 秒：amount 是雪量（tuning.snow，0 = 不下），wind 是车速；片数按画面大小和雪量补足、多了从末尾去掉。 */
-    step(dt: number, amount: number, wind: number) {
+    /**
+     * 走 dt 秒：amount 是雪量（tuning.snow，0 = 不下），wind 是车速；片数按画面大小和雪量补足、多了从末尾去掉。
+     * onBottom(x, r) 在这一片落出画面下沿时叫一声（雪夜街道拿来在窗底积雪晶），从顶上再来。
+     */
+    step(dt: number, amount: number, wind: number, onBottom?: (x: number, r: number) => void) {
         const { W, H, k } = this, slant = slantOf(wind), area = W * H / (1280 * 720);
         LAYERS.forEach((spec, li) => {
             const list = this.layers[li], want = Math.round(spec.n * amount * area);
@@ -45,7 +48,10 @@ export class NebbiaSnowFall {
                 f.y += f.vy * dt;
                 f.x += f.vy * slant * dt;
                 f.rot += f.spin * dt;
-                if (f.y > H + m) Object.assign(f, this.make(li, -m));
+                if (f.y > H + m) {
+                    onBottom?.(f.x, f.r);
+                    Object.assign(f, this.make(li, -m));
+                }
                 // 被风横着带出去的从另一边进来
                 if (f.x < -m) f.x += W + 2 * m; else if (f.x > W + m) f.x -= W + 2 * m;
             }

@@ -587,8 +587,14 @@ export const GridView: React.FC<GridViewProps> = ({
         playableTracks,
         matchIndexes,
         contextTracks: contextActionTracks,
+        trackClickQueue,
         occurrences: trackOccurrences,
     } = collectionView;
+    // PolaroidCard 的 memo 比较不看 onSelect，卡片手里可能是早先渲染的闭包：点的那一刻再读最新的队列。
+    const trackClickQueueRef = useRef(trackClickQueue);
+    useEffect(() => {
+        trackClickQueueRef.current = trackClickQueue;
+    }, [trackClickQueue]);
 
     useEffect(() => {
         if (isDraggingRef.current || pendingFocusCommitTimeoutRef.current) return;
@@ -1233,7 +1239,7 @@ export const GridView: React.FC<GridViewProps> = ({
                                 onSelect={() => {
                                     if (mode === 'tracks' && onSelectTrack && item.rawTrack) {
                                         persistNavigationState(idx);
-                                        onSelectTrack(item.rawTrack, contextActionTracks);
+                                        onSelectTrack(item.rawTrack, trackClickQueueRef.current);
                                     } else if (mode === 'collection' && onSelectCollection) {
                                         onSelectCollection(item.rawCollection || item);
                                     }
@@ -1288,7 +1294,6 @@ export const GridView: React.FC<GridViewProps> = ({
         fullBleedCover,
         isEditMode,
         focusedIndex,
-        contextActionTracks,
         onSelectTrack,
         onSelectCollection,
         onSelectArtist,
@@ -1406,7 +1411,7 @@ export const GridView: React.FC<GridViewProps> = ({
                 if (mode === 'tracks' && onSelectTrack && focusedItem.rawTrack) {
                     e.preventDefault();
                     persistNavigationState(focusedIndex);
-                    onSelectTrack(focusedItem.rawTrack, contextActionTracks);
+                    onSelectTrack(focusedItem.rawTrack, trackClickQueue);
                 } else if (mode === 'collection' && onSelectCollection) {
                     e.preventDefault();
                     onSelectCollection(focusedItem.rawCollection || focusedItem);
@@ -1453,7 +1458,7 @@ export const GridView: React.FC<GridViewProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
         baseCoords,
-        contextActionTracks,
+        trackClickQueue,
         focusedIndex,
         gridItems,
         isCreatePlaylistOpen,
@@ -1662,7 +1667,6 @@ export const GridView: React.FC<GridViewProps> = ({
                 落点，否则正在退出的上一层网格会被当成落点。订阅关在子组件里，见 ActiveGridMarker。 */}
             <ActiveGridMarker />
 
-            {/* Back Button */}
             <button
                 // 返回按钮表示看完了（onDone）：宿主清掉浏览会话、让每套 suite 忘掉布局记录（网格的 sessionStorage
                 // 记录经 entry 的 layout.forget），再返回。Escape 与浏览器后退保留（onBack）。P4.5 起不在这里清。
@@ -2004,7 +2008,6 @@ export const GridView: React.FC<GridViewProps> = ({
                                     )}
                                 </div>
 
-                                {/* Description */}
                                 {infoCollection?.description && (
                                     <p data-wheel-scroll-region className="text-xs opacity-65 leading-relaxed break-words whitespace-pre-wrap max-h-40 overflow-y-auto overscroll-contain pr-1">
                                         {infoCollection.description}

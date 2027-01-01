@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { motionValue } from 'framer-motion';
+import { beatFxFor, bindPreviewBeatFx } from '@/components/visualizer/preview/beatFxFor';
 import { DEFAULT_SMART_BEAT_SETTINGS, DEFAULT_SONNET_TUNING, type SmartBeatSettings } from '@/types';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { readStoredSmartBeatSettings, resolveSmartBeatSettings, SMART_BEAT_STORAGE_KEY, toStoredSmartBeat } from '@/stores/visualizerSettingsPersistence';
@@ -276,6 +278,9 @@ describe('when the beat clock runs', () => {
         expect(liveBeatEffectStrength(settings({ visualizerMode: 'nebbia', ...aquarium }), 'beats')).toBe(1);
         // 水族箱配凝露玻璃：没有雨打窗、车也不颠，不为疏雨轻车分离音轨；换成雨窗玻璃时雨照旧跟人声
         expect(visualizerWantsStems(settings({ visualizerMode: 'nebbia', ...aquarium }))).toBe(false);
+        const direct = { ...aquarium.nebbiaTuning, directWrite: true };
+        expect(visualizerWantsBeats(settings({ visualizerMode: 'nebbia', pageTransparent: true, nebbiaTuning: direct }))).toBe(false);
+        expect(visualizerWantsStems(settings({ visualizerMode: 'nebbia', nebbiaTuning: { ...direct, behind: 'backdrop' } }))).toBe(false);
         const rainyTank = { nebbiaTuning: { ...aquarium.nebbiaTuning, glass: 'rain' as const } };
         expect(visualizerWantsStems(settings({ visualizerMode: 'nebbia', ...rainyTank }))).toBe(true);
         // 透明时透出后面，但水珠里折射的还是水族箱，照样算；雨夜街景和共用背景都没有水族箱
@@ -396,6 +401,53 @@ describe('the beat clock under the 轻拍 / 重拍 strengths', () => {
         expect(getBeatFxFiredCounts()).toEqual({ beats: before.beats + 1, downbeats: before.downbeats + 1 });
         fireDownbeat(1, 1);
         expect(getBeatFxFiredCounts()).toEqual({ beats: before.beats + 2, downbeats: before.downbeats + 2 });
+    });
+});
+
+describe('sample beat effects', () => {
+    const original = useVisualizerSettingsStore.getState().smartBeat;
+    afterEach(() => {
+        useVisualizerSettingsStore.setState({ smartBeat: original });
+        stopBeatFx();
+    });
+
+    it('Sonnet follows its own paused downbeat and effect strength independently of playback', () => {
+        stopBeatFx();
+        const time = motionValue(0);
+        bindPreviewBeatFx(time, 14.4);
+        const read = createSonnetBeatFxReader(time);
+        const setEffect = (enabled: boolean, strength: number) => useVisualizerSettingsStore.setState({
+            smartBeat: { mode: 'on', effects: { [BEAT_EFFECT_IDS.sonnetLensTear]: { on: enabled, strength } } },
+        });
+        setEffect(true, 1);
+        const peak = read(undefined, true)!.tear;
+        expect(peak).toBeGreaterThan(0);
+        expect(createSonnetBeatFxReader()(undefined, true)).toBeNull();
+        setEffect(true, 0.5);
+        expect(read(undefined, true)!.tear).toBeCloseTo(peak / 2);
+        time.set(0.3);
+        expect(read(undefined, true)!.tear).toBeLessThan(peak / 2);
+        setEffect(false, 1);
+        expect(read(undefined, true)).toBeNull();
+    });
+
+    it('Diorama fires one downbeat across a sample loop, none for a held frame or a seek', () => {
+        useVisualizerSettingsStore.setState({ smartBeat: on });
+        const time = motionValue(14.38);
+        bindPreviewBeatFx(time, 14.4);
+        const counter = createDioramaBeatCounter();
+        const fx = beatFxFor(time, BEAT_EFFECT_IDS.dioramaRipple);
+        const step = (seconds: number) => {
+            time.set(seconds);
+            return stepDioramaBeatCounter(counter, fx.getBeatFxFiredCounts(), seconds, fx.preview?.duration);
+        };
+        const none = { beat: false, downbeat: false };
+        expect(step(14.38)).toEqual(none);
+        expect(step(0.01)).toEqual({ beat: false, downbeat: true });
+        expect(step(0.01)).toEqual(none);
+        expect(step(0.46)).toEqual({ beat: true, downbeat: false });
+        expect(step(7)).toEqual(none);
+        expect(step(1)).toEqual(none);
     });
 });
 

@@ -1,55 +1,91 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Monitor } from 'lucide-react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import SettingsCompactNav from '@/components/modal/settings/navigation/SettingsCompactNav';
+import type { SettingsNavGroup } from '@/components/modal/settings/navigation/settingsNavModel';
 
 // test/unit/components/settingsCompactNav.test.ts
-// 设置弹窗紧凑档（窄于 768px）的导航约定：顶上一行是菜单按钮 + 搜索框 + 关闭按钮（按这个顺序），分类不再
-// 横排成一条；菜单按钮打开的是宽屏那个侧栏，只是不带搜索框。布局本身要浏览器里的媒体查询才看得出来，
-// 这里核对的是几条最容易悄悄回退的结构。
+// 设置弹窗紧凑档（窄于 768px）的顶栏：菜单按钮 + 搜索框 + 关闭按钮（按这个顺序）；菜单按钮打开的抽屉里是
+// 宽屏那个分类列表，只是不带搜索框。哪个宽度用哪一套要浏览器里的媒体查询才看得出来，不在这里测。
 
-const read = (relativePath: string): string => readFileSync(path.resolve(__dirname, '../../..', relativePath), 'utf8');
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const NAV = 'src/components/modal/settings/navigation/SettingsCompactNav.tsx';
-const SIDE_LIST = 'src/components/modal/settings/navigation/SettingsSideList.tsx';
+const groups: SettingsNavGroup[] = [
+    { id: 'look', label: 'Look', items: [{ id: 'appearance', icon: Monitor, label: 'Appearance' }] },
+] as SettingsNavGroup[];
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+const mount = (overrides: Partial<React.ComponentProps<typeof SettingsCompactNav>> = {}) => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const props: React.ComponentProps<typeof SettingsCompactNav> = {
+        groups,
+        activeId: 'appearance',
+        onSelectSection: vi.fn(),
+        onSelectHelp: vi.fn(),
+        query: '',
+        onQueryChange: vi.fn(),
+        onSubmitQuery: vi.fn(),
+        isDaylight: false,
+        onClose: vi.fn(),
+        closeLabel: 'Close',
+        ...overrides,
+    };
+    act(() => root!.render(React.createElement(SettingsCompactNav, props)));
+    return { host, props };
+};
+
+const click = (element: Element | null) => {
+    expect(element).not.toBeNull();
+    act(() => {
+        element!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+};
+
+afterEach(() => {
+    act(() => root?.unmount());
+    host?.remove();
+    root = null;
+    host = null;
+});
 
 describe('settings navigation in the compact window', () => {
-    it('keeps the wide side list on wide screens and swaps in the menu bar below 768px', () => {
-        const modal = read('src/components/modal/SettingsModal.tsx');
-        expect(modal).toContain("useMediaQuery('(min-width: 768px)')");
-        // 两个分支都钉住：宽屏是侧栏本身，紧凑档换成顶栏 + 抽屉。
-        expect(modal).toMatch(/isWideSettingsLayout \? \(\s*<SettingsSideList/);
-        expect(modal).toMatch(/\) : \(\s*<SettingsCompactNav/);
-    });
-
     it('puts the menu button to the left of the search field, and the close button to its right', () => {
-        const nav = read(NAV);
-        const menuAt = nav.indexOf('<MenuIcon size={16} />');
-        const searchAt = nav.indexOf('<SettingsSearchField');
-        const closeAt = nav.indexOf('data-testid="settings-close"');
-        expect(menuAt).toBeGreaterThan(-1);
-        expect(searchAt).toBeGreaterThan(menuAt);
-        expect(closeAt).toBeGreaterThan(searchAt);
+        const { host } = mount();
+        const menu = host.querySelector('[data-testid="settings-nav-toggle"]')!;
+        const search = host.querySelector('input[type="search"]')!;
+        const close = host.querySelector('[data-testid="settings-close"]')!;
+        expect(menu).not.toBeNull();
+        expect(search).not.toBeNull();
+        expect(close).not.toBeNull();
+        expect(menu.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(search.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('moves the close button off the page header in the compact window only', () => {
-        const modal = read('src/components/modal/SettingsModal.tsx');
-        // 页眉上的那颗只在宽屏画；紧凑档由顶栏右端负责。
-        expect(modal).toContain('showClose={isWideSettingsLayout}');
-        // 顶栏那颗要真的关掉整个设置。
-        expect(read(NAV)).toMatch(/onClick=\{onClose\}/);
+    it('closes the whole settings dialog from the close button on the bar', () => {
+        const { host, props } = mount();
+        click(host.querySelector('[data-testid="settings-close"]'));
+        expect(props.onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('opens the wide side list in the drawer, without the search field', () => {
-        const nav = read(NAV);
-        expect(nav).toContain('<SettingsSideList');
-        expect(nav).toContain('showSearch={false}');
-    });
+    it('opens the category list in the drawer, without a second search field', () => {
+        const { host, props } = mount();
+        expect(host.querySelector('[data-testid="settings-nav-drawer"]')).toBeNull();
 
-    it('no longer lays the categories out as a sideways strip', () => {
-        const sideList = read(SIDE_LIST);
-        expect(sideList).not.toContain('overflow-x-auto');
-        expect(sideList).not.toContain('useDragToScroll');
-        // 搜索框成为可选项而不是常驻：抽屉里那一个由顶栏负责。
-        expect(sideList).toContain('showSearch = true');
+        click(host.querySelector('[data-testid="settings-nav-toggle"]'));
+        const drawer = host.querySelector('[data-testid="settings-nav-drawer"]')!;
+        expect(drawer).not.toBeNull();
+        expect(drawer.querySelector('input[type="search"]')).toBeNull();
+        // 搜索框只有顶栏上的那一个。
+        expect(host.querySelectorAll('input[type="search"]')).toHaveLength(1);
+
+        const category = [...drawer.querySelectorAll('nav button')].find(button => button.textContent === 'Appearance');
+        click(category ?? null);
+        expect(props.onSelectSection).toHaveBeenCalledWith('appearance');
     });
 });

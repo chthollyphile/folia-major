@@ -183,9 +183,13 @@ const readRetryAfterMs = (response: Response): number | undefined => {
 // (kugouFailure.ts sorts it by the shared rules); left without one it is a plain network failure.
 export const KUGOU_LEGACY_PLAY_INFO_FAILED = 'KuGou legacy playInfo failed';
 
-// The Web lyric proxies answer 500 / 502 themselves when their own fetch upstream fails, so those two say nothing
-// about m.kugou.com and are passed on without a status.
-const isLyricProxyOwnFailureStatus = (status: number): boolean => status === 500 || status === 502;
+// The web lyric relay marks an answer of its own with X-Folia-Relay (refused: not in its table; failed: not reached, no
+// answer in time, too large an answer); its status says nothing about KuGou and is passed on without one. A relay not yet
+// updated has no such header and answers 500 / 502 when its own fetch fails: read as its own too.
+const RELAY_OUTCOME_HEADER = 'X-Folia-Relay';
+const isLyricProxyOwnAnswer = (response: Response): boolean => (
+    Boolean(response.headers.get(RELAY_OUTCOME_HEADER)) || response.status === 500 || response.status === 502
+);
 
 const parseJson = (text: string): unknown => JSON.parse(text) as unknown;
 
@@ -522,13 +526,17 @@ export const createWebKugouTransport = (env: KugouTransportEnv, web: KugouWebEnv
         async anonymousSearch(keyword, page, pagesize) {
             const request = buildKugouAnonymousSearch(keyword, page, pagesize, text => web.md5(text));
             const response = await fetch(web.relayUrl(request.url), { method: 'GET', credentials: 'omit', headers: request.headers });
-            return readAnonymousSearch(env.error, response.status, await response.text());
+            const text = await response.text();
+            // The relay's own refusal or failure says why (its body is the reason); it is not KuGou's answer.
+            const relay = response.headers.get(RELAY_OUTCOME_HEADER);
+            if (relay) throw env.error('network', `KuGou anonymous search failed: ${response.status} (relay ${relay}: ${text.slice(0, 200)})`);
+            return readAnonymousSearch(env.error, response.status, text);
         },
         async legacyPlayInfo(hash) {
             const request = buildKugouLegacyPlayInfo(hash);
             const response = await fetch(web.relayUrl(request.url), { method: 'GET', credentials: 'omit', headers: request.headers });
             if (!response.ok) {
-                const status = isLyricProxyOwnFailureStatus(response.status) ? undefined : response.status;
+                const status = isLyricProxyOwnAnswer(response) ? undefined : response.status;
                 throw env.error('network', `${KUGOU_LEGACY_PLAY_INFO_FAILED}: ${response.status}`, status === undefined ? undefined : { httpStatus: status });
             }
             try {

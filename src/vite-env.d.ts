@@ -3,6 +3,9 @@
 import type { ModClearCacheResult, ModClearSourceDataResult, ModExportProgress, ModFfmpegStatus, ModLogEntry, ModMainCallStats, ModMarketCatalogResult, ModMarketProgress, ModRpcMessage, ModRuntimeInfo, ModRuntimeSnapshot, ModSecretChange, ModSourceDataResult, ModSourceState, ModSourceStatesPayload, ModSourceUsageResult, ModStorageUsageResult } from './mods/types';
 import type { AlphaVideoExportProgress, AlphaVideoFormatId, AlphaVideoExportRequest, AlphaVideoExportResult, VideoExportFfmpegChooseResult, VideoExportFfmpegStatus } from './types/videoExport';
 import type { PerfCheckProcessMemory, PerfCheckSettings } from './components/perfCheck/perfCheckTypes';
+import type { ProjectContributor } from './utils/projectContributors';
+import type { NativeSmtcArtwork, NativeSmtcCommand, NativeSmtcState, NativeSmtcStatus } from './components/systemMediaControls/nativeSmtcTypes';
+import type { WallpaperTextInputApi, WallpaperTextInputOverlayApi } from './types/wallpaperTextInput';
 
 declare global {
   const __COMMIT_HASH__: string;
@@ -19,13 +22,27 @@ declare global {
   const __APP_VERSION_LABEL__: string;
   const __APP_RELEASE_CHANNEL__: string;
   const __DOCKER_STACK_VERSION__: string;
+  /** The platforms the anonymous lyric fallback may stand in for in this build (dev/build/lyricFallbackPlatforms.mjs). */
+  const __LYRIC_FALLBACK_PLATFORMS__: string[];
+  /** Every platform the anonymous lyric fallback knows (shared/lyricFallbackHosts.mjs), carried by this build or not. */
+  const __LYRIC_FALLBACK_KNOWN_PLATFORMS__: string[];
+  /** Contributors injected at build time from CONTRIBUTORS.md. */
+  const __CONTRIBUTORS__: readonly ProjectContributor[];
 
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {
       aiProvider?: 'gemini' | 'openai';
       /** Docker gateway 注入 'docker'；其他部署不带这个字段。 */
       deployment?: 'docker';
+      /** 部署者配置的外部网页音源（gateway 按 FOLIA_EXTRA_SOURCES 生成）；读法见 services/onlineMusic/web/externalWebSourceConfig.ts。 */
+      webSources?: Array<{ module: string; apiBase: string }>;
     };
+    /**
+     * Only the wallpaper typing window's document has this (wallpaper-input.html): its own preload
+     * exposes it (electron/wallpaperTextInputPreload.cjs). The app page uses
+     * window.electron.wallpaperTextInput instead.
+     */
+    wallpaperInput?: WallpaperTextInputOverlayApi;
   }
 
   /** Unsaved AI settings sent by the "test connection" button. */
@@ -88,6 +105,8 @@ declare global {
     statusText: string;
     headers: Record<string, string>;
     bodyText: string;
+    /** A request of the lyric fallback the relay answered itself: refused (not in the table) or failed (not reached). */
+    relay?: 'refused' | 'failed';
   }
 
   // 内嵌后端的诊断快照（electron/loginBackendIpc.cjs 的 get-login-diagnostics）。报告会原样贴进 issue；
@@ -154,7 +173,7 @@ declare global {
 
   /**
    * get-login-diagnostics 的回答：宿主补的应用环境与连接记录，加上登记的后端自己的 getDiagnostics()。后端都在音源模组里，
-   * 各家快照的其余字段由模组自己解读（例如 sources/netease/core/neteaseLoginDiagnostics.ts）。
+   * 各家快照的其余字段由模组自己解读（在模组自己的 sources/<id>/ 里）。
    */
   interface ElectronLoginDiagnostics {
     providerId: string;
@@ -752,6 +771,8 @@ declare global {
         weights: Uint8Array<ArrayBuffer>;
         manifest: import('./services/analysis/htdemucsWgsl/runtime').HtdemucsWgslManifest;
       } | null>;
+      /** 雾笺's font-stroke models (full6, own2), each its whole packed file, for the GPU worker; null when either is absent. */
+      getStrokesGpuWeights?: () => Promise<{ full6: Uint8Array<ArrayBuffer>; own2: Uint8Array<ArrayBuffer> } | null>;
       /** Opens the performance check's window (components/perfCheck/); main window only. */
       openPerfCheck?: () => Promise<boolean>;
       /** Every process's memory, MB, summed and by Chromium process type: the check's memory reading. */
@@ -847,6 +868,18 @@ declare global {
           source: 'setting' | 'command-line';
           activeGpu: string | null;
       } | null>;
+      /**
+       * Windows（#1506，可选）：主进程自己登记的 SMTC。getStatus 说这次运行用的是哪一份系统媒体控制（不是主窗口问时为 null）；
+       * 不活动时主进程不理推来的状态和封面。
+       */
+      systemMediaControls?: {
+          getStatus: () => Promise<NativeSmtcStatus | null>;
+          setState: (state: NativeSmtcState) => Promise<void>;
+          setArtwork: (trackKey: string, artwork: NativeSmtcArtwork | null) => Promise<void>;
+          onCommand: (callback: (command: NativeSmtcCommand) => void) => () => void;
+          /** 主进程在窗口上登记成没成（第一次推活动状态时登记）。 */
+          onStatus: (callback: (status: { registered: boolean }) => void) => () => void;
+      };
       /** The connected displays and the display chosen for wallpaper mode. null when the asking page is not the main window. */
       getWallpaperDisplays?: () => Promise<ElectronWallpaperDisplaysState | null>;
       /** Chooses a connected display by id, or automatic with null; a running wallpaper moves at once. Answers the new state. */
@@ -855,6 +888,12 @@ declare global {
       onWallpaperDisplaysChanged?: (callback: (state: ElectronWallpaperDisplaysState) => void) => () => void;
       /** macOS wallpaper mode: the on-screen controls' rects (viewport CSS px), covered by click catchers so Finder and Stage Manager never see those clicks. */
       setWallpaperHitRegions?: (rects: Array<{ left: number; top: number; width: number; height: number }>) => void;
+      /**
+       * Wallpaper mode: the typing window at a text field (electron/wallpaper/textInputOverlay.cjs).
+       * The wallpaper window cannot take keyboard or IME focus, so a focused text field opens this
+       * window over itself and mirrors what is typed into the page. Absent in the browser build.
+       */
+      wallpaperTextInput?: WallpaperTextInputApi;
       setPlaybackDisplaySleepBlockingActive: (active: boolean) => Promise<boolean>;
       /**
        * The 后台节流 switch for the main window: `active` while it is on and not standing down
@@ -864,6 +903,13 @@ declare global {
       getBackgroundThrottlingState?: () => Promise<{ active: boolean; hidden: boolean }>;
       onBackgroundThrottlingChanged?: (callback: (state: { active: boolean; hidden: boolean }) => void) => () => void;
       setAppLocale: (localeKey: 'en' | 'zh-CN' | 'zh-TW' | 'in' | 'vi') => Promise<string>;
+      /** Whether the one-time notice that the built-in Qishui source was removed is owed (a saved Qishui sign-in, not shown yet). */
+      checkQishuiRetiredNotice?: () => Promise<{ owed: boolean }>;
+      /**
+       * The user answered the notice: records it, and unless `keepSignIn` (the archived Qishui mod was installed)
+       * clears the saved Qishui sign-in and device id.
+       */
+      answerQishuiRetiredNotice?: (keepSignIn: boolean) => Promise<{ ok: boolean }>;
       getCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
       chooseCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
       resetCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
@@ -909,6 +955,8 @@ declare global {
           method?: string;
           headers?: Record<string, string>;
           body?: string;
+          /** 'fallback': a request of the anonymous lyric fallback, let through by shared/lyricFallbackHosts.mjs only. */
+          use?: 'fallback';
         },
       ) => Promise<ElectronLyricProxyResponse>;
       /** 内嵌后端（音源模组 api.diagnostics 登记的）的诊断快照；没有内嵌后端的 provider 回 null。 */
@@ -947,7 +995,8 @@ declare global {
       setPageZoomFactor: (factor: number) => void;
       /** 这个窗口现在的缩放倍数（也算上默认菜单的 Ctrl+=/-/0 改过的）。 */
       getPageZoomFactor: () => number;
-      setMainWindowClickThroughUnlockHover: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
+      // Optional: a web page with a stand-in `window.electron` (tests, previews) has no such method.
+      setMainWindowClickThroughUnlockHover?: (active: boolean, viewportWidth?: number, coordinates?: { screenX: number; clientX: number }, side?: 'left' | 'right') => Promise<boolean>;
       getMainWindowAlwaysOnTop: () => Promise<boolean>;
       setMainWindowAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
       onMainWindowClickThroughChanged: (callback: (state: ElectronMainWindowClickThroughState) => void) => () => void;
@@ -1054,7 +1103,7 @@ declare global {
         reportModsStartSettled: () => Promise<{ ok: boolean }>;
         reportModsStartAlive: () => Promise<{ ok: boolean }>;
         // Folium 2.0: the sources' states, "clear data", the override confirmation, who holds a taken-over id.
-        getSourceStates?: () => Promise<{ ok: boolean; error?: string; hasSourceMods?: boolean; sourcesOnboarding?: boolean } & Partial<ModSourceStatesPayload>>;
+        getSourceStates?: () => Promise<{ ok: boolean; error?: string; hasSourceMods?: boolean; sourcesOnboarding?: boolean; externalSources?: unknown } & Partial<ModSourceStatesPayload>>;
         setSourceState?: (sourceId: string, state: ModSourceState) => Promise<{ ok: boolean; error?: string } & Partial<ModSourceStatesPayload>>;
         answerSourcesOnboarding?: (choices: Record<string, ModSourceState>) => Promise<{ ok: boolean; error?: string } & Partial<ModSourceStatesPayload>>;
         describeSourceData?: (sourceId: string) => Promise<ModSourceDataResult>;

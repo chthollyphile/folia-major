@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Folia</title>
+    <style>
+      /* The typing window itself is invisible: it is transparent and sits exactly on the page's
+         text field, drawing only that field's text and caret (src/wallpaper-input/main.ts). */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+
+      #wallpaper-input-host {
+        width: 100%;
+        height: 100%;
+      }
+
+      .wallpaper-input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        resize: none;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wallpaper-input-host"></div>
+    <script type="module" src="/src/wallpaper-input/main.ts"></script>
+  </body>
+</html>

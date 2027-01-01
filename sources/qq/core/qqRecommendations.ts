@@ -118,7 +118,7 @@ const writeAccepted = (body: any): boolean => body?.writeAttempted === true && b
  * 只记日志里核对了没有。上游没收下才报错，都不重送。QQ 不给替换的歌，所以回 removed。
  */
 const dislikeSong = async (id: string): Promise<{ removed: true }> => {
-    const songId = String(id ?? '').trim();
+    const songId = id.trim();
     if (!/^[1-9]\d*$/.test(songId)) {
         throw qqError('invalid-response', 'QQ song has no numeric song id for a dislike');
     }

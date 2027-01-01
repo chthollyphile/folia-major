@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getPreviewAnalysis } from '@/components/visualizer/preview/previewAnalysis';
 import type { BeatFxEvent } from '@/services/beatFx/clock';
 import { NebbiaAquarium, type NebbiaAquaBeats } from '@/components/visualizer/nebbia/nebbiaAquarium';
 import { DEFAULT_NEBBIA_TUNING } from '@/components/visualizer/nebbia/types';
@@ -104,6 +105,21 @@ describe('nebbia aquarium', () => {
         const out = runTo(new NebbiaAquarium(), all([{ t: 1, kind: 'downbeat', impact: 1, rhythmic: false }]), 0, 1.08);
         expect(Math.min(...pulses(out))).toBeLessThan(0.8);
         expect(out.burstCount).toBe(0);
+    });
+
+    it('fires the opening downbeat once when the preview loops, without replaying it after a seek', () => {
+        const { events } = getPreviewAnalysis(14.4);
+        const aquarium = new NebbiaAquarium();
+        const frame = (heard: number, loopDuration?: number) =>
+            aquarium.step(DT, 2, 1.6, tuning, all(events, { heard, loopDuration })).burstCount;
+        expect(frame(14.38, 14.4)).toBe(0);
+        expect(frame(0.01, 14.4)).toBe(1);
+        expect(frame(0.01, 14.4)).toBe(1);
+        expect(frame(0.46, 14.4)).toBe(2);
+        expect(frame(12, 14.4)).toBe(2);
+        expect(frame(0.01, 14.4)).toBe(2);
+        expect(frame(14.38)).toBe(2);
+        expect(frame(0.01)).toBe(2);
     });
 
     it('fires nothing for the beats jumped over by a seek', () => {

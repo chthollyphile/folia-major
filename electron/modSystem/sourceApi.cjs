@@ -112,7 +112,7 @@ const createSourceApi = (context, host) => {
         const session = () => host.sessionFromPartition(partition);
         return Object.freeze({
             partition,
-            fetch: (url, init) => session().fetch(String(url), init),
+            fetch: (url, init) => host.sessionFetch(partition, String(url), init),
             request: (options) => clientRequest(options, partition),
             resolveProxy: (url) => session().resolveProxy(String(url)),
             setProxy: (config) => session().setProxy(config),

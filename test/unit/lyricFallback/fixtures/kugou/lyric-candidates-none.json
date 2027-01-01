@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "info": "OK",
+  "errcode": 200,
+  "errmsg": "OK",
+  "keyword": "",
+  "proposal": "0",
+  "has_complete_right": 0,
+  "companys": "",
+  "ugc": 0,
+  "ugccount": 0,
+  "expire": 0,
+  "candidates": [],
+  "ugccandidates": [],
+  "artists": [],
+  "ai_candidates": []
+}

@@ -11,7 +11,7 @@ import SourceTab from './SourceTab';
 interface OnlineLyricsTabProps {
     song: SongResult;
     onlineLyricsState: OnlineLyricsState | null;
-    onImportLyrics: (content: string, fileName: string) => void;
+    onImportLyrics: (content: string, fileName: string) => Promise<boolean>;
     onChangeLyricsSource: (source: 'online' | 'imported') => void;
     onMatchOnlineLyrics: () => void;
     onClearOnlineLyricsState: () => void;

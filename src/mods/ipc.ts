@@ -1,6 +1,7 @@
 import type {
     ModClearCacheResult,
     ModClearSourceDataResult,
+    ModExternalSource,
     ModSourceDataResult,
     ModSourceUsageResult,
     ModSourceState,
@@ -250,27 +251,47 @@ type SourceStatesAnswer = ModSourceStatesPayload & {
     hasSourceMods: boolean;
     /** A fresh profile still owes the start prompt's sources page (never in the web build). */
     sourcesOnboarding: boolean;
+    /** The sources Folia no longer ships whose replacement is a third-party source mod (the trusted table's external rows). */
+    externalSources: Readonly<Record<string, ModExternalSource>>;
+    /**
+     * The main process was asked and did not answer (the call threw or was refused): the rest is the empty answer, not
+     * the table. Never set without the bridge (the web build), whose empty answer is the real one.
+     */
+    failed?: true;
 };
 
-const EMPTY_SOURCE_STATES: SourceStatesAnswer = { states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: false };
+const EMPTY_SOURCE_STATES: SourceStatesAnswer = { states: {}, sources: [], hasSourceMods: false, sourcesOnboarding: false, externalSources: {} };
+
+// Only the well-formed entries of an answer (an older main process has none).
+const readExternalSources = (value: unknown): Record<string, ModExternalSource> => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).flatMap(([sourceId, entry]: [string, unknown]) => {
+        if (!entry || typeof entry !== 'object') return [];
+        const awesome: unknown = Reflect.get(entry, 'awesome');
+        return [[sourceId, { awesome: typeof awesome === 'string' && awesome ? awesome : null }]];
+    }));
+};
 
 /**
  * Every known source's state and row, whether a source mod runs, and whether the start prompt still owes its sources
- * page; empty without the bridge (the web build: every source enabled, nothing owed). It answers while the start
- * question is still open.
+ * page; empty without the bridge (the web build: every source enabled, nothing owed), empty and `failed` where the
+ * main process did not answer. It answers while the start question is still open.
  */
 export const getSourceStates = async (): Promise<SourceStatesAnswer> => {
+    const mods = bridge();
+    if (!mods?.getSourceStates) return EMPTY_SOURCE_STATES;
     try {
-        const response = await bridge()?.getSourceStates?.();
-        if (!response?.ok) return EMPTY_SOURCE_STATES;
+        const response = await mods.getSourceStates();
+        if (!response.ok) return { ...EMPTY_SOURCE_STATES, failed: true };
         return {
             states: response.states ?? {},
             sources: Array.isArray(response.sources) ? response.sources : [],
             hasSourceMods: response.hasSourceMods === true,
             sourcesOnboarding: response.sourcesOnboarding === true,
+            externalSources: readExternalSources(response.externalSources),
         };
     } catch {
-        return EMPTY_SOURCE_STATES;
+        return { ...EMPTY_SOURCE_STATES, failed: true };
     }
 };
 

@@ -40,6 +40,14 @@ const STOP_LIMIT_MS = 2500;
 const PLAY_LIMIT_MS = 10_000;
 // A track that stopped, or was left, this close to its end has ended.
 const END_SLACK_MS = 2500;
+// A track the program left for another one of its own this close to its end has ended too: with
+// Spotify's crossfade (up to 12 s) or Automix the next track begins before the end, and the change
+// can be told before the end is heard. Someone changing the track in another app this late loses
+// little: Folia moves on to its own next song. Only from a track that was sounding (one paused here
+// or in another Spotify app is the listener's: a track picked elsewhere then is theirs), only for
+// another track (a program left with nothing may have been moved to another device), and at most
+// half of a short track.
+const MOVED_ON_SLACK_MS = 15_000;
 // A program just started may open its socket before it has signed in with its stored pairing.
 const SIGN_IN_WAIT_MS = 5000;
 // A command refused while a play waits fails the play only if the play does not take this soon after:
@@ -183,7 +191,12 @@ function createSoloist({
     const told = Number(playback?.item?.duration_ms);
     return Number.isFinite(told) && told > 0 ? told : wanted?.durationMs ?? 0;
   };
-  const nearEnd = (atMs, durationMs) => durationMs > 0 && atMs >= durationMs - END_SLACK_MS;
+  const nearEnd = (atMs, durationMs, slackMs = END_SLACK_MS) => durationMs > 0 && atMs >= durationMs - slackMs;
+  // How close to its end the track asked for may be left for `uri` and count as ended (MOVED_ON_SLACK_MS),
+  // `sounding` being whether the program played or buffered it just before.
+  const movedOnSlackMs = (uri, sounding) => (!sounding || pausedByUs || !uri || !wanted
+    ? END_SLACK_MS
+    : Math.max(END_SLACK_MS, Math.min(MOVED_ON_SLACK_MS, wanted.durationMs / 2)));
 
   const send = (command, fields = {}) => {
     if (!socket || socket.readyState !== WebSocketClass.OPEN) throw spotifyError('unavailable', SOLOIST_GONE, `${command}: no control socket`, 'soloist-gone');
@@ -215,6 +228,7 @@ function createSoloist({
     // program has been seen playing it: before that, what it says is of the track before).
     if (wanted?.seen && !wanted.ended && playback?.item?.uri === wanted.uri) wanted.lastMs = positionNow();
     const before = wanted?.lastMs ?? 0;
+    const soundingBefore = playback?.status === 'playing' || playback?.status === 'buffering';
     switch (event.type) {
       case 'auth_state':
         auth = { loggedIn: event.logged_in === true, active: event.is_active === true };
@@ -290,8 +304,13 @@ function createSoloist({
             }
           }
         }
-      } else if (wanted.seen && nearEnd(wanted.lastMs ?? 0, wanted.durationMs)) {
-        endWanted(`the program went on to ${uri ?? 'nothing'}`);
+      } else if (wanted.seen && nearEnd(wanted.lastMs ?? 0, wanted.durationMs, movedOnSlackMs(uri, soundingBefore))) {
+        endWanted(`the program went on to ${uri ?? 'nothing'} at ${Math.round(wanted.lastMs ?? 0)} of ${wanted.durationMs} ms`);
+      } else if (wanted.seen && !wanted.leftNoted) {
+        // Taken for a track changed in another app: the renderer pauses it. Said with where the
+        // track was, so a natural end the program announces even earlier can be told from it.
+        wanted.leftNoted = true;
+        log(`[Soloist] ${wanted.uri} was left for ${uri ?? 'nothing'} at ${Math.round(wanted.lastMs ?? 0)} of ${wanted.durationMs} ms: not taken for its end`);
       }
     }
     for (const waiter of [...waiters]) waiter.check();
@@ -604,6 +623,7 @@ function createSoloist({
     wanted.ended = false;
     wanted.seen = false;
     wanted.lastMs = Math.max(0, Math.round(startMs));
+    wanted.leftNoted = false;
     pausedByUs = false;
     // The same track played again: where it stopped last time is not where it is going to be.
     if (playback?.item?.uri === uri) playback = { ...playback, position: null, positionAt: now() };
@@ -692,7 +712,7 @@ function createSoloist({
         // A newer play was asked while this one waited: this track is not wanted any more.
         if (asked !== playAsked) return;
         await requirePaired();
-        wanted = { uri, durationMs: Number(durationMs) > 0 ? Number(durationMs) : 0, ended: false, seen: false, lastMs: 0 };
+        wanted = { uri, durationMs: Number(durationMs) > 0 ? Number(durationMs) : 0, ended: false, seen: false, lastMs: 0, leftNoted: false };
         await playWanted(Number(startMs) || 0);
       });
     },

@@ -493,6 +493,7 @@ const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
                         globalIndex={globalIndex}
                         transitionOutgoingIndex={transition?.outgoingIndex ?? null}
                         currentTime={currentTime}
+                        staticMode={!!props.staticMode}
                         activeLineWidthRef={activeLineWidthRef}
                         audioPower={audioPower}
                         audioBands={audioBands}

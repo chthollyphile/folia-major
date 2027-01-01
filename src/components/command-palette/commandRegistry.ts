@@ -50,7 +50,7 @@ const installSlice = (slice: keyof typeof installedSlices, commands: readonly Co
  * not prefix-free against everything it can be offered with throws, and the list is left as it was.
  *
  * Mutated in place rather than reassigned, because every consumer imported the array itself (mod
- * commands are mirrored in the same way, see mods/folium/commandPaletteSync.ts).
+ * commands are mirrored in the same way, see mods/folium/registries/commandPaletteSync.ts).
  */
 export const setSuiteChromeCommands = (commands: readonly CommandPaletteCommand[]) => {
     installSlice('suite-chrome', commands);

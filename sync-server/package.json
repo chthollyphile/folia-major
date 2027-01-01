@@ -20,7 +20,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.0",
     "better-sqlite3": "^13.0.3",
-    "hono": "^4.13.1"
+    "hono": "^4.13.26"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260809.1",

@@ -10,19 +10,20 @@ import { fetchAmllDbLyrics } from '@/utils/lyrics/providers/amllDbProvider';
 // test/unit/lyrics/lyricSourceStoredValues.test.ts
 // Pins what is stored about lyric sources: the preferred-source setting (its key and its values)
 // and the source name, song id and AMLL DB platform kept with a song's lyric choice. A source's
-// name is stored as text, so none of the five may ever read as another or stop being known.
+// name is stored as text, so none of them may ever read as another or stop being known.
 // The other ids a match hands over are pinned in autoMatchBestLyric.test.ts.
 
 vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/utils/lyrics/providers/amllDbProvider')>(),
     fetchAmllDbLyrics: vi.fn(),
+    // AMLL DB's own search finds nothing here (no request leaves the test).
+    searchAmllDbSongs: vi.fn(async () => []),
 }));
 
-const STORED_NAMES = ['netease', 'amll', 'qq', 'kugou', 'spotify'] as const;
-// Each one's name. NetEase's, KuGou's and QQ's are their source mods' own (sources/<id>/locales, lyrics@1.crossSource.name); Spotify's is
+const STORED_NAMES = ['amll', 'qq', 'kugou', 'spotify'] as const;
+// Each one's name. KuGou's and QQ's are their source mods' own (sources/<id>/locales, lyrics@1.crossSource.name); Spotify's is
 // its source mod's short name (sources/spotify/locales, name.short).
 const LABEL_KEYS: Record<typeof STORED_NAMES[number], string> = {
-    netease: 'folium-mod/netease:name.lyrics',
     amll: 'lyricProvider.amll',
     qq: 'folium-mod/qq:name.lyrics',
     kugou: 'folium-mod/kugou:name.lyrics',
@@ -41,17 +42,14 @@ describe('the source name stored with a song\'s lyric choice', () => {
         expect(getLyricProviderLabel(name)).toBe(i18n.t(LABEL_KEYS[name]));
     });
 
-    it('keeps the five names apart', () => {
+    it('keeps the names apart', () => {
         expect(new Set(STORED_NAMES.map(name => getLyricProviderLabel(name))).size).toBe(STORED_NAMES.length);
     });
 
-    it('reads a choice stored without a name as NetEase\'s', () => {
-        expect(getLyricProviderLabel(undefined)).toBe(i18n.t('folium-mod/netease:name.lyrics'));
-    });
-
     it('reads the AMLL DB platform stored beside the name', () => {
-        expect(getLyricProviderLabel('amll', 'ncm')).toBe(`${i18n.t('lyricProvider.amll')} · ${i18n.t('folium-mod/netease:name.lyrics')}`);
         expect(getLyricProviderLabel('amll', 'qq')).toBe(`${i18n.t('lyricProvider.amll')} · ${i18n.t('folium-mod/qq:name.lyrics')}`);
+        // NetEase's (ncm) name comes from its source; with no such source installed only AMLL DB is named.
+        expect(getLyricProviderLabel('amll', 'ncm')).toBe(i18n.t('lyricProvider.amll'));
     });
 });
 

@@ -2,6 +2,9 @@
 // 比特的 tuning：屏内版式、字的动效、换句动画（多选）、字体、磷光色、滑冰小人，和推进、电路、屏底遮罩、辉光四条滑杆。
 // 默认值就是原型调好的样子（终端日志流、乱码解码、点阵像素、薄荷绿）。
 
+/** 接近零速时队伍原地站定，也不再请求拍表。 */
+export const BIT_SKATE_THRESHOLD = 0.04;
+
 export const BIT_LAYOUTS = ['terminal', 'hud', 'karaoke', 'dual'] as const;
 export type BitLayout = typeof BIT_LAYOUTS[number];
 

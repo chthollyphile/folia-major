@@ -92,6 +92,16 @@ export class NebbiaGlassMotion {
     /** 这一帧的车身位移（CSS 像素）。 */
     shake(): [number, number] { return this.shakeAt(this.now); }
 
+    /** 这一帧的颠簸能量（几下底鼓叠起来、震后衰减，已乘颠簸强度）：窗底的积雪按它抖落。 */
+    jolt(): number {
+        let e = 0;
+        for (const b of this.bumps) {
+            const dt = this.now - b.t;
+            if (dt >= 0) e += b.a * Math.exp(-dt * 6);
+        }
+        return e * this.bump;
+    }
+
     /** t 时刻的车身位移：先往下一沉，再阻尼回弹，横向带一点。 */
     private shakeAt(t: number): [number, number] {
         let x = 0, y = 0;

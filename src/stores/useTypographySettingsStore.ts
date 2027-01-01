@@ -111,7 +111,10 @@ const readStoredFontWeight = (key: string): number | null => {
     if (typeof window === 'undefined') return null;
 
     const saved = localStorage.getItem(key);
-    if (saved === null) return null;
+    // An empty (or blank) value means "no weight chosen", so the mode's own default applies.
+    // Number('') is 0, which normalizeFontWeight would clamp up to 100: a blank would silently
+    // become a concrete weight, and that value then travels in the appearance config / bundle.
+    if (saved === null || saved.trim() === '') return null;
 
     return normalizeFontWeight(Number(saved));
 };
@@ -284,6 +287,7 @@ export const useTypographySettingsStore = create<TypographySettingsState>((set, 
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'subtitleHidden' : 'subtitleShown')),
+            channel: 'setting:hide_player_translation_subtitle',
         });
     },
     handleToggleShowSubtitleTranslation: (enable) => {
@@ -296,6 +300,7 @@ export const useTypographySettingsStore = create<TypographySettingsState>((set, 
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'translationShown' : 'translationHidden')),
+            channel: `setting:${SUBTITLE_CONTENT_MODE_STORAGE_KEY}`,
         });
     },
     handleSetSubtitleContentMode: (subtitleContentMode) => {
@@ -308,6 +313,7 @@ export const useTypographySettingsStore = create<TypographySettingsState>((set, 
         setStatusMessage({
             type: 'info',
             text: i18n.t(`notifications.subtitleMode.${subtitleContentMode}`),
+            channel: `setting:${SUBTITLE_CONTENT_MODE_STORAGE_KEY}`,
         });
     },
     handleSetSubtitleOverlayLayout: (layout) => {
@@ -403,6 +409,7 @@ export const useTypographySettingsStore = create<TypographySettingsState>((set, 
             setStatusMessage({
                 type: 'success',
                 text: i18n.t('notifications.fontEnabled', { fontName: meta.label || meta.family }),
+                channel: 'setting:lyrics_custom_font',
             });
 
             return { ok: true };
@@ -410,7 +417,7 @@ export const useTypographySettingsStore = create<TypographySettingsState>((set, 
             const message = error instanceof Error && error.message
                 ? error.message
                 : i18n.t('notifications.fontUploadFailed');
-            setStatusMessage({ type: 'error', text: message });
+            setStatusMessage({ type: 'error', text: message, channel: 'setting:lyrics_custom_font' });
 
             return { ok: false, error: message };
         }

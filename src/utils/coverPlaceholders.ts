@@ -13,7 +13,7 @@ const getDisplayText = (label: string, fallback: string) => {
     if (words.length >= 2) {
         return words
             .slice(0, 2)
-            .map(word => word.charAt(0).toUpperCase())
+            .map(word => Array.from(word)[0].toUpperCase())
             .join('');
     }
 

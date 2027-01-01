@@ -41,13 +41,18 @@ export type BitSweepState = 'unsung' | 'sung' | 'trail' | 'head';
  * 扫描类动效（反白块扫描、电子束灼烧）里第 i 个字的状态：正在唱的字是 head，紧挨着它前面的是 trail
  * （只有电子束有拖尾，反白块里它就是 sung），更前面的 sung，后面的 unsung。整句唱完就全是 sung。
  */
-export const bitSweepState = (timeline: GraphemeTiming[], time: number, index: number, withTrail: boolean): BitSweepState => {
+export const bitSweepHead = (timeline: GraphemeTiming[], time: number) => {
     const last = timeline.at(-1);
-    if (!last || time >= last.endTime) return 'sung';
+    if (!last || time >= last.endTime) return null;
     let head = -1;
     for (let i = 0; i < timeline.length; i += 1) {
         if (timeline[i].startTime <= time) head = i;
     }
+    return head;
+};
+
+export const bitSweepState = (head: number | null, index: number, withTrail: boolean): BitSweepState => {
+    if (head === null) return 'sung';
     if (index > head) return 'unsung';
     if (index === head) return 'head';
     if (index === head - 1 && withTrail) return 'trail';

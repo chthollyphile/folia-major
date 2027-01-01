@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LyricData } from '@/types';
 import { PlayerState } from '@/types';
-import { currentTime, handoffLyricCurrentTime, lyricCurrentTime } from '@/stores/motionSignals';
+import { audioBands, audioPower, currentTime, handoffLyricCurrentTime, lyricCurrentTime, spectrum } from '@/stores/motionSignals';
 import { setCurrentLineIndex } from '@/stores/usePlaybackStore';
 import { usePlaybackVisualizerBridge } from '@/components/app/playback/bridges/usePlaybackVisualizerBridge';
 import { buildObsBrowserSourceClock, resolveObsBrowserSourceClockTime } from '@/utils/obsBrowserSource';
@@ -104,6 +104,61 @@ beforeEach(() => {
     vi.stubGlobal('window', { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
 });
 afterEach(() => { env.cleanup.forEach(fn => fn()); vi.unstubAllGlobals(); });
+
+describe('playback visualizer spectrum', () => {
+    const sample = (sampleRate: number, bins: Uint8Array) => {
+        const analyser = {
+            context: { sampleRate },
+            fftSize: bins.length * 2,
+            frequencyBinCount: bins.length,
+            getByteFrequencyData: (target: Uint8Array) => target.set(bins),
+        } as AnalyserNode;
+        mount(audio('file:///music/song.flac'), null, { analyserRef: { current: analyser } });
+        frame();
+    };
+
+    it.each([[44100, 2048], [48000, 2048], [96000, 2048], [48000, 4096]])(
+        'reads bass and low mids in Hz at %i Hz with a %i point FFT',
+        (sampleRate, fftSize) => {
+            const bins = Uint8Array.from({ length: fftSize / 2 }, (_, index) => {
+                const hz = index * sampleRate / fftSize;
+                if (hz >= 20 && hz < 150) return 204;
+                if (hz >= 150 && hz < 400) return 102;
+                return 0;
+            });
+            sample(sampleRate, bins);
+            expect(spectrum.get()).toEqual(bins);
+            expect(audioBands.bass.get()).toBeCloseTo(255 * 0.8 ** 1.8);
+            expect(audioBands.lowMid.get()).toBeCloseTo(255 * 0.4 ** 2);
+            expect(audioPower.get()).toBeCloseTo(255 * 0.6 ** 3);
+            expect(audioBands.mid.get()).toBe(0);
+        },
+    );
+
+    it('assigns shared edges to the upper band and keeps the mid/vocal overlap', () => {
+        // 25 Hz per bin. Include DC and the excluded 12 kHz edge to catch leakage.
+        const bins = new Uint8Array(1024);
+        for (const hz of [0, 150, 400, 1000, 3500, 12000]) bins[hz / 25] = 255;
+        sample(51200, bins);
+        expect(audioBands.bass.get()).toBe(0);
+        expect(audioBands.lowMid.get()).toBeCloseTo(255 * (1 / 10) ** 2, 7);
+        expect(audioBands.mid.get()).toBeCloseTo(255 * (2 / 32) ** 2, 7);
+        expect(audioBands.vocal.get()).toBeCloseTo(255 * (1 / 100) ** 1.5, 7);
+        expect(audioBands.treble.get()).toBeCloseTo(255 * (1 / 340) ** 2, 7);
+    });
+
+    it('averages only available treble bins below Nyquist', () => {
+        sample(8000, new Uint8Array(256).fill(255));
+        expect(audioBands.treble.get()).toBe(255);
+    });
+
+    it('reports zero when no bin falls inside a band', () => {
+        sample(192000, new Uint8Array(16).fill(255));
+        expect(audioBands.bass.get()).toBe(0);
+        expect(audioPower.get()).toBe(0);
+        expect(audioBands.treble.get()).toBe(255);
+    });
+});
 
 describe('preview lyric clock consumers', () => {
     it('aligns main and OBS at 31.5 s without changing the 2 s media position or 500 ms manual offset', () => {

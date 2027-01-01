@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/bravaisSettingsGroup.spec.ts
 // 界面设置的「Bravais 墙面」分组（2026-10-09，用户要求 bravais 独有的设置都整理到这里）：
@@ -12,7 +12,7 @@ test.use({ screenshot: 'only-on-failure' });
 
 const bootHome = async (page: Page, suite: 'bravais' | 'grid') => {
     // 保留真实的 matchMedia：设置弹窗的宽版布局（侧栏 + 内容列）按 (min-width: 768px) 分支，桩会把它算成窄版。
-    await installBaseState(page, { neteaseMode: 'guest', preserveNativeMediaQueries: true });
+    await installBaseState(page, { kugouMode: 'guest', preserveNativeMediaQueries: true });
     await page.addInitScript((suiteId) => {
         localStorage.setItem('library_suite', suiteId);
         // 打开设置弹窗要这两个桥接方法（与 bravaisVisualizerMount 同一份最小桥）。
@@ -21,7 +21,7 @@ const bootHome = async (page: Page, suite: 'bravais' | 'grid') => {
             getCacheDirectory: async () => ({ path: '', isDefault: true }),
         });
     }, suite);
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
 

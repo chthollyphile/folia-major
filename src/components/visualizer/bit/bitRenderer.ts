@@ -97,23 +97,29 @@ export class BitRenderer {
         const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
         if (!gl) throw new Error('bit: WebGL2 unavailable');
         this.gl = gl;
-        this.geometry = createBitGeometry(gl);
-        this.atlas = createBitGlyphAtlas(gl, glyphFontStack);
-        const skyProgram = createBitProgram(gl, BIT_SKY_VS, BIT_SKY_FS);
-        const buildingProgram = createBitProgram(gl, BIT_BUILDING_VS, BIT_BUILDING_FS);
-        const groundProgram = createBitProgram(gl, BIT_GROUND_VS, BIT_GROUND_FS);
-        const brightProgram = createBitProgram(gl, BIT_SKY_VS, BIT_BRIGHT_FS);
-        const blurProgram = createBitProgram(gl, BIT_SKY_VS, BIT_BLUR_FS);
-        const compositeProgram = createBitProgram(gl, BIT_SKY_VS, BIT_COMPOSITE_FS);
-        const orbProgram = createBitProgram(gl, BIT_ORB_VS, BIT_ORB_FS);
-        this.programs = [skyProgram, buildingProgram, groundProgram, brightProgram, blurProgram, compositeProgram, orbProgram];
-        this.sky = { program: skyProgram, u: getBitUniforms(gl, skyProgram, SKY_UNIFORMS) };
-        this.building = { program: buildingProgram, u: getBitUniforms(gl, buildingProgram, BUILDING_UNIFORMS) };
-        this.ground = { program: groundProgram, u: getBitUniforms(gl, groundProgram, GROUND_UNIFORMS) };
-        this.orb = { program: orbProgram, u: getBitUniforms(gl, orbProgram, ORB_UNIFORMS) };
-        this.bright = { program: brightProgram, uTex: gl.getUniformLocation(brightProgram, 'uTex') };
-        this.blur = { program: blurProgram, uTex: gl.getUniformLocation(blurProgram, 'uTex'), uDir: gl.getUniformLocation(blurProgram, 'uDir') };
-        this.composite = { program: compositeProgram, u: getBitUniforms(gl, compositeProgram, ['uScene', 'uBloom', 'uBloomStrength', 'uTime'] as const) };
+        try {
+            this.geometry = createBitGeometry(gl);
+            this.atlas = createBitGlyphAtlas(gl, glyphFontStack);
+            const skyProgram = createBitProgram(gl, BIT_SKY_VS, BIT_SKY_FS);
+            const buildingProgram = createBitProgram(gl, BIT_BUILDING_VS, BIT_BUILDING_FS);
+            const groundProgram = createBitProgram(gl, BIT_GROUND_VS, BIT_GROUND_FS);
+            const brightProgram = createBitProgram(gl, BIT_SKY_VS, BIT_BRIGHT_FS);
+            const blurProgram = createBitProgram(gl, BIT_SKY_VS, BIT_BLUR_FS);
+            const compositeProgram = createBitProgram(gl, BIT_SKY_VS, BIT_COMPOSITE_FS);
+            const orbProgram = createBitProgram(gl, BIT_ORB_VS, BIT_ORB_FS);
+            this.programs = [skyProgram, buildingProgram, groundProgram, brightProgram, blurProgram, compositeProgram, orbProgram];
+            this.sky = { program: skyProgram, u: getBitUniforms(gl, skyProgram, SKY_UNIFORMS) };
+            this.building = { program: buildingProgram, u: getBitUniforms(gl, buildingProgram, BUILDING_UNIFORMS) };
+            this.ground = { program: groundProgram, u: getBitUniforms(gl, groundProgram, GROUND_UNIFORMS) };
+            this.orb = { program: orbProgram, u: getBitUniforms(gl, orbProgram, ORB_UNIFORMS) };
+            this.bright = { program: brightProgram, uTex: gl.getUniformLocation(brightProgram, 'uTex') };
+            this.blur = { program: blurProgram, uTex: gl.getUniformLocation(blurProgram, 'uTex'), uDir: gl.getUniformLocation(blurProgram, 'uDir') };
+            this.composite = { program: compositeProgram, u: getBitUniforms(gl, compositeProgram, ['uScene', 'uBloom', 'uBloomStrength', 'uTime'] as const) };
+        } catch (error) {
+            // 初始化失败时还没有完整的资源表，释放整个专用上下文。
+            if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+            throw error;
+        }
     }
 
     /** 画布像素尺寸变了才重建离屏缓冲：倒影 26%、泛光 35% 分辨率。 */

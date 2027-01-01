@@ -314,6 +314,57 @@ describe('removing an entry from a local playlist', () => {
     });
 });
 
+describe('removing several entries from a local playlist at once', () => {
+    it('writes them in one call, drops them from the resource and refreshes once', async () => {
+        const tracks = [localSong('a'), localSong('b'), localSong('c'), localSong('d')];
+        const resource = createStaticCollectionResource('k', tracks);
+        const { controller, port } = setup({ descriptor: localPlaylist, resource });
+
+        expect(await controller.removeEntries([entryIn(resource, 0), entryIn(resource, 2)])).toEqual({ ok: true });
+        expect(port.local.removePlaylistSongs).toHaveBeenCalledTimes(1);
+        expect(port.local.removePlaylistSongs).toHaveBeenCalledWith('pl-1', ['local:a', 'local:c']);
+        expect(ids(resource.getSnapshot().tracks)).toEqual(['local-b', 'local-d']);
+        expect(port.local.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('is busy as a whole while one of them is still being removed, and writes nothing', async () => {
+        const tracks = [localSong('a'), localSong('b'), localSong('c')];
+        const resource = createStaticCollectionResource('k', tracks);
+        const upstream = deferred<void>();
+        const port = fakePort();
+        port.local.removePlaylistSongs = vi.fn(() => upstream.promise);
+        const { controller } = setup({ descriptor: localPlaylist, resource, port });
+
+        const first = controller.removeEntry(entryIn(resource, 1));
+        expect(await controller.removeEntries([entryIn(resource, 0), entryIn(resource, 1)])).toEqual({ ok: false, reason: 'busy' });
+        expect(port.local.removePlaylistSongs).toHaveBeenCalledTimes(1);
+        upstream.resolve();
+        expect(await first).toEqual({ ok: true });
+    });
+
+    it('marks every entry pending until the write comes back', async () => {
+        const resource = createStaticCollectionResource('k', [localSong('a'), localSong('b')]);
+        const upstream = deferred<void>();
+        const port = fakePort();
+        port.local.removePlaylistSongs = vi.fn(() => upstream.promise);
+        const { controller } = setup({ descriptor: localPlaylist, resource, port });
+
+        const pending = controller.removeEntries([entryIn(resource, 0), entryIn(resource, 1)]);
+        expect([...controller.getSnapshot().pendingEntryKeys].sort()).toEqual([entryIn(resource, 0).entryKey, entryIn(resource, 1).entryKey].sort());
+        upstream.reject(new Error('read-only'));
+        expect(await pending).toMatchObject({ ok: false, reason: 'failed' });
+        expect(controller.getSnapshot().pendingEntryKeys).toEqual([]);
+        expect(ids(resource.getSnapshot().tracks)).toEqual(['local-a', 'local-b']);
+    });
+
+    it('is unsupported outside Folia playlists', async () => {
+        const resource = await navidromeResource([naviSong('a'), naviSong('b')]);
+        const { controller, port } = setup({ descriptor: naviPlaylist, resource });
+        expect(await controller.removeEntries([entryIn(resource, 0)])).toEqual({ ok: false, reason: 'unsupported' });
+        expect(port.navidrome.removePlaylistSongs).not.toHaveBeenCalled();
+    });
+});
+
 describe('removing an entry from a Navidrome playlist', () => {
     it('sends the raw index of that one duplicate and removes only it', async () => {
         const resource = await navidromeResource([naviSong('a'), naviSong('b'), naviSong('a'), naviSong('c')]);

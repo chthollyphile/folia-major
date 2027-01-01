@@ -1,7 +1,7 @@
 // src/utils/clickThroughUnlockHotspot.ts
 // Geometry of the hover hotspot that temporarily lifts `setIgnoreMouseEvents` while click-through is
 // on, so the unlock button (AppShell) stays clickable. The main process polls the cursor against the
-// same rectangle (`MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT` in electron/main.cjs), so the two
+// same rectangle (`MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT` in electron/mainWindowClickThrough.cjs), so the two
 // constants must stay identical.
 //
 // The unlock button sits at `right-[180px]` normally and at `right-[224px]` while the titlebar shows

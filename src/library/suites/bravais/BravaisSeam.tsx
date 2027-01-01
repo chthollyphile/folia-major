@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, type RefObject } from 'react';
-import { motion, type MotionValue } from 'framer-motion';
+import { motion, useTransform, type MotionStyle, type MotionValue } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import type { BravaisLayer } from './bravaisLayer';
 import type { BravaisHomeShortcut } from './bravaisHomeModels';
@@ -82,6 +82,8 @@ const BravaisSeam: React.FC<BravaisSeamProps> = ({
     const currentLayerKeyRef = useRef<string | null>(null);
     currentLayerKeyRef.current = currentLayer?.key ?? null;
     const currentLayerKey = useCallback(() => currentLayerKeyRef.current, []);
+    // 安全区同时写成 CSS 变量，给只想借一部分安全区的排版用（首页宽信息条，bravaisHomeWide.css）。
+    const bottomVar = useTransform(bottomPx, value => `${value}px`);
     return (
         <>
             {/* 轨道：缝的平移在它身上、它自己成合成层；倾斜落定后缝的旋转画进这一层，字不会被当成图片转糊（seamTransforms）。 */}
@@ -98,7 +100,7 @@ const BravaisSeam: React.FC<BravaisSeamProps> = ({
                     <div ref={contentRef} className="bravais-seam-content" style={row ? { height: width, marginTop: -width / 2 } : { width, marginLeft: -width / 2 }}>
                         <motion.div
                             className="bravais-seam-body"
-                            style={{ paddingBottom: bottomPx }}
+                            style={{ paddingBottom: bottomPx, '--bravais-seam-bottom': bottomVar } as unknown as MotionStyle}
                             inert={hideLeaving}
                             aria-hidden={hideLeaving || undefined}
                             data-bravais-seam-leaving={hideLeaving || undefined}

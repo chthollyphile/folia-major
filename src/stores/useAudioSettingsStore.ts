@@ -56,7 +56,7 @@ export const playbackReportStorageKey = (providerId: string): string => (
 /*
  * The stored listening report setting of `providerId`, read and written here only. The new keys are spelt
  * `PLAYBACK_REPORT_KEY_PREFIX + providerId` at the call, which is how the storage key registry
- * (dev/dedicatus/storageKeys.mjs, D507) reads a key with a variable part: as `folia_playback_report:*`.
+ * (src/services/settingsTransfer/settingDestinations.ts, D507) reads a key with a variable part: as `folia_playback_report:*`.
  */
 const readStoredPlaybackReport = (providerId: string): boolean => {
     const legacyKey = LEGACY_PLAYBACK_REPORT_KEYS[providerId];
@@ -85,6 +85,12 @@ export const AUTO_SKIP_UNPLAYABLE_KEY = 'folia_auto_skip_unplayable';
  * （components/app/playback/shuffle）。关着时洗牌与原来一样。默认关。
  */
 export const SHUFFLE_ROUND_NO_REPEAT_KEY = 'folia_shuffle_round_no_repeat';
+
+/**
+ * 集合里开着筛选时点一首歌：开着只把筛出的歌放进队列；关着（默认）放整个集合的可播放曲目，从点的这首开始。
+ * 筛选只是临时缩小显示，「播放全部 / 随机 / 入队」这类批量操作照旧只作用于筛出的歌，不看这个开关。
+ */
+export const TRACK_CLICK_FILTERED_QUEUE_KEY = 'folia_track_click_filtered_queue';
 
 /**
  * Folium 1.7: the equalizer curve a mod put in place over the listener's own sound (utils/audioEqualizerModCurve.ts),
@@ -251,6 +257,8 @@ export type AudioSettingsState = {
     autoSkipUnplayable: boolean;
     /** Shuffle in rounds: songs heard this round go after the rest; a finished round reshuffles under list loop. Off by default. */
     shuffleRoundNoRepeat: boolean;
+    /** With a collection filtered, clicking a song queues only the filtered songs instead of the whole collection. Off by default. */
+    trackClickPlaysFilteredOnly: boolean;
     audioOutputDeviceId: string;
     /** The listener's own sound, always: a mod's curve is never written into it. */
     audioEqualizerSettings: AudioEqualizerSettings;
@@ -277,6 +285,7 @@ export type AudioSettingsState = {
     handleTogglePlaybackFade: (enable: boolean) => void;
     handleToggleAutoSkipUnplayable: (enable: boolean) => void;
     handleToggleShuffleRoundNoRepeat: (enable: boolean) => void;
+    handleToggleTrackClickPlaysFilteredOnly: (enable: boolean) => void;
     handleSetAudioOutputDeviceId: (deviceId: string) => void;
     /*
      * The equalizer actions below return whether anything changed: the listener's settings they leave
@@ -368,6 +377,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     // Off unless asked for: skipping a song the listener picked is not something to do by default.
     autoSkipUnplayable: getStoredBoolean(AUTO_SKIP_UNPLAYABLE_KEY, false),
     shuffleRoundNoRepeat: getStoredBoolean(SHUFFLE_ROUND_NO_REPEAT_KEY, false),
+    trackClickPlaysFilteredOnly: getStoredBoolean(TRACK_CLICK_FILTERED_QUEUE_KEY, false),
     audioOutputDeviceId: readStoredAudioOutputDeviceId(),
     audioEqualizerSettings: initialAudioEqualizerSettings,
     audioEqualizerModCurve: readStoredAudioEqualizerModCurve(initialAudioEqualizerSettings),
@@ -402,6 +412,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (behavior === 'next' ? 'queueInsertNext' : 'queueAppend')),
+            channel: 'setting:queue_add_behavior',
         });
     },
     handleToggleAutoPlayOnLaunch: (enable) => {
@@ -410,6 +421,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'autoPlayOnLaunchOn' : 'autoPlayOnLaunchOff')),
+            channel: `setting:${AUTO_PLAY_ON_LAUNCH_KEY}`,
         });
     },
     handleToggleTranscodeFallback: (enable) => {
@@ -431,6 +443,10 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
     handleToggleShuffleRoundNoRepeat: (enable) => {
         setStoredBoolean(SHUFFLE_ROUND_NO_REPEAT_KEY, enable);
         set({ shuffleRoundNoRepeat: enable });
+    },
+    handleToggleTrackClickPlaysFilteredOnly: (enable) => {
+        setStoredBoolean(TRACK_CLICK_FILTERED_QUEUE_KEY, enable);
+        set({ trackClickPlaysFilteredOnly: enable });
     },
     handleSetAudioOutputDeviceId: (deviceId) => {
         set({ audioOutputDeviceId: deviceId });
@@ -513,6 +529,16 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         if (typeof window !== 'undefined') {
             localStorage.setItem('player_volume', String(val));
         }
+        // 静音中把音量调到 0 以上就是解除静音（和键盘音量键、命令面板的音量加减同一条规矩）：
+        // 不然静音里拖音量条，音量记上去了 isMuted 还在，输出按 getTargetPlaybackVolume 仍是 0，
+        // 界面显示静音、滑杆回弹，预览留下的 gain 却让声音真的在放。
+        // 音量变化和解除静音要落在同一次 set 里：订阅方（folium 的 hostEvents）是同步派发的，
+        // 分两次 set 会让模组收到一个从未存在过的中间状态（旧音量 + 已解除静音）。
+        if (val > 0 && get().isMuted) {
+            setStoredBoolean('player_is_muted', false);
+            set({ volume: val, isMuted: false });
+            return;
+        }
         set({ volume: val });
     },
     // The toggles below delegate to these setters, so persistence and the toast live in one place
@@ -539,7 +565,7 @@ export const useAudioSettingsStore = create<AudioSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'success',
             text: i18n.t(`player.${loopModeKey}`),
-            nonce: Date.now(),
+            channel: 'play-mode',
         });
     },
     handleToggleLoopMode: (isFmMode = false) => {

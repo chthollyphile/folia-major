@@ -27,6 +27,38 @@ export const buildLocalLibraryIndex = (
   };
 };
 
+const cachedIndexes = new WeakMap<readonly LocalLibraryAssignment[], {
+  entities: readonly LocalLibraryEntity[];
+  entityCount: number;
+  assignmentCount: number;
+  index: LocalLibraryIndex;
+}>();
+
+/**
+ * The index of a catalog read once and then only read (getLocalLibraryCatalogSnapshot, the useLocalLibraryCatalog
+ * state): built on the first ask and kept with the catalog's arrays, so the display paths that each ask for it (a play,
+ * every song of a restored queue, a page of search results) index a large library once and not once per song. Arrays
+ * that grew or shrank since are indexed again; a catalog built up in place (an import, a migration) uses
+ * buildLocalLibraryIndex.
+ */
+export const getLocalLibraryIndex = (
+  entities: LocalLibraryEntity[],
+  assignments: LocalLibraryAssignment[],
+): LocalLibraryIndex => {
+  const cached = cachedIndexes.get(assignments);
+  if (
+    cached
+    && cached.entities === entities
+    && cached.entityCount === entities.length
+    && cached.assignmentCount === assignments.length
+  ) {
+    return cached.index;
+  }
+  const index = buildLocalLibraryIndex(entities, assignments);
+  cachedIndexes.set(assignments, { entities, entityCount: entities.length, assignmentCount: assignments.length, index });
+  return index;
+};
+
 export const followEntityRedirect = (
   entityId: string,
   entitiesById: Map<string, LocalLibraryEntity>,

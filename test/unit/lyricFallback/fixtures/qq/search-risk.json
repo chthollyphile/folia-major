@@ -1,0 +1,82 @@
+{
+  "code": 0,
+  "ts": 1797085666381,
+  "start_ts": 1797085666375,
+  "traceid": "2ddc397210b8b9f1",
+  "request": {
+    "code": 2001,
+    "data": {
+      "body": {
+        "direct_group": {
+          "extra_info": {
+            "content": "",
+            "search_ext": "",
+            "tjreport": ""
+          },
+          "lateral_list": [],
+          "region": "zhida",
+          "show_pattern": 0,
+          "title": "",
+          "vertical_list": []
+        },
+        "gedantip": {
+          "tab": 0,
+          "tip": ""
+        },
+        "head": "",
+        "item_album": [],
+        "item_audio": [],
+        "item_mv": [],
+        "item_song": [],
+        "item_songlist": [],
+        "multi_extern_info": {
+          "is_show": 0,
+          "restype": "",
+          "selectors": [],
+          "show_num": 0,
+          "show_rows": 0,
+          "style": 0
+        },
+        "qc": [],
+        "showMore": 0,
+        "showMoreText": "",
+        "showMoreUrl": "",
+        "singer": [],
+        "subtab_infos": []
+      },
+      "code": 0,
+      "feedbackURL": "",
+      "meta": {
+        "cid": "",
+        "curpage": 1,
+        "dir": "L",
+        "display_order": [],
+        "ein": 3,
+        "estimate_sum": 1065,
+        "expid": "",
+        "feedbackPlaceId": "",
+        "is_filter": -12,
+        "next_page_start": {},
+        "nextpage": -1,
+        "perpage": 3,
+        "query": "晴天 周杰伦",
+        "report_info": {
+          "items": {}
+        },
+        "result_trustworthy": 1,
+        "ret": 0,
+        "safetyType": 0,
+        "safetyUrl": "",
+        "searchid": "",
+        "sid": "",
+        "sin": 0,
+        "step_rela_syntax_tree": {},
+        "sum": 0,
+        "tab_list": [],
+        "uid": "0",
+        "v": 1003006
+      },
+      "ver": 0
+    }
+  }
+}

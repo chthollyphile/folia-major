@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp, svgDataUrl } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp, svgDataUrl } from './helpers/appFixtures';
 
 // test/ui/bravaisToolsPanel.spec.ts
 // bravais 右下角工具面板在真实应用里的接线（设计稿 §7.5「浮层控件」）：快捷动作经墙面工具宿主（App 的 useAppWallToolsHost）落到命令面板的
@@ -15,12 +15,12 @@ const panel = (page: Page) => page.getByRole('menu', { name: 'Wall tools', exact
 const quick = (page: Page, id: string) => panel(page).locator(`[data-wall-tools-quick="${id}"]`);
 
 const boot = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     await page.addInitScript(() => {
         localStorage.setItem('library_suite', 'bravais');
         localStorage.setItem('player_volume', '0.5');
     });
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
     await expect(stage(page)).toHaveAttribute('data-bravais-layer', /^home:/, { timeout: 20_000 });
     await expect(stage(page)).not.toHaveAttribute('data-bravais-settling', /.*/, { timeout: 15_000 });
@@ -112,7 +112,7 @@ test('[bravais] the queue island reorders the real queue by drag and plays a son
     await expect.poll(async () => (await queueIds(page)).slice(0, 6)).toEqual([7000, 7002, 7003, 7004, 7001, 7005]);
     await expect(panel(page)).toBeVisible();
 
-    // 点一首：经应用的 playSong 换歌（mock 的访客网易云解析不出地址，currentSong 不一定换得过去，所以认 playSong 的日志），
+    // 点一首：经应用的 playSong 换歌（这些歌没写平台，按网易云算，网页版已经没有它，解析不出地址，currentSong 不一定换得过去，所以认 playSong 的日志），
     // 但留在首页（不跳播放页），面板与浮岛都还开着。
     const played: string[] = [];
     page.on('console', message => {

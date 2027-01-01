@@ -12,7 +12,7 @@ import type { LibraryNavigationContext } from '../../core/suite/suite.contract';
 // B8 起歌手页也由 bravais 渲染（10 个动作）；B8 当时账户仍回退 grid，B10 起账户也由 bravais 渲染（见下一行）。
 // B9 起首页五个页签都铺墙，声明 grid 的全部 15 个首页动作（见 HOME_ACTIONS）；后来探索页卡片上的两个只有 bravais 声明（共 17 个）。
 // B10 起账户也由 bravais 渲染（登录与确认在缝里，见 ACCOUNT_ACTIONS），不再回退 grid 的登录弹窗。
-// 本文件只能静态 import react（test/unit/library/suiteEntries.test.ts）：组件与 stage 一律 React.lazy，
+// 本文件只能静态 import react（Dedicatus D309）：组件与 stage 一律 React.lazy，
 // 没选 bravais 的人不加载它的任何 chunk。
 
 /**
@@ -55,8 +55,8 @@ const BravaisArtist = React.lazy(() => import('./BravaisArtist'));
 // 集合页（B7 齐了 grid 的 23 个，入口见设计稿 §10.2）：聚焦卡主按钮（播放 / 入队）、文字链接（专辑 / 歌手）与「⋯」
 // （移出 / 不喜欢、手动匹配、加入歌单）；缝里的播放全部 / 入队、过滤输入位（缝自己的，墙上直接打字）、收藏星标、元数据行的续传、
 // 每日推荐的日期步进、「列表」（面板工具行里的排序）与「⋯ 更多」（重新拉取、改名、删除、重扫、导出、实体信息、
-// 整理歌曲信息、加入歌单）；改名 / 删除确认 / 加入歌单选择与新建是缝的表单态。grid 的三个局部动作不声明：
-// 信息面板 → 缝等级、曲目侧栏 → 列表面板（外观动作 list）、编辑模式 → 改名表单态。
+// 整理歌曲信息、加入歌单）；改名 / 删除确认 / 加入歌单选择与新建是缝的表单态。grid 的三个局部动作里两个不声明：
+// 信息面板 → 缝等级、曲目侧栏 → 列表面板（外观动作 list）；编辑模式声明了，是 Folia 歌单的删除模式（「⋯ 更多」里也有）。
 const COLLECTION_ACTIONS: readonly LibraryActionId[] = [
     'play',
     'enqueue',
@@ -226,7 +226,8 @@ const bravais: LibrarySuiteManifest = {
     stageWallHandoff: true,
     surfaces: {
         home: { component: BravaisHome, actions: HOME_ACTIONS },
-        collection: { component: BravaisCollection, actions: COLLECTION_ACTIONS },
+        // 局部动作只有网格的编辑模式（toggle-edit-mode）：在 bravais 里是 Folia 歌单的删除模式（useBravaisDeleteMode）。
+        collection: { component: BravaisCollection, actions: COLLECTION_ACTIONS, extraActions: ['toggle-edit-mode'] },
         artist: { component: BravaisArtist, actions: ARTIST_ACTIONS },
     },
     chromeActions: CHROME_ACTIONS,

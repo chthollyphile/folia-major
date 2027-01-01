@@ -27,7 +27,7 @@ describe('repairFlacMetadata', () => {
         const repaired = await repairFlacMetadata(source, true);
         const parsed = await parseBlob(repaired);
         expect(parsed.common.picture?.[0]).toMatchObject({ type: 'Other', format: 'image/png', data: png });
-        expect(parsed.common).toMatchObject({ title: 'Recovered Title', artist: 'Local Artist', album: 'Local Album', replaygain_track_gain: { dB: -6.5 } });
+        expect(parsed.common).toMatchObject({ title: 'Recovered Title', artist: 'Local Artist', album: 'Local Album', replayGainTrackGain: { dB: -6.5 } });
         expect(parsed.common.lyrics?.[0].syncText?.[0]).toMatchObject({ text: 'Recovered lyric' });
         expect(parsed.format.duration).toBe(10);
         expect(new Uint8Array(await repaired.slice(-audio.length).arrayBuffer())).toEqual(audio);

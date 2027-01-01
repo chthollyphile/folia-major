@@ -173,7 +173,6 @@ const Carousel3D: React.FC<Carousel3DProps> = ({
         return () => observer.disconnect();
     }, []);
 
-    // Touch Handling
     const handleTouchStart = (e: React.TouchEvent) => {
         touchStartX.current = e.targetTouches[0].clientX;
     };

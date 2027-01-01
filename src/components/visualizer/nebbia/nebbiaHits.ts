@@ -3,7 +3,9 @@ import type { NebbiaGlassMotion } from './nebbiaDrops';
 import type { NebbiaSegments } from './nebbiaSegments';
 import { lineRect, type LaidLine } from './nebbiaScene';
 import { createVisualizerRng, mixVisualizerSeed } from '../visualizerSeedHash';
-import { VOCAL_FPS, type VocalEnvelope } from '../../../services/analysis/vocalEnvelope';
+import { VOCAL_FPS, vocalEnvelopeEnergy, type VocalEnvelope } from '../../../services/analysis/vocalEnvelope';
+
+export { vocalEnvelopeEnergy };
 
 // src/components/visualizer/nebbia/nebbiaHits.ts
 // 雨点打在玻璃上，跟人声走：
@@ -23,41 +25,6 @@ export interface Hit { t: number; x: number; y: number; R: number; big: boolean;
 
 /** 一格 20 毫秒，正好是人声包络的一帧。 */
 const BUCKET = 1 / VOCAL_FPS;
-
-/** 升序数组里第一个不小于 v 的位置。 */
-const lowerBound = (sorted: number[], v: number) => {
-    let lo = 0, hi = sorted.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < v) lo = m + 1; else hi = m; }
-    return lo;
-};
-
-/**
- * 人声轨逐帧能量 0..1：按 ±1.5 秒内唱着的帧（高于 top − 28 dB）的 10%–95% 范围归一，再 ^1.2。按包络缓存。
- * 窗口是一个随帧滑动的有序数组，进一帧插一个、出一帧删一个，不再每帧重排（结果逐位相同）。
- */
-const energies = new WeakMap<VocalEnvelope, Float32Array>();
-export const vocalEnvelopeEnergy = (env: VocalEnvelope): Float32Array => {
-    const known = energies.get(env);
-    if (known) return known;
-    const { db, top, fps } = env;
-    const n = db.length, reach = Math.round(1.5 * fps), floor = top - 28;
-    const e = new Float32Array(n);
-    // 帧 i 的窗口是 [i − reach, i + reach)
-    const win: number[] = [];
-    for (let j = 0; j < Math.min(n, reach); j += 1) if (db[j] > floor) win.splice(lowerBound(win, db[j]), 0, db[j]);
-    for (let i = 0; i < n; i += 1) {
-        if (i > 0) {
-            const enter = i + reach - 1, leave = i - reach - 1;
-            if (enter < n && db[enter] > floor) win.splice(lowerBound(win, db[enter]), 0, db[enter]);
-            if (leave >= 0 && db[leave] > floor) win.splice(lowerBound(win, db[leave]), 1);
-        }
-        if (db[i] <= floor) continue;
-        const a = win[Math.floor(win.length * 0.1)], b = Math.max(a + 3, win[Math.floor(win.length * 0.95)]);
-        e[i] = clamp((db[i] - a) / (b - a)) ** 1.2;
-    }
-    energies.set(env, e);
-    return e;
-};
 
 /**
  * 整首歌唱得多响，乘在人声轨的小雨点密度上：上面的逐帧能量只看前后几秒的起伏，一首从头喊到尾的和轻声的慢歌

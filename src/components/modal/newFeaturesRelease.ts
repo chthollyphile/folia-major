@@ -1,4 +1,4 @@
-import { ListMusic, MessageSquareText, Puzzle, SlidersVertical, Sparkles, Store } from 'lucide-react';
+import { Images, Languages, Palette, PenLine, Snowflake } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 // src/components/modal/newFeaturesRelease.ts
@@ -18,14 +18,13 @@ type NewFeaturesRelease = {
 
 // Defines the current release's cards; their localized text lives under i18nKey in every locale.
 export const NEW_FEATURES_RELEASE: NewFeaturesRelease = {
-    i18nKey: 'releaseNotes.v0_8_2',
-    majorUpdate: { codename: 'Severance', servicePack: 2 },
+    i18nKey: 'releaseNotes.v0_8_6',
+    majorUpdate: { codename: 'Neve', servicePack: 1 },
     features: [
-        { id: 'sourceMods', icon: Puzzle },
-        { id: 'modMarket', icon: Store },
-        { id: 'foliaPlaylists', icon: ListMusic },
-        { id: 'moments', icon: MessageSquareText },
-        { id: 'stemMixer', icon: SlidersVertical },
-        { id: 'moreDetails', icon: Sparkles },
+        { id: 'miroSnow', icon: Snowflake },
+        { id: 'miroTranslation', icon: Languages },
+        { id: 'miroColors', icon: Palette },
+        { id: 'nebbiaGlass', icon: PenLine },
+        { id: 'modPreview', icon: Images },
     ],
 };

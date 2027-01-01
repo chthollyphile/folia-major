@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBodianApi } from 'bodian-music-api';
 import { omni } from '@/services/onlineMusic/omni';
-import { neteaseApi } from '../../../sources/netease/core/netease';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { requestQq, resetQqTransportRuntimeCache } from '../../../sources/qq/core/qqTransport';
 import type { LoginStep, LoginState } from '@/types/onlineMusic';
@@ -11,8 +10,6 @@ import { loginCaseOf, loginFailureFacts } from '@/services/onlineMusic/login/log
 import { failureNoteKey } from '@/components/login/window/loginView';
 import { setBuiltinSourceRpc } from '../helpers/builtinSources';
 import { answerQqBackend } from '../helpers/qqSource';
-import { answerNeteaseBackend, type NeteaseBackendStatusAnswer } from '../helpers/neteaseSource';
-import { noteNeteaseBackendStatus } from '../../../sources/netease/core';
 import { sourcesRegistry } from '@/mods/folium/registries/sources';
 import { registerWebSource as registerKugouWebSource } from '@/services/onlineMusic/web/kugou';
 import { registerWebSource as registerQqWebSource } from '@/services/onlineMusic/web/qq';
@@ -32,9 +29,6 @@ const { createWire } = require('../../helpers/bodianWire.cjs');
 const { createKugouApiBridge, normalizeBridgeError } = require('../../../sources/kugou/main/kugouApiBridge.cjs');
 const { BrowserSignInError } = require('../../../sources/ytm/main/browserSignIn.cjs');
 const { toErrorResult: ytmErrorResult } = require('../../../sources/ytm/main/errors.cjs');
-const { createLoginQrCheck } = require('../../../sources/netease/main/neteaseApiStartup.cjs');
-const neteaseQrKey = require('@neteasecloudmusicapienhanced/api/module/login_qr_key.js');
-const createNeteaseOption = require('@neteasecloudmusicapienhanced/api/util/option.js');
 
 // The facts and the case of a step that threw, and of a check that answered an error, put
 // together as the sign-in hook puts them together.
@@ -82,132 +76,6 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-});
-
-// NetEase's local service is the API in its source mod's main entry: the rpc `status` / `restart` answer for it here. A
-// running one's port is kept by the source until it is told of a change: each case forgets it.
-let neteaseBackendOff: (() => void) | null = null;
-const neteaseBackend = (answer: NeteaseBackendStatusAnswer = {}) => {
-    neteaseBackendOff?.();
-    const made = answerNeteaseBackend(answer);
-    neteaseBackendOff = made.off;
-    return made;
-};
-afterEach(() => {
-    neteaseBackendOff?.();
-    neteaseBackendOff = null;
-    noteNeteaseBackendStatus(null);
-});
-
-describe('NetEase', () => {
-    // The desktop app: the local service's port, or none while it is down.
-    const desktop = (port: number | null) => neteaseBackend({ port });
-
-    it('local-service-stopped: the local service is not listening', async () => {
-        desktop(null);
-        expect(await thrown('start', () => omni.startLogin('netease'))).toMatchObject({ id: 'local-service-stopped' });
-    });
-
-    it('unreachable: the local service could not start for want of the network, and is still down when asked again', async () => {
-        const down = { status: 'error', port: null, error: 'getaddrinfo ENOTFOUND interface.music.163.com', offline: true, updatedAt: 1 };
-        neteaseBackend(down);
-        expect((await thrown('start', () => omni.startLogin('netease'))).id).toBe('unreachable');
-    });
-
-    it('unreachable: the request does not get through', async () => {
-        desktop(35001);
-        vi.stubGlobal('fetch', offline());
-        expect((await thrown('start', () => omni.startLogin('netease'))).id).toBe('unreachable');
-        expect((await thrown('check', () => omni.checkLogin('netease', 'qr-key'))).id).toBe('unreachable');
-    });
-
-    it('unreachable: the local service is up and cannot reach NetEase, at the start and during the wait', async () => {
-        desktop(35001);
-        // How the package's util/request.js rejects a request that does not get through (2026-10-16 log, and run with DNS failing).
-        const notThrough = () => Promise.reject({ status: 502, body: { code: 502, msg: 'getaddrinfo ENOTFOUND interfacepc.music.163.com' }, cookie: [] });
-        // What the package's server.js answers the page for a module: a rejection with a body as it is, any other as 404.
-        const served = (module: (query: object, request: typeof notThrough) => Promise<{ status: number; body: unknown }>) => vi.fn(async () => {
-            const answer = await module({ key: 'qr-key', cookie: {} }, notThrough)
-                .catch((rejected: any) => (rejected?.body ? rejected : { status: 404, body: { code: 404, data: null, msg: 'Not Found' } }));
-            return Response.json(answer.body, { status: answer.status });
-        });
-        vi.stubGlobal('fetch', served(neteaseQrKey));
-        expect(await thrown('start', () => omni.startLogin('netease'))).toMatchObject({ id: 'unreachable', httpStatus: 502 });
-        // The check while the code waits: the local backend's 502 is a check that did not get through. The sign-in keeps
-        // checking (transient); once it gives up, the case is the same.
-        vi.stubGlobal('fetch', served(createLoginQrCheck(createNeteaseOption)));
-        const check = await omni.checkLogin('netease', 'qr-key');
-        expect(check).toMatchObject({ state: 'error', transient: true, failure: { httpStatus: 502, code: '502' } });
-        expect(await answered(async () => check)).toMatchObject({ id: 'unreachable', httpStatus: 502 });
-    });
-
-    it('unknown: the key request is answered with no key, and the sign-in stops at the start', async () => {
-        desktop(35001);
-        const asked = answers({ code: 200, data: {} });
-        vi.stubGlobal('fetch', asked);
-        expect((await thrown('start', () => omni.startLogin('netease'))).id).toBe('unknown');
-        // The picture for an empty key is not asked for.
-        expect(asked).toHaveBeenCalledOnce();
-    });
-
-    it('refused: the check answers a code that is none of 800 to 803, with NetEase\'s words', async () => {
-        desktop(35001);
-        vi.stubGlobal('fetch', answers({ code: 8821, message: '需要行为验证码验证' }));
-        expect(await answered(() => omni.checkLogin('netease', 'qr-key'))).toMatchObject({ id: 'refused', code: '8821', message: '需要行为验证码验证' });
-    });
-
-    it('unknown: an answer that cannot be read, and a check that answers neither code nor words', async () => {
-        desktop(35001);
-        vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad Gateway</html>', { status: 502 })));
-        expect((await thrown('start', () => omni.startLogin('netease'))).id).toBe('unknown');
-        vi.stubGlobal('fetch', answers({}));
-        expect((await answered(() => omni.checkLogin('netease', 'qr-key'))).id).toBe('unknown');
-    });
-
-    it('code-expired and expired-after-scan: the check answers 800', async () => {
-        desktop(35001);
-        vi.stubGlobal('fetch', answers({ code: 800, message: '二维码不存在或已过期' }));
-        expect(await omni.checkLogin('netease', 'qr-key')).toEqual({ state: 'expired' });
-        expect(waitedOut()).toBe('code-expired');
-        expect(waitedOut(false, true)).toBe('expired-after-scan');
-    });
-
-    it('no-answer: a sign-in request that is not answered in 20 s (the key, the picture, the check)', async () => {
-        vi.useFakeTimers();
-        desktop(35001);
-        const asked = silent();
-        vi.stubGlobal('fetch', asked);
-        expect(await unanswered('start', () => omni.startLogin('netease'), asked)).toMatchObject({
-            id: 'no-answer',
-        });
-        asked.mockImplementationOnce(async () => Response.json({ data: { unikey: 'qr-key' } }));
-        expect((await unanswered('start', () => omni.startLogin('netease'), asked)).id).toBe('no-answer');
-        expect(String(asked.mock.calls.at(-1)![0])).toContain('/login/qr/create');
-        expect((await unanswered('check', () => omni.checkLogin('netease', 'qr-key'), asked)).id).toBe('no-answer');
-    });
-
-    it('times the request only: the wait for the local service is not counted, and no other request is timed', async () => {
-        vi.useFakeTimers();
-        // The local service takes 30 s to start, and then answers at once.
-        const readyAt = Date.now() + 30_000;
-        neteaseBackend().status.mockImplementation(() => (Date.now() >= readyAt
-            ? { status: 'running', port: 35001, error: null, updatedAt: 2 }
-            : { status: 'starting', port: null, error: null, updatedAt: 1 }));
-        vi.stubGlobal('fetch', answers({ data: { unikey: 'qr-key', qrimg: 'qr.png' } }));
-        const started = omni.startLogin('netease');
-        await vi.advanceTimersByTimeAsync(31_000);
-        await expect(started).resolves.toEqual({ key: 'qr-key', imageUrl: 'qr.png' });
-        expect(vi.getTimerCount()).toBe(0);
-
-        // Reading who is signed in is not a request a sign-in waits for: it is sent without a limit.
-        const asked = silent();
-        vi.stubGlobal('fetch', asked);
-        void neteaseApi.getLoginStatus().catch(() => { });
-        await vi.advanceTimersByTimeAsync(0);
-        expect(asked).toHaveBeenCalledTimes(1);
-        expect(asked.mock.calls[0][1]?.signal).toBeUndefined();
-        expect(vi.getTimerCount()).toBe(0);
-    });
 });
 
 // qq-music-api 3.3.3 qrService.ts: the mobile QQ code exchanged over MQTT fails with 50006 and the fallback check
@@ -642,11 +510,11 @@ describe('YouTube Music', () => {
 
 describe('every platform', () => {
     it('hands on the error of a failed step as it is when the platform\'s own account of it throws', async () => {
-        const auth = getOnlineMusicProvider('netease')!.auth!;
+        const auth = getOnlineMusicProvider('qq')!.auth!;
         vi.spyOn(auth, 'describeLoginFailure').mockImplementation(() => { throw new Error('the describing itself failed'); });
         const failed = new Error('the key was not made');
         vi.spyOn(auth, 'startLogin').mockRejectedValue(failed);
-        await expect(omni.startLogin('netease')).rejects.toBe(failed);
+        await expect(omni.startLogin('qq')).rejects.toBe(failed);
         expect(loginFailureFacts({ step: 'start', inBrowser: false, scanned: false }, { error: failed })).toEqual({ step: 'start', inBrowser: false, scanned: false });
     });
 

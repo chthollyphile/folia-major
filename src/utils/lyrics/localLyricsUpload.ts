@@ -11,7 +11,9 @@ export interface LocalLyricsUpload {
 }
 
 export const applyUploadedLocalLyrics = (localSong: LocalSong, upload: LocalLyricsUpload): LocalSong => {
-    const updatedLocalSong = { ...localSong };
+    // Lyrics set by hand are the user's word on the song: an automatic lyric search stopped after misses in a row
+    // counts from none again (services/localLyricSearchStop.ts).
+    const updatedLocalSong: LocalSong = { ...localSong, lyricSearchMisses: undefined };
     if (upload.isTranslation) {
         updatedLocalSong.hasLocalTranslationLyrics = true;
         updatedLocalSong.localTranslationLyricsContent = upload.content;

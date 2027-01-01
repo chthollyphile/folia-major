@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { motionValue } from 'framer-motion';
 import type { AudioBands, Line } from '@/types';
 import { createBitRuntime, type BitRuntimeProps } from '@/components/visualizer/bit/createBitRuntime';
+import { createBitSpriteLayer, drawBitSprites } from '@/components/visualizer/bit/bitSprites';
+import { BIT_PALETTES } from '@/components/visualizer/bit/bitPalette';
 import { DEFAULT_BIT_TUNING } from '@/components/visualizer/bit/types';
 
 // test/unit/visualizer/bit/bitRuntime.test.ts
@@ -63,7 +65,7 @@ describe('比特运行时的循环', () => {
         vi.restoreAllMocks();
     });
 
-    const mount = (initial: Partial<BitRuntimeProps> = {}) => {
+    const mount = (initial: Partial<BitRuntimeProps> = {}, glCanvas: HTMLCanvasElement | null = document.createElement('canvas')) => {
         const zero = motionValue(0);
         const audioBands: AudioBands = { bass: zero, lowMid: zero, mid: zero, vocal: zero, treble: zero };
         let props: BitRuntimeProps = {
@@ -85,18 +87,66 @@ describe('比特运行时的循环', () => {
         const spriteCanvas = document.createElement('canvas');
         spriteCanvas.dataset.role = 'sprites';
         const terminal = { body: document.createElement('div'), clock: document.createElement('span'), progress: document.createElement('span') };
+        const onFirstFrame = vi.fn();
         const runtime = createBitRuntime({
             stage: document.createElement('div'),
-            glCanvas: document.createElement('canvas'),
+            glCanvas,
             spriteCanvas,
             terminal,
             seed: 'test',
             getProps: () => props,
-            onFirstFrame: () => undefined,
+            onFirstFrame,
         });
         const set = (patch: Partial<BitRuntimeProps>) => { props = { ...props, ...patch }; };
-        return { runtime, terminal, set, get props() { return props; } };
+        return { runtime, terminal, set, onFirstFrame, get props() { return props; } };
     };
+
+    it('透明或视频底层不建城市，终端和小人仍能画出并报告首帧', () => {
+        const app = mount({ paused: true }, null);
+        step();
+        expect(app.terminal.body.childElementCount).toBeGreaterThan(0);
+        expect(sprites.draws).toBeGreaterThan(0);
+        expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledTimes(1);
+        expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith('2d');
+        app.runtime.wake();
+        step();
+        expect(app.onFirstFrame).toHaveBeenCalledTimes(1);
+        app.runtime.dispose();
+    });
+
+    it('预览连画的最后一帧也消费刚收到的显示变化', () => {
+        const app = mount({ paused: true, isPreviewMode: true });
+        step();
+        now += 4488 - 16;
+        step();
+        expect(app.terminal.body.childElementCount).toBeGreaterThan(0);
+        app.set({ showText: false });
+        app.runtime.wake();
+        step();
+        expect(queue).toHaveLength(0);
+        expect(app.terminal.body.childElementCount).toBe(0);
+        app.runtime.dispose();
+    });
+
+    it('暂停时关闭小人清掉火花和冰刀轨迹，再开不会连接旧位置', () => {
+        const layer = createBitSpriteLayer(1);
+        layer.skaters[0].trail.push({ x: 0, y: 0, age: 0 });
+        layer.sparks.push({ x: 0, y: 0, vx: 0, vy: 0, life: 1, decay: 1, size: 1 });
+        const ctx = fakeContext(sprites) as CanvasRenderingContext2D;
+        const frame = { time: 0, dt: 0, moving: false, skaters: false, speed: 1, palette: BIT_PALETTES.green, bloom: 1, monoFontStack: 'mono', hop: null };
+        drawBitSprites(ctx, 320, 180, layer, frame);
+        expect(layer.sparks).toHaveLength(0);
+        drawBitSprites(ctx, 320, 180, layer, { ...frame, moving: true, skaters: true, dt: 0.02 });
+        expect(layer.skaters[0].trail).toHaveLength(1);
+    });
+
+    it('零尺寸预览等待尺寸恢复，不空转', () => {
+        vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({ width: 0, height: 0 } as DOMRect);
+        const { runtime } = mount({ paused: true, isPreviewMode: true });
+        step(2);
+        expect(queue).toHaveLength(0);
+        runtime.dispose();
+    });
 
     it('走着时一直续帧，每帧都画', () => {
         const { runtime } = mount();
@@ -122,14 +172,14 @@ describe('比特运行时的循环', () => {
         app.runtime.dispose();
     });
 
-    it('分舱 HUD 暂停后频谱条落到底再停', () => {
+    it.each(['paused', 'staticMode'] as const)('分舱 HUD 进入 %s 后频谱条落到底再停', mode => {
         const app = mount({ tuning: { ...DEFAULT_BIT_TUNING, layout: 'hud' } });
         const loud = motionValue(255);
         app.set({ audioBands: { bass: loud, lowMid: loud, mid: loud, vocal: loud, treble: loud } });
         step(20);
         const heights = () => [...app.terminal.body.querySelectorAll<HTMLElement>('.bit-hud-bar')].map(bar => bar.style.height);
         expect(heights().some(height => parseInt(height, 10) > 50)).toBe(true);
-        app.set({ paused: true });
+        app.set({ [mode]: true });
         step(200);
         expect(queue).toHaveLength(0);
         expect(new Set(heights())).toEqual(new Set(['6%']));

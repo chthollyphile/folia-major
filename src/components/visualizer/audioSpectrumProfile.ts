@@ -1,3 +1,4 @@
+import { normalizeAudioLevel } from '../../utils/audioLevel';
 import type { AudioBands } from '../../types';
 
 // src/components/visualizer/audioSpectrumProfile.ts
@@ -23,9 +24,8 @@ const buildSpectrumAnchors = (bands: number[]) => {
     ].map(value => Math.max(0, Math.min(1, value)));
 };
 
-const sampleSpectrumProfile = (bands: number[], normalizedIndex: number) => {
+const sampleSpectrumProfile = (anchors: number[], normalizedIndex: number) => {
     const clampedIndex = Math.max(0, Math.min(1, normalizedIndex));
-    const anchors = buildSpectrumAnchors(bands);
     const logIndex = Math.log10(1 + clampedIndex * 9);
     const scaledIndex = logIndex * (anchors.length - 1);
     const lowerIndex = Math.floor(scaledIndex);
@@ -67,7 +67,7 @@ const sampleRawSpectrumProfile = (rawSpectrum: Uint8Array, normalizedIndex: numb
     }
 
     const averaged = weightTotal > 0 ? weightedSum / weightTotal : 0;
-    
+
     // Dynamic noise floor based on frequency (higher noise subtraction for lower frequencies)
     const noiseFloor = 16 + (1 - clampedIndex) * 12;
     const normalized = Math.max(0, Math.min(1, (averaged - noiseFloor) / (255 - noiseFloor)));
@@ -90,12 +90,12 @@ export const createAudioSpectrumSampler = (audioBands: AudioBands) => {
     if (rawSpectrum.length > MIN_RAW_SPECTRUM_BIN) {
         return (normalizedIndex: number) => sampleRawSpectrumProfile(rawSpectrum, normalizedIndex);
     }
-    const bands = [
-        audioBands.bass.get() / 255,
-        audioBands.lowMid.get() / 255,
-        audioBands.mid.get() / 255,
-        audioBands.vocal.get() / 255,
-        audioBands.treble.get() / 255,
-    ];
-    return (normalizedIndex: number) => sampleSpectrumProfile(bands, normalizedIndex);
+    const anchors = buildSpectrumAnchors([
+        normalizeAudioLevel(audioBands.bass.get()),
+        normalizeAudioLevel(audioBands.lowMid.get()),
+        normalizeAudioLevel(audioBands.mid.get()),
+        normalizeAudioLevel(audioBands.vocal.get()),
+        normalizeAudioLevel(audioBands.treble.get()),
+    ]);
+    return (normalizedIndex: number) => sampleSpectrumProfile(anchors, normalizedIndex);
 };

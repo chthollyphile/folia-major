@@ -43,6 +43,8 @@ type LoginMessageProps = {
     /** 有「详情」可以展开：它开没开，和点它时做什么。展开的内容由窗口画在下面。 */
     details?: { open: boolean; onToggle: () => void };
     steps?: { marks: StepMark[]; current: number } | null;
+    /** 选中的那一种登录方式自带的表单：画在标题和说明下面，代替操作那一行（选择器还在，能换回别的方式）。 */
+    form?: React.ReactNode;
 };
 
 const STEP_ICON: Record<StepMark, LucideIcon> = { code: QrCode, browser: AppWindow, phone: Smartphone, account: User, check: ListChecks };
@@ -104,7 +106,7 @@ const WaitButton: React.FC<{ failure: LoginFailure; action: MessageAction }> = (
     );
 };
 
-export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, note, quote, methods, actions, waitFor, details, steps }) => {
+export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, note, quote, methods, actions, waitFor, details, steps, form }) => {
     const { t } = useTranslation();
     const reduced = useKitReducedMotion();
     const [first, ...rest] = actions;
@@ -135,34 +137,36 @@ export const LoginMessage: React.FC<LoginMessageProps> = ({ sceneKey, headline, 
                     </div>
                 )}
             </div>
-            <div className="mt-4 flex min-h-8 flex-wrap items-center gap-2">
-                {first && (waitFor
-                    ? <WaitButton key={waitFor.at} failure={waitFor} action={first} />
-                    : (
-                        <Button variant={first.primary ? 'primary' : undefined} onClick={first.onClick} disabled={first.busy || first.disabled}>
-                            {first.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
-                            {first.label}
+            {form ? <div className="mt-2">{form}</div> : (
+                <div className="mt-4 flex min-h-8 flex-wrap items-center gap-2">
+                    {first && (waitFor
+                        ? <WaitButton key={waitFor.at} failure={waitFor} action={first} />
+                        : (
+                            <Button variant={first.primary ? 'primary' : undefined} onClick={first.onClick} disabled={first.busy || first.disabled}>
+                                {first.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
+                                {first.label}
+                            </Button>
+                        ))}
+                    {rest.map(action => (
+                        <Button key={action.label} variant={action.primary ? 'primary' : undefined} onClick={action.onClick} disabled={action.busy || action.disabled}>
+                            {action.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
+                            {action.label}
                         </Button>
                     ))}
-                {rest.map(action => (
-                    <Button key={action.label} variant={action.primary ? 'primary' : undefined} onClick={action.onClick} disabled={action.busy || action.disabled}>
-                        {action.busy && <Loader2 size={14} className={reduced ? undefined : 'animate-spin'} />}
-                        {action.label}
-                    </Button>
-                ))}
-                {details && (
-                    <button
-                        type="button"
-                        aria-expanded={details.open}
-                        onClick={details.onToggle}
-                        className="st-t-fast inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-[color:var(--st-t2)] transition-colors hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]"
-                    >
-                        {t('login.details')}
-                        <ChevronDown size={14} className={`st-t-move transition-transform ${details.open ? 'rotate-180' : ''}`} />
-                    </button>
-                )}
-                {steps && <StepMarks marks={steps.marks} current={steps.current} />}
-            </div>
+                    {details && (
+                        <button
+                            type="button"
+                            aria-expanded={details.open}
+                            onClick={details.onToggle}
+                            className="st-t-fast inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] text-[color:var(--st-t2)] transition-colors hover:bg-[var(--st-fill)] hover:text-[color:var(--st-t1)]"
+                        >
+                            {t('login.details')}
+                            <ChevronDown size={14} className={`st-t-move transition-transform ${details.open ? 'rotate-180' : ''}`} />
+                        </button>
+                    )}
+                    {steps && <StepMarks marks={steps.marks} current={steps.current} />}
+                </div>
+            )}
         </div>
     );
 };

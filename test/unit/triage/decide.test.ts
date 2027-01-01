@@ -71,23 +71,22 @@ describe('decideIssue', () => {
     });
 
     it('replies to provider requests with the fixed text and never closes them', () => {
-        const plan = decide({ title: '[FEATURE] 希望支持 Apple Music', body: '想在 Folia 里听 Apple Music', labels: ['enhancement'] }, {
+        const plan = decide({ title: '[FEATURE] 希望支持 Tidal', body: '想在 Folia 里听 Tidal', labels: ['enhancement'] }, {
             llm: { status: 'ok', value: llmValue({ type: 'provider_request', closeSuggestion: 'out_of_scope', closeConfidence: 1, outOfScopeTopic: 'mobile-tv-native' }) },
         });
         expect(plan.close).toBeNull();
         expect(plan.labelsAdd).toEqual(expect.arrayContaining(['provider-request', 'module: omni']));
         expect(plan.upsert?.body).toContain('添加新的平台需要对应平台的 API 后端');
-        expect(plan.upsert?.body).toContain('Apple Music 平台短期内不会支持');
     });
 
     it('falls back to keyword detection for provider requests without the LLM', () => {
         const plan = decide({ title: '[FEATURE] 能不能 加个 喜马拉雅 啊', body: '', labels: ['enhancement'] }, { llm: null });
         expect(plan.labelsAdd).toContain('provider-request');
-        expect(plan.upsert?.body).not.toContain('Apple Music');
     });
 
     it('links in-progress platform work', () => {
-        const plan = decide({ title: '[FEATURE] 支持 Spotify', body: '希望接入 Spotify 账号', labels: ['enhancement'] }, { llm: null });
+        const working = { ...config, providerRequest: { ...config.providerRequest, inProgress: [{ pattern: 'tidal', issue: 507 }] } };
+        const plan = decide({ title: '[FEATURE] 支持 Tidal', body: '希望接入 Tidal 账号', labels: ['enhancement'] }, { llm: null, config: working });
         expect(plan.upsert?.body).toContain('#507');
     });
 
@@ -232,6 +231,11 @@ describe('decidePr', () => {
         expect(parseConventionalTitle('feat(spotify): 新增音源')).toEqual({ type: 'feat', breaking: false });
         expect(parseConventionalTitle('refactor!: 拆分')).toEqual({ type: 'refactor', breaking: true });
         expect(parseConventionalTitle('修复了一些问题')).toBeNull();
+    });
+
+    it('previews test selection without needing access to the PR checkout', () => {
+        expect(run().notes.join()).toContain('按依赖图');
+        expect(run({}, { files: [{ filename: 'package.json' }] }).notes.join()).toContain('全量');
     });
 
     it('labels by title prefix', () => {

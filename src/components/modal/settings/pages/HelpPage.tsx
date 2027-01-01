@@ -1,4 +1,5 @@
 import React from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { ChevronRight, CircleHelp, ExternalLink, Lightbulb, MessageCircle, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { openPonderNavigation } from '../../../../services/ponder/pagePonderTarget';
@@ -8,10 +9,12 @@ import { openDiscordInvite } from '../../../shared/discordCommunity';
 import { QQ_COMMUNITY_GROUP_NUMBER } from '../../../shared/qqCommunity';
 import { HELP_TAB_PLAYER_CONTROLS, HELP_TAB_PRIMARY_SHORTCUTS } from '../../userGuideContent';
 import { Button, CopyButton, CopyValue, Group, Keys, Row, type SettingsGroupDef } from '../kit';
-import { openOutsideLink } from '../../../../utils/system/outsideLink';
+import { openOutsideLink, opensThroughDesktopApp } from '../../../../utils/system/outsideLink';
 import { FoundUpdateRow } from './FoundUpdateRow';
 import { ChinaDrivesRow } from './ChinaDrivesRow';
 import { iconLabel } from './iconLabel';
+import { getProjectContributors } from '../../../../utils/projectContributors';
+import ContributorsWindow from '../../../contributors/ContributorsWindow';
 
 // src/components/modal/settings/pages/HelpPage.tsx
 // The 帮助 page, reached from the foot of the side list: two entry cards (the release notes, the
@@ -35,6 +38,7 @@ const SHORTCUTS: SettingsGroupDef = { id: 'helpShortcuts', titleKey: 'help.keybo
 const PLAYER_KEYS: SettingsGroupDef = { id: 'helpPlayerControls', titleKey: 'help.playerControls' };
 const SUPPORT: SettingsGroupDef = { id: 'helpSupport', titleKey: 'aiHelp.title' };
 const ABOUT: SettingsGroupDef = { id: 'helpAbout', titleKey: 'help.version' };
+const HAS_CONTRIBUTORS = getProjectContributors().length > 0;
 
 /** Two columns that become one where a column would be narrower than 280px. */
 const COLUMNS_CLASS = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-x-3';
@@ -99,6 +103,14 @@ type HelpPageProps = {
 
 const HelpPage: React.FC<HelpPageProps> = ({ onOpenReleaseNotes, onOpenAiHelp, onProjectLabelClick }) => {
     const { t } = useTranslation();
+    const [showContributors, setShowContributors] = React.useState(false);
+    const openContributors = () => {
+        if (opensThroughDesktopApp()) {
+            setShowContributors(true);
+            return;
+        }
+        void openOutsideLink(new URL('?contributors', window.location.href).href);
+    };
 
     return (
         <>
@@ -176,7 +188,14 @@ const HelpPage: React.FC<HelpPageProps> = ({ onOpenReleaseNotes, onOpenAiHelp, o
                         <ExternalLink size={12} />
                     </Button>
                 </Row>
+                {HAS_CONTRIBUTORS && (
+                    <Row label={iconLabel(Users, t('help.contributors'))} onClick={openContributors} />
+                )}
             </Group>
+
+            <AnimatePresence>
+                {showContributors && <ContributorsWindow onClose={() => setShowContributors(false)} />}
+            </AnimatePresence>
         </>
     );
 };

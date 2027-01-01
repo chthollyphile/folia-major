@@ -1,5 +1,5 @@
 // src/components/visualizer/nebbia/nebbiaSceneCommonGlsl.ts
-// 窗外两套场景（雨夜街景 nebbiaSceneGlsl.ts、水族箱 nebbiaAquaGlsl.ts）共用的 GLSL：哈希和值噪声、主题灯光色、
+// 窗外两套场景（细雨都市 nebbiaSceneGlsl.ts、水族箱 nebbiaAquaGlsl.ts）共用的 GLSL：哈希和值噪声、主题灯光色、
 // 高斯光点和软边矩形、灯照多远，几个常量，和窗外开关的位（uScenery）。从街景里拆出，街景拼起来的源码和拆之前逐字相同。
 export const NEBBIA_SCENE_COMMON_GLSL = /* glsl */ `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

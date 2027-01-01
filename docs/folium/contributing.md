@@ -17,7 +17,7 @@
 - **原始音频导出模组不得上架。** 任何尝试导出 provider 的原始音频流或解密之后的原始音频文件的模组，都有极高的平台法律风险。无论采用何种实现方式，此类模组都不会上架官方模组市场。
 - **模组是可信代码，不是沙箱。** `client` 入口运行在主界面的渲染进程里，`main` 入口运行在主进程里、拥有完整的 Node.js 权限。`mod.json` 里的权限是功能开关，不是安全边界。
 - **只在桌面版可用。** 网页版和 PWA 没有模组系统。
-- **社区模组要先打开开关。** Folium 2 起模组系统默认开着，但只装、只跑官方签名的音源模组（内置音源和它们的官方覆盖包）。其余模组——包括本页教你写的——都是社区模组，要先在「设置 → 模组」里打开「社区模组」（打开时会确认一次）；关着时「从 zip 安装」会拒绝它们，模组目录里已经有的也不加载，列表里标「需要打开社区模组」。开发版从仓库 `mods/` 加载的模组不受这个开关限制。升级前已经打开模组系统的用户，升级后社区模组视为开。
+- **社区模组受一个开关管。** 官方签名的音源模组（内置音源和它们的官方覆盖包）以外的模组——包括本页教你写的——都是社区模组，只在「设置 → 模组」里的「社区模组」开着时能装、能跑；关着时「从 zip 安装」会拒绝它们，模组目录里已经有的也不加载，列表里标「需要打开社区模组」，手动打开时会确认一次。全新安装默认开着；升级上来的保持原来的状态（升级前已经打开模组系统的视为开，其余是关）。开发版从仓库 `mods/` 加载的模组不受这个开关限制。
 - **每个模组仍要单独确认。** 社区模组默认禁用，启用时会弹出主进程的原生确认窗口。
 - **确认绑定到文件内容。** 模组目录里任何文件变化都会让确认失效，模组被自动禁用，需要重新确认。唯一的例外是开发版里仓库 `mods/` 目录中的模组，见[调试循环](#调试循环)。
 - **签名只是标识。** 发布到模组市场的模组带有 Folium 签名，安装后显示「官方认证」（先行测试渠道显示「先行测试」），但启用时同样要确认，权限也不会因此变少。
@@ -37,7 +37,7 @@ npm run dev:electron
 
 **用已安装的桌面版**
 
-先在「设置 → 模组」打开「社区模组」，再把模组放进用户模组目录：打开模组面板，点右上角的「打开模组目录」（Windows 上是 `%APPDATA%\Folia\mods`）。也可以把模组的 zip 包拖到模组面板上安装。手动解压 zip 时多出来的一层文件夹不影响加载，直接把解压结果放进模组目录即可。
+确认「设置 → 模组」里的「社区模组」开着，再把模组放进用户模组目录：打开模组面板，点右上角的「打开模组目录」（Windows 上是 `%APPDATA%\Folia\mods`）。也可以把模组的 zip 包拖到模组面板上安装。手动解压 zip 时多出来的一层文件夹不影响加载，直接把解压结果放进模组目录即可。
 
 **打开模组面板**
 
@@ -159,6 +159,8 @@ function mountHello(folium, container, ctx) {
 | 替用户切换背景类型、改动画强度（1.9） | `folium.visualizer.listBackgrounds` / `setBackground` / `setAnimationIntensity`，变化看 `visualizer.backgroundChanged`、`visualizer.animationIntensityChanged` 的 `origin` | 读不需要；写分别需 `visualizer.background`、`visualizer.animationIntensity` | [FoliumVisualizerService](api.md#foliumvisualizerservice)，规范里的「背景类型与动画强度」 |
 | 把鼠标按键或手势绑成「返回一层」（1.9） | `folium.ui.back()`，返回宿主有没有接 | — | [FoliumUiService](api.md#foliumuiservice)，规范里的「folium.ui.back」 |
 | 读屏幕上的主题、按颜色做主题、把自己的主题盖在歌曲主题上（1.10） | `folium.theme.getCurrent` / `fromColors` / `apply` / `release`，变化看 `theme.overrideChanged` 的 `origin` | 读和 `fromColors` 不需要；`apply`、`release` 需 `theme.write` | [FoliumThemeHelpers](api.md#foliumthemehelpers)，规范里的「folium.theme」 |
+| 替用户切换播放页场景（2.5） | `folium.visualizer.listScenes` / `getScene` / `setScene`，变化看 `visualizer.sceneChanged` 的 `origin` | 读不需要；写需 `visualizer.scene` | [FoliumVisualizerService](api.md#foliumvisualizerservice)，规范里的「场景（2.5）」 |
+| 读已存下的拍点、鼓点、人声包络，以及实时频段与频谱（2.5） | `folium.analysis.getBeats` / `getDrums` / `getVocalEnvelope`、`folium.audio` | — | [FoliumAnalysisService](api.md#foliumanalysisservice)，规范里的「只读分析与实时音频（2.5）」 |
 | 调用 Omni 还没有的平台专有接口（后备，1.7） | `experimental['platform.raw']`，清单选用 `platform.raw`；`folium.omni` 有的不要用它读 | `platform.<平台>.read`，改动账号的接口另要 `.write` | [FoliumPlatformService](api.md#foliumplatformservice)，规范里的「platform.raw」，`dev/folium/sample-account-console` |
 
 ## 5. 写好一个模组
@@ -295,6 +297,10 @@ const mount = async (container, ctx) => {
 - 实验接口（`omni.providers`、`omni.hooks`、`ponder.targets`、`player.layout`、`remote.actions`、`platform.raw`）需要在清单的 `experimental` 里选用，任何 minor 版本都可能变化。`platform.raw` 返回的是平台原始 JSON，跟着宿主钉住的后端库变，按字段防御着读。读歌曲详情、歌词、搜索、专辑与歌手先用稳定的 `folium.omni`（1.7），它给的是宿主的歌曲 DTO，可以直接交给 `playSong` / `enqueue`；`platform.raw` 只留给 `folium.omni` 没有的平台专有接口。
 - 模组更新时提升 `mod.json` 的 `version`（`MAJOR.MINOR.PATCH`）。
 - **`folia` 范围只写下界**，例如 `">=0.7.29"`（写你实际用到的最低版本）。不要写比 Folium 接口冻结承诺更紧的上界：`folium: 1` 的模组在 2.x 的宿主上照旧能跑，写了 `<0.8.0` 的模组到 0.8.0 就不会自动加载，用户只能在模组详情里手动「仍然尝试加载」。`npm run folium:check` 遇到这种上界会提示。
+- 音源模组的 `lyrics@1.getArtistAliases`（歌手别名）是 Folium 2.2 加的，可选：2.1 及更早的宿主不问它，写了也照常加载，不用检查 `minor`（见 [sources.md](sources.md) 的「歌手别名」）。
+- 播放页场景、只读分析和实时音频是 Folium 2.5 加的：2.4 及更早的宿主没有 `visualizer.scene` 权限、`folium.analysis` 与根上的 `folium.audio`；要兼容旧宿主先检查 `folium.host.folium.major > 2 || (folium.host.folium.major === 2 && folium.host.folium.minor >= 5)`，声明了 `visualizer.scene` 的清单在 2.4 及更早的宿主上整份被拒。
+- 登录方式上的 `form` 和 `auth@1.submitLoginMethodForm`（某一种方式用表单登录）是 Folium 2.3 加的：2.2 及更早的宿主不读 `form`，会把这种方式当成普通方式开始，所以要在 `folium.host.folium.minor >= 3` 时才列出这种方式（见 [sources.md](sources.md) 的「用表单登录的一种方式」）。
+- 当前歌曲 `FoliumSong` 上的 `coverUrl`（封面地址）是 Folium 2.4 加的：2.3 及更早的宿主给的歌曲没有这个字段，读到 `undefined` 时当作没有封面。
 - **写上 `repository` 和 `bugs`**（Folium 2.1，只在 `"folium": 2` 的清单里认）：用户在「设置 → 模组」的模组详情里会直接看到「源码仓库」「反馈问题」，出了问题就去你的仓库反馈，而不是去 Folia 的仓库。两个都只收 https；没写 `bugs` 时，GitHub、GitLab、Codeberg 的仓库会推出它的 issues 页。`folium: 1` 的模组写不了这两个字段，模组市场按 id 用你登记的源码仓库兜底。
 
 ## 6. 发布到模组市场
@@ -318,7 +324,7 @@ const mount = async (container, ctx) => {
 - `mod.json` 通过 Folia 的清单校验，`id` 与收录时的目录名相同、没有被占用。
 - **介绍图片**：`"preview"` 指向模组目录里的 PNG / JPG / WebP。推荐 1280×720（接近 16:9，至少 640×360），不超过 1 MB。它显示在模组市场的卡片顶部，最好是模组运行时的真实截图。
 - 为要发布的版本打一个 tag。
-- 以 `.` 开头的文件和目录（`.git`、`.github`、编辑器配置）和 `node_modules` 不会被收录，其余文件原样收录；不要包含 `folium.sig.json`；不能有符号链接；最多 300 个文件、16 MB。
+- 以 `.` 开头的文件和目录（`.git`、`.github`、编辑器配置）和 `node_modules` 不会被收录，其余文件原样收录；不要包含 `folium.sig.json`；不能有符号链接；最多 300 个文件、24 MB。
 - 包含第三方库时，把它们的许可证文件放在模组目录里。
 
 ### 提交

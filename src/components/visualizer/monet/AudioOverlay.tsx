@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import type { AudioBands, LyricRenderScale, MonetAudioStyle, Theme } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { colorWithAlpha } from '../../../utils/colorMix';
 import { createAudioSpectrumSampler } from '../audioSpectrumProfile';
 
 // src/components/visualizer/monet/AudioOverlay.tsx
-// Renders the bottom audio rail for Monet with a lightweight canvas loop in player mode and a static placeholder in preview mode.
+// Monet's audio rail follows the preview clock so a held picture needs no animation loop.
 interface AudioOverlayProps {
     audioPower: AudioBands['bass'];
     audioBands: AudioBands;
@@ -150,7 +151,7 @@ const AudioOverlay: React.FC<AudioOverlayProps> = ({
 
             context.clearRect(0, 0, width, height);
             const sampleSpectrum = createAudioSpectrumSampler(audioBands);
-            const energy = Math.min(1, Math.max(0.08, audioPower.get() / 255));
+            const energy = Math.max(0.08, normalizeAudioLevel(audioPower.get()));
             const { gradient, fillGradient } = resolveGradients(width, height);
             context.fillStyle = gradient;
             context.strokeStyle = gradient;
@@ -216,19 +217,26 @@ const AudioOverlay: React.FC<AudioOverlayProps> = ({
 
         const handleResize = () => {
             resizeCanvas();
-            if ((staticMode || isPreviewMode) && canvasWidth > 0 && canvasHeight > 0) {
+            if (staticMode && canvasWidth > 0 && canvasHeight > 0) {
                 drawStaticBars(context, canvasWidth, canvasHeight, theme, mode);
+            } else if (isPreviewMode) {
+                draw();
             }
         };
 
-        resizeCanvas();
+        handleResize();
         window.addEventListener('resize', handleResize);
 
-        if (staticMode || isPreviewMode) {
-            if (canvasWidth > 0 && canvasHeight > 0) {
-                drawStaticBars(context, canvasWidth, canvasHeight, theme, mode);
-            }
+        if (staticMode) {
             return () => window.removeEventListener('resize', handleResize);
+        }
+
+        if (isPreviewMode) {
+            const stop = (audioBands.spectrum ?? audioPower).on('change', draw);
+            return () => {
+                stop();
+                window.removeEventListener('resize', handleResize);
+            };
         }
 
         const loop = () => {

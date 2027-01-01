@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/bravaisPanelFold.spec.ts
 // bravais 列表面板的 history 记录与 N1 折叠紧邻往返在真实 App 里共存（真实 useAppNavigation、浏览器历史与历史日志）：
@@ -26,8 +26,8 @@ const historyState = (page: Page) => page.evaluate(() => {
 
 /** 导入本地曲库、打开「全部歌曲」，用开发浮层换到 bravais（之后打开的集合与歌手页也由 bravais 渲染）。 */
 const openAllSongsInBravais = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
+    await mockKugouApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();
     await page.getByRole('button', { name: 'Import Folder' }).last().click();

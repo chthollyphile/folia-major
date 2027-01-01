@@ -29,8 +29,10 @@
 // Yielding to the picture (2c): a unit and the visualizer's frames share the one GPU. When frames
 // were dropped (a gap over 1.5x the refresh) while a unit ran, the next one waits a frame before it
 // is handed out, so the picture gets one in between; dropped again, twice as many, up to
-// MAX_YIELD_FRAMES; a unit that drops none halves it back. Not for a unit whose deadline's slack is
-// under DEADLINE_MARGIN_MS: a frame or two dropped is better than a transition without its stems.
+// MAX_YIELD_FRAMES; a unit that drops none halves it back. No wait is started for a unit whose
+// deadline's slack is under DEADLINE_MARGIN_MS: a frame or two dropped is better than a transition
+// without its stems. One submitted while another unit's wait is on goes when that wait ends (at
+// most MAX_YIELD_FRAMES frames), then first.
 // The frames waited are watched too, with no unit running (found by review): a picture that drops
 // frames then as well drops them on its own (a heavy picture, a 60 fps picture on a 120 Hz display,
 // a hitch), and waiting does nothing for it - back to back again. So is a wait no frame ended (a

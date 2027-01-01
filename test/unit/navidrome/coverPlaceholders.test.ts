@@ -16,6 +16,15 @@ describe('coverPlaceholders', () => {
         expect(decoded).toContain('stop-color="#e0f2fe"');
     });
 
+    it.each([
+        ['🎧 Focus', '🎧F'],
+        ['Music 🎵', 'M🎵'],
+        ['𠮷野 家', '𠮷家'],
+    ])('keeps complete code points in placeholder initials for %s', (label, initials) => {
+        const svg = decodeURIComponent(createCoverPlaceholder(label));
+        expect(svg).toContain(`>${initials}</text>`);
+    });
+
     it('prefers artistImageUrl over coverArt for navidrome artists', () => {
         const getCoverArtUrl = vi.fn((coverArtId: string, size?: number) => `cover:${coverArtId}:${size}`);
 

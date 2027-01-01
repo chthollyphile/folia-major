@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY } from '../helpers/appState';
 
 // test/ui/startupOnboarding.spec.ts
@@ -32,11 +32,11 @@ const runsStartupSequence = (page: Page) => page.evaluate(async (appVersion) => 
 
 /** 起应用；`seed` 在基础状态之后再改 localStorage（基础状态把思索引导记成当前版本已看过，启动顺序因此不动）。 */
 const boot = async (page: Page, seed?: (keys: { guideKey: string; releaseKey: string; appVersion: string }) => void) => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     if (seed) {
         await page.addInitScript(seed, { guideKey: GUIDE_VERSION_STORAGE_KEY, releaseKey: RELEASE_NOTES_SEEN_KEY, appVersion: APP_VERSION });
     }
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
 

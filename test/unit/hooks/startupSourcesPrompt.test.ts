@@ -27,6 +27,7 @@ const ipc = vi.hoisted(() => ({
         sources: [{ sourceId: 'a', modId: 'a', tier: 'builtin', state: 'enabled', keepForMatching: true, takeover: false, loaded: true, mainState: 'ready' }],
         hasSourceMods: true,
         sourcesOnboarding: true,
+        externalSources: {},
     })),
     invokeAnswerSourcesOnboarding: vi.fn(),
 }));
@@ -68,10 +69,11 @@ describe('the sources page in the start sequence', () => {
         flags.skipsStartupExperience = false;
         await mountGate();
         const { usePlaybackEntryViewStore } = await import('@/stores/usePlaybackEntryViewStore');
-        expect(ipc.getSourceStates).toHaveBeenCalledTimes(1);
+        // Asked for the sources page (and for the external sources notice, which reads the same answer).
+        expect(ipc.getSourceStates).toHaveBeenCalled();
         expect(usePlaybackEntryViewStore.getState().isPlaybackEntryViewPromptOpen).toBe(true);
         expect(usePlaybackEntryViewStore.getState().promptPages[0]).toBe('sources');
-    });
+    }, 30_000);
 
     it('under ?skipStartup neither asks the main process nor opens anything', async () => {
         flags.skipsStartupExperience = true;

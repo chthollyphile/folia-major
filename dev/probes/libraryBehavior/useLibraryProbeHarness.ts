@@ -141,6 +141,9 @@ export type LibraryProbeHarness = {
     onPushCollection: (collection: GridViewCollectionDescriptor) => void;
 };
 
+// Outside the sandbox the static catalog is used: the live one is given no songs (and so lends no album covers).
+const NO_LOCAL_SONGS: LocalSong[] = [];
+
 export const useLibraryProbeHarness = (): LibraryProbeHarness => {
     const { t } = useTranslation();
     const sandbox = useMemo(isProbeSandbox, []);
@@ -148,7 +151,7 @@ export const useLibraryProbeHarness = (): LibraryProbeHarness => {
     const [localSongs, setLocalSongs] = useState<LocalSong[]>(sandbox ? [] : LOCAL_FIXTURE_SONGS);
     const [localPlaylists, setLocalPlaylists] = useState<FoliaPlaylistSummary[]>(sandbox ? [] : [IN_MEMORY_LOCAL_PLAYLIST]);
     const [playlists, setPlaylists] = useState<ProviderCollection[]>([]);
-    const liveCatalog = useLocalLibraryCatalog(sandbox ? localSongs : null);
+    const liveCatalog = useLocalLibraryCatalog(sandbox ? localSongs : NO_LOCAL_SONGS);
     const localLibraryCatalog = sandbox ? liveCatalog : STATIC_CATALOG;
 
     // 假 provider、Navidrome 垫片和种子数据都在挂载时装、卸载时拆：gallery 会 eager import 全部探针，

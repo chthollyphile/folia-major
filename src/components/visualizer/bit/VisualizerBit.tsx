@@ -1,4 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useVideoLayerSettingsStore } from '../../../stores/useVideoLayerSettingsStore';
+import { isMainAppSurface } from '../../../utils/appSurface';
+import { useSurfaceShowing } from '../../app/playback/surface/surfaceShowing';
 import { BUILTIN_FONT_STACKS, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import type { VisualizerSharedProps } from '../definition';
 import { useLyricRenderQuality } from '../renderQuality/useLyricRenderQuality';
@@ -8,6 +11,7 @@ import { ensureBitFontSheets, resolveBitFontStacks } from './bitFonts';
 import { BIT_PALETTES } from './bitPalette';
 import { BIT_OS_SCREEN_TEXT } from './bitTerminalText';
 import { createBitRuntime, type BitRuntime, type BitRuntimeProps } from './createBitRuntime';
+import { normalizeBitTuning } from './tuning';
 import type { BitTuning } from './types';
 import './bitTerminal.css';
 
@@ -20,7 +24,7 @@ import './bitTerminal.css';
 type VisualizerBitProps = VisualizerSharedProps & { bitTuning: BitTuning };
 
 const VisualizerBit: React.FC<VisualizerBitProps> = ({
-    bitTuning,
+    bitTuning: rawTuning,
     currentTime,
     currentLineIndex,
     lines,
@@ -42,6 +46,13 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
     isDaylight = false,
     ...sharedProps
 }) => {
+    // OBS 链接可携带手写的部分配置，不一定经过设置仓库。
+    const bitTuning = useMemo(() => normalizeBitTuning(rawTuning), [rawTuning]);
+    const surface = useSurfaceShowing();
+    const video = useVideoLayerSettingsStore(state => state.videoLayerEnabled && state.videoLayerOpacity > 0
+        && Boolean(state.localFileUrl ?? state.videoLayerUrl));
+    const transparent = !isPreviewMode && (Boolean(sharedProps.background?.transparent)
+        || (!staticMode && (surface || (isMainAppSurface && video))));
     const stageRef = useRef<HTMLDivElement>(null);
     const glCanvasRef = useRef<HTMLCanvasElement>(null);
     const spriteCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -88,7 +99,7 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
         const body = bodyRef.current;
         const clock = clockRef.current;
         const progress = progressRef.current;
-        if (!stage || !glCanvas || !spriteCanvas || !body || !clock || !progress) return undefined;
+        if (!stage || (!transparent && !glCanvas) || !spriteCanvas || !body || !clock || !progress) return undefined;
         const runtime = createBitRuntime({
             stage,
             glCanvas,
@@ -103,7 +114,7 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
             runtime.dispose();
             runtimeRef.current = null;
         };
-    }, [firstFrameDrawn]);
+    }, [firstFrameDrawn, transparent]);
 
     useEffect(() => {
         if (lastSeedRef.current === seed) return;
@@ -119,6 +130,7 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
     const fonts = resolveBitFontStacks(bitTuning.font, theme, subtitleTheme ?? theme);
     const palette = BIT_PALETTES[bitTuning.phosphor];
     const stageStyle = {
+        backgroundColor: transparent ? 'transparent' : '#020a09',
         '--bit-accent': palette.accent,
         '--bit-core': palette.core,
         '--bit-dim': palette.dim,
@@ -153,7 +165,7 @@ const VisualizerBit: React.FC<VisualizerBitProps> = ({
             className="visualizer-bit"
         >
             <div ref={stageRef} className="bit-stage absolute inset-0 overflow-hidden pointer-events-none" style={stageStyle}>
-                <canvas ref={glCanvasRef} className="bit-canvas" />
+                {!transparent && <canvas ref={glCanvasRef} className="bit-canvas" />}
                 <canvas ref={spriteCanvasRef} className="bit-canvas" />
                 <div className="bit-screen">
                     <div className="bit-screen-glass" />

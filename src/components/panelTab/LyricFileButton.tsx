@@ -6,6 +6,7 @@ import { useLyricSettingsStore } from '../../stores/useLyricSettingsStore';
 import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import { openCommandPaletteCommand, setIsPanelOpen } from '../../stores/useAppViewStore';
 import { exportCurrentSongLyrics } from '../../services/lyricExport/currentSongExport';
+import { FiaEditorContext } from '../fiaEditor/FiaEditorHost';
 import type { LyricExportFormat } from '../../services/lyricExport/types';
 import { hasExportableLyrics } from '../../utils/lyrics/exportableLyrics';
 import { LYRIC_EXPORT_COMMAND_ID } from '../command-palette/commands/lyricExportCommands';
@@ -21,7 +22,7 @@ import { PanelButton } from './shell/PanelButton';
 type LyricFileButtonProps = {
     isDaylight: boolean;
     /** Takes the text of the chosen file. Left out where the source cannot take an imported file. */
-    onImportLyrics?: (content: string, fileName: string) => void;
+    onImportLyrics?: (content: string, fileName: string) => Promise<boolean>;
 };
 
 const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportLyrics }) => {
@@ -33,6 +34,7 @@ const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportL
     const canExportCurrent = Boolean(currentSong) && hasExportableLyrics(lyrics);
 
     const close = useCallback(() => setIsOpen(false), []);
+    const openEditor = React.useContext(FiaEditorContext);
 
     const handleImportChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -45,7 +47,7 @@ const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportL
         reader.onload = () => {
             const content = reader.result as string | null;
             if (content) {
-                onImportLyrics?.(content, file.name);
+                void onImportLyrics?.(content, file.name);
             }
         };
         reader.readAsText(file);
@@ -96,6 +98,7 @@ const LyricFileButton: React.FC<LyricFileButtonProps> = ({ isDaylight, onImportL
                 {t('lyricFile.button')}
             </PanelButton>
             <LyricFileDialog
+                onEditFile={openEditor ? () => { close(); openEditor('file'); } : undefined}
                 isOpen={isOpen}
                 onClose={close}
                 isDaylight={isDaylight}

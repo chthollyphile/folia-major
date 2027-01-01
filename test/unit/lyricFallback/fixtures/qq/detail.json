@@ -1,0 +1,330 @@
+{
+  "code": 0,
+  "ts": 1797085675042,
+  "start_ts": 1797085674893,
+  "traceid": "3a285245ad3c6b55",
+  "request": {
+    "code": 0,
+    "data": {
+      "info": {
+        "company": {
+          "title": "唱片公司",
+          "type": "JUMP_TO_COMPANY",
+          "content": [
+            {
+              "id": 2317,
+              "value": "杰威尔音乐有限公司",
+              "mid": "",
+              "type": 0,
+              "show_type": 0,
+              "is_parent": 0,
+              "picurl": "",
+              "read_cnt": 0,
+              "author": "",
+              "jumpurl": "",
+              "ori_picurl": ""
+            }
+          ],
+          "pos": 51,
+          "more": 0,
+          "selected": "company",
+          "use_platform": 1
+        },
+        "genre": {
+          "title": "歌曲流派",
+          "type": "JUMP_TO_CATEGORY",
+          "content": [
+            {
+              "id": 40,
+              "value": "Pop",
+              "mid": "",
+              "type": 0,
+              "show_type": 2,
+              "is_parent": 0,
+              "picurl": "",
+              "read_cnt": 0,
+              "author": "",
+              "jumpurl": "http://y.qq.com/m/client/categoryzone/detail.html?categoryId=40&showType=2&isParent=0&_hidehd=1&groupId=100",
+              "ori_picurl": ""
+            }
+          ],
+          "pos": 12,
+          "more": 0,
+          "selected": "genre",
+          "use_platform": 3
+        },
+        "intro": {
+          "title": "简介",
+          "type": "SPECIAL_DISPLAY",
+          "content": [
+            {
+              "id": 0,
+              "value": "",
+              "mid": "",
+              "type": 0,
+              "show_type": 0,
+              "is_parent": 0,
+              "picurl": "",
+              "read_cnt": 0,
+              "author": "",
+              "jumpurl": "",
+              "ori_picurl": ""
+            }
+          ],
+          "pos": 52,
+          "more": 0,
+          "selected": "intro",
+          "use_platform": 3
+        },
+        "lan": {
+          "title": "歌曲语种",
+          "type": "JUMP_TO_CATEGORY",
+          "content": [
+            {
+              "id": 1,
+              "value": "国语",
+              "mid": "",
+              "type": 0,
+              "show_type": 2,
+              "is_parent": 0,
+              "picurl": "",
+              "read_cnt": 0,
+              "author": "",
+              "jumpurl": "http://y.qq.com/m/client/categoryzone/detail.html?categoryId=1&showType=2&isParent=0&_hidehd=1&groupId=100",
+              "ori_picurl": ""
+            }
+          ],
+          "pos": 11,
+          "more": 0,
+          "selected": "lan",
+          "use_platform": 3
+        },
+        "pub_time": {
+          "title": "发行时间",
+          "type": "desc",
+          "content": [
+            {
+              "id": 0,
+              "value": "2003-07-31",
+              "mid": "",
+              "type": 0,
+              "show_type": 0,
+              "is_parent": 0,
+              "picurl": "",
+              "read_cnt": 0,
+              "author": "",
+              "jumpurl": "",
+              "ori_picurl": ""
+            }
+          ],
+          "pos": 50,
+          "more": 0,
+          "selected": "pub_time",
+          "use_platform": 0
+        }
+      },
+      "extras": {
+        "name": "晴天",
+        "transname": "",
+        "subtitle": "",
+        "from": "3",
+        "wikiurl": ""
+      },
+      "track_info": {
+        "id": 97773,
+        "type": 0,
+        "mid": "0039MnYb0qxYhV",
+        "name": "晴天",
+        "title": "晴天",
+        "subtitle": "",
+        "singer": [
+          {
+            "id": 4558,
+            "mid": "0025NhlN2yWrP4",
+            "name": "周杰伦",
+            "title": "周杰伦",
+            "type": 0,
+            "uin": 0
+          }
+        ],
+        "album": {
+          "id": 8220,
+          "mid": "000MkMni19ClKG",
+          "name": "叶惠美",
+          "title": "叶惠美",
+          "subtitle": "",
+          "time_public": "2003-07-31",
+          "pmid": "000MkMni19ClKG_5"
+        },
+        "mv": {
+          "id": 0,
+          "vid": "",
+          "name": "",
+          "title": "",
+          "vt": 0
+        },
+        "interval": 269,
+        "isonly": 0,
+        "language": 0,
+        "genre": 1,
+        "index_cd": 0,
+        "index_album": 3,
+        "time_public": "2003-07-31",
+        "status": 0,
+        "fnote": 4009,
+        "file": {
+          "media_mid": "003Qui1q2u1Zho",
+          "size_24aac": 0,
+          "size_48aac": 1642440,
+          "size_96aac": 3283546,
+          "size_192ogg": 0,
+          "size_192aac": 0,
+          "size_128mp3": 4317292,
+          "size_320mp3": 0,
+          "size_ape": 0,
+          "size_flac": 0,
+          "size_dts": 0,
+          "size_try": 960887,
+          "try_begin": 84346,
+          "try_end": 142843,
+          "url": "",
+          "size_hires": 0,
+          "hires_sample": 0,
+          "hires_bitdepth": 0,
+          "b_30s": 0,
+          "e_30s": 60000,
+          "size_96ogg": 2927865,
+          "size_360ra": [],
+          "size_dolby": 0,
+          "size_new": [
+            186980254,
+            31168013,
+            80437198,
+            10331568,
+            0,
+            23183008,
+            36638639,
+            2563200,
+            58977493,
+            0,
+            0,
+            0,
+            28055659,
+            0,
+            0,
+            0
+          ]
+        },
+        "pay": {
+          "pay_month": 0,
+          "price_track": 0,
+          "price_album": 0,
+          "pay_play": 0,
+          "pay_down": 0,
+          "pay_status": 0,
+          "time_free": 0
+        },
+        "action": {
+          "switch": 1,
+          "msgid": 23,
+          "alert": 0,
+          "icons": 9060350,
+          "msgshare": 0,
+          "msgfav": 0,
+          "msgdown": 0,
+          "msgpay": 0,
+          "switch2": 0,
+          "icon2": 134217728
+        },
+        "ksong": {
+          "id": 8606,
+          "mid": "000oBPpd23GbIo"
+        },
+        "volume": {
+          "gain": -7.603,
+          "peak": 0.946,
+          "lra": 3.712
+        },
+        "label": "0",
+        "url": "",
+        "bpm": 0,
+        "version": 0,
+        "trace": "",
+        "data_type": 0,
+        "modify_stamp": 0,
+        "pingpong": "",
+        "ppurl": "",
+        "tid": 0,
+        "ov": 0,
+        "sa": 2114560,
+        "es": "",
+        "vs": [
+          "064YyRNb0gDV4P",
+          "",
+          "",
+          "001diEF43yBtZk",
+          "001MvKtb0pqYPR",
+          "",
+          "",
+          "",
+          "",
+          "0049m3up3X6Q8s",
+          "",
+          "",
+          "",
+          "0004C0Lc03XHNB",
+          "000adpgK3MU0rQ",
+          "001mCoQ84YjQBN",
+          "004RhVAP3FBsyw",
+          "000hcCh54FWru6",
+          "000lTu4A3YChxk",
+          "003tbB042RPXD9",
+          "000OmmSp3gbxXq",
+          "002L8Bmr3JIzmE",
+          "001evWtk0Fohtm",
+          "003V8UWt41Dmuu",
+          "002DFAVG4aWXPI",
+          "",
+          "000WcqaT3Dct9w",
+          "002D4Tif3E7Yvp",
+          "000SdB7G3xvu8y",
+          "003u6ED424m2YF",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "001u0chf2ivFJn",
+          "",
+          "",
+          ""
+        ],
+        "vi": [
+          2317,
+          223,
+          223,
+          3358603,
+          84346,
+          114346,
+          1,
+          0,
+          0,
+          81920
+        ],
+        "ktag": "0",
+        "vf": [
+          -7.69172,
+          0.982391,
+          3.63006,
+          0,
+          0,
+          0,
+          -7.99524,
+          1,
+          2.73273
+        ]
+      }
+    }
+  }
+}

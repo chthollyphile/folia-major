@@ -1,4 +1,16 @@
 // Calculates the native unlock hotspot and coordinates renderer requests with cursor polling.
+
+// Must match CLICK_THROUGH_UNLOCK_HOTSPOT in src/utils/clickThroughUnlockHotspot.ts (the renderer
+// runs the same hit test on mousemove). The width covers the unlock button both at right-[180px]
+// and at right-[224px] (titlebar showing the fullscreen button), plus the keep-on-top and media
+// buttons that come up to its left while click-through is on.
+const MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT = {
+  width: 206,
+  height: 40,
+  rightInset: 176,
+  topInset: 4,
+};
+
 function isCursorInsideUnlockHotspot({ bounds, cursor, hotspot, viewportWidth, viewportOrigin, scale = 1, side = 'right' }) {
   const width = viewportWidth == null ? bounds.width : Math.min(bounds.width, viewportWidth * scale);
   const origin = Number.isFinite(viewportOrigin) && viewportOrigin >= bounds.x && viewportOrigin + width <= bounds.x + bounds.width + 2
@@ -49,4 +61,4 @@ function createUnlockHoverRequests({ platform, pollCursor, setHover }) {
   };
 }
 
-module.exports = { isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot };
+module.exports = { MAIN_WINDOW_CLICK_THROUGH_UNLOCK_HOTSPOT, isCursorInsideUnlockHotspot, createUnlockHoverRequests, resolveUnlockHotspot };

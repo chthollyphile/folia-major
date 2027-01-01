@@ -15,6 +15,8 @@ import {
 import { BASE_DUAL_THEME } from '../../services/baseThemes';
 import type { ThemeCacheSongKey } from '../../services/themeCache';
 import { useThemeQuickEditorStore } from '../../stores/useThemeQuickEditorStore';
+import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
+import { applyAiThemeDecorationPreference } from '../../utils/aiThemeDecorations';
 import type { VisualizerTuningBundle } from '../visualizer/tuningRegistry';
 import type { VisualizerBackgroundConfig } from '../visualizer/backgrounds/definition';
 import StudioWindow from '../shared/StudioWindow';
@@ -23,7 +25,7 @@ import ThemePreview from './theme-park/ThemeParkPreview';
 import { ThemeParkHeaderActions, ThemeParkHeaderSlot } from './theme-park/ThemeParkHeader';
 import ThemeParkColumn from './theme-park/ThemeParkColumn';
 import { useThemeParkDraft } from './theme-park/useThemeParkDraft';
-import { useThemeParkPreviewClock } from './theme-park/useThemeParkPreviewClock';
+import { usePreviewClock } from '../visualizer/preview/usePreviewClock';
 import type { PreviewSource } from '../visualizer/preview/PreviewSourceSwitch';
 import { useLivePreviewFeed } from '../visualizer/preview/useLivePreviewFeed';
 import { useStillClockPulse } from '../visualizer/preview/stillClockPulse';
@@ -86,6 +88,8 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     onSaveAiTheme,
 }) => {
     const { t } = useTranslation();
+    const aiThemeWordColorsEnabled = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
+    const aiThemeLyricsIconsEnabled = useThemeSettingsStore(state => state.aiThemeLyricsIconsEnabled);
     // The app's own theme colours the window; the sample alone shows the theme being edited.
     const { theme: appTheme } = useSettingsKitTheme();
     const [isPaused, setIsPaused] = useState(false);
@@ -122,7 +126,7 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     const { target, setTarget, mode, draft, safeDraft, baseTheme, reset, buildFinalTheme } = editor;
 
     // The sample's clock rests while the live picture is drawn.
-    const sampleClock = useThemeParkPreviewClock(visualizerMode, isPaused || liveContent !== null);
+    const sampleClock = usePreviewClock({ mode: visualizerMode, paused: isPaused || liveContent !== null });
     // The sample, paused, has no change of time for a style mounted anew (a switch from the live picture).
     useStillClockPulse({ time: sampleClock.currentTime, still: isPaused && liveContent === null, boxRef: previewBoxRef, restartKey: previewSource });
     const { currentTime, audioPower, audioBands } = liveContent ? livePreview : sampleClock;
@@ -131,19 +135,19 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     const recommendedColors = useThemeRecommendedColors(baseTheme, coverUrl, 4);
 
     const previewTheme = useMemo<DualTheme>(() => ({
-        light: {
+        light: applyAiThemeDecorationPreference({
             ...safeDraft.light,
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        },
-        dark: {
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
+        dark: applyAiThemeDecorationPreference({
             ...safeDraft.dark,
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        },
-    }), [safeDraft, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight]);
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
+    }), [safeDraft, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled]);
 
     const isNameValid = isDualThemeNameValid(draft);
 

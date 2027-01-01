@@ -28,7 +28,7 @@ const openHelp = async (page: Page, { denyClipboardApi = false } = {}) => {
             navigator.clipboard.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
         }
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, denyClipboardApi] as const);
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
     await page.goto('/');
@@ -46,6 +46,42 @@ const qqItem = (page: Page) => menu(page).getByRole('menuitem', { name: /QQ self
 const discordItem = (page: Page) => menu(page).getByRole('menuitem', { name: /Discord server/ });
 const readClipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 const openedUrls = (page: Page) => page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+
+test('the desktop contributor roster closes before the full-screen wall and settings', async ({ page }) => {
+    await page.route('https://avatars.githubusercontent.com/**', route => route.abort());
+    await openHelp(page);
+    const entry = page.getByRole('button', { name: 'Contributors', exact: true });
+    await expect(entry).toBeVisible();
+    // Select the desktop branch after startup. No outside URL should be opened.
+    await page.evaluate(() => {
+        Object.assign(window, { electron: {
+            openExternalUrl: async () => true,
+            getSettings: async () => null,
+            getCacheDirectory: async () => null,
+        } });
+    });
+    await entry.press('Enter');
+    const wall = page.locator('dialog[open]');
+    const list = wall.getByRole('button', { name: 'Contributor list', exact: true });
+    const back = wall.getByRole('button', { name: 'Back', exact: true });
+    await expect(back).toBeVisible();
+    await expect(wall.locator('.contributor-portrait img[src$=".webp"]:visible').first()).toHaveAttribute('src', /\.webp$/);
+    expect((await back.boundingBox())!.x).toBeLessThan((await list.boundingBox())!.x);
+    await list.click();
+    const search = wall.getByRole('searchbox');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(wall.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(list).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(wall).toHaveCount(0);
+    await expect(entry).toBeVisible();
+    await page.getByText('Contributors', { exact: true }).click();
+    await back.click();
+    await expect(wall).toHaveCount(0);
+});
 
 test('one community capsule replaces the separate Discord and QQ buttons', async ({ page }) => {
     await openHelp(page);

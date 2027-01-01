@@ -16,7 +16,6 @@
     --bit-mask: 0.25;
     --bit-bloom: 1.15;
     --bit-lyrics-scale: 1;
-    background: #020a09;
 }
 
 .bit-canvas {
@@ -369,7 +368,7 @@
 
 .bit-hud {
     display: grid;
-    grid-template-columns: 1.85fr 1fr;
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
     gap: 2.2cqmin;
     height: 100%;
     align-items: stretch;

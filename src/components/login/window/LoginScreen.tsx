@@ -44,8 +44,11 @@ export type LoginScreenProps = {
     onInstallSourceMod?: () => void;
     /** 开始（浏览器登录的那一下），或者重来，保留选过的登录方式。 */
     onStart: () => void;
-    /** 表单式登录提交（走账户 controller 的完整链路：提交 → 读账号 → 报完成）；返回登录完成结局。 */
-    onSubmitForm: (providerId: OnlineProviderId, values: Record<string, string>) => Promise<LibraryLoginCompletion>;
+    /**
+     * 表单式登录提交（走账户 controller 的完整链路：提交 → 读账号 → 报完成）；返回登录完成结局。`methodId`：提交的是
+     * 这一种登录方式自带的表单。
+     */
+    onSubmitForm: (providerId: OnlineProviderId, values: Record<string, string>, methodId?: string) => Promise<LibraryLoginCompletion>;
     /** 用这种登录方式开始（任何时候都可以换）。 */
     onSelectMethod: (methodId: string) => void;
     onReopenBrowser: () => void;
@@ -109,8 +112,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const failure: LoginFailure | null = providerId ? login?.failure ?? null : null;
     const shownSetup = setup && setup.providerId === providerId ? setup : null;
     const scene = loginScene({ lead: chosen?.lead ?? null, phase: login?.phase ?? null, inBrowser, failed: Boolean(failure), providerId, setup: shownSetup !== null });
+    const selectedMethod = login?.methods.find(method => method.id === login.selectedMethodId);
     // 选中的登录方式自己的说明（浏览器登录的几种方式靠它说清楚差在哪）。
-    const methodNote = login?.methods.find(method => method.id === login.selectedMethodId)?.noteKey;
+    const methodNote = selectedMethod?.noteKey;
+    // 选中的那一种方式自带的表单（只在表单那一幅用；平台自己的表单由 FormLogin 去问）。
+    const methodForm = login?.phase === 'form' ? selectedMethod?.form : undefined;
     const texts = login?.texts ?? null;
     const retry = onStart;
     const retryLabel = t(inBrowser ? 'home.loginBrowserRetry' : 'home.retryQr');
@@ -194,7 +200,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         headline = key.includes('.') ? t(key) : texts ? t(texts.title) : t('home.loginToProvider', { provider: label });
         if (texts && scene !== 'none' && scene !== 'scanned' && scene !== 'reading' && scene !== 'checking') note = t(texts.note);
         if (methodNote && (scene === 'browser-ready' || scene === 'preparing' || scene === 'browser')) note = t(methodNote);
-        if (scene === 'form' && texts) {
+        if (scene === 'form' && methodForm && selectedMethod) {
+            // 某一种方式自带的表单：平台的登录标题说的是别的方式（扫码），用这种方式的名字和说明。
+            headline = t(selectedMethod.labelKey);
+            note = methodNote ? t(methodNote) : undefined;
+        } else if (scene === 'form' && texts) {
             // 表单式登录：窗口标题条已经说了「登录到 平台名」，这里用平台的说明当标题，不再重复「登录…」。
             headline = t(texts.note);
             note = undefined;
@@ -202,6 +212,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         if (scene === 'browser-ready') actions = [{ label: t('login.openBrowser'), primary: true, onClick: onStart }];
         if (scene === 'browser' && login?.canReopenLoginPage) actions = [{ label: t('home.loginBrowserOpen'), onClick: onReopenBrowser }];
     }
+
+    // 表单那一幅：平台自己的表单占满右边；某一种方式自带的表单放进 LoginMessage，留着方式的选择器。
+    const methodId = methodForm ? selectedMethod?.id : undefined;
+    const formLogin = scene === 'form' && providerId
+        ? (
+            <FormLogin
+                // 换一种方式就换一张表：上一张填了一半的值不带过去。
+                key={methodId ?? ''}
+                providerId={providerId}
+                form={methodForm}
+                onSubmitForm={values => onSubmitForm(providerId, values, methodId)}
+            />
+        )
+        : null;
 
     // 登录成功的动画：扫码之后那一块画由它画，读到账号之后它铺满窗口，再让窗口走（done/）。动效关着就没有；
     // 窗口关了、或者被跳过了，它当场停（规则在 loginDonePlaying）。
@@ -272,8 +296,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     pendingText={t('home.loginMethodPending')}
                 />
             )}
-            message={scene === 'form' && providerId
-                ? <FormLogin providerId={providerId} onSubmitForm={values => onSubmitForm(providerId, values)} />
+            message={formLogin && !methodForm
+                ? formLogin
                 : (
                     <LoginMessage
                         sceneKey={sceneKey}
@@ -289,6 +313,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         waitFor={waitFor}
                         details={details ? { open: detailsOpen, onToggle: () => setDetailsOpen(open => !open) } : undefined}
                         steps={stepMarks(scene, inBrowser, login?.checksAfterLogin ?? false)}
+                        form={methodForm ? formLogin : undefined}
                     />
                 )}
             below={details ? <Unfold open={detailsOpen}>{details}</Unfold> : checklist}

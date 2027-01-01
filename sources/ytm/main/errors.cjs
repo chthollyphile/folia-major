@@ -8,7 +8,7 @@ const CODES = new Set(['auth-required', 'unsupported', 'unavailable', 'not-playa
 class YtmError extends Error {
   // `detail` is what the other side said, for the log; the renderer gets the code and the message.
   // `reason` is this process's own word for why a sign-in failed, where it has one; the renderer
-  // gets it too, and sorts the failure by it (src/services/onlineMusic/ytm/ytmLoginFailure.ts).
+  // gets it too, and sorts the failure by it (client/ytmLoginFailure.ts).
   constructor(code, message, detail, reason) {
     super(message);
     this.name = 'YtmError';
@@ -19,6 +19,16 @@ class YtmError extends Error {
 }
 
 const ytmError = (code, message, detail, reason) => new YtmError(code, message, detail, reason);
+
+// This process's own words for why a sign-in failed (a YtmError's `reason`). The renderer sorts the failure by
+// the word (client/ytmLoginFailure.ts), so each is written here once and thrown by its name.
+const SIGN_IN_REASONS = Object.freeze({
+  NO_ANSWER: 'no-answer',
+  NO_BROWSER: 'no-browser',
+  FOLDER_IN_USE: 'folder-in-use',
+  NOT_TAKEN: 'not-taken',
+  ACCOUNT_MISSING: 'account-missing',
+});
 
 // Why the browser of the web sign-in gave no cookies (BrowserSignInError's codes), as the
 // renderer is told.
@@ -42,7 +52,7 @@ function toErrorResult(error) {
   }
   const text = `${error?.name ?? ''} ${error?.message ?? ''}`;
   // YouTube asks to wait: a sentence of its own, so the renderer can tell it from a network that
-  // fails (src/services/onlineMusic/ytm/ytmFailure.ts). The code stays the one of an unreachable service.
+  // fails (client/ytmFailure.ts). The code stays the one of an unreachable service.
   if (/status code 429\b/i.test(text)) {
     return { ok: false, error: { code: 'network', message: 'YouTube Music asked to wait before trying again' } };
   }
@@ -65,4 +75,4 @@ function describeError(error) {
   return `${toErrorResult(error).error.code} (${words})`;
 }
 
-module.exports = { YtmError, describeError, toErrorResult, ytmError };
+module.exports = { BROWSER_FAILURES, SIGN_IN_REASONS, YtmError, describeError, toErrorResult, ytmError };

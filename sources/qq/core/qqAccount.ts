@@ -48,7 +48,7 @@ const readVipType = (account: string): Promise<void> => {
  * （没读到过就没有），下一次检查再读。读不到只是少了等级，不影响登录。
  */
 export const withQqVipType = async (user: FoliumSourceUser): Promise<FoliumSourceUser> => {
-    const account = String(user.id ?? '');
+    const account = user.id;
     if (!vipKnown.has(account)) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<'slow'>(resolve => { timer = setTimeout(() => resolve('slow'), VIP_WAIT_MS); });
@@ -65,7 +65,7 @@ export const withQqVipType = async (user: FoliumSourceUser): Promise<FoliumSourc
  * 后端说 `unknown` 的、和没有 songmid 的歌（mediaId 退成了数字 id）都不回答，不当成「没喜欢」。
  */
 export const areQqSongsLiked = async (ids: string[]): Promise<Record<string, boolean>> => {
-    const mids = [...new Set(ids.map(id => String(id).trim()).filter(id => id && !/^\d+$/.test(id)))];
+    const mids = [...new Set(ids.map(id => id.trim()).filter(id => id && !/^\d+$/.test(id)))];
     if (mids.length === 0) return {};
     const response = await requestQq<any>('user_subscription_status', { type: 'song', ids: mids.join(',') });
     const answer: Record<string, boolean> = {};

@@ -3,6 +3,8 @@ import type { LibraryHomeTabKey } from '../../core/home/homeModel.contract';
 import { isOnlineHomeTab } from '../../core/home/homeSources';
 import {
     BRAVAIS_SEAM_FULL_WIDTH,
+    BRAVAIS_SEAM_HOME_WIDE_MIN_VIEWPORT_PX,
+    BRAVAIS_SEAM_HOME_WIDE_WIDTH,
     BRAVAIS_SEAM_ROW_FULL_HEIGHT,
     BRAVAIS_SEAM_POSTER_MAX_WIDTH,
     BRAVAIS_SEAM_POSTER_MIN_WIDTH,
@@ -27,6 +29,9 @@ import {
 // 折叠时除外——搜索态没有书脊这一级，只能折叠）。首页的表单态在面板里（底部翻牌），不占整条缝。
 // 信息条横向（设置）：首页窄缝 / 书脊、完整信息条 / 书脊与首页的搜索框从块的横向缝隙裂开（轴 'y'，宽度是横条的高度）；
 // 面板、表单（有列表）与歌手 / 专辑海报仍是竖的开口（轴 'x'）。换轴时缝先合上、再在另一个方向张开（useBravaisSeam）。
+// 首页宽信息条（home-wide）：竖的首页窄缝在视口 ≥ 1100px 时换成 272px 的两栏（书背 + 目录页）。它是另一套内容，跨阈值时
+// 整条翻一次、开口补间到新宽度（与换等级同一条路）；横向的缝没有宽版。设置「首页宽信息条」（useLibraryWallLookStore 的
+// homeWideSeam）关掉时任何视口都是窄缝；开关时同样整条翻一次。
 
 /** 列表面板的开口：min(420, 视口 − 52)。 */
 export const BRAVAIS_PANEL_MAX_WIDTH = 420;
@@ -45,7 +50,12 @@ export const resolvePosterWidth = (viewportWidth: number) => Math.round(Math.max
     Math.min(BRAVAIS_SEAM_POSTER_MAX_WIDTH, viewportWidth * BRAVAIS_SEAM_POSTER_VIEWPORT_RATIO),
 ));
 
-export type BravaisSeamContentVariant = BravaisSeamVariant | 'panel' | 'form' | 'search' | 'poster';
+export type BravaisSeamContentVariant = BravaisSeamVariant | 'home-wide' | 'panel' | 'form' | 'search' | 'poster';
+
+/** 这个视口下首页窄缝用不用宽版（书背 + 目录页）；enabled 是设置「首页宽信息条」，关掉时始终用窄缝。 */
+export const usesWideHomeSeam = (viewportWidth: number, enabled = true) => (
+    enabled && viewportWidth >= BRAVAIS_SEAM_HOME_WIDE_MIN_VIEWPORT_PX
+);
 
 /** 信息条横向时走横向的那几套内容；面板、表单、海报总是竖的。 */
 const ROW_VARIANTS: ReadonlySet<BravaisSeamContentVariant> = new Set(['home', 'home-spine', 'full', 'spine', 'search']);
@@ -73,6 +83,8 @@ export type BravaisSeamTargetInput = {
     poster?: boolean;
     /** 信息条此刻横着开（useLibraryWallLookStore 的 seamDirection 按视口解析后的结果）。 */
     horizontal?: boolean;
+    /** 设置「首页宽信息条」（useLibraryWallLookStore 的 homeWideSeam）；不给按开。 */
+    homeWide?: boolean;
 };
 
 /** 这一刻的生效等级：过滤框、面板、表单都要求完整的缝。 */
@@ -98,13 +110,18 @@ export const resolveSeamTarget = (input: BravaisSeamTargetInput): { width: numbe
     if (input.poster && input.level === 'full' && !input.filterOpen) {
         return { width: resolvePosterWidth(input.viewportWidth), variant: 'poster' };
     }
-    return { width: resolveSeamOpenWidth(input.surface, level, row ? 'y' : 'x'), variant: resolveSeamVariant(input.surface, level) };
+    const variant = resolveSeamVariant(input.surface, level);
+    if (variant === 'home' && !row && usesWideHomeSeam(input.viewportWidth, input.homeWide ?? true)) {
+        return { width: BRAVAIS_SEAM_HOME_WIDE_WIDTH, variant: 'home-wide' };
+    }
+    return { width: resolveSeamOpenWidth(input.surface, level, row ? 'y' : 'x'), variant };
 };
 
 /** 一套内容的排版宽度（翻转不重排：跟着此刻渲染的那一套走）；横向的缝给横条的排版高度。 */
 export const resolveVariantWidth = (variant: BravaisSeamContentVariant, viewportWidth: number, axis: SeamAxis | null = 'x') => {
     if (variant === 'search') return axis === 'y' ? BRAVAIS_SEAM_ROW_FULL_HEIGHT : BRAVAIS_SEAM_FULL_WIDTH;
     if (variant === 'form') return BRAVAIS_SEAM_FULL_WIDTH;
+    if (variant === 'home-wide') return BRAVAIS_SEAM_HOME_WIDE_WIDTH;
     if (variant === 'panel') return resolvePanelWidth(viewportWidth);
     if (variant === 'poster') return resolvePosterWidth(viewportWidth);
     return seamVariantWidth(variant, axis ?? 'x');

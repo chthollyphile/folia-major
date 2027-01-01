@@ -3,14 +3,20 @@ import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY, waitForAppMounted } from '../..
 import { MOTION_SURFACE_IDS } from '../../../src/stores/useMotionSettingsStore';
 
 // test/ui/helpers/appFixtures.ts
-// The mocked Netease / Navidrome / local-library world the UI specs boot the app into.
+// The mocked KuGou / Navidrome / local-library world the UI specs boot the app into. KuGou is the online
+// platform here: the dev server playwright.config.ts starts points VITE_KUGOU_API_BASE at /__mock_kugou__,
+// which mockKugouApi answers.
 //
 // This used to live inside app.screenshot.spec.ts, which is where it was written and where it was
 // stuck: any other spec that needed a real, populated home surface had to either re-mock all of it
-// or give up and test something narrower. The screenshots still use exactly what they always did.
+// or give up and test something narrower.
 
 
-export type MockNeteaseMode = 'logged-in' | 'guest';
+export type MockKugouMode = 'logged-in' | 'guest';
+
+/** The path VITE_KUGOU_API_BASE points at in playwright.config.ts; every request under it is the mock's. */
+export const KUGOU_MOCK_PATH = '/__mock_kugou__';
+export const KUGOU_MOCK_ROUTE = `**${KUGOU_MOCK_PATH}/**`;
 
 export const NAVIDROME_SERVER = 'http://navidrome.test';
 
@@ -35,48 +41,51 @@ export const createNavidromeCoverSvg = (label: string) =>
     <text x="50%" y="50%" fill="#f8fafc" font-size="56" font-family="Arial, sans-serif" text-anchor="middle" dominant-baseline="middle">${label}</text>
   </svg>`;
 
-export const neteaseFixtures = {
+export const kugouFixtures = {
+  token: 'fixture-token',
   profile: {
-    userId: 1001,
+    userid: 1001,
     nickname: 'Fixture Listener',
-    avatarUrl: svgDataUrl('User', '#2563eb'),
-    backgroundUrl: svgDataUrl('BG', '#0f172a'),
+    pic: svgDataUrl('User', '#2563eb'),
   },
+  // The account's own playlists as KuGouMusicApi's /user/playlist lists them (type 0: made by the account).
   playlists: [
     {
-      id: 9001,
+      listid: 11,
+      global_collection_id: 'collection_3_1001_11_0',
       name: 'Daily Mix',
-      coverImgUrl: svgDataUrl('Mix', '#ef4444'),
-      trackCount: 18,
-      playCount: 1204,
-      updateTime: 1710000000000,
-      trackUpdateTime: 1710000000000,
+      pic: svgDataUrl('Mix', '#ef4444'),
+      count: 18,
+      play_count: 1204,
+      type: 0,
     },
     {
-      id: 9002,
+      listid: 12,
+      global_collection_id: 'collection_3_1001_12_0',
       name: 'Late Night Drive',
-      coverImgUrl: svgDataUrl('Drive', '#7c3aed'),
-      trackCount: 32,
-      playCount: 420,
-      updateTime: 1710000000000,
-      trackUpdateTime: 1710000000000,
+      pic: svgDataUrl('Drive', '#7c3aed'),
+      count: 32,
+      play_count: 420,
+      type: 0,
     },
   ],
-  cloudSongs: [
-    {
-      id: 7001,
-      name: 'Cloud Archive',
-      ar: [{ id: 11, name: 'Cloud Artist' }],
-      al: {
-        id: 101,
-        name: 'Cloud Album',
-        picUrl: svgDataUrl('Cloud', '#0891b2'),
-      },
-      dt: 185000,
-      t: 1,
-    },
-  ],
-  likedSongIds: [7001, 7002, 7003],
+};
+
+/** A collected album as /user/playlist lists it among the playlists (`source: 2` marks an album). */
+export const kugouAlbumEntry = (album: { id: number; name: string; size: number }) => ({
+  source: 2,
+  album_id: album.id,
+  name: album.name,
+  count: album.size,
+});
+
+/**
+ * KuGou's /user/playlist answer: the account's playlists and collected albums in one list (the app tells them
+ * apart, kugouProvider.ts getKugouUserCollectionType). Only the first page has rows.
+ */
+export const kugouUserPlaylistAnswer = (albums: ReturnType<typeof kugouAlbumEntry>[] = [], page = 1) => {
+  const info = [...kugouFixtures.playlists, ...albums];
+  return { status: 1, error_code: 0, data: { info: page > 1 ? [] : info, total: info.length } };
 };
 
 export const navidromeFixtures = {
@@ -186,7 +195,7 @@ export const localImportFixture = {
 export async function installBaseState(
   page: Page,
   options: {
-    neteaseMode?: MockNeteaseMode;
+    kugouMode?: MockKugouMode;
     navidromeEnabled?: boolean;
     localImportFixture?: typeof localImportFixture;
     preserveNativeMediaQueries?: boolean;
@@ -194,7 +203,8 @@ export async function installBaseState(
 ) {
   await page.addInitScript((payload: {
     navidromeServer: string;
-    neteaseMode: MockNeteaseMode;
+    kugouMode: MockKugouMode;
+    kugouSession: { token: string; userid: string };
     navidromeEnabled: boolean;
     navidromeConfig: typeof navidromeFixtures.config;
     localImportFixture?: typeof localImportFixture;
@@ -252,8 +262,11 @@ export async function installBaseState(
       localStorage.setItem('navidrome_config', JSON.stringify(payload.navidromeConfig));
     }
 
-    if (payload.neteaseMode === 'logged-in') {
-      localStorage.setItem('netease_cookie', 'fixture-cookie');
+    // KuGou's web session is the token and the account id in its page store (kugouTransport.ts); with them
+    // the app reads the account at start, without them it asks nothing until a sign-in.
+    if (payload.kugouMode === 'logged-in') {
+      localStorage.setItem('online_provider:kugou:token', payload.kugouSession.token);
+      localStorage.setItem('online_provider:kugou:userid', payload.kugouSession.userid);
     }
 
     Object.defineProperty(window, 'electron', {
@@ -268,6 +281,8 @@ export async function installBaseState(
         onWindowFullscreenChanged: () => () => {},
         // AppShell 一挂载就问窗口带不带系统红绿灯。
         hasNativeTrafficLights: async () => false,
+        // useElectronWindowChrome 一挂载就把窗口按钮在哪一侧告诉主进程，调用时不带 `?.`：桩里缺它整个应用也抛错。
+        setMainWindowClickThroughUnlockHover: async () => false,
       },
     });
 
@@ -417,7 +432,8 @@ export async function installBaseState(
     });
   }, {
     navidromeServer: NAVIDROME_SERVER,
-    neteaseMode: options.neteaseMode ?? 'guest',
+    kugouMode: options.kugouMode ?? 'guest',
+    kugouSession: { token: kugouFixtures.token, userid: String(kugouFixtures.profile.userid) },
     navidromeEnabled: options.navidromeEnabled ?? false,
     navidromeConfig: navidromeFixtures.config,
     localImportFixture: options.localImportFixture,
@@ -428,85 +444,71 @@ export async function installBaseState(
   });
 }
 
-export async function mockNeteaseApi(page: Page, mode: MockNeteaseMode) {
-  let qrConfirmed = false;
-  await page.route('**/__mock_netease__/**', async route => {
+/**
+ * Answers KuGou's two ways out of the page: KuGouMusicApi at the mock path, and the requests the web build sends
+ * to KuGou itself through the lyric proxy (the anonymous search, the legacy play info). Anything the account and
+ * the home ask for has an answer; the rest is `{}`. The account is the same whoever asks: whether the app is
+ * signed in is the page store installBaseState seeds (or the QR sign-in below writes).
+ */
+export async function mockKugouApi(page: Page) {
+  await page.route(KUGOU_MOCK_ROUTE, async route => {
     const url = new URL(route.request().url());
-    const endpoint = url.pathname.replace('/__mock_netease__', '');
-
-    if (mode === 'guest' && endpoint === '/login/qr/key') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { unikey: 'fixture-qr-key' } }) });
-      return;
-    }
-    if (mode === 'guest' && endpoint === '/login/qr/create') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { qrimg: svgDataUrl('QR', '#ffffff', '#111827') } }) });
-      return;
-    }
-    if (mode === 'guest' && endpoint === '/login/qr/check') {
-      qrConfirmed = true;
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 803, cookie: 'fixture-cookie' }) });
-      return;
-    }
-
-    // The answers carry NetEase's code as the API does: the account check (neteaseProvider.ts) and
-    // the liked-songs read treat an answer without code 200 as one NetEase never gave. The login
-    // status has it inside `data` (upstream module/login_status.js wraps the whole answer there);
-    // nobody signed in is code 200 with no profile.
-    if (mode === 'guest' && !qrConfirmed) {
-      if (endpoint === '/login/status') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: { code: 200, account: null, profile: null } }),
-        });
-        return;
-      }
-    }
-
-    const playlistPayload = neteaseFixtures.playlists.map(playlist => ({
-      ...playlist,
-      creator: neteaseFixtures.profile,
-      description: `${playlist.name} fixture playlist`,
-    }));
+    const endpoint = url.pathname.slice(url.pathname.indexOf(KUGOU_MOCK_PATH) + KUGOU_MOCK_PATH.length);
+    const requestedPage = Number(url.searchParams.get('page') ?? 1);
 
     const responses: Record<string, unknown> = {
-      '/login/status': {
-        data: {
-          code: 200,
-          account: {
-            id: neteaseFixtures.profile.userId,
-          },
-          profile: neteaseFixtures.profile,
-        },
+      '/login/qr/key': { status: 1, data: { qrcode: 'fixture-qr-key' } },
+      '/login/qr/create': { status: 1, data: { base64: svgDataUrl('QR', '#ffffff', '#111827') } },
+      // Status 4 is a confirmed scan; its token and account id become the web session.
+      '/login/qr/check': {
+        status: 1,
+        data: { status: 4, token: kugouFixtures.token, userid: kugouFixtures.profile.userid, nickname: kugouFixtures.profile.nickname },
       },
-      '/user/account': {
-        code: 200,
-        account: {
-          id: neteaseFixtures.profile.userId,
-        },
-        profile: neteaseFixtures.profile,
-      },
-      '/user/playlist': {
-        code: 200,
-        playlist: playlistPayload,
-      },
-      '/user/cloud': {
-        code: 200,
-        count: neteaseFixtures.cloudSongs.length,
-        songs: neteaseFixtures.cloudSongs,
-      },
-      '/likelist': {
-        code: 200,
-        ids: neteaseFixtures.likedSongIds,
-      },
+      '/user/detail': { status: 1, error_code: 0, data: kugouFixtures.profile },
+      // Not a youth VIP, and the check fails: the app claims no day of VIP (kugouProvider.ts ensureKugouYouthVip).
+      '/youth/union/vip': { status: 0, error_code: 1 },
+      '/user/vip/detail': { status: 1, error_code: 0, data: {} },
+      '/user/playlist': kugouUserPlaylistAnswer([], requestedPage),
+      '/user/listen': { status: 1, error_code: 0, data: { lists: [] } },
+      '/playlist/track/all': { status: 1, error_code: 0, data: { songs: [] } },
     };
 
-    const body = responses[endpoint] ?? {};
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(body),
+      body: JSON.stringify(responses[endpoint] ?? {}),
     });
+  });
+  await blockKugouRelay(page);
+}
+
+/** The address a lyric proxy request is for, or null where the request is not one. */
+export const relayTarget = (requestUrl: string): URL | null => {
+  try {
+    const target = new URL(requestUrl).searchParams.get('url');
+    return target ? new URL(target) : null;
+  } catch {
+    return null;
+  }
+};
+
+const isKugouHost = (url: URL) => /(?:^|\.)kugou\.com$/i.test(url.hostname);
+
+/**
+ * Keeps the web build's requests to KuGou's own hosts (the dev server's lyric proxy would send them on): the
+ * anonymous search finds nothing, the legacy play info gives no URL. Requests for other hosts go on as they would.
+ */
+export async function blockKugouRelay(page: Page) {
+  await page.route('**/api/lyric-proxy?*', async route => {
+    const target = relayTarget(route.request().url());
+    if (!target || !isKugouHost(target)) {
+      await route.fallback();
+      return;
+    }
+    const body = target.hostname === 'complexsearch.kugou.com'
+      ? { status: 1, error_code: 0, data: { lists: [] } }
+      : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
 }
 

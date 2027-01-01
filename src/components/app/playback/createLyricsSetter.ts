@@ -19,7 +19,6 @@ import { setLyricsState as setPlaybackLyrics, usePlaybackStore } from '../../../
 const getStoredNeteaseLyrics = (song: SongResult | null): LyricData | null => {
     if (!song) return null;
     
-    // Navidrome song
     if ((song as any).isNavidrome) {
         if ((song as any).matchedLyricsSource === 'netease' && (song as any).matchedLyrics) {
             return (song as any).matchedLyrics;

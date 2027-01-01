@@ -40,6 +40,16 @@ const getSelectedDualTheme = (dualTheme: DualTheme, isDaylight: boolean) => (
     isDaylight ? dualTheme.light : dualTheme.dark
 );
 
+/**
+ * The theme surface only edits its animation intensity. Keep the rest of the stored theme (notably
+ * the decorations hidden from the visible copy) rather than writing the filtered theme back.
+ */
+export const applyAnimationIntensityChange = (currentTheme: Theme, changedTheme: Theme): Theme => ({
+    ...currentTheme,
+    animationIntensity: changedTheme.animationIntensity,
+});
+
+
 const buildThemeSourceOption = (
     source: ThemeSourceKind,
     theme: Theme | null,

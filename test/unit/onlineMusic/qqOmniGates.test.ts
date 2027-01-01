@@ -14,7 +14,7 @@ vi.mock('@/services/onlineMusic/providerAccountCache', () => ({ saveProviderAcco
 
 afterEach(() => {
     vi.restoreAllMocks();
-    useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'netease' });
+    useOnlineProviderAccountStore.setState({ accounts: {}, activeProviderId: 'qq' });
     omni.invalidateActiveRequests();
 });
 
@@ -61,9 +61,6 @@ describe('QQ personal FM dislike', () => {
         // 波点是注册着的音源模组（文件头的 @builtin-sources），所以「置灰」测的是「有平台、没有 dislike」，不是「平台不在」。
         expect(getOnlineMusicProvider('bodian')).toBeTruthy();
         expect(canDislikeCurrentSong(bodianSong)).toBe(false);
-        const neteaseSong: UnifiedSong = { id: 1, name: 'n', artists: [], album: { id: '', name: '' }, durationMs: 1,
-            sourceRef: { kind: 'online', providerId: 'netease', mediaId: '1' } };
-        expect(canDislikeCurrentSong(neteaseSong)).toBe(true);
     });
 });
 

@@ -43,7 +43,7 @@ export const BIT_SKY_FS = `#version 300 es
       float period = 3.2 + fract(fi * 0.618) * 2.6;
       float tt = uTime + fi * 1.37;
       float cyc = floor(tt / period);
-      float h = hash(vec2(cyc + 0.5, fi * 7.1 + 1.3));
+      float h = hash(vec2(mod(cyc, 1024.0) + 0.5, fi * 7.1 + 1.3));
       float age = tt - cyc * period;
       if (h < 0.12 || age > 2.8) continue;
 
@@ -58,7 +58,9 @@ export const BIT_SKY_FS = `#version 300 es
 
       vec2 local = (P - (head - dir * k * spacing)) / size + 0.5;
       if (any(lessThan(local, vec2(0.0))) || any(greaterThan(local, vec2(1.0)))) continue;
-      float gi = floor(hash(vec2(k + fi * 31.0, floor(uTime * 12.0 + k * 3.0) * 0.37 + cyc)) * 64.0);
+      // Keep hash inputs small enough for fract even after hours of playback.
+      float tick = mod(floor(uTime * 12.0 + k * 3.0), 1024.0);
+      float gi = floor(hash(vec2(k + fi * 31.0, tick * 0.37 + mod(cyc, 1024.0))) * 64.0);
       vec2 cellUv = clamp((vec2(local.x, 1.0 - local.y) - 0.08) / 0.84, 0.0, 1.0);
       float m = textureLod(uAtlas, (vec2(mod(gi, 8.0), floor(gi / 8.0)) + cellUv) / 8.0, 0.0).r;
       float fade = 1.0 - k / 12.0;
@@ -162,7 +164,7 @@ export const BIT_BUILDING_FS = `#version 300 es
   uniform vec3 uSkyHor;
 
   float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
+    p = fract(mod(p, 1024.0) * vec2(127.1, 311.7));
     p += dot(p, p + 34.53);
     return fract(p.x * p.y);
   }
@@ -252,7 +254,7 @@ export const BIT_BUILDING_FS = `#version 300 es
       float activeCell = step(1.0 - uDensity * (0.68 + 0.48 * cluster), cellRand) * cornerMargin;
 
       float charStep = floor(uTime * (0.65 + colHash * 1.6) + cellRand * 19.0);
-      float glyphIdx = floor(hash21(cellId + charStep * 0.13) * 64.0);
+      float glyphIdx = floor(hash21(cellId + mod(charStep, 2048.0) * 0.13) * 64.0);
       vec2 atlasCell = vec2(mod(glyphIdx, 8.0), floor(glyphIdx / 8.0));
       vec2 paddedUv = clamp((cellUv - 0.08) / 0.84, 0.0, 1.0);
       vec2 atlasUv = (atlasCell + paddedUv) / 8.0;
@@ -325,7 +327,7 @@ export const BIT_GROUND_FS = `#version 300 es
   uniform vec2 uScreenBase;
 
   float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
+    p = fract(mod(p, 1024.0) * vec2(127.1, 311.7));
     p += dot(p, p + 34.53);
     return fract(p.x * p.y);
   }

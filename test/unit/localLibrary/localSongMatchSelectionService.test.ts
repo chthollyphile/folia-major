@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     restoreImportedMetadata: vi.fn(),
     cacheLocalSongOnlineCover: vi.fn(),
     removeCachedCover: vi.fn(),
+    releaseAutoMatchedCovers: vi.fn(),
 }));
 
 vi.mock('@/services/localLibraryCatalogService', () => ({
@@ -19,6 +20,9 @@ vi.mock('@/services/localLibraryCatalogService', () => ({
 vi.mock('@/services/coverCache', () => ({
     cacheLocalSongOnlineCover: mocks.cacheLocalSongOnlineCover,
     removeCachedCover: mocks.removeCachedCover,
+}));
+vi.mock('@/services/localMetadataCoverDownloads', () => ({
+    releaseAutoMatchedCovers: mocks.releaseAutoMatchedCovers,
 }));
 
 const candidate: OnlineMetadataCandidate = {
@@ -31,6 +35,8 @@ const candidate: OnlineMetadataCandidate = {
     durationMs: 180000,
     score: 1,
     titleMatched: true,
+    artistMatched: true,
+    albumMatched: true,
     durationMatched: true,
     raw: {
         id: 9,
@@ -65,9 +71,7 @@ describe('applyLocalSongMatchSelection', () => {
 
         expect(mocks.applyMatchedMetadata.mock.calls[0][0]).toBe(gridMetadataCall[0]);
         expect(mocks.applyMatchedMetadata.mock.calls[0][1]).toEqual(gridMetadataCall[1]);
-        expect(mocks.applyMatchedMetadata.mock.calls[0][2]).toMatchObject({
-            assignmentOrigin: 'manual-match',
-        });
+        expect(mocks.applyMatchedMetadata.mock.calls[0][2]).not.toHaveProperty('lyricsOnly');
         expect(mocks.cacheLocalSongOnlineCover.mock.calls[0]).toEqual(gridCoverCall);
     });
 
@@ -111,6 +115,7 @@ describe('applyLocalSongMatchSelection', () => {
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledOnce();
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledWith('song-1', {}, {
             lyricsOnly: true,
+            keepShownCover: true,
             songPatch: {
                 markedPureMusic: true,
                 matchedIsPureMusic: true,
@@ -131,6 +136,7 @@ describe('applyLocalSongMatchSelection', () => {
 
         expect(mocks.applyMatchedMetadata).toHaveBeenCalledWith('song-1', {}, {
             lyricsOnly: true,
+            keepShownCover: true,
             songPatch: {
                 markedPureMusic: undefined,
                 matchedIsPureMusic: undefined,
@@ -175,6 +181,7 @@ describe('applyLocalSongMatchSelection', () => {
             cover: 'embedded',
             lyrics: 'automatic',
             setNoAutoMatch: true,
+            forgetOnlineMatch: true,
         });
 
         expect(mocks.restoreImportedMetadata).toHaveBeenCalledOnce();
@@ -183,7 +190,7 @@ describe('applyLocalSongMatchSelection', () => {
             useOnlineCover: false,
             lyricsSource: undefined,
             hasManualLyricSelection: false,
-        });
+        }, { forgetOnlineMatch: true });
         expect(mocks.removeCachedCover).toHaveBeenCalledWith('cover_local_song-1');
     });
 
@@ -204,7 +211,7 @@ describe('applyLocalSongMatchSelection', () => {
                 coverUrl: 'https://example.com/cover.jpg',
                 matchMode: 'manual',
             }),
-        }));
+        }), { forgetOnlineMatch: undefined });
         expect(mocks.cacheLocalSongOnlineCover).toHaveBeenCalledWith(
             'song-1',
             'https://example.com/cover.jpg',
@@ -273,6 +280,33 @@ describe('applyLocalSongMatchSelection', () => {
         expect(resolveLyricMatchMetadataSelection('netease', candidate, { useOnlineMetadata: false, useOnlineCover: false }))
             .toEqual({ candidate, metadata: 'imported', cover: 'embedded' });
         expect(resolveLyricMatchMetadataSelection('kugou', { ...candidate, coverUrl: undefined }, { useOnlineMetadata: true, useOnlineCover: true }))
-            .toMatchObject({ metadata: 'online', cover: 'embedded' });
+            .toMatchObject({ metadata: 'online', cover: 'keep' });
+    });
+
+    // 第二轮中-5：没碰过的开关（undefined）那一项保持原样，候选也不交出去（交出去会换掉存着的匹配）。
+    it('leaves the metadata and the cover as they are while their switches are untouched', () => {
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, {})).toEqual({ candidate: undefined, metadata: 'keep', cover: 'keep' });
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, { useOnlineCover: true }))
+            .toEqual({ candidate, metadata: 'keep', cover: 'online' });
+        expect(resolveLyricMatchMetadataSelection('qq', candidate, { useOnlineMetadata: false }))
+            .toEqual({ candidate, metadata: 'imported', cover: 'keep' });
+    });
+
+    // 中-1 / 低-2：换封面之前先放掉这首还在下的自动匹配封面（并等它了结），它写完缓存后的核对才不会把这里写的删掉。
+    it('lets go of a matched cover still downloading before changing the cover, and only then', async () => {
+        await applyLocalSongMatchSelection({ songId: 'song', candidate, metadata: 'keep', cover: 'online', lyrics: 'keep' });
+        expect(mocks.releaseAutoMatchedCovers).toHaveBeenCalledWith(['song']);
+        expect(mocks.releaseAutoMatchedCovers.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.cacheLocalSongOnlineCover.mock.invocationCallOrder[0]);
+
+        vi.clearAllMocks();
+        await applyLocalSongMatchSelection({ songId: 'song', metadata: 'keep', cover: 'embedded', lyrics: 'keep' });
+        expect(mocks.releaseAutoMatchedCovers).toHaveBeenCalledWith(['song']);
+        expect(mocks.releaseAutoMatchedCovers.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.removeCachedCover.mock.invocationCallOrder[0]);
+
+        vi.clearAllMocks();
+        await applyLocalSongMatchSelection({ songId: 'song', metadata: 'keep', cover: 'keep', lyrics: 'keep', setPureMusicMark: true });
+        expect(mocks.releaseAutoMatchedCovers).not.toHaveBeenCalled();
     });
 });

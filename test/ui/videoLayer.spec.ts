@@ -20,7 +20,7 @@ const seedAndOpen = async (page: Page, storage: Record<string, string>) => {
         localStorage.setItem(guideKey, version);
         for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, storage] as const);
-    await page.route('**/__mock_netease__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await page.route('**/__mock_kugou__/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.route('https://video.test/**', route => route.abort());
     await page.goto('/');
     await waitForAppMounted(page);

@@ -29,12 +29,12 @@ export const BIT_SCRAMBLE_CHARS = '01#@%&*+=<>░▒▓█/\\$0x';
 export const bitScrambleChar = (seed: number) => BIT_SCRAMBLE_CHARS[Math.abs(seed) % BIT_SCRAMBLE_CHARS.length];
 
 /** 下一句的「加密」占位：同样长度（最多 24 个）的乱码，空格保留。 */
-export const bitEncryptedPlaceholder = (text: string, tick: number) => (
-    splitLyricGraphemes(text)
-        .slice(0, 24)
+export const buildBitPlaceholder = (text: string) => {
+    const chars = splitLyricGraphemes(text).slice(0, 24);
+    return (tick: number) => chars
         .map((ch, i) => (ch.trim() === '' ? ' ' : bitScrambleChar(i * 7 + Math.floor(tick / 4))))
-        .join('')
-);
+        .join('');
+};
 
 /** 行号当作内存地址：0x0A0 起每行 +16。 */
 export const formatBitAddress = (index: number) => `0x${(0x0a0 + index * 16).toString(16).toUpperCase()}`;
@@ -44,7 +44,7 @@ export const formatBitClock = (seconds: number) => {
     const safe = Math.max(0, seconds);
     const m = Math.floor(safe / 60);
     const s = Math.floor(safe % 60);
-    const d = Math.floor((safe % 1) * 10);
+    const d = Math.floor(safe * 10) % 10;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
 };
 

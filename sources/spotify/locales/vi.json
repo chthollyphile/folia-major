@@ -97,5 +97,11 @@
             "startFailed": "Soloist không khởi động được.",
             "failed": "Thao tác không thành công; nhật ký vận hành có ghi lý do."
         }
+    },
+    "connect": {
+        "title": "Spotify Connect",
+        "description": "Đăng ký Folia làm thiết bị Spotify Connect để xem và điều khiển phát nhạc từ điện thoại hoặc thiết bị khác (chỉ chế độ phát tiêu chuẩn).",
+        "enabled": "Bật Spotify Connect",
+        "enabledDescription": "Khi tắt, Folia không kết nối Spotify Connect và không xuất hiện trong danh sách thiết bị của tài khoản."
     }
 }

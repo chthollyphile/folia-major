@@ -13,7 +13,7 @@ export type BravaisTiltPage = keyof typeof BRAVAIS_TILT_DEG;
 /** 一套缝的内容算哪一种页面；面板、表单、搜索框（列表与输入框保持端正）和折叠（没有缝）不倾斜，给 null。 */
 export const resolveBravaisTiltPage = (variant: BravaisSeamContentVariant): BravaisTiltPage | null => {
     if (variant === 'poster') return 'poster';
-    if (variant === 'home' || variant === 'home-spine') return 'home';
+    if (variant === 'home' || variant === 'home-wide' || variant === 'home-spine') return 'home';
     if (variant === 'full' || variant === 'spine') return 'collection';
     return null;
 };

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 // D308：packages/ 下的包（现在只有 Coven harness，packages/coven/）以后要原样拆成独立仓库，
 // 所以只能 import 包内的文件和 Node 内置模块（`node:` 开头），运行时也不能有依赖。项目的东西走适配层，
 // 由宿主仓库在配置里指过去，包自己不知道。包的 test/ 目录例外：测试可以用 vitest。
+// 一个例外登记在 KIT_USERS：宿主的匿名歌词保底（packages/lyric-fallback）从 kit 取解密，解密是歌词格式本身，和音源模组共用一份。
 // 动态 import 只在两处出现：host.mjs 按配置加载适配层，bin/coven.mjs 按命令加载模块。
 
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -26,6 +27,8 @@ const FORBIDDEN = [
     { pattern: /\bimport\.meta\.resolve\b/, why: 'import.meta.resolve' },
     { pattern: /\bimport\s*\(\s*`/, why: '模板字符串的 import()' },
 ];
+/** 包名导入的另一个包：只有这里登记的包可以，只能是列出的入口。 */
+const KIT_USERS: Record<string, readonly string[]> = { 'lyric-fallback': ['@folia/folium-source-kit'] };
 /** 动态的 import(变量) 只允许出现在这两个文件里。 */
 const DYNAMIC_IMPORT_ALLOWED = ['src/host.mjs', 'bin/coven.mjs'];
 
@@ -38,13 +41,13 @@ function filesUnder(dir: string, packageDir: string): string[] {
 }
 
 /** 一个源文件里引用了包外东西的地方。 */
-function escapes(file: string, packageDir: string, text: string): string[] {
+function escapes(file: string, packageDir: string, text: string, allowed: readonly string[] = []): string[] {
     const found: string[] = [];
     const outside = (specifier: string) => !path.resolve(path.dirname(file), specifier).startsWith(packageDir + path.sep);
     for (const pattern of SPECIFIERS) {
         for (const match of text.matchAll(pattern)) {
             const specifier = match[1];
-            if (specifier.startsWith('node:')) continue;
+            if (specifier.startsWith('node:') || allowed.includes(specifier)) continue;
             if (specifier.startsWith('.')) {
                 if (outside(specifier)) found.push(`${specifier}（出了包）`);
                 continue;
@@ -70,13 +73,21 @@ describe('D308 packages only import their own files and node built-ins', () => {
 
     it.each(packages)('packages/%s stays self-contained', name => {
         const packageDir = path.join(PACKAGES, name);
-        const problems = filesUnder(packageDir, packageDir).flatMap(file => escapes(file, packageDir, readFileSync(file, 'utf8')).map(problem => `${path.relative(ROOT, file)}：${problem}`));
+        const problems = filesUnder(packageDir, packageDir).flatMap(file => escapes(file, packageDir, readFileSync(file, 'utf8'), KIT_USERS[name]).map(problem => `${path.relative(ROOT, file)}：${problem}`));
         expect(problems, 'D308：包里只能 import 包内的文件和 node: 内置模块，项目的东西走适配层').toEqual([]);
     });
 
     it.each(packages)('packages/%s has no runtime dependencies', name => {
         const pkg = JSON.parse(readFileSync(path.join(PACKAGES, name, 'package.json'), 'utf8'));
         expect(Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies }), 'D308：运行时零依赖，开发依赖写 devDependencies').toEqual([]);
+    });
+
+    it('lets a package listed in KIT_USERS import the kit by its name, and no other package', () => {
+        const packageDir = path.join(PACKAGES, 'lyric-fallback');
+        const file = path.join(packageDir, 'src', 'qq', 'lyrics.ts');
+        const sample = "import { qrcDecrypt } from '@folia/folium-source-kit';\nimport { x } from '@folia/folium';\n";
+        expect(escapes(file, packageDir, sample, KIT_USERS['lyric-fallback'])).toEqual(['@folia/folium（包外的依赖）']);
+        expect(escapes(file, packageDir, sample)).toEqual(['@folia/folium-source-kit（包外的依赖）', '@folia/folium（包外的依赖）']);
     });
 
     it('catches the ways a package could reach into the host repository', () => {

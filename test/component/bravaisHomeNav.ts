@@ -5,6 +5,12 @@ import type { Locator, Page } from '@playwright/test';
 // navidrome，后面接模组的首页页面）；在线组的页（歌单 / 电台 / 专辑 / 探索）是缝里的二级切换（data-bravais-section，
 // 与本地三行、Navidrome 的 section 同一个位置）。层名没变：`home:<页>`（home:playlist、home:radio、home:folia……）。
 
+/**
+ * 首页窄缝（120px）的用例用的视口。组件测试默认 1440 宽，首页在 ≥ 1100px 时画的是宽信息条（home-wide，272px，
+ * bravaisSeamTarget），按窄缝写的用例钉在 1100 以下；宽信息条另有 bravaisHomeWide.spec.ts。
+ */
+export const BRAVAIS_NARROW_SEAM_VIEWPORT = { width: 1080, height: 1100 } as const;
+
 export type BravaisHomeGroup = 'folia' | 'online' | 'local' | 'navidrome';
 export type BravaisOnlinePage = 'playlist' | 'radio' | 'albums' | 'explore';
 

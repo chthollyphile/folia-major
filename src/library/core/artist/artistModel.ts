@@ -158,7 +158,8 @@ export type LocalArtistDerivation = {
 
 /**
  * 本地歌手：从 catalog 与本地歌曲派生详情、热门歌曲（前 10 首）与专辑。实体 id 跟随合并重定向；
- * 专辑按歌的归属分组，封面取组里第一首有封面的歌；热门歌曲自己没封面时用所在专辑的封面。
+ * 专辑按歌的归属分组，封面取组里第一首有封面的歌；热门歌曲自己没封面时用所在专辑借给它的封面（专辑页的那张，
+ * deps.toTracks 建曲目时按 catalog 借上，#1507），catalog 不借时用这里分组的专辑封面。
  * 实体不存在（或不是歌手）时为 null。调用方保证 catalog 已就绪。
  */
 export const deriveLocalArtist = (
@@ -204,7 +205,7 @@ export const deriveLocalArtist = (
     const topSongs = deps.toTracks(topLocalSongs, catalog).map((track, position) => {
         const localSong = topLocalSongs[position];
         const albumKey = albumKeyOf(localSong)?.id || UNKNOWN_LOCAL_ALBUM_KEY;
-        const coverUrl = deps.resolveCoverUrl(localSong) || albumMap.get(albumKey)?.coverUrl;
+        const coverUrl = deps.resolveCoverUrl(localSong) || track.album.coverUrl || albumMap.get(albumKey)?.coverUrl;
         return coverUrl ? deps.applyCover(track, coverUrl) : track;
     });
 

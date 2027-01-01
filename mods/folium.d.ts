@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 1 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 5 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -221,6 +221,8 @@ export interface FoliumSong {
     artist: string;
     /** Album name. */
     album: string | null;
+    /** Folium 2.4: cover image URL, or null when the song has none. Older hosts leave it out. */
+    coverUrl?: string | null;
     /** Where the song comes from: an Omni provider id, 'local', 'navidrome', … */
     source: string | null;
     /**
@@ -1212,6 +1214,15 @@ export interface FoliumNotificationEvents {
         readonly intensity: FoliumAnimationIntensity;
         readonly origin: FoliumVisualizerChangeOrigin;
     };
+    /**
+     * Folium 2.5: the scene changed (`folium.visualizer.getScene()`), whoever changed it. One event for all the
+     * changes of one task; its origin is the last of them. Changes that end where they began fire none. Not
+     * emitted in the export window.
+     */
+    'visualizer.sceneChanged': {
+        readonly scene: string | null;
+        readonly origin: FoliumVisualizerChangeOrigin;
+    };
 }
 
 /**
@@ -1326,6 +1337,8 @@ export interface FoliumPlaybackService {
      */
     getState(): {
         song: FoliumSong | null;
+        /** Folium 2.5: the cover image URL of the displayed song, or null; missing on older hosts. */
+        coverUrl?: string | null;
         state: FoliumPlaybackState;
         position: number;
         duration: number;
@@ -2280,14 +2293,111 @@ export type FoliumAnimationIntensityWriteResult =
     | { readonly ok: true; readonly intensity: FoliumAnimationIntensity }
     | { readonly ok: false; readonly reason: FoliumVisualizerWriteRefusal };
 
+/** Folium 2.5: a scene, as `folium.visualizer.listScenes()` gives it. Frozen. */
+export interface FoliumSceneInfo {
+    /** The scene id: a builtin's (`cinema`), a mod's (`mod:<modid>:<id>`) or a data package's (`pkg:<id>`). What `setScene` takes. */
+    readonly id: string;
+    /** Its name in the scene picker, in the user's language. */
+    readonly label: string;
+    /** Whether the host can select it now. */
+    readonly available: boolean;
+}
+
+/** Folium 2.5: the outcome of a `setScene`; `scene` is the scene after it, null for the plain player page. */
+export type FoliumSceneWriteResult =
+    | { readonly ok: true; readonly scene: string | null }
+    | { readonly ok: false; readonly reason: FoliumVisualizerWriteRefusal };
+
+/** Folium 2.5: the accents of a beat list, one entry per beat; only present when the host measured them. */
+export interface FoliumBeatAccents {
+    /** 0..1, how hard each beat hits. */
+    readonly impact: readonly number[];
+    /** Each band's share of the hit (sum 1). */
+    readonly low: readonly number[];
+    /** Each band's share of the hit (sum 1). */
+    readonly mid: readonly number[];
+    /** Each band's share of the hit (sum 1). */
+    readonly high: readonly number[];
+    /** Whether the beat's bar has rhythm; false for sustained sound only (no beat effect plays there). */
+    readonly rhythmic: readonly boolean[];
+    /** False for a beat the model counted between the felt beats (compound time, double tempo). */
+    readonly pulse: readonly boolean[];
+    /** 0.45..1, the track's dynamics scale. */
+    readonly trackScale: number;
+}
+
+/**
+ * Folium 2.5: one track's stored beat analysis, as `folium.analysis.getBeats()` gives it. Frozen. Reading never
+ * starts an analysis: null when the track has none stored. The arrays are in beat order; `times` are seconds.
+ */
+export interface FoliumBeatAnalysis {
+    /** The host's analysis key for the track (opaque; the key it is stored under). */
+    readonly key: string;
+    /** Every beat's time, in seconds. */
+    readonly times: readonly number[];
+    /** 0..1 how hard each beat hits; 1 for every beat when no accents were measured. */
+    readonly strengths: readonly number[];
+    /** 0 for a beat, 1 for a downbeat (the first beat of a bar). */
+    readonly kinds: readonly number[];
+    /** The downbeat times (a subset of `times`). */
+    readonly downbeats: readonly number[];
+    /** The accent details, when the host measured them; index-aligned with `times`. */
+    readonly accents?: FoliumBeatAccents;
+}
+
+/**
+ * Folium 2.5: one track's stored drum hits, as `folium.analysis.getDrums()` gives it. Frozen. Null from the
+ * service when nothing is stored; a track analysed and found drumless has empty arrays.
+ */
+export interface FoliumDrumHits {
+    /** The host's analysis key for the track (opaque; the key it is stored under). */
+    readonly key: string;
+    /** Hit times, in seconds. */
+    readonly times: readonly number[];
+    /** 0..1, how strong each hit is. */
+    readonly strengths: readonly number[];
+    /** 0 kick, 1 snare, 2 hat. Later minors may add kinds: read one you do not know as kick. */
+    readonly kinds: readonly number[];
+}
+
+/**
+ * Folium 2.5: one track's stored vocal envelope, as `folium.analysis.getVocalEnvelope()` gives it. Frozen. The
+ * levels are 0..1 at 10 frames a second (100 ms each), the whole track's envelope.
+ */
+export interface FoliumVocalEnvelope {
+    /** The host's analysis key for the track (opaque; the key it is stored under). */
+    readonly key: string;
+    /** Frames a second: 10. */
+    readonly fps: number;
+    /** The singing level of each frame, 0..1. */
+    readonly levels: readonly number[];
+}
+
+/**
+ * Folium 2.5: `folium.analysis`, the host's stored analysis of songs, read only. Needs no permission. Every read
+ * is asynchronous and reads what the host has stored: it never starts an analysis or a separation. A song without
+ * stored analysis - or a song DTO without the host's `ref` - answers null. With no argument it reads the displayed
+ * song. Main window only: in the export window every method rejects `analysis-unavailable-in-export-context`.
+ * An older host has no `folium.analysis`: check `folium.host.folium.minor >= 5` first.
+ */
+export interface FoliumAnalysisService {
+    /** The stored beat analysis of `song`, or of the displayed song; null when none is stored. */
+    getBeats(song?: FoliumSong): Promise<FoliumBeatAnalysis | null>;
+    /** The stored drum hits of `song`, or of the displayed song; null when none is stored. */
+    getDrums(song?: FoliumSong): Promise<FoliumDrumHits | null>;
+    /** The stored 10 fps vocal envelope of `song`, or of the displayed song; null when none is stored. */
+    getVocalEnvelope(song?: FoliumSong): Promise<FoliumVocalEnvelope | null>;
+}
+
 /**
  * Folium 1.8: `folium.visualizer`, the host's settings of the lyric display that mods may share: the global
  * lyric render quality (FoliumLyricRenderQuality), the lyric animation mode, the tuning of the builtin modes
  * (the keys each declares, FoliumTuningKeyInfo) and the beat effects of 智能动感模式; Folium 1.9 adds the
- * background type and the animation intensity. Reading needs no permission; each kind of write needs its
- * own: `setRenderQuality` `visualizer.renderQuality`, `setMode` `visualizer.mode`, `setTuning`
- * `visualizer.tuning`, `setBeatEffects` `visualizer.beatEffects`, `setBackground` `visualizer.background`,
- * `setAnimationIntensity` `visualizer.animationIntensity`. A write is the
+ * background type and the animation intensity; Folium 2.5 adds the scene. Reading needs no permission; each
+ * kind of write needs its own: `setRenderQuality` `visualizer.renderQuality`, `setMode` `visualizer.mode`,
+ * `setTuning` `visualizer.tuning`, `setBeatEffects` `visualizer.beatEffects`, `setBackground`
+ * `visualizer.background`, `setAnimationIntensity` `visualizer.animationIntensity`, `setScene`
+ * `visualizer.scene`. A write is the
  * same as the user making the change in the settings or the player panel: what shows the setting changes with
  * it, the styles follow it (a style may rebuild its renderer for it), and it is kept across restarts. A style's
  * own render override, its picture-cost settings (resolution, render quality) and the 智能动感模式 switch
@@ -2306,7 +2416,7 @@ export type FoliumAnimationIntensityWriteResult =
  * `visualizer-unavailable-in-export-context` (a visualizer of yours that also renders there checks
  * `folium.env.context` first). The main entry has no `visualizer`; ask the client over `rpc`. An older host
  * has no `folium.visualizer`: check `folium.host.folium.minor >= 8` first (`>= 9` for the background and the
- * animation intensity). Malformed arguments throw a
+ * animation intensity, `>= 5` for the scene in Folium 2.5). Malformed arguments throw a
  * TypeError (`invalid-arguments: …`); a write without its permission throws `permission-denied:<permission>`.
  */
 export interface FoliumVisualizerService {
@@ -2387,6 +2497,24 @@ export interface FoliumVisualizerService {
      * `visualizer.animationIntensity`.
      */
     setAnimationIntensity(value: FoliumAnimationIntensity): FoliumAnimationIntensityWriteResult;
+    /**
+     * Folium 2.5: the scenes there are now, builtin and from mods or data packages, in the order of the scene
+     * picker; every one listed is selectable. The plain player page (no scene) is not listed: `setScene(null)`
+     * picks it. Frozen. A scene comes and goes with its mod or package.
+     */
+    listScenes(): readonly FoliumSceneInfo[];
+    /**
+     * Folium 2.5: the scene picked now, or null for the plain player page. Synchronous; follow changes with
+     * `visualizer.sceneChanged`. A mod's scene can stay picked after its mod stopped, so the id may be none of
+     * `listScenes()` for that time.
+     */
+    getScene(): string | null;
+    /**
+     * Folium 2.5: switches to scene `id` (one of `listScenes()`), or to the plain player page with null, as the
+     * scene row in the player panel does. An id that is no scene now throws a TypeError. The scene's own quality,
+     * settings and seat map stay as the user set them. Needs `visualizer.scene`.
+     */
+    setScene(id: string | null): FoliumSceneWriteResult;
 }
 
 // ---------------------------------------------------------------- Experimental
@@ -2958,6 +3086,15 @@ export interface FoliumClientApi {
     readonly equalizer: FoliumEqualizerService;
     /** Folium 1.8: the host's settings of the lyric display: the global lyric render quality. */
     readonly visualizer: FoliumVisualizerService;
+    /** Folium 2.5: the host's stored beat, drum and vocal analysis of songs, read only. */
+    readonly analysis: FoliumAnalysisService;
+    /**
+     * Folium 2.5: the host's live audio analyser, for any mod (not only a visualizer or background mount). The
+     * same readings as a mount's `ctx.audio`; values change every frame and nothing is announced. Without an
+     * analyser `getSpectrum()` is null; while paused the bands carry the host analyser's idle breath, as
+     * `ctx.audio` does. Main window only; the export window has no analyser (zero bands, null spectrum).
+     */
+    readonly audio: FoliumAudio;
     /**
      * Folium 2 (a `folium: 1` mod has none): a source mod's sources (`sources` in mod.json). Any `folium: 2`
      * mod may ask `supports`; only a source mod registers.
@@ -3719,6 +3856,16 @@ export interface FoliumSourceLyrics {
     /** Another name the song's artist goes by elsewhere; null where there is none. */
     getAlternateArtistName?(song: FoliumSourceSong): Promise<string | null>;
     /**
+     * Folium 2.2. With `crossSource`: the other names the artists of these songs go by (an artist's name in its own language,
+     * where the source writes it in another), by artist id (the `id` of the songs' `artists`). Only what the source
+     * lists in the artist's own record: never names read from a song's description, its lyrics or its album (a
+     * cover's "original by" names another artist). The host asks it in one call, for the few songs of a search
+     * whose title and length match a song being matched but whose artist does not, and keeps the answer a while;
+     * a name counts only as the song's artist written the same, and only when the lengths match. Leave out the
+     * artists with none; an artist id the songs do not have is not read. A host before 2.2 does not ask it.
+     */
+    getArtistAliases?(songs: FoliumSourceSong[]): Promise<Record<string, string[]>>;
+    /**
      * With `crossSource`: the id to fetch a song's lyrics by when only its id is known (a song picked for a local
      * song before), or null when `id` cannot be one of the source's songs. With it, such a song is fetched by its id
      * without a search, and a local song matched to one of the source's songs keeps that match as its identity.
@@ -3807,8 +3954,19 @@ export interface FoliumSourceLoginMethod {
     icon?: string;
     /** A line on what it is. */
     note?: FoliumText;
-    /** The one chosen at first. */
+    /**
+     * The one chosen at first: a sign-in in the browser waits on it for the button. Folium 2.3: a sign-in by code
+     * starts with it at once (shows its form, where it has one), and the others stay there to switch to; a host
+     * before 2.3 has the person choose first in a sign-in by code.
+     */
     preferred?: boolean;
+    /**
+     * Folium 2.3: this way signs in with a form (a token or a cookie the user pastes), not with a code or the
+     * browser: choosing it shows the form and starts nothing, and the form's values go to `submitLoginMethodForm`.
+     * A source without `submitLoginMethodForm` has such a way left out. A host before 2.3 does not read it and would
+     * start the way as any other: offer such a way where `folium.host.folium.minor >= 3`.
+     */
+    form?: FoliumSourceLoginForm;
 }
 
 /** Folium 2: the sign-in window's own words for a source. */
@@ -3941,6 +4099,11 @@ export interface FoliumSourceAuth {
     getLoginForm?(): FoliumSourceLoginForm;
     /** Signs in with the form's values. */
     submitLoginForm?(values: Record<string, string>): Promise<unknown>;
+    /**
+     * Folium 2.3: signs in with the values of the form of the way `methodId` (`FoliumSourceLoginMethod.form`). A
+     * rejection stays on the form, as for `submitLoginForm`; once it resolves the host reads the account.
+     */
+    submitLoginMethodForm?(methodId: string, values: Record<string, string>): Promise<unknown>;
     /** The source's reading of a failed step; null to leave it to the host. Never throws. */
     describeLoginFailure?(step: FoliumSourceLoginStep, error: unknown): FoliumSourceLoginFailure | null;
     /** The picture of a sign-in code (a URL or a data URL). */

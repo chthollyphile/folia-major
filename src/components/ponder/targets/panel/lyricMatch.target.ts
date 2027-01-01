@@ -2,7 +2,7 @@ import { LYRIC_MATCH_GEOMETRY as G, lyricMatchRowRect } from '../../surfaces/pan
 import type { PonderAnchorSource, PonderRelativeRect, PonderSceneScript, PonderTargetDefinition } from '../../../../types/ponder';
 
 // src/components/ponder/targets/panel/lyricMatch.target.ts
-// 匹配歌词的窗口：面板来源页的「在线匹配」打开它，给当前这首歌手动挑一份歌词。
+// 匹配歌词的窗口：面板来源页的「匹配歌词」打开它，给当前这首歌手动挑一份歌词。
 //
 // 单独成目标的理由：窗口一打开就已经搜过一遍，看起来像「结果就这些」，其实来源可以换、字可以改；
 // 选一条之前保存是灰的，而右下那一块歌词预览要选了才有；给本地文件匹配时又多出三个开关，

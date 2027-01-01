@@ -47,6 +47,10 @@ export default function activate(api: FoliumSourceMainApi): void {
     // the system proxy.
     const network = api.net.session('folia-spotify');
     let proxied: Promise<void> | null = null;
+    const ensureProxy = () => {
+        proxied ??= network.setProxy({ mode: 'system' }).catch(() => {});
+        return proxied;
+    };
 
     // What stops Soloist when the process ends without quitting (a crash, a relaunch): on macOS and Linux a child
     // outlives its parent. Taken off when the source stops, so a source turned off and on leaves no listener behind.
@@ -74,9 +78,12 @@ export default function activate(api: FoliumSourceMainApi): void {
         store: api.legacy.store,
         safeStorage: sealAsSafeStorage(api.seal),
         fetch: async (input, init) => {
-            proxied ??= network.setProxy({ mode: 'system' }).catch(() => {});
-            await proxied;
+            await ensureProxy();
             return network.fetch(input instanceof URL ? input.href : input, { ...init, credentials: 'omit' });
+        },
+        resolveProxy: async url => {
+            await ensureProxy();
+            return network.resolveProxy(url);
         },
         openExternal: url => api.shell.openExternal(url),
         language: () => api.host.locale,
@@ -109,6 +116,7 @@ export default function activate(api: FoliumSourceMainApi): void {
             updateQuitHold();
         },
         onProcessExit: stop => { exitStops.add(stop); },
+        onConnectCommand: command => { api.rpc.send('connect.command', command); },
     });
 
     // The encrypted audio files count in the host's media cache budget, and go with its prune and its clear.

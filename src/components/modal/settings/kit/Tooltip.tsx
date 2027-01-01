@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { markHoverTooltipShown } from '../../../../stores/useHoverTooltipStore';
 import { useSettingsKitTheme } from './kitTheme';
 import { KIT_MOTION, kitTransition, useKitReducedMotion } from './motion';
 import { POPOVER_GUTTER, placePopover, type PopoverPlace } from './popoverPlace';
@@ -10,7 +11,9 @@ import { POPOVER_GUTTER, placePopover, type PopoverPlace } from './popoverPlace'
 // wraps, shown after the pointer has rested on the part and at once when the keyboard reaches it.
 // It draws outside the settings window, so it takes light or dark from the kit theme, and it is
 // placed against the screen: over the part, or under it where the screen ends too soon, and moved
-// in where it would pass the screen's edge.
+// in where it would pass the screen's edge. While it is up the ponder hint capsule steps aside (useHoverTooltipStore);
+// any key takes it down, so holding G to ponder shows the capsule's progress again. A key pressed while the pointer
+// is still resting, before the label is up, stops it coming at all, so it never cuts into G already held.
 
 const MAX_WIDTH = 260;
 
@@ -29,12 +32,19 @@ export const Tooltip: React.FC<TooltipProps> = ({ text, className, children }) =
     const labelRef = useRef<HTMLSpanElement>(null);
     const timerRef = useRef<number | undefined>(undefined);
     const [shown, setShown] = useState(false);
+    // The pointer rests on the part and the label is on its way (the timer is running).
+    const [waiting, setWaiting] = useState(false);
     // Where the label goes: known once the label is in the page and has its size.
     const [place, setPlace] = useState<PopoverPlace | null>(null);
 
-    const show = () => setShown(true);
+    const show = () => {
+        window.clearTimeout(timerRef.current);
+        setWaiting(false);
+        setShown(true);
+    };
     const hide = useCallback(() => {
         window.clearTimeout(timerRef.current);
+        setWaiting(false);
         setShown(false);
     }, []);
     useEffect(() => () => window.clearTimeout(timerRef.current), []);
@@ -56,21 +66,25 @@ export const Tooltip: React.FC<TooltipProps> = ({ text, className, children }) =
             )
             : null);
     }, [shown, text]);
-    // The part scrolling away under the label, or Escape, takes the label down.
     useEffect(() => {
         if (!shown) {
             return;
         }
-        const hideOnEscape = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') hide();
-        };
+        return markHoverTooltipShown();
+    }, [shown]);
+    // The part scrolling away under the label, or a key (Escape, or G held to ponder the part), takes the label down;
+    // from the moment the pointer starts resting, so a key pressed before the label is up keeps it from coming.
+    useEffect(() => {
+        if (!shown && !waiting) {
+            return;
+        }
         window.addEventListener('scroll', hide, true);
-        window.addEventListener('keydown', hideOnEscape, true);
+        window.addEventListener('keydown', hide, true);
         return () => {
             window.removeEventListener('scroll', hide, true);
-            window.removeEventListener('keydown', hideOnEscape, true);
+            window.removeEventListener('keydown', hide, true);
         };
-    }, [shown, hide]);
+    }, [shown, waiting, hide]);
 
     if (!text) {
         return <span className={className}>{children}</span>;
@@ -81,6 +95,8 @@ export const Tooltip: React.FC<TooltipProps> = ({ text, className, children }) =
             ref={anchorRef}
             className={className}
             onMouseEnter={() => {
+                window.clearTimeout(timerRef.current);
+                setWaiting(true);
                 timerRef.current = window.setTimeout(show, KIT_MOTION.tooltipDelay * 1000);
             }}
             onMouseLeave={hide}

@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const { BrowserSignInError, cookieHeaderOf, isSignedIn } = require('./browserSignIn.cjs');
-const { describeError, toErrorResult, ytmError } = require('./errors.cjs');
+const { SIGN_IN_REASONS, describeError, toErrorResult, ytmError } = require('./errors.cjs');
 const { isUser } = require('./session.cjs');
 
 // electron/ytm/webSignIn.cjs
@@ -229,7 +229,7 @@ function createYtmWebSignIn({
     return Promise.race([
       accountOf(signIn),
       new Promise((_, reject) => {
-        limit = setTimeout(() => reject(ytmError('network', 'YouTube Music did not answer', `no answer in ${ACCOUNT_LIMIT_MS}ms`, 'no-answer')), ACCOUNT_LIMIT_MS);
+        limit = setTimeout(() => reject(ytmError('network', 'YouTube Music did not answer', `no answer in ${ACCOUNT_LIMIT_MS}ms`, SIGN_IN_REASONS.NO_ANSWER)), ACCOUNT_LIMIT_MS);
       }),
     ]).finally(() => clearTimeout(limit));
   };
@@ -281,7 +281,7 @@ function createYtmWebSignIn({
     async start() {
       const dir = profileDir();
       const browserPath = dir ? await browser.findBrowser() : null;
-      if (!browserPath) throw ytmError('unsupported', 'No browser for the YouTube Music sign-in was found', undefined, 'no-browser');
+      if (!browserPath) throw ytmError('unsupported', 'No browser for the YouTube Music sign-in was found', undefined, SIGN_IN_REASONS.NO_BROWSER);
       // A second start takes the place of a sign-in under way.
       end(current, 'replaced by a new start');
       const login = { state: 'waiting', startedAt: now() };
@@ -292,7 +292,7 @@ function createYtmWebSignIn({
       // A browser an earlier run left could not be ended, or something still holds the folder.
       // No second browser is started there: it would hand its start over to the first.
       if (!cleared) {
-        const refusal = ytmError('unavailable', FOLDER_IN_USE, undefined, 'folder-in-use');
+        const refusal = ytmError('unavailable', FOLDER_IN_USE, undefined, SIGN_IN_REASONS.FOLDER_IN_USE);
         login.failure = toErrorResult(refusal).error;
         conclude(login, 'error', 'not started, the folder of an earlier sign-in is still in use', warn);
         throw refusal;

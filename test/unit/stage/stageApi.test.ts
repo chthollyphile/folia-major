@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createStageApi } from '../../../electron/stageApi.cjs';
+import { buildSyltMp3, WORD_SYNCED_SYLT } from '../helpers/syltMp3';
 
 // HTTP-level Stage API tests exercise the simplified desktop-local contract
 // without depending on the real Electron window or Netease backend.
@@ -351,6 +352,29 @@ describe('stageApi http contract', () => {
         expect(clearPayload.activeEntryKind).toBeNull();
         expect(clearPayload.lyricsSession).toBeNull();
         expect(clearPayload.mediaSession).toBeNull();
+    });
+
+    it('joins the word-timed SYLT lyrics of an uploaded MP3 to lines', async () => {
+        const context = await withStageApi();
+        activeCleanups.push(context.cleanup);
+
+        const form = new FormData();
+        form.append('title', 'Word synced');
+        form.append('audioFile', new Blob([buildSyltMp3(WORD_SYNCED_SYLT)], { type: 'audio/mpeg' }), 'word-synced.mp3');
+        const response = await fetch(`${context.baseUrl}/stage/session`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${context.token}`,
+            },
+            body: form,
+        });
+
+        const payload = await response.json();
+        expect(response.status, JSON.stringify(payload)).toBe(200);
+        expect(payload.mediaSession).toMatchObject({
+            lyricsText: '[00:01.000]Hello there\n[00:03.000]How are you',
+            lyricsFormat: 'lrc',
+        });
     });
 
     it('returns normalized local search results', async () => {

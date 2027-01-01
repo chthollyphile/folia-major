@@ -45,7 +45,8 @@ const statusHint = (status: StemMixerStatus, t: (key: string, options?: Record<s
         case 'ready': return t('ui.stemMixer.status.ready');
         case 'notFollowing': return t('ui.stemMixer.status.notFollowing');
         case 'tooLong': return t('ui.stemMixer.status.tooLong');
-        case 'failed': return t('ui.stemMixer.status.failed');
+        // 说明是哪种原因分不了（StemMixerFailure）。
+        case 'failed': return t(`ui.stemMixer.status.failed.${status.reason}`);
         case 'off':
         case 'blocked':
             return undefined;

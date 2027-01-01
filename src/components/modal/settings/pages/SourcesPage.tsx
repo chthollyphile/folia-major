@@ -10,6 +10,9 @@ import { PlatformMark } from '../../../login/PlatformMark';
 import { Button, Group, Row, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { manifestSourceName, shownSourceUsage, type SourceNotice, type SourceRowModel } from './sources/sourcesModel';
 import { SourceStateDots } from './sources/SourceStateDots';
+import { UnheldExternalSourceRow } from './sources/UnheldExternalSourceRow';
+import { requestModsQuery, SOURCE_MODS_QUERY } from '../../../external-sources/externalSourceInstall';
+import { LYRIC_FALLBACK_OPTIONS, LyricFallbackGroup } from './sources/LyricFallbackGroup';
 import { useSourcesSettings } from './sources/useSourcesSettings';
 import { useSettingsPage } from './settingsPageContext';
 import type { ModSourceUsageResult } from '../../../../mods/types';
@@ -17,8 +20,10 @@ import type { ModSourceUsageResult } from '../../../../mods/types';
 // src/components/modal/settings/pages/SourcesPage.tsx
 // The 音源 page (desktop app only, Folium 2.0 plan §5.3): every online source with its state — enabled, used only
 // for matching, or disabled — and, for a source mod, "clear data"; then what the loader says about takeovers and
-// overrides (plan §5.1), and the way to install a source mod. The platforms the host still registers itself (not
-// moved to source mods yet) say what switching them cannot do. Nothing here needs the mod system's master switch.
+// overrides (plan §5.1), the anonymous lyric fallback that stands in for a platform not there (LyricFallbackGroup), and
+// the way to install a source mod. The platforms the host still registers itself (not
+// moved to source mods yet) say what switching them cannot do. A source Folia no longer ships that nothing holds ends
+// the list, with the install of its recommended mod. Nothing here needs the mod system's master switch.
 
 const LIST: SettingsGroupDef = { id: 'sourceList', titleKey: 'sourcesSettings.groupList', electronOnly: true };
 const NOTICES: SettingsGroupDef = { id: 'sourceNotices', titleKey: 'sourcesSettings.groupNotices', electronOnly: true };
@@ -36,7 +41,7 @@ const O = {
     navidrome: option(OTHER, 'sourceNavidrome', 'sourcesSettings.navidromeLabel'),
 };
 
-export const OPTIONS: SettingsOptionDef[] = Object.values(O);
+export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...LYRIC_FALLBACK_OPTIONS];
 
 const TIER_KEYS: Readonly<Record<SourceRowModel['tier'], string>> = {
     host: 'sourcesSettings.tierHost',
@@ -68,7 +73,7 @@ const usageText = (t: (key: string, options?: Record<string, unknown>) => string
 
 const SourcesPage: React.FC = () => {
     const { t, i18n } = useTranslation();
-    const { ready, rows, notices, usage, pending, switchTo, clearData, runNoticeAction, installZip } = useSourcesSettings();
+    const { ready, rows, unheld, notices, usage, pending, switchTo, clearData, runNoticeAction, installZip } = useSourcesSettings();
     // The 「打开模组」 button opens the mods window straight away, over this page (closing it comes back here).
     const { onOpenModsWindow } = useSettingsPage();
 
@@ -97,7 +102,7 @@ const SourcesPage: React.FC = () => {
     return (
         <>
             <Group def={LIST} foot={t('sourcesSettings.listFoot')}>
-                {ready && rows.length === 0 && <Row label={t('sourcesSettings.empty')} />}
+                {ready && rows.length === 0 && unheld.length === 0 && <Row label={t('sourcesSettings.empty')} />}
                 {rows.map((row) => {
                     const name = nameOf(row);
                     const busy = pending.has(row.sourceId);
@@ -146,6 +151,7 @@ const SourcesPage: React.FC = () => {
                         </Row>
                     );
                 })}
+                {unheld.map(target => <UnheldExternalSourceRow key={target.sourceId} target={target} onOpenModsWindow={onOpenModsWindow} />)}
             </Group>
 
             {notices.length > 0 && (
@@ -171,6 +177,8 @@ const SourcesPage: React.FC = () => {
             {/* Drawn once the list is in: a landing on these groups (the login window's 「安装音源模组」) waits for them to
                 register, so they must not register above a list that is still empty and about to push them down. */}
             {ready && (<>
+                <LyricFallbackGroup />
+
                 <Group def={INSTALL}>
                     <Row option={O.installZip} hint={t('sourcesSettings.installZipHint')}>
                         <Button icon={FileArchive} disabled={pending.has('install-zip')} onClick={() => void installZip()}>
@@ -178,7 +186,11 @@ const SourcesPage: React.FC = () => {
                         </Button>
                     </Row>
                     <Row option={O.install} hint={t('sourcesSettings.installHint')}>
-                        <Button onClick={onOpenModsWindow}>
+                        {/* Opens on the source mods, as the 「找模组」 button of an unheld source does. */}
+                        <Button onClick={() => {
+                            requestModsQuery(SOURCE_MODS_QUERY);
+                            onOpenModsWindow();
+                        }}>
                             {t('sourcesSettings.installButton')}
                         </Button>
                     </Row>

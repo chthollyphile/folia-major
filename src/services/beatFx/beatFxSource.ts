@@ -13,6 +13,7 @@ import { whyNotTheSong } from '../wholeSongCheck';
 import { getPlaybackAnalysisTarget } from '../playbackRecovery/representationRegistry';
 import { isCacheableAudioResponse } from '../playbackRecovery/mediaCacheGuard';
 import { getPrefetchedData, isUrlValid } from '../prefetchService';
+import { playingSourceOf } from '../analysis/playingTrackSource';
 import { getPlaybackSourceRef } from '../../utils/appPlaybackGuards';
 import type { PlaybackRepresentation } from '../../types/playbackRecovery';
 
@@ -30,7 +31,11 @@ import type { PlaybackRepresentation } from '../../types/playbackRecovery';
 // prefetch entry for that very song, never another's): its beats arrive a few seconds into its first
 // play instead of on its second (the user chose this over waiting, 2026-10-17). Only analysed, not
 // cached: the media cache keeps its own rule of fully played tracks. Before playback has resolved
-// that URL there are no bytes yet, and `retry` says so. A stream that is not the whole song (a
+// that URL there are no bytes yet, and `retry` says so. The URL tried first is the one the player
+// is playing for the track (analysis/playingTrackSource.ts), however long ago it was resolved: the
+// prefetch entry's own expiry passed over a URL the element was still playing from (a track on
+// single loop, or one left playing past 20 minutes), and the analysis then failed while playback
+// did not. A stream that is not the whole song (a
 // preview clip, wholeSongCheck.ts) is not analysed: its beats would be stored as the song's.
 //
 // The bytes are read once for the beats, the drum hits and automix alike (analysis/trackBytes.ts):
@@ -73,28 +78,62 @@ export interface BeatFxTrackBeats {
 
 const memory = new Map<string, Promise<BeatFxTrackBeats>>();
 
-/** An online track's bytes from the stream URL its playback resolved, if there is a live one. */
-const readStreamedTrackBytes = async (song: SongResult): Promise<ArrayBuffer | null> => {
-    if (getPlaybackSourceRef(song).kind !== 'online') return null;
-    const prefetched = getPrefetchedData(song);
-    const url = prefetched?.audioUrl;
-    if (!url || url === 'CACHED_IN_DB' || !isUrlValid(prefetched.audioUrlFetchedAt) || !/^https?:/.test(url)) return null;
+/** Why a track has no bytes to read, for what says so on screen (分轨调音台). */
+export type TrackBytesMissing =
+    /** Nothing here has it and no stream URL was there to read: an online track not cached, before playback resolved it. */
+    | 'notCached'
+    /** What there is is not the whole song: a preview clip. */
+    | 'preview'
+    /** A URL or file there was could not be read: a failed request, an answer that is not audio, a file gone. */
+    | 'unreadable';
+
+type StreamRead = { bytes: ArrayBuffer } | { missing: Exclude<TrackBytesMissing, 'notCached'> };
+
+/**
+ * An online track's bytes from its stream URL `url`: the file itself, the whole song - or why not.
+ * Whether the URL still works is found by asking it, not by its age.
+ */
+const readStreamUrl = async (song: SongResult, url: string): Promise<StreamRead> => {
     try {
         const response = await fetch(url);
         const blob = await response.blob();
         // An error page or a cut-off download decoded would be stored as this track's beats.
-        if (!isCacheableAudioResponse(response, blob)) return null;
+        if (!isCacheableAudioResponse(response, blob)) return { missing: 'unreadable' };
         // Kept for automix too (trackBytes.ts), whose rule is the whole song only.
         const notTheSong = await whyNotTheSong(song, url, blob);
         if (notTheSong) {
             console.info(`[BeatFx] not analysing the stream: it is ${notTheSong}`);
-            return null;
+            return { missing: 'preview' };
         }
-        return await blob.arrayBuffer();
+        return { bytes: await blob.arrayBuffer() };
     } catch (error) {
         console.warn('[BeatFx] could not read the stream for beats', error);
-        return null;
+        return { missing: 'unreadable' };
     }
+};
+
+/**
+ * An online track's bytes from a stream URL: first the one the player is playing for it now
+ * (analysis/playingTrackSource.ts), whatever its age - a URL the element still plays from after the
+ * prefetch entry's 20 minutes is read rather than passed over; then the prefetch entry's, while it is
+ * young, when that is another URL (a track not playing, or a pair the player could not vouch for).
+ * Null when there was no URL to read; a URL that failed says why (the last one asked).
+ */
+const readStreamedTrackBytes = async (song: SongResult): Promise<StreamRead | null> => {
+    if (getPlaybackSourceRef(song).kind !== 'online') return null;
+    const playing = playingSourceOf(song);
+    const tried = playing && /^https?:/.test(playing) ? playing : null;
+    let failed: StreamRead | null = null;
+    if (tried) {
+        failed = await readStreamUrl(song, tried);
+        if ('bytes' in failed) return failed;
+    }
+    const prefetched = getPrefetchedData(song);
+    const url = prefetched?.audioUrl;
+    if (!url || url === 'CACHED_IN_DB' || url === tried || !isUrlValid(prefetched.audioUrlFetchedAt) || !/^https?:/.test(url)) return failed;
+    const second = await readStreamUrl(song, url);
+    // The playing URL answered with a clip: that says more than the prefetch URL's failed request.
+    return 'bytes' in second || failed?.missing !== 'preview' ? second : failed;
 };
 const MAX_TRACKS = 24;
 
@@ -102,9 +141,21 @@ interface TrackBytes {
     bytes: ArrayBuffer | null;
     /** Why there are none, when there are none. */
     note?: string;
+    /** The same, as a kind, when there are none. */
+    missing?: TrackBytesMissing;
     /** Where they came from (trackBytes.ts), for the decode's log line. */
     source: TrackBytesSource;
 }
+
+/**
+ * Why the last read of each key had no bytes, until one has them: for a caller whose task joined a run
+ * another caller's read started (trackStemRun.ts runs on the first task's read), so it never saw the
+ * answer itself. Only keys whose read failed are here, and the oldest go past MAX_TRACKS.
+ */
+const missingByKey = new Map<string, TrackBytesMissing>();
+
+/** Why the last read of `key` had no bytes; nothing when it had them, or none was tried. */
+export const whyNoTrackBytes = (key: string): TrackBytesMissing | undefined => missingByKey.get(key);
 
 /**
  * The track's bytes as `key` names them: the representation's, or the local copy, or its stream -
@@ -113,17 +164,40 @@ interface TrackBytes {
  */
 export const readTrackBytes = async (song: SongResult, key: string, representation: PlaybackRepresentation | null): Promise<TrackBytes> => {
     let note: string | undefined;
+    let missing: TrackBytesMissing | undefined;
     const { bytes, source } = await loadTrackBytes(key, async () => {
         const found = await readLocalTrackBytes(song, { representation });
         let read = found && 'bytes' in found ? found.bytes : null;
         // A representation's bytes are what the key names; an online track's stream is read only
         // when there is none.
-        if (!read && !representation) read = await readStreamedTrackBytes(song);
-        if (!read) note = found && 'skipped' in found ? found.skipped : undefined;
+        if (!read && !representation) {
+            const streamed = await readStreamedTrackBytes(song);
+            if (streamed && 'bytes' in streamed) read = streamed.bytes;
+            else if (streamed) {
+                missing = streamed.missing;
+                note = streamed.missing === 'preview' ? 'the stream is not the whole song' : 'the stream could not be read';
+            }
+        }
+        if (!read && !missing && found && 'skipped' in found) {
+            // trackAudio.ts says so for a media-cache copy that is not the whole song.
+            missing = found.skipped.startsWith('the copy in the media cache is') ? 'preview' : 'unreadable';
+            note = found.skipped;
+        }
         return read;
     });
-    if (bytes) return { bytes, source };
-    return { bytes: null, note: note ?? 'track not cached yet, and no stream URL resolved', source };
+    if (bytes) {
+        missingByKey.delete(key);
+        return { bytes, source };
+    }
+    const why = missing ?? 'notCached';
+    missingByKey.delete(key);
+    missingByKey.set(key, why);
+    while (missingByKey.size > MAX_TRACKS) {
+        const oldest = missingByKey.keys().next().value;
+        if (oldest === undefined) break;
+        missingByKey.delete(oldest);
+    }
+    return { bytes: null, note: note ?? 'track not cached yet, and no stream URL resolved', missing: why, source };
 };
 
 const resolveTrackBeats = async (

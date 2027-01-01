@@ -3,6 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { countRender } from '../../dev/renderCount';
 import { usePonderStore } from '../../stores/usePonderStore';
+import { useHoverTooltipStore } from '../../stores/useHoverTooltipStore';
 import { usePonderHoverProbe } from '../../hooks/usePonderHoverProbe';
 import { usePonderHoldToEnter } from './hold/usePonderHoldToEnter';
 import { usePagePonderShortcut } from './hold/usePagePonderShortcut';
@@ -31,6 +32,9 @@ const PonderHost: React.FC<PonderHostProps> = ({ theme, isDaylight }) => {
     const { t } = useTranslation();
     const hoveredTargetId = usePonderStore(state => state.hoveredTargetId);
     const hasSession = usePonderStore(state => state.session !== null);
+    // A hover tooltip at the pointer (the kit's Tooltip) is what the pointer rests there to read: the capsule, which
+    // would sit on it or on what it explains, waits until it is gone. A key takes the tooltip down, G among them.
+    const isTooltipShown = useHoverTooltipStore(state => state.shown > 0);
 
     // 长按进度往这四个节点上写。节点由胶囊自己交上来（见 PonderHintCapsule）：换胶囊时页面里
     // 会有两个，这里指着的是在场的那一个的，退场的那个卸载时不会把它清掉。
@@ -45,7 +49,7 @@ const PonderHost: React.FC<PonderHostProps> = ({ theme, isDaylight }) => {
     // 页面级 Ctrl+G 也是长按，共用下面这一个胶囊和同一组擦除动画。
     const { isHolding: isPageHolding, targetId: pageTargetId } = usePagePonderShortcut({ wipeRef, labelRef, holdLabelRef, cellRef });
 
-    const target = hoveredTargetId && canHoldG ? findPonderTarget(hoveredTargetId) : null;
+    const target = hoveredTargetId && canHoldG && !isTooltipShown ? findPonderTarget(hoveredTargetId) : null;
     // 胶囊上写着「按满了会讲哪一个」。屏幕上常常同时压着好几个目标
     // （封面在面板里、标签页在标签排里），不写出来就只能靠猜。
     const namedTarget = isPageHolding

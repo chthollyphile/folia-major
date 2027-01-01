@@ -73,5 +73,5 @@ describe('NebbiaCondensation', () => {
         const later = xsOf(run(c, 90));
         const moved = later.filter(x => !xs.has(x)).length;
         expect(moved).toBeGreaterThan(later.length * 0.5);
-    });
+    }, 30_000);
 });

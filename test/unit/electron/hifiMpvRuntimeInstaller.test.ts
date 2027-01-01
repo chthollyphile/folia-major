@@ -260,7 +260,7 @@ describe('createMpvRuntimeInstaller', () => {
 
         const executablePath = path.join(root, '0.41.0', 'mpv.exe');
         expect(result).toEqual({ ok: true, errorCode: null, version: '0.41.0', executablePath });
-        expect(new Uint8Array(await fsp.readFile(executablePath))).toEqual(MPV_EXE);
+        expect((await fsp.readFile(executablePath)).equals(MPV_EXE)).toBe(true);
         expect(await fsp.readFile(path.join(root, '0.41.0', 'doc', 'readme.txt'), 'utf8')).toBe('hello');
         // 调试符号不解出来。
         expect(fs.existsSync(path.join(root, '0.41.0', 'mpv.pdb'))).toBe(false);
@@ -304,7 +304,7 @@ describe('createMpvRuntimeInstaller', () => {
         const result = await installer.install();
         expect(result.ok).toBe(true);
         expect(fetch.calls).toHaveLength(1);
-        expect(new Uint8Array(await fsp.readFile(path.join(root, '0.41.0', 'mpv.exe')))).toEqual(MPV_EXE);
+        expect((await fsp.readFile(path.join(root, '0.41.0', 'mpv.exe'))).equals(MPV_EXE)).toBe(true);
         expect(await installer.listInstalled()).toEqual(['0.41.0']);
     });
 
@@ -390,7 +390,7 @@ describe('createMpvRuntimeInstaller', () => {
         const result = await installer.install();
         expect(result.ok).toBe(true);
         expect(fetch.calls).toEqual([ASSET_URL, MIRROR_URL]);
-        expect(new Uint8Array(await fsp.readFile(path.join(root, '0.41.0', 'mpv.exe')))).toEqual(MPV_EXE);
+        expect((await fsp.readFile(path.join(root, '0.41.0', 'mpv.exe'))).equals(MPV_EXE)).toBe(true);
         expect(await leftovers()).toEqual(['0.41.0']);
         // 每个源开始时都从 0 报起。
         expect(progress.filter(event => event.phase === 'downloading' && event.receivedBytes === 0)).toHaveLength(2);

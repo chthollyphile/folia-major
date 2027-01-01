@@ -1,3 +1,4 @@
+import { normalizeLrcLineHeads } from './lrcTimestamp';
 import { LyricData, Line, Word } from '../../types';
 import type { TimedLyricFormat } from './formatDetection';
 import { annotateLyricLines } from './renderHints';
@@ -316,7 +317,7 @@ const parseTimedTextEntries = (content: string): ParsedTimedEntriesResult => {
     const rawLines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
 
     for (const rawLine of rawLines) {
-        const line = rawLine.trim();
+        const line = normalizeLrcLineHeads(rawLine.trim());
         if (!line) {
             continue;
         }
@@ -378,7 +379,7 @@ export const parseLRC = (
     let lastStartTime = Number.NEGATIVE_INFINITY;
 
     for (const rawLine of lrcString.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-        const entry = parseSimpleTimedTextEntry(rawLine);
+        const entry = parseSimpleTimedTextEntry(normalizeLrcLineHeads(rawLine));
         if (!entry || entry.text.length === 0) {
             continue;
         }
@@ -410,6 +411,7 @@ export const parseLRC = (
         const endTime = estimateLrcLineEndTime(current.text, current.startTime, next?.startTime);
         lines.push({
             words: buildTimedWords(current.text, current.startTime, endTime),
+            estimatedWordTiming: true,
             startTime: current.startTime,
             endTime,
             fullText: current.text,
@@ -739,6 +741,7 @@ export const parseVTT = (
 
         lines.push({
             words: buildTimedWords(current.text, current.startTime, endTime),
+            estimatedWordTiming: true,
             startTime: current.startTime,
             endTime,
             fullText: current.text,
@@ -821,7 +824,7 @@ export const parseEnhancedLRC = (
     let lastStartTime = Number.NEGATIVE_INFINITY;
 
     for (const rawLine of rawLines) {
-        const line = rawLine.trim();
+        const line = normalizeLrcLineHeads(rawLine.trim());
         if (!line) {
             continue;
         }
@@ -898,6 +901,7 @@ export const parseEnhancedLRC = (
 
         return {
             words,
+            ...(draft.words.length === 0 ? { estimatedWordTiming: true } : {}),
             startTime: draft.startTime,
             endTime: lineEndTime,
             fullText: draft.fullText,
@@ -927,12 +931,7 @@ export const parseKRC = (
     options: LyricProcessingOptions = {},
     romanizationString: string = ''
 ): LyricData => {
-    const rawLinesData: Array<{
-        words: Word[];
-        startTime: number;
-        endTime: number;
-        fullText: string;
-    }> = [];
+    const rawLinesData: Line[] = [];
 
     // Decode [language:...] tag from the KRC string itself if available
     let embeddedTranslations: string[] = [];
@@ -1007,7 +1006,8 @@ export const parseKRC = (
 
         // If no word tags but text is present, build timed words
         const trimmedRest = rest.trim();
-        if (words.length === 0 && trimmedRest.length > 0 && !trimmedRest.startsWith('[') && !trimmedRest.startsWith('<')) {
+        const estimatedWordTiming = words.length === 0;
+        if (estimatedWordTiming && trimmedRest.length > 0 && !trimmedRest.startsWith('[') && !trimmedRest.startsWith('<')) {
             words.push(...buildTimedWords(trimmedRest, lineStartTime, lineEndTime));
             fullText = trimmedRest;
         }
@@ -1019,6 +1019,7 @@ export const parseKRC = (
             lastStartTime = lineStartTime;
             rawLinesData.push({
                 words,
+                ...(estimatedWordTiming ? { estimatedWordTiming } : {}),
                 startTime: lineStartTime,
                 endTime: lineEndTime,
                 fullText

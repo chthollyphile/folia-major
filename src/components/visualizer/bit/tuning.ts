@@ -14,7 +14,6 @@ import {
 
 // src/components/visualizer/bit/tuning.ts
 // 比特的 tuning：默认值、在设置 store 里的字段、存在哪。渲染器经 read() 从 tuning 包里取（entry.tsx），没有具名 prop。
-// 草稿阶段不声明给 mod 的键（modKeys）：那些名字一声明就是公开 API。
 
 declare module '../tuningDefinition' {
     interface VisualizerTuningSettings {

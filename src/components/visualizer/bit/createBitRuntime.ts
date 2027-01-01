@@ -1,12 +1,15 @@
 import type { MotionValue } from 'framer-motion';
 import type { AudioBands, Line, LyricRenderScale } from '../../../types';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { beatFxFor } from '../preview/beatFxFor';
+import { bitJumpAt, createBitBassJump } from './bitJump';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { createBitCity, stepBitCity, type BitCity } from './bitCity';
 import { BIT_PALETTES } from './bitPalette';
 import { BitRenderer } from './bitRenderer';
 import { createBitSpriteLayer, drawBitSprites, type BitSpriteLayer } from './bitSprites';
 import { BitTerminal, type BitTerminalElements } from './bitTerminal';
-import type { BitTuning } from './types';
+import { BIT_SKATE_THRESHOLD, type BitTuning } from './types';
 
 // src/components/visualizer/bit/createBitRuntime.ts
 // 比特的运行时：一条 requestAnimationFrame 循环推三层——WebGL 城市（BitRenderer）、2D 像素精灵、DOM 终端。
@@ -36,7 +39,7 @@ export interface BitRuntimeProps {
 
 export interface BitRuntimeOptions {
     stage: HTMLElement;
-    glCanvas: HTMLCanvasElement;
+    glCanvas: HTMLCanvasElement | null;
     spriteCanvas: HTMLCanvasElement;
     terminal: BitTerminalElements;
     seed: string | number;
@@ -68,6 +71,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
 
     let city: BitCity = createBitCity(options.seed);
     let sprites: BitSpriteLayer = createBitSpriteLayer(options.seed);
+    let bassJump = createBitBassJump();
     let renderer: BitRenderer | null = null;
     let disposed = false;
     let firstFrameSent = false;
@@ -103,7 +107,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     };
 
     const attachRenderer = () => {
-        if (renderer || disposed) return;
+        if (!glCanvas || renderer || disposed) return;
         try {
             renderer = new BitRenderer(glCanvas, getProps().monoFontStack);
             glCanvas.style.visibility = 'visible';
@@ -119,13 +123,15 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
     };
 
     const handleContextLost = (event: Event) => {
+        if (!glCanvas || !renderer) return;
         event.preventDefault();
-        renderer?.dispose();
+        renderer.dispose();
+        glCanvas.style.visibility = 'hidden';
         renderer = null;
     };
     const handleContextRestored = () => attachRenderer();
-    glCanvas.addEventListener('webglcontextlost', handleContextLost);
-    glCanvas.addEventListener('webglcontextrestored', handleContextRestored);
+    glCanvas?.addEventListener('webglcontextlost', handleContextLost);
+    glCanvas?.addEventListener('webglcontextrestored', handleContextRestored);
 
     const observer = new ResizeObserver(entries => {
         const box = entries.at(-1)?.contentRect;
@@ -149,6 +155,10 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
         rafId = 0;
         if (disposed) return;
         const props = getProps();
+        if (cssW <= 0 || cssH <= 0) {
+            lastTs = null;
+            return;
+        }
         const dt = lastTs === null ? 0 : Math.max(0, Math.min(0.1, (ts - lastTs) / 1000));
         lastTs = ts;
         const { tuning } = props;
@@ -166,7 +176,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
 
         if (dirty && props.isPreviewMode) previewHoldUntil = ts + PREVIEW_HOLD_MS;
         const previewHold = props.isPreviewMode && ts < previewHoldUntil;
-        if (cssW > 0 && cssH > 0 && (moving || dirty || previewHold)) {
+        if (moving || dirty || previewHold) {
             const dpr = resolveLyricPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5), props.renderScale);
             const w = Math.max(2, Math.round(cssW * dpr));
             const h = Math.max(2, Math.round(cssH * dpr));
@@ -176,8 +186,8 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
                 spriteCanvas.width = w;
                 spriteCanvas.height = h;
             }
-            stepBitCity(city, moving ? dt : 0, sceneTime, moving, tuning.speed);
             if (renderer) {
+                stepBitCity(city, moving ? dt : 0, sceneTime, moving, tuning.speed);
                 renderer.resize(w, h);
                 renderer.draw({
                     city,
@@ -188,21 +198,36 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
                     bloomStrength: tuning.bloom,
                     circuitStrength: tuning.circuit,
                 });
-                reportFirstFrame();
             }
             if (spriteCtx) {
+                let hop = null;
+                if (moving && tuning.skaters && tuning.speed > BIT_SKATE_THRESHOLD) {
+                    const id = BEAT_EFFECT_IDS.bitSkaterJump;
+                    const fx = beatFxFor(props.currentTime, id);
+                    const enabled = fx.isBeatEffectPlaying(id);
+                    const strength = enabled ? fx.getBeatEffectStrength(id) : 1;
+                    const events = enabled && fx.isBeatFxReady() ? fx.getBeatFxEvents() : null;
+                    const now = props.currentTime.get();
+                    if (events && events.length > 1) {
+                        hop = bitJumpAt(events, fx.getBeatFxHeard().time ?? now, strength);
+                    } else if (strength > 0) {
+                        hop = bassJump(now, props.audioBands.bass.get(), strength);
+                    }
+                }
                 drawBitSprites(spriteCtx, w, h, sprites, {
                     time: sceneTime,
                     dt: moving ? dt : 0,
                     moving,
                     speed: tuning.speed,
                     skaters: tuning.skaters,
+                    hop,
                     palette,
                     bloom: tuning.bloom,
                     monoFontStack: props.monoFontStack,
                 });
             }
             dirty = false;
+            reportFirstFrame();
         }
 
         // 终端约每秒 30 次；被叫醒的那帧一定更新（拖进度要跟上）。乱码计数每次走 2，和原来隔帧取帧号一样快
@@ -230,17 +255,23 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             still = !moving;
             stage.classList.toggle('is-still', still);
         }
-        // 尺寸为 0（藏着）时不为补画空转，有尺寸后 ResizeObserver 会叫醒
-        if (moving || previewHold || terminalSettling || (dirty && cssW > 0 && cssH > 0)) {
-            rafId = window.requestAnimationFrame(frame);
+        if (moving || previewHold || terminalSettling) {
+            schedule(false);
         } else {
             // 停下：下次叫醒时 dt 从 0 算，场景不跳
             lastTs = null;
         }
     }
     function wake() {
-        if (disposed || rafId) return;
-        woken = true;
+        schedule(true);
+    }
+    function schedule(forceTerminal: boolean) {
+        if (disposed || cssW <= 0 || cssH <= 0) return;
+        if (rafId) {
+            if (forceTerminal && !drawnMoving) woken = true;
+            return;
+        }
+        woken = forceTerminal;
         rafId = window.requestAnimationFrame(frame);
     }
     wake();
@@ -249,6 +280,7 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
         setSeed: seed => {
             city = createBitCity(seed);
             sprites = createBitSpriteLayer(seed);
+            bassJump = createBitBassJump();
             dirty = true;
             wake();
         },
@@ -257,8 +289,8 @@ export const createBitRuntime = (options: BitRuntimeOptions): BitRuntime => {
             disposed = true;
             if (rafId) window.cancelAnimationFrame(rafId);
             observer.disconnect();
-            glCanvas.removeEventListener('webglcontextlost', handleContextLost);
-            glCanvas.removeEventListener('webglcontextrestored', handleContextRestored);
+            glCanvas?.removeEventListener('webglcontextlost', handleContextLost);
+            glCanvas?.removeEventListener('webglcontextrestored', handleContextRestored);
             renderer?.release();
             renderer = null;
         },

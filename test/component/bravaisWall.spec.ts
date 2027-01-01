@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import type { ProbeCallKind } from '../../dev/probes/libraryBehavior/probeLog';
 import { buildServiceStubModule, LOCAL_MUSIC_SERVICE_ROUTE } from '../../dev/probes/homeBehavior/serviceStubModule';
 import '../../dev/probes/homeBehavior/probeApi';
-import { homeGroupTab, onlinePageTab } from './bravaisHomeNav';
+import { BRAVAIS_NARROW_SEAM_VIEWPORT, homeGroupTab, onlinePageTab } from './bravaisHomeNav';
 
 // test/component/bravaisWall.spec.ts
 // bravais 骨架（B6）的组件用例：挂真实的 Home（homeBehavior 探针：GridViewOverlayHost → registry 解析出的首页与集合
@@ -68,6 +68,9 @@ const openCard = async (page: Page) => {
     await expect(page.locator('.bravais-tile[data-library-card]')).toHaveCount(0);
     return { slot: slot!, name: name! };
 };
+
+// 按首页窄缝（120px）写的用例：视口钉在宽信息条的阈值（1100px）以下。
+test.use({ viewport: BRAVAIS_NARROW_SEAM_VIEWPORT });
 
 test.describe('[bravais] skeleton wall', () => {
     test.beforeEach(async ({ mount, page }) => {

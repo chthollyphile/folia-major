@@ -84,6 +84,12 @@ export const lyricsForNoLyrics = (base?: LyricData): LyricData | null => {
     return next && next !== empty && next.lines.length > 0 ? next : null;
 };
 
+/** Whether `lyrics` are what the installed transform supplied for a song whose lyric load ended with none (lyricsForNoLyrics). */
+export const isSuppliedForNoLyrics = (lyrics: LyricData | null): boolean => {
+    const source = untransformedLyrics(lyrics);
+    return source !== null && source !== lyrics && emptyBases.has(source);
+};
+
 /*
  * Runs the transform again on what `current` was made from (an extension asked
  * for it): the untransformed lyrics; or, when the song had none (`current` is

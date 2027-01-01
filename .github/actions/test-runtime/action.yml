@@ -1,0 +1,21 @@
+name: Restore test runtime
+description: Restore the dependency tree prepared by test triage, with a fallback after cache eviction.
+inputs:
+  cache-key:
+    description: Exact key for the root lockfile
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - uses: actions/cache/restore@v4
+      id: modules
+      with:
+        path: node_modules
+        key: ${{ inputs.cache-key }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund

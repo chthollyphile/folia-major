@@ -1,7 +1,7 @@
 import i18n from '@/i18n/config';
 import type { StatusMessage } from '@/types';
 import { openSettings } from '@/stores/useSettingsModalStore';
-import { setStatusMessage, useStatusMessageStore } from '@/stores/useStatusMessageStore';
+import { dismissStatusMessage, setStatusMessage, useStatusMessageStore } from '@/stores/useStatusMessageStore';
 import { useModsStore } from '../useModsStore';
 import { FOLIUM_START_LIMIT_MS, foliumModName } from './clientLoader';
 import { FOLIUM_ENTRY_NOTICE_WORDS } from '../folium/kinds';
@@ -69,7 +69,7 @@ const show = ({ modId, piece, shows }: PendingNotice) => {
     const at = Date.now();
     const answer = () => {
         if (shown?.message === message) shown.answered = true;
-        setStatusMessage(null);
+        dismissStatusMessage(message);
     };
     const message: StatusMessage = {
         // A mod that is slow to start has not failed: its notice has the toast's plain look.

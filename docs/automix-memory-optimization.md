@@ -1,5 +1,7 @@
 # Automix 内存优化 — 诊断与方案
 
+> **历史记录，不是现状。** 这里写的 Python 旁挂方案（`htdemucs_runner.py`、`sidecar.cjs`）已经不在代码里：htdemucs 现在由 `electron/analysis/` 下的 worker 经 MNN 跑。文中的路径和状态不保证还对得上，现状见 `src/services/automix/README.md`。
+
 > 状态（2026-08-23）：诊断完成、方案定型、Phase 0＋1①＋**1③④** 已完成。**app 本体已改**：htdemucs 推理从 onnxruntime-node 搬到 Python sidecar（新增 `htdemucs_runner.py`/`sidecar.cjs`，改 `worker.cjs`/`modelPaths.cjs`/`package.json`），sidecar 输出与 runner 逐比特一致、缺件干净回退、27 单测全绿。**待做**：Phase 1②（运行时做成可下载件，代码可写＋单测；端到端测试等运行时 zip 上传到镜像）、Phase 2（app 内实测峰值＜1GB、健壮性、各态）。交付（PR）仅凭用户明确下令，绝不自行发起。
 > 首选＝关掉 ORT 内存复用（`enable_mem_reuse=0`）→ 走 Python 旁挂进程 → 做成按需下载。
 > 节奏：全做完 → 测试 → 确认稳定 → 再 PR。不赶。

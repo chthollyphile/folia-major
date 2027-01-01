@@ -43,17 +43,14 @@ const MAX_STABLE_URL_SALT_CACHE_ENTRIES = 512;
 type SubsonicParamPrimitive = string | number | boolean;
 type SubsonicParamValue = SubsonicParamPrimitive | SubsonicParamPrimitive[];
 
-// Check if Navidrome is enabled
 export const isNavidromeEnabled = (): boolean => {
     return localStorage.getItem(ENABLED_KEY) === 'true';
 };
 
-// Set Navidrome enabled state
 export const setNavidromeEnabled = (enabled: boolean): void => {
     localStorage.setItem(ENABLED_KEY, enabled ? 'true' : 'false');
 };
 
-// Get stored configuration
 export const getNavidromeConfig = (): NavidromeConfig | null => {
     try {
         const stored = localStorage.getItem(CONFIG_KEY);
@@ -76,7 +73,6 @@ export const getNavidromeConfigOrigin = (): NavidromeConfigOrigin => (
 
 export const isNavidromeServerPresetDismissed = (): boolean => localStorage.getItem(PRESET_DISMISSED_KEY) === 'true';
 
-// Save configuration
 export const saveNavidromeConfig = (config: NavidromeConfig, origin: NavidromeConfigOrigin = 'manual'): void => {
     clearStableUrlSaltCache();
     localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
@@ -88,7 +84,6 @@ export const saveNavidromeConfig = (config: NavidromeConfig, origin: NavidromeCo
     localStorage.removeItem(PRESET_DISMISSED_KEY);
 };
 
-// Clear configuration
 export const clearNavidromeConfig = (): void => {
     clearStableUrlSaltCache();
     localStorage.removeItem(CONFIG_KEY);
@@ -126,7 +121,6 @@ export const hashPassword = (password: string): string => {
     return password;
 };
 
-// Generate random salt
 const generateSalt = (): string => {
     const array = new Uint8Array(8);
     crypto.getRandomValues(array);
@@ -336,7 +330,6 @@ export const navidromeApi = {
         };
     },
 
-    // Get album list
     getAlbumList2: async (
         config: NavidromeConfig,
         type: 'alphabeticalByName' | 'alphabeticalByArtist' | 'newest' | 'recent' | 'frequent' | 'random' = 'alphabeticalByName',
@@ -562,7 +555,6 @@ export const navidromeApi = {
         return null;
     },
 
-    // Get streaming URL
     getStreamUrl: (config: NavidromeConfig, songId: string, format?: string): string => {
         const url = new URL(`${config.serverUrl}/rest/stream`);
         const authParams = buildStableUrlAuthParams(config, `stream:${songId}:${format || ''}`);
@@ -579,7 +571,6 @@ export const navidromeApi = {
         return url.toString();
     },
 
-    // Get cover art URL
     getCoverArtUrl: (config: NavidromeConfig, coverArtId: string, size?: number): string => {
         const url = new URL(`${config.serverUrl}/rest/getCoverArt`);
         const authParams = buildStableUrlAuthParams(config, `cover:${coverArtId}:${size || ''}`);
@@ -635,7 +626,6 @@ export const navidromeApi = {
         return null;
     },
 
-    // Search
     search: async (
         config: NavidromeConfig,
         query: string,

@@ -8,7 +8,7 @@
     "email": "chthollyphile@users.noreply.github.com"
   },
   "private": true,
-  "version": "0.8.2",
+  "version": "0.8.6",
   "license": "AGPL-3.0",
   "type": "module",
   "main": "electron/main.cjs",
@@ -21,7 +21,7 @@
     "build": "npm run build:vercel-api && vite build",
     "build:vercel-api": "tsc -p api-ts/tsconfig.json",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && node dev/sources/typecheck.mjs",
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/folia/root.tsbuildinfo && node dev/sources/typecheck.mjs",
     "codemap": "node dev/mcp/ts-code-map/codemap.mjs",
     "sources:build": "node dev/sources/build.mjs",
     "sources:pack": "node dev/sources/pack.mjs",
@@ -45,17 +45,18 @@
     "coven:pr": "node packages/coven/bin/coven.mjs pr",
     "coven:setup": "node packages/coven/bin/coven.mjs setup",
     "coven:compass": "node packages/coven/bin/coven.mjs compass",
+    "aeolian": "node packages/coven/bin/coven.mjs aeolian",
     "test": "vitest run -c vitest.config.ts",
     "test:unit": "vitest run -c vitest.config.ts",
+    "test:unit:changed": "node dev/testing/changedTests.mjs",
     "test:unit:watch": "vitest -c vitest.config.ts",
+    "test:formal": "vitest run -c vitest.config.ts test/formal",
+    "test:formal:changed": "node dev/formal/changedModels.mjs",
     "test:ui": "playwright test",
     "test:component": "playwright test --project=components",
     "test:ui:update": "playwright test --update-snapshots",
     "test:render": "playwright test -c playwright.probe.config.ts",
     "benchmark:lyrics": "npx tsx test/manual/lyrics_benchmark.ts",
-    "manual:lyrics": "npx tsx test/manual/netease_lyrics_cli.ts",
-    "audit:lyrics-sources": "npx tsx test/manual/lyric-audit/index.ts",
-    "probe:netease-xeapi": "node test/manual/netease_xeapi_probe.cjs",
     "manual:wallpaper-watchdog": "npx tsx test/manual/wallpaper-watchdog-sim.ts",
     "manual:analysis-idle": "node test/manual/analysis_idle_release.mts",
     "manual:visualizer-memory": "node test/manual/visualizer-memory-probe.mjs",
@@ -78,7 +79,8 @@
     "contributors:generate": "npx all-contributors-cli generate",
     "models:fetch": "node build/fetchModels.mjs",
     "steam-audio:fetch": "node build/fetchSteamAudio.mjs",
-    "manual:ai-probe": "node test/manual/ai_probe.mjs"
+    "manual:ai-probe": "node test/manual/ai_probe.mjs",
+    "manual:lyric-fallback-probe": "node test/manual/lyricFallbackProbe.mjs"
   },
   "build": {
     "extends": "file:build/bundledSources.mjs",
@@ -141,8 +143,18 @@
         "to": "models",
         "filter": [
           "beat_this-wgsl.bin",
-          "htdemucs-wgsl.bin"
+          "htdemucs-wgsl.bin",
+          "strokes-full6-wgsl.bin",
+          "strokes-own2-wgsl.bin"
         ]
+      },
+      {
+        "from": "build/strokesModels.LICENSE.md",
+        "to": "models/strokes-LICENSE.md"
+      },
+      {
+        "from": "build/strokesModels.LICENSE.md",
+        "to": "AGENTS.md"
       },
       {
         "from": "build/icon.png",
@@ -271,22 +283,20 @@
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
-    "@neteasecloudmusicapienhanced/api": "4.41.1",
     "@xhayper/discord-rpc": "^1.5.1",
-    "@yakult-green-tea/qq-music-api": "3.3.9",
+    "@yakult-green-tea/qq-music-api": "3.4.0",
     "axios": "^1.20.0",
     "bgutils-js": "4.0.3",
     "bodian-music-api": "0.1.2",
     "busboy": "^1.6.0",
     "electron-store": "^11.0.2",
     "electron-updater": "^6.8.9",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "file-type": "^21.3.4",
     "googlevideo": "4.1.1",
     "koffi": "^3.3.1",
     "kugoumusicapi": "https://github.com/MakcRe/KuGouMusicApi/archive/refs/tags/v1.6.0.tar.gz",
-    "music-metadata": "^11.16.1",
-    "qishui-music-api": "0.2.2",
+    "music-metadata": "13.3.0",
     "ws": "^8.21.3",
     "youtubei.js": "18.1.0"
   },
@@ -325,6 +335,7 @@
     "fake-indexeddb": "^6.2.5",
     "framer-motion": "^13.4.3",
     "i18next": "^26.4.2",
+    "jsdom": "24.1.3",
     "lucide-react": "^1.48.0",
     "opencc-js": "^1.4.2",
     "pinyin-pro": "3.29.3",
@@ -340,7 +351,7 @@
     "three": "^0.185.1",
     "twgl.js": "^7.0.0",
     "typescript": "~7.0.2",
-    "vite": "^8.3.1",
+    "vite": "^8.3.7",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^4.1.11",
     "wait-on": "^9.1.0",

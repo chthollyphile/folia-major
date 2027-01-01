@@ -115,7 +115,7 @@ describe('sample-source-full through omni', () => {
     });
 
     it('registers both sources, with names from its own locale files and flags from its capabilities', () => {
-        expect(api.host.folium).toEqual({ major: 2, minor: 1 });
+        expect(api.host.folium).toEqual({ major: 2, minor: 5 });
         const summary = omni.getProviderSummaries().find((entry) => entry.providerId === SOURCE);
         expect(summary).toBeDefined();
         expect(i18n.t(summary!.shortNameKey!, { lng: 'zh-CN' })).toBe('契约测试');
@@ -280,8 +280,9 @@ describe('sample-source-full through omni', () => {
         expect(getCoverIdentity(url)).toBe('sample-source:/al-1.png');
         expect(getCoverIdentity('https://covers.sample-source.invalid/al-1.png?size=1200')).toBe('sample-source:/al-1.png');
         expect(getOriginalCoverUrl(url)).toBe('https://covers.sample-source.invalid/al-1.png');
-        // Other hosts are not its to answer: NetEase's rule still stands.
-        expect(getSizedCoverUrl('https://p1.music.126.net/a.jpg', 100)).toBe('https://p1.music.126.net/a.jpg?param=100y100');
+        // Other hosts are not its to answer: QQ's rule still stands.
+        expect(getSizedCoverUrl('https://y.gtimg.cn/music/photo_new/T002M000album-mid.jpg', 512))
+            .toBe('https://y.gtimg.cn/music/photo_new/T002R800x800M000album-mid.jpg');
     });
 
     it('raw@1: its endpoint table and requests, as platform.raw reaches them', async () => {

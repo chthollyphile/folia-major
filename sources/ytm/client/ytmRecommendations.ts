@@ -84,7 +84,7 @@ const nextFmSongs = async (session: Fm): Promise<FoliumSourceSong[]> => {
         const radio = session.radio;
         if (radio && radio.songs.length > 0) {
             const song = radio.songs.shift()!;
-            const id = String(song.id);
+            const id = song.id;
             // (Not the song asked with, and none that was handed out or trashed before.)
             if (id === radio.seed.id || session.gone.has(id)) continue;
             session.gone.set(id, radio.seed.id);
@@ -119,9 +119,8 @@ export const ytmRecommendations: FoliumSourceRecommendations = {
     },
     // The FM's trash button. YouTube is told nothing: the song is kept out of the FM for this run
     // of the app, and so is what was left of the radio it came from.
-    async dislikeSong(id) {
+    async dislikeSong(song) {
         const session = fm;
-        const song = String(id);
         const seed = session.gone.get(song) ?? '';
         session.gone.set(song, seed);
         const left = session.radio?.seed.id === seed ? session.radio.songs.length : null;

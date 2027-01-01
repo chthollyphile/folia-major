@@ -1,5 +1,7 @@
 import { createVisualizerRng } from '../visualizerSeedHash';
+import { BIT_START, BIT_STEP, drawBitPlatforms, landingY, type BitJump } from './bitJump';
 import type { BitPalette } from './bitPalette';
+import { BIT_SKATE_THRESHOLD } from './types';
 
 // src/components/visualizer/bit/bitSprites.ts
 // 比特「码城」前景的 2D 像素层：一队 8bit 滑冰小人在地面上走 S 形、身后留冰刀轨迹、蹬冰时踢出火花，
@@ -19,6 +21,12 @@ const SKATER_FRAMES = {
         '....OFFFFEEFFEEO', '....OFFFFFFFFFFO', '....OFFFFFFFFFFO', 'SS...OOOOOOOOOO.', '.SSS..OFFFFO....',
         '.....OODDDDOOO..', '....OF.OFFFFOFO.', '....OO.ODFFDO.OO', '.......OODDDO...', '......OO..OO....',
         '.....OO....OO...', '....OO......OO..', '...EEEE....EEE..', '................',
+    ],
+    jump: [
+        '.....OOOOOOOOOO.', '....OFFFFFFFFFFO', '....OFFFFFFFFFFO', '....OFFFFEEFFEEO', '....OFFFFEEFFEEO',
+        '....OFFFFFFFFFFO', '....OFFFFFFFFFFO', '.....OOOOOOOOOO.', 'SSS..OOFFFFOO..O', '...SOODDDDDDOOO.',
+        '..OO..OFFFFO....', '.O....ODFFDO....', '......OFFFFOO...', '.....OODDDDOOO..', '....OO....OO.O..',
+        '...EEE....O.EEE.', '.........EEE....', '................', '................',
     ],
     idle: [
         '...OOOOOOOOOO...', '..OFFFFFFFFFFO..', '..OFFFFFFFFFFO..', '..OFFFFEEFFEEO..', '..OFFFFEEFFEEO..',
@@ -87,8 +95,8 @@ export const createBitSpriteLayer = (seed: string | number): BitSpriteLayer => {
             mkSkater(0.42, 0.745, 0.6, 0.92, 2.1),
             mkSkater(0.72, 0.78, 0.74, 1.02, 4.1),
             mkSkater(0.12, 0.8, 0.81, 0.85, 1.3),
-            mkSkater(0.3, 0.865, 1.04, 0.96, 2.6),
-            mkSkater(0.9, 0.87, 1.06, 0.88, 0.0), // 主角：暂停时冒 Zzz
+            mkSkater(BIT_START, 0.875, 1.04, 0.96, 2.6),
+            mkSkater(BIT_START + 4 * BIT_STEP, 0.875, 1.06, 0.88, 0.0), // 主角：暂停时冒 Zzz
         ],
         sparks: [],
         motes: Array.from({ length: 26 }, () => ({
@@ -123,6 +131,7 @@ const drawSkaterSprite = (
     grid: string[],
     cx: number,
     footY: number,
+    groundY: number,
     pxSize: number,
     palette: BitPalette,
     alpha: number,
@@ -137,20 +146,20 @@ const drawSkaterSprite = (
     const x0 = Math.round(cx - w * 0.5);
     const y0 = Math.round(footY - h);
 
-    const reflGrad = ctx.createRadialGradient(cx, footY + pxSize * 0.6, pxSize * 0.4, cx, footY + pxSize * 1.1, w * 0.9);
+    const reflGrad = ctx.createRadialGradient(cx, groundY + pxSize * 0.6, pxSize * 0.4, cx, groundY + pxSize * 1.1, w * 0.9);
     reflGrad.addColorStop(0, `rgba(${r},${g},${b},${(0.4 * alpha).toFixed(3)})`);
     reflGrad.addColorStop(0.55, `rgba(${r},${g},${b},${(0.12 * alpha).toFixed(3)})`);
     reflGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = reflGrad;
     ctx.beginPath();
-    ctx.ellipse(cx, footY + pxSize * 0.7, w * 0.85, pxSize * 2.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, groundY + pxSize * 0.7, w * 0.85, pxSize * 2.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
-    ctx.globalAlpha = 0.2 * alpha;
+    ctx.globalAlpha = 0.2 * alpha * Math.max(0, 1 - (groundY - footY) / h);
     for (let row = rows - 2; row >= rows - 7; row -= 1) {
         const line = grid[row];
-        const ry = footY + (rows - 1 - row) * pxSize * 0.62;
+        const ry = groundY + (rows - 1 - row) * pxSize * 0.62;
         for (let col = 0; col < cols; col += 1) {
             const ch = line[col];
             if (ch === '.') continue;
@@ -197,6 +206,7 @@ export interface BitSpriteFrame {
     speed: number;
     /** 画不画滑冰小人（关掉时火花也没有，只剩微尘）。 */
     skaters: boolean;
+    hop: BitJump | null;
     palette: BitPalette;
     bloom: number;
     /** 画 Zzz 用的字体栈。 */
@@ -211,15 +221,23 @@ export const drawBitSprites = (ctx: CanvasRenderingContext2D, W: number, H: numb
     const minDim = Math.min(W, H);
     const speedNorm = moving ? frame.speed : 0;
     // 速度拉到接近 0 时小人站着不蹬（原型里推进 < 0.2 就停）
-    const cruising = moving && frame.speed > 0.04;
+    const cruising = moving && frame.speed > BIT_SKATE_THRESHOLD;
     // 地面流动方向（屏幕上从右上往左下）
     const flowVx = -0.22 * speedNorm;
     const flowVy = 0.095 * speedNorm;
     const lineScale = W / 1400;
 
+    if (!frame.skaters) {
+        layer.sparks.length = 0;
+        for (const skater of layer.skaters) skater.trail.length = 0;
+    }
+    const hop = cruising && frame.skaters ? frame.hop : null;
+    if (hop) drawBitPlatforms(ctx, W, H, hop, palette);
     (frame.skaters ? layer.skaters : []).forEach((p, i) => {
+        const jumping = i >= layer.skaters.length - 2 ? hop : null;
+        if (jumping) p.trail.length = 0;
         const carveT = time * p.carveFreq + p.phase;
-        const carve = cruising ? 1 : 0;
+        const carve = cruising && !jumping ? 1 : 0;
         const nx = p.baseX + Math.sin(carveT) * p.carveAmpX * carve;
         const ny = p.baseY + Math.sin(carveT * 2.0) * p.carveAmpY * 0.5 * carve;
 
@@ -230,7 +248,7 @@ export const drawBitSprites = (ctx: CanvasRenderingContext2D, W: number, H: numb
             pt.age += dt;
             if (pt.age > 1.25) p.trail.splice(k, 1);
         }
-        if (cruising && dt > 0) {
+        if (cruising && !jumping && dt > 0) {
             p.trail.push({ x: nx, y: ny, age: 0 });
             // 每次 S 弯蹬冰的顶点踢出一点火花
             if (Math.abs(Math.cos(carveT)) < 0.16 && layer.rand() < 0.35) {
@@ -257,14 +275,15 @@ export const drawBitSprites = (ctx: CanvasRenderingContext2D, W: number, H: numb
             }
         }
 
-        const grid = !cruising ? SKATER_FRAMES.idle : Math.sin(carveT) >= 0 ? SKATER_FRAMES.strideA : SKATER_FRAMES.strideB;
+        const grid = jumping && jumping.height > 0.12 ? SKATER_FRAMES.jump : !cruising ? SKATER_FRAMES.idle : Math.sin(carveT) >= 0 ? SKATER_FRAMES.strideA : SKATER_FRAMES.strideB;
         const blinkClock = time * 0.9 + p.phase * 3;
         const blink = Math.floor(blinkClock) % 7 === 0 && blinkClock % 1 < 0.14;
         const pxSize = Math.max(2.2, (minDim / 220) * p.scale);
         const cx = nx * W;
-        const footY = ny * H;
+        const groundY = jumping ? landingY(jumping, i === layer.skaters.length - 1 ? 4 : 0, H) : ny * H;
+        const footY = groundY - (jumping?.height ?? 0) * minDim * 0.078;
         const depthAlpha = Math.min(1, 0.56 + p.scale * 0.45);
-        const box = drawSkaterSprite(ctx, grid, cx, footY, pxSize, palette, depthAlpha, blink, frame.bloom);
+        const box = drawSkaterSprite(ctx, grid, cx, footY, groundY, pxSize, palette, depthAlpha, blink, frame.bloom);
 
         if (!moving && i === layer.skaters.length - 1) {
             const fontPx = Math.max(11, Math.round(14 * p.scale * lineScale));

@@ -40,14 +40,13 @@ describe('extractFacts', () => {
     it('detects provider requests but never on bug reports', () => {
         expect(facts('[FEATURE] 能不能 加个 喜马拉雅 啊', '', ['enhancement']).providerRequest).toMatchObject({ isRequest: true, platforms: ['喜马拉雅'] });
         expect(facts('[BUG] 酷我导入失败', '支持酷我之后报错', ['bug']).providerRequest.isRequest).toBe(false);
-        expect(facts('[FEATURE] 希望支持 Apple Music', '').mentionsAppleMusic).toBe(true);
     });
 
     it('ignores platforms listed for removal when detecting provider requests', () => {
-        const removal = ['### 想要的版本', '支持只读本地文件夹', '', '**完全移除的部分**', '- 在线音源（Spotify / YouTube 等）', '- 账号登录'].join('\n');
+        const removal = ['### 想要的版本', '支持只读本地文件夹', '', '**完全移除的部分**', '- 在线音源（Tidal / Deezer 等）', '- 账号登录'].join('\n');
         expect(facts('做一个纯本地版', removal, ['enhancement']).providerRequest.isRequest).toBe(false);
-        expect(facts('做一个纯本地版', '希望支持本地播放，去掉 Spotify 登录', ['enhancement']).providerRequest.isRequest).toBe(false);
-        expect(facts('[FEATURE] 接入', '### 新平台\n希望支持 Spotify', ['enhancement']).providerRequest.isRequest).toBe(true);
+        expect(facts('做一个纯本地版', '希望支持本地播放，去掉 Tidal 登录', ['enhancement']).providerRequest.isRequest).toBe(false);
+        expect(facts('[FEATURE] 接入', '### 新平台\n希望支持 Tidal', ['enhancement']).providerRequest.isRequest).toBe(true);
     });
 
     it('counts list items and section headings outside code blocks and the template', () => {

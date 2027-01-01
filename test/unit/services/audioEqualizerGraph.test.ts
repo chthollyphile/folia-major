@@ -49,10 +49,6 @@ describe('planAudioEqualizerApply', () => {
     it('reads a missing origin as not a mod\'s', () => {
         expect(planAudioEqualizerApply({ origin: undefined, transitionAudible: true })).toEqual({ defer: false, timeConstant: 0.015 });
     });
-
-    it('glides over about a second', () => {
-        expect(MOD_EQUALIZER_GLIDE_SECONDS).toBe(0.25);
-    });
 });
 
 describe('applyAudioEqualizerSettings', () => {

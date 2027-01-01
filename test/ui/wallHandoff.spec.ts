@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNeteaseApi, openApp, svgDataUrl } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockKugouApi, openApp, svgDataUrl } from './helpers/appFixtures';
 
 // test/ui/wallHandoff.spec.ts
 // 翻牌交接（设计稿 §7「进入队列」：资料库墙 bravais ↔ Lattice）在真实应用里的接缝：
@@ -36,7 +36,7 @@ const stage = (page: Page) => page.locator('[data-library-stage="bravais"]');
 const latticeRoot = (page: Page) => page.locator('.lattice-queue-root');
 
 const boot = async (page: Page, { suite, look = null, motion }: { suite: 'bravais' | 'grid'; look?: Look | null; motion: 'full' | 'reduced' }) => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     await page.addInitScript(([suiteId, wallLook, fullMotion]) => {
         localStorage.setItem('library_suite', suiteId as string);
         if (wallLook) localStorage.setItem('library_wall_look', wallLook as string);
@@ -47,7 +47,7 @@ const boot = async (page: Page, { suite, look = null, motion }: { suite: 'bravai
             localStorage.removeItem('reduce_motion_collectionMorph');
         }
     }, [suite, look, motion === 'full'] as const);
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
 
@@ -295,14 +295,14 @@ test('[grid] entering and leaving Lattice keeps the old fade and never starts a 
 });
 
 test('[bravais] entering Lattice from the playing focus card lands Lattice\'s open poster on that card', async ({ page }) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
     await page.addInitScript(() => {
         localStorage.setItem('playback_entry_view', 'stay');
         localStorage.setItem('playback_entry_view_chosen', 'true');
         localStorage.removeItem('reduce_motion_lattice');
         localStorage.removeItem('reduce_motion_collectionMorph');
     });
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();
     await page.getByRole('button', { name: 'Import Folder' }).last().click();

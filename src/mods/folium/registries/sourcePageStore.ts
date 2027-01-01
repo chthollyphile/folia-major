@@ -23,7 +23,7 @@ const OLD_NETEASE_ANONYMOUS_COOKIE_KEY = 'netease_anonymous_cookie';
 
 interface MovedPageKey { key: string; read: () => string | null; remove: () => void }
 
-// Each old name read and removed by its own constant: D507 (dev/dedicatus/storageKeys.mjs) finds a key's uses that way.
+// Each old name read and removed by its own constant: D507 (its scan; the names are registered in src/services/settingsTransfer/settingDestinations.ts) finds a key's uses that way.
 const MOVED_PAGE_KEYS: Readonly<Record<string, readonly MovedPageKey[]>> = Object.freeze({
     ytm: [{ key: 'account', read: () => readStoredString(OLD_YTM_ACCOUNT_KEY), remove: () => { removeStoredKey(OLD_YTM_ACCOUNT_KEY); } }],
     netease: [

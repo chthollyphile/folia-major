@@ -59,25 +59,22 @@
   },
   "api-ts/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 86
+      "count": 46
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
     },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 14
+      "count": 6
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 23
+      "count": 8
     },
     "@typescript-eslint/no-unsafe-return": {
-      "count": 6
+      "count": 3
     }
   },
   "api-ts/qq.ts": {
@@ -140,7 +137,7 @@
   },
   "deploy/docker/scripts/patch-music-api-client-ip.mjs": {
     "@stylistic/indent": {
-      "count": 12
+      "count": 7
     }
   },
   "dev/beat-this-wgsl/coexist-worker.ts": {
@@ -416,7 +413,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "dev/probes/bravais-perf/perfConfig.ts": {
@@ -975,7 +972,7 @@
   },
   "electron/stageApi.cjs": {
     "@stylistic/indent": {
-      "count": 2053
+      "count": 2040
     },
     "no-useless-assignment": {
       "count": 1
@@ -1020,7 +1017,7 @@
   },
   "electron/updateCheckMirrors.cjs": {
     "@stylistic/indent": {
-      "count": 69
+      "count": 62
     }
   },
   "electron/videoExportFileWriter.cjs": {
@@ -1126,6 +1123,23 @@
       "count": 43
     },
     "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "packages/folium-source-kit/src/qrcDecrypt.ts": {
+    "@stylistic/indent": {
+      "count": 210
+    },
+    "@typescript-eslint/no-non-null-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     }
   },
@@ -1367,173 +1381,9 @@
       "count": 20
     }
   },
-  "sources/netease/core/netease.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 22
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 24
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 8
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 132
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 6
-    },
-    "@typescript-eslint/only-throw-error": {
-      "count": 3
-    },
-    "dedicatus/log-module-prefix": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseExplore.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 16
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 38
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseFailure.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
-  "sources/netease/core/neteaseLoginFailure.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    }
-  },
-  "sources/netease/core/neteaseProvider.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 27
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 15
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 54
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 2
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/netease/core/neteaseRaw.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    }
-  },
-  "sources/netease/main/neteaseLoginDiagnostics.cjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiCatalog.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiNormalize.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiPlayback.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiProvider.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiRecommendations.ts": {
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/qishui/client/qishuiSceneCover.ts": {
-    "@typescript-eslint/no-misused-spread": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "sources/qq/core/qqAccount.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
@@ -1658,7 +1508,7 @@
       "count": 8
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 3
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 12
@@ -1732,7 +1582,7 @@
       "count": 19
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
+      "count": 2
     },
     "@typescript-eslint/no-unnecessary-template-expression": {
       "count": 1
@@ -1741,13 +1591,13 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 55
+      "count": 53
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 79
+      "count": 78
     },
     "@typescript-eslint/only-throw-error": {
       "count": 2
@@ -1765,9 +1615,6 @@
   "sources/qq/core/qqRecommendations.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 5
@@ -1853,26 +1700,6 @@
       "count": 1
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
-    }
-  },
-  "sources/qq/core/qrcDecrypt.ts": {
-    "@stylistic/indent": {
-      "count": 210
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "dedicatus/log-module-prefix": {
       "count": 1
     }
   },
@@ -2121,10 +1948,10 @@
       "count": 2
     },
     "@typescript-eslint/no-misused-promises": {
-      "count": 25
+      "count": 23
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -2705,7 +2532,7 @@
   },
   "src/components/app/playback/bridges/usePlaybackUiEffects.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 3
+      "count": 2
     }
   },
   "src/components/app/playback/bridges/usePlaybackVisualizerBridge.ts": {
@@ -2811,7 +2638,7 @@
   },
   "src/components/app/playback/start/useLibraryPlaybackController.ts": {
     "@stylistic/indent": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-deprecated": {
       "count": 6
@@ -2820,31 +2647,28 @@
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 6
     },
     "@typescript-eslint/no-unnecessary-type-arguments": {
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
+      "count": 7
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
       "count": 3
     },
     "dedicatus/log-module-prefix": {
-      "count": 17
+      "count": 16
     },
     "prefer-const": {
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 25
+      "count": 23
     }
   },
   "src/components/app/playback/start/usePlaybackQueueController.ts": {
@@ -3113,9 +2937,6 @@
     }
   },
   "src/components/command-palette/commands/settingsCommands.ts": {
-    "@stylistic/indent": {
-      "count": 45
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
     },
@@ -3769,9 +3590,6 @@
   },
   "src/components/panelTab/LocalTab.tsx": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },
     "@typescript-eslint/restrict-plus-operands": {
@@ -4551,9 +4369,6 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -6463,9 +6278,6 @@
     }
   },
   "src/components/visualizer/preview/usePreviewClock.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
@@ -7252,7 +7064,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 13
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
@@ -7265,11 +7077,8 @@
     }
   },
   "src/hooks/useElectronWindowChrome.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -8778,7 +8587,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 17
+      "count": 15
     },
     "@typescript-eslint/no-unnecessary-type-parameters": {
       "count": 3
@@ -9703,16 +9512,13 @@
   },
   "src/services/localLibraryCatalogService.ts": {
     "@stylistic/indent": {
-      "count": 199
+      "count": 195
     },
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "no-extra-boolean-cast": {
-      "count": 2
     }
   },
   "src/services/localLibraryEntityMutations.ts": {
@@ -9751,9 +9557,6 @@
     }
   },
   "src/services/localMusicService.ts": {
-    "@stylistic/indent": {
-      "count": 1
-    },
     "@typescript-eslint/await-thenable": {
       "count": 1
     },
@@ -9779,10 +9582,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "@typescript-eslint/use-unknown-in-catch-callback-variable": {
-      "count": 1
+      "count": 3
     },
     "dedicatus/log-module-prefix": {
       "count": 2
@@ -9793,7 +9593,7 @@
   },
   "src/services/localSongMatchSelectionService.ts": {
     "@stylistic/indent": {
-      "count": 123
+      "count": 117
     }
   },
   "src/services/lucideIconResolver.ts": {
@@ -10423,9 +10223,6 @@
     }
   },
   "src/stores/useSearchNavigationStore.ts": {
-    "@stylistic/indent": {
-      "count": 5
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 12
     },
@@ -10907,7 +10704,7 @@
   },
   "src/utils/lyrics/foliaLyricDocument.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "src/utils/lyrics/formatDetection.ts": {
@@ -10999,7 +10796,7 @@
       "count": 1
     },
     "no-useless-escape": {
-      "count": 9
+      "count": 8
     }
   },
   "src/utils/lyrics/navidromeStructuredLyrics.ts": {
@@ -11201,10 +10998,10 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 37
+      "count": 36
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 52
+      "count": 49
     }
   },
   "src/utils/playbackNeighbors.ts": {
@@ -11375,13 +11172,13 @@
       "count": 1
     },
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "no-useless-escape": {
       "count": 2
@@ -11459,11 +11256,6 @@
   "test/component/libraryBehavior.spec.ts": {
     "@stylistic/indent": {
       "count": 660
-    }
-  },
-  "test/component/monetPortraitImage.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/component/nowPlayingToastTransitionBorder.spec.ts": {
@@ -11549,27 +11341,6 @@
       "count": 30
     }
   },
-  "test/manual/lyric-audit/lyric_duration_diff_plot.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "test/manual/lyric-audit/lyric_source_offset_audit.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/manual/netease_xeapi_probe.cjs": {
-    "@stylistic/indent": {
-      "count": 213
-    }
-  },
   "test/manual/qq_musicu_song_detail_probe.mjs": {
     "no-useless-assignment": {
       "count": 2
@@ -11610,7 +11381,7 @@
   },
   "test/ui/helpers/appFixtures.ts": {
     "@stylistic/indent": {
-      "count": 546
+      "count": 517
     }
   },
   "test/ui/interactionSettingsSection.spec.ts": {
@@ -11732,11 +11503,6 @@
       "count": 1
     }
   },
-  "test/unit/electron/backendLifecycle.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "test/unit/electron/bodianApiBridge.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -11831,32 +11597,9 @@
       "count": 1
     }
   },
-  "test/unit/electron/neteaseApiStartup.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 4
-    }
-  },
-  "test/unit/electron/neteaseBackend.test.ts": {
-    "@stylistic/quotes": {
-      "count": 1
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/electron/neteaseLoginIdentity.test.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    }
-  },
   "test/unit/electron/networkRecorder.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
-    }
-  },
-  "test/unit/electron/qishuiApiBridge.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
     }
   },
   "test/unit/electron/qqApiStartup.test.ts": {
@@ -11946,11 +11689,6 @@
   "test/unit/electron/windowPlaybackHandoff.test.ts": {
     "prefer-const": {
       "count": 2
-    }
-  },
-  "test/unit/electron/windowRebuildHandoff.test.ts": {
-    "@stylistic/quotes": {
-      "count": 1
     }
   },
   "test/unit/electron/windowsWallpaperController.test.ts": {
@@ -12146,9 +11884,6 @@
   "test/unit/lyrics/decryption.test.ts": {
     "@stylistic/indent": {
       "count": 32
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "test/unit/lyrics/lyricMatchByHand.test.ts": {
@@ -12158,9 +11893,6 @@
   },
   "test/unit/lyrics/lyricMatchSources.test.ts": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -12261,26 +11993,6 @@
   "test/unit/onlineMusic/likedChecks.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "test/unit/onlineMusic/neteaseAccountKept.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseExplore.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseProvider.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/onlineMusic/neteaseRaw.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
     }
   },
   "test/unit/onlineMusic/omni.test.ts": {
@@ -12562,21 +12274,6 @@
       "count": 1
     }
   },
-  "test/unit/qishui/explore.test.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "test/unit/qishui/fm.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "test/unit/qishui/localSongMatch.test.ts": {
-    "no-loss-of-precision": {
-      "count": 1
-    }
-  },
   "test/unit/realecoReleaseMetadata.test.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -12823,18 +12520,9 @@
   },
   "vite.config.ts": {
     "@stylistic/indent": {
-      "count": 286
-    },
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 3
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
+      "count": 213
     },
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
@@ -12848,11 +12536,6 @@
     },
     "no-useless-assignment": {
       "count": 2
-    }
-  },
-  "vitest.config.ts": {
-    "@stylistic/indent": {
-      "count": 23
     }
   },
   "worker/generate-theme.ts": {
@@ -12896,7 +12579,7 @@
   },
   "worker/lyric-proxy.ts": {
     "@stylistic/indent": {
-      "count": 78
+      "count": 34
     }
   },
   "worker/qq.ts": {

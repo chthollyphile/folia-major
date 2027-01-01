@@ -14,6 +14,12 @@ import { useInteractionSettingsStore } from '../../../stores/useInteractionSetti
 import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { isLocalPlaybackSong } from '../../../utils/appPlaybackGuards';
 import { openHifiSignalPath } from '../../hifi/hifiPanelStore';
+import {
+    canRestoreCurrentLocalSong,
+    getEditableLocalSongId,
+    openCurrentLocalSongEditor,
+    restoreCurrentLocalSongToFileMetadata,
+} from '../local-song-edit/localSongEdit';
 
 // src/components/app/command-palette-context/buildAppOwnedCommandContext.ts
 // The four namespaces whose state genuinely still lives in App.tsx: shared, playback, navigation
@@ -34,7 +40,7 @@ export type PlaybackCommandContextDeps = Pick<
     | 'shuffleQueue' | 'clearQueue' | 'applyQueueBatchOperation' | 'removeQueueSong'
     | 'moveQueueSongToNext' | 'moveQueueSongToEnd' | 'setReplayGainMode' | 'isFmMode'
     | 'isPersonalFmModeSupported' | 'setPersonalFmSelection' | 'isRecommendationPreferencesOffered'
-    | 'runAutoMatchBestLyric' | 'toggleCurrentSongPureMusicMark'
+    | 'runAutoMatchBestLyric' | 'toggleCurrentSongPureMusicMark' | 'canOpenLyricMatch' | 'openLyricMatch'
     | 'toggleSongLike' | 'isSongLiked'
 > & {
     playSong: (song: SongResult, queue?: SongResult[], isFmCall?: boolean, options?: PlaybackNavigationOptions) => void | Promise<void>;
@@ -75,13 +81,10 @@ export const buildPlaybackCommandContext = (
         isMuted: audio.isMuted,
         setVolume: audio.handleSetVolume,
         // Read from the store at the press, not from this snapshot: a held key repeats faster
-        // than the context is rebuilt, and each step has to start where the last one ended. Turning
-        // it up also unmutes, like a keyboard's volume key: otherwise the number rises in silence.
+        // than the context is rebuilt, and each step has to start where the last one ended.
+        // （调高解除静音在 handleSetVolume 里，这里不用单独做。）
         stepVolume: (delta) => {
             const live = useAudioSettingsStore.getState();
-            if (delta > 0 && live.isMuted) {
-                live.handleSetMuted(false);
-            }
             const next = Math.round(Math.min(1, Math.max(0, live.volume + delta)) * 100) / 100;
             live.handleSetVolume(next);
         },
@@ -89,6 +92,10 @@ export const buildPlaybackCommandContext = (
         openAddToPlaylist,
         canAddCurrentSongToPlaylist: useAddToPlaylistStore.getState().availability.canAdd,
         canToggleCurrentSongPureMusicMark: isLocalPlaybackSong(usePlaybackStore.getState().currentSong),
+        canEditCurrentLocalSong: getEditableLocalSongId(usePlaybackStore.getState().currentSong) !== null,
+        canRestoreCurrentLocalSong,
+        openCurrentLocalSongEditor,
+        restoreCurrentLocalSongToFileMetadata,
         // The picker follows the extra radio on air, if FM plays one, and the Personal FM otherwise.
         ...personalFmPickerContext(),
         openAudioEqualizer: audio.openAudioEqualizer,

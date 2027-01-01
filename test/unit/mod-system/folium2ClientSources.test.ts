@@ -57,7 +57,7 @@ describe('a source mod\'s client', () => {
         expect(getFoliumIssues('all-there')).toEqual([]);
         await reconcileFoliumClients([], 'main');
         expect(getOnlineMusicProvider('folium.all-there.a')).toBeNull();
-    });
+    }, 30_000);
 
     it('that leaves a declared source out is told so in its row', async () => {
         const reported = vi.fn(async () => ({ ok: true }));

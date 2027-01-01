@@ -13,6 +13,7 @@ import {
     prepareLocalCoverBlob,
 } from '../../../src/services/localCoverAssetService';
 import { parseEmbeddedMetadataAsync } from '../../../src/utils/localMetadataWorkerClient';
+import { handleLocalSongFilesChanged } from '../../../src/services/localMetadataFill';
 import type { LocalLibrarySnapshot, LocalSong } from '../../../src/types';
 
 // test/unit/services/localMusicCoverImport.test.ts
@@ -36,6 +37,11 @@ vi.mock('../../../src/services/db', () => ({
 
 vi.mock('../../../src/services/coverCache', () => ({
     removeCachedCover: vi.fn(),
+}));
+
+// The metadata fill after a scan: which songs a scan hands it is what is checked here.
+vi.mock('../../../src/services/localMetadataFill', () => ({
+    handleLocalSongFilesChanged: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../../src/utils/localMetadataWorkerClient', () => ({
@@ -403,5 +409,163 @@ describe('local music cover import', () => {
         releaseFirstHydrationSave();
         await vi.waitFor(() => expect(parseEmbeddedMetadataAsync).toHaveBeenCalledTimes(fileCount));
         await vi.waitFor(() => expect(hydratedSaveSongCount).toBe(fileCount));
+    });
+
+    describe('handing scanned songs to the metadata fill', () => {
+        const fileName = '01 Song.flac';
+        const filePath = `Music/Album/${fileName}`;
+        // The file on disk: size 5, modified at 1000.
+        const currentSignature = `${filePath}::5::1000`;
+        const existing = (patch: Partial<LocalSong>): LocalSong => ({
+            id: 'existing',
+            fileName,
+            filePath,
+            folderName: 'Music/Album',
+            title: 'Song',
+            titleOrigin: 'import',
+            importedMetadata: { title: 'Song', titleSource: 'embedded', artistNames: ['Artist'], artistSource: 'embedded' },
+            duration: 1,
+            fileSize: 5,
+            fileLastModified: 1000,
+            fileSignature: currentSignature,
+            mimeType: 'audio/mpeg',
+            addedAt: 1,
+            embeddedMetadataVersion: EMBEDDED_METADATA_VERSION,
+            ...patch,
+        });
+        const snapshotWith = (signature: string, lastModified: number): LocalLibrarySnapshot => ({
+            rootFolderName: 'Music',
+            scannedAt: 1,
+            tree: {
+                name: 'Music',
+                relativePath: 'Music',
+                hash: 'old-root',
+                files: [],
+                children: [{
+                    name: 'Album',
+                    relativePath: 'Music/Album',
+                    hash: 'old-album',
+                    files: [{ name: fileName, relativePath: filePath, kind: 'audio', size: 5, lastModified, signature }],
+                    children: [],
+                }],
+            },
+        });
+        const rescan = async (song: LocalSong, snapshot: LocalLibrarySnapshot) => {
+            const handle = new FakeDirectoryHandle('Music', [new FakeDirectoryHandle('Album', [new FakeFileHandle(fileName)])]);
+            vi.mocked(getDirHandles).mockResolvedValue({ Music: handle as unknown as FileSystemDirectoryHandle });
+            vi.mocked(getLocalSongs).mockResolvedValue([song]);
+            vi.mocked(getLocalLibrarySnapshot).mockResolvedValue(snapshot);
+            vi.mocked(parseEmbeddedMetadataAsync).mockResolvedValue({ duration: 1, title: 'Song', artist: 'Artist' });
+            await resyncFolder('Music');
+            await waitForHydratedSave(1);
+        };
+
+        it('hands new files over once their tags are read', async () => {
+            vi.mocked((window as any).showDirectoryPicker).mockResolvedValue(createLibrary() as unknown as FileSystemDirectoryHandle);
+            vi.mocked(parseEmbeddedMetadataAsync).mockResolvedValue({ duration: 1 });
+
+            await importFolder();
+            const hydrated = await waitForHydratedSave(2);
+
+            await vi.waitFor(() => expect(handleLocalSongFilesChanged).toHaveBeenCalledOnce());
+            expect([...vi.mocked(handleLocalSongFilesChanged).mock.calls[0][0]].sort()).toEqual(hydrated.map(song => song.id).sort());
+        });
+
+        it('hands over a file whose content changed at the same path', async () => {
+            // Before: the file at this path was another one (modified at 500).
+            const previous = existing({ fileLastModified: 500, fileSignature: `${filePath}::5::500` });
+
+            await rescan(previous, snapshotWith(`${filePath}::5::500`, 500));
+
+            await vi.waitFor(() => expect(handleLocalSongFilesChanged).toHaveBeenCalledWith(['existing']));
+        });
+
+        // 升级只因 EMBEDDED_METADATA_VERSION 变了而重读的文件：不入队、不重算（不在升级时还原或补缺）。
+        it('hands over nothing a scan re-read only because the reading itself changed', async () => {
+            let saves = 0;
+            vi.mocked(saveLocalSongs).mockImplementation(async () => { saves += 1; });
+
+            await rescan(existing({ embeddedMetadataVersion: EMBEDDED_METADATA_VERSION - 1 }), snapshotWith(currentSignature, 1000));
+            // The quick pass and the hydrated save; the hand-over would follow the latter at once.
+            await vi.waitFor(() => expect(saves).toBe(2));
+            await new Promise(resolve => setTimeout(resolve, 20));
+
+            expect(parseEmbeddedMetadataAsync).toHaveBeenCalled();
+            expect(handleLocalSongFilesChanged).not.toHaveBeenCalled();
+        });
+
+        // 第二轮中-2：上次扫描只走完快速阶段（标签没读完程序就关了）的记录，文件没变也要在这次读完标签后交出去。
+        it('hands over a file whose last scan stopped before its tags were read', async () => {
+            await rescan(existing({ embeddedMetadataVersion: undefined }), snapshotWith(currentSignature, 1000));
+
+            await vi.waitFor(() => expect(handleLocalSongFilesChanged).toHaveBeenCalledWith(['existing']));
+        });
+
+        // 第二轮中-2：两次扫描交错，第一次的标签读取没走完（被打断），第二次扫描接着它留下的记录和快照，歌最终仍被交出。
+        it('hands a changed file over even when the scan that saw the change never finished reading its tags', async () => {
+            const quickPass: LocalSong[] = [];
+            vi.mocked(saveLocalSongs).mockImplementation(async songs => {
+                quickPass.push(...songs.filter(song => song.embeddedMetadataVersion === undefined).map(song => ({ ...song })));
+            });
+            let savedSnapshot: LocalLibrarySnapshot | null = null;
+            vi.mocked(saveLocalLibrarySnapshot).mockImplementation(async snapshot => { savedSnapshot = snapshot; });
+            const handle = new FakeDirectoryHandle('Music', [new FakeDirectoryHandle('Album', [new FakeFileHandle(fileName)])]);
+            vi.mocked(getDirHandles).mockResolvedValue({ Music: handle as unknown as FileSystemDirectoryHandle });
+            vi.mocked(getLocalSongs).mockResolvedValue([existing({ fileLastModified: 500, fileSignature: `${filePath}::5::500` })]);
+            vi.mocked(getLocalLibrarySnapshot).mockResolvedValue(snapshotWith(`${filePath}::5::500`, 500));
+            // The first scan's tag reading never comes back (the app closed, or the scan was cut short).
+            vi.mocked(parseEmbeddedMetadataAsync).mockReturnValue(new Promise(() => {}));
+
+            await resyncFolder('Music');
+            await vi.waitFor(() => expect(quickPass).toHaveLength(1));
+            expect(savedSnapshot).not.toBeNull();
+            expect(handleLocalSongFilesChanged).not.toHaveBeenCalled();
+
+            // The next scan starts from what the first one stored.
+            vi.mocked(saveLocalSongs).mockResolvedValue(undefined);
+            vi.mocked(getLocalSongs).mockResolvedValue(quickPass);
+            vi.mocked(getLocalLibrarySnapshot).mockResolvedValue(savedSnapshot);
+            vi.mocked(parseEmbeddedMetadataAsync).mockResolvedValue({ duration: 1, title: 'Song', artist: 'Artist' });
+            await resyncFolder('Music');
+
+            await vi.waitFor(() => expect(handleLocalSongFilesChanged).toHaveBeenCalledWith(['existing']));
+        });
+
+        // 第二轮中-2：读完标签存下的歌下次扫描不再算改动，所以按存下的批次交出，不等整次扫描结束（中途关程序也不丢）。
+        it('hands over the songs saved so far when the rest of the scan never finishes', async () => {
+            const files = Array.from({ length: 30 }, (_, index) => new FakeFileHandle(`${String(index + 1).padStart(2, '0')} Song.mp3`));
+            vi.mocked((window as any).showDirectoryPicker).mockResolvedValue(
+                new FakeDirectoryHandle('Music', [new FakeDirectoryHandle('Album', files)]) as unknown as FileSystemDirectoryHandle,
+            );
+            // The last file's tags never come back.
+            vi.mocked(parseEmbeddedMetadataAsync).mockImplementation(async (file: File) => (
+                file.name.startsWith('30 ') ? new Promise(() => {}) : { duration: 1 }
+            ));
+
+            await importFolder();
+
+            await vi.waitFor(() => expect(handleLocalSongFilesChanged).toHaveBeenCalled());
+            const handedOver = vi.mocked(handleLocalSongFilesChanged).mock.calls.flatMap(([songIds]) => [...songIds]);
+            expect(handedOver.length).toBeGreaterThanOrEqual(25);
+            expect(handedOver.length).toBeLessThan(30);
+        });
+
+        // 中-3 的来源：快速阶段写下的记录不能自称已读过标签。
+        it('saves the quick pass of a changed file as not read yet', async () => {
+            const previous = existing({ fileLastModified: 500, fileSignature: `${filePath}::5::500` });
+            // Hydration goes on with the same objects: what each save wrote is noted when it is called.
+            const saved: Array<{ id: string; version: number | undefined }> = [];
+            vi.mocked(saveLocalSongs).mockImplementation(async songs => {
+                saved.push(...songs.map(song => ({ id: song.id, version: song.embeddedMetadataVersion })));
+            });
+
+            await rescan(previous, snapshotWith(`${filePath}::5::500`, 500));
+
+            await vi.waitFor(() => expect(saved).toHaveLength(2));
+            expect(saved).toEqual([
+                { id: 'existing', version: undefined },
+                { id: 'existing', version: EMBEDDED_METADATA_VERSION },
+            ]);
+        });
     });
 });

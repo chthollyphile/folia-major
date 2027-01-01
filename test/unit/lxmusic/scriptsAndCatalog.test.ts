@@ -99,6 +99,13 @@ describe('the script library', () => {
         expect([...storage.data.keys()].sort()).toEqual(['activeScript', 'platform', 'script:a', 'script:b', 'scripts']);
     });
 
+    it('keeps the declared qualities of a stored script across a restart', async () => {
+        const storage = memoryStorage();
+        const lossless = { actions: ['musicUrl' as const], qualities: ['128k' as const, '320k' as const, 'flac' as const, 'flac24bit' as const] };
+        await createScriptLibrary(storage).add(record('a', { tx: lossless }), 'code a');
+        expect((await createScriptLibrary(storage).state()).active?.sources).toEqual({ tx: lossless });
+    });
+
     it('falls back to a platform the current script serves, and to another script when the current one is removed', async () => {
         const library = createScriptLibrary(memoryStorage());
         await library.add(record('a', { kw: KW }), 'code a');

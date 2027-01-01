@@ -12,8 +12,7 @@ import { getGlowWordLineContainerMotion, resolveGlowWordRenderProfile } from '..
 import {
     EMPTY_PARTITA_LAYOUT,
     PARTITA_PREHEAT_WINDOW,
-    type PartitaSequentialLayout,
-    getOrBuildPartitaLayout,
+    PartitaLayoutCache,
     resolvePartitaTuning,
 } from './partitaLayout';
 import { PartitaChunk } from './PartitaChunk';
@@ -23,6 +22,7 @@ import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fo
 import { resolveLyricTextDirection } from '../../../utils/lyrics/textDirection';
 import { buildPartitaWordConfigs } from './partitaLayout';
 import { getPartitaOverlapSpacing, type PartitaRowSpacing } from './partitaOverlap';
+import { useStrokeWriteSource } from '../fontStrokes/useStrokeWriteSource';
 
 /** Words are measured at this size and divided back down to em. */
 const OVERLAP_MEASURE_PX = 100;
@@ -61,11 +61,23 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
         isPlayerChromeHidden = false,
         hideTranslationSubtitle = false,
         subtitleOverlayLayout,
+        staticMode = false,
     } = props;
     const { t } = useTranslation();
     const [windowHeight, setWindowHeight] = useState(800);
     const resolvedPartitaTuning = useMemo(() => resolvePartitaTuning(partitaTuning), [partitaTuning]);
-    const layoutCacheRef = useRef<Map<string, PartitaSequentialLayout>>(new Map());
+    // 手写笔画：开关开着时才登记笔画服务；关着是 null，GlowWord 照原样渲染
+    const handwriting = useStrokeWriteSource(
+        resolvedPartitaTuning.handwriting === true && showText && !staticMode,
+        theme,
+        resolveThemeFontWeight(theme, 700),
+        lines,
+    );
+    const layoutCacheRef = useRef<PartitaLayoutCache | null>(null);
+    if (layoutCacheRef.current === null) {
+        layoutCacheRef.current = new PartitaLayoutCache();
+    }
+    const layoutCache = layoutCacheRef.current;
 
     useEffect(() => {
         setWindowHeight(window.innerHeight);
@@ -93,8 +105,8 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
             return EMPTY_PARTITA_LAYOUT;
         }
 
-        return getOrBuildPartitaLayout(layoutCacheRef.current, activeLine, theme, windowHeight, resolvedPartitaTuning);
-    }, [activeLine, theme, windowHeight, resolvedPartitaTuning]);
+        return layoutCache.getOrBuild(activeLine, theme, windowHeight, resolvedPartitaTuning);
+    }, [activeLine, layoutCache, theme, windowHeight, resolvedPartitaTuning]);
 
     const nextLineRef = useRef<Line | null>(upcomingLine);
     useEffect(() => {
@@ -111,7 +123,7 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
             return;
         }
 
-        getOrBuildPartitaLayout(layoutCacheRef.current, nextLine, theme, windowHeight, resolvedPartitaTuning);
+        layoutCache.getOrBuild(nextLine, theme, windowHeight, resolvedPartitaTuning);
     });
 
     // avoidOverlap: every chunk's gaps, worked out once per line from its words measured in em.
@@ -230,6 +242,7 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
                                                     showGuideLines={resolvedPartitaTuning.showGuideLines}
                                                     overlapSpacing={overlapSpacing?.get(config.id)}
                                                     fontSize={mainFontSize}
+                                                    handwriting={handwriting}
                                                 />
                                             ))}
                                         </div>

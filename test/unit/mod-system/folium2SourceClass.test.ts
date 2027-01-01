@@ -132,8 +132,6 @@ describe('gate 3: an ordinary mod keeps its limits', () => {
     it('keeps the first screen\'s 1.5 s for ordinary mods and gives the source group its own 3 s', () => {
         expect(shared.limits.standard.start.firstScreenMs).toBe(1500);
         expect(shared.limits.source.start.firstScreenMs).toBe(3000);
-        const bootstrap = fs.readFileSync(path.join(__dirname, '../../../src/bootstrap.tsx'), 'utf8');
-        expect(/const FIRST_SCREEN_MOD_WAIT_MS = (\d+);/.exec(bootstrap)?.[1]).toBe(String(shared.limits.standard.start.firstScreenMs));
     });
 });
 

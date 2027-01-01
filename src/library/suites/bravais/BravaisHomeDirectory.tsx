@@ -81,6 +81,8 @@ export type BravaisHomeDirectoryProps = {
     /** 来源自己的按钮（Navidrome 的刷新），插在搜索之后、app 入口之前。 */
     sourceTools?: readonly BravaisHomeTool[];
     account?: BravaisHomeAccount | null;
+    /** 只在首页宽信息条里画的账户入口（Folia 页签，见 BravaisHomeSeam.wideAccount）。 */
+    wideAccount?: BravaisHomeAccount | null;
     /** 本地 folders / albums / artists 的批量配置（有它才有目录树面板）。 */
     batchConfig?: LibraryDirectoryBatchConfig;
     /** 面板标题（section 名）。 */
@@ -117,6 +119,7 @@ const BravaisHomeDirectory: React.FC<BravaisHomeDirectoryProps> = ({
     menu,
     sourceTools,
     account,
+    wideAccount,
     batchConfig,
     panelTitle,
     declaredActions,
@@ -293,6 +296,13 @@ const BravaisHomeDirectory: React.FC<BravaisHomeDirectoryProps> = ({
         chrome.searchTool,
         // 「⋯」里的「过滤当前页」：打字之外，用鼠标也能把首页窄缝里的过滤输入位叫出来。
         ...(declaresFilter ? [{ id: 'filter' as const, label: t('libraryBravais.filterPlaceholder'), run: openBravaisFilter }] : []),
+        // 「有限墙模式」：切换设置「首页只用有限墙」（全局，不分页签）。标签页本来就是有限墙，不给。
+        ...(bounded ? [] : [{
+            id: 'finite-wall' as const,
+            label: t('libraryBravaisHome.finiteWall'),
+            pressed: homeFinite,
+            run: () => useLibraryWallLookStore.getState().setHomeFinite(!useLibraryWallLookStore.getState().homeFinite),
+        }]),
         ...(batchConfig ? [{
             id: 'directory' as const,
             label: t('libraryBravaisHome.directory'),
@@ -307,7 +317,7 @@ const BravaisHomeDirectory: React.FC<BravaisHomeDirectoryProps> = ({
         }] : []),
         ...(sourceTools ?? []),
         ...chrome.appTools,
-    ], [batchConfig, chrome.appTools, chrome.searchTool, declaresFilter, hasHideableItems, layerKey, openPanel, panelOpen, sourceTools, t, toggleManageHidden, visibilityMode]);
+    ], [batchConfig, bounded, chrome.appTools, chrome.searchTool, declaresFilter, hasHideableItems, homeFinite, layerKey, openPanel, panelOpen, sourceTools, t, toggleManageHidden, visibilityMode]);
     const manage = useMemo(() => (visibilityMode === 'browse' ? null : {
         mode: visibilityMode,
         title: t('libraryBravaisHome.manageHidden'),
@@ -342,8 +352,9 @@ const BravaisHomeDirectory: React.FC<BravaisHomeDirectoryProps> = ({
             scan: chrome.scan,
             search: chrome.search,
             account,
+            wideAccount,
         },
-    }), [account, chrome.onSelectTab, chrome.scan, chrome.search, chrome.tabs, chrome.title, filter, manage, menu, meta, onSelectSection, sections, shortcuts, status, t, tools]);
+    }), [account, wideAccount, chrome.onSelectTab, chrome.scan, chrome.search, chrome.tabs, chrome.title, filter, manage, menu, meta, onSelectSection, sections, shortcuts, status, t, tools]);
 
     const entriesModel = useMemo<BravaisLayerEntries>(() => ({
         hasPanel: Boolean(batchConfig),

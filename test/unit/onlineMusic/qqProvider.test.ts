@@ -49,6 +49,7 @@ import {
 import { toHostUser } from '@/mods/folium/registries/sourceDtos';
 import { answerQqBackend, hostQqCollection as normalizeQqCollection, hostQqSong as normalizeQqSong, lazyQq } from '../helpers/qqSource';
 import { describeQqFailure } from '../../../sources/qq/core/qqFailure';
+import { getQqArtistAliases } from '../../../sources/qq/core/qqArtistAliases';
 import { QQ_API_BASE_MISSING, QQ_ONLINE_REQUEST_LIMIT_MS } from '../../../sources/qq/core/qqTransport';
 import { autoRetryDelaysMs, onlineFailureOf } from '@/services/onlineMusic/failure/onlineFailureCase';
 import { OnlineProviderError } from '@/types/onlineMusic';
@@ -388,6 +389,108 @@ describe('qqProvider', () => {
 
         expect(song.sourceRef).not.toHaveProperty('providerData.originalName');
         await expect(qqProvider.lyrics!.getSearchAlias!(song)).resolves.toBeNull();
+    });
+
+    // GetSingerDetail as musicu answered it on 2026-12-13 (photos, wiki and other ex_info fields dropped). The singers'
+    // own records only: a cover's `desc` ("原唱: 爱缪") names another singer and is never read.
+    describe('lyrics@1.getArtistAliases', () => {
+        const singer = (mid: string, name: string, foreignName: string) => ({
+            basic_info: { singer_mid: mid, name, type: 1, singer_id: 1 },
+            ex_info: { area: 2, desc: '1995年出生，在兵库县西宫市出身以及居住的女歌手。', foreign_name: foreignName, birthday: '1995-03-06' },
+        });
+        const SINGER_DETAIL = {
+            singer_list: [
+                singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'),
+                singer('000wG7Zt1SVDBX', '天门 (てんもん)', 'てんもん'),
+                singer('001bsZns078Teb', '中岛美雪 (中島みゆき)', '中島みゆき'),
+                singer('003QfYq14D5G4J', '浅葱喵asagiinyo', ''),
+            ],
+        };
+        const songBy = (mid: string, name: string, extra: Record<string, unknown> = {}) => normalizeQqSong({
+            ...SEARCH_ITEM, mid: `song-${mid}`, singer: [{ id: 1, mid, name }], ...extra,
+        });
+
+        it('reads the foreign name and the bracketed name of each singer, in one request', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: SINGER_DETAIL } });
+            const songs = [
+                songBy('001YpeWE18tFes', '爱缪'),
+                songBy('000wG7Zt1SVDBX', '天门'),
+                songBy('001bsZns078Teb', '中岛美雪'),
+                songBy('003QfYq14D5G4J', '浅葱喵asagiinyo', { desc: '原唱: 爱缪' }),
+            ];
+            await expect(qqProvider.lyrics!.getArtistAliases!(songs)).resolves.toEqual({
+                '001YpeWE18tFes': ['あいみょん'],
+                '000wG7Zt1SVDBX': ['てんもん'],
+                '001bsZns078Teb': ['中島みゆき'],
+            });
+            expect(musicuMock).toHaveBeenCalledTimes(1);
+            expect(musicuMock.mock.calls[0][0]).toEqual({
+                singers: {
+                    module: 'music.musichallSinger.SingerInfoInter',
+                    method: 'GetSingerDetail',
+                    param: expect.objectContaining({
+                        singer_mids: ['001YpeWE18tFes', '000wG7Zt1SVDBX', '001bsZns078Teb', '003QfYq14D5G4J'],
+                        ex_singer: 1,
+                    }),
+                },
+            });
+        });
+
+        it('splits a foreign name that lists several, and leaves out the singer\'s own name', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('002JptyK0sIn6P', '宇多田光', '宇多田ヒカル、Utada Hikaru；宇多田光')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('002JptyK0sIn6P', '宇多田光')]))
+                .resolves.toEqual({ '002JptyK0sIn6P': ['宇多田ヒカル', 'Utada Hikaru'] });
+        });
+
+        it('keeps a foreign name with a slash in it whole', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('acdc', 'AC/DC乐队', 'AC/DC')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('acdc', 'AC/DC乐队')])).resolves.toEqual({ acdc: ['AC/DC'] });
+        });
+
+        it('reads the name in brackets after the singer\'s name when the foreign name is empty', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('003ThDIz2eiWUl', '曹英沃 (조영욱)', '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('003ThDIz2eiWUl', '曹英沃')])).resolves.toEqual({ '003ThDIz2eiWUl': ['조영욱'] });
+        });
+
+        it.each(['台湾男歌手', '日本女歌手', '乐队', '組合', '原唱'])('reads no bracket that describes the singer (%s)', async (note) => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${note})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({});
+        });
+
+        it('reads no bracket longer than a name', async () => {
+            const long = 'A'.repeat(41);
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${long})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({});
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('some', `某人 (${'A'.repeat(40)})`, '')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('some', '某人')])).resolves.toEqual({ some: ['A'.repeat(40)] });
+        });
+
+        it('lists only the singers it was asked for', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'), singer('not-asked', '别人', 'Someone')] } } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({ '001YpeWE18tFes': ['あいみょん'] });
+        });
+
+        // The source's own answer, before the host's adapter (which keeps only the songs' artists anyway).
+        it('answers, by itself, only for the singers it asked about', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 0, data: { singer_list: [singer('001YpeWE18tFes', '爱缪 (あいみょん)', 'あいみょん'), singer('not-asked', '别人', 'Someone')] } } });
+            const song = normalizeQqSongDto({ ...SEARCH_ITEM, singer: [{ id: 1, mid: '001YpeWE18tFes', name: '爱缪' }] });
+            await expect(getQqArtistAliases([song])).resolves.toEqual({ '001YpeWE18tFes': ['あいみょん'] });
+        });
+
+        it('reads nothing of a refused request that still carries data', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 500001, data: SINGER_DETAIL } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({});
+        });
+
+        it('asks nothing for singers with no mid', async () => {
+            await expect(qqProvider.lyrics!.getArtistAliases!([normalizeQqSong({ ...SEARCH_ITEM, singer: [{ id: 4558, name: 'Beyond' }] })])).resolves.toEqual({});
+            expect(musicuMock).not.toHaveBeenCalled();
+        });
+
+        it('answers nothing for a refused request', async () => {
+            musicuMock.mockResolvedValue({ singers: { code: 500001, data: null } });
+            await expect(qqProvider.lyrics!.getArtistAliases!([songBy('001YpeWE18tFes', '爱缪')])).resolves.toEqual({});
+        });
     });
 
     it('keeps a normalized song stable when it is normalized again from cache', () => {
@@ -1690,6 +1793,13 @@ describe('qqProvider', () => {
         expect(requestMock.mock.calls.map(call => call[0])).toEqual(['song_list_detail']);
     });
 
+    it('keeps a playlist description stable when the cached collection is normalized again', () => {
+        const playlist = normalizeQqCollectionDto({ tid: 7, dirName: '示例歌单', desc: ' 第一段<br>\r\n<br />\n第二段 <3 ' });
+
+        expect(playlist.description).toBe('第一段\n\n第二段 <3');
+        expect(normalizeQqCollectionDto(playlist).description).toBe(playlist.description);
+    });
+
     it('remembers that a playlist is owned when the cached collection is normalized again', () => {
         const owned = normalizeQqCollectionDto({ tid: 7, dirId: 2, dirName: '新建歌单', songNum: 3 });
         expect(normalizeQqCollectionDto(owned).data).toMatchObject({ tid: 7, dirId: 2, owned: true });
@@ -1782,6 +1892,18 @@ describe('qqProvider', () => {
         expect(normalizeQqCollectionDto(artist)).toEqual(artist);
     });
 
+    it.each([
+        ['album', { albummid: 'album-mid', name: '示例专辑' }, 'desc'],
+        ['artist', { singermid: 'artist-mid', name: '示例歌手' }, 'singer_brief'],
+    ] as const)('normalizes a %s description and keeps it stable through a second pass', (type, item, field) => {
+        const description = '第一段\n第二段 🎃';
+        const collection = normalizeQqCollectionDto({ ...item, [field]: '第一段<br>第二段&#160;&#127875;' }, type);
+
+        expect(collection.description).toBe(description);
+        expect(normalizeQqCollectionDto({ ...item, [field]: description }, type)).toEqual(collection);
+        expect(normalizeQqCollectionDto(collection)).toEqual(collection);
+    });
+
     it('merges the album detail response over the collection the caller already had', async () => {
         requestMock.mockResolvedValue(ALBUM_INFO_RESPONSE);
 
@@ -1815,6 +1937,25 @@ describe('qqProvider', () => {
             type: 'album',
         })).resolves.toMatchObject({ name: '缓存专辑名' });
         await expect(qqProvider.catalog!.getAlbumDetail!('0016l2F430zMux')).resolves.toBeNull();
+    });
+
+    it.each([
+        ['album without a description', { response: { data: { name: '示例专辑' } } }],
+        ['missing album', { response: { code: 0 } }],
+    ])('cleans the cached album description when the upstream returns %s', async (_label, response) => {
+        requestMock.mockResolvedValueOnce(response);
+        const cached = { ...normalizeQqCollection({ mid: 'album-mid', name: '示例专辑' }, 'album'), description: '第一段<br>第二段&nbsp;♪' };
+
+        await expect(qqProvider.catalog!.getAlbumDetail!('album-mid', cached))
+            .resolves.toMatchObject({ description: '第一段\n第二段 ♪' });
+    });
+
+    it('clears an empty legacy album description when the upstream omits it', async () => {
+        requestMock.mockResolvedValueOnce({ response: { data: { name: '示例专辑' } } });
+        const cached = { ...normalizeQqCollection({ mid: 'album-mid', name: '示例专辑' }, 'album'), description: '<br>&nbsp;' };
+
+        await expect(qqProvider.catalog!.getAlbumDetail!('album-mid', cached))
+            .resolves.toHaveProperty('description', '');
     });
 
     it('pages the album track list locally because the upstream returns every track at once', async () => {
@@ -2176,6 +2317,16 @@ describe('qqProvider (3.3.3 library)', () => {
         expect(other.items.map(item => item.id)).toEqual(Array.from({ length: 10 }, (_, index) => String(5050 + index)));
     });
 
+    it('cleans a favourited playlist description when reading the account library', async () => {
+        requestMock.mockResolvedValueOnce({
+            code: 200,
+            playlist: [{ tid: 80001, dirId: 36, name: '收藏歌单', songnum: 9, desc: '第一段<br>第二段' }],
+        });
+
+        const page = await qqProvider.library!.getUserPlaylists(123, 50, 0);
+        expect(page.items).toMatchObject([{ id: '80001', description: '第一段\n第二段' }]);
+    });
+
     it('asks whether songs are liked by songmid and answers only what the backend is sure of', async () => {
         requestMock.mockResolvedValueOnce({
             code: 200,
@@ -2203,11 +2354,13 @@ describe('qqProvider (3.3.3 library)', () => {
         it('reads an own playlist\'s play count with one song of it', async () => {
             requestMock.mockResolvedValueOnce({ code: 200, songs: [], total: 3, more: true, play_cnt: 42 });
 
-            await expect(qqProvider.catalog!.getPlaylistDetail!(ownPlaylist.id, ownPlaylist)).resolves.toMatchObject({ id: '70001', playCount: 42 });
+            const cached = { ...ownPlaylist, description: '第一段<br>第二段' };
+            await expect(qqProvider.catalog!.getPlaylistDetail!(cached.id, cached))
+                .resolves.toMatchObject({ id: '70001', playCount: 42, description: '第一段\n第二段' });
             expect(requestMock).toHaveBeenCalledWith('user_playlist_detail', { tid: '70001', dirid: 5, offset: 0, limit: 1, playCount: 1 });
         });
 
-        it('reads another\'s playlist from the anonymous detail only where it has no play count yet', async () => {
+        it('reads another\'s playlist from the anonymous detail unless it has both its play count and its description', async () => {
             const favourite = normalizeQqCollection({ tid: 80001, dirId: 36, name: '收藏的歌单', songnum: 9 });
             requestMock.mockResolvedValueOnce({ response: { code: 0, cdlist: [{ dissname: '收藏的歌单', visitnum: 777, desc: '示例简介', songlist: [] }] } });
 
@@ -2217,8 +2370,30 @@ describe('qqProvider (3.3.3 library)', () => {
 
             requestMock.mockClear();
             const recommended = normalizeQqCollection({ tid: 90001, title: '推荐歌单', play_cnt: 4321 });
-            await expect(qqProvider.catalog!.getPlaylistDetail!(recommended.id, recommended)).resolves.toEqual(recommended);
+            const cached = { ...recommended, description: '第一段<br>第二段' };
+            await expect(qqProvider.catalog!.getPlaylistDetail!(cached.id, cached))
+                .resolves.toEqual({ ...cached, description: '第一段\n第二段' });
             expect(requestMock).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['fills the description in', { cdlist: [{ visitnum: 4321, desc: '第一段<br>第二段' }] }, { description: '第一段\n第二段' }],
+            ['leaves it out where the upstream has none', { cdlist: [{ visitnum: 4321, desc: '' }] }, {}],
+            ['leaves it out where the upstream answers no detail', { cdlist: [] }, {}],
+        ])('reads the detail of a searched playlist that has a play count but no description: %s', async (_label, response, added) => {
+            const searched = normalizeQqCollection({ dissid: 90001, dissname: '搜到的歌单', listennum: 4321 });
+            requestMock.mockResolvedValueOnce({ response });
+
+            await expect(qqProvider.catalog!.getPlaylistDetail!(searched.id, searched)).resolves.toEqual({ ...searched, ...added });
+            expect(requestMock.mock.calls).toEqual([['song_list_detail', { disstid: '90001' }]]);
+        });
+
+        it('keeps the play count of a searched playlist where its detail fails', async () => {
+            const searched = normalizeQqCollection({ dissid: 90001, dissname: '搜到的歌单', listennum: 4321 });
+            requestMock.mockRejectedValueOnce(new OnlineProviderError('network', 'QQMusicApi request failed: 502', 'qq', undefined, 502));
+
+            await expect(qqProvider.catalog!.getPlaylistDetail!(searched.id, searched)).resolves.toEqual(searched);
+            expect(requestMock).toHaveBeenCalledTimes(1);
         });
 
         it('asks nothing for the liked list, and hands the playlist back where the detail fails', async () => {
@@ -2227,7 +2402,30 @@ describe('qqProvider (3.3.3 library)', () => {
             expect(requestMock).not.toHaveBeenCalled();
 
             requestMock.mockRejectedValueOnce(new OnlineProviderError('network', 'QQMusicApi request failed: 502', 'qq', undefined, 502));
-            await expect(qqProvider.catalog!.getPlaylistDetail!(ownPlaylist.id, ownPlaylist)).resolves.toEqual(ownPlaylist);
+            const cached = { ...ownPlaylist, description: '第一段<br>第二段' };
+            await expect(qqProvider.catalog!.getPlaylistDetail!(cached.id, cached))
+                .resolves.toEqual({ ...cached, description: '第一段\n第二段' });
+        });
+
+        it.each([
+            ['legacy line breaks and entities', ' 第一行<BR />第二行&#160;🎶&#127875;&#x1F383;&nbsp;&quot;引号&apos; &lt;歌名&gt; &amp; <3 ', '第一行\n第二行 🎶🎃🎃 "引号\' <歌名> & <3'],
+            ['literal and invalid entities', '&lt;br&gt; &amp;lt; &amp;#160; &#x110000; &#1114112; &#xZZ; &#xD800; &unknown;', '<br> &lt; &#160; &#x110000; &#1114112; &#xZZ; &#xD800; &unknown;'],
+            ['plain line breaks', '第一行\n第二行\n\n第三行', '第一行\n第二行\n\n第三行'],
+        ])('reads playlist detail with %s', async (_label, desc, description) => {
+            const playlist = normalizeQqCollection({ tid: 90001, title: '示例歌单' });
+            requestMock.mockResolvedValueOnce({ response: { code: 0, cdlist: [{ desc }] } });
+
+            await expect(qqProvider.catalog!.getPlaylistDetail!(playlist.id, playlist))
+                .resolves.toMatchObject({ description });
+        });
+
+        it('omits a playlist description that becomes empty', async () => {
+            const playlist = normalizeQqCollection({ tid: 90001, title: '示例歌单', desc: '<br/>&nbsp;' });
+            requestMock.mockResolvedValueOnce({ response: { code: 0, cdlist: [{ desc: '<br>&#160;' }] } });
+
+            expect(playlist).not.toHaveProperty('description');
+            await expect(qqProvider.catalog!.getPlaylistDetail!(playlist.id, playlist))
+                .resolves.not.toHaveProperty('description');
         });
 
         it('leaves the play count out where the upstream gives null', async () => {

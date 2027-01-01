@@ -1,3 +1,4 @@
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import type { PendoloMotionProfile } from './pendoloMotionProfile';
 
 // src/components/visualizer/pendolo/pendoloClockworkMotion.ts
@@ -80,12 +81,6 @@ const SWING_GAIN = 0.6;
 const SWING_STIFFNESS = 140;
 const SWING_DAMPING = 9;
 
-/** Normalizes analyser bass values that may arrive as 0..1 or 0..255. */
-export const normalizePendoloBass = (value: number): number => {
-    const norm = value > 1 ? value / 255 : value;
-    return Math.max(0, Math.min(1, norm));
-};
-
 /**
  * Advances balance-wheel phase and seconds-gear spring toward the next tooth.
  * When paused, only returns derived oscillation from the frozen phase.
@@ -98,8 +93,7 @@ export const stepPendoloClockworkMotion = (
     profile: PendoloMotionProfile,
     beat?: PendoloClockworkBeatInput | null,
 ): PendoloClockworkMotionStepResult => {
-    // Fetch real-time audio bass value directly from MotionValue (handling 0..255 byte scale)
-    const clampedBass = normalizePendoloBass(rawBass);
+    const clampedBass = normalizeAudioLevel(rawBass);
     state.smoothedBass += (clampedBass - state.smoothedBass)
         * Math.min(0.24, 0.12 * profile.bassResponseMultiplier);
     const bass = state.smoothedBass;

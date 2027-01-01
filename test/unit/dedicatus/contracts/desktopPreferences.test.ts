@@ -22,10 +22,17 @@ const desktopKeys = (): Map<string, string> => {
     return new Map([...text.matchAll(/export const (\w+_STORAGE_KEY) = '([^']+)';/g)].map(match => [match[1], match[2]]));
 };
 
-/** 写这些键的调用：setStored* / writeStored* / Storage.setItem，键是常量名或它的字面值。 */
-const writePattern = (keys: Map<string, string>) => {
-    const keyPattern = [...keys.keys(), ...[...keys.values()].map(value => `['"\`]${value}['"\`]`)].join('|');
-    return new RegExp(`(?:setStored\\w*|writeStored\\w*|localStorage\\.setItem|sessionStorage\\.setItem)\\(\\s*(?:${keyPattern})`);
+/** store 自己经 IPC 交给主进程的设置名（`saveSettings('<名字>'`）：主进程那一侧的键，和 localStorage 的键不是同一套写法。 */
+const mainSettingNames = (): Set<string> => {
+    const text = readFileSync(path.join(ROOT, STORE), 'utf8');
+    return new Set([...text.matchAll(/saveSettings\(\s*['"`]([^'"`]+)['"`]/g)].map(match => match[1]));
+};
+
+/** 写这些键的调用：setStored* / writeStored* / Storage.setItem / saveSettings，键是常量名、它的字面值或主进程的设置名。 */
+const writePattern = (keys: Map<string, string>, mainNames: Set<string>) => {
+    const literals = new Set([...keys.values(), ...mainNames]);
+    const keyPattern = [...keys.keys(), ...[...literals].map(value => `['"\`]${value}['"\`]`)].join('|');
+    return new RegExp(`(?:setStored\\w*|writeStored\\w*|localStorage\\.setItem|sessionStorage\\.setItem|saveSettings)\\(\\s*(?:${keyPattern})`);
 };
 
 describe('D510 desktop preferences are written only through their store', () => {
@@ -33,11 +40,17 @@ describe('D510 desktop preferences are written only through their store', () => 
         expect(desktopKeys().get('CLOSE_TO_TRAY_STORAGE_KEY')).toBe('close_to_tray');
         expect(desktopKeys().size).toBeGreaterThan(10);
         const storeText = readFileSync(path.join(ROOT, STORE), 'utf8');
-        expect(storeText.split('\n').filter(line => writePattern(desktopKeys()).test(line)).length).toBeGreaterThan(5);
+        expect(mainSettingNames().has('CLOSE_TO_TRAY')).toBe(true);
+        expect(storeText.split('\n').filter(line => writePattern(desktopKeys(), mainSettingNames()).test(line)).length).toBeGreaterThan(5);
+        // 两种写法各自都认得出来。
+        const write = writePattern(desktopKeys(), mainSettingNames());
+        expect(write.test("localStorage.setItem('close_to_tray', '1')")).toBe(true);
+        expect(write.test("await window.electron.saveSettings('CLOSE_TO_TRAY', true)")).toBe(true);
+        expect(write.test("await window.electron.saveSettings('OPENAI_API_URL', url)")).toBe(false);
     });
 
     it('writes none of them outside src/stores/useDesktopSettingsStore.ts', () => {
-        const write = writePattern(desktopKeys());
+        const write = writePattern(desktopKeys(), mainSettingNames());
         const offenders = listSources('src')
             .filter(file => file !== STORE)
             .flatMap(file => readFileSync(path.join(ROOT, file), 'utf8').split('\n')

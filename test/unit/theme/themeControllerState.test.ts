@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+    applyAnimationIntensityChange,
     buildThemeSourceModel,
     buildDefaultCustomDualTheme,
     buildBuiltinDualTheme,
     getBaseThemeForMode,
     resolveBgModeTheme
 } from '@/hooks/themeControllerState';
+import { resolveControllerTheme } from '@/hooks/useThemeController';
+import { applyAiThemeDecorationPreference } from '@/utils/aiThemeDecorations';
 import { FALLBACK_AI_DUAL_THEME } from '@/services/themeSanitizer';
 import { getContrastRatio, getHueDistance, hexToHsl } from '@/utils/themeColorMath';
 import type { DualTheme, Theme } from '@/types';
@@ -273,6 +276,63 @@ describe('themeControllerState', () => {
         expect(nextTheme.backgroundColor).toBe(dualTheme.dark.backgroundColor);
         expect(nextTheme.wordColors).toEqual(previousTheme.wordColors);
         expect(nextTheme.lyricsIcons).toEqual(previousTheme.lyricsIcons);
+    });
+
+    it('lets the keyword-color and lyric-icon switches hide their own decoration independently', () => {
+        const previousTheme = defaultTheme;
+        const resolve = (aiThemeWordColorsEnabled: boolean, aiThemeLyricsIconsEnabled: boolean) => resolveControllerTheme({
+            bgMode: 'ai', aiTheme: dualTheme, legacyTheme: null, customTheme: null, isDaylight: false,
+            defaultTheme, daylightTheme, previousTheme, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled,
+        });
+        expect(resolve(true, true).wordColors).toEqual(dualTheme.dark.wordColors);
+        expect(resolve(true, true).lyricsIcons).toEqual(dualTheme.dark.lyricsIcons);
+        const colorsOff = resolve(false, true);
+        expect(colorsOff.wordColors).toEqual([]);
+        expect(colorsOff.lyricsIcons).toEqual(dualTheme.dark.lyricsIcons);
+        const iconsOff = resolve(true, false);
+        expect(iconsOff.wordColors).toEqual(dualTheme.dark.wordColors);
+        expect(iconsOff.lyricsIcons).toEqual([]);
+        const bothOff = resolve(false, false);
+        expect(bothOff.wordColors).toEqual([]);
+        expect(bothOff.lyricsIcons).toEqual([]);
+        expect(bothOff.name).toBe(dualTheme.dark.name);
+        expect(dualTheme.dark.wordColors).toHaveLength(1);
+        expect(dualTheme.dark.lyricsIcons).toEqual(['star']);
+        expect(applyAiThemeDecorationPreference(dualTheme.dark, true, true)).toBe(dualTheme.dark);
+    });
+
+    it('applies the two decoration switches to custom and mod themes too', () => {
+        const bareCustom = buildDefaultCustomDualTheme({ defaultTheme, daylightTheme });
+        const customTheme: DualTheme = {
+            light: { ...bareCustom.light, wordColors: [{ word: 'c', color: '#123456' }], lyricsIcons: ['custom'] },
+            dark: { ...bareCustom.dark, wordColors: [{ word: 'c', color: '#123456' }], lyricsIcons: ['custom'] },
+        };
+        const common = { bgMode: 'custom' as const, aiTheme: dualTheme, legacyTheme: null, customTheme, isDaylight: false, defaultTheme, daylightTheme, previousTheme: defaultTheme, aiThemeWordColorsEnabled: false, aiThemeLyricsIconsEnabled: false };
+        expect(customTheme.dark.wordColors).toHaveLength(1);
+        expect(resolveControllerTheme(common).wordColors).toEqual([]);
+        expect(resolveControllerTheme(common).lyricsIcons).toEqual([]);
+        expect(resolveControllerTheme({ ...common, overrideTheme: dualTheme }).wordColors).toEqual([]);
+        expect(resolveControllerTheme({ ...common, overrideTheme: dualTheme }).lyricsIcons).toEqual([]);
+    });
+
+    it('drops only the previous theme tokens whose switch is off in the AI fallback', () => {
+        const args = { bgMode: 'ai' as const, aiTheme: null, legacyTheme: null, customTheme: null, isDaylight: false, defaultTheme, daylightTheme, previousTheme: dualTheme.dark };
+        expect(resolveControllerTheme({ ...args, aiThemeWordColorsEnabled: true, aiThemeLyricsIconsEnabled: true }).wordColors).toEqual(dualTheme.dark.wordColors);
+        const off = resolveControllerTheme({ ...args, aiThemeWordColorsEnabled: false, aiThemeLyricsIconsEnabled: true });
+        expect(off.wordColors).toEqual([]);
+        expect(off.lyricsIcons).toEqual(dualTheme.dark.lyricsIcons);
+        const iconsOff = resolveControllerTheme({ ...args, aiThemeWordColorsEnabled: true, aiThemeLyricsIconsEnabled: false });
+        expect(iconsOff.wordColors).toEqual(dualTheme.dark.wordColors);
+        expect(iconsOff.lyricsIcons).toEqual([]);
+    });
+
+    it('does not write the hidden decorations away when only animation intensity changes', () => {
+        const visible = applyAiThemeDecorationPreference(dualTheme.dark, false, false);
+        const changed = applyAnimationIntensityChange(dualTheme.dark, { ...visible, animationIntensity: 'chaotic' });
+        expect(changed.animationIntensity).toBe('chaotic');
+        expect(changed.wordColors).toEqual(dualTheme.dark.wordColors);
+        expect(changed.lyricsIcons).toEqual(dualTheme.dark.lyricsIcons);
+        expect(visible.wordColors).toEqual([]);
     });
 
     it('builds a built-in dual theme from warm cover colors', () => {

@@ -26,6 +26,9 @@
       "@folia/folium-source-kit": [
         "./packages/folium-source-kit/src/index.ts"
       ],
+      "@folia/lyric-fallback": [
+        "./packages/lyric-fallback/src/index.ts"
+      ],
       "@folia/folium": [
         "./mods/folium.d.ts"
       ],

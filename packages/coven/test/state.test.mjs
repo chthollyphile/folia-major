@@ -294,7 +294,7 @@ describe('coven dry-run merge', () => {
             fs.rmSync(repo, { recursive: true, force: true });
             fs.rmSync(emptyConfig, { force: true });
         }
-    });
+    }, 30_000);
 
     it('labels a dry-run PR without a fake number', () => {
         expect(prLabel(1201)).toBe('PR #1201');

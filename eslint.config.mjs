@@ -67,9 +67,9 @@ export default tseslint.config(
             'no-warning-comments': ['error', { terms: ['@note version control'], location: 'start' }],
             // 项目约定规则在 ESLint 里都是 error，旧违规才进得了批量抑制；是否阻断由 Dedicatus 的代码级别决定（D413、D414 是 warning）。
             'dedicatus/no-icon-libraries': 'error',
-            // 某些 API 只在登记过的地方用（D445、D508、D607、D608、D609…），每条的范围和例外在登记表里
+            // 某些 API 只在登记过的地方用（D112、D124、D445、D508、D607、D608、D609…），每条的范围和例外在登记表里
             'dedicatus/restricted-apis': ['error', { entries: RESTRICTED_APIS }],
-            // 某种写法只能出现在登记过的文件或函数里（D121、D120、D442…）
+            // 某种写法只能出现在登记过的文件或函数里（D121、D120、D310、D442、D514…）
             'dedicatus/registered-sites': ['error', { entries: REGISTERED_SITES }],
             // D610：重建主窗口要带播放交接快照（只看 electron/main.cjs）
             'dedicatus/window-rebuild-handoff': ['error', WINDOW_REBUILD],
@@ -95,6 +95,12 @@ export default tseslint.config(
                 writers: CREDENTIAL_WRITERS,
             }],
         },
+    },
+
+    // D605：主进程里带 preload 的窗口建好后要过 isolateFirstPartyWindow
+    {
+        files: ['electron/**/*.{js,cjs,mjs,ts}'],
+        rules: { 'dedicatus/preload-window-isolation': 'error' },
     },
 
     // 脚本（Node 与浏览器两边的 JS）

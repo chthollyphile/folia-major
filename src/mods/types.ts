@@ -113,10 +113,21 @@ export interface ModSourceStateRow {
     mainState: ModMainState;
 }
 
+/**
+ * Folium 2.0: a source Folia no longer ships whose replacement is a third-party source mod (the trusted table's
+ * `external` rows, electron/modSystem/builtinSources.cjs).
+ */
+export interface ModExternalSource {
+    /** The replacement's entry id in Awesome-Folia (the mod market's GitHub Release install); null when the row names none. */
+    awesome: string | null;
+}
+
 export interface ModSourceStatesPayload {
     /** Every known source's state (no record reads as enabled). */
     states: Record<string, ModSourceState>;
     sources: ModSourceStateRow[];
+    /** Whether the start prompt's sources page is still owed, as of these states (left out by an older main process). */
+    sourcesOnboarding?: boolean;
 }
 
 /** Folium 2.0: what "clear data" of a source removes (folia-mods:source-data). */
@@ -391,6 +402,8 @@ export interface ModMarketEntry {
     hasMain: boolean;
     owners: ModMarketOwner[];
     source: string | null;
+    /** The source commit this catalog entry was signed for, when the market recorded one. */
+    sourceCommit?: string | null;
     repository: string | null;
     bugs: string | null;
     readmeUrl: string | null;
@@ -414,7 +427,22 @@ export type ModHostRangeState = 'ok' | 'too-old' | 'expired' | 'invalid';
 
 export type ModAwesomeKind = 'source' | 'plugin' | 'app' | 'tool' | 'other';
 
-/** An Awesome-Folia entry: a work kept elsewhere, offered as a link only. */
+/*
+ * The latest GitHub Release asset of an Awesome-Folia source mod (folium-compound's awesome-releases.json): the
+ * market can download it from github.com and install it, unsigned, as `<id>` at `version`.
+ */
+export interface ModAwesomeDownload {
+    url: string;
+    sha256: string;
+    size: number;
+    version: string;
+    tag: string;
+    publishedAt: string | null;
+    /** The release's page on GitHub, for installing by hand when the download does not get through. */
+    releasePage: string;
+}
+
+/** An Awesome-Folia entry: a work kept elsewhere, offered as a link (and, for some source mods, as a GitHub release). */
 export interface ModAwesomeEntry {
     id: string;
     name: string;
@@ -428,6 +456,10 @@ export interface ModAwesomeEntry {
     tags: string[];
     addedAt: string | null;
     updatedAt: string | null;
+    /** Its author's latest GitHub Release, when the entry offers in-app install. */
+    download: ModAwesomeDownload | null;
+    /** The community mods switch is off, and the release (unsigned) would not be let in. */
+    communityBlocked?: boolean;
 }
 
 export interface ModMarketCategory {

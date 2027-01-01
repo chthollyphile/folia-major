@@ -18,6 +18,7 @@ import { VisualizerModeGlyph } from '@/components/visualizer/modeGlyphs';
 describe('visualizer registry', () => {
     it('auto-loads the built-in visualizer entries in stable order', () => {
         expect(VISUALIZER_REGISTRY.map(entry => entry.mode)).toEqual([
+            'tune',
             'sonnet',
             'tempera',
             'lumiere',
@@ -25,6 +26,7 @@ describe('visualizer registry', () => {
             'machi',
             'bit',
             'nebbia',
+            'miro',
             'metaphor',
             'classic',
             'cadenza',
@@ -82,7 +84,7 @@ describe('visualizer registry', () => {
         const modes = VISUALIZER_REGISTRY.map(candidate => candidate.mode);
         removeVisualizerEntry(entry.mode);
 
-        expect(modes.slice(0, 3)).toEqual(['sonnet', entry.mode, 'tempera']);
+        expect(modes.slice(0, 4)).toEqual(['tune', 'sonnet', entry.mode, 'tempera']);
         expect(VISUALIZER_REGISTRY.map(candidate => candidate.mode)).not.toContain(entry.mode);
     });
 

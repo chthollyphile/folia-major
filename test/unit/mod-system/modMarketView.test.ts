@@ -1,14 +1,18 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { isEmptyModsQuery, parseModsQuery, toggleModsQueryToken } from '@/mods/market/modsQuery';
 import { buildModViewItems, compareModVersions, searchModViewItems, sectionModViewItems } from '@/mods/market/marketModel';
+import { primaryActionOf } from '@/mods/market/modActions';
 import { COMPOUND_ISSUES_URL, FOLIA_ISSUES_URL, issuesUrlOf, modFeedbackOf } from '@/mods/market/modFeedback';
-import { parseReadme, parseReadmeInline } from '@/mods/market/readmeMarkdown';
+import { parseReadme, parseReadmeInline, readmeImageBase } from '@/mods/market/readmeMarkdown';
+import { ReadmeView } from '@/mods/market/ReadmeView';
 import type { ModAwesomeEntry, ModMarketCatalog, ModMarketEntry, ModRuntimeInfo } from '@/mods/types';
 
 // test/unit/mod-system/modMarketView.test.ts
 // The window's half of the mods view (src/mods/market/): the search box's filters, the list that merges the
 // installed mods with the catalog, where a mod's problems go, and the README reader, which must never
-// produce HTML, links other than https, or images from outside the market site.
+// produce HTML, links other than https, or images from outside the market / signed source.
 
 const installedMod = (more: Partial<ModRuntimeInfo> = {}): ModRuntimeInfo => ({
     id: 'nice-mod',
@@ -81,8 +85,19 @@ const awesomeEntry = (more: Partial<ModAwesomeEntry> = {}): ModAwesomeEntry => (
     tags: [],
     addedAt: null,
     updatedAt: '2026-10-01',
+    download: null,
     ...more,
 } as ModAwesomeEntry);
+
+const releaseOf = (version: string) => ({
+    url: `https://github.com/me/outside/releases/download/v${version}/outside-${version}.zip`,
+    sha256: 'c'.repeat(64),
+    size: 1024,
+    version,
+    tag: `v${version}`,
+    publishedAt: null,
+    releasePage: `https://github.com/me/outside/releases/tag/v${version}`,
+});
 
 const catalogOf = (mods: ModMarketEntry[], awesome: ModAwesomeEntry[] = []): ModMarketCatalog => ({
     version: 3,
@@ -145,6 +160,39 @@ describe('the merged list', () => {
         );
         expect(items.map((item) => item.key)).toEqual(['mod:nice-mod', 'mod:other-mod', 'awesome:nice-mod']);
         expect(items[0]).toMatchObject({ installed: expect.anything(), market: expect.anything(), version: '1.0.0', category: 'lyrics' });
+    });
+
+    it('offers an awesome entry\'s release: install when absent, update a user copy, never a built-in one', () => {
+        const release = awesomeEntry({ download: releaseOf('2.0.0'), communityBlocked: false });
+        const absent = buildModViewItems([], catalogOf([], [release, awesomeEntry({ id: 'link-only' })]));
+        expect(absent.map((item) => [item.key, item.version, Boolean(item.awesomeRelease)])).toEqual([
+            ['awesome:outside', '2.0.0', true],
+            ['awesome:link-only', null, false],
+        ]);
+        expect(primaryActionOf(absent[0], false)).toEqual({ kind: 'install' });
+        expect(primaryActionOf(absent[1], false)).toEqual({ kind: 'open', url: 'https://github.com/me/outside' });
+        const blocked = buildModViewItems([], catalogOf([], [{ ...release, communityBlocked: true }]));
+        expect(primaryActionOf(blocked[0], false)).toEqual({ kind: 'needsCommunity' });
+
+        // Installed: the mod's own line stands for the entry, and a newer release is an update.
+        const installed = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([], [release]));
+        expect(installed.map((item) => item.key)).toEqual(['mod:outside']);
+        expect(installed[0]).toMatchObject({ hasUpdate: true, updateVersion: '2.0.0' });
+        expect(primaryActionOf(installed[0], false)).toEqual({ kind: 'update' });
+        const current = buildModViewItems([installedMod({ id: 'outside', version: '2.0.0' })], catalogOf([], [release]));
+        expect(current[0]).toMatchObject({ hasUpdate: false, updateVersion: null });
+        const override = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', tier: 'override' })], catalogOf([], [release]));
+        expect(override[0].hasUpdate).toBe(false);
+
+        // A copy Folium signed is not the release's to replace; nor is an update offered while community mods are off.
+        const signed = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0', signature: { status: 'verified' } as ModRuntimeInfo['signature'] })], catalogOf([], [release]));
+        expect(signed.map((item) => [item.key, item.hasUpdate, Boolean(item.awesomeRelease)])).toEqual([['mod:outside', false, false], ['awesome:outside', false, true]]);
+        const off = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([], [{ ...release, communityBlocked: true }]));
+        expect(off[0].hasUpdate).toBe(false);
+
+        // A market mod of the same id wins: its version, not the release's.
+        const both = buildModViewItems([installedMod({ id: 'outside', version: '1.0.0' })], catalogOf([marketMod({ id: 'outside', version: '1.5.0' })], [release]));
+        expect(both[0]).toMatchObject({ updateVersion: '1.5.0', awesomeRelease: null });
     });
 
     it('sections the list: updates, held back, installed, the market by category, awesome', () => {
@@ -269,6 +317,81 @@ describe('the README reader', () => {
         expect(parseReadmeInline('![shot](http://market.example/a.png)', options)).toEqual([{ type: 'text', text: 'shot' }]);
         // Without a market site, no image is loaded at all.
         expect(parseReadmeInline('![shot](https://market.example/a.png)', { base: null, imageOrigin: null })[0].type).toBe('link');
+    });
+
+    it('resolves relative README images from the signed source commit, or the market preview fallback', () => {
+        const commit = 'a'.repeat(40);
+        const imageBase = readmeImageBase('https://github.com/me/mod/', commit);
+        expect(imageBase).toBe(`https://raw.githubusercontent.com/me/mod/${commit}/`);
+        expect(readmeImageBase('https://cnb.cool/me/mod', commit)).toBeNull();
+        expect(parseReadmeInline('![shot](preview.jpg)', { ...options, imageBase })).toEqual([
+            { type: 'image', src: `https://raw.githubusercontent.com/me/mod/${commit}/preview.jpg`, alt: 'shot' },
+        ]);
+        expect(parseReadmeInline('![shot](./docs/flow.png)', { ...options, imageBase })[0]).toEqual({
+            type: 'image', src: `https://raw.githubusercontent.com/me/mod/${commit}/docs/flow.png`, alt: 'shot',
+        });
+        expect(parseReadmeInline('![shot](preview.png)', { ...options, previewImageUrl: 'https://market.example/previews/a.jpg' })[0]).toEqual({
+            type: 'image', src: 'https://market.example/previews/a.jpg', alt: 'shot',
+        });
+        expect(parseReadmeInline('![shot](../escape.png)', { ...options, imageBase })[0].type).toBe('link');
+        expect(parseReadmeInline('![shot](https://tracker.example/pixel.png)', { ...options, imageBase })[0].type).toBe('link');
+    });
+
+    it('reads GFM pipe tables with alignment and escaped or code-span pipes', () => {
+        const blocks = parseReadme([
+            '| Name | Count | Note |',
+            '| :--- | ---: | :---: |',
+            '| **A** | 1 | `x | y` |',
+            '| B \\| C | 2 | ok |',
+            '',
+            'after',
+        ].join('\n'), options);
+        expect(blocks.map((block) => block.type)).toEqual(['table', 'paragraph']);
+        if (blocks[0].type !== 'table') throw new Error('expected a table');
+        expect(blocks[0].align).toEqual(['left', 'right', 'center']);
+        expect(blocks[0].header).toEqual([
+            [{ type: 'text', text: 'Name' }],
+            [{ type: 'text', text: 'Count' }],
+            [{ type: 'text', text: 'Note' }],
+        ]);
+        expect(blocks[0].rows[0][2]).toEqual([{ type: 'code', text: 'x | y' }]);
+        expect(blocks[0].rows[1][0]).toEqual([{ type: 'text', text: 'B | C' }]);
+        const html = renderToStaticMarkup(React.createElement(ReadmeView, {
+            text: '| Name | Count |\n| --- | ---: |\n| A | 1 |', base: null, imageOrigin: null,
+        }));
+        expect(html).toContain('<table');
+        expect(html).toContain('<th');
+        expect(html).toContain('text-align:right');
+        expect(html).not.toContain('<script');
+    });
+
+    it('keeps a pipe-less row in a GFM table but stops at the next block structure', () => {
+        const plain = parseReadme('| abc | def |\n| --- | --- |\n| bar | baz |\nbar', options);
+        expect(plain.map((block) => block.type)).toEqual(['table']);
+        if (plain[0].type !== 'table') throw new Error('expected a table');
+        expect(plain[0].rows).toHaveLength(2);
+        expect(plain[0].rows[1][0]).toEqual([{ type: 'text', text: 'bar' }]);
+        expect(plain[0].rows[1][1]).toEqual([]);
+
+        const quoted = parseReadme('| abc | def |\n| --- | --- |\n| bar | baz |\n> bar | baz', options);
+        expect(quoted.map((block) => block.type)).toEqual(['table', 'quote']);
+        const listed = parseReadme('| abc | def |\n| --- | --- |\n| bar | baz |\n- item | note', options);
+        expect(listed.map((block) => block.type)).toEqual(['table', 'list']);
+    });
+
+    it('bounds hostile table dimensions before allocating one inline tree per cell', () => {
+        const wide = (count: number, cell: string) => `| ${Array.from({ length: count }, () => cell).join(' | ')} |`;
+        const tooWide = parseReadme([wide(33, 'h'), wide(33, '---'), wide(33, 'x')].join('\n'), options);
+        expect(tooWide.some((block) => block.type === 'table')).toBe(false);
+
+        const manyRows = parseReadme(['| h1 | h2 |', '| --- | --- |', ...Array.from({ length: 600 }, () => '| a | b |')].join('\n'), options);
+        if (manyRows[0].type !== 'table') throw new Error('expected a table');
+        expect(manyRows[0].rows).toHaveLength(500);
+
+        const manyCells = parseReadme([wide(20, 'h'), wide(20, '---'), ...Array.from({ length: 250 }, () => wide(20, 'x'))].join('\n'), options);
+        if (manyCells[0].type !== 'table') throw new Error('expected a table');
+        expect(manyCells[0].rows).toHaveLength(200);
+        expect(manyCells[0].rows).toHaveLength(4000 / 20);
     });
 
     it('leaves snake_case words alone', () => {
