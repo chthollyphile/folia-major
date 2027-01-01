@@ -34,6 +34,7 @@ const STYLES = [
     ['hanabi', '花火', 'Pixi'],
     ['machi', '町景', 'three.js'],
     ['miro', '米偌', 'Canvas 2D'],
+    ['bit', '比特', 'WebGL2 + 2D 画布 + DOM'],
     ['nebbia', '雾笺', 'WebGL2 + 2D 画布'],
     ['metaphor', '隐喻', 'three.js'],
     ['cadenza', 'Mindscape', 'DOM + 2D 画布'],
