@@ -238,12 +238,12 @@ const resolvePendoloTuning = () => {
 
 const VisualizerMemoryProbe: React.FC = () => {
     const currentTime = useMotionValue(0);
-    const audioPower = useMotionValue(0.4);
-    const bass = useMotionValue(0.4);
-    const lowMid = useMotionValue(0.4);
-    const mid = useMotionValue(0.4);
-    const vocal = useMotionValue(0.4);
-    const treble = useMotionValue(0.4);
+    const audioPower = useMotionValue(255 * 0.4);
+    const bass = useMotionValue(255 * 0.4);
+    const lowMid = useMotionValue(255 * 0.4);
+    const mid = useMotionValue(255 * 0.4);
+    const vocal = useMotionValue(255 * 0.4);
+    const treble = useMotionValue(255 * 0.4);
     const [currentLineIndex, setCurrentLineIndex] = useState(0);
     const [seedTick, setSeedTick] = useState(0);
     const lineIndexRef = useRef(0);
@@ -277,12 +277,12 @@ const VisualizerMemoryProbe: React.FC = () => {
 
             // 合成一点频谱起伏，让依赖音频的图层走到它们的活跃分支。
             const phase = now / 1000;
-            bass.set(0.35 + 0.3 * Math.sin(phase * 2.1));
-            lowMid.set(0.35 + 0.3 * Math.sin(phase * 1.7));
-            mid.set(0.35 + 0.3 * Math.sin(phase * 1.3));
-            vocal.set(0.35 + 0.3 * Math.sin(phase * 2.6));
-            treble.set(0.35 + 0.3 * Math.sin(phase * 3.1));
-            audioPower.set(0.4 + 0.3 * Math.sin(phase * 1.9));
+            bass.set(255 * (0.35 + 0.3 * Math.sin(phase * 2.1)));
+            lowMid.set(255 * (0.35 + 0.3 * Math.sin(phase * 1.7)));
+            mid.set(255 * (0.35 + 0.3 * Math.sin(phase * 1.3)));
+            vocal.set(255 * (0.35 + 0.3 * Math.sin(phase * 2.6)));
+            treble.set(255 * (0.35 + 0.3 * Math.sin(phase * 3.1)));
+            audioPower.set(255 * (0.4 + 0.3 * Math.sin(phase * 1.9)));
 
             const index = LONG_SONG ? lineIndexAt(elapsed) : Math.min(LINES.length - 1, Math.floor(elapsed / SECONDS_PER_LINE));
             if (index !== lineIndexRef.current) {
@@ -305,7 +305,6 @@ const VisualizerMemoryProbe: React.FC = () => {
                 lines: LINES,
                 theme: PROBE_THEME,
                 audioPower,
-                audioPowerMax: 1,
                 audioBands,
                 showText: !HIDE_TEXT,
                 paused: FREEZE,

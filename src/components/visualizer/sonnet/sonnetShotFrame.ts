@@ -210,6 +210,7 @@ export const updateSonnetShot = (
             audioBass,
             audioPower,
             audioVocal,
+            !!beatFx,
         );
     }
 

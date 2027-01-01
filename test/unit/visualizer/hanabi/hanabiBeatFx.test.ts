@@ -1,4 +1,10 @@
+import { motionValue } from 'framer-motion';
 import { describe, expect, it } from 'vitest';
+import { HanabiPixiRuntime } from '@/components/visualizer/hanabi/createHanabiPixiRuntime';
+import type { HanabiBeatSource } from '@/components/visualizer/hanabi/scene';
+import { bindPreviewBeatFx } from '@/components/visualizer/preview/beatFxFor';
+import { BEAT_EFFECT_IDS } from '@/services/beatFx/beatEffects';
+import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import type { BeatFxEvent } from '@/services/beatFx/clock';
 import {
     firstBeatAtOrAfter,
@@ -68,4 +74,49 @@ describe('随拍推镜', () => {
         expect(rescaleBeatEnvelope(0.8, 1, 1)).toBeCloseTo(0.8);
         expect(rescaleBeatEnvelope(0.8, 0, 1)).toBe(0);
     });
+});
+
+it('演示时随拍开花与推镜各读自己的开关和强度，静态画面两者都停', () => {
+    const original = useVisualizerSettingsStore.getState().smartBeat;
+    const currentTime = motionValue(0);
+    bindPreviewBeatFx(currentTime, 14.4);
+    const options = { currentTime, staticMode: false, tuning: { textOnly: false } };
+    let zoom = 1;
+    const runtime = Object.create(HanabiPixiRuntime.prototype) as {
+        readBeatSource(): HanabiBeatSource | null;
+        applyBeatPulse(): void;
+    };
+    Object.assign(runtime, {
+        options,
+        width: 800,
+        height: 600,
+        beatSource: {},
+        sceneLayer: { pivot: { set() {} }, position: { set() {} }, scale: { set(value: number) { zoom = value; } } },
+    });
+    const setEffects = (bursts: boolean, pulse: boolean) => useVisualizerSettingsStore.setState({
+        smartBeat: {
+            mode: 'on',
+            effects: {
+                [BEAT_EFFECT_IDS.hanabiBeatBursts]: { on: bursts, strength: 1.5 },
+                [BEAT_EFFECT_IDS.hanabiBeatPulse]: { on: pulse, strength: 0.5 },
+            },
+        },
+    });
+    try {
+        setEffects(false, true);
+        expect(runtime.readBeatSource()).toBeNull();
+        runtime.applyBeatPulse();
+        expect(zoom).toBeGreaterThan(1);
+        setEffects(true, false);
+        expect(runtime.readBeatSource()?.strength).toBe(1.5);
+        runtime.applyBeatPulse();
+        expect(zoom).toBe(1);
+        setEffects(true, true);
+        options.staticMode = true;
+        expect(runtime.readBeatSource()).toBeNull();
+        runtime.applyBeatPulse();
+        expect(zoom).toBe(1);
+    } finally {
+        useVisualizerSettingsStore.setState({ smartBeat: original });
+    }
 });

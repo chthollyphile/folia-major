@@ -425,7 +425,8 @@ const VisualizerPendolo: React.FC<VisualizerSharedProps> = (props) => {
     // MotionValue it returns stays 0. The wheel itself keeps to the lyrics; beats move the lower gears.
     const smartBeatEnabled = useVisualizerSettingsStore(state => smartBeatActive(state.smartBeat));
     const beatFx = usePendoloBeatFx(
-        smartBeatEnabled,
+        currentTime,
+        smartBeatEnabled && !props.paused,
         {
             centerX,
             centerY,

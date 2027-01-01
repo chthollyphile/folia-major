@@ -1,4 +1,5 @@
 import { DRUM_KICK, type DrumHits } from '../../../services/analysis/drumHits';
+import { advancesNebbiaBeat } from './nebbiaBeatCursor';
 
 // src/components/visualizer/nebbia/nebbiaDrumBumps.ts
 // 疏雨轻车的鼓点颠簸：车压过底鼓颠一下，代替随机颠簸。只看底鼓（军鼓、镲片一颠就太碎），
@@ -7,8 +8,6 @@ import { DRUM_KICK, type DrumHits } from '../../../services/analysis/drumHits';
 
 const MIN_STRENGTH = 0.35;
 const MIN_GAP = 0.3;
-/** 一帧里时间往前走超过这么多秒就当作跳了进度。 */
-const MAX_STEP = 0.5;
 
 export class NebbiaDrumBumps {
     private list: DrumHits | null = null;
@@ -21,7 +20,7 @@ export class NebbiaDrumBumps {
      * 走到 `T`（歌里的秒），返回这一段里要颠的幅度（0 = 不颠，取这一段里最响的一下）。
      * `hits` 是这首歌的鼓点（还在分离时带 `until`）。
      */
-    step(hits: DrumHits, key: string | null, T: number): number {
+    step(hits: DrumHits, key: string | null, T: number, loopDuration?: number): number {
         // 边分离边出的鼓点每秒换一份新的表：时间不变，游标按时间重新找
         if (hits !== this.list || key !== this.key) {
             this.list = hits;
@@ -29,10 +28,22 @@ export class NebbiaDrumBumps {
             this.seek(T);
             return 0;
         }
-        if (T < this.lastT || T - this.lastT > MAX_STEP) {
+        if (!advancesNebbiaBeat(this.lastT, T, loopDuration)) {
             this.seek(T);
             return 0;
         }
+        let tail = 0;
+        if (loopDuration !== undefined && T < this.lastT) {
+            tail = this.collect(hits, Infinity);
+            this.next = 0;
+            // Keep the kick cooldown across the seam in the new loop's time coordinates.
+            this.lastBump -= loopDuration;
+        }
+        this.lastT = T;
+        return Math.max(tail, this.collect(hits, T));
+    }
+
+    private collect(hits: DrumHits, T: number) {
         let amount = 0;
         const { times, strengths, kinds } = hits;
         for (; this.next < times.length && times[this.next] <= T; this.next += 1) {
@@ -41,7 +52,6 @@ export class NebbiaDrumBumps {
             this.lastBump = at;
             amount = Math.max(amount, 0.3 + 0.7 * strengths[this.next]);
         }
-        this.lastT = T;
         return amount;
     }
 

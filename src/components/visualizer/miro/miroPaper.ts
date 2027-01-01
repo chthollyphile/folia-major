@@ -1,4 +1,5 @@
 import type { Theme } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import { mixColors } from '../../../utils/colorMix';
 
 // 米偌的纸面按宣传片的 1600 × 900 坐标绘制，波纹随播放进度移动。
@@ -18,7 +19,7 @@ export const miroPalette = (theme: Theme, subtitle: Theme, light: boolean, mix: 
     };
 };
 
-export const drawMiroPaper = (ctx: CanvasRenderingContext2D, time: number, power: number, light: boolean, powerMax: 1 | 255 = 255, palette = paperColors(light)) => {
+export const drawMiroPaper = (ctx: CanvasRenderingContext2D, time: number, power: number, light: boolean, palette = paperColors(light)) => {
     const gradient = ctx.createRadialGradient(800 + 440 * Math.cos(0.4 * time), 380, 10, 800, 450, 1060);
     gradient.addColorStop(0, palette.center);
     gradient.addColorStop(1, palette.edge);
@@ -27,7 +28,7 @@ export const drawMiroPaper = (ctx: CanvasRenderingContext2D, time: number, power
     ctx.strokeStyle = palette.wave;
     ctx.lineWidth = 1;
     // 播放器的功率范围是 0–255，满幅对应纸面上的 40 像素。
-    const amplitude = 40 * Math.min(1, Math.max(0, power / powerMax));
+    const amplitude = 40 * normalizeAudioLevel(power);
     for (let k = 0; k < 36; k++) {
         ctx.beginPath();
         for (let x = -10; x <= 1620; x += 10) {

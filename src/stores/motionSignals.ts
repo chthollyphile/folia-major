@@ -41,7 +41,7 @@ export const lyricCurrentTime = motionValue(0);
 export const handoffProgress = motionValue(0);
 export const handoffLyricCurrentTime = motionValue(0);
 
-/** Overall analyser energy, 0..1. */
+/** Overall analyser energy, 0..255. */
 export const audioPower = motionValue(0);
 
 export const bass = motionValue(0);

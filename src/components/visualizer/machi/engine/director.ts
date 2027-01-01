@@ -1,3 +1,4 @@
+import { normalizeAudioLevel } from '../../../../utils/audioLevel';
 import type { Line } from '../../../../types';
 import { isInterludeLine } from '../../../../utils/lyrics/parserCore';
 import { getLineRenderEndTime } from '../../../../utils/lyrics/renderHints';
@@ -59,14 +60,12 @@ export const resolveMachiFlicker = (time: number, seed: string | number, rate = 
     return 1;
 };
 
-/** 音频包络：一见到大于 1 的值就按 0..255 归一化（主播放器），否则当 0..1（预览、OBS）；起音快、释放慢。 */
+/** 音频包络：起音快、释放慢。 */
 export class MachiAudioFollower {
     value = 0;
-    private byteScale = false;
 
     step(raw: number, deltaSeconds: number, attack = 0.06, release = 0.25) {
-        if (raw > 1.0001) this.byteScale = true;
-        const target = Math.max(0, Math.min(1, this.byteScale ? raw / 255 : raw));
+        const target = normalizeAudioLevel(raw);
         const tau = target > this.value ? attack : release;
         const k = deltaSeconds <= 0 ? 0 : 1 - Math.exp(-deltaSeconds / tau);
         this.value += (target - this.value) * k;

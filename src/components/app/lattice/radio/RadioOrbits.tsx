@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, type RefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
 import { bass } from '../../../../stores/motionSignals';
+import { normalizeAudioLevel } from '../../../../utils/audioLevel';
 import { RADIO_WAVE_TURN_DEG, radioUpperRings, radioWaveCenter, type RadioMetrics } from './radioWallModel';
 
 // src/components/app/lattice/radio/RadioOrbits.tsx
@@ -211,7 +212,7 @@ function RadioOrbits({ metrics, rail, playing, reducedMotion, transmitterRef }: 
 
         // 跟着低频发一圈电波：比最近的平均明显高、而且够响才算；太久没发时补一圈，安静的段落也有动静。
         const listen = (seconds: number) => {
-            const level = bass.get();
+            const level = normalizeAudioLevel(bass.get());
             bassAverage += (level - bassAverage) * 0.05;
             const sinceLast = (seconds - lastRipple) * 1000;
             const beat = level > RIPPLE_BASS_FLOOR && level > bassAverage * RIPPLE_BASS_RISE && sinceLast > RIPPLE_MIN_GAP_MS;

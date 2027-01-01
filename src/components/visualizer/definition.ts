@@ -71,9 +71,8 @@ export interface VisualizerSharedProps {
     theme: Theme;
     subtitleTheme?: Theme;
     isDaylight?: boolean;
+    /** Playback and previews use the analyser’s 0..255 scale for both power and band levels. */
     audioPower: MotionValue<number>;
-    /** Playback defaults to 255. Synthetic preview clocks emit unit power. */
-    audioPowerMax?: 1 | 255;
     audioBands: AudioBands;
     showText?: boolean;
     songTitle?: string | null;
@@ -249,6 +248,8 @@ export interface VisualizerRegistryEntry {
      * screen reads it (beatClockTargets.ts).
      */
     beatEffects?: readonly BeatEffectDef[];
+    /** Whether this tuning draws its own rhythm while the global smart beat switch is off. */
+    drawsFallbackBeat?: (tunings: VisualizerTuningBundle) => boolean;
     /**
      * For a mode whose effects draw only with some tunings: whether this one of its `beatEffects` is on
      * screen with these tunings and with the page see-through or not, so a model runs only for one

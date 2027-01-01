@@ -505,7 +505,7 @@ const start = async () => {
 
     if (isShot) {
         // No audio: the song clock is counted in the stepped clock's steps, the band levels are read from the table.
-        const signal = new Uint8Array(await (await fetch(`${SONG_BASE}signal.bin`)).arrayBuffer());
+        const signal = new Uint8Array(await (await fetch(`${SONG_BASE}signal-v2.bin`)).arrayBuffer());
         const recordBytes = 6 + songFile.signal.spectrumBins;
         const clock = window.__perfClock;
         if (!clock) {

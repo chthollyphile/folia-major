@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useMotionValue, type MotionValue } from 'framer-motion';
-import { getBeatEffectStrength, getBeatFxBeatPeriod, getBeatFxHeard, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { DRUM_HAT, DRUM_KICK, DRUM_SNARE, getDrumHits, type DrumHits } from '../../../services/analysis/drumHits';
 import {
     createPendoloBeatCounter,
+    createPendoloBeatTriggers,
     resolvePendoloWavePunch,
     createPendoloBeatFxState,
     lightPendoloDials,
@@ -49,6 +50,7 @@ import { resolvePendoloMeshPoints } from './pendoloBeatFxDraw';
 export interface PendoloBeatFxShared {
     /** Whether this frame is a beat FX frame: the switch on and the track's beats installed. */
     active: boolean;
+    gearBeats: boolean;
     state: PendoloBeatFxState;
     /** The loop's clock (seconds) at its last step; the wave is timed on it. */
     now: number;
@@ -136,13 +138,19 @@ const DRUM_GLOW_SCALE = 0.55;
 const DRUM_HAT_LIGHT = 0.7;
 
 /** Fills `out` with the drum hits heard since the last frame (none across a seek). */
-const readDrumFrame = (hits: DrumHits, key: string | null, time: number | null, cursor: DrumCursor, out: DrumFrame) => {
+const readDrumFrame = (hits: DrumHits, key: string | null, time: number | null, cursor: DrumCursor, out: DrumFrame, loopDuration?: number) => {
     out.kick = 0;
     out.snare = 0;
     out.hat = 0;
     if (time === null) {
         cursor.time = null;
         return;
+    }
+    // A natural preview wrap crosses the opening kick. A seek skips all intervening hits.
+    if (loopDuration && cursor.key === key && cursor.time !== null && time < cursor.time
+        && loopDuration - cursor.time + time <= DRUM_MAX_STEP_SECONDS) {
+        cursor.next = 0;
+        cursor.time = 0;
     }
     const seek = cursor.key !== key || cursor.time === null || time < cursor.time || time - cursor.time > DRUM_MAX_STEP_SECONDS;
     if (seek) {
@@ -174,12 +182,14 @@ const readDrumFrame = (hits: DrumHits, key: string | null, time: number | null, 
 };
 
 export const usePendoloBeatFx = (
+    currentTime: MotionValue<number>,
     enabled: boolean,
     layout: PendoloBeatFxLayout,
     accentColor: string,
 ): PendoloBeatFxHandles => {
     const shared = useRef<PendoloBeatFxShared>({
         active: false,
+        gearBeats: false,
         state: createPendoloBeatFxState(),
         now: 0,
         wave: null,
@@ -226,7 +236,7 @@ export const usePendoloBeatFx = (
             return undefined;
         }
         const counter = createPendoloBeatCounter();
-        const triggers = readPendoloBeatTriggers(counter);
+        const triggers = createPendoloBeatTriggers();
         let last: number | null = null;
         let frame = 0;
         const drumCursor: DrumCursor = { key: null, time: null, next: 0, list: null };
@@ -242,26 +252,28 @@ export const usePendoloBeatFx = (
             last = now;
             // 仿真鼓面's strength; 0 while it does not play (switched off, or 智能动感模式 off). Its hits
             // need no beat list: with only it live, beat_this never runs and the clock is never "ready".
-            const drumStrength = getBeatEffectStrength(BEAT_EFFECT_IDS.pendoloDrumhead);
-            const heard = getBeatFxHeard();
-            const known = drumStrength > 0 ? getDrumHits(heard.key) : null;
+            const fx = beatFxFor(currentTime, BEAT_EFFECT_IDS.pendoloDrumhead);
+            const drumStrength = fx.getBeatEffectStrength(BEAT_EFFECT_IDS.pendoloDrumhead);
+            const heard = fx.getBeatFxHeard();
+            const known = drumStrength > 0 ? (fx.preview ? fx.preview.drums : getDrumHits(heard.key)) : null;
             // Past where a track still separating has its hits (a seek ahead): nothing until they come.
             const hits = known && (known.until === undefined || heard.time === null || heard.time < known.until) ? known : null;
             const drumHits = hits !== null;
-            if (!drumHits && (!PENDOLO_BEAT_LIST_FX || !isBeatFxReady())) {
+            if (!drumHits && (!PENDOLO_BEAT_LIST_FX || !fx.isBeatFxReady())) {
                 // No drum hits, no effects: the beat list no longer plays 时计. Resynced on the frame
                 // anything arrives, so nothing already fired bursts out.
                 counter.synced = false;
+                drumCursor.time = null;
+                tilt.amount = swell.amount = 0;
                 glow = 0;
                 if (shared.current.active) rest();
                 return;
             }
             const { layout: current, meshPoints: points } = layoutRef.current;
-            readPendoloBeatTriggers(counter, triggers);
             if (hits) {
                 // The beat clock's triggers are dropped and no shockwave travels: kicks and snares
                 // light the halo where it stands.
-                readDrumFrame(hits, heard.key, heard.time, drumCursor, drumFrame);
+                readDrumFrame(hits, heard.key, heard.time, drumCursor, drumFrame, fx.preview?.duration);
                 // The thresholds below (tilt, shake) read the hit as heard; what it moves, by the strength.
                 drumScaled.kick = drumFrame.kick * drumStrength;
                 drumScaled.snare = drumFrame.snare * drumStrength;
@@ -270,12 +282,14 @@ export const usePendoloBeatFx = (
                 triggers.downbeats = 0;
                 triggers.beatAccentGain = 0;
                 triggers.downbeatAccentGain = 0;
+            } else {
+                readPendoloBeatTriggers(counter, triggers);
             }
             const snareStrike = drumHits && drumFrame.snare > drumFrame.kick;
             const state = stepPendoloBeatFx(shared.current.state, triggers, {
                 now,
                 dt,
-                beatPeriod: getBeatFxBeatPeriod(),
+                beatPeriod: fx.getBeatFxBeatPeriod(),
                 // No sparks off the drum hits: they are the downbeat's, and there are no downbeats here.
                 meshPoints: drumHits ? [] : points,
                 random: Math.random,
@@ -308,6 +322,7 @@ export const usePendoloBeatFx = (
             const wave = resolvePendoloWave(state, now, current.baseRadius, maxRadius);
             lightPendoloDials(state, wave, current.baseRadius);
             shared.current.active = true;
+            shared.current.gearBeats = !fx.preview && fx.getBeatEffectStrength(BEAT_EFFECT_IDS.pendoloGearBeats) > 0;
             shared.current.now = now;
             shared.current.wave = wave;
             waveRadius.set(wave?.radius ?? 0);
@@ -347,7 +362,7 @@ export const usePendoloBeatFx = (
             window.cancelAnimationFrame(frame);
             rest();
         };
-    }, [breath, enabled, haloOpacity, haloScale, shakeX, shakeY, waveBand, waveRadius, waveStrength, waveX, waveY, haloX, haloY]);
+    }, [breath, currentTime, enabled, haloOpacity, haloScale, shakeX, shakeY, waveBand, waveRadius, waveStrength, waveX, waveY, haloX, haloY]);
 
     return { shared, waveRadius, waveBand, waveStrength, shakeX, shakeY, haloScale, haloOpacity, waveX, waveY, haloX, haloY, breath, color };
 };

@@ -16,7 +16,7 @@ import { drawMiroPaper, miroPalette } from './miroPaper';
 
 // 米偌把一句歌词当成一页，纸面、字和题注都用同一个播放时钟。
 const VisualizerMiro: React.FC<VisualizerSharedProps & { tuning: MiroTuning }> = props => {
-    const { currentTime, lines: original, theme, subtitleTheme = theme, audioPower, audioPowerMax, audioBands,
+    const { currentTime, lines: original, theme, subtitleTheme = theme, audioPower, audioBands,
         showText = true, isDaylight = false, lyricsFontScale = 1, subtitleFontScale = 1, hideTranslationSubtitle,
         subtitleContentMode, showSubtitleTranslation, songTitle, songArtist, staticMode, backgroundStaticMode, isPreviewMode } = props;
     const { transparent: hidePaper, swapTranslation, keywordColors, themeColorMix } = props.tuning;
@@ -69,7 +69,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps & { tuning: MiroTuning }> =
             ctx.save();
             ctx.scale(canvas.width / 1600, canvas.height / 900);
             if (transparent) ctx.clearRect(0, 0, 1600, 900);
-            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight, audioPowerMax, palette);
+            else drawMiroPaper(ctx, frozen ? 74 : t, frozen ? 0 : audioPower.get(), isDaylight, palette);
             ctx.restore();
             if (!showText) return;
             // The player can report -1 during a breath. Use the same lyric clock for the page and its fade,
@@ -168,7 +168,7 @@ const VisualizerMiro: React.FC<VisualizerSharedProps & { tuning: MiroTuning }> =
             observer.disconnect();
             document.fonts.removeEventListener('loadingdone', layout);
         };
-    }, [currentTime, lines, snowNight, transparent, keywordColors, themeColorMix, showSubtitleTranslation, paperTheme, weight, source, audioPower, audioPowerMax, isDaylight, showText, scale,
+    }, [currentTime, lines, snowNight, transparent, keywordColors, themeColorMix, showSubtitleTranslation, paperTheme, weight, source, audioPower, isDaylight, showText, scale,
         lyricsFontScale, subtitleFontScale, subtitleTheme, hideTranslationSubtitle, subtitleContentMode, songTitle, songArtist, staticMode, backgroundStaticMode]);
 
     return (
