@@ -1,3 +1,4 @@
+import { useScenePalette } from '../useScenePalette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_TEMPERA_TUNING } from '../../../types';
@@ -185,9 +186,10 @@ const VisualizerTempera: React.FC<VisualizerSharedProps> = (props) => {
     }, [layerImageIds, injectedAssetIds]);
 
     // Song-scoped inputs, kept as one object so a track change is a single identity change.
+    const palette = useScenePalette(theme, program);
     const songContext = useMemo<TemperaSongContext>(
-        () => ({ seed: committedSeed, program, theme, coverColors }),
-        [committedSeed, coverColors, program, theme],
+        () => ({ seed: committedSeed, program, theme: palette, coverColors }),
+        [committedSeed, coverColors, program, palette],
     );
 
     const runtimeRef = useVisualizerPixiHost<TemperaPixiRuntime, TemperaSongContext>({

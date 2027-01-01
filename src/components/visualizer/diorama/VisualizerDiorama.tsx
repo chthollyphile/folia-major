@@ -545,6 +545,7 @@ const VisualizerDiorama: React.FC<VisualizerDioramaProps> = (props) => {
             </div>
 
             <VisualizerSubtitleOverlay
+                keywordColorsEnabled={dioramaTuning?.keywordColoringEnabled ?? DEFAULT_DIORAMA_TUNING.keywordColoringEnabled}
                 showText={showText}
                 activeLine={activeLine}
                 recentCompletedLine={recentCompletedLine}

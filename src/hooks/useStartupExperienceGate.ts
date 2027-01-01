@@ -37,6 +37,7 @@ type StartupExperienceState = {
      * it has not been answered. Like the library-interface page it is not gated by the release.
      */
     needsSourcesPrompt: boolean;
+    needsThemeSourcePrompt?: boolean;
     isPlaybackEntryViewPromptOpen: boolean;
     isPonderOnboardingOpen: boolean;
     /**
@@ -71,6 +72,7 @@ export const resolveStartupExperienceStep = ({
     hasChosenPlaybackEntryView,
     needsLibrarySuitePrompt,
     needsSourcesPrompt,
+    needsThemeSourcePrompt,
     isPlaybackEntryViewPromptOpen,
     isPonderOnboardingOpen,
     needsLocalFolderAccessPrompt,
@@ -94,7 +96,7 @@ export const resolveStartupExperienceStep = ({
     }
     // The library-interface page is owed once to every install, the sources page once to a fresh profile, both
     // outside the release gate.
-    if ((releaseDue && !hasChosenPlaybackEntryView) || needsLibrarySuitePrompt || needsSourcesPrompt) {
+    if ((releaseDue && !hasChosenPlaybackEntryView) || needsLibrarySuitePrompt || needsSourcesPrompt || needsThemeSourcePrompt) {
         return 'playback-entry-view';
     }
     if (releaseDue && !hasSeenPonder) return 'ponder';
@@ -118,7 +120,7 @@ const readLastSeenReleaseNotesVersion = (): string | null => (
  * the built-in Qishui source was removed, then the one for a source Folia no longer ships. The prompt is gated by the playback
  * choice alone, so installs that answered the older single-page prompt are not asked again.
  */
-export const useStartupExperienceGate = () => {
+export const useStartupExperienceGate = (needsThemeSourcePrompt = false) => {
     const lastSeenPonderVersion = useSettingsModalStore(state => state.lastSeenGuideVersion);
     const isPonderOnboardingOpen = useSettingsModalStore(state => state.isUserGuideModalOpen);
     const setIsPonderOnboardingOpen = useSettingsModalStore(state => state.setIsUserGuideModalOpen);
@@ -149,6 +151,7 @@ export const useStartupExperienceGate = () => {
         hasChosenPlaybackEntryView,
         needsLibrarySuitePrompt,
         needsSourcesPrompt,
+        needsThemeSourcePrompt,
         isPlaybackEntryViewPromptOpen,
         isPonderOnboardingOpen,
         needsLocalFolderAccessPrompt,
@@ -180,6 +183,7 @@ export const useStartupExperienceGate = () => {
             if (sourcesOnboardingStatus === 'unknown') return;
             requestPlaybackEntryViewPrompt({
                 withSources: sourcesOnboardingStatus === 'owed',
+                withThemeSource: needsThemeSourcePrompt,
                 withLibrarySuite: hasOnboardingLibrarySuiteChoice(),
             });
         } else if (nextStep === 'ponder') {
@@ -191,7 +195,7 @@ export const useStartupExperienceGate = () => {
         } else if (nextStep === 'external-sources') {
             openExternalSourcesPrompt();
         }
-    }, [nextStep, sourcesOnboardingStatus, setIsPonderOnboardingOpen]);
+    }, [nextStep, sourcesOnboardingStatus, needsThemeSourcePrompt, setIsPonderOnboardingOpen]);
 
     const closeReleaseNotes = useCallback(() => {
         if (appVersion) {

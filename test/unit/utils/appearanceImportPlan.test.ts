@@ -37,6 +37,15 @@ describe('buildImportPlan', () => {
         expect(keys(p)).toEqual(['visualizerMode']);
     });
 
+    it('compares the Melanin intensity the slider will actually store on a repeated import', () => {
+        const current = { melaninChromaPercent: 75 };
+        expect(plan({ melaninChromaPercent: 74.8 }, current).changes).toEqual([]);
+        expect(plan({ melaninChromaPercent: '20' }, current).changes).toEqual([]);
+        expect(plan({ melaninChromaPercent: 143 }, current).changes).toMatchObject([
+            { key: 'melaninChromaPercent', from: 75, to: 100 },
+        ]);
+    });
+
     it('plans the system theme preference as a theme setting', () => {
         const p = plan({ followSystemTheme: true }, { followSystemTheme: false }, unpinned);
         expect(p.changes).toContainEqual(expect.objectContaining({
@@ -268,6 +277,16 @@ describe('buildImportPlan', () => {
         );
         expect(keys(p)).toEqual(['themeDark']);
         expect(p.unchanged.map(c => c.key)).toEqual(['themeLight']);
+    });
+
+    it('offers palette and word-only Melanin changes even if the original swatches are identical', () => {
+        const local = { ...side('#d0cd9e'), provider: 'Melanin' };
+        const p = plan(
+            { theme: { light: local, dark: local, extensions: { melanin: { selection: { dark: 'words' } } } } },
+            { theme: { light: side('#d0cd9e'), dark: local } },
+            unpinned,
+        );
+        expect(keys(p)).toEqual(['themeLight', 'themeDark']);
     });
 
     // A saved theme carries provider/description and empty word-colour lists that a hand-written or

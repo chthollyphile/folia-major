@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lyricPaintSettings } from '../utils/aiThemeDecorations';
 import type { MutableRefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
 import type {
@@ -289,6 +290,7 @@ export const useObsBrowserSourcePublisher = ({
             coverUrl: obsCoverUrl,
             lyrics,
             theme,
+            lyricPaint: lyricPaintSettings(theme),
             subtitleTheme,
             isDaylight,
             visualizerMode,

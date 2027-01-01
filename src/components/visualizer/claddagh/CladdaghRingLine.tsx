@@ -6,6 +6,7 @@ import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fo
 import { colorWithAlpha, mixColors } from '../../../utils/colorMix';
 import { isGlowBlurQuantized, quantizeShadowBlur } from '../../../utils/glowBlurQuantize';
 import { cancelUncappedAnimationFrame, requestUncappedAnimationFrame } from '../../../utils/frameRateLimiter';
+import { colorsOf, fragmentColors } from '../lyricColors';
 import { buildWordColorRanges } from '../wordColoring';
 import {
     adjustCladdaghTimeline,
@@ -156,10 +157,13 @@ export const RingLine: React.FC<RingLineProps> = ({
     // Calculate layout positioning and angles for each character/grapheme.
     const spacingInfo = useMemo(() => {
         const timeline = adjustCladdaghTimeline(buildLineGraphemeTimeline(line), line);
-        const wordColorRanges = buildWordColorRanges(line.fullText, theme.wordColors);
+        const index = colorsOf(theme.wordColors);
+        const mapped = index && fragmentColors(index, line, timeline.map(t => t.char));
+        const wordColorRanges = mapped ? [] : buildWordColorRanges(line.fullText, theme.wordColors);
 
         let codeUnitCursor = 0;
-        const data = timeline.map(t => {
+        const data = timeline.map((t, i) => {
+            if (mapped) return { ...t, charColor: mapped[i] ?? null };
             const charLength = t.char.length;
             const startOffset = codeUnitCursor;
             const endOffset = codeUnitCursor + charLength;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    canGenerateSongTheme,
     getSongThemeAutoGenerationKey,
     hasSongThemePromptSource,
     isSongThemeGenerationStillCurrent,
@@ -20,6 +21,13 @@ const lyrics = {
 } as LyricData;
 
 describe('songThemeAutoGeneration', () => {
+    it('lets local sources work with a title alone and keeps the remote prompt guard', () => {
+        expect(canGenerateSongTheme('fusion', song, null)).toBe(true);
+        expect(canGenerateSongTheme('fusion', null, null)).toBe(false);
+        expect(canGenerateSongTheme('cover', song, null)).toBe(true);
+        expect(canGenerateSongTheme('ai', song, null)).toBe(false);
+    });
+
     it('keeps the same generation key across repeated song object instances', () => {
         expect(getSongThemeAutoGenerationKey(song)).toBe('online:netease:101');
         expect(getSongThemeAutoGenerationKey({ ...song } as SongResult)).toBe('online:netease:101');

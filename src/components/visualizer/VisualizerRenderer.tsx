@@ -1,9 +1,11 @@
 import React, { useDeferredValue, useLayoutEffect, useMemo } from 'react';
 import { type VisualizerMode } from '../../types';
 import { type VisualizerSharedProps } from './definition';
+import { bindLyricColors } from './lyricColors';
+import { useLyricColors } from './useLyricColors';
 import { useHandoffCover } from './useHandoffCover';
 import { getVisualizerRegistryEntry } from './registry';
-import { applyVisualizerTuning } from './tuningRegistry';
+import { applyVisualizerTuning, getVisualizerTuning } from './tuningRegistry';
 import { DEFAULT_VISUALIZER_BACKGROUND_MODE } from './backgrounds/registry';
 import VisualizerHarmonyOverlay from './VisualizerHarmonyOverlay';
 import VisualizerBackdrop from './VisualizerBackdrop';
@@ -31,8 +33,12 @@ const VisualizerRenderer: React.FC<VisualizerRendererProps> = ({ mode, animateSt
     // the style is switched here, in one place, with the props tuned for it.
     const shownMode = useDeferredValue(mode);
     const entry = getVisualizerRegistryEntry(shownMode);
+    const lyricColors = useLyricColors(props);
+    const theme = useMemo(() => bindLyricColors(props.theme, lyricColors), [props.theme, lyricColors]);
     const sharedProps = {
         ...props,
+        theme,
+        lyricColors,
         background: {
             ...props.background,
             mode: props.background?.mode ?? DEFAULT_VISUALIZER_BACKGROUND_MODE,
@@ -48,6 +54,9 @@ const VisualizerRenderer: React.FC<VisualizerRendererProps> = ({ mode, animateSt
     // of any song change, played along the hand-off: as long as the blend, in step with the song it hands
     // over to. At the settle its song is already that one, so nothing changes again. Where a switch cuts
     // there is no hand-off: the song changes at the settle, as everywhere else.
+    const tuning = getVisualizerTuning(shownMode)?.read(props.visualizerTunings) as {
+        keywordColors?: boolean; keywordColoringEnabled?: boolean;
+    } | undefined;
     const songHandoff = transition ? resolvedProps.songHandoff ?? null : null;
     const handoffProgress = songHandoff?.progress ?? null;
     const backgroundTransition = useMemo(
@@ -87,6 +96,7 @@ const VisualizerRenderer: React.FC<VisualizerRendererProps> = ({ mode, animateSt
                 </VisualizerBackdrop>
             </React.Suspense>
             <VisualizerHarmonyOverlay
+                keywordColorsEnabled={tuning?.keywordColors ?? tuning?.keywordColoringEnabled ?? true}
                 currentTime={resolvedProps.currentTime}
                 lines={resolvedProps.lines}
                 showText={resolvedProps.showText ?? true}

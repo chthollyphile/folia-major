@@ -854,6 +854,8 @@ export function useLibraryPlaybackController({
         setCurrentLineIndex(-1);
         currentTime.set(start.startAtSec);
         showSong(initialMeta.unifiedSong);
+        // A slow cover fetch must not lend the previous track's cached palette to the new song.
+        if (initialMeta.coverUrl && usePlaybackStore.getState().cachedCoverUrl) setManagedCachedCoverUrl(null);
         shownCoverSourceRef.current = { songKey: initialSongKey, source: initialMeta.coverUrl };
         if ('file' in audio) {
             // Loaded paused from its beginning; the HiFi bridge starts it, as the web route's autoplay starts <audio>.

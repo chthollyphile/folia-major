@@ -1,10 +1,10 @@
 import { DualTheme, Theme } from '../types';
+import { getStoredBoolean, readStoredString, setStoredBoolean } from '../stores/storagePrimitives';
 
 // Shared helpers for persisted theme preferences and applied theme selection.
 
 export type ThemeAnimationIntensity = Theme['animationIntensity'];
-// Where a song theme comes from: the AI model reading the lyrics, or the cover's own palette.
-export type ThemeGenerationSource = 'ai' | 'cover';
+export type ThemeGenerationSource = 'ai' | 'cover' | 'fusion';
 export type LastAppliedThemePointer = 'default' | 'ai' | 'custom';
 export type ThemePreferenceSwitchState = {
     isCustomThemePreferred: boolean;
@@ -14,6 +14,7 @@ export type ThemePreferenceSwitchState = {
 
 const THEME_ANIMATION_INTENSITY_KEY = 'theme_animation_intensity';
 const THEME_GENERATION_SOURCE_KEY = 'theme_generation_source';
+const FUSION_PROMPT_SEEN_KEY = 'theme_fusion_prompt_seen';
 const THEME_AUTO_SWITCH_KEY = 'theme_auto_switch_enabled';
 const THEME_AUTO_GENERATE_KEY = 'theme_auto_generate_enabled';
 const LAST_APPLIED_THEME_POINTER_KEY = 'last_applied_theme_pointer';
@@ -29,24 +30,37 @@ const isLastAppliedThemePointer = (value: unknown): value is LastAppliedThemePoi
 );
 
 export const isThemeGenerationSource = (value: unknown): value is ThemeGenerationSource => (
-    value === 'ai' || value === 'cover'
+    value === 'ai' || value === 'cover' || value === 'fusion'
 );
 
 export const readStoredThemeGenerationSource = (): ThemeGenerationSource => {
     if (!isBrowser()) {
-        return 'ai';
+        return 'fusion';
     }
 
     const storedValue = window.localStorage.getItem(THEME_GENERATION_SOURCE_KEY);
-    return isThemeGenerationSource(storedValue) ? storedValue : 'ai';
+    if (isThemeGenerationSource(storedValue)) return storedValue;
+    // Older installs also wrote these preferences on every launch, even before the source selector.
+    const hasPriorTheme = readStoredString(THEME_AUTO_SWITCH_KEY) !== null
+        || readStoredString(LAST_APPLIED_THEME_POINTER_KEY) !== null;
+    return storedValue !== null || hasPriorTheme ? 'ai' : 'fusion';
 };
 
-export const saveStoredThemeGenerationSource = (value: ThemeGenerationSource) => {
+/** Only migrate the old cover default once. A subsequent explicit cover choice must survive restart. */
+export const readThemeGenerationStartup = (): { source: ThemeGenerationSource; ask: boolean } => {
+    const source = readStoredThemeGenerationSource();
+    if (getStoredBoolean(FUSION_PROMPT_SEEN_KEY, false)) return { source, ask: false };
+    if (source === 'ai') return { source, ask: true };
+    return { source: 'fusion', ask: false };
+};
+
+export const saveStoredThemeGenerationSource = (value: ThemeGenerationSource, awaitingChoice = false) => {
     if (!isBrowser()) {
         return;
     }
 
     window.localStorage.setItem(THEME_GENERATION_SOURCE_KEY, value);
+    if (!awaitingChoice) setStoredBoolean(FUSION_PROMPT_SEEN_KEY, true);
 };
 
 export const readStoredAnimationIntensity = (): ThemeAnimationIntensity => {
@@ -72,6 +86,7 @@ export const applyStoredAnimationIntensityToTheme = (theme: Theme): Theme => ({
 });
 
 export const applyStoredAnimationIntensityToDualTheme = (dualTheme: DualTheme): DualTheme => ({
+    ...dualTheme,
     light: applyStoredAnimationIntensityToTheme(dualTheme.light),
     dark: applyStoredAnimationIntensityToTheme(dualTheme.dark),
 });

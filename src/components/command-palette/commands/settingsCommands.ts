@@ -728,6 +728,7 @@ export const settingsCommands: CommandPaletteCommand[] = [
     }),
     createSettingsCommand('settings-visualizer', 'Visualizer settings', 'Open lyrics animation workbench', ['visualizer workbench', '可视化', '歌词动画', 'donghua'], 'options', 'visualizer'),
     createSettingsCommand('settings-theme-park', 'Color', 'Open theme editor', ['theme park', 'theme', '配色', '主题', '主题公园', '主题乐园'], 'options', 'themePark', { executeShortcut: 't' }),
+    createSettingsCommand('settings-theme-words', 'Edit lyric highlights', 'Open the word colors and Malvi preview in Theme Park', ['malvi nano', 'keyword colors', 'lyric phrases', '歌词词色', '本地选词', '情绪词配色'], 'options', 'themeWords'),
     createSettingsCommand('settings-global-lyric-offset', 'Global timing offset', 'Calibrate lyric timing against Bluetooth or device audio latency', ['lyric delay', 'audio latency', 'bluetooth delay', 'sync lyrics', '全局时间偏移', '歌词延迟', '音画同步', '蓝牙延迟'], 'options', 'globalLyricOffset'),
     createSettingsCommand('settings-lyric-filter', 'Lyric filter', 'Open lyric filter settings', ['lyrics filter', '歌词过滤', '过滤'], 'options', 'lyricFilter'),
     {
@@ -758,9 +759,9 @@ export const settingsCommands: CommandPaletteCommand[] = [
         id: 'theme-generate-current',
         isAvailable: context => (context ? context.settings.canGenerateAITheme && !context.settings.isGeneratingTheme : true),
         group: 'settings',
-        title: 'Generate AI theme',
-        description: 'Generate an AI theme for the current song',
-        keywords: ['ai theme', 'theme generation', 'generate theme', '生成AI主题', '生成主题', '主题生成', 'aizhuti', 'aizt'],
+        title: 'Generate song theme',
+        description: 'Generate a theme using the selected source',
+        keywords: ['another version', '换一版', 'ai theme', 'theme generation', 'generate theme', '生成AI主题', '生成主题', '主题生成', 'aizhuti', 'aizt'],
         execute: (_input, context) => {
             if (!context.settings.canGenerateAITheme || context.settings.isGeneratingTheme) {
                 return false;
@@ -769,15 +770,19 @@ export const settingsCommands: CommandPaletteCommand[] = [
             return true;
         },
     },
+    createToggleCommand('theme-source-fusion', 'settings', 'Use on-device colors', 'Generate with Melanin on this device',
+        ['melanin fusion', '本地智能配色', '智能着色', 'local model', 'offline themes', '本地模型', '本地主题', '离线配色', '主题生成来源'],
+        context => context.settings.setThemeGenerationSource('fusion'),
+        { isAvailable: context => context?.settings.themeGenerationSource !== 'fusion' }),
     {
         id: 'theme-source-ai',
-        isAvailable: context => (context ? context.settings.themeGenerationSource !== 'ai' : true),
+        isAvailable: context => !context || (context.settings.themeGenerationSource !== 'ai' && context.settings.canSelectAiThemeSource()),
         group: 'settings',
         title: 'Theme source: AI inference',
         description: 'Generate song themes by having AI read the lyrics',
         keywords: ['theme source ai', 'ai theme source', 'theme generation source', '主题来源AI', '主题生成来源', 'AI推断', 'aituiduan', 'ztsclly', 'aitd'],
         execute: (_input, context) => {
-            if (context.settings.themeGenerationSource === 'ai') {
+            if (context.settings.themeGenerationSource === 'ai' || !context.settings.canSelectAiThemeSource()) {
                 return false;
             }
             context.settings.setThemeGenerationSource('ai');

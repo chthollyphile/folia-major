@@ -159,6 +159,7 @@ const VisualizerMetaphor: React.FC<VisualizerMetaphorProps> = (props) => {
             </div>
 
             <VisualizerSubtitleOverlay
+                keywordColorsEnabled={metaphorTuning.keywordColors}
                 showText={showText}
                 activeLine={activeLine}
                 recentCompletedLine={recentCompletedLine}

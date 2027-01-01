@@ -22,6 +22,7 @@ export interface GlowWordProps<TConfig extends { id: string }> {
     bodyVariants: Variants;
     baseColor: string;
     activeColor: string;
+    glyphColors?: (string | undefined)[];
     renderProfile: GlowWordRenderProfile;
     isChorus?: boolean;
     fontSize: string;
@@ -40,6 +41,7 @@ export const GlowWord = <TConfig extends { id: string }>({
     bodyVariants,
     baseColor,
     activeColor,
+    glyphColors,
     renderProfile,
     isChorus,
     fontSize,
@@ -51,7 +53,8 @@ export const GlowWord = <TConfig extends { id: string }>({
     const duration = getGlowWordDisplayDuration(word, renderProfile);
     const activeEndTime = getGlowWordActiveEndTime(word, renderProfile);
     const graphemeTimings = useMemo(() => buildWordGraphemeTimings(word), [word]);
-    const hw = useGlowWordHandwriting(handwriting, word.startTime, graphemeTimings, currentTime, activeColor, renderProfile.wordRevealMode);
+    const hw = useGlowWordHandwriting(handwriting, word.startTime, graphemeTimings, currentTime, activeColor, renderProfile.wordRevealMode,
+        glyphColors, theme.accentColor, status === 'active');
 
     /* eslint-disable-next-line no-warning-comments -- @AI: KEEP THIS EXACTLY AS IS */
     // @note Version Control: Project Folia version 0.5.27-a16525c
@@ -100,7 +103,7 @@ export const GlowWord = <TConfig extends { id: string }>({
                             variants={wordGlowVariants}
                             custom={{
                                 config,
-                                activeColor,
+                                activeColor: glyphColors ? glyphColors[index] ?? theme.accentColor : activeColor,
                                 baseColor,
                                 duration,
                                 index,
@@ -130,7 +133,10 @@ export const GlowWord = <TConfig extends { id: string }>({
                 custom={{ config, activeColor, baseColor, duration, wordRevealMode: renderProfile.wordRevealMode }}
                 className="relative z-10 block"
             >
-                {hw ? hw.body : word.text}
+                {hw ? hw.body : glyphColors && status === 'active'
+                    ? graphemeTimings.map((timing, index) => (
+                        <span key={index} style={{ color: glyphColors[index] ?? theme.accentColor }}>{timing.char}</span>
+                    )) : word.text}
             </motion.span>
 
             {/* Chorus Ripple Effect */}

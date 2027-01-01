@@ -13,12 +13,16 @@
 import { create } from 'zustand';
 import i18n from '../i18n/config';
 
-import { getStoredBoolean, setStoredBoolean } from './storagePrimitives';
+import { DEFAULT_MELANIN_CHROMA, normalizeMelaninChromaPercent } from '../utils/melaninChroma';
+import { DEFAULT_MELANIN_HIGHLIGHT, normalizeMelaninHighlightPercent } from '../utils/aiThemeDecorations';
+import { getStoredBoolean, getStoredString, setStoredString, setStoredBoolean } from './storagePrimitives';
 import { setStatusMessage } from './useStatusMessageStore';
 import { isPerfCheckSurface } from '../utils/appSurface';
 
 export const FOLLOW_SYSTEM_THEME_STORAGE_KEY = 'follow_system_theme';
 export const AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY = 'ai_theme_decorations_enabled';
+const MELANIN_CHROMA_KEY = 'melanin_chroma_percent';
+const MELANIN_HIGHLIGHT_KEY = 'melanin_highlight_percent';
 export const AI_THEME_WORD_COLORS_ENABLED_STORAGE_KEY = 'ai_theme_word_colors_enabled';
 export const AI_THEME_LYRICS_ICONS_ENABLED_STORAGE_KEY = 'ai_theme_lyrics_icons_enabled';
 
@@ -59,6 +63,7 @@ const readStoredDisableHomeDynamicBackground = (): boolean => {
 };
 
 export type ThemeSettingsState = {
+    aiApiKeyStatus: 'loading' | 'configured' | 'missing';
     useCoverColorBg: boolean;
     staticMode: boolean;
     disableHomeDynamicBackground: boolean;
@@ -66,6 +71,10 @@ export type ThemeSettingsState = {
     followSystemTheme: boolean;
     /** Whether theme keyword colours are shown. */
     aiThemeWordColorsEnabled: boolean;
+    melaninChromaPercent: number;
+    setMelaninChromaPercent: (value: number) => void;
+    melaninHighlightPercent: number;
+    setMelaninHighlightPercent: (value: number) => void;
     /** Whether lyric icons are shown. */
     aiThemeLyricsIconsEnabled: boolean;
     handleToggleCoverColorBg: (enable: boolean) => void;
@@ -79,11 +88,24 @@ export type ThemeSettingsState = {
 };
 
 export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
+    aiApiKeyStatus: typeof window !== 'undefined' && window.electron?.getSettings ? 'loading' : 'configured',
     useCoverColorBg: getStoredBoolean('use_cover_color_bg', false),
     staticMode: getStoredBoolean('static_mode', false),
     disableHomeDynamicBackground: readStoredDisableHomeDynamicBackground(),
     followSystemTheme: initialFollowSystemTheme,
     isDaylight: initialDaylight,
+    melaninChromaPercent: normalizeMelaninChromaPercent(Number(getStoredString(MELANIN_CHROMA_KEY, String(DEFAULT_MELANIN_CHROMA)))),
+    setMelaninChromaPercent: value => {
+        const percent = normalizeMelaninChromaPercent(value);
+        setStoredString(MELANIN_CHROMA_KEY, String(percent));
+        set({ melaninChromaPercent: percent });
+    },
+    melaninHighlightPercent: normalizeMelaninHighlightPercent(Number(getStoredString(MELANIN_HIGHLIGHT_KEY, String(DEFAULT_MELANIN_HIGHLIGHT)))),
+    setMelaninHighlightPercent: value => {
+        const percent = normalizeMelaninHighlightPercent(value);
+        setStoredString(MELANIN_HIGHLIGHT_KEY, String(percent));
+        set({ melaninHighlightPercent: percent });
+    },
     aiThemeWordColorsEnabled: getStoredBoolean(AI_THEME_WORD_COLORS_ENABLED_STORAGE_KEY, initialAiThemeDecorationsEnabled),
     aiThemeLyricsIconsEnabled: getStoredBoolean(AI_THEME_LYRICS_ICONS_ENABLED_STORAGE_KEY, initialAiThemeDecorationsEnabled),
     handleToggleCoverColorBg: (enable) => {
@@ -168,6 +190,8 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
 export const selectThemeSettingsSnapshot = (state: ThemeSettingsState) => ({
     isDaylight: state.isDaylight,
     followSystemTheme: state.followSystemTheme,
+    melaninChromaPercent: state.melaninChromaPercent,
+    melaninHighlightPercent: state.melaninHighlightPercent,
     aiThemeWordColorsEnabled: state.aiThemeWordColorsEnabled,
     aiThemeLyricsIconsEnabled: state.aiThemeLyricsIconsEnabled,
     useCoverColorBg: state.useCoverColorBg,

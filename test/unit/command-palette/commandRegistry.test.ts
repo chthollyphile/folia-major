@@ -223,6 +223,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             openThemeQuickEditor: vi.fn(),
             canOpenThemeQuickEditor: true,
             themeGenerationSource: 'ai',
+            canSelectAiThemeSource: () => true,
             setThemeGenerationSource: vi.fn(),
             automixEnabled: false,
             transitionMode: 'crossfade',
@@ -1221,6 +1222,26 @@ describe('theme generation source commands', () => {
 
         expect(command?.execute('', context)).toBe(true);
         expect(context.settings.setThemeGenerationSource).toHaveBeenCalledWith('cover');
+    });
+
+    it('offers the local model once and links directly to the keyword editor', () => {
+        const context = createContext({ settings: { themeGenerationSource: 'ai' } });
+        expect(getCommandPaletteMatches('本地智能配色', context).some(match => match.command.id === 'theme-source-fusion')).toBe(true);
+        const local = getCommandPaletteMatches('melanin', context).find(match => match.command.id === 'theme-source-fusion');
+        expect(local?.command.execute('', context)).toBe(true);
+        expect(context.settings.setThemeGenerationSource).toHaveBeenCalledWith('fusion');
+        expect(local?.command.isAvailable?.(createContext({ settings: { themeGenerationSource: 'fusion' } }))).toBe(false);
+        const words = getCommandPaletteMatches('malvi', context).find(match => match.command.id === 'settings-theme-words');
+        expect(words?.command.execute('', context)).toBe(true);
+        expect(context.settings.openSettings).toHaveBeenCalledWith('options', 'themeWords');
+    });
+
+    it('cannot switch a desktop profile to a remote provider without a key', () => {
+        const context = createContext({ settings: { themeGenerationSource: 'fusion', canSelectAiThemeSource: () => false } });
+        const ai = COMMAND_PALETTE_COMMANDS.find(entry => entry.id === 'theme-source-ai')!;
+        expect(ai.isAvailable?.(context)).toBe(false);
+        expect(ai.execute('', context)).toBe(false);
+        expect(context.settings.setThemeGenerationSource).not.toHaveBeenCalled();
     });
 
     it('is findable by its Chinese name', () => {

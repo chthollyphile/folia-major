@@ -45,6 +45,18 @@ const webEntries = entriesFor(false);
 const hitsFor = (query: string, entries = desktopEntries) => searchSettings(entries, query, 'zh-CN');
 
 describe('searchSettings', () => {
+    it('finds the theme source by its local option and by the model in its explanation', () => {
+        const group = { id: 'songTheme', titleKey: 'options.settingsHeadingSongTheme' };
+        const source = option(group, 'themeGenerationSource', 'options.themeGenerationSource', {
+            searchKeys: ['options.themeGenerationSourceFusion', 'options.themeGenerationSourceFusionDesc'],
+        });
+        const machine = { isElectron: true };
+        const entries = buildSettingsSearchEntries(buildSettingsNavGroups(translate, machine), { appearance: [source] }, translate, machine);
+        for (const query of ['本地智能配色', 'melanin']) {
+            expect(hitsFor(query, entries)[0]).toMatchObject({ targetId: source.id, label: '主题生成来源' });
+        }
+    });
+
     it('finds nothing for an empty query', () => {
         expect(hitsFor('   ')).toEqual([]);
     });

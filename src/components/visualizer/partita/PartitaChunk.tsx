@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { motion, MotionValue, Variants, useMotionValueEvent } from 'framer-motion';
 import { Theme, Word as WordType } from '../../../types';
+import type { wordPaint } from '../lyricColors';
 import { GlowWord } from '../GlowWord';
 import { getGlowWordActiveEndTime, type GlowWordRenderProfile } from '../glowWordTiming';
 import { resolveLyricTextDirection } from '../../../utils/lyrics/textDirection';
@@ -19,6 +20,7 @@ import type { StrokeWriteSource } from '../fontStrokes/strokeWriteSource';
 export const PartitaChunk: React.FC<{
     chunkWords: WordType[];
     displayWords: WordType[];
+    colors?: ReturnType<typeof wordPaint>;
     config: WordLayoutConfig;
     guideIndex: number;
     currentTime: MotionValue<number>;
@@ -34,7 +36,7 @@ export const PartitaChunk: React.FC<{
     fontSize: string;
     /** 手写笔画（开关开着时才有），原样交给 GlowWord。 */
     handwriting?: StrokeWriteSource | null;
-}> = ({ chunkWords, displayWords, config, guideIndex, currentTime, theme, layoutVariants, bodyVariants, baseColor, renderProfile, isChorus, showGuideLines, overlapSpacing, fontSize, handwriting }) => {
+}> = ({ chunkWords, displayWords, colors, config, guideIndex, currentTime, theme, layoutVariants, bodyVariants, baseColor, renderProfile, isChorus, showGuideLines, overlapSpacing, fontSize, handwriting }) => {
     const [chunkStatus, setChunkStatus] = useState<'waiting' | 'active' | 'passed'>('waiting');
 
     const chunkStartTime = chunkWords[0].startTime;
@@ -50,7 +52,7 @@ export const PartitaChunk: React.FC<{
         if (newStatus !== chunkStatus) setChunkStatus(newStatus);
     });
 
-    const activeColor = getActiveColor(displayWords.map(w => w.text).join(' '), theme);
+    const activeColor = colors ? colors[0]?.color ?? theme.accentColor : getActiveColor(displayWords.map(w => w.text).join(' '), theme);
     const guidePosition = guideIndex % 2 === 0 ? 'left' : 'right';
     const direction = resolveLyricTextDirection(displayWords.map(w => w.text).join(' '));
 
@@ -197,7 +199,8 @@ export const PartitaChunk: React.FC<{
                         layoutVariants={layoutVariants}
                         bodyVariants={bodyVariants}
                         baseColor={baseColor}
-                        activeColor={getActiveColor(w.text, theme)}
+                        glyphColors={colors?.[idx]?.glyphs}
+                        activeColor={colors ? colors[idx]?.color ?? theme.accentColor : getActiveColor(w.text, theme)}
                         renderProfile={renderProfile}
                         isChorus={isChorus}
                         fontSize={fontSize}

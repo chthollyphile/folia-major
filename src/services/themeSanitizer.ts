@@ -1,4 +1,6 @@
 import type { DualTheme, Theme } from '../types';
+import { themeExtensions } from '../utils/melaninChroma';
+import { MELANIN_PROVIDER } from '../utils/aiThemeDecorations';
 
 // src/services/themeSanitizer.ts
 // ESM sanitizer used by browser, API handlers, and workers.
@@ -102,7 +104,7 @@ const normalizeWordColors = (
 
         const color = normalizeThemeHexColor(entry.color, fallbackColor);
 
-        return [{ word, color }];
+        return [{ word, color, ...(entry.manual === true ? { manual: true as const } : {}) }];
     });
 };
 
@@ -125,6 +127,11 @@ export const sanitizeTheme = (
     const source = isRecord(value) ? value : {};
     const accentColor = normalizeThemeHexColor(source.accentColor, fallbackTheme.accentColor);
 
+    // A pasted palette can borrow missing colours from the draft, but only its own source enables Melanin.
+    const provider = typeof source.provider === 'string' && source.provider.trim()
+        ? source.provider.trim()
+        : fallbackTheme.provider === MELANIN_PROVIDER ? 'AI' : fallbackTheme.provider;
+
     return {
         ...fallbackTheme,
         name: typeof source.name === 'string' && source.name.trim()
@@ -145,19 +152,21 @@ export const sanitizeTheme = (
         lyricsIcons: source.lyricsIcons === undefined
             ? fallbackTheme.lyricsIcons
             : normalizeLyricsIcons(source.lyricsIcons),
-        provider: typeof source.provider === 'string' && source.provider.trim()
-            ? source.provider.trim()
-            : fallbackTheme.provider,
+        provider,
     };
 };
 
 export const sanitizeDualTheme = (
     value: unknown,
     fallbackTheme: DualTheme = FALLBACK_AI_DUAL_THEME,
+    importTarget?: 'ai' | 'custom',
 ): DualTheme => {
     const source = isRecord(value) ? value : {};
-    return {
-        light: sanitizeTheme(source.light, fallbackTheme.light),
-        dark: sanitizeTheme(source.dark, fallbackTheme.dark),
+    // A provider-less prompt reply can borrow missing colours, never a cover or custom identity.
+    const fallback = (side: Theme) => importTarget === 'ai' ? { ...side, provider: 'AI' } : side;
+    const pair = {
+        light: sanitizeTheme(source.light, fallback(fallbackTheme.light)),
+        dark: sanitizeTheme(source.dark, fallback(fallbackTheme.dark)),
     };
+    return { ...pair, ...themeExtensions(source.extensions, pair) };
 };

@@ -8,6 +8,7 @@ import { saveSongSegmentation } from '../services/lyricSegmentation';
 import { isLyricSegmentationAiAvailable } from '../services/aiText';
 import { useLyricSegmentationStore } from '../stores/useLyricSegmentationStore';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
+import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
 import { setStatusMessage } from '../stores/useStatusMessageStore';
 import { getPlaybackSongKey } from '../utils/appPlaybackGuards';
@@ -36,6 +37,7 @@ export type UseAutoLyricSegmentationParams = {
 
 export function useAutoLyricSegmentation({ visualizerMode, isLyricsLoading, save }: UseAutoLyricSegmentationParams) {
     const enabled = useLyricSettingsStore(state => state.autoAiLyricSegmentation);
+    const configured = useThemeSettingsStore(state => state.aiApiKeyStatus === 'configured');
     const usesWords = Boolean(getVisualizerRegistryEntry(visualizerMode).usesWordSegmentation);
     const currentSong = usePlaybackStore(state => state.currentSong);
     const lyrics = usePlaybackStore(state => state.lyrics);
@@ -91,7 +93,7 @@ export function useAutoLyricSegmentation({ visualizerMode, isLyricsLoading, save
             lyrics,
             alreadyAttempted: songKey ? attemptedSongKeysRef.current.has(songKey) : false,
         });
-        if (!lines || !songKey || !isLyricSegmentationAiAvailable()) {
+        if (!lines || !songKey || !configured || !isLyricSegmentationAiAvailable()) {
             return;
         }
 
@@ -175,5 +177,5 @@ export function useAutoLyricSegmentation({ visualizerMode, isLyricsLoading, save
 
         // Only the pending start is dropped here; a run already under way is the effect above's.
         return () => window.clearTimeout(timeoutId);
-    }, [enabled, usesWords, songKey, recordSongKey, hasRecord, isLyricsLoading, lyrics, retryTick]);
+    }, [enabled, configured, usesWords, songKey, recordSongKey, hasRecord, isLyricsLoading, lyrics, retryTick]);
 }

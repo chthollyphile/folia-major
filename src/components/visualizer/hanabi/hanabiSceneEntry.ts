@@ -1,6 +1,7 @@
 // Copyright (c) 2026 chthollyphile
 import type { BlurFilter, Container } from 'pixi.js';
 import type { Theme } from '../../../types';
+import { colorsOf } from '../lyricColorScope';
 import { hashVisualizerSeed } from '../visualizerSeedHash';
 import type { HanabiProgram } from './hanabiProgram';
 import { resolveShotProfile, shotLine } from './program';
@@ -49,6 +50,7 @@ export const buildHanabiSceneEntry = (pixi: PixiModule, context: HanabiSceneBuil
     const { width, height, program } = context;
     const paragraph = program.paragraphs[index]!;
     const lineMap = new Map(paragraph.lineIndices.map((lineIndex, k) => [lineIndex, paragraph.lines[k]!]));
+    const indexColors = colorsOf(context.theme.wordColors);
     const shots: HanabiSceneShot[] = paragraph.shots.map(shot => ({
         id: shot.id,
         profile: resolveShotProfile(shot),
@@ -56,6 +58,13 @@ export const buildHanabiSceneEntry = (pixi: PixiModule, context: HanabiSceneBuil
         endTime: shot.endTime,
         isBridge: shot.isBridge,
         line: shot.isBridge ? null : shotLine(lineMap, shot.slices),
+        keywordOffsets: indexColors && !shot.isBridge ? shot.slices.flatMap((slice, i) => {
+            const source = lineMap.get(slice.lineIndex);
+            if (!source) return [];
+            const text = source.fullText.slice(slice.startOffset, slice.endOffset);
+            const colors = Array.from({ length: text.length }, (_, j) => indexColors.getColor(source, slice.startOffset + j));
+            return i ? [undefined, ...colors] : colors;
+        }) : undefined,
     }));
     if (shots.length === 0) {
         // 编译器保证每段至少一个镜头；防御：给一个覆盖整段的间奏。

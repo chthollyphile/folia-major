@@ -39,6 +39,8 @@ type PlaybackStoreState = {
     currentSong: SongResult | null;
     audioSrc: string | null;
     lyrics: LyricData | null;
+    /** Playback can start while a better lyric file is still being matched for this song. */
+    pendingLyricMatch: { songKey: string } | null;
     activeLocalLyricsSource: ActiveLocalLyricsSource | null;
     cachedCoverUrl: string | null;
     duration: number;
@@ -89,6 +91,7 @@ type PlaybackStoreState = {
     setCurrentSong: SetState<SongResult | null>;
     setAudioSrc: SetState<string | null>;
     setLyricsState: SetState<LyricData | null>;
+    setPendingLyricMatch: (match: PlaybackStoreState['pendingLyricMatch']) => void;
     setActiveLocalLyricsSource: SetState<ActiveLocalLyricsSource | null>;
     setCachedCoverUrl: SetState<string | null>;
     setDuration: SetState<number>;
@@ -126,6 +129,7 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
     currentSong: null,
     audioSrc: null,
     lyrics: null,
+    pendingLyricMatch: null,
     activeLocalLyricsSource: null,
     cachedCoverUrl: null,
     duration: 0,
@@ -149,6 +153,7 @@ export const usePlaybackStore = create<PlaybackStoreState>((set, get) => ({
     // Plain setter: the extension transform (Folium `lyrics.transform`) runs in the lyrics
     // pipeline (createLyricsSetter), so functional updates here never re-transform.
     setLyricsState: (next) => set({ lyrics: resolve(next, get().lyrics) }),
+    setPendingLyricMatch: pendingLyricMatch => set({ pendingLyricMatch }),
     setActiveLocalLyricsSource: (next) => set({ activeLocalLyricsSource: resolve(next, get().activeLocalLyricsSource) }),
     setCachedCoverUrl: (next) => set({ cachedCoverUrl: resolve(next, get().cachedCoverUrl) }),
     setDuration: (next) => set({ duration: resolve(next, get().duration) }),

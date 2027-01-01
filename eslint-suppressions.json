@@ -2705,9 +2705,6 @@
     "dedicatus/restricted-apis": {
       "count": 1
     },
-    "dedicatus/stale-after-await": {
-      "count": 1
-    },
     "no-useless-assignment": {
       "count": 2
     },
@@ -3531,10 +3528,10 @@
       "count": 42
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 121
+      "count": 115
     }
   },
   "src/components/modal/theme-park/ThemeParkColumn.tsx": {
@@ -3553,11 +3550,6 @@
     },
     "@typescript-eslint/consistent-type-imports": {
       "count": 2
-    }
-  },
-  "src/components/modal/theme-park/aiThemeTransfer.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "src/components/modal/theme-park/themeParkDraft.ts": {
@@ -6077,9 +6069,6 @@
     },
     "@typescript-eslint/no-unnecessary-template-expression": {
       "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/components/visualizer/partita/partitaLayout.ts": {
@@ -7263,9 +7252,6 @@
     "@typescript-eslint/consistent-type-imports": {
       "count": 1
     },
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 4
     },
@@ -7273,9 +7259,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
       "count": 1
     },
     "@typescript-eslint/use-unknown-in-catch-callback-variable": {
@@ -9951,7 +9934,7 @@
   },
   "src/services/repositories/themeRegistryRepository.ts": {
     "@stylistic/indent": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unnecessary-type-parameters": {
       "count": 1
@@ -10457,13 +10440,13 @@
       "count": 72
     },
     "@typescript-eslint/no-unsafe-argument": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 455
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 966
+      "count": 960
     },
     "dedicatus/restricted-apis": {
       "count": 1

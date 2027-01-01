@@ -1,3 +1,4 @@
+import { lyricColorRevision } from '../lyricColorScope';
 import type { Line, Theme } from '../../../types';
 import { parseColorChannels } from '../../../utils/colorMix';
 import { adjustOklchLightnessForContrast, hexToOklch } from '../../../utils/themeColorMath';
@@ -42,7 +43,7 @@ export function keywordTones(theme: Theme, lines: Line[], paper: number[], ink: 
     const matchers = enabled ? prepareWordColorMatchers(theme.wordColors) : [];
     const inkHex = hex(ink);
     // The paper too: how far a keyword colour is walked to read depends on it.
-    const key = [inkHex, hex(paper), ...matchers.map(m => `${m.color}:${m.cjkPhrases.join('/')}${m.englishWords.join('/')}`)].join('|');
+    const key = [inkHex, hex(paper), enabled ? lyricColorRevision(theme) : 0, ...matchers.map(m => `${m.color}:${m.cjkPhrases.join('/')}${m.englishWords.join('/')}`)].join('|');
     if (!matchers.length) return { key, ink: inkHex, of: () => null };
     const ranges = new Map<number, WordColorRange[]>();
     const colors = new Map<string, number>();
@@ -59,6 +60,14 @@ export function keywordTones(theme: Theme, lines: Line[], paper: number[], ink: 
         key,
         ink: inkHex,
         of(item) {
+            const index = matchers[0]?.index;
+            if (index) {
+                if (!index.getRanges(item.index).length) return null;
+                return item.letters.map(({ at }) => {
+                    const color = index.getColor(item.index, at);
+                    return color ? colorOf(color) : inkHex;
+                });
+            }
             let found = ranges.get(item.index);
             if (!found) {
                 found = buildWordColorRangesFromMatchers(lines[item.index]?.fullText ?? '', matchers);

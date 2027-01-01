@@ -26,6 +26,7 @@ export type WallToolsHostDeps = {
     canInvokeCommandById: (commandId: string) => boolean;
     /** 主题正在生成（命令此刻不可用的一种，单独给出来面板才能显示「生成中」）。 */
     isGeneratingTheme: boolean;
+    canVaryTheme?: boolean;
     /** 应用的音量预览（只动输出增益）。 */
     previewVolume: (volume: number) => void;
     navigateToPlayer: () => void;
@@ -94,7 +95,7 @@ export const useAppWallToolsHost = (deps: WallToolsHostDeps): WallToolsHost => {
     const queueShufflable = usePlaybackStore(selectQueueShufflable);
     const themeGeneration: WallToolsHostSnapshot['themeGeneration'] = deps.isGeneratingTheme
         ? 'busy'
-        : deps.canInvokeCommandById(WALL_TOOLS_THEME_COMMAND) ? 'ready' : 'unavailable';
+        : deps.canInvokeCommandById(WALL_TOOLS_THEME_COMMAND) ? (deps.canVaryTheme ? 'vary' : 'ready') : 'unavailable';
     const canShuffleQueue = queueShufflable && deps.canInvokeCommandById(WALL_TOOLS_SHUFFLE_COMMAND);
     useLayoutEffect(() => {
         store.publish({ themeGeneration, canShuffleQueue });

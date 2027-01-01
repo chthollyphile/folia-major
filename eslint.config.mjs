@@ -46,6 +46,9 @@ export default tseslint.config(
             'api/qq.js', 'mods/**', 'docs/**',
             // 已签名的模组和测试夹具：签名覆盖原始字节，不能被 --fix 改动
             'test/fixtures/folium-signature/**',
+            // 定版 SDK 含模型参数，校验发行字节；--fix 不得改写这三个模块。
+            'public/folia-models/Melanin-Fusion-5/{foliaTheme,weights}.mjs',
+            'public/folia-models/Malvi-Nano-6/malvi6.mjs',
             'sync-server/dist/**', 'build/*/**',
         ],
     },

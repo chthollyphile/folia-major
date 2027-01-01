@@ -5,7 +5,7 @@ import { segmentLyricWords } from '../../../../utils/lyrics/wordSegmentation';
 import { createRng } from '../hanabiRandom';
 import type { Line } from '../../../../types';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../../utils/fontStacks';
-import { hanabiBackdropOf, resolveHanabiGlyphColors } from '../color';
+import { hexOfCss, hanabiBackdropOf, resolveHanabiGlyphColors } from '../color';
 import type { CreateHanabiText, GlyphAnchor, HanabiTextOptions, HanabiTextView } from '../types';
 import {
     clamp01, combinePoses, ENTER_ARRIVAL, enterOrder, enterPose, exitPose, restPose, restSing, scheduleEnter, scheduleExit,
@@ -118,6 +118,12 @@ export const buildHanabiText = (options: HanabiTextOptions, deps: HanabiTextDeps
     // ─── 字、词与时间 ───
     const timeline = buildLineGraphemeTimeline(line);
     const chars = timeline.map(item => item.char);
+    let offset = 0;
+    const keywords = options.keywordOffsets && chars.map(char => {
+        const color = options.keywordOffsets?.[offset];
+        offset += char.length;
+        return color ? hexOfCss(color, palette.ink) : null;
+    });
     const words = lineWords(line, chars.length);
     const scales = wordScales(words, spec.emphasis, options.seed);
     words.forEach((word, index) => { word.scale = scales[index]!; });
@@ -247,7 +253,7 @@ export const buildHanabiText = (options: HanabiTextOptions, deps: HanabiTextDeps
         const glyph = glyphs[index]!;
         const entry = atlas.entry(glyph.char);
         const word = words[glyph.word];
-        const keyword = options.keywordColor?.(word?.text ?? glyph.char) ?? options.keywordColor?.(glyph.char) ?? null;
+        const keyword = keywords ? keywords[index] : options.keywordColor?.(word?.text ?? glyph.char) ?? options.keywordColor?.(glyph.char) ?? null;
         const under = blocks.colorOf(index);
         // 字色、关键字色、被唱到 / 闪一下 / 翻牌背面的颜色都按身后的色块挑：与色块同色的会被推开（色相不变）。
         const colors = resolveHanabiGlyphColors(palette, keyword ?? baseInk, under ?? backdrop);

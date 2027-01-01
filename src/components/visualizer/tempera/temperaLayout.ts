@@ -54,7 +54,7 @@ interface TemperaLayoutOptions {
     fontWeight: number;
     seed: number;
     /** Per-segment keyword colours, shaped exactly like `lines`. */
-    segmentColors?: (string | null)[][];
+    segmentColors?: (string | null | (string | null)[])[][];
     /** 0..1 entrance pacing; see SETTLE_STRETCH. Defaults to the balanced middle. */
     settleStretch?: number;
 }
@@ -328,6 +328,7 @@ export const resolveTemperaLayout = ({
             const wordCenterY = rowCenterY + wordShiftY;
             const glyphSize = fontSize * word.scale;
 
+            const tint = segmentColors?.[word.lineIndex]?.[word.segmentIndex];
             word.glyphs.forEach((glyph, glyphIndex) => {
                 if (glyph.char.trim().length === 0) return;
                 const localX = wordLeft + glyph.offset + glyph.width / 2;
@@ -358,7 +359,7 @@ export const resolveTemperaLayout = ({
                     endTime: glyph.endTime,
                     settleTime: glyph.endTime,
                     fontSize: glyphSize,
-                    color: segmentColors?.[word.lineIndex]?.[word.segmentIndex] ?? null,
+                    color: Array.isArray(tint) ? tint[glyphIndex] ?? null : tint ?? null,
                     enterX: Math.cos(angle) * magnitude,
                     enterY: Math.sin(angle) * magnitude,
                     enterRotation: (temperaHash01(seed, glyphSalt, 157) - 0.5) * 0.7,

@@ -7,6 +7,7 @@ import { openAIEndpointOf } from '../../../../../utils/openAIEndpoint';
 import { Button, Group, NumberField, Reveal, Row, Select, TextField, Toggle, Value, option, parseNumberText, type SettingsGroupDef, type SettingsOptionDef } from '../../kit';
 import { AiConnectionTestReply, AiConnectionTestStatus, useAiConnectionTest } from '../AiConnectionTest';
 import { useSettingsPage, type AiApiKeyName, type ElectronSettingsState } from '../settingsPageContext';
+import { MelaninChromaRow, MelaninHighlightRow } from './MelaninHighlightRow';
 import { AiModelPicker } from './AiModelPicker';
 
 // One AI connection for the whole app — song themes and anything else that
@@ -25,6 +26,8 @@ const O = {
     temperature: option(AI, 'openaiApiTemperature', 'options.openaiApiTemperature'),
     stream: option(AI, 'openaiApiStream', 'options.openaiApiStream'),
     proxy: option(AI, 'useSystemProxyAI', 'options.useSystemProxyAI'),
+    chroma: option(AI_THEME, 'aiMelaninChromaPercent', 'options.melaninChromaPercent'),
+    highlight: option(AI_THEME, 'aiMelaninHighlightPercent', 'options.melaninHighlightPercent'),
     aiThemeWordColors: option(AI_THEME, 'aiThemeWordColors', 'options.aiThemeWordColors'),
     aiThemeLyricsIcons: option(AI_THEME, 'aiThemeLyricsIcons', 'options.aiThemeLyricsIcons'),
 };
@@ -206,13 +209,14 @@ const AiProviderSettings: React.FC = () => {
                         {t(electronSaveStatus === 'saving' ? 'options.settingsSaving' : 'options.save')}
                     </Button>
                 </Row>
-                {/* 这一份是所有 AI 功能共用的，不是某一个风格自己的。 */}
                 <Row notice={t('options.aiServiceDesc')} />
             </Group>
             <Group def={AI_THEME}>
                 <Row option={O.aiThemeWordColors} note={t('options.aiThemeWordColorsDesc')}>
                     <Toggle checked={aiThemeWordColorsEnabled} onChange={setAiThemeWordColors} />
                 </Row>
+                <MelaninHighlightRow option={O.highlight} />
+                <MelaninChromaRow option={O.chroma} />
                 <Row option={O.aiThemeLyricsIcons} note={t('options.aiThemeLyricsIconsDesc')}>
                     <Toggle checked={aiThemeLyricsIconsEnabled} onChange={setAiThemeLyricsIcons} />
                 </Row>

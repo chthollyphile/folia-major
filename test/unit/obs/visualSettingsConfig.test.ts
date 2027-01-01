@@ -168,14 +168,14 @@ describe('buildVisualSettingsConfig', () => {
         expect(restored.sonnetTuning).toEqual(carried);
     });
 
-    it('carries the theme generation source through compress and decompress', () => {
-        generationSourceMock.mockReturnValue('cover');
+    it.each(['cover', 'fusion', 'ai'] as const)('round-trips the %s theme source through the configuration code', source => {
+        generationSourceMock.mockReturnValue(source);
 
         const config = buildVisualSettingsConfig();
-        expect(config.themeGenerationSource).toBe('cover');
+        expect(config.themeGenerationSource).toBe(source);
 
         const restored = decompressConfig(compressConfig(config));
-        expect(restored.themeGenerationSource).toBe('cover');
+        expect(restored.themeGenerationSource).toBe(source);
     });
 
     // All three legs of the now playing card together. Changing any of them only wrote localStorage,

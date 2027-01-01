@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { PlaybackEntryViewOptions } from './PlaybackEntryViewOptions';
 import { LibrarySuiteOnboardingOptions } from './LibrarySuiteOnboardingOptions';
+import { ThemeSourceOnboardingOptions, type ThemeSourceChoice } from './ThemeSourceOnboardingOptions';
 import { SourcesOnboardingOptions } from './SourcesOnboardingOptions';
 import { submitSourcesOnboarding } from './sourcesOnboarding';
 import { openModsWindowOn, SOURCE_MODS_QUERY } from '../../external-sources/externalSourceInstall';
@@ -49,7 +50,7 @@ const pageMotion = {
     exit: ({ direction, calm }: PageMotionContext) => ({ opacity: 0, x: calm ? 0 : -direction * PAGE_OFFSET_PX }),
 };
 
-export const PlaybackEntryViewPrompt: React.FC<{ theme?: Theme | null }> = ({ theme }) => {
+export const PlaybackEntryViewPrompt: React.FC<{ theme?: Theme | null } & ThemeSourceChoice> = ({ theme, value, onChange }) => {
     const isOpen = usePlaybackEntryViewStore(state => state.isPlaybackEntryViewPromptOpen);
     const pages = usePlaybackEntryViewStore(state => state.promptPages);
     const closeStoredPrompt = usePlaybackEntryViewStore(state => state.closePlaybackEntryViewPrompt);
@@ -57,8 +58,9 @@ export const PlaybackEntryViewPrompt: React.FC<{ theme?: Theme | null }> = ({ th
         const shownPages = usePlaybackEntryViewStore.getState().promptPages;
         if (shownPages.includes('library-suite')) confirmOnboardingLibrarySuite();
         if (shownPages.includes('sources')) void submitSourcesOnboarding();
+        if (shownPages.includes('theme-source')) onChange(value);
         closeStoredPrompt();
-    }, [closeStoredPrompt]);
+    }, [closeStoredPrompt, onChange, value]);
 
     return (
         <AnimatePresence>
@@ -72,14 +74,14 @@ export const PlaybackEntryViewPrompt: React.FC<{ theme?: Theme | null }> = ({ th
                     onClick={closePrompt}
                 >
                     {/* The panel only mounts while open, so every opening starts again on the first page. */}
-                    <PromptPanel theme={theme} pages={pages} onClose={closePrompt} />
+                    <PromptPanel theme={theme} pages={pages} onClose={closePrompt} value={value} onChange={onChange} />
                 </motion.div>
             )}
         </AnimatePresence>
     );
 };
 
-const PromptPanel: React.FC<{ theme?: Theme | null; pages: readonly PromptPage[]; onClose: () => void }> = ({ theme, pages, onClose }) => {
+const PromptPanel: React.FC<{ theme?: Theme | null; pages: readonly PromptPage[]; onClose: () => void } & ThemeSourceChoice> = ({ theme, pages, onClose, value, onChange }) => {
     const { t } = useTranslation();
     const playbackEntryView = usePlaybackEntryViewStore(state => state.playbackEntryView);
     const setPlaybackEntryView = usePlaybackEntryViewStore(state => state.setPlaybackEntryView);
@@ -107,7 +109,12 @@ const PromptPanel: React.FC<{ theme?: Theme | null; pages: readonly PromptPage[]
     const secondaryBtnClass = isDaylight
         ? 'bg-zinc-100 hover:bg-zinc-200 text-zinc-700'
         : 'bg-white/[0.06] hover:bg-white/10 text-zinc-200';
-    const namespace = page === 'sources' ? 'sourcesOnboarding' : page === 'library-suite' ? 'librarySuiteOnboarding' : 'playbackEntryView';
+    const namespace = {
+        sources: 'sourcesOnboarding',
+        'theme-source': 'themeSourceOnboarding',
+        'library-suite': 'librarySuiteOnboarding',
+        'playback-entry-view': 'playbackEntryView',
+    }[page];
     const motionContext: PageMotionContext = { direction, calm };
 
     return (
@@ -158,6 +165,8 @@ const PromptPanel: React.FC<{ theme?: Theme | null; pages: readonly PromptPage[]
                                     openModsWindowOn(SOURCE_MODS_QUERY);
                                 }}
                             />
+                        ) : page === 'theme-source' ? (
+                            <ThemeSourceOnboardingOptions value={value} onChange={onChange} isDaylight={isDaylight} accentColor={accentColor} />
                         ) : page === 'library-suite' ? (
                             <LibrarySuiteOnboardingOptions isDaylight={isDaylight} accentColor={accentColor} />
                         ) : (

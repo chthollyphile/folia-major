@@ -107,14 +107,14 @@ const ensureLegacyThemeSyncRegistryMigrated = async () => {
     await legacyMigrationPromise;
 };
 
-export const readThemeSyncRegistry = async (): Promise<Record<string, ThemeSyncRegistryRecord>> => {
+export const readThemeSyncRegistry = async (fingerprints?: string[]): Promise<Record<string, ThemeSyncRegistryRecord>> => {
     if (!hasIndexedDb()) {
         return {};
     }
 
     try {
         await ensureLegacyThemeSyncRegistryMigrated();
-        const storedRecords = await getThemeRegistryEntries<unknown>();
+        const storedRecords = await getThemeRegistryEntries<unknown>(fingerprints);
         const records: Record<string, ThemeSyncRegistryRecord> = {};
         storedRecords.forEach((value) => {
             const record = parseRegistryRecord(value);
@@ -167,7 +167,7 @@ export const registerThemeSyncRecordForSongIfMissing = async (
     source: SyncedThemeSource,
 ) => {
     const fingerprint = createSongSyncFingerprint(song);
-    if (!fingerprint || (await readThemeSyncRegistry())[fingerprint]) {
+    if (!fingerprint || (await readThemeSyncRegistry([fingerprint]))[fingerprint]) {
         return null;
     }
 

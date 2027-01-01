@@ -8,6 +8,46 @@ import { expect, test } from './fixtures';
 
 const body = '[data-probe-body]';
 
+test('missing desktop credentials open AI settings without sending a lyric or changing the saved split', async ({ page, mount }) => {
+    const requests: string[] = [];
+    await page.route('**/api/segment-lyrics', route => {
+        requests.push(route.request().url());
+        return route.abort();
+    });
+    const component = await mount('lyricSegmentationSurface');
+    const record = component.locator('[data-probe-record]');
+    const before = await record.getAttribute('data-probe-record');
+    await page.evaluate(async () => {
+        const path = '/src/stores/useThemeSettingsStore.ts';
+        const { useThemeSettingsStore } = await import(/* @vite-ignore */ path);
+        useThemeSettingsStore.setState({ aiApiKeyStatus: 'missing' });
+    });
+    await component.getByRole('button', { name: /AI settings|AI service|AI provider/i }).click();
+    expect(await page.evaluate(async () => {
+        const path = '/src/stores/useSettingsModalStore.ts';
+        const { useSettingsModalStore } = await import(/* @vite-ignore */ path);
+        return useSettingsModalStore.getState().settingsModalState.initialAnchor?.id;
+    })).toBe('electronSettings');
+    expect(requests).toEqual([]);
+    expect(await record.getAttribute('data-probe-record')).toBe(before);
+});
+
+test('Melanin theme selection leaves the configured AI segmentation service available', async ({ mount, page }) => {
+    const requests: string[] = [];
+    await page.route('**/api/segment-lyrics', route => {
+        requests.push(route.request().url());
+        const { lines } = route.request().postDataJSON() as { lines: string[] };
+        return route.fulfill({ json: { lines: lines.map(line => [line]) } });
+    });
+    const component = await mount('lyricSegmentationSurface');
+    await page.evaluate(() => localStorage.setItem('theme_generation_source', 'fusion'));
+    await component.getByRole('button', { name: 'Segment with AI' }).click();
+    const count = component.locator('[data-probe-saved-count]');
+    await expect(count).toHaveAttribute('data-probe-saved-count', '1');
+    expect(requests).toHaveLength(1);
+    await expect(component.getByRole('alert')).toHaveCount(0);
+});
+
 test('预览再长也不会撑开固定高度的 body', async ({ mount, page }) => {
     const component = await mount('lyricSegmentationSurface');
     await expect(component.getByRole('button', { name: 'Copy prompt' })).toBeVisible();

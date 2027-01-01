@@ -1,6 +1,7 @@
 import type { CommandPaletteContext } from '../../command-palette/types';
 import type { LyricStaffPolicy } from '../../../utils/lyrics/staffCreditsPolicy';
 import type { ThemeGenerationSource } from '../../../services/themePreferences';
+import { useThemeSettingsStore } from '../../../stores/useThemeSettingsStore';
 import { useAudioSettingsStore, isPlaybackReportEnabled } from '../../../stores/useAudioSettingsStore';
 import { useAutomixSettingsStore } from '../../../stores/useAutomixSettingsStore';
 import { useStemMixerStore } from '../../../stores/useStemMixerStore';
@@ -338,6 +339,7 @@ export const buildSettingsCommandContext = (
         openThemeQuickEditor: themeQuickEditor.openEditor,
         canOpenThemeQuickEditor: themeQuickEditor.canOpenEditor,
         themeGenerationSource: deps.themeGenerationSource,
+        canSelectAiThemeSource: () => useThemeSettingsStore.getState().aiApiKeyStatus === 'configured',
         setThemeGenerationSource: deps.setThemeGenerationSource,
         lyricStaffPolicy: useLyricSettingsStore.getState().lyricStaffPolicy,
         cycleLyricStaffPolicy: deps.cycleLyricStaffPolicy,

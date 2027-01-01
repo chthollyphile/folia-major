@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { useLucideIcons } from '../../../hooks/useLucideIcons';
 import { hasLucideIcon, resolveLucideIcon } from '../../../services/lucideIconResolver';
 import { Button, ColorField, FIELD_CLASS, Group, Row, type SettingsGroupDef } from '../settings/kit';
-import { LYRICS_ICON_LIMIT, WORD_COLOR_LIMIT, type WordColorEntry } from './themeParkDraft';
+import { LYRICS_ICON_LIMIT, WORD_COLOR_LIMIT, type WordColorEdit, type WordColorEntry } from './themeParkDraft';
 
 // src/components/modal/theme-park/ThemeParkContentPanel.tsx
 // Content tab: the emotion word colors and the lucide lyric icons an AI theme carries. Both
-// describe the song rather than the light/dark surface, so edits here apply to both sides.
+// describe the song, with individual word colours for each background when supplied.
 // A word's colour opens the app's colour picker beside its swatch.
 
 type ThemeParkContentPanelProps = {
@@ -16,7 +16,7 @@ type ThemeParkContentPanelProps = {
     lyricsIcons: string[];
     accentColor: string;
     recommendedColors: ReadonlyArray<string>;
-    onWordColorsChange: (next: WordColorEntry[]) => void;
+    onEditWordColor: (edit: WordColorEdit) => void;
     onLyricsIconsChange: (next: string[]) => void;
 };
 
@@ -28,7 +28,7 @@ const ThemeParkContentPanel: React.FC<ThemeParkContentPanelProps> = ({
     lyricsIcons,
     accentColor,
     recommendedColors,
-    onWordColorsChange,
+    onEditWordColor,
     onLyricsIconsChange,
 }) => {
     const { t } = useTranslation();
@@ -40,9 +40,7 @@ const ThemeParkContentPanel: React.FC<ThemeParkContentPanelProps> = ({
     const [addedIndex, setAddedIndex] = useState<number | null>(null);
 
     const updateWordColor = (index: number, patch: Partial<WordColorEntry>) => {
-        onWordColorsChange(wordColors.map((entry, entryIndex) => (
-            entryIndex === index ? { ...entry, ...patch } : entry
-        )));
+        onEditWordColor({ kind: 'update', index, patch });
     };
 
     const handleAddIcon = async () => {
@@ -75,7 +73,7 @@ const ThemeParkContentPanel: React.FC<ThemeParkContentPanelProps> = ({
                         variant="quiet"
                         onClick={() => {
                             setAddedIndex(wordColors.length);
-                            onWordColorsChange([...wordColors, { word: '', color: accentColor }]);
+                            onEditWordColor({ kind: 'add', color: accentColor });
                         }}
                         disabled={wordColors.length >= WORD_COLOR_LIMIT}
                     >
@@ -117,7 +115,7 @@ const ThemeParkContentPanel: React.FC<ThemeParkContentPanelProps> = ({
                             tip={t('theme.removeEntry')}
                             onClick={() => {
                                 setAddedIndex(null);
-                                onWordColorsChange(wordColors.filter((_, entryIndex) => entryIndex !== index));
+                                onEditWordColor({ kind: 'remove', index });
                             }}
                         />
                     </div>

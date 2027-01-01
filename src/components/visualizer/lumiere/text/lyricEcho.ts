@@ -121,7 +121,7 @@ export const createLyricEcho = (pixi: PixiModule, options: LyricEchoOptions): Ly
         const graphemes = splitLyricGraphemes(line.fullText);
         const timings = buildGlyphTimings(line);
         const keywordColors = options.keywords && options.keywords.length > 0
-            ? resolveGlyphKeywordColors(line.fullText, options.keywords)
+            ? resolveGlyphKeywordColors(line.fullText, options.keywords, line)
             : null;
         const first = fragments.length;
         segmentWords(line).forEach(word => {

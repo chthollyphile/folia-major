@@ -329,6 +329,7 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
             colorTargets.primary,
             colorTargets.accent,
             colorTargets.bg,
+            activeLine ?? undefined,
         ),
         [activeLine, activeLineUnits, keywordMatchers, colorTargets],
     );

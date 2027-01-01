@@ -167,9 +167,9 @@ const ObsWebSourceApp: React.FC<ObsWebSourceAppProps> = ({ source, appearance, l
     const selectedTheme: Theme = aiTheme ?? cfgTheme ?? (isDaylight ? builtinDualTheme.light : builtinDualTheme.dark);
     // The cfg carries both switches for the dynamically generated AI theme too; a cfg theme was
     // already filtered while building the appearance.
-    const theme: Theme = aiTheme
-        ? applyAiThemeDecorationPreference(selectedTheme, appearance.aiThemeWordColorsEnabled, appearance.aiThemeLyricsIconsEnabled)
-        : selectedTheme;
+    const theme = useMemo(() => aiTheme
+        ? applyAiThemeDecorationPreference(selectedTheme, appearance.aiThemeWordColorsEnabled, appearance.aiThemeLyricsIconsEnabled, appearance.melaninHighlightPercent, appearance.melaninChromaPercent, aiDualTheme ?? undefined, isDaylight ? 'light' : 'dark', true)
+        : selectedTheme, [aiTheme, selectedTheme, appearance, aiDualTheme, isDaylight]);
 
     // Clock + current line index: extrapolated by source.getCurrentTimeSec.
     useEffect(() => {

@@ -157,6 +157,8 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "lyrics_staff_pattern",
   "lyrics_staff_policy",
   "machi_tuning",
+  "melanin_chroma_percent",
+  "melanin_highlight_percent",
   "metaphor_tuning",
   "minimize_to_tray",
   "miro_tuning",

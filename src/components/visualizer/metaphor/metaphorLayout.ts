@@ -133,6 +133,7 @@ export interface MetaphorLayoutInput {
     isAccent?: (text: string) => boolean;
     /** 每个 token 的关键字颜色（和 tokens 一一对应，不是关键字的是 null）：有颜色的词用这个颜色的强调墨。 */
     tints?: ReadonlyArray<string | null>;
+    glyphTints?: (string | null)[][];
 }
 
 /** 把一行行 token 从上往下摆：align 决定每行的左缘。 */
@@ -238,11 +239,13 @@ export const buildMetaphorLayout = (input: MetaphorLayoutInput): MetaphorLayout 
     const tints = tokens.map((token, index) => (token.space ? null : input.tints?.[index] ?? null));
     const accents = tokens.map((token, index) => !token.space && (tints[index] !== null || Boolean(input.isAccent?.(token.text.trim()))));
 
-    const pushWord = (slots: Array<Slot & MetaphorTokenChar>, accent: boolean, tint: string | null = null) => {
+    const pushWord = (slots: Array<Slot & MetaphorTokenChar>, index: number) => {
         if (slots.length === 0) return;
         const word = words.length;
         const rect: MetaphorWord = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, t0: Infinity, t1: -Infinity };
-        for (const slot of slots) {
+        for (const [glyphIndex, slot] of slots.entries()) {
+            const tint = input.glyphTints ? input.glyphTints[index]?.[glyphIndex] ?? null : tints[index];
+            const accent = input.glyphTints ? tint !== null : accents[index];
             rect.x0 = Math.min(rect.x0, slot.x - slot.half);
             rect.x1 = Math.max(rect.x1, slot.x + slot.half);
             rect.y0 = Math.min(rect.y0, slot.y - slot.size * 0.55);
@@ -266,7 +269,7 @@ export const buildMetaphorLayout = (input: MetaphorLayoutInput): MetaphorLayout 
             if (list) list.push(slot);
             else byToken.set(index, [slot]);
         });
-        byToken.forEach((slots, index) => pushWord(slots, accents[index], tints[index]));
+        byToken.forEach((slots, index) => pushWord(slots, index));
     } else {
         const place = { block: placeBlock, stair: placeStair, hero: placeHero, scatter: placeScatter, justify: placeJustify }[input.composition];
         for (const placed of place(input, widths, total)) {
@@ -281,7 +284,7 @@ export const buildMetaphorLayout = (input: MetaphorLayoutInput): MetaphorLayout 
                 pen += advance;
                 return { ...item, x: centerX + dx * cos, y: placed.y + dx * sin, size: placed.size, rot: placed.rot, half: advance / 2 };
             });
-            pushWord(slots, accents[placed.index], tints[placed.index]);
+            pushWord(slots, placed.index);
         }
     }
 

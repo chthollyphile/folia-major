@@ -33,6 +33,44 @@ const controls = (over: Partial<ConfigThemeControls> = {}): ConfigThemeControls 
 });
 
 describe('applyImportedConfig', () => {
+    it('imports only the selected colour intensity, including zero, independently of highlight density', () => {
+        const store = useThemeSettingsStore.getState();
+        onTestFinished(() => {
+            store.setMelaninChromaPercent(store.melaninChromaPercent);
+            store.setMelaninHighlightPercent(store.melaninHighlightPercent);
+        });
+        store.setMelaninChromaPercent(0);
+        store.setMelaninHighlightPercent(20);
+        const config = decompressConfig(compressConfig(buildCurrentConfig(controls(), 'none')));
+        store.setMelaninChromaPercent(75);
+        store.setMelaninHighlightPercent(90);
+        applyImportedConfig(config, ['melaninChromaPercent'], controls());
+        expect(useThemeSettingsStore.getState()).toMatchObject({ melaninChromaPercent: 0, melaninHighlightPercent: 90 });
+        expect(decompressConfig(compressConfig({ melaninChromaPercent: 77 }))).toMatchObject({ melaninChromaPercent: 77 });
+    });
+    it('round-trips the Melanin highlight percentage including a deliberate zero', () => {
+        const store = useThemeSettingsStore.getState();
+        const before = store.melaninHighlightPercent;
+        onTestFinished(() => store.setMelaninHighlightPercent(before));
+        store.setMelaninHighlightPercent(0);
+        const config = decompressConfig(compressConfig(buildCurrentConfig(controls(), 'none')));
+        store.setMelaninHighlightPercent(75);
+        applyImportedConfig(config, ['melaninHighlightPercent'], controls());
+        expect(useThemeSettingsStore.getState().melaninHighlightPercent).toBe(0);
+    });
+    it('preserves the provider and word colors for the side chosen from a theme code', () => {
+        const local = dual('local');
+        local.dark.provider = 'Melanin';
+        local.dark.wordColors = [{ word: 'silver moon', color: '#aabbcc' }];
+        const restored = decompressConfig(compressConfig({ theme: local }));
+        const other = controls({ customTheme: dual('other') });
+        applyImportedConfig(restored, [THEME_DARK_KEY], other);
+        expect(other.onSaveCustomTheme).toHaveBeenCalledWith({
+            light: dual('other').light,
+            dark: expect.objectContaining({ provider: 'Melanin', wordColors: local.dark.wordColors }),
+        });
+    });
+
     it('applies the picked fields and leaves the others as they are', () => {
         const before = useVisualizerSettingsStore.getState().backgroundOpacity;
 
@@ -160,6 +198,8 @@ describe('applyImportedConfig', () => {
 
         applyImportedConfig({ themeGenerationSource: 'cover' }, ['themeGenerationSource'], theme);
         expect(theme.onChangeThemeGenerationSource).toHaveBeenCalledWith('cover');
+        applyImportedConfig({ themeGenerationSource: 'fusion' }, ['themeGenerationSource'], theme);
+        expect(theme.onChangeThemeGenerationSource).toHaveBeenCalledWith('fusion');
     });
 });
 
