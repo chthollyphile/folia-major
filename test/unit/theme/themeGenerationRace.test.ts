@@ -7,8 +7,6 @@ import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { setStatusMessage, useStatusMessageStore } from '@/stores/useStatusMessageStore';
 import { FALLBACK_AI_DUAL_THEME } from '@/services/themeSanitizer';
 import { asMelaninTheme } from '@/services/localTheme/melaninTheme';
-import * as sdk from '../../../public/folia-models/Melanin-Fusion-5/foliaTheme.mjs';
-import { createLocalInference } from '@/services/localTheme/inference';
 import { createCoverReader } from '@/services/localTheme/songTheme';
 import { getPlaybackSongKey } from '@/utils/appPlaybackGuards';
 import type { DualTheme, LyricData, SongResult } from '@/types';
@@ -176,8 +174,14 @@ describe('theme generation request ownership', () => {
     it('does not copy the pinned song’s generation history into a different song via a Malvi edit', async () => {
         localStorage.setItem('theme_auto_switch_enabled', 'false');
         mount('fusion');
-        io.fusion.mockResolvedValue(createLocalInference().fusion(sdk, { song: { lyrics: 'A lyric to color' }, capture: true }));
+        // Keep the worker boundary intact. In jsdom the SDK would fetch weights from a development server.
+        const palette = (accent: string) => ({ keys: [], saved: [accent], raw: [accent], normal: [accent], vivid: [accent] });
+        const palettes = { light: palette(THEME_A.light.accentColor), dark: palette(THEME_A.dark.accentColor) };
+        io.fusion.mockResolvedValue({
+            theme: THEME_A, melanin: { generated: true, seed: 0, level: 50, titleOnly: false, palettes },
+        });
         await finish(start(), () => {});
+        expect(controller.aiTheme?.extensions?.melanin).toMatchObject({ generated: true, seed: 0, palettes });
         await act(async () => {
             usePlaybackStore.setState({ currentSong: SONG_B });
             await controller.restoreCachedThemeForSong(SONG_B);
