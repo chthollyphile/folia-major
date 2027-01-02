@@ -9,6 +9,8 @@ export interface Word {
     advances: number[];
     /** Whether a space follows the word. */
     spaced: boolean;
+    /** Which way its pieces run; a word without letters goes along with the line. */
+    rightToLeft?: boolean;
 }
 
 export interface PiecePose {
@@ -44,6 +46,19 @@ const balance = (words: Word[], count: number) => {
         else low = mid;
     }
     return fill(high + 1e-6);
+};
+
+/** The words of a row from left to right: a run written against the line keeps its own order. */
+const visualOrder = (row: Word[], rightToLeft: boolean) => {
+    const runs: number[][] = [];
+    row.forEach((word, i) => {
+        const against = (word.rightToLeft ?? rightToLeft) !== rightToLeft;
+        if (against && i && (row[i - 1].rightToLeft ?? rightToLeft) !== rightToLeft) runs[runs.length - 1].push(i);
+        else runs.push([i]);
+    });
+    // In a left-to-right line it is the runs against it that are turned round; otherwise all else is.
+    if (rightToLeft) return runs.reverse().flat();
+    return runs.flatMap(run => run.reverse());
 };
 
 export const layoutVerse = (words: Word[], width: number, height: number, scale: number, seed: string, rightToLeft = false): PiecePose[] => {
@@ -98,17 +113,24 @@ export const layoutVerse = (words: Word[], width: number, height: number, scale:
         const slack = Math.max(0, width - total);
         const shift = rows.length > 1 ? (r % 2 ? 1 : -1) * Math.min(slack * 0.5, em * 0.42) : 0;
         const baseline = ((rows.length - 1) / 2 - r) * LEADING * em;
-        let pen = (rightToLeft ? 1 : -1) * total / 2 + shift;
-        for (const word of row) {
+        let edge = shift - total / 2;
+        const lefts: number[] = [];
+        visualOrder(row, rightToLeft).forEach((at, i, order) => {
+            lefts[at] = edge;
+            const next = order.at(i + 1);
+            edge += (wordWidth(row[at]) + (next !== undefined && row[Math.min(at, next)].spaced ? SPACE : 0)) * em;
+        });
+        row.forEach((word, w) => {
+            const back = word.rightToLeft ?? rightToLeft;
+            const wide = wordWidth(word) * em;
+            let pen = lefts[w] + (back ? wide : 0);
             const z = spread(0.6);
             const lift = spread(0.1) * em;
             const lean = spread(0.05);
-            const pen0 = pen;
-            const middle = wordWidth(word) * em * (rightToLeft ? -0.5 : 0.5);
             for (const advance of word.advances) {
-                const step = advance * em * (rightToLeft ? -1 : 1);
+                const step = advance * em * (back ? -1 : 1);
                 const x = pen + step / 2;
-                const along = x - (pen0 + middle);
+                const along = x - (lefts[w] + wide / 2);
                 const y = baseline + lift + Math.sin(lean) * along + spread(0.035) * em;
                 poses.push({
                     x, y, z: z + spread(0.14),
@@ -118,8 +140,7 @@ export const layoutVerse = (words: Word[], width: number, height: number, scale:
                 });
                 pen += step;
             }
-            if (word.spaced) pen += SPACE * em * (rightToLeft ? -1 : 1);
-        }
+        });
     });
     return poses;
 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createVisualizerRng } from '../visualizerSeedHash';
 import { glassShader, turnShader } from './debris';
 import { VERSE_Z, type Form, type Scene } from './journey';
-import { driftShader } from './letters';
+import { driftShader } from './letterMaterial';
 import type { Palette } from './palette';
 import type { Meeting } from './runner';
 import { TONES } from './tones';

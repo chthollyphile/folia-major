@@ -10,6 +10,7 @@ import { hearTones, TONES } from '../../../src/components/visualizer/glacial/ton
 import { freezeTimeline } from '../../../src/components/visualizer/glacial/verseTiming';
 import { wordGroups } from '../../../src/components/visualizer/glacial/wordGroups';
 import type { Line } from '../../../src/types';
+import { attachInterludes } from '../../../src/utils/lyrics/parserCore';
 
 // Verify lyric-clock behaviour and layout independently of WebGL and the order of frame delivery.
 const line = (startTime: number, endTime: number, fullText = '冰'): Line => ({
@@ -99,6 +100,31 @@ describe('Glacial journey', () => {
         expect(planJourney([line(0, 4), line(7, 9)]).slice(0, 2).map(scene => scene.verse)).toEqual([0, 1]);
     });
 
+    it('moves on through the gaps the parser has filled with dots', () => {
+        const scenes = planJourney(attachInterludes([line(19, 23), line(63, 66)]), 70);
+        const wordless = (from: number, to: number) => scenes.filter(scene => scene.start >= from && scene.end <= to);
+        expect(wordless(0, 19)).toHaveLength(2);
+        expect(wordless(23.1, 63)).toHaveLength(4);
+        expect([...wordless(0, 19), ...wordless(23.1, 63)].every(scene => scene.verse === -1)).toBe(true);
+        // A short wait before the first line is not spent in the dark.
+        expect(planJourney([line(3, 5)])[0]).toMatchObject({ verse: -1, start: 0 });
+    });
+
+    it('goes back to a held line once the one over it has ended', () => {
+        const verses = (lines: Line[]) => planJourney(lines).filter(({ verse }) => verse >= 0).map(({ verse, start, end }) => [verse, start, end]);
+        expect(verses([line(10, 20), line(12, 14), line(20, 24)])).toEqual([[0, 10, 12], [1, 12, 14], [0, 14, 20], [2, 20, 24]]);
+        expect(verses([line(10, 20), line(12, 14), line(15, 16), line(22, 24)]))
+            .toEqual([[0, 10, 12], [1, 12, 14], [2, 15, 16], [0, 16, 20], [3, 22, 24]]);
+        // The usual slight overlap is no reason to turn back, and of two at once the last is shown.
+        expect(verses([line(0, 4.3), line(4, 8), line(8, 12), line(8, 12)])).toEqual([[0, 0, 4], [1, 4, 8], [3, 8, 12]]);
+    });
+
+    it('goes another way in another song', () => {
+        const moves = (seed: string) => planJourney(Array.from({ length: 30 }, (_, i) => line(i * 4, i * 4 + 4)), 0, seed).map(scene => scene.move);
+        expect(moves('a')).toEqual(moves('a'));
+        expect(moves('a')).not.toEqual(moves('b'));
+    });
+
     it('goes on for as long as the music does, whether or not its length is known', () => {
         const unknown = planJourney([]);
         expect(unknown[sceneAt(unknown, 900)].end - 900).toBeLessThan(10);
@@ -164,15 +190,34 @@ describe('Glacial runner', () => {
             view.updateMatrixWorld();
             return [-half, 0, half].map(x => toWorld(scenes[1], x, 0.5, VERSE_Z).project(view).x);
         };
-        const early = centre(5.3);
-        const late = centre(6.9);
-        expect(early[1] - late[1]).toBeGreaterThan(0.1);
-        expect(Math.max(...early.map(Math.abs), ...late.map(Math.abs))).toBeLessThan(1);
+        expect(centre(5.3)[1] - centre(6.9)[1]).toBeGreaterThan(0.1);
         for (let t = 0.1; t < 18; t += 0.017) {
             const before = chase(scenes, sung, t);
             const after = chase(scenes, sung, t + 1e-5);
             expect(after.position.distanceTo(before.position)).toBeLessThan(0.01);
             expect(after.rotation.angleTo(before.rotation)).toBeLessThan(0.01);
+        }
+    });
+
+    it('keeps both ends of a full row in the picture, whichever way the song goes', () => {
+        const view = new PerspectiveCamera(FOV, 16 / 9, 0.1, 200);
+        const half = STAND * Math.tan(FOV * Math.PI / 360) * (16 / 9) * 0.68;
+        for (let seed = 0; seed < 24; seed++) for (const length of [2.5, 4, 7]) {
+            const travelled = planJourney([0, 1, 2].map(i => line(i * length, (i + 1) * length)), 0, seed);
+            for (const way of [1, -1]) {
+                const row = Array.from({ length: 12 }, (_, i) => ({
+                    time: length * (1.05 + i * 0.07), x: half * (i / 5.5 - 1) * way, y: 0.5, z: VERSE_Z,
+                }));
+                const route = [0, 1, 2].flatMap(i => routeThrough(travelled, i, i === 1 ? row : []));
+                for (let t = travelled[1].arrive + 0.1; t < travelled[2].launch; t += length / 20) {
+                    const { position, rotation } = chase(travelled, route, t);
+                    view.position.copy(position);
+                    view.quaternion.copy(rotation);
+                    view.updateMatrixWorld();
+                    const ends = [-half, half].map(x => Math.abs(toWorld(travelled[1], x, 0.5, VERSE_Z).project(view).x));
+                    expect(Math.max(...ends), `${seed} ${length} ${way} ${t}`).toBeLessThan(0.97);
+                }
+            }
         }
     });
 
@@ -247,6 +292,15 @@ describe('Glacial verse', () => {
     it('runs right to left when asked', () => {
         const [first, second] = layoutVerse([{ advances: [2], spaced: true }, { advances: [2], spaced: false }], 12, 4, 1, 'rtl', true);
         expect(first.x).toBeGreaterThan(second.x);
+    });
+
+    it('keeps the reading order of words written against the line', () => {
+        const word = (rightToLeft: boolean): Word => ({ advances: [1, 1], spaced: true, rightToLeft });
+        const at = (flags: boolean[], base: boolean) => layoutVerse(flags.map(word), 30, 1.3, 1, 'mixed', base).map(pose => pose.x);
+        const order = (xs: number[]) => xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b]);
+        // Hebrew, then two Latin words, then Hebrew; and the other way about. Two pieces to a word.
+        expect(order(at([true, false, false, true], true))).toEqual([7, 6, 2, 3, 4, 5, 1, 0]);
+        expect(order(at([false, true, true, false], false))).toEqual([0, 1, 5, 4, 3, 2, 6, 7]);
     });
 
     it('keeps debris out of the line of sight to the words', () => {

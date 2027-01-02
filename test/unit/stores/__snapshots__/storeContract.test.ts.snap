@@ -82,6 +82,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "folia_transition_performance",
   "follow_system_theme",
   "fume_tuning",
+  "glacial_tuning",
   "global_lyric_timeline_offset_ms",
   "global_shortcut_bindings",
   "global_shortcut_portal_enabled",

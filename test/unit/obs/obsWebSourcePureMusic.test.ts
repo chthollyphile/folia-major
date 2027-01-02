@@ -1,4 +1,4 @@
-import React from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import ObsWebSourceApp from '../../../src/components/obs/ObsWebSourceApp';
@@ -6,12 +6,12 @@ import { initialWebLyricSourceState } from '../../../src/types/webLyricSource';
 
 // A web lyric source passes on what the player shows, so its "instrumental" notice has to be dropped here.
 vi.mock('../../../src/components/visualizer/VisualizerRenderer', () => ({
-    default: ({ lines }: { lines: { fullText: string }[] }) => <p>{`lines:${lines.map(line => line.fullText).join('|')};`}</p>,
+    default: ({ lines }: { lines: { fullText: string }[] }) => createElement('p', null, `lines:${lines.map(line => line.fullText).join('|')};`),
 }));
 
 const shown = (...texts: string[]) => renderToStaticMarkup(
-    <ObsWebSourceApp
-        source={{
+    createElement(ObsWebSourceApp, {
+        source: {
             state: {
                 ...initialWebLyricSourceState(),
                 playerState: 'playing',
@@ -19,9 +19,9 @@ const shown = (...texts: string[]) => renderToStaticMarkup(
                 lyrics: { lines: texts.map((fullText, i) => ({ fullText, startTime: i * 4, endTime: i * 4 + 4, words: [] })) },
             },
             getCurrentTimeSec: () => 0,
-        }}
-        appearance={{ isDaylight: false, transparent: true } as React.ComponentProps<typeof ObsWebSourceApp>['appearance']}
-    />,
+        },
+        appearance: { isDaylight: false, transparent: true } as ComponentProps<typeof ObsWebSourceApp>['appearance'],
+    }),
 );
 
 describe('OBS web source', () => {

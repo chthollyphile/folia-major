@@ -11,6 +11,7 @@ import type { WordGroup } from './wordGroups';
 
 const JOINED = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Mongolian}]/u;
 const RIGHT_TO_LEFT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}]/u;
+const STRONG = /[\p{L}\p{N}]/u;
 const MAX_SIDE = 4096;
 /** Room around the ink for swashes and for the blur that lights the edges, in em. */
 export const PAD = 0.28;
@@ -75,18 +76,21 @@ export const makeGlyphAtlas = (
             x += cell;
             widest = Math.max(widest, x);
         });
-        words.push({ advances, spaced: /\s$/.test(timeline[group.limit - 1]?.char ?? '') || /^\s/.test(timeline[group.limit]?.char ?? '') });
+        words.push({
+            advances,
+            rightToLeft: STRONG.test(text) ? RIGHT_TO_LEFT.test(text) : undefined,
+            spaced: /\s$/.test(timeline[group.limit - 1]?.char ?? '') || /^\s/.test(timeline[group.limit]?.char ?? ''),
+        });
     }
 
     const resolution = Math.min(1, MAX_SIDE / widest, MAX_SIDE / (y + rowHeight));
     canvas.width = Math.ceil(widest * resolution);
     canvas.height = Math.ceil((y + rowHeight) * resolution);
     ctx.scale(resolution, resolution);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, widest + 1, y + rowHeight + 1);
     ctx.font = spec;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
+    // Only coverage is kept: emoji bring their own colours, whatever is asked for.
     ctx.fillStyle = '#fff';
     cells.forEach((cell, i) => {
         const middle = cell.x + cell.width / 2;
@@ -96,5 +100,5 @@ export const makeGlyphAtlas = (
             halfU: cell.width / 2 * resolution / canvas.width, halfV: rowHeight / 2 * resolution / canvas.height,
         });
     });
-    return { canvas, em: em * resolution, pieces, words, rightToLeft: RIGHT_TO_LEFT.test(line.fullText) };
+    return { canvas, em: em * resolution, pieces, words, rightToLeft: RIGHT_TO_LEFT.test(line.fullText.match(/\p{L}/u)?.[0] ?? '') };
 };

@@ -4,7 +4,7 @@ import type { AudioBands } from '../../../types';
 
 export const TONES = 24;
 
-/** Writes one level per tone. Sources without a spectrum (or a silent one) fall back to the five bands. */
+/** Writes one level per tone. Sources without a spectrum fall back to the five bands. */
 export const hearTones = (bands: AudioBands, out: Float32Array) => {
     const bins = bands.spectrum?.get();
     if (bins && bins.length >= 16) {

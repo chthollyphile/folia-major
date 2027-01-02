@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Line } from '../../../types';
-import { visualizerHash01 } from '../visualizerSeedHash';
+import { createVisualizerRng, visualizerHash01 } from '../visualizerSeedHash';
 
 // The runner's route. Each lyric line is one detonation. Time crawls while the line is sung, then
 // snaps back to full speed for the dash past that blast and into the next one. Everything here is a
@@ -19,6 +19,10 @@ const INTERLUDE = 9;
 const REST = 2.6;
 /** What is left of a gap must be worth a blast of its own. */
 const SHORTEST = 3.8;
+/** Before the first line there is no blast to stay with, so a shorter wait gets its own. */
+const OPENING = 1.5;
+/** A held line that is heard on after another has passed over it is gone back to if this much of it is left. */
+const RETURN = 1.2;
 /** Planned past the last line, as the length of a song may not be known, or not yet. */
 const HORIZON = 1800;
 const MOST = 2400;
@@ -30,7 +34,7 @@ const glide = (x: number) => 1 - (1 - x ** 1.9) ** 3.4;
 /** Starts from rest and levels off at 1. */
 const settle = (x: number) => x <= 0 ? 0 : 1 - Math.exp(-x * x / (x + 1.2));
 
-/** A line of bare punctuation or an empty one is a break: the blast is shown without words. */
+/** A line of bare punctuation or an empty one is a break; the parser fills long gaps with such lines. */
 export const hasWords = (line: Line) => /[\p{L}\p{N}]/u.test(line.fullText);
 
 /**
@@ -114,23 +118,38 @@ export interface Scene {
 export const toWorld = (scene: Scene, x: number, y: number, z: number) =>
     new Vector3(x, y, z).applyAxisAngle(UP, scene.yaw).add(scene.origin);
 
-export const planJourney = (lines: Line[], duration = 0): Scene[] => {
+export const planJourney = (lines: Line[], duration = 0, seed: string | number = ''): Scene[] => {
+    const song = Math.floor(createVisualizerRng(`journey:${seed}`)() * 1e6);
     const spans: { verse: number; start: number; end: number }[] = [];
     let clock = 0;
     const fill = (until: number, open = false) => {
         const from = spans.length ? clock + REST : clock;
         const gap = until - from;
-        if (gap < SHORTEST) return;
+        if (gap < (spans.length ? SHORTEST : OPENING)) return;
         // Towards an open end every step is the same, so that learning the length later moves nothing.
         const count = open ? Math.min(MOST, Math.ceil(gap / INTERLUDE)) : Math.max(1, Math.round(gap / INTERLUDE));
         const step = open ? INTERLUDE : gap / count;
         for (let i = 0; i < count; i++) spans.push({ verse: -1, start: from + step * i, end: from + step * (i + 1) });
     };
-    lines.forEach((line, index) => {
+    const sung = lines.map((line, verse) => ({ line, verse })).filter(({ line }) => hasWords(line));
+    let held: typeof sung = [];
+    sung.forEach((entry, i) => {
+        const { line, verse } = entry;
+        const until = sung.at(i + 1)?.line.startTime ?? Infinity;
+        held.push(entry);
+        // Of lines that begin together the last is the one shown.
+        if (until <= line.startTime) return;
         fill(line.startTime);
-        const end = Math.max(line.startTime, Math.min(line.endTime, lines.at(index + 1)?.startTime ?? Infinity));
-        spans.push({ verse: hasWords(line) ? index : -1, start: line.startTime, end });
-        clock = Math.max(clock, end);
+        clock = Math.max(line.startTime, Math.min(line.endTime, until));
+        spans.push({ verse, start: line.startTime, end: clock });
+        for (;;) {
+            held = held.filter(({ line: { endTime } }) => endTime - clock > RETURN);
+            const back = held.at(-1);
+            if (!back || until - clock <= RETURN) break;
+            const end = Math.min(back.line.endTime, until);
+            spans.push({ verse: back.verse, start: clock, end });
+            clock = end;
+        }
     });
     fill(Math.max(duration, clock + HORIZON), true);
 
@@ -139,7 +158,7 @@ export const planJourney = (lines: Line[], duration = 0): Scene[] => {
     let form: Form | undefined;
     const origin = new Vector3();
     spans.forEach((span, i) => {
-        const roll = (salt: number) => visualizerHash01(91, i, salt);
+        const roll = (salt: number) => visualizerHash01(song, i, salt);
         const length = span.end - span.start;
         const side = i % 2 ? 1 : -1;
         const before = scenes.at(-1);

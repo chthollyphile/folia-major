@@ -134,7 +134,7 @@ export const glassShader = commonShader + `
         float r = length(away);
         vec3 L = -away/r;
         float facing = max(dot(-I,N),0.);
-        float fresnel = .05+.95*pow(1.-facing,5.);
+        float fresnel = .05+.95*pow(max(0.,1.-facing),5.);
         float ground = vFacet.y;
         float light = (1.+pulse*.45)*9./(6.+r*r*.5);
         vec3 seen = vec3(0.);
@@ -160,13 +160,13 @@ export const glassShader = commonShader + `
         colour += mirror*min(1.,fresnel*1.2+.2);
         // A cut edge gathers what runs inside the pane, and throws it out as a narrow spectrum.
         float phase = dot(vWorld,vec3(1.3,2.1,-1.7))*1.1+dot(N,KEY)*3.+facing*4.;
-        vec3 rainbow = .5+.5*cos(6.283*(phase*.35+vec3(0.,.33,.67)));
+        vec3 rainbow = .5+.5*dispersion*cos(6.283*(phase*.35+vec3(0.,.33,.67)));
         colour += edge*(mix(core,rainbow*1.3,.5))*pow(.5+.5*sin(phase*2.7+vFacet.z*90.),2.)*(.08+.8*light)*mix(.85,.3,day);
         colour += passing(vWorld,N)*(.1+edge*.9+ground*.5)*(1.-day*.6);
         float within = vLit*(.16+ground*.5+edge*1.1);
-    // By day light cannot stand out against white vapour; a deeper blue does.
-    colour = mix(colour+mix(blaze,core,.35)*within,mix(colour,mix(blaze*.45,ink,.35),min(.85,vLit*.5+within*.9)),day);
-    float haze = 1.-exp(-max(0.,vDepth-10.)*.055);
+        // By day light cannot stand out against white vapour; a deeper blue does.
+        colour = mix(colour+mix(blaze,core,.35)*within,mix(colour,mix(blaze*.45,ink,.35),min(.85,vLit*.5+within*.9)),day);
+        float haze = 1.-exp(-max(0.,vDepth-10.)*.055);
         vec3 back = texture2D(joined,uv).rgb;
         // Behind the heart of the blast the vapour lies in front of the glass.
         vec4 v = texture2D(vapourMap,uv);

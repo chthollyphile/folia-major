@@ -33,7 +33,7 @@ export const createOutliner = (renderer: THREE.WebGLRenderer) => {
         depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     });
     const row = pass(`
-        float c = texture2D(source,vUv+across*x).r;
+        float c = texture2D(source,vUv+across*x).a;
         // A half-covered point is itself about half a step from the outline.
         vec2 own = vec2(max(0.,.5-c),max(0.,c-.5));
         best = min(best,x*x+own*own+vec2(c < .01 ? 1e4 : 0.,c > .99 ? 1e4 : 0.));`);

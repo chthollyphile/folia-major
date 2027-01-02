@@ -101,6 +101,7 @@ export const along = (route: Waypoint[], time: number, out: THREE.Vector3) => {
 
 const VIEW_STEPS = 14;
 const VIEW_SECONDS = 1.3;
+const BACK = 7;
 const ROLL_AXIS = new THREE.Vector3(0, 0, 1);
 
 /**
@@ -108,9 +109,9 @@ const ROLL_AXIS = new THREE.Vector3(0, 0, 1);
  * in the world: that stays calm when the runner darts back for the next row, and cannot end up
  * behind the camera in the dash. Words being read may slide, but not out of the picture.
  */
-export const chase = (scenes: Scene[], route: Waypoint[], time: number) => {
+export const chase = (scenes: Scene[], route: Waypoint[], time: number, follow = 1) => {
     const eye = runnerAt(scenes, time);
-    if (!route.length) return eye;
+    if (!route.length || follow <= 0) return eye;
     const spot = new THREE.Vector3();
     let across = 0;
     let up = 0;
@@ -129,13 +130,27 @@ export const chase = (scenes: Scene[], route: Waypoint[], time: number) => {
     }
     // Half of it is stepping sideways, so that near and far slide past each other; the rest is turning.
     const loose = Math.max(eye.rush, eye.roam);
-    const step = (0.33 + 0.15 * eye.roam) * (1 - eye.rush * 0.6) * (VERSE_Z + 4.8);
-    const turn = 0.28 + 0.34 * loose;
-    eye.position.add(new THREE.Vector3(across * step, up * step * 0.7, 0).applyQuaternion(eye.rotation));
+    const step = (0.27 + 0.15 * eye.roam) * (1 - eye.rush * 0.6) * (VERSE_Z + 4.8) * follow;
+    const turn = (0.22 + 0.4 * loose) * follow;
+    // A step back keeps the far end of a row in the picture.
+    const back = BACK * across * across * (1 - loose) * follow;
+    eye.position.add(new THREE.Vector3(across * step, up * step * 0.7, back).applyQuaternion(eye.rotation));
     eye.rotation.multiply(new THREE.Quaternion().setFromEuler(
         new THREE.Euler(up * turn * 0.7, -across * turn, 0, 'YXZ')));
-    eye.rotation.multiply(new THREE.Quaternion().setFromAxisAngle(ROLL_AXIS, -0.1 * Math.tanh(bank * 0.9)));
+    eye.rotation.multiply(new THREE.Quaternion().setFromAxisAngle(ROLL_AXIS, -0.1 * Math.tanh(bank * 0.9) * follow));
     return eye;
+};
+
+/** The jolt of a blast going off, and the rumble of the dash into it: small turns of the camera that soon die away. */
+export const shake = (scene: Scene, time: number, rush: number, amount: number, rotation: THREE.Quaternion) => {
+    const since = time - scene.burst;
+    const blow = since < 0 ? Math.max(0, 1 + since / (scene.burst - scene.launch)) ** 2 : Math.exp(-3.4 * since);
+    const force = amount * (0.011 * blow + 0.006 * rush);
+    if (force < 1e-5) return;
+    rotation.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(
+        force * (Math.sin(time * 43) + 0.6 * Math.sin(time * 71 + 1)) * 0.7,
+        force * (Math.sin(time * 37 + 2) + 0.6 * Math.sin(time * 61)) * 0.7,
+        force * Math.sin(time * 31 + 4) * 0.8)));
 };
 
 export const makeRunner = (palette: Palette, shared: object) => {
@@ -206,7 +221,8 @@ export const makeRunner = (palette: Palette, shared: object) => {
                 float x = vAt.y*vRoom;
                 // A hot thread inside a wider sheen, coming apart into colours towards the tail.
                 float apart = .1+.5*vAt.x+.55*vTone;
-                vec3 sheen = vec3(exp(-pow(x+.3*apart,2.)*7.),exp(-x*x*7.),exp(-pow(x-.3*apart,2.)*7.));
+                vec3 off = x+vec3(.3,0.,-.3)*apart;
+                vec3 sheen = exp(-off*off*7.);
                 float thread = exp(-x*x*mix(90.,26.,vAt.x));
                 // Afterimages: the same body caught again and again.
                 float beat = .72+.28*sin(vAt.x*95.-time*26.);

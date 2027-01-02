@@ -20,6 +20,8 @@ export const makePalette = () => ({
     pulse: { value: 0 },
     /** Where the runner is, and how bright. */
     runner: { value: new THREE.Vector4() },
+    /** How far glass splits white light: 0 not at all, 1 as ice would in a strong beam. */
+    dispersion: { value: 1 },
     /** Focus distance and how fast things leave it. */
     focus: { value: new THREE.Vector2(9, 1) },
 });
@@ -44,7 +46,7 @@ export const paint = (palette: Palette, theme: Theme, day: boolean) => {
 
 export const commonShader = `
     uniform vec3 core, blaze, vapour, air, deep, ink;
-    uniform float day, time, pulse;
+    uniform float day, time, pulse, dispersion;
     uniform vec2 focus;
     uniform vec4 runner;
     float hash(vec2 p) {
@@ -61,7 +63,8 @@ export const commonShader = `
     // One of six bands across the visible spectrum, red first; the six add up to white.
     vec3 band(float i) {
         float w = i/5.;
-        return max(vec3(0.),vec3(1.-abs(w-.08)*2.6+max(0.,w-.82)*1.6,1.-abs(w-.47)*2.5,1.-abs(w-.9)*2.3))*vec3(.52,.42,.47);
+        vec3 pure = max(vec3(0.),vec3(1.-abs(w-.08)*2.6+max(0.,w-.82)*1.6,1.-abs(w-.47)*2.5,1.-abs(w-.9)*2.3))*vec3(.52,.42,.47);
+        return mix(vec3(1./6.),pure,dispersion);
     }
     // Light from the runner going by.
     vec3 passing(vec3 p, vec3 n) {

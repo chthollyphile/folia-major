@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { createVisualizerRng } from '../visualizerSeedHash';
 import { commonShader, type Palette } from './palette';
 
-// The blast as a volume: billowing vapour lit from inside, marched at a third of the picture's size
-// and stopped at whatever solid thing the ray meets first.
+// The blast as a volume: billowing vapour lit from inside, marched at a third of the picture's size.
+// Solid things are laid over it afterwards, each deciding for itself whether it is in front.
 
 const SIDE = 64;
 let baked: Uint8Array<ArrayBuffer> | undefined;

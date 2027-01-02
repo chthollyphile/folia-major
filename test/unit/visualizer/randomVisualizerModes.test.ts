@@ -30,7 +30,7 @@ describe('random visualizer pool', () => {
 
     it('gives every built-in a chance with all selected', () => {
         const sampled = BUILTIN_VISUALIZER_MODES.map((_, index) => (
-            pickRandomVisualizerMode(BUILTIN_VISUALIZER_MODES, 'mod:current', () => index / BUILTIN_VISUALIZER_MODES.length)
+            pickRandomVisualizerMode(BUILTIN_VISUALIZER_MODES, 'mod:current', () => (index + 0.5) / BUILTIN_VISUALIZER_MODES.length)
         ));
         expect(sampled).toEqual(BUILTIN_VISUALIZER_MODES);
     });
