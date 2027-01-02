@@ -3592,7 +3592,7 @@ export default {
     "uiZoomStep": "Zoom",
     "minimizeToTray": "Minimize to tray",
     "closeToTray": "Close window to tray",
-    "closeToTrayDesc": "The close button hides the window to the tray instead of quitting",
+    "closeToTrayDesc": "The close button hides the window to the tray instead of quitting, and playback continues. To quit, use Quit in the tray menu",
     "hideTaskbarIcon": "Hide taskbar icon",
     "hideTaskbarIconDesc": "Hide the app from the taskbar even while the main window is still open. The tray icon remains the primary way to get back to it.",
     "hideTaskbarIconNotice": "The window can only be brought back from the Folia icon in the system tray",

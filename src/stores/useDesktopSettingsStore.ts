@@ -15,7 +15,7 @@ import { DEFAULT_UI_ZOOM_STEP, readUiZoomStep, stepUiZoom, type UiZoomStep } fro
 
 export const MINIMIZE_TO_TRAY_STORAGE_KEY = 'minimize_to_tray';
 
-// Mirrored from the main process's CLOSE_TO_TRAY, which the titlebar X (window-close IPC) consults.
+// Mirrored from the main process's CLOSE_TO_TRAY, which the titlebar X (window-close IPC) and the window's own close event consult.
 export const CLOSE_TO_TRAY_STORAGE_KEY = 'close_to_tray';
 
 export const VOICE_INPUT_PAUSE_STORAGE_KEY = 'voice_input_pause_enabled';

@@ -3592,7 +3592,7 @@ export default {
     "uiZoomStep": "缩放挡位",
     "minimizeToTray": "最小化到托盘",
     "closeToTray": "关闭窗口时隐藏到托盘",
-    "closeToTrayDesc": "点关闭按钮时不退出，隐藏到托盘继续播放",
+    "closeToTrayDesc": "点关闭按钮时不退出，隐藏到托盘继续播放。要彻底退出，用托盘菜单里的“退出”",
     "hideTaskbarIcon": "隐藏任务栏图标",
     "hideTaskbarIconDesc": "即使主窗口仍然打开，也不在任务栏中显示应用入口。开启后主要通过系统托盘找回窗口。",
     "hideTaskbarIconNotice": "窗口只能从系统托盘里的 Folia 图标找回",
