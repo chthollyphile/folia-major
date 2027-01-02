@@ -122,8 +122,10 @@ const { createCrashLog, installCrashHandlers, flushPageStorage } = require('./de
 const { measureLeftovers, removeDownloadedLeftovers } = require('./analysis/modelPaths.cjs');
 const { resolveLinuxPasswordStore } = require('./linuxPasswordStore.cjs');
 const { resolveLinuxVulkanChoice, logLinuxVulkanChoice } = require('./linuxVulkan.cjs');
-const { isWindowAlwaysOnTopSupported } = require('./windowAlwaysOnTopSupport.cjs');
+const { isWindowAlwaysOnTopSupported, resolveLinuxOzonePlatform } = require('./windowAlwaysOnTopSupport.cjs');
 const { createGlobalShortcutController, usesGlobalShortcutsPortal } = require('./globalShortcuts.cjs');
+const { createMacFullScreenHideDeferrer, isSkipTaskbarEffective, resolveMainWindowToggle } = require('./mainWindowToggle.cjs');
+const { isWindowInFront } = require('./windowInFront.cjs');
 const { createTranscodeService } = require('./transcode/service.cjs');
 const { TRANSCODE_PROTOCOL_SCHEME } = require('./transcode/protocol.cjs');
 const { createMpvRuntime } = require('./hifi/mpvRuntime.cjs');
@@ -3219,6 +3221,9 @@ function focusMainWindow() {
     return;
   }
 
+  // Asked for after a hide that still waits for macOS to leave full screen: that hide is off.
+  macFullScreenHideDeferrer.cancel();
+
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
   }
@@ -3236,6 +3241,8 @@ function hideMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return false;
   }
+
+  macFullScreenHideDeferrer.cancel();
 
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
@@ -6675,6 +6682,7 @@ app.on('window-all-closed', () => {
 let isQuitHeldForAccounts = false;
 
 app.on('before-quit', (event) => {
+  macFullScreenHideDeferrer.cancel();
   // Work of a source mod that must not be cut off (its api.onBeforeQuit, through modSystem.prepareQuit): a
   // token renewal whose answer is not stored yet, as the next run may not be able to use the token it
   // replaces; a web sign-in under way, whose ended browser leaves a folder holding a whole sign-in session
@@ -7459,6 +7467,73 @@ ipcMain.handle('window-minimize', firstParty('window-minimize', () => {
   return true;
 }));
 
+// The 显示/隐藏主界面 command. Not the tray item's toggleMainWindowVisibility: see mainWindowToggle.cjs.
+const performMainWindowToggleHideOrMinimize = (action, win, inFront) => {
+  if (action === 'hide') {
+    // Windows leaves a hidden window in the foreground, with the keyboard going nowhere; letting go
+    // of the focus first gives it back to the program underneath. Skip when the window was not in
+    // the foreground (e.g. an always-on-top overlay), so the active program keeps focus.
+    if (process.platform === 'win32' && inFront) {
+      win.blur();
+    }
+    return hideMainWindow();
+  }
+  if (action === 'minimize') {
+    win.minimize();
+    refreshTrayMenu();
+    return true;
+  }
+  return false;
+};
+
+const macFullScreenHideDeferrer = createMacFullScreenHideDeferrer({
+  getWindow: () => mainWindow,
+  isWallpaperMode: isWallpaperModeEnabled,
+  performAction: (action, win) => {
+    performMainWindowToggleHideOrMinimize(action, win, false);
+  },
+});
+
+ipcMain.handle('window-toggle-visibility', firstParty('window-toggle-visibility', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    macFullScreenHideDeferrer.cancel();
+    return false;
+  }
+
+  const ozonePlatform = resolveLinuxOzonePlatform({ ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') });
+  const inFront = isWindowInFront(mainWindow);
+  const alwaysOnTop = windowAlwaysOnTopSupported && mainWindow.isAlwaysOnTop();
+  const action = resolveMainWindowToggle({
+    wallpaperMode: isWallpaperModeEnabled(),
+    visible: isMainWindowVisible(),
+    inFront,
+    alwaysOnTop,
+    canRaise: ozonePlatform !== 'wayland',
+    hasTray: Boolean(appTray),
+    skipTaskbar: mainWindowSkipTaskbarEnabled && isSkipTaskbarEffective({ platform: process.platform, ozonePlatform }),
+  });
+
+  if (action === 'show') {
+    macFullScreenHideDeferrer.cancel();
+    if (process.platform === 'darwin') {
+      app.focus({ steal: true });
+    }
+    focusMainWindow();
+    return true;
+  }
+
+  if (action === 'hide' || action === 'minimize') {
+    if (process.platform === 'darwin' && macFullScreenHideDeferrer.mustWait(mainWindow)) {
+      return macFullScreenHideDeferrer.defer(mainWindow, action);
+    }
+    macFullScreenHideDeferrer.cancel();
+    return performMainWindowToggleHideOrMinimize(action, mainWindow, inFront);
+  }
+
+  macFullScreenHideDeferrer.cancel();
+  return false;
+}));
+
 ipcMain.handle('window-toggle-maximize', firstParty('window-toggle-maximize', () => {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return false;
@@ -7838,7 +7913,7 @@ const getGlobalShortcutController = () => {
       // is undecided until it can be tried on a Mac.
       onTrigger: (accelerator) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('global-shortcut-triggered', accelerator);
+          mainWindow.webContents.send('global-shortcut-triggered', accelerator, performance.now());
         }
       },
     });

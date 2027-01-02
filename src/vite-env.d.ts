@@ -964,6 +964,8 @@ declare global {
       /** 扫码登录失败后的主动自检（electron/loginSelfCheck.cjs）。 */
       runLoginSelfCheck?: (providerId: string) => Promise<import('./types/onlineMusic').LoginSelfCheckResult | null>;
       minimizeWindow: () => Promise<boolean>;
+      /** Brings the main window to the front, or hides it when it already has the focus. False in wallpaper mode. */
+      toggleMainWindowVisibility: () => Promise<boolean>;
       toggleMaximizeWindow: () => Promise<boolean>;
       toggleFullscreenWindow: () => Promise<boolean>;
       closeWindow: () => Promise<boolean>;
@@ -1022,7 +1024,7 @@ declare global {
       /** 'portal' on native Wayland, where the desktop binds the keys. */
       getGlobalShortcutBackend: () => Promise<'native' | 'portal'>;
       setGlobalShortcuts: (accelerators: string[]) => Promise<{ backend: 'native' | 'portal'; results: Array<{ accelerator: string; registered: boolean }> }>;
-      onGlobalShortcut: (callback: (accelerator: string) => void) => () => void;
+      onGlobalShortcut: (callback: (accelerator: string, triggeredAt?: number) => void) => () => void;
       updateTaskbarControls: (state: ElectronTaskbarControlState) => Promise<boolean>;
       onTaskbarControl: (callback: (action: ElectronTaskbarControlAction) => void) => () => void;
       openRemoteControl: () => Promise<boolean>;

@@ -284,7 +284,7 @@ export const useCommandPalette = ({
         void command.execute('', liveContext);
     }, [openCommand, recordRecentCommand]);
 
-    // The desktop app's system-wide playback shortcuts. Asked against the live context like a pinned
+    // The desktop app's system-wide shortcuts. Asked against the live context like a pinned
     // command, but not recorded: volume and next track pressed dozens of times a day would push
     // everything else out of the palette's recent list and its ranking.
     // Mod commands bound there run through their palette entry like the host's (runGlobalShortcutCommand).

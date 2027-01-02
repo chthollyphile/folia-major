@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PORTAL_GLOBAL_SHORTCUTS } from '../../../src/components/command-palette/globalShortcuts/globalShortcutRules';
+import { GLOBAL_SHORTCUT_MAX_SLOTS } from '../../../src/stores/useInteractionSettingsStore';
 
 // test/unit/electron/globalShortcuts.test.ts
 // The main-process side of the global playback shortcuts: only accelerators with at least one
@@ -7,7 +9,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 type Answer = { backend: 'native' | 'portal'; results: Array<{ accelerator: string; registered: boolean }> };
 
-const { createGlobalShortcutController, usesGlobalShortcutsPortal } = require('../../../electron/globalShortcuts.cjs') as {
+const { MAX_SHORTCUTS, createGlobalShortcutController, usesGlobalShortcutsPortal } = require('../../../electron/globalShortcuts.cjs') as {
+    MAX_SHORTCUTS: number;
     createGlobalShortcutController: (options: {
         globalShortcut: { register: (accelerator: string, callback: () => void) => boolean; unregister: (accelerator: string) => void };
         onTrigger: (accelerator: string) => void;
@@ -65,6 +68,11 @@ describe('createGlobalShortcutController', () => {
             ],
         });
         expect(globalShortcut.register).toHaveBeenCalledTimes(5);
+    });
+
+    it('takes as many as the settings keep, and every command of the portal table', () => {
+        expect(MAX_SHORTCUTS).toBeGreaterThanOrEqual(GLOBAL_SHORTCUT_MAX_SLOTS);
+        expect(MAX_SHORTCUTS).toBeGreaterThanOrEqual(PORTAL_GLOBAL_SHORTCUTS.length);
     });
 
     it('reports a key the system refuses and keeps the others', () => {

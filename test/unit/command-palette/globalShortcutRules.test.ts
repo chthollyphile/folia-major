@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_PALETTE_COMMANDS } from '../../../src/components/command-palette/commandRegistry';
 import {
     commandForGlobalShortcut,
+    createGlobalShortcutHeldKeyGate,
     formatGlobalShortcutPart,
     GLOBAL_SHORTCUT_COMMAND_IDS,
     globalShortcutKeyLabels,
@@ -15,17 +16,19 @@ import {
     readGlobalShortcutKey,
     refuseGlobalShortcutChord,
     resolveActiveGlobalShortcuts,
+    resolveTriggeredGlobalShortcutCommand,
     toGlobalShortcutAccelerator,
 } from '../../../src/components/command-palette/globalShortcuts/globalShortcutRules';
 import {
     DEFAULT_GLOBAL_SHORTCUT_MODIFIERS,
+    GLOBAL_SHORTCUT_MAX_SLOTS,
     type GlobalShortcutBinding,
     type GlobalShortcutModifier,
 } from '../../../src/stores/useInteractionSettingsStore';
 import { isMacPlatform } from '../../../src/utils/platform';
 
 // test/unit/command-palette/globalShortcutRules.test.ts
-// Which system-wide shortcuts the desktop app registers: playback commands only, modifiers of the
+// Which system-wide shortcuts the desktop app registers: playback commands and the main window's show/hide, modifiers of the
 // listener's choice but never none, Shift alone, one modifier with anything but a function key, the sets
 // that type characters, or a combination a desktop holds; letters, digits, F1–F24, Space and the
 // navigation keys; never one combination twice. Mod commands (Folium 1.7 `globalShortcut`) come in as
@@ -39,15 +42,19 @@ const MOD_PING = 'folium:sample:ping';
 const MOD_EXPORT = 'folium:sample:export';
 
 describe('GLOBAL_SHORTCUT_COMMAND_IDS', () => {
-    it('names only registered playback commands that run without input or a surface', () => {
+    it('names only registered commands that run without input or a surface', () => {
         for (const id of GLOBAL_SHORTCUT_COMMAND_IDS) {
             const command = COMMAND_PALETTE_COMMANDS.find(entry => entry.id === id);
             expect(command, id).toBeDefined();
-            expect(command?.group, id).toBe('playback');
             expect(command?.scope, id).toBeUndefined();
             expect(command?.requiresInput, id).toBeFalsy();
             expect(command?.surface, id).toBeUndefined();
         }
+    });
+
+    it('holds the playback controls, and nothing else but showing or hiding the window', () => {
+        const others = GLOBAL_SHORTCUT_COMMAND_IDS.filter(id => COMMAND_PALETTE_COMMANDS.find(entry => entry.id === id)?.group !== 'playback');
+        expect(others).toEqual(['desktop-toggle-main-window']);
     });
 
     it('leaves out like, which toggles where a background press cannot see the result', () => {
@@ -365,6 +372,13 @@ describe('resolveActiveGlobalShortcuts', () => {
         ]);
     });
 
+    it('registers slots past the first five, up to the most there may be', () => {
+        const bindings: GlobalShortcutBinding[] = [...'abcdefghijklmnopqrstu'].map(key => ({ key, modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' }));
+        const active = resolveActiveGlobalShortcuts(bindings, undefined, 'windows');
+        expect(active).toHaveLength(GLOBAL_SHORTCUT_MAX_SLOTS);
+        expect(active[GLOBAL_SHORTCUT_MAX_SLOTS - 1]).toEqual({ slot: 19, accelerator: 'Control+Alt+Shift+T', commandId: 'desktop-toggle-main-window' });
+    });
+
     it('keeps two slots that hold the same key with different modifiers', () => {
         const bindings = empty();
         bindings[0] = bind('p', 'playback-toggle', ['control', 'shift']);
@@ -438,6 +452,65 @@ describe('commandForGlobalShortcut', () => {
         const active = resolveActiveGlobalShortcuts(bindings);
         expect(commandForGlobalShortcut(active, 'Control+Shift+P')).toBe('playback-toggle');
         expect(commandForGlobalShortcut(active, 'Control+Shift+N')).toBeNull();
+    });
+});
+
+describe('createGlobalShortcutHeldKeyGate and resolveTriggeredGlobalShortcutCommand', () => {
+    it('gates held repeats and quick double taps per accelerator without swallowing another shortcut', () => {
+        const isNewPress = createGlobalShortcutHeldKeyGate();
+        expect(isNewPress('Control+Alt+Shift+W', 1000)).toBe(true);
+        // Switching to a second accelerator within 600ms is not swallowed.
+        expect(isNewPress('Control+Shift+W', 1100)).toBe(true);
+        // Same accelerator held across many repeats counts as one press.
+        expect(isNewPress('Control+Alt+Shift+W', 1500)).toBe(false);
+        let time = 1500;
+        for (let repeat = 0; repeat < 40; repeat += 1) {
+            time += 33;
+            expect(isNewPress('Control+Alt+Shift+W', time)).toBe(false);
+        }
+        // Next press >= 600ms after the last repeat gets through.
+        expect(isNewPress('Control+Alt+Shift+W', time + 600)).toBe(true);
+    });
+
+    it('uses the trigger timestamp rather than delivery time when background throttling batches messages', () => {
+        const localNow = () => 9999;
+        const isNewPress = createGlobalShortcutHeldKeyGate({ now: localNow });
+        // Held key burst delivered all at once at local t=9999: only the first fires.
+        expect(isNewPress('Control+Alt+Shift+W', 1000)).toBe(true);
+        expect(isNewPress('Control+Alt+Shift+W', 1500)).toBe(false);
+        expect(isNewPress('Control+Alt+Shift+W', 1533)).toBe(false);
+        // Two distinct presses 700ms apart delivered together at local t=9999: both fire.
+        expect(isNewPress('Control+Shift+W', 2000)).toBe(true);
+        expect(isNewPress('Control+Shift+W', 2700)).toBe(true);
+    });
+
+    it('falls back to the local monotonic clock when triggeredAt is absent', () => {
+        let now = 100;
+        const isNewPress = createGlobalShortcutHeldKeyGate({ now: () => now });
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(true);
+        now = 400;
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(false);
+        now = 1000;
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(true);
+    });
+
+    it('only applies the held-key gate to desktop-toggle-main-window, leaving volume repeats untouched', () => {
+        const bindings = empty();
+        bindings[0] = { key: 'w', modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' };
+        bindings[1] = { key: 'h', modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' };
+        bindings[2] = { key: 'u', modifiers: [...TRIO], commandId: 'playback-volume-up' };
+        const active = resolveActiveGlobalShortcuts(bindings);
+        const isNewPress = createGlobalShortcutHeldKeyGate();
+
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1000, isNewPress)).toBe('desktop-toggle-main-window');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1200, isNewPress)).toBeNull();
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+H', 1250, isNewPress)).toBe('desktop-toggle-main-window');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1800, isNewPress)).toBe('desktop-toggle-main-window');
+
+        // Volume keys repeat freely at 33ms intervals.
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1000, isNewPress)).toBe('playback-volume-up');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1033, isNewPress)).toBe('playback-volume-up');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1066, isNewPress)).toBe('playback-volume-up');
     });
 });
 

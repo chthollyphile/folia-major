@@ -1,5 +1,5 @@
 // electron/globalShortcuts.cjs
-// The system-wide playback shortcuts. The renderer decides which keys run which commands
+// The system-wide shortcuts. The renderer decides which keys run which commands
 // (src/components/command-palette/globalShortcuts); this side only registers the accelerators it is
 // handed, reports which ones the system refused, and tells the main window which one was pressed.
 //
@@ -17,8 +17,8 @@ const NAMED_KEYS = new Set([
   'Space', 'Tab', 'Return', 'Backspace', 'Delete', 'Insert',
   'Up', 'Down', 'Left', 'Right', 'Home', 'End', 'PageUp', 'PageDown',
 ]);
-/** Five chosen keys natively; on the Wayland portal every playback command, eight today. */
-const MAX_SHORTCUTS = 10;
+/** No fewer than the settings keep (GLOBAL_SHORTCUT_MAX_SLOTS), nor than the commands on the Wayland portal. */
+const MAX_SHORTCUTS = 20;
 
 /** Whether a value is an accelerator this app registers: at least one modifier and one key on the list. */
 function isAccelerator(value) {
@@ -128,6 +128,7 @@ function createGlobalShortcutController({ globalShortcut, onTrigger, backend }) 
 }
 
 module.exports = {
+  MAX_SHORTCUTS,
   createGlobalShortcutController,
   usesGlobalShortcutsPortal,
 };

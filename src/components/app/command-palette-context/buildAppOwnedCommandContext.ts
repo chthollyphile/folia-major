@@ -111,12 +111,17 @@ export const buildPlaybackCommandContext = (
     };
 };
 
+const toggleMainWindowVisibility = async (): Promise<boolean> => (
+    await window.electron?.toggleMainWindowVisibility() ?? false
+);
+
 export const buildNavigationCommandContext = (
     deps: NavigationCommandContextDeps,
 ): CommandPaletteContext['navigation'] => ({
     ...deps,
     locatePlayingSongOnWall,
     locatePlayingSong,
+    toggleMainWindowVisibility,
     isWallpaperMode: useDesktopSettingsStore.getState().wallpaperMode,
     isWindowAlwaysOnTopSupported: useDesktopSettingsStore.getState().windowAlwaysOnTopSupported,
 });

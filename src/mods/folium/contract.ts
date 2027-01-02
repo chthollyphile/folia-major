@@ -867,7 +867,7 @@ export interface FoliumCommandDef {
     params?: FoliumSetting[];
     /**
      * Folium 1.7: offer this command in Settings → Global shortcuts (desktop app), listed after the host's
-     * playback commands under the mod's name. The user presses the combination there (modifiers of their
+     * commands under the mod's name. The user presses the combination there (modifiers of their
      * choice, within the host's rules against combinations other programs surely use, plus a letter, a digit, F1–F24, Space, Tab, Enter, Backspace, Delete or one of the navigation keys);
      * the mod never sees or chooses one.
      * Only for commands without `params`, since a key press cannot fill a form: the host ignores the flag on a
@@ -875,7 +875,7 @@ export interface FoliumCommandDef {
      * `folium.ui.toast` when the press needs feedback; a throw is recorded against the mod like any failed
      * command. While the mod is stopped or disabled the binding is kept but its combination is not registered,
      * and it comes back when the command is registered again. Not offered on native Wayland, where the
-     * desktop's shortcut portal takes a fixed list of the host's playback commands. Needs no permission:
+     * desktop's shortcut portal takes a fixed list of the host's commands. Needs no permission:
      * binding a combination in Settings is the user's consent.
      */
     globalShortcut?: boolean;

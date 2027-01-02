@@ -1,7 +1,7 @@
 import {
     DEFAULT_GLOBAL_SHORTCUT_MODIFIERS,
     GLOBAL_SHORTCUT_MODIFIER_IDS,
-    GLOBAL_SHORTCUT_SLOTS,
+    GLOBAL_SHORTCUT_MAX_SLOTS,
     type GlobalShortcutBinding,
     type GlobalShortcutModifier,
 } from '../../../stores/useInteractionSettingsStore';
@@ -21,7 +21,7 @@ import { isMacPlatform, runsOnWindows } from '../../../utils/platform';
 // key, which the settings say next to any combination other than the default trio with a letter or
 // digit. What this cannot see: layouts whose AltGr types characters with Shift (Polish Ą and the like).
 //
-// Besides the host's playback commands, mods may offer commands (Folium 1.7 `globalShortcut`). Which
+// Besides the host's commands, mods may offer commands (Folium 1.7 `globalShortcut`). Which
 // of those exist right now is handed in by the caller as a set of ids, so this file stays pure and
 // does not read the mod registry: a binding to a mod command that is not registered at the moment
 // (mod disabled, stopped, or still starting) is kept in storage and simply not registered.
@@ -85,8 +85,8 @@ const KEY_LABELS: Record<string, string> = { ...NAMED_KEYS, enter: 'Enter' };
 const FUNCTION_KEY_PATTERN = /^f(?:[1-9]|1[0-9]|2[0-4])$/;
 
 /**
- * Only playback controls: a system-wide key is pressed while another program has the screen, so it
- * may only do what makes sense without looking at Folia. Like is left out on purpose: it toggles,
+ * Playback controls, and showing or hiding the window: a system-wide key is pressed while another
+ * program has the screen, so it may only do what makes sense without looking at Folia. Like is left out on purpose: it toggles,
  * and its result is shown only inside the window, so a press in the background could quietly take
  * a song back out of the favourites.
  */
@@ -99,13 +99,14 @@ export const GLOBAL_SHORTCUT_COMMAND_IDS: ReadonlyArray<string> = [
     'playback-mute',
     'playback-loop',
     'playback-shuffle',
+    'desktop-toggle-main-window',
 ];
 
 /** No mod commands: the default for callers that only deal with the host's list. */
 export const NO_MOD_GLOBAL_SHORTCUT_COMMANDS: ReadonlySet<string> = new Set();
 
 /**
- * Whether a command may be bound and run by a system-wide key: one of the host's playback commands,
+ * Whether a command may be bound and run by a system-wide key: one of the host's commands,
  * or one of the mod commands registered right now with `globalShortcut` and no params
  * (`modCommandIds`, the command palette ids of those commands).
  */
@@ -413,7 +414,38 @@ export const PORTAL_GLOBAL_SHORTCUTS: ReadonlyArray<ActiveGlobalShortcut> = ([
     ['m', 'playback-mute'],
     ['l', 'playback-loop'],
     ['s', 'playback-shuffle'],
+    ['w', 'desktop-toggle-main-window'],
 ] as const).map(([key, commandId], slot) => ({ slot, accelerator: toGlobalShortcutAccelerator(key), commandId }));
+
+/** Commands that flip window visibility instead of repeating while a key is held. */
+export const HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS: ReadonlySet<string> = new Set([
+    'desktop-toggle-main-window',
+]);
+
+/** Longer than the wait before a held key starts repeating (Windows: half a second unless changed). */
+export const GLOBAL_SHORTCUT_HELD_KEY_GAP_MS = 600;
+
+/**
+ * Tells a new press from a held key, tracked per accelerator so switching to a second shortcut is
+ * never swallowed by the first. Callers pass the monotonic timestamp captured when the main process
+ * received the key (`performance.now()`), so triggers bunched up by background throttling still keep
+ * their real spacing; falls back to the local monotonic clock when absent.
+ */
+export const createGlobalShortcutHeldKeyGate = ({
+    now = () => performance.now(),
+    gapMs = GLOBAL_SHORTCUT_HELD_KEY_GAP_MS,
+}: {
+    now?: () => number;
+    gapMs?: number;
+} = {}) => {
+    const lastByAccelerator = new Map<string, number>();
+    return (accelerator: string, triggeredAt?: number): boolean => {
+        const time = typeof triggeredAt === 'number' && Number.isFinite(triggeredAt) ? triggeredAt : now();
+        const last = lastByAccelerator.get(accelerator);
+        lastByAccelerator.set(accelerator, time);
+        return last === undefined || time - last >= gapMs;
+    };
+};
 
 /**
  * The command a pressed accelerator runs, or null when no current binding has it. The command is
@@ -427,6 +459,28 @@ export const commandForGlobalShortcut = (
 ): string | null => {
     const commandId = active.find(shortcut => shortcut.accelerator === accelerator)?.commandId ?? null;
     return commandId && isGlobalShortcutCommand(commandId, modCommandIds) ? commandId : null;
+};
+
+/**
+ * Resolves a global shortcut trigger and gates held-key repeats only for commands in
+ * `HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS`, returning the command id to execute or null when
+ * unbound or swallowed as a held repeat.
+ */
+export const resolveTriggeredGlobalShortcutCommand = (
+    active: ReadonlyArray<ActiveGlobalShortcut>,
+    accelerator: string,
+    triggeredAt: number | undefined,
+    isNewPress: (accelerator: string, triggeredAt?: number) => boolean,
+    modCommandIds: ReadonlySet<string> = NO_MOD_GLOBAL_SHORTCUT_COMMANDS,
+): string | null => {
+    const commandId = commandForGlobalShortcut(active, accelerator, modCommandIds);
+    if (!commandId) {
+        return null;
+    }
+    if (HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS.has(commandId) && !isNewPress(accelerator, triggeredAt)) {
+        return null;
+    }
+    return commandId;
 };
 
 /**
@@ -444,7 +498,7 @@ export const resolveActiveGlobalShortcuts = (
 ): ActiveGlobalShortcut[] => {
     const active: ActiveGlobalShortcut[] = [];
     const seen = new Set<string>();
-    bindings.slice(0, GLOBAL_SHORTCUT_SLOTS).forEach((binding, slot) => {
+    bindings.slice(0, GLOBAL_SHORTCUT_MAX_SLOTS).forEach((binding, slot) => {
         const { key, commandId } = binding;
         if (!key || !commandId || refuseCombination(key, binding.modifiers, system)) {
             return;

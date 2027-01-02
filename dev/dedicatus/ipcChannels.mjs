@@ -150,6 +150,7 @@ export const IPC_CHANNELS = {
     'window-is-fullscreen': { level: 'first-party', why: '现状：有来源校验' },
     'window-is-maximized': { level: 'any', why: '只读主窗口是否最大化' },
     'window-minimize': { level: 'first-party', why: '操作主窗口（firstParty）' },
+    'window-toggle-visibility': { level: 'first-party', why: '显示或隐藏主窗口（firstParty）' },
     'window-playback-handoff-consume': { level: 'first-party', why: '现状：有来源校验' },
     'window-playback-handoff-submit': { level: 'first-party', why: '现状：有来源校验' },
     'window-set-always-on-top': { level: 'first-party', why: '现状：有来源校验' },

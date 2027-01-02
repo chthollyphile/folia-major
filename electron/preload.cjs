@@ -230,6 +230,7 @@ contextBridge.exposeInMainWorld('electron', {
     getLoginDiagnostics: (providerId) => ipcRenderer.invoke('get-login-diagnostics', providerId),
     runLoginSelfCheck: (providerId) => ipcRenderer.invoke('run-login-self-check', providerId),
     minimizeWindow: () => ipcRenderer.invoke('window-minimize'),
+    toggleMainWindowVisibility: () => ipcRenderer.invoke('window-toggle-visibility'),
     toggleMaximizeWindow: () => ipcRenderer.invoke('window-toggle-maximize'),
     toggleFullscreenWindow: () => ipcRenderer.invoke('window-toggle-fullscreen'),
     closeWindow: () => ipcRenderer.invoke('window-close'),
@@ -311,7 +312,7 @@ contextBridge.exposeInMainWorld('electron', {
     getGlobalShortcutBackend: () => ipcRenderer.invoke('global-shortcuts-backend'),
     setGlobalShortcuts: (accelerators) => ipcRenderer.invoke('global-shortcuts-set', accelerators),
     onGlobalShortcut: (callback) => {
-        const listener = (_event, accelerator) => callback(accelerator);
+        const listener = (_event, accelerator, triggeredAt) => callback(accelerator, triggeredAt);
         ipcRenderer.on('global-shortcut-triggered', listener);
         return () => ipcRenderer.removeListener('global-shortcut-triggered', listener);
     },

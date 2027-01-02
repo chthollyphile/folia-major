@@ -21,8 +21,11 @@ const CUSTOM_SHORTCUT_COMMAND_KEY = 'custom_shortcut_command';
 const GLOBAL_SHORTCUT_BINDINGS_KEY = 'global_shortcut_bindings';
 const GLOBAL_SHORTCUT_PORTAL_KEY = 'global_shortcut_portal_enabled';
 
-/** How many system-wide shortcuts there are. The settings rows and the registering hook use the same count. */
-export const GLOBAL_SHORTCUT_SLOTS = 5;
+/** How many system-wide shortcuts the list starts with. Older versions kept exactly this many. */
+export const GLOBAL_SHORTCUT_DEFAULT_SLOTS = 5;
+
+/** How many there may be at most: every one is a combination taken from all other programs. */
+export const GLOBAL_SHORTCUT_MAX_SLOTS = 20;
 
 /** The modifiers a system-wide shortcut may hold, in the order they are shown. */
 export const GLOBAL_SHORTCUT_MODIFIER_IDS = ['control', 'alt', 'shift', 'meta'] as const;
@@ -52,7 +55,7 @@ export type GlobalShortcutBinding = {
     commandId: string | null;
 };
 
-const EMPTY_BINDING: GlobalShortcutBinding = { key: null, modifiers: [...DEFAULT_GLOBAL_SHORTCUT_MODIFIERS], commandId: null };
+const emptyBinding = (): GlobalShortcutBinding => ({ key: null, modifiers: [...DEFAULT_GLOBAL_SHORTCUT_MODIFIERS], commandId: null });
 
 /** A key id as stored: a letter, a digit, `f1`–`f24`, or one of the named keys (`space`, `backspace`, …). */
 const KEY_ID_PATTERN = /^[a-z0-9]+$/;
@@ -67,7 +70,8 @@ const readShortcutLetter = (): string | null => {
     return /^[a-z]$/.test(stored) ? stored : null;
 };
 
-/** Always exactly GLOBAL_SHORTCUT_SLOTS entries; anything unreadable is an empty slot. */
+/** As many entries as were stored, up to the most there may be; the starting list when none were. An
+ * unreadable entry is an empty slot. */
 const readGlobalShortcutBindings = (): GlobalShortcutBinding[] => {
     let stored: unknown = null;
     try {
@@ -75,9 +79,11 @@ const readGlobalShortcutBindings = (): GlobalShortcutBinding[] => {
     } catch {
         stored = null;
     }
-    const entries = Array.isArray(stored) ? stored : [];
-    return Array.from({ length: GLOBAL_SHORTCUT_SLOTS }, (_, slot) => {
-        const entry = entries[slot] as { key?: unknown; modifiers?: unknown; commandId?: unknown } | null | undefined;
+    const entries: unknown[] = Array.isArray(stored) && stored.length > 0
+        ? stored.slice(0, GLOBAL_SHORTCUT_MAX_SLOTS)
+        : Array.from({ length: GLOBAL_SHORTCUT_DEFAULT_SLOTS }, () => null);
+    return entries.map((stored) => {
+        const entry = stored as { key?: unknown; modifiers?: unknown; commandId?: unknown } | null | undefined;
         const key = typeof entry?.key === 'string' && KEY_ID_PATTERN.test(entry.key) ? entry.key : null;
         // A binding stored before the modifiers could be chosen had none written down.
         const modifiers = Array.isArray(entry?.modifiers)
@@ -97,6 +103,13 @@ const writeString = (key: string, value: string | null) => {
     } else {
         localStorage.removeItem(key);
     }
+};
+
+/** The starting list with nothing in it is what reading nothing gives, so nothing is kept for it. */
+const writeGlobalShortcutBindings = (bindings: GlobalShortcutBinding[]) => {
+    const untouched = bindings.length === GLOBAL_SHORTCUT_DEFAULT_SLOTS
+        && !bindings.some(binding => binding.key || binding.commandId);
+    writeString(GLOBAL_SHORTCUT_BINDINGS_KEY, untouched ? null : JSON.stringify(bindings));
 };
 
 export type InteractionSettingsState = {
@@ -129,6 +142,10 @@ export type InteractionSettingsState = {
     setCustomShortcutLetter: (letter: string | null) => void;
     setCustomShortcutCommandId: (commandId: string | null) => void;
     setGlobalShortcutBinding: (slot: number, patch: Partial<GlobalShortcutBinding>) => void;
+    /** Adds an empty slot at the end, unless there are GLOBAL_SHORTCUT_MAX_SLOTS already. */
+    addGlobalShortcutBinding: () => void;
+    /** Takes a slot out of the list, its binding with it; the last one left stays. */
+    removeGlobalShortcutBinding: (slot: number) => void;
     setGlobalShortcutPortalEnabled: (enable: boolean) => void;
 };
 
@@ -168,7 +185,7 @@ export const useInteractionSettingsStore = create<InteractionSettingsState>((set
         set({ customShortcutCommandId: commandId });
     },
     setGlobalShortcutBinding: (slot, patch) => set((state) => {
-        if (slot < 0 || slot >= GLOBAL_SHORTCUT_SLOTS) {
+        if (!state.globalShortcutBindings[slot]) {
             return state;
         }
         const key = patch.key === undefined ? undefined : (patch.key && KEY_ID_PATTERN.test(patch.key.toLowerCase()) ? patch.key.toLowerCase() : null);
@@ -176,7 +193,6 @@ export const useInteractionSettingsStore = create<InteractionSettingsState>((set
         const bindings = state.globalShortcutBindings.map((binding, index) => (
             index === slot
                 ? {
-                    ...EMPTY_BINDING,
                     ...binding,
                     ...patch,
                     ...(key === undefined ? {} : { key }),
@@ -184,7 +200,23 @@ export const useInteractionSettingsStore = create<InteractionSettingsState>((set
                 }
                 : binding
         ));
-        writeString(GLOBAL_SHORTCUT_BINDINGS_KEY, bindings.some(binding => binding.key || binding.commandId) ? JSON.stringify(bindings) : null);
+        writeGlobalShortcutBindings(bindings);
+        return { globalShortcutBindings: bindings };
+    }),
+    addGlobalShortcutBinding: () => set((state) => {
+        if (state.globalShortcutBindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS) {
+            return state;
+        }
+        const bindings = [...state.globalShortcutBindings, emptyBinding()];
+        writeGlobalShortcutBindings(bindings);
+        return { globalShortcutBindings: bindings };
+    }),
+    removeGlobalShortcutBinding: (slot) => set((state) => {
+        if (state.globalShortcutBindings.length <= 1 || !state.globalShortcutBindings[slot]) {
+            return state;
+        }
+        const bindings = state.globalShortcutBindings.filter((_, index) => index !== slot);
+        writeGlobalShortcutBindings(bindings);
         return { globalShortcutBindings: bindings };
     }),
     setGlobalShortcutPortalEnabled: (enable) => {
