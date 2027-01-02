@@ -9,6 +9,7 @@ import { keepLettersReady, makeLetters } from './letters';
 import { createOutliner } from './outline';
 import { makePalette, paint } from './palette';
 import { chase, makeRunner, routeThrough, type Waypoint } from './runner';
+import { makeSculpture, roundsOf } from './sculpture';
 import { makeSparks, scatterSparks } from './sparks';
 import { hearTones } from './tones';
 
@@ -39,6 +40,9 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
     const verses = new Map<number, ReturnType<typeof makeLetters>>();
     const runner = makeRunner(palette, camera.shared);
     lights.add(...runner.meshes);
+    const sculptures = new Map<number, ReturnType<typeof makeSculpture>>();
+    const uncut = makeSculpture(palette, camera.behind, runner.tones, null, 1);
+    glass.add(uncut.mesh);
     const outliner = createOutliner(renderer);
     const ready = keepLettersReady(palette, camera.behindWords);
     solids.add(ready);
@@ -52,6 +56,8 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
     const clear = () => {
         for (const verse of verses.values()) verse.dispose();
         verses.clear();
+        for (const sculpture of sculptures.values()) sculpture.dispose();
+        sculptures.clear();
         routed = -1;
     };
 
@@ -84,7 +90,8 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
         const wanted = new Map(showText ? nearby.filter(at => scenes[at].verse >= 0).map(at => [scenes[at].verse, at]) : []);
         const made = new Map([...wanted.keys()].map(key => [key, verseOf(key)]));
         if (routed !== index) {
-            route = nearby.flatMap(at => routeThrough(scenes, at, made.get(scenes[at].verse)?.meetings ?? []));
+            route = nearby.flatMap(at => routeThrough(scenes, at,
+                scenes[at].verse < 0 ? roundsOf(scenes[at], view.aspect) : made.get(scenes[at].verse)?.meetings ?? []));
             routed = index;
         }
         hearTones(audioBands, runner.tones);
@@ -155,6 +162,25 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
             verse.dispose();
             verses.delete(key);
         }
+        for (const at of nearby) {
+            if (scenes[at].verse >= 0) continue;
+            const scene = scenes[at];
+            let sculpture = sculptures.get(at);
+            if (!sculpture) {
+                sculpture = makeSculpture(palette, camera.behind, runner.tones, scene, view.aspect);
+                sculptures.set(at, sculpture);
+                glass.add(sculpture.mesh);
+            }
+            sculpture.mesh.position.copy(scene.origin);
+            sculpture.mesh.rotation.y = scene.yaw;
+            const here = scene.launch <= time && (at === index || rush > 0);
+            sculpture.draw(here ? blastAge(scene, time) : 0, staticMode ? scene.end : time, lingering(scenes, at, time));
+        }
+        for (const [at, sculpture] of sculptures) {
+            if (nearby.includes(at) && scenes[at].verse < 0) continue;
+            sculpture.dispose();
+            sculptures.delete(at);
+        }
         camera.render(solids, glass, lights, view);
     };
 
@@ -163,6 +189,8 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
         if (!scenes.length || props.lines !== next.lines || props.duration !== next.duration) {
             scenes = planJourney(next.lines, next.duration);
             routed = -1;
+            for (const sculpture of sculptures.values()) sculpture.dispose();
+            sculptures.clear();
         }
         const nextLook = [resolveThemeFontWeight(theme, 600), resolveThemeFontStack(theme), next.lyricsFontScale, lyricColorRevision(theme),
             JSON.stringify(theme.wordColors ?? [])].join('|');
@@ -209,6 +237,7 @@ export const createScene = (host: HTMLDivElement, initial: VisualizerSharedProps
         }
         runner.dispose();
         outliner.dispose();
+        uncut.dispose();
         ready.geometry.dispose();
         ready.material.dispose();
         camera.dispose();

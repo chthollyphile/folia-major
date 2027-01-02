@@ -114,7 +114,69 @@ export const turnShader = `
     }
 `;
 
-/** Drawn over the finished picture, which it bends: one band of the spectrum at a time. */
+/** Broken or cut, all clear ice is the same: it bends the picture one band of the spectrum at a time. `vLit` is light from within. */
+export const glassShader = commonShader + `
+    uniform sampler2D joined, vapourMap, depthMap;
+    uniform vec2 clip;
+    uniform mat4 projectionMatrix;
+    uniform float age, shown, clear;
+    varying vec3 vWorld, vNormal, vBlast, vFacet, vBow;
+    varying float vDepth, vLit;
+    void main() {
+        vec2 uv = gl_FragCoord.xy/vec2(textureSize(joined,0));
+        float z = texture2D(depthMap,uv).r;
+        if (clip.x*clip.y/(clip.y-z*(clip.y-clip.x)) < vDepth) discard;
+        vec3 I = normalize(vWorld-cameraPosition);
+        // No broken pane is flat: the slight bow is what lets a reflection travel across it.
+        vec3 N = normalize(vNormal+vBow*mix(.34,.12,vFacet.y));
+        if (dot(N,I) > 0.) N = -N;
+        vec3 away = vWorld-vBlast;
+        float r = length(away);
+        vec3 L = -away/r;
+        float facing = max(dot(-I,N),0.);
+        float fresnel = .05+.95*pow(1.-facing,5.);
+        float ground = vFacet.y;
+        float light = (1.+pulse*.45)*9./(6.+r*r*.5);
+        vec3 seen = vec3(0.);
+        vec3 split = vec3(0.);
+        // Bending grows with the slope of the facet; the spread between bands grows with it.
+        float pull = mix(.10,.5,ground)*(.35+vFacet.z*5.);
+        for (int i=0;i<6;i++) {
+            float w = float(i);
+            float n = 1.27+.032*w*(1.+ground);
+            vec3 bent = refract(I,N,1./n);
+            vec2 shift = ((viewMatrix*vec4(bent-I,0.)).xy)*pull*(1.+w*.11)*vec2(projectionMatrix[0][0],projectionMatrix[1][1])/max(1.,vDepth);
+            vec3 through = texture2D(joined,uv+shift).rgb;
+            // Light that has crossed the piece and left by another facet: steeper, so further apart.
+            vec3 out_ = normalize(bent+N*(.34+.045*w)*(1.+ground));
+            vec3 glint = surroundings(out_,L);
+            seen += through*band(w);
+            split += glint*band(w);
+        }
+        vec3 mirror = surroundings(reflect(I,N),L);
+        float edge = 1.-smoothstep(0.,max(.02,fwidth(vFacet.x)*1.6),vFacet.x);
+        vec3 tone = mix(vec3(.84,.92,.98),vec3(.9,.95,.98),day);
+        vec3 colour = seen*tone*mix(.94,.7,ground)+split*mix(.3,.7,ground)*(.3+light*.9);
+        colour += mirror*min(1.,fresnel*1.2+.2);
+        // A cut edge gathers what runs inside the pane, and throws it out as a narrow spectrum.
+        float phase = dot(vWorld,vec3(1.3,2.1,-1.7))*1.1+dot(N,KEY)*3.+facing*4.;
+        vec3 rainbow = .5+.5*cos(6.283*(phase*.35+vec3(0.,.33,.67)));
+        colour += edge*(mix(core,rainbow*1.3,.5))*pow(.5+.5*sin(phase*2.7+vFacet.z*90.),2.)*(.08+.8*light)*mix(.85,.3,day);
+        colour += passing(vWorld,N)*(.1+edge*.9+ground*.5)*(1.-day*.6);
+        float within = vLit*(.16+ground*.5+edge*1.1);
+    // By day light cannot stand out against white vapour; a deeper blue does.
+    colour = mix(colour+mix(blaze,core,.35)*within,mix(colour,mix(blaze*.45,ink,.35),min(.85,vLit*.5+within*.9)),day);
+    float haze = 1.-exp(-max(0.,vDepth-10.)*.055);
+        vec3 back = texture2D(joined,uv).rgb;
+        // Behind the heart of the blast the vapour lies in front of the glass.
+        vec4 v = texture2D(vapourMap,uv);
+        if (dot(vBlast-cameraPosition,I) < dot(vWorld-cameraPosition,I)) colour = mix(v.rgb*.9,colour,v.a);
+        float near = smoothstep(.45,1.3,vDepth)*min(1.,age*3.)*(1.-haze*.75)*shown;
+        float a = texture2D(joined,uv).a;
+        gl_FragColor = vec4(mix(back,colour,near),clear > .5 ? max(a,near*(.16+fresnel+edge*.6+ground*.3)) : mix(a,blurOf(vDepth),smoothstep(0.,.3,near)));
+    }`;
+
+/** Drawn over the finished picture, which it bends. */
 export const makeDebris = (palette: Palette, behind: Record<string, THREE.IUniform>, geometry: THREE.BufferGeometry) => {
     const material = new THREE.ShaderMaterial({
         uniforms: { ...palette, ...behind, age: { value: 0 }, shown: { value: 1 } },
@@ -125,8 +187,9 @@ export const makeDebris = (palette: Palette, behind: Record<string, THREE.IUnifo
             attribute vec3 centre, facet;
             attribute vec4 spin;
             varying vec3 vWorld, vNormal, vBlast, vFacet, vBow;
-            varying float vDepth;
+            varying float vDepth, vLit;
             void main() {
+                vLit = 0.;
                 float angle = (age-1.)*spin.w;
                 vec3 p = centre*age + turnBy(position,spin.xyz,angle)*smoothstep(0.,.25,age);
                 vec4 world = modelMatrix*vec4(p,1.);
@@ -139,63 +202,7 @@ export const makeDebris = (palette: Palette, behind: Record<string, THREE.IUnifo
                 vDepth = -view.z;
                 gl_Position = projectionMatrix*view;
             }`,
-        fragmentShader: commonShader + `
-            uniform sampler2D joined, vapourMap, depthMap;
-            uniform vec2 clip;
-            uniform mat4 projectionMatrix;
-            uniform float age, shown, clear;
-            varying vec3 vWorld, vNormal, vBlast, vFacet, vBow;
-            varying float vDepth;
-            void main() {
-                vec2 uv = gl_FragCoord.xy/vec2(textureSize(joined,0));
-                float z = texture2D(depthMap,uv).r;
-                if (clip.x*clip.y/(clip.y-z*(clip.y-clip.x)) < vDepth) discard;
-                vec3 I = normalize(vWorld-cameraPosition);
-                // No broken pane is flat: the slight bow is what lets a reflection travel across it.
-                vec3 N = normalize(vNormal+vBow*mix(.34,.12,vFacet.y));
-                if (dot(N,I) > 0.) N = -N;
-                vec3 away = vWorld-vBlast;
-                float r = length(away);
-                vec3 L = -away/r;
-                float facing = max(dot(-I,N),0.);
-                float fresnel = .05+.95*pow(1.-facing,5.);
-                float ground = vFacet.y;
-                float light = (1.+pulse*.45)*9./(6.+r*r*.5);
-                vec3 seen = vec3(0.);
-                vec3 split = vec3(0.);
-                // Bending grows with the slope of the facet; the spread between bands grows with it.
-                float pull = mix(.10,.5,ground)*(.35+vFacet.z*5.);
-                for (int i=0;i<6;i++) {
-                    float w = float(i);
-                    float n = 1.27+.032*w*(1.+ground);
-                    vec3 bent = refract(I,N,1./n);
-                    vec2 shift = ((viewMatrix*vec4(bent-I,0.)).xy)*pull*(1.+w*.11)*vec2(projectionMatrix[0][0],projectionMatrix[1][1])/max(1.,vDepth);
-                    vec3 through = texture2D(joined,uv+shift).rgb;
-                    // Light that has crossed the piece and left by another facet: steeper, so further apart.
-                    vec3 out_ = normalize(bent+N*(.34+.045*w)*(1.+ground));
-                    vec3 glint = surroundings(out_,L);
-                    seen += through*band(w);
-                    split += glint*band(w);
-                }
-                vec3 mirror = surroundings(reflect(I,N),L);
-                float edge = 1.-smoothstep(0.,max(.02,fwidth(vFacet.x)*1.6),vFacet.x);
-                vec3 tone = mix(vec3(.84,.92,.98),vec3(.9,.95,.98),day);
-                vec3 colour = seen*tone*mix(.94,.7,ground)+split*mix(.3,.7,ground)*(.3+light*.9);
-                colour += mirror*min(1.,fresnel*1.2+.2);
-                // A cut edge gathers what runs inside the pane, and throws it out as a narrow spectrum.
-                float phase = dot(vWorld,vec3(1.3,2.1,-1.7))*1.1+dot(N,KEY)*3.+facing*4.;
-                vec3 rainbow = .5+.5*cos(6.283*(phase*.35+vec3(0.,.33,.67)));
-                colour += edge*(mix(core,rainbow*1.3,.5))*pow(.5+.5*sin(phase*2.7+vFacet.z*90.),2.)*(.08+.8*light)*mix(.85,.3,day);
-                colour += passing(vWorld,N)*(.1+edge*.9+ground*.5)*(1.-day*.6);
-                float haze = 1.-exp(-max(0.,vDepth-10.)*.055);
-                vec3 back = texture2D(joined,uv).rgb;
-                // Behind the heart of the blast the vapour lies in front of the glass.
-                vec4 v = texture2D(vapourMap,uv);
-                if (dot(vBlast-cameraPosition,I) < dot(vWorld-cameraPosition,I)) colour = mix(v.rgb*.9,colour,v.a);
-                float near = smoothstep(.45,1.3,vDepth)*min(1.,age*3.)*(1.-haze*.75)*shown;
-                float a = texture2D(joined,uv).a;
-                gl_FragColor = vec4(mix(back,colour,near),clear > .5 ? max(a,near*(.16+fresnel+edge*.6+ground*.3)) : mix(a,blurOf(vDepth),smoothstep(0.,.3,near)));
-            }`,
+        fragmentShader: glassShader,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;

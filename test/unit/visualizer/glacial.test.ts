@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { motionValue } from 'framer-motion';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { blocksVerse } from '../../../src/components/visualizer/glacial/debris';
-import { blastAge, FOV, lingering, MOVES, planJourney, runnerAt, sceneAt, STAND, toWorld, VERSE_Z } from '../../../src/components/visualizer/glacial/journey';
+import { blastAge, FORMS, FOV, lingering, MOVES, planJourney, runnerAt, sceneAt, STAND, toWorld, VERSE_Z } from '../../../src/components/visualizer/glacial/journey';
 import { along, chase, LEAD, routeThrough } from '../../../src/components/visualizer/glacial/runner';
 import { layoutVerse, type Word } from '../../../src/components/visualizer/glacial/verseLayout';
+import { roundsOf } from '../../../src/components/visualizer/glacial/sculpture';
 import { hearTones, TONES } from '../../../src/components/visualizer/glacial/tones';
 import { freezeTimeline } from '../../../src/components/visualizer/glacial/verseTiming';
 import { wordGroups } from '../../../src/components/visualizer/glacial/wordGroups';
@@ -92,9 +93,43 @@ describe('Glacial journey', () => {
         expect(scenes.filter(scene => scene.verse >= 0).map(scene => scene.verse)).toEqual([0, 2]);
         expect(scenes[0]).toMatchObject({ verse: -1, start: 0 });
         expect(scenes.every((scene, i) => !i || scene.start >= scenes[i - 1].start)).toBe(true);
-        expect(planJourney([], 30).length).toBeGreaterThan(2);
-        expect(planJourney([])).toHaveLength(1);
-        expect(planJourney([], 100000).length).toBeLessThan(60);
+        const between = scenes.filter(scene => scene.start > 15 && scene.start < 40);
+        expect(between.length).toBeGreaterThan(1);
+        expect(between.every(scene => scene.verse === -1 && scene.end - scene.start > 3.5)).toBe(true);
+        expect(planJourney([line(0, 4), line(7, 9)]).slice(0, 2).map(scene => scene.verse)).toEqual([0, 1]);
+    });
+
+    it('goes on for as long as the music does, whether or not its length is known', () => {
+        const unknown = planJourney([]);
+        expect(unknown[sceneAt(unknown, 900)].end - 900).toBeLessThan(10);
+        expect(planJourney([], 7200).at(-1)?.end).toBeGreaterThanOrEqual(7200);
+        // Learning the length must not move the picture.
+        for (const lines of [[], [line(3, 6)]]) {
+            const before = planJourney(lines);
+            const after = planJourney(lines, 245);
+            expect(runnerAt(after, 200).position.distanceTo(runnerAt(before, 200).position)).toBe(0);
+        }
+        const forms = unknown.map(scene => scene.form);
+        expect(new Set(forms)).toEqual(new Set(FORMS));
+        expect(forms.every((form, i) => !i || form !== forms[i - 1])).toBe(true);
+    });
+
+    it('sets every needle of a break in place within its picture, the runner going round to the end', () => {
+        const scenes = planJourney([], 120).slice(0, 12);
+        const view = new PerspectiveCamera(FOV, 1, 0.1, 200);
+        for (const aspect of [0.5, 1.78]) for (const scene of scenes) {
+            const rounds = roundsOf(scene, aspect);
+            expect(rounds.length).toBeGreaterThan(15);
+            expect(rounds.at(-1)?.time).toBeGreaterThan(scene.end - 0.5);
+            view.aspect = aspect;
+            view.updateProjectionMatrix();
+            view.position.set(0, 0, VERSE_Z + STAND);
+            view.updateMatrixWorld();
+            for (const { x, y, z } of rounds) {
+                const spot = new Vector3(x, y, z).project(view);
+                expect(Math.max(Math.abs(spot.x), Math.abs(spot.y)), `${scene.form} ${aspect}`).toBeLessThan(1);
+            }
+        }
     });
 });
 

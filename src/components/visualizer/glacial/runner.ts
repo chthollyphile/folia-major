@@ -195,7 +195,7 @@ export const makeRunner = (palette: Palette, shared: object) => {
                 a.xy += side*share.y*width*vRoom;
                 gl_Position = projectionMatrix*a;
                 vAt = share;
-                vKeep = taper*smoothstep(.3,1.6,vDepth);
+                vKeep = taper*smoothstep(.8,4.5,vDepth);
             }`,
         fragmentShader: commonShader + occlude + `
             varying vec2 vAt;

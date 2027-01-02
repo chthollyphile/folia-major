@@ -20,13 +20,26 @@ const SLAB = 0.06;
 /** Width of the ground edge in em: near half a stroke, so that thin strokes are rounded all the way over. */
 const BEVEL = 0.034;
 
+/**
+ * How far along a piece is, `since` its moment: it leans towards the runner as it nears, and is swept
+ * home in its wake, one movement and never two. The air has all but set: slow to take, quick for a
+ * moment, then dragging to a stop that it only creeps up on.
+ */
+export const driftShader = `
+    float drag(float t) { return t <= 0. ? 0. : 1.-exp(-6.2*t*t/(t+.14)); }
+    float carried(float since) {
+        float swept = since+${(LEAD + 0.1).toFixed(2)};
+        return .17*exp(min(0.,swept)/.45)+.83*drag(swept);
+    }
+`;
+
 type Backdrop = Record<string, THREE.IUniform>;
 
 const letterMaterial = (palette: Palette, behind: Backdrop, outline: THREE.Texture | null) => new THREE.ShaderMaterial({
     uniforms: { ...palette, ...behind, atlas: { value: outline }, age: { value: 0 }, elapsed: { value: 0 }, fade: { value: 1 } },
     blending: THREE.NoBlending,
     side: THREE.DoubleSide,
-    vertexShader: turnShader + `
+    vertexShader: turnShader + driftShader + `
         uniform float age, elapsed;
         attribute vec4 cell, place, loose, timing, tint;
         attribute vec2 extent;
@@ -39,22 +52,17 @@ const letterMaterial = (palette: Palette, behind: Backdrop, outline: THREE.Textu
         varying vec3 vWorld, vHeart;
         vec3 pitchYaw(vec3 v) { return turnBy(turnBy(turnBy(v,vec3(0.,0.,1.),tilt.z),vec3(1.,0.,0.),tilt.x),vec3(0.,1.,0.),tilt.y); }
         vec3 unpitchYaw(vec3 v) { return turnBy(turnBy(turnBy(v,vec3(0.,1.,0.),-tilt.y),vec3(1.,0.,0.),-tilt.x),vec3(0.,0.,1.),-tilt.z); }
-        // Carried along through air that has all but set: slow to take, quick for a moment, then dragging
-        // to a stop that it only creeps up on.
-        float drag(float t) { return t <= 0. ? 0. : 1.-exp(-6.2*t*t/(t+.14)); }
         void main() {
             float since = elapsed-timing.x;
             vSung = clamp(since/timing.y,0.,1.);
             vSince = since-timing.y;
             // Frost takes hold as the runner goes by, ahead of the voice, and the light then fills it.
             vGrown = clamp((since+${(LEAD + 0.08).toFixed(2)})/.62,0.,1.);
-            // Thrown out of the blast and stopped in mid-air, turned any way. It leans
-            // towards the runner as it nears, and is swept home in its wake: one movement, never two.
+            // Thrown out of the blast and stopped in mid-air, turned any way.
             float flight = min(1.,age);
             float spill = 1.-flight;
-            float swept = since+${LEAD.toFixed(2)}+.1;
-            float moved = .17*exp(min(0.,swept)/.45)+.83*drag(swept);
-            float turned = .12*exp(min(0.,swept-.06)/.5)+.88*drag(swept-.06);
+            float moved = carried(since);
+            float turned = carried(since-.06);
             vec3 axis = normalize(vec3((timing.z-.5)*1.3,(timing.w-.5)*1.3,.75));
             float angle = loose.w*(1.-turned) + spill*spill*(3.+3.*timing.w) + (age-1.)*step(1.,age)*(timing.z-.5)*mix(3.,.8,turned);
             float creep = max(0.,age-1.);

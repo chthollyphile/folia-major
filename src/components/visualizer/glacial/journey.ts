@@ -13,10 +13,15 @@ export const VERSE_Z = 4.6;
 export const STAND = 9.4;
 export const FOV = 50;
 
-/** A gap longer than this gets blasts of its own, so a long break is not one endless still. */
-const INTERLUDE = 7.5;
-const LEAD = 2.6;
-const MAX_INTERLUDES = 48;
+/** How long one wordless blast lasts, about. */
+const INTERLUDE = 9;
+/** After its last word a line keeps its blast this long before a break moves on. */
+const REST = 2.6;
+/** What is left of a gap must be worth a blast of its own. */
+const SHORTEST = 3.8;
+/** Planned past the last line, as the length of a song may not be known, or not yet. */
+const HORIZON = 1800;
+const MOST = 2400;
 const UP = new Vector3(0, 1, 0);
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -34,6 +39,10 @@ export const hasWords = (line: Line) => /[\p{L}\p{N}]/u.test(line.fullText);
  */
 export const MOVES = ['sweep', 'climb', 'dive', 'circle', 'spiral'] as const;
 export type Move = typeof MOVES[number];
+
+/** What is made of the wreckage where there are no words. */
+export const FORMS = ['ring', 'flake', 'helix', 'wave'] as const;
+export type Form = typeof FORMS[number];
 
 interface Flight {
     /** Where the dash ends, seen from the blast being left. */
@@ -71,7 +80,7 @@ const flightOf = (move: Move, side: number, far: number, a: number, b: number): 
             };
         case 'sweep':
             return {
-                landing: at(4.2, 0.6 - a * 1.2, -8 - far), out: at(3.6, 0.4, 0), into: at(3.6, 0.4, 0),
+                landing: at(4.2, 0.6 - a * 1.2, -8 - far), out: at(4.8, 0.4, 0), into: at(4.2, 0.4, 0),
                 turn: -side * (0.3 + 0.34 * b), lean: side * 0.13,
             };
     }
@@ -97,6 +106,8 @@ export interface Scene {
     /** How the dash into this scene goes. */
     move: Move;
     flight: Flight;
+    /** What stands here if nothing is sung. */
+    form: Form;
 }
 
 /** From blast-local space (the camera looks down -z) to the world. */
@@ -106,14 +117,14 @@ export const toWorld = (scene: Scene, x: number, y: number, z: number) =>
 export const planJourney = (lines: Line[], duration = 0): Scene[] => {
     const spans: { verse: number; start: number; end: number }[] = [];
     let clock = 0;
-    const fill = (until: number) => {
-        const gap = until - clock;
-        if (gap <= LEAD) return;
-        const count = Math.min(MAX_INTERLUDES, Math.ceil(gap / INTERLUDE));
-        // After a sung line the first stretch of a break still belongs to that line's blast.
-        for (let i = spans.length ? 1 : 0; i < count; i++) {
-            spans.push({ verse: -1, start: clock + gap * i / count, end: clock + gap * (i + 1) / count });
-        }
+    const fill = (until: number, open = false) => {
+        const from = spans.length ? clock + REST : clock;
+        const gap = until - from;
+        if (gap < SHORTEST) return;
+        // Towards an open end every step is the same, so that learning the length later moves nothing.
+        const count = open ? Math.min(MOST, Math.ceil(gap / INTERLUDE)) : Math.max(1, Math.round(gap / INTERLUDE));
+        const step = open ? INTERLUDE : gap / count;
+        for (let i = 0; i < count; i++) spans.push({ verse: -1, start: from + step * i, end: from + step * (i + 1) });
     };
     lines.forEach((line, index) => {
         fill(line.startTime);
@@ -121,11 +132,11 @@ export const planJourney = (lines: Line[], duration = 0): Scene[] => {
         spans.push({ verse: hasWords(line) ? index : -1, start: line.startTime, end });
         clock = Math.max(clock, end);
     });
-    fill(duration);
-    if (!spans.length) spans.push({ verse: -1, start: 0, end: 0 });
+    fill(Math.max(duration, clock + HORIZON), true);
 
     const scenes: Scene[] = [];
     let yaw = 0;
+    let form: Form | undefined;
     const origin = new Vector3();
     spans.forEach((span, i) => {
         const roll = (salt: number) => visualizerHash01(91, i, salt);
@@ -151,7 +162,11 @@ export const planJourney = (lines: Line[], duration = 0): Scene[] => {
         const burst = span.start + Math.min(0.3, length * 0.25);
         const arrive = span.start + Math.min(1.15, length * 0.5);
         if (before) before.depart = launch;
-        scenes.push({ ...span, launch, burst, arrive, depart: Infinity, origin: origin.clone(), yaw, side, seed: Math.floor(roll(7) * 1e6), move, flight });
+        if (span.verse < 0) {
+            const others = FORMS.filter(item => item !== form);
+            form = others[Math.floor(roll(13) * others.length)];
+        }
+        scenes.push({ ...span, launch, burst, arrive, depart: Infinity, origin: origin.clone(), yaw, side, seed: Math.floor(roll(7) * 1e6), move, flight, form: form ?? 'ring' });
     });
     return scenes;
 };
