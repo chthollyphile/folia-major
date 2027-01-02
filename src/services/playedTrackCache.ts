@@ -53,6 +53,8 @@ export const cachePlayedTrackAssets = async (
     coverUrl?: string | null,
 ): Promise<PlayedTrackCacheResult> => {
     if (!song) return NOTHING_WRITTEN;
+    // Local transcodes already live in the playback cache alongside the original on disk.
+    if (src?.startsWith('folia-transcode:') && getPlaybackSourceRef(song).kind === 'local') return NOTHING_WRITTEN;
 
     const result: PlayedTrackCacheResult = { audio: false, cover: false };
 

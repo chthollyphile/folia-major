@@ -436,8 +436,9 @@ describe('cachePlayedTrackAssets', () => {
 
     // A local song's cover has its own `cover_local_<id>` entry written by the library path. Storing
     // a matched online cover here would land under `cover_local:<id>`, which nothing reads.
-    it('does not store a cover for a local song', async () => {
-        const written = await cachePlayedTrackAssets(localSong, 'blob:local-file');
+    it.each(['blob:local-file', 'folia-transcode://media/copy'])('does not duplicate local assets for %s', async src => {
+        const written = await cachePlayedTrackAssets(localSong, src);
+        expect(fetch).not.toHaveBeenCalled();
 
         expect(written).toEqual({ audio: false, cover: false });
         expect(saveToCache).not.toHaveBeenCalled();
