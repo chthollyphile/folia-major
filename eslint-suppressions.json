@@ -408,14 +408,6 @@
       "count": 1
     }
   },
-  "dev/probes/bravais-perf/PerfVisualizer.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "dev/probes/bravais-perf/perfConfig.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 1
