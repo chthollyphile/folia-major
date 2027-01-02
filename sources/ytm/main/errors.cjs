@@ -1,4 +1,4 @@
-const { BrowserSignInError } = require('./browserSignIn.cjs');
+const { BrowserSignInError, formatBrowserDiagnostics } = require('./browserSignIn.cjs');
 
 // electron/ytm/errors.cjs
 
@@ -48,7 +48,7 @@ function toErrorResult(error) {
   }
   if (error instanceof BrowserSignInError && BROWSER_FAILURES[error.code]) {
     const [code, message] = BROWSER_FAILURES[error.code];
-    return { ok: false, error: { code, message, reason: error.code } };
+    return { ok: false, error: { code, message: `${message}${formatBrowserDiagnostics(error.diagnostics)}`, reason: error.code } };
   }
   const text = `${error?.name ?? ''} ${error?.message ?? ''}`;
   // YouTube asks to wait: a sentence of its own, so the renderer can tell it from a network that
@@ -69,7 +69,8 @@ function toErrorResult(error) {
 // hold spaces ("Application Support"), so it runs through its last separator and then to the
 // next space or quote. (Any other POSIX path goes only where it is a long token.)
 function describeError(error) {
-  const words = String(error?.detail ?? error?.message ?? error).replace(/https?:\\*\/\\*\/\S+/gi, '<address>')
+  const suffix = error instanceof BrowserSignInError ? formatBrowserDiagnostics(error.diagnostics) : '';
+  const words = `${String(error?.detail ?? error?.message ?? error)}${suffix}`.replace(/https?:\\*\/\\*\/\S+/gi, '<address>')
     .replace(/(?:\b[a-z]:|\\\\[^\\/\s'"<>|?*:]+|(?=\/(?:Users|home)\/))[\\/](?:[^\\/\r\n'"<>|?*:]*[\\/])*[^\\/\s'"<>|?*:]*/gi, '<path>')
     .replace(/[\w.~+/=%-]{32,}/g, '<long>').slice(0, 160);
   return `${toErrorResult(error).error.code} (${words})`;

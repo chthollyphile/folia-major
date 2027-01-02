@@ -242,7 +242,7 @@ function createYtmWebSignIn({
     if (login.state === 'waiting') {
       // 'at-once': nobody closed a window. A running browser holds the folder, or the browser cannot start.
       // 'stopped' is read only where the time for the sign-in ran out (runOut).
-      if (outcome !== 'closed' && !(outcome === 'stopped' && login.ranOut)) failure = new BrowserSignInError('exited');
+      if (outcome !== 'closed' && !(outcome === 'stopped' && login.ranOut)) failure = new BrowserSignInError('exited', login.opened?.diagnostics?.());
       else cookies = await browser.readCookies(browserPath, profileDir()).catch(error => { failure = error; return []; });
     }
     await clearFolder();
