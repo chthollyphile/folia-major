@@ -57,6 +57,7 @@
 | 64+ | `src/stores/useOnlineProviderAccountStore.ts` |
 | 64+ | `src/stores/useVisualizerSettingsStore.ts` |
 | 64+ | `src/types/hifi.ts` |
+| 64+ | `src/utils/lyrics/parserCore.ts` |
 | 64+ | `src/utils/lyrics/renderHints.ts` |
 | 32+ | `dev/probes/definition.ts` |
 | 32+ | `src/components/app/playback/currentSong.ts` |
@@ -110,7 +111,6 @@
 | 32+ | `src/utils/lyricRenderQuality.ts` |
 | 32+ | `src/utils/lyrics/graphemeTiming.ts` |
 | 32+ | `src/utils/lyrics/lyricSources.ts` |
-| 32+ | `src/utils/lyrics/parserCore.ts` |
 | 32+ | `test/component/fixtures.ts` |
 | 32+ | `test/formal/explorer.ts` |
 
