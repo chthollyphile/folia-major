@@ -488,6 +488,7 @@ export type CommandPaletteSettingsContext = {
     openThemeQuickEditor: () => void;
     canOpenThemeQuickEditor: boolean;
     themeGenerationSource: ThemeGenerationSource;
+    canSelectAiThemeSource: () => boolean;
     setThemeGenerationSource: (source: ThemeGenerationSource) => void;
     /** 开头制作人员信息的处理策略；命令只负责在三态之间轮换。 */
     lyricStaffPolicy: LyricStaffPolicy;

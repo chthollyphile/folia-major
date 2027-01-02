@@ -31,23 +31,23 @@ export const buildDomGlowFilter = (color: string, intensity: number): string => 
 
 export const hasModelGlyph = (glyphs: readonly string[]): boolean => glyphs.some(isModelChar);
 
-/** 把正文 span 换成逐字的内容（汉字 / 假名包两层 span，其余连着的字是文字节点），记在 nodes.hw 上。之后 writeOverlayWord 不再改正文文字。 */
+/** 把正文 span 换成逐字的内容（汉字 / 假名包两层 span，其余用普通行内节点），记在 nodes.hw 上。之后 writeOverlayWord 不再改正文文字。 */
 export const attachCadenzaHandwriting = (nodes: OverlayWordNodes, glyphs: string[], text: string) => {
     const doc = nodes.body.ownerDocument;
     const hw: CadenzaHwNodes = { text, glyphs, wraps: [], inks: [], slots: [], filters: [] };
     nodes.body.replaceChildren();
-    let run = '';
     glyphs.forEach((glyph, index) => {
         hw.wraps.push(null);
         hw.inks.push(null);
         hw.slots.push(null);
         hw.filters.push('');
         if (!isModelChar(glyph)) {
-            run += glyph;
+            const plain = doc.createElement('span');
+            plain.textContent = glyph;
+            nodes.body.appendChild(plain);
+            hw.wraps[index] = plain;
             return;
         }
-        if (run) nodes.body.append(run);
-        run = '';
         const wrap = doc.createElement('span');
         wrap.style.display = 'inline-block';
         const ink = doc.createElement('span');
@@ -58,7 +58,6 @@ export const attachCadenzaHandwriting = (nodes: OverlayWordNodes, glyphs: string
         hw.wraps[index] = wrap;
         hw.inks[index] = ink;
     });
-    if (run) nodes.body.append(run);
     nodes.hw = hw;
 };
 
@@ -93,7 +92,7 @@ export const updateCadenzaHandwriting = (
         // 落点 id 只在一句里唯一（行号是这句排版里的行），带上词的开始时间才跨句唯一
         const state = resolveSourceGlyphState(source, `${word.startTime}:${placement.id}:${i}`, hw.glyphs[i], time, start, end);
         slot.apply(state, typeof state === 'number' ? source.getStrokes(hw.glyphs[i]) : null);
-        const filter = slot.writing ? buildDomGlowFilter(placement.color, glowIntensity) : '';
+        const filter = slot.writing ? buildDomGlowFilter(placement.glyphColors?.[i] ?? placement.color, glowIntensity) : '';
         if (filter !== hw.filters[i]) {
             hw.filters[i] = filter;
             (hw.wraps[i] as HTMLSpanElement).style.filter = filter;

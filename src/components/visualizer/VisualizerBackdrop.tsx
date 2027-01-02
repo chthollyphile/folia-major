@@ -102,6 +102,8 @@ interface VisualizerBackdropProps {
     /** The style on screen: it says which background it is drawn over. */
     entry: VisualizerRegistryEntry;
     props: VisualizerSharedProps;
+    /** During a handoff the background takes the incoming theme before the lyrics switch. */
+    lyricSource?: VisualizerSharedProps;
     /** The transition a background change plays, the style switch's; left out or null to cut. */
     transition?: LayerTransition | null;
     /** The style switch waits for the new style's first frame: a background change made now waits with it. */
@@ -114,12 +116,12 @@ interface VisualizerBackdropProps {
  * The box is the one the style's shell had (full size, clipped), so the layers sit and paint where they
  * did inside it.
  */
-const VisualizerBackdrop: React.FC<VisualizerBackdropProps> = ({ entry, props, transition, waits, children }) => {
+const VisualizerBackdrop: React.FC<VisualizerBackdropProps> = ({ entry, props, lyricSource = props, transition, waits, children }) => {
     const [pointerArea, setPointerArea] = useState<HTMLDivElement | null>(null);
     const frame = useMemo<VisualizerBackdropFrame>(() => ({ pointerArea }), [pointerArea]);
     // Folium stage layers exist on the real player page only, never in previews.
     const showStageLayers = !props.isPreviewMode && !props.staticMode;
-    const stageProps = { theme: props.theme, isDaylight: props.isDaylight ?? false, paused: props.paused ?? false };
+    const stageProps = { lyricSource, theme: props.theme, isDaylight: props.isDaylight ?? false, paused: props.paused ?? false };
     // A source's picture shows under the player page (playback.surface): the background is left out over it,
     // and the lyrics, the subtitles and the stage layers stay on top. Previews draw their own as ever.
     const surfaceShowing = useSurfaceShowing() && !props.isPreviewMode && !props.staticMode;

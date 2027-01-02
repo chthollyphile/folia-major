@@ -5,6 +5,7 @@ import { bass, mid, treble } from '../../../../stores/motionSignals';
 import { selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
 import { isSamePlaybackSong } from '../../../../utils/appPlaybackGuards';
+import { normalizeAudioLevel } from '../../../../utils/audioLevel';
 
 // src/components/app/home/explore/ExplorePlaying.tsx
 // How an entry shows that it is the song on the player: its length gives way to a level mark,
@@ -31,8 +32,6 @@ const RELEASE_SECONDS = 0.2;
 const AVERAGE_SECONDS = 0.7;
 const PUSH = 5;
 const SOUND_VARIABLES = ['--ex-beat', '--ex-low', '--ex-mid', '--ex-high'];
-// The player writes its levels on a scale of 255.
-const shareOf = (level: number) => Math.min(1, Math.max(0, level / 255));
 const towards = (from: number, to: number, seconds: number, within: number) => from + (to - from) * (1 - Math.exp(-seconds / within));
 
 /** Writes what sounds onto `entry` for as long as `playing` says its song is heard. */
@@ -44,21 +43,21 @@ export const useSound = (entry: React.RefObject<HTMLElement | null>, playing: Pl
         if (!isOn || !element) return undefined;
         // Both start from what sounds now: started from nothing, the first seconds of any sound
         // would stand over an average still catching up, and be shown as one long beat.
-        let quick = shareOf(bass.get());
+        let quick = normalizeAudioLevel(bass.get());
         let average = quick;
         let last = performance.now();
         const stop = bass.on('change', level => {
             const now = performance.now();
             const seconds = Math.min(0.1, (now - last) / 1000);
             last = now;
-            const low = shareOf(level);
+            const low = normalizeAudioLevel(level);
             quick = towards(quick, low, seconds, low > quick ? ATTACK_SECONDS : RELEASE_SECONDS);
             average = towards(average, low, seconds, AVERAGE_SECONDS);
             element.style.setProperty('--ex-beat', Math.min(1, Math.max(0, (quick - average) * PUSH)).toFixed(3));
             element.style.setProperty('--ex-low', quick.toFixed(3));
             // (The upper bands are weak beside the bass: their roots are drawn.)
-            element.style.setProperty('--ex-mid', Math.sqrt(shareOf(mid.get())).toFixed(3));
-            element.style.setProperty('--ex-high', Math.sqrt(shareOf(treble.get())).toFixed(3));
+            element.style.setProperty('--ex-mid', Math.sqrt(normalizeAudioLevel(mid.get())).toFixed(3));
+            element.style.setProperty('--ex-high', Math.sqrt(normalizeAudioLevel(treble.get())).toFixed(3));
         });
         return () => {
             stop();

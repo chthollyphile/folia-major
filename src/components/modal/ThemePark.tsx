@@ -14,8 +14,13 @@ import {
 } from '../../types';
 import { BASE_DUAL_THEME } from '../../services/baseThemes';
 import type { ThemeCacheSongKey } from '../../services/themeCache';
+import { showMelaninPalette } from '../../utils/melaninChroma';
+import { useMelaninReplay } from '../../hooks/useMelaninReplay';
+import type { ThemeParkHandoff } from '../../stores/useSettingsModalStore';
 import { useThemeQuickEditorStore } from '../../stores/useThemeQuickEditorStore';
 import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
+import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
 import { applyAiThemeDecorationPreference } from '../../utils/aiThemeDecorations';
 import type { VisualizerTuningBundle } from '../visualizer/tuningRegistry';
 import type { VisualizerBackgroundConfig } from '../visualizer/backgrounds/definition';
@@ -25,12 +30,12 @@ import ThemePreview from './theme-park/ThemeParkPreview';
 import { ThemeParkHeaderActions, ThemeParkHeaderSlot } from './theme-park/ThemeParkHeader';
 import ThemeParkColumn from './theme-park/ThemeParkColumn';
 import { useThemeParkDraft } from './theme-park/useThemeParkDraft';
-import { useThemeParkPreviewClock } from './theme-park/useThemeParkPreviewClock';
+import { usePreviewClock } from '../visualizer/preview/usePreviewClock';
 import type { PreviewSource } from '../visualizer/preview/PreviewSourceSwitch';
 import { useLivePreviewFeed } from '../visualizer/preview/useLivePreviewFeed';
 import { useStillClockPulse } from '../visualizer/preview/stillClockPulse';
 import { useThemeRecommendedColors } from './theme-park/useThemeRecommendedColors';
-import { isDualThemeNameValid } from './theme-park/themeParkDraft';
+import { isDualThemeNameValid, type ThemeParkTab } from './theme-park/themeParkDraft';
 
 // src/components/modal/ThemePark.tsx
 // Full theme editor: live visualizer preview on the left, and a tabbed editor on the right that
@@ -43,7 +48,9 @@ import { isDualThemeNameValid } from './theme-park/themeParkDraft';
 // parts), the sample (ThemeParkPreview) and the editing column (ThemeParkColumn).
 
 interface ThemeParkProps {
+    handoff?: ThemeParkHandoff;
     initialTheme: DualTheme;
+    initialTab?: ThemeParkTab;
     isDaylight: boolean;
     visualizerMode: VisualizerMode;
     visualizerTunings?: VisualizerTuningBundle;
@@ -67,6 +74,8 @@ interface ThemeParkProps {
 
 const ThemePark: React.FC<ThemeParkProps> = ({
     initialTheme,
+    handoff,
+    initialTab,
     isDaylight,
     visualizerMode,
     visualizerTunings,
@@ -88,6 +97,8 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     onSaveAiTheme,
 }) => {
     const { t } = useTranslation();
+    const melaninChromaPercent = useThemeSettingsStore(state => state.melaninChromaPercent);
+    const melaninHighlightPercent = useThemeSettingsStore(state => state.melaninHighlightPercent);
     const aiThemeWordColorsEnabled = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
     const aiThemeLyricsIconsEnabled = useThemeSettingsStore(state => state.aiThemeLyricsIconsEnabled);
     // The app's own theme colours the window; the sample alone shows the theme being edited.
@@ -115,7 +126,10 @@ const ThemePark: React.FC<ThemeParkProps> = ({
         })),
     );
 
+    const playbackKey = song ? getPlaybackSongKey(song) : null;
     const editor = useThemeParkDraft({
+        songKey: playbackKey,
+        handoff,
         aiTheme,
         customTheme,
         bgMode,
@@ -126,7 +140,7 @@ const ThemePark: React.FC<ThemeParkProps> = ({
     const { target, setTarget, mode, draft, safeDraft, baseTheme, reset, buildFinalTheme } = editor;
 
     // The sample's clock rests while the live picture is drawn.
-    const sampleClock = useThemeParkPreviewClock(visualizerMode, isPaused || liveContent !== null);
+    const sampleClock = usePreviewClock({ mode: visualizerMode, paused: isPaused || liveContent !== null });
     // The sample, paused, has no change of time for a style mounted anew (a switch from the live picture).
     useStillClockPulse({ time: sampleClock.currentTime, still: isPaused && liveContent === null, boxRef: previewBoxRef, restartKey: previewSource });
     const { currentTime, audioPower, audioBands } = liveContent ? livePreview : sampleClock;
@@ -134,27 +148,42 @@ const ThemePark: React.FC<ThemeParkProps> = ({
 
     const recommendedColors = useThemeRecommendedColors(baseTheme, coverUrl, 4);
 
+    // Filling another provider's theme needs the actual song. The built-in demo has unrelated lyrics.
+    const fillLiveLyrics = target === 'ai' && !!liveContent && !editor.wrongSong;
+    const displayPair = useMelaninReplay(draft, melaninChromaPercent, !editor.wrongSong);
     const previewTheme = useMemo<DualTheme>(() => ({
         light: applyAiThemeDecorationPreference({
             ...safeDraft.light,
+            accentColor: displayPair.light.accentColor,
+            wordColors: displayPair.light.wordColors?.filter(entry => entry.word.trim()),
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled, melaninHighlightPercent, melaninChromaPercent, safeDraft, 'light', fillLiveLyrics),
         dark: applyAiThemeDecorationPreference({
             ...safeDraft.dark,
+            accentColor: displayPair.dark.accentColor,
+            wordColors: displayPair.dark.wordColors?.filter(entry => entry.word.trim()),
             fontStyle: lyricsFontStyle,
             fontWeight: lyricsFontWeight ?? undefined,
             fontFamily: lyricsCustomFontFamily ?? undefined,
-        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled),
-    }), [safeDraft, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled]);
+        }, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled, melaninHighlightPercent, melaninChromaPercent, safeDraft, 'dark', fillLiveLyrics),
+    }), [displayPair, safeDraft, fillLiveLyrics, lyricsCustomFontFamily, lyricsFontStyle, lyricsFontWeight, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled, melaninHighlightPercent, melaninChromaPercent]);
 
-    const isNameValid = isDualThemeNameValid(draft);
+    // The content tab also needs unfiltered entries, including a half-typed keyword.
+    const editing = {
+        ...draft,
+        light: showMelaninPalette(displayPair.light, draft.extensions?.melanin, 'light', melaninChromaPercent),
+        dark: showMelaninPalette(displayPair.dark, draft.extensions?.melanin, 'dark', melaninChromaPercent),
+    };
+    const canSave = !editor.wrongSong && isDualThemeNameValid(draft);
 
     const handleSave = () => {
-        if (!isNameValid) {
+        if (!canSave) {
             return;
         }
+        const playing = usePlaybackStore.getState().currentSong;
+        if (target === 'ai' && (playing ? getPlaybackSongKey(playing) : null) !== playbackKey) return;
 
         const finalTheme = buildFinalTheme();
         if (target === 'custom') {
@@ -177,7 +206,7 @@ const ThemePark: React.FC<ThemeParkProps> = ({
             theme={appTheme}
             ponderId="theme-park"
             slot={<ThemeParkHeaderSlot target={target} targetHint={targetHint} onTargetChange={setTarget} />}
-            actions={<ThemeParkHeaderActions target={target} canSave={isNameValid} onReset={reset} onSave={handleSave} />}
+            actions={<ThemeParkHeaderActions target={target} canSave={canSave} onReset={reset} onSave={handleSave} />}
             stage={(
                 <ThemePreview
                     theme={previewTheme[mode]}
@@ -211,7 +240,13 @@ const ThemePark: React.FC<ThemeParkProps> = ({
             )}
         >
             <ThemeParkColumn
-                editor={editor}
+                initialTab={initialTab}
+                editor={{
+                    ...editor,
+                    safeDraft: { ...safeDraft, [mode]: { ...safeDraft[mode], accentColor: editing[mode].accentColor } },
+                    draft: editing,
+                    editWordColor: edit => editor.editWordColor(edit, editing),
+                }}
                 recommendedColors={recommendedColors}
                 promptSource={{ promptSourceText, isPureMusic, songTitle }}
             />

@@ -104,6 +104,52 @@ describe('customLyricsFont', () => {
         expect(addFontFace).toHaveBeenCalledTimes(1);
     });
 
+    it('announces the registered face to the listeners of document.fonts', async () => {
+        // A face made from bytes is already loaded when it is added, so the browser fires no loadingdone.
+        const fonts = Object.assign(new EventTarget(), { add: addFontFace });
+        vi.stubGlobal('document', { fonts });
+        const heard: Event[] = [];
+        fonts.addEventListener('loadingdone', event => heard.push(event));
+        const storedFont = buildStoredUploadedLyricsFont(createFileLike('font', 'Late.ttf', 'font/ttf'));
+
+        await registerUploadedLyricsFont(storedFont);
+
+        expect(heard).toHaveLength(1);
+        expect(addFontFace).toHaveBeenCalledTimes(1);
+        // This environment has no FontFaceSetLoadEvent: the plain event still names the face, which is what
+        // lets a style tell its own family arrived
+        expect((heard[0] as Event & { fontfaces: { family: string }[] }).fontfaces[0].family).toBe(storedFont.family);
+
+        // a font registered once is not announced again
+        await registerUploadedLyricsFont(storedFont);
+        expect(heard).toHaveLength(1);
+    });
+
+    it('names the face when the browser has FontFaceSetLoadEvent', async () => {
+        class FakeLoadEvent extends Event {
+            fontfaces: readonly unknown[];
+            constructor(type: string, init: { fontfaces?: readonly unknown[] } = {}) {
+                super(type);
+                this.fontfaces = init.fontfaces ?? [];
+            }
+        }
+        vi.stubGlobal('FontFaceSetLoadEvent', FakeLoadEvent);
+        try {
+            const fonts = Object.assign(new EventTarget(), { add: addFontFace });
+            vi.stubGlobal('document', { fonts });
+            const families: string[] = [];
+            fonts.addEventListener('loadingdone', event => families.push(...(event as FakeLoadEvent).fontfaces.map(face => (face as { family: string }).family)));
+            const storedFont = buildStoredUploadedLyricsFont(createFileLike('font', 'Named.ttf', 'font/ttf'));
+
+            await registerUploadedLyricsFont(storedFont);
+
+            expect(families).toEqual([storedFont.family]);
+        } finally {
+            // unstubbing also undoes this file's FontFace and document stubs; afterEach puts the originals back
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('saves the uploaded font after successful registration', async () => {
         const file = createFileLike('font', 'Mobile.otf', 'font/otf');
 

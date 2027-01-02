@@ -3,15 +3,19 @@ import { createRoot } from 'react-dom/client';
 import { motionValue, type MotionValue } from 'framer-motion';
 import '@/index.css';
 import './modExportPage.css';
+import { restoreLyricPaint } from '@/utils/aiThemeDecorations';
+import { bindLyricColors, type LyricColors } from '@/components/visualizer/lyricColors';
+import { prepareLyricColors } from '@/components/visualizer/useLyricColors';
 import { DEFAULT_THEME } from '@/services/baseThemes';
 import { getVisualizerRegistryEntry, hasVisualizerMode } from '@/components/visualizer/registry';
 import { applyVisualizerTuning, type VisualizerTuningBundle } from '@/components/visualizer/tuningRegistry';
 import { LyricRenderQualityPinContext } from '@/components/visualizer/renderQuality/lyricRenderQualityPin';
 import { DEFAULT_LYRIC_RENDER_QUALITY } from '@/utils/lyricRenderQuality';
 import { reconcileFoliumClients } from '../runtime/clientLoader';
+import { ExportFrame } from './ExportFrame';
 import { waitForExportMode } from './exportStart';
 import { hydrateFoliumParamsForExport } from '../params/paramStore';
-import type { ModRuntimeInfo } from '../types';
+import type { ModExportHostState, ModRuntimeInfo } from '../types';
 import type { AudioBands, Line, Theme, VisualizerMode } from '@/types';
 import { NO_LYRIC_LINES } from '@/utils/lyrics/noLyricLines';
 
@@ -21,7 +25,7 @@ import { NO_LYRIC_LINES } from '@/utils/lyrics/noLyricLines';
 // time forward through window.__foliaModExport.renderFrame and captures the
 // transparent window after every frame has settled.
 
-interface ExportPageConfig {
+interface ExportPageConfig extends Pick<ModExportHostState, 'isDaylight' | 'lyricPaint'> {
     lyricData: { lines: Line[] } | null;
     visualizerMode: string;
     visualizerTunings?: VisualizerTuningBundle | null;
@@ -31,6 +35,10 @@ interface ExportPageConfig {
     startSec?: number;
     backgroundMode?: 'none' | 'theme';
     transparent?: boolean;
+}
+
+interface ExportClientConfig {
+    visualizerMode: string;
     /**
      * Loaded mods with a client entry, injected by the export service. This
      * window runs without a preload, so there is no mod bridge to ask - the
@@ -86,7 +94,7 @@ const findActiveLineIndex = (lines: Line[], tSec: number): number => {
 };
 
 const ModExportPage: React.FC = () => {
-    const [config, setConfig] = useState<ExportPageConfig | null>(null);
+    const [config, setConfig] = useState<(ExportPageConfig & { lyricColors?: LyricColors; ready: () => void }) | null>(null);
     const [currentLineIndex, setCurrentLineIndex] = useState(-1);
     const currentTimeRef = useRef<MotionValue<number>>(motionValue(0));
     const audioPowerRef = useRef<MotionValue<number>>(motionValue(0));
@@ -115,7 +123,7 @@ const ModExportPage: React.FC = () => {
     // for the requested style's own mod if that one is slow and still starting.
     // When the style is a mod's and is not there once that start has ended, the
     // answer says so and the export service stops there (exportStart.ts).
-    const configure = useCallback(async (nextConfig: ExportPageConfig): Promise<{ ok: boolean; error?: string }> => {
+    const configure = useCallback(async (nextConfig: ExportClientConfig): Promise<{ ok: boolean; error?: string }> => {
         hydrateFoliumParamsForExport(nextConfig.foliumParams ?? {});
         if (nextConfig.modClients?.length) {
             await reconcileFoliumClients(nextConfig.modClients, 'export');
@@ -124,20 +132,38 @@ const ModExportPage: React.FC = () => {
         if (problem) {
             return { ok: false, error: problem };
         }
-        linesRef.current = nextConfig.lyricData?.lines ?? [];
-        setConfig(nextConfig);
-        applyLineIndex(Number(nextConfig.startSec ?? 0));
         return { ok: true };
+    }, []);
+
+    const prepare = useCallback(async (nextConfig: ExportPageConfig): Promise<{ ok: boolean; error?: string }> => {
+        const lines = nextConfig.lyricData?.lines ?? NO_LYRIC_LINES;
+        const restored = restoreLyricPaint(nextConfig.theme ?? DEFAULT_THEME, nextConfig.lyricPaint);
+        const lyricColors = await prepareLyricColors({ lines, theme: restored, songTitle: nextConfig.songMeta?.title });
+        linesRef.current = lines;
+        const start = Number(nextConfig.startSec ?? 0);
+        currentTimeRef.current.set(start);
+        applyLineIndex(start);
+        // A broken style must fail the export instead of waiting forever or recording blank frames.
+        return new Promise(resolve => {
+            const timeout = window.setTimeout(() => resolve({ ok: false, error: 'export-page-not-ready' }), 30_000);
+            const ready = () => {
+                window.clearTimeout(timeout);
+                resolve({ ok: true });
+            };
+            setConfig({ ...nextConfig, theme: bindLyricColors(restored, lyricColors), lyricColors, ready });
+        });
     }, [applyLineIndex]);
 
-    const frameApiRef = useRef({ renderFrame, configure });
+    const frameApiRef = useRef({ renderFrame, configure, prepare });
     frameApiRef.current.renderFrame = renderFrame;
     frameApiRef.current.configure = configure;
+    frameApiRef.current.prepare = prepare;
 
     React.useEffect(() => {
         (window as any).__foliaModExport = {
             renderFrame: (tSec: number) => frameApiRef.current.renderFrame(tSec),
-            configure: (nextConfig: ExportPageConfig) => frameApiRef.current.configure(nextConfig),
+            configure: (nextConfig: ExportClientConfig) => frameApiRef.current.configure(nextConfig),
+            prepare: (nextConfig: ExportPageConfig) => frameApiRef.current.prepare(nextConfig),
             dispose: () => {},
         };
         return () => {
@@ -165,6 +191,8 @@ const ModExportPage: React.FC = () => {
         currentLineIndex,
         lines,
         theme,
+        lyricColors: config?.lyricColors,
+        isDaylight: config?.isDaylight,
         audioPower: audioPowerRef.current,
         audioBands: STATIC_AUDIO_BANDS,
         showText: true,
@@ -195,7 +223,9 @@ const ModExportPage: React.FC = () => {
             {config ? (
                 <LyricRenderQualityPinContext.Provider value={DEFAULT_LYRIC_RENDER_QUALITY}>
                     {/* 导出固定按 1×、各样式默认的抗锯齿画：不跟「动画与性能」的挡位和样式自己的覆盖。 */}
-                    <Suspense fallback={null}>{entry.render(resolvedVisualizerProps)}</Suspense>
+                    <Suspense fallback={null}>
+                        <ExportFrame ready={config.ready}>{entry.render(resolvedVisualizerProps)}</ExportFrame>
+                    </Suspense>
                 </LyricRenderQualityPinContext.Provider>
             ) : (
                 <div />

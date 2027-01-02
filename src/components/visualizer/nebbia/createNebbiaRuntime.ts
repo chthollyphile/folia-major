@@ -1,7 +1,7 @@
 import type { LyricRenderScale, Theme } from '../../../types';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { loadLucideIcons, resolveLucideIconNames } from '../../../services/lucideIconResolver';
-import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
+import { resolveThemeFontStack, resolveThemeFontWeight, themeFontArrived } from '../../../utils/fontStacks';
 import { buildNebbiaLines, collectEmojiIcons, NEBBIA_DEFAULT_DOODLES, type NebbiaSourceLine } from './nebbiaChars';
 import { appendNebbiaCredits } from './nebbiaCredits';
 import { NEBBIA_FIXED } from './nebbiaConstants';
@@ -28,7 +28,7 @@ import { NebbiaSnow } from './nebbiaSnow';
 import { NebbiaFireflies } from './nebbiaFireflies';
 import { NebbiaAquarium, type NebbiaAquaBeats } from './nebbiaAquarium';
 import { BEAT_EFFECT_IDS, beatEffectPartId } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxEvents, getBeatFxHeard, isBeatEffectPlaying, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 
 const AQUA_BEAT = BEAT_EFFECT_IDS.nebbiaAquaBeat;
 const AQUA_JELLY = beatEffectPartId(AQUA_BEAT, 'jelly'), AQUA_WEED = beatEffectPartId(AQUA_BEAT, 'weed'), AQUA_BUBBLE = beatEffectPartId(AQUA_BEAT, 'bubble');
@@ -241,11 +241,12 @@ export class NebbiaRuntime {
         this.input.onRestored();
     };
 
-    // 别的字体加载完也会触发：只在主题字体刚变成可用时重排
-    private handleFontsLoaded = () => {
+    // 别的字体加载完也会触发：只在主题字体刚变成可用、或者事件带来了主题字体时重排。
+    // check() 对还没注册的字体也是 true（回退了），晚到的主题字体（启动时恢复的上传字体）只能从事件里认
+    private handleFontsLoaded = (event?: Event) => {
         if (this.dead) return;
         const ready = this.glyphs.fontReady();
-        const arrived = ready && !this.fontReady;
+        const arrived = themeFontArrived(ready, this.fontReady, event, resolveThemeFontStack(this.theme));
         this.fontReady = ready;
         if (!arrived) return;
         this.glyphs.clear();
@@ -263,17 +264,20 @@ export class NebbiaRuntime {
 
     /** 「舞潮踏拍」：开着、节拍表装好、不是静态模式时给的节拍表和三项强度。 */
     private aquaBeats(): NebbiaAquaBeats | null {
-        if (this.still || !isBeatFxReady() || !isBeatEffectPlaying(AQUA_BEAT)) return null;
+        if (this.still || this.paused) return null;
+        const fx = beatFxFor(this.input.currentTime, AQUA_BEAT);
+        if (!fx.isBeatFxReady() || !fx.isBeatEffectPlaying(AQUA_BEAT)) return null;
         // 按听到的时刻走（扣掉输出延迟），和其他跟拍效果一样
-        const heard = getBeatFxHeard().time;
+        const heard = fx.getBeatFxHeard().time;
         if (heard === null) return null;
         const out = this.aquaBeatsOut;
-        out.events = getBeatFxEvents();
+        out.events = fx.getBeatFxEvents();
         out.heard = heard;
-        out.jelly = getBeatEffectStrength(AQUA_JELLY);
-        out.weed = getBeatEffectStrength(AQUA_WEED);
-        out.bubble = getBeatEffectStrength(AQUA_BUBBLE);
-        out.spot = getBeatEffectStrength(AQUA_SPOT);
+        out.loopDuration = fx.preview?.duration;
+        out.jelly = fx.getBeatEffectStrength(AQUA_JELLY);
+        out.weed = fx.getBeatEffectStrength(AQUA_WEED);
+        out.bubble = fx.getBeatEffectStrength(AQUA_BUBBLE);
+        out.spot = fx.getBeatEffectStrength(AQUA_SPOT);
         return out;
     }
 
@@ -362,12 +366,12 @@ export class NebbiaRuntime {
         let vocalStrength = 0;
         let snowStrength = 1;
         if (this.snowScene) {
-            this.snowRide.step(this.motion, now, T, frozen, t.bump);
+            this.snowRide.step(this.motion, now, this.input.currentTime, frozen, t.bump);
             snowStrength = this.snowRide.strengthAt(T);
         } else {
             const ride = this.drizzleRide;
             const rainGlass = !t.directWrite && this.input.glass === 'rain';
-            if (rainGlass || !this.aquarium) ride.step(this.motion, now, T, frozen, t.bump, !this.aquarium);
+            if (rainGlass || !this.aquarium) ride.step(this.motion, now, this.input.currentTime, frozen, t.bump, !this.aquarium);
             else this.motion.beginFrame(now, frozen, false);
             vocalStrength = rainGlass ? ride.rain : 0;
             if (rainGlass && ride.env !== this.vocalEnv) {

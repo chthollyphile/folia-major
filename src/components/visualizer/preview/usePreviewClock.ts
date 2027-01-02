@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motionValue, useMotionValue, useMotionValueEvent, type MotionValue } from 'framer-motion';
-import type { AudioBands, VisualizerMode } from '../../../types';
+import { motionValue, useMotionValueEvent, type MotionValue } from 'framer-motion';
+import type { VisualizerMode } from '../../../types';
 import {
     findPreviewPlaceholderLineIndex,
     getPreviewPlaceholderStartOffset,
@@ -8,6 +8,8 @@ import {
     type PreviewPlaceholder,
     type PreviewPlaceholderId,
 } from '../PreviewPlaceholder';
+import { bindPreviewBeatFx } from './beatFxFor';
+import { createPreviewAudio, updatePreviewAudio, type PreviewAudio } from './previewAudio';
 import { useVisPlaygroundPreviewPlayback } from './useVisPlaygroundPreviewPlayback';
 
 // src/components/visualizer/preview/usePreviewClock.ts
@@ -16,10 +18,8 @@ import { useVisPlaygroundPreviewPlayback } from './useVisPlaygroundPreviewPlayba
 // sample reads it directly. A small picture beside it reads the same clock through a tap of its
 // own, so there is one loop however many pictures show.
 
-export type PreviewClock = {
+export type PreviewClock = PreviewAudio & {
     currentTime: MotionValue<number>;
-    audioPower: MotionValue<number>;
-    audioBands: AudioBands;
     /** The line sung at `currentTime`, or -1 between lines. */
     currentLineIndex: number;
     /** The sample song. */
@@ -33,36 +33,26 @@ type PreviewClockOptions = {
     paused?: boolean;
 };
 
-export const usePreviewClock = ({ mode, placeholderId = 'default', paused = false }: PreviewClockOptions): PreviewClock => {
-    const currentTime = useMotionValue(0);
-    const audioPower = useMotionValue(0.24);
-    const bass = useMotionValue(0.18);
-    const lowMid = useMotionValue(0.15);
-    const mid = useMotionValue(0.12);
-    const vocal = useMotionValue(0.2);
-    const treble = useMotionValue(0.1);
-    const spectrum = useMotionValue(new Uint8Array(64));
-    const placeholder = VIS_PLAYGROUND_PREVIEW_PLACEHOLDERS[placeholderId];
-    const [currentLineIndex, setCurrentLineIndex] = useState(() => findPreviewPlaceholderLineIndex(placeholder.lines, 0));
+// Bind before the first renderer reads this clock. An outgoing style may keep its old time
+// during a transition, so a different sample gets its own clock and analysis.
+const createPreviewSignals = (offset: number, duration: number) => {
+    const currentTime = motionValue(offset);
+    bindPreviewBeatFx(currentTime, duration);
+    return { currentTime, ...createPreviewAudio(offset, duration) };
+};
 
-    const audioBands = useMemo<AudioBands>(() => ({
-        bass,
-        lowMid,
-        mid,
-        vocal,
-        treble,
-        spectrum,
-    }), [bass, lowMid, mid, spectrum, treble, vocal]);
+export const usePreviewClock = ({ mode, placeholderId = 'default', paused = false }: PreviewClockOptions): PreviewClock => {
+    const placeholder = VIS_PLAYGROUND_PREVIEW_PLACEHOLDERS[placeholderId];
+    const offset = getPreviewPlaceholderStartOffset(mode, placeholder.loopDuration);
+    // A different style seeks the same clock. Replacing it would rebuild the outgoing Pixi host.
+    const makeSample = () => ({ placeholder, signals: createPreviewSignals(offset, placeholder.loopDuration) });
+    const [{ placeholder: sample, signals }, setSample] = useState(makeSample);
+    if (sample !== placeholder) setSample(makeSample());
+    const [currentLineIndex, setCurrentLineIndex] = useState(() => findPreviewPlaceholderLineIndex(placeholder.lines, offset));
 
     useVisPlaygroundPreviewPlayback({
-        audioPower,
-        bass,
-        lowMid,
-        mid,
-        vocal,
-        treble,
-        spectrum,
-        currentTime,
+        audio: signals,
+        currentTime: signals.currentTime,
         visualizerMode: mode,
         loopDuration: placeholder.loopDuration,
         playbackKey: placeholderId,
@@ -70,18 +60,17 @@ export const usePreviewClock = ({ mode, placeholderId = 'default', paused = fals
     });
 
     useEffect(() => {
-        const offset = getPreviewPlaceholderStartOffset(mode, placeholder.loopDuration);
         setCurrentLineIndex(findPreviewPlaceholderLineIndex(placeholder.lines, offset));
-    }, [placeholder, mode]);
+    }, [placeholder, offset, mode]);
 
-    useMotionValueEvent(currentTime, 'change', (latest) => {
+    useMotionValueEvent(signals.currentTime, 'change', (latest) => {
         const nextIndex = findPreviewPlaceholderLineIndex(placeholder.lines, latest);
         setCurrentLineIndex(prev => (prev === nextIndex ? prev : nextIndex));
     });
 
     return useMemo(
-        () => ({ currentTime, audioPower, audioBands, currentLineIndex, placeholder }),
-        [currentTime, audioPower, audioBands, currentLineIndex, placeholder],
+        () => ({ ...signals, currentLineIndex, placeholder }),
+        [signals, currentLineIndex, placeholder],
     );
 };
 
@@ -110,28 +99,17 @@ export const valuesOf =(clock: ClockValues): MotionValue<unknown>[] => [
 
 /**
  * One picture's tap of the clock: motion values of its own that follow the clock while the picture
- * runs, and stand still while its image is made: the time at the poster moment, the sound as it
- * was when the tap was made. A style that listens to the clock's own values cannot be held still.
+ * runs, and stand still at the poster moment while its image is made. A style that listens to
+ * the clock's own values cannot be held still.
  */
 export const useClockTap = (clock: PreviewClock, running: boolean): Pick<PreviewClock, 'currentTime' | 'audioPower' | 'audioBands' | 'currentLineIndex'> => {
     const poster = posterTime(clock.placeholder);
-    const tap = useMemo<ClockValues>(() => ({
-        currentTime: motionValue(poster),
-        audioPower: motionValue(clock.audioPower.get()),
-        audioBands: {
-            bass: motionValue(clock.audioBands.bass.get()),
-            lowMid: motionValue(clock.audioBands.lowMid.get()),
-            mid: motionValue(clock.audioBands.mid.get()),
-            vocal: motionValue(clock.audioBands.vocal.get()),
-            treble: motionValue(clock.audioBands.treble.get()),
-            spectrum: motionValue(clock.audioBands.spectrum?.get() ?? new Uint8Array(64)),
-        },
-        // The clock is read when the tap is made; later moments are set below.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), []);
+    const { currentTime, audioPower, audioBands, placeholder: { loopDuration } } = clock;
+    const tap = useMemo(() => createPreviewSignals(poster, loopDuration), [poster, loopDuration]);
 
     useEffect(() => {
         if (!running) {
+            updatePreviewAudio(tap, poster, loopDuration);
             // Several styles draw a line only when they are told the time, and their module may load
             // after this ran. So the held time steps back and forth by a hair, once a frame.
             let frame = 0;
@@ -144,16 +122,14 @@ export const useClockTap = (clock: PreviewClock, running: boolean): Pick<Preview
             tell();
             return () => window.cancelAnimationFrame(frame);
         }
-        const from = valuesOf(clock);
+        const from = valuesOf({ currentTime, audioPower, audioBands });
         const to = valuesOf(tap);
         const stops = from.map((value, index) => {
             to[index].set(value.get());
             return value.on('change', latest => to[index].set(latest));
         });
         return () => stops.forEach(stop => stop());
-        // The clock's values are the same objects for its life; only whether the picture runs changes.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [running, poster, tap]);
+    }, [running, poster, loopDuration, tap, currentTime, audioPower, audioBands]);
 
     return {
         ...tap,

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 chthollyphile
-import type { Theme } from '../../../../types';
+import type { Line, Theme } from '../../../../types';
 import { splitLyricGraphemes } from '../../../../utils/lyrics/graphemeTiming';
 import { parseColorChannels } from '../../../../utils/colorMix';
 import {
@@ -45,11 +45,11 @@ const parseRgb = (color: string): Rgb | null => {
  * 一行文字逐字（splitLyricGraphemes 的切法，与字形条一致）的关键字色；不是关键字的字为 null。
  * 没有匹配器或没有匹配时返回全 null 的数组。
  */
-export const resolveGlyphKeywordColors = (text: string, matchers: readonly WordColorMatcher[]): Array<Rgb | null> => {
+export const resolveGlyphKeywordColors = (text: string, matchers: readonly WordColorMatcher[], line?: Line): Array<Rgb | null> => {
     const graphemes = splitLyricGraphemes(text);
     const colors: Array<Rgb | null> = graphemes.map(() => null);
     if (matchers.length === 0 || graphemes.length === 0) return colors;
-    const ranges = buildWordColorRangesFromMatchers(text, [...matchers]);
+    const ranges = buildWordColorRangesFromMatchers(text, matchers, line);
     if (ranges.length === 0) return colors;
     let offset = 0;
     const tokens = graphemes.map((grapheme, index) => {

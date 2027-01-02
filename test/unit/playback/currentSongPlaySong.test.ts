@@ -321,10 +321,12 @@ describe('playSong and the current song (online)', () => {
         await vi.waitFor(() => expect(env.lyricCallbacks.has('1')).toBe(true));
         const callbacks = env.lyricCallbacks.get('1') as unknown as { onAutoMatchStart: () => void };
         callbacks.onAutoMatchStart();
+        expect(usePlaybackStore.getState().pendingLyricMatch?.songKey).toBe(keyA);
         await vi.waitFor(() => expect(useStatusMessageStore.getState().message?.activity).toBe('loading'));
         emptyThePlayer(refs);
         gate.resolve();
         await play;
+        expect(usePlaybackStore.getState().pendingLyricMatch).toBeNull();
         expect(useStatusMessageStore.getState().message).toBeNull();
     });
 

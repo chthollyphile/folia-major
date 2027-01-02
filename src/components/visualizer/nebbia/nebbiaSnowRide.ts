@@ -1,7 +1,8 @@
+import type { MotionValue } from 'framer-motion';
 import { getDrumHits } from '../../../services/analysis/drumHits';
 import { getVocalEnvelope, type VocalEnvelope } from '../../../services/analysis/vocalEnvelope';
 import { BEAT_EFFECT_IDS, beatEffectPartId } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxHeard, isBeatEffectPlaying } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import type { NebbiaGlassMotion } from './nebbiaDrops';
 import { NebbiaDrumBumps } from './nebbiaDrumBumps';
 import { vocalEnvelopeEnergy } from './nebbiaHits';
@@ -22,20 +23,21 @@ export class NebbiaSnowRide {
     snow = 1;
 
     /** 开一帧的玻璃运动并读这一帧的效果：底鼓颠车、人声包络留着给 strengthAt 用。 */
-    step(motion: NebbiaGlassMotion, now: number, T: number, frozen: boolean, bump: number) {
-        const on = isBeatEffectPlaying(SNOW_RIDE);
-        const key = on ? getBeatFxHeard().key : null;
-        const drums = on ? getDrumHits(key) : null;
+    step(motion: NebbiaGlassMotion, now: number, currentTime: MotionValue<number>, frozen: boolean, bump: number) {
+        const fx = beatFxFor(currentTime, SNOW_RIDE);
+        const on = fx.isBeatEffectPlaying(SNOW_RIDE);
+        const key = on ? fx.getBeatFxHeard().key : null;
+        const drums = on ? (fx.preview ? fx.preview.drums : getDrumHits(key)) : null;
         motion.beginFrame(now, frozen, !drums);
-        if (drums && !frozen) {
-            const jolt = this.drumBumps.step(drums, key, T);
-            const strength = getBeatEffectStrength(SNOW_RIDE_BUMP);
-            if (jolt > 0 && strength > 0 && bump > 0) motion.trigger(now, jolt * strength);
-        } else if (!drums) {
+        if (drums) {
+            const jolt = this.drumBumps.step(drums, key, currentTime.get(), fx.preview?.duration);
+            const strength = fx.getBeatEffectStrength(SNOW_RIDE_BUMP);
+            if (!frozen && jolt > 0 && strength > 0 && bump > 0) motion.trigger(now, jolt * strength);
+        } else {
             this.drumBumps.reset();
         }
-        this.snow = on ? getBeatEffectStrength(SNOW_RIDE_SNOW) : 1;
-        this.env = on ? getVocalEnvelope(key) : null;
+        this.snow = on ? fx.getBeatEffectStrength(SNOW_RIDE_SNOW) : 1;
+        this.env = on ? (fx.preview ? fx.preview.vocals : getVocalEnvelope(key)) : null;
     }
 
     /** 这一帧的落雪倍数：唱得越响雪越密；没开效果、歌没分析完都按 1。 */

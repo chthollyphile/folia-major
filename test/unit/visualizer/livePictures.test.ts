@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { panelMakesImages, panelPictureTheme } from '../../../src/components/panelTab/controls/panelPictures';
-import { imageOf, keepImage, pictureKey, stylePictureKey, themeForPictures } from '../../../src/components/visualizer/preview/pictureImages';
+import { imageOf, keepImage, pictureKey, stylePictureBeatKey, stylePictureKey, themeForPictures } from '../../../src/components/visualizer/preview/pictureImages';
 import { afterTry, FIRST_IMAGE_REST_MS, IMAGE_TRIES, imageRest, NEW_IMAGE_REST_MS, pictureWants } from '../../../src/components/visualizer/preview/pictureRule';
 import { claimRun, holdTurns, runningPicture, takeTurn, whenFree } from '../../../src/components/visualizer/preview/pictureTurns';
 import { coverStage, fitStage, frameStage, placeOnStage } from '../../../src/components/visualizer/preview/previewScale';
-import type { Theme } from '../../../src/types';
+import { DEFAULT_MACHI_TUNING } from '../../../src/components/visualizer/machi/types';
+import { getVisualizerRegistryEntry } from '../../../src/components/visualizer/registry';
+import { collectVisualizerTunings } from '../../../src/components/visualizer/tuningRegistry';
+import { BEAT_EFFECT_IDS } from '../../../src/services/beatFx/beatEffects';
+import type { SmartBeatSettings, Theme } from '../../../src/types';
 
 // test/unit/visualizer/livePictures.test.ts
 // The rules of the small pictures of lyric styles that nobody sees by looking: how the window-sized
@@ -373,7 +377,7 @@ describe('when an image is made anew', () => {
             mode: 'mod:someone:style', stage: { width: 1440, height: 900 }, theme: themeForPictures({
                 name: 'x', backgroundColor: '#000', primaryColor: '#fff', accentColor: '#fff', secondaryColor: '#888', fontStyle: 'sans', animationIntensity: 'normal',
             }),
-            isDaylight: false, sample: 'default', fontScale: 1, tuning: undefined, modSettings: { speed: 1 }, modTunings: {},
+            isDaylight: false, sample: 'default', fontScale: 1, tuning: undefined, beatEffects: '', modSettings: { speed: 1 }, modTunings: {},
         };
         expect(stylePictureKey({ ...shows })).toBe(stylePictureKey(shows));
         // A mod style's own setting changed: its picture is another one.
@@ -385,6 +389,50 @@ describe('when an image is made anew', () => {
             .not.toBe(stylePictureKey({ ...shows, mode: 'sonnet', modSettings: null, tuning: { cameraIntensity: 2 } }));
         expect(stylePictureKey({ ...shows, fontScale: 1.1 })).not.toBe(stylePictureKey(shows));
         expect(stylePictureKey({ ...shows, sample: 'reserved' })).not.toBe(stylePictureKey(shows));
+    });
+
+    it('does not reuse a Tempera poster when ink flash is switched on', () => {
+        const shows = {
+            mode: 'tempera', stage: { width: 1440, height: 900 }, theme: themeForPictures({
+                name: 'x', backgroundColor: '#000', primaryColor: '#fff', accentColor: '#fff', secondaryColor: '#888', fontStyle: 'sans', animationIntensity: 'normal',
+            }),
+            isDaylight: false, sample: 'default', fontScale: 1, tuning: undefined, modSettings: null, modTunings: {},
+        };
+        const key = (settings: SmartBeatSettings) => stylePictureKey({
+            ...shows, beatEffects: stylePictureBeatKey(getVisualizerRegistryEntry(shows.mode), settings),
+        });
+        const ink = BEAT_EFFECT_IDS.temperaInkFlash;
+        const off = key({ mode: 'off', effects: {} });
+        keepImage(off, null);
+        const on = key({ mode: 'on', effects: {} });
+        expect(imageOf(on)).toBeUndefined();
+        expect(key({ mode: 'cached', effects: { [BEAT_EFFECT_IDS.sonnetLensTear]: { on: false, strength: 1 } } })).toBe(on);
+        expect(key({ mode: 'on', effects: { [ink]: { on: false, strength: 1 } } })).toBe(off);
+        const zero = key({ mode: 'on', effects: { [ink]: { on: true, strength: 0 } } });
+        expect(zero).not.toBe(off);
+        expect(zero).not.toBe(on);
+    });
+
+    it('distinguishes Machi’s simulated rhythm from disabling every smart effect', () => {
+        const entry = getVisualizerRegistryEntry('machi');
+        const effects = Object.fromEntries(entry.beatEffects!.map(({ id }) => [id, { on: false, strength: 1 }]));
+        const key = (mode: SmartBeatSettings['mode'], simulatedBeat: boolean) => stylePictureBeatKey(
+            entry, { mode, effects }, collectVisualizerTunings({ machiTuning: { ...DEFAULT_MACHI_TUNING, simulatedBeat } }),
+        );
+        expect(key('off', true)).not.toBe(key('on', true));
+        expect(key('cached', true)).toBe(key('on', true));
+        expect(key('off', false)).toBe(key('on', false));
+    });
+
+    it('tracks only the parts of the effect drawn on the current Nebbia street', () => {
+        const entry = getVisualizerRegistryEntry('nebbia');
+        const key = (id: string, parts: Record<string, number>) => stylePictureBeatKey(entry, {
+            mode: 'on', effects: { [id]: { on: true, strength: 1, parts } },
+        });
+        const rain = BEAT_EFFECT_IDS.nebbiaDrizzleRide;
+        expect(key(rain, { rain: 0 })).not.toBe(key(rain, {}));
+        expect(key(rain, { bump: 0 })).not.toBe(key(rain, { rain: 0 }));
+        expect(key(BEAT_EFFECT_IDS.nebbiaSnowRide, { snow: 0 })).toBe(key(rain, {}));
     });
 
     it('has no image until one is kept, and remembers that nothing could be drawn', () => {

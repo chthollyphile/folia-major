@@ -156,7 +156,7 @@ export const lineTimingOf = (meta: LineMeta): LineTiming => {
 /** 某行的关键字色（第一次用到时匹配，之后缓存）。 */
 export const keywordColorsOf = (meta: LineMeta, keywords: readonly WordColorMatcher[] | undefined) => {
     if (meta.keywordColors === undefined) {
-        meta.keywordColors = keywords && keywords.length > 0 ? resolveGlyphKeywordColors(meta.line.fullText, keywords) : null;
+        meta.keywordColors = keywords && keywords.length > 0 ? resolveGlyphKeywordColors(meta.line.fullText, keywords, meta.line) : null;
     }
     return meta.keywordColors;
 };

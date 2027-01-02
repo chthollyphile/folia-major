@@ -14,12 +14,17 @@ const stage = (page: Page) => page.locator('[data-library-stage="bravais"]');
 const panel = (page: Page) => page.getByRole('menu', { name: 'Wall tools', exact: true });
 const quick = (page: Page, id: string) => panel(page).locator(`[data-wall-tools-quick="${id}"]`);
 
-const boot = async (page: Page) => {
+const boot = async (page: Page, remoteTheme = false, wordMode = false) => {
     await installBaseState(page, { kugouMode: 'guest' });
-    await page.addInitScript(() => {
+    await page.addInitScript(({ remote, words }) => {
+        if (words) localStorage.setItem('visualizer_mode', 'hanabi');
         localStorage.setItem('library_suite', 'bravais');
         localStorage.setItem('player_volume', '0.5');
-    });
+        if (remote) {
+            localStorage.setItem('theme_generation_source', 'ai');
+            localStorage.setItem('theme_fusion_prompt_seen', 'true');
+        }
+    }, { remote: remoteTheme, words: wordMode });
     await mockKugouApi(page);
     await openApp(page);
     await expect(stage(page)).toHaveAttribute('data-bravais-layer', /^home:/, { timeout: 20_000 });
@@ -54,7 +59,8 @@ const volumeState = (page: Page) => page.evaluate(async () => {
 });
 
 test('[bravais] the tools panel shuffles the real queue once, gates the theme on lyrics and drives the app volume', async ({ page }) => {
-    await boot(page);
+    // Only the remote AI source still requires lyrics for a non-instrumental track.
+    await boot(page, true);
     await page.getByRole('button', { name: 'Wall tools', exact: true }).click();
     await expect(panel(page)).toBeVisible();
 
@@ -85,6 +91,86 @@ test('[bravais] the tools panel shuffles the real queue once, gates the theme on
     await expect.poll(() => volumeState(page)).toEqual({ volume: 0.55, isMuted: true });
     await panel(page).getByRole('button', { name: 'Unmute', exact: true }).click();
     await expect.poll(() => volumeState(page)).toEqual({ volume: 0.55, isMuted: false });
+});
+
+test('[bravais] local generation loads just Fusion and reuses it for a title-only track', async ({ page }) => {
+    const requests: string[] = [];
+    await page.addInitScript(() => {
+        Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+            apply(target, worker, args: unknown[]) {
+                const message = args[0] as { kind?: string; input?: { seed?: number } };
+                if (message?.kind === 'fusion') {
+                    document.documentElement.dataset.themeSeed = String(message.input?.seed ?? 0);
+                }
+                return Reflect.apply(target, worker, args);
+            },
+        });
+    });
+    page.on('request', request => {
+        if (/\/folia-models\/|\/api\/generate-theme/.test(request.url())) requests.push(new URL(request.url()).pathname);
+    });
+    await boot(page);
+    await seedQueue(page);
+    await page.getByRole('button', { name: 'Wall tools', exact: true }).click();
+    await expect(quick(page, 'generate-theme')).toBeEnabled();
+    expect(requests).toEqual([]);
+    const readTheme = () => page.evaluate(async () => {
+        const path = '/src/stores/useThemeQuickEditorStore.ts';
+        const { useThemeQuickEditorStore } = await import(/* @vite-ignore */ path);
+        return useThemeQuickEditorStore.getState().aiTheme;
+    });
+    await quick(page, 'generate-theme').click();
+    await expect.poll(async () => (await readTheme())?.light.provider).toBe('Melanin');
+    await expect(page.locator('html')).toHaveAttribute('data-theme-seed', '0');
+    expect((await readTheme()).dark.wordColors).toEqual([]);
+    await page.evaluate(async () => {
+        const path = '/src/stores/usePlaybackStore.ts';
+        const { usePlaybackStore } = await import(/* @vite-ignore */ path);
+        usePlaybackStore.setState({ lyrics: { lines: [{
+            fullText: '晚风卷起蓝色的纸船，晚风又穿过河湾。', words: [], startTime: 0, endTime: 6,
+        }] } });
+    });
+    if (!await panel(page).isVisible()) await page.getByRole('button', { name: 'Wall tools', exact: true }).click();
+    await expect(quick(page, 'generate-theme')).toHaveAccessibleName('Try another');
+    await quick(page, 'generate-theme').click();
+    await expect.poll(async () => (await readTheme())?.light.wordColors.length).toBeGreaterThan(0);
+    expect((await readTheme()).dark.provider).toBe('Melanin');
+    expect((await readTheme()).dark.wordColors).not.toEqual((await readTheme()).light.wordColors);
+    const firstSeed = await page.locator('html').getAttribute('data-theme-seed');
+    expect(Number(firstSeed)).toBeGreaterThan(0);
+    if (!await panel(page).isVisible()) await page.getByRole('button', { name: 'Wall tools', exact: true }).click();
+    await quick(page, 'generate-theme').click();
+    await expect.poll(() => page.locator('html').getAttribute('data-theme-seed')).not.toBe(firstSeed);
+    await expect(quick(page, 'generate-theme')).toBeEnabled();
+    expect(requests.sort()).toEqual(['foliaTheme.mjs', 'weights.bin', 'weights.mjs'].map(file => `/folia-models/Melanin-Fusion-5/${file}`));
+});
+
+test('Melanin themes and AI lyric segmentation work side by side in a word-based visualizer', async ({ page }) => {
+    const sent: string[][] = [];
+    await page.route('**/api/segment-lyrics', route => {
+        const { lines } = route.request().postDataJSON() as { lines: string[] };
+        sent.push(lines);
+        return route.fulfill({ json: { lines: [['晚风', '穿过', '河湾']] } });
+    });
+    await boot(page, false, true);
+    await seedQueue(page);
+    await page.evaluate(async () => {
+        const path = '/src/stores/usePlaybackStore.ts';
+        const { usePlaybackStore } = await import(/* @vite-ignore */ path);
+        usePlaybackStore.setState({ lyrics: { lines: [{
+            fullText: '晚风穿过河湾', words: [], startTime: 0, endTime: 6,
+        }] } });
+    });
+    await page.keyboard.press('Control+k');
+    const palette = page.getByTestId('command-palette-panel');
+    await palette.getByRole('combobox').fill('歌词分词');
+    await palette.getByRole('button').filter({ hasText: 'Adjust lyric word segmentation' }).first().click();
+    expect(sent).toEqual([]);
+    const ai = palette.getByRole('button', { name: 'Segment with AI' });
+    await expect(ai).toBeVisible();
+    await ai.click();
+    await expect.poll(() => sent).toEqual([['晚风穿过河湾']]);
+    expect(await page.evaluate(() => localStorage.getItem('theme_generation_source'))).toBe('fusion');
 });
 
 test('[bravais] the queue island reorders the real queue by drag and plays a song without leaving home', async ({ page }) => {

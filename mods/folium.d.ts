@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 5 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 6 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -192,7 +192,7 @@ export interface FoliumTheme {
     fontWeight?: number;
     /** How lively animations should be; builtin modes scale motion by it. */
     animationIntensity: 'calm' | 'normal' | 'chaotic';
-    /** Keyword colors; match them with `folium.lyrics.buildWordColorRanges` / `resolveWordColor`. */
+    /** Keyword colors. For final stage colors use ctx.lyricColors. Match keywords with `folium.lyrics.buildWordColorRanges` / `resolveWordColor`. */
     wordColors?: { word: string; color: string }[];
     /** Decorative icon names the theme suggests. */
     lyricsIcons?: string[];
@@ -696,14 +696,50 @@ export interface FoliumDisplay {
     visualizerOpacity: number;
 }
 
+/** Folium 2.6: a painted span of fullText in UTF-16 code units, end exclusive. */
+export interface FoliumLyricColorRange {
+    /** Inclusive start in the line's fullText. */
+    readonly startOffset: number;
+    /** Exclusive end in the line's fullText. */
+    readonly endOffset: number;
+    /** Resolved CSS color. */
+    readonly color: string;
+}
+
+/** Folium 2.6: paint for one timed word, preserving its timing and geometry. */
+export interface FoliumLyricWordPaint {
+    /** First painted grapheme, absent when unpainted. */
+    readonly color?: string;
+    /** Per-grapheme overrides for mixed words. Undefined entries use the style's default. */
+    readonly glyphs?: readonly (string | undefined)[];
+}
+
+/**
+ * Folium 2.6: live, read-only coloring shared with builtin styles, including keywords, manual edits and
+ * full-song paint. Indices refer to ctx.lines. Results are frozen snapshots. Read again on ctx.onChange,
+ * including while paused. Unpainted text uses your style's default. No additional permission needed.
+ */
+export interface FoliumLyricColors {
+    /** Color at a UTF-16 offset in fullText, undefined for unpainted or out-of-bounds positions. */
+    getColor(lineIndex: number, offset: number): string | undefined;
+    /** Ordered non-overlapping spans. Empty for missing lines or absent paint. */
+    getRanges(lineIndex: number): readonly FoliumLyricColorRange[];
+    /** In line.words order. Empty for missing lines or absent paint. */
+    getWordPaint(lineIndex: number): readonly FoliumLyricWordPaint[];
+    /** Split fullText in reading order. One color per fragment, undefined for missing or unmatched text. */
+    getFragmentColors(lineIndex: number, fragments: readonly string[]): readonly (string | undefined)[];
+}
+
 /**
  * Context for lyric-synced content (visualizers, stage layers). Snapshot fields are fixed for one mount; the
  * host remounts only when the lyric data, the song or `staticMode` changes (or the preview line in static
  * mode). Everything else is read through getters, and `onChange` fires when the line index, pause, theme,
- * subtitle theme, cover, display, settings, surface or duration change, including while paused, when the
+ * subtitle theme, lyric colors, cover, display, settings, surface or duration change, including while paused, when the
  * lyric clock stands still. The time itself comes through `onLyricTime`.
  */
 export interface FoliumStageContext extends FoliumMountHelpers {
+    /** Folium 2.6: stable for this mount. Available in previews and export too. */
+    readonly lyricColors: FoliumLyricColors;
     /** Lyrics of this song (fixed for the mount). */
     readonly lines: readonly FoliumLine[];
     /** This song (fixed for the mount). */

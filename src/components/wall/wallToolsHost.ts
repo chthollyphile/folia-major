@@ -11,7 +11,7 @@ import type { SongResult } from '../../types';
 /** host 此刻的可用性（身份稳定的 host 经 getSnapshot / subscribe 读，只在值变化时通知）。 */
 export type WallToolsHostSnapshot = {
     /** 主题生成：ready 可以生成；busy 正在生成；unavailable 没有能生成主题的歌（没有歌，或没有歌词也不是纯音乐）。 */
-    themeGeneration: 'ready' | 'busy' | 'unavailable';
+    themeGeneration: 'ready' | 'vary' | 'busy' | 'unavailable';
     /** 队列洗牌此刻能不能做：私人 FM、队列不足两首、外部 Stage 播放时不能。 */
     canShuffleQueue: boolean;
 };

@@ -5,6 +5,7 @@ export type MediaSessionTrackMetadata = {
     artist: string;
     album: string;
     artworkUrl: string;
+    fallbackDurationSec?: number;
 };
 
 type MediaSessionMetadataFactory = (init: MediaMetadataInit) => MediaMetadata;
@@ -17,6 +18,32 @@ const normalizeSourceUrl = (source: string, baseUrl?: string) => {
     } catch {
         return source;
     }
+};
+
+// Converts track metadata duration in milliseconds to seconds; returns undefined when unusable.
+export const toMediaSessionDurationSec = (durationMs?: number | null): number | undefined => {
+    if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) {
+        return undefined;
+    }
+
+    return durationMs / 1000;
+};
+
+// Prefers the media element's own duration; falls back to metadata only when the element cannot
+// report a finite positive length (for example, chunked online streams with Infinity duration).
+export const resolveMediaSessionDuration = (
+    mediaDuration: number,
+    fallbackDurationSec?: number
+): number | null => {
+    if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
+        return mediaDuration;
+    }
+
+    if (typeof fallbackDurationSec === 'number' && Number.isFinite(fallbackDurationSec) && fallbackDurationSec > 0) {
+        return fallbackDurationSec;
+    }
+
+    return null;
 };
 
 export const getSupportedMediaSessionArtworkUrl = (source: string, baseUrl?: string): string => {
@@ -38,9 +65,10 @@ export const getSupportedMediaSessionArtworkUrl = (source: string, baseUrl?: str
 export const isMediaSessionSourceReady = (
     audio: Pick<HTMLAudioElement, 'currentSrc' | 'readyState' | 'duration'>,
     expectedSource: string,
-    baseUrl?: string
+    baseUrl?: string,
+    fallbackDurationSec?: number
 ) => {
-    if (audio.readyState < 1 || !Number.isFinite(audio.duration) || audio.duration <= 0) {
+    if (audio.readyState < 1 || resolveMediaSessionDuration(audio.duration, fallbackDurationSec) === null) {
         return false;
     }
 
@@ -52,21 +80,23 @@ export const isMediaSessionSourceReady = (
 };
 
 export const createMediaSessionPositionState = (
-    audio: Pick<HTMLAudioElement, 'currentTime' | 'duration' | 'playbackRate'>
+    audio: Pick<HTMLAudioElement, 'currentTime' | 'duration' | 'playbackRate'>,
+    fallbackDurationSec?: number
 ): MediaPositionState | null => {
-    if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+    const duration = resolveMediaSessionDuration(audio.duration, fallbackDurationSec);
+    if (duration === null) {
         return null;
     }
 
     const position = Number.isFinite(audio.currentTime)
-        ? Math.min(Math.max(audio.currentTime, 0), audio.duration)
+        ? Math.min(Math.max(audio.currentTime, 0), duration)
         : 0;
     const playbackRate = Number.isFinite(audio.playbackRate) && audio.playbackRate > 0
         ? audio.playbackRate
         : 1;
 
     return {
-        duration: audio.duration,
+        duration,
         playbackRate,
         position,
     };
@@ -79,7 +109,7 @@ export const publishMediaSessionTrack = (
     track: MediaSessionTrackMetadata,
     createMetadata: MediaSessionMetadataFactory = init => new MediaMetadata(init)
 ) => {
-    const positionState = createMediaSessionPositionState(audio);
+    const positionState = createMediaSessionPositionState(audio, track.fallbackDurationSec);
     if (!positionState) {
         return false;
     }

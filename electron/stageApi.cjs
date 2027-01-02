@@ -141,12 +141,15 @@ const detectStageLyricsFormat = (text) => {
 
 // LRC of a lyrics entry with synchronized lines, by music-metadata's lyricsToLrc (passed in: the
 // package is ESM and loads lazily). Word- or syllable-timed ID3 SYLT entries are joined to whole
-// lines; entries timed in MPEG frames give no LRC.
+// lines, with the time of each word as enhanced LRC; entries timed in MPEG frames give no LRC. Text
+// which itself reads as a word time tag cannot be written as enhanced LRC, only with line times.
 const syncedLyricsToLrc = (tag, lyricsToLrc) => {
   if (!tag || !Array.isArray(tag.syncText) || tag.syncText.length === 0) {
     return undefined;
   }
-  return lyricsToLrc(tag);
+  // Time stamp format 0 is undefined in ID3; read such times as milliseconds instead of dropping the lyrics.
+  const lyrics = { ...tag, timeStampFormat: tag.timeStampFormat || 2 };
+  return lyricsToLrc(lyrics, { wordTimes: true }) ?? lyricsToLrc(lyrics);
 };
 
 const normalizeLyricCandidateText = (text) =>

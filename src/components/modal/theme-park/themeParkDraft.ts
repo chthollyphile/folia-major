@@ -1,4 +1,5 @@
 import type { DualTheme, Theme } from '../../../types';
+import { canFillAiLyrics, MELANIN_PROVIDER } from '../../../utils/aiThemeDecorations';
 import { sanitizeDualTheme } from '../../../services/themeSanitizer';
 
 // src/components/modal/theme-park/themeParkDraft.ts
@@ -35,6 +36,7 @@ const normalizeThemeMetadata = (theme: Theme, fallbackName: string, provider: st
 });
 
 const normalizeDualThemeMetadata = (dualTheme: DualTheme, provider: string): DualTheme => ({
+    ...dualTheme,
     light: normalizeThemeMetadata(dualTheme.light, 'Theme Park Light', provider),
     dark: normalizeThemeMetadata(dualTheme.dark, 'Theme Park Dark', provider),
 });
@@ -75,9 +77,39 @@ export const patchDualThemeMode = (
     [mode]: { ...dualTheme[mode], ...patch },
 });
 
-// wordColors and lyricsIcons describe the song, not the light/dark surface, so the AI contract
-// keeps them identical on both sides and so does the editor.
+// Shared edits still apply to both sides of legacy themes.
 export const patchDualThemeShared = (dualTheme: DualTheme, patch: Partial<Theme>): DualTheme => ({
+    ...dualTheme,
     light: { ...dualTheme.light, ...patch },
     dark: { ...dualTheme.dark, ...patch },
 });
+
+export type WordColorEdit =
+    | { kind: 'add'; color: string }
+    | { kind: 'remove'; index: number }
+    | { kind: 'update'; index: number; patch: Partial<WordColorEntry> };
+
+/** Keep paired words aligned without replacing one side's contrast-corrected palette with the other. */
+export const editThemeWordColors = (draft: DualTheme, mode: EditableMode, edit: WordColorEdit, visible: DualTheme = draft): DualTheme => {
+    const light = draft.light.wordColors ?? [];
+    const dark = draft.dark.wordColors ?? [];
+    const paired = light.length === dark.length && light.every(({ word }, index) => word === dark[index].word);
+    const shared = paired && light.every(({ color }, index) => color === dark[index].color);
+
+    const apply = (side: EditableMode) => {
+        const theme = draft[side];
+        if (side !== mode && (!paired || (edit.kind === 'update' && edit.patch.color && !shared))) return theme;
+        const entries = theme.wordColors ?? [];
+        const manual = theme.provider === MELANIN_PROVIDER || canFillAiLyrics(theme) ? { manual: true as const } : {};
+        if (edit.kind === 'add') return { ...theme, wordColors: [...entries, { word: '', color: edit.color, ...manual }] };
+        const wordColors = edit.kind === 'remove'
+            ? entries.filter((_, i) => i !== edit.index)
+            : entries.map((entry, i) => {
+                if (i !== edit.index) return entry;
+                const color = visible[side].wordColors?.[i]?.color ?? entry.color;
+                return { ...entry, color, ...edit.patch, ...manual };
+            });
+        return { ...theme, wordColors };
+    };
+    return { ...draft, light: apply('light'), dark: apply('dark') };
+};

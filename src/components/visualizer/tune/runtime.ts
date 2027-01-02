@@ -1,5 +1,5 @@
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxEvents, getBeatFxHeard, isBeatEffectPlaying, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import type { Line, Theme } from '../../../types';
 import { parseColorChannels } from '../../../utils/colorMix';
 import { resolveThemeFontWeight } from '../../../utils/fontStacks';
@@ -156,10 +156,7 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             act,
             left,
             standing: moved.kind !== 'sit',
-            // The music's own move, where it is drawn: jumping where the figure hops (the free stops, the guitar),
-            // waving and pointing where the hands are free.
-            busy: moved.pose.air > 0 || ((hands || act === 'guitar') && moved.kind === 'jump')
-                || (hands && (moved.kind === 'wave' || moved.pose.arms === 'point')),
+            busy: moved.busy,
             calm,
             still: Boolean(props.staticMode),
             character: props.character,
@@ -171,11 +168,12 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
 
     /** The mood alone: the music's and the lyrics' moves. */
     function pace(props: RuntimeProps, now: number, dt: number, act: string) {
-        if (props.staticMode) return { pose: REST, beat: 0, hold: false, kind: 'idle' as const };
+        if (props.staticMode) return { pose: REST, beat: 0, hold: false, kind: 'idle' as const, cueing: false, busy: false };
         // 角色随拍 on: beat_this' list and its strength for the jump (0 keeps the feet down). Off or not ready yet:
         // beats guessed from the bass, jumping at full height. A list emptied by a song change counts as none.
-        const playing = isBeatFxReady() && isBeatEffectPlaying(BEAT_EFFECT_IDS.tuneActorBeat);
-        const events = playing ? getBeatFxEvents() : null;
+        const fx = beatFxFor(props.currentTime, BEAT_EFFECT_IDS.tuneActorBeat);
+        const playing = fx.isBeatFxReady() && fx.isBeatEffectPlaying(BEAT_EFFECT_IDS.tuneActorBeat);
+        const events = playing ? fx.getBeatFxEvents() : null;
         // The idle breath (no analyser reading) sets an empty spectrum.
         const spectrum = props.audioBands.spectrum?.get();
         return mood.step({
@@ -185,8 +183,8 @@ export async function createRuntime(host: HTMLDivElement, song: Song, signal: Ab
             bass: props.audioBands.bass.get(),
             signal: !spectrum || spectrum.length > 0,
             beats: events && events.length > 1 ? events : null,
-            heard: playing ? getBeatFxHeard().time ?? now : now,
-            lift: playing ? getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 1,
+            heard: playing ? fx.getBeatFxHeard().time ?? now : now,
+            lift: playing ? fx.getBeatEffectStrength(BEAT_EFFECT_IDS.tuneActorBeat) : 1,
             calm: props.theme.animationIntensity === 'calm',
         }, cues, act);
     }

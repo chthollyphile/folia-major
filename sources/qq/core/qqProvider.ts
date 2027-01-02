@@ -425,7 +425,7 @@ const getAudioSource = async (song: FoliumSourceSong, quality: FoliumSourceAudio
     const tiers = QQ_QUALITY_FALLBACKS[quality] ?? QQ_QUALITY_FALLBACKS.high;
     const standardTier = tiers[tiers.length - 1];
     // 标准音质（最后一档）回了空链接：这个账号拿不到整首，更高的档连不上也一样。后端 3.3.3 在原因没确认时
-    // 已经替这一档再要过一次（qq-music-api 的 services/auth/playback.js）。
+    // 已经替这一档再要过一次（qq-music-api 的 services/playback/playback.js）。
     let standardTierEmpty = false;
     // 第一个连不上的档（断网、没带拒绝码的 5xx）的错。
     let firstUnreachable: unknown;

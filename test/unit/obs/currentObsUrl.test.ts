@@ -20,6 +20,13 @@ vi.mock('@/services/themePreferences', () => ({
 vi.mock('@/services/themeCache', () => ({ getLastDualTheme: vi.fn() }));
 vi.mock('@/services/obs/visualSettingsConfig', () => ({ buildVisualSettingsConfig: () => ({ visualizerMode: 'monet' }) }));
 
+vi.mock('@/services/localTheme/modelClient', () => ({ generateLocalTheme: vi.fn() }));
+vi.mock('@/stores/usePlaybackStore', () => ({ usePlaybackStore: { getState: () => ({ currentSong: { name: 'Evening' } }) } }));
+
+import * as sdk from '../../../public/folia-models/Melanin-Fusion-5/foliaTheme.mjs';
+import { generateLocalTheme } from '@/services/localTheme/modelClient';
+import { createLocalInference } from '@/services/localTheme/inference';
+import { asMelaninTheme } from '@/services/localTheme/melaninTheme';
 import { buildCurrentObsUrl } from '@/services/obs/currentObsUrl';
 import { compressConfig, readSavedCustomTheme } from '@/utils/appearanceCodec';
 import { readStoredLastAppliedThemePointer } from '@/services/themePreferences';
@@ -47,6 +54,26 @@ describe('buildCurrentObsUrl', () => {
         useStageSettingsStore.setState({ webObsThemeMode: 'static' });
         useThemeSettingsStore.setState({ isDaylight: false });
         usePlayerChromeSettingsStore.setState({ transparentPlayerBackground: false });
+    });
+
+    it('bakes a verified intermediate SDK level into the static link without changing the saved palette', async () => {
+        const song = { title: 'Evening', instrumental: true };
+        const engine = createLocalInference();
+        const result = engine.fusion(sdk, { song, seed: 1729, primary: '#884499', capture: true });
+        const pair = asMelaninTheme({ ...result.theme, extensions: { melanin: result.melanin } });
+        const original = structuredClone(pair);
+        pointerMock.mockReturnValue('ai');
+        aiMock.mockResolvedValue(pair);
+        useThemeSettingsStore.setState({ melaninChromaPercent: 73 });
+        vi.mocked(generateLocalTheme).mockImplementation(async input => engine.fusion(sdk, input));
+        await buildCurrentObsUrl('now-playing');
+        const chosen = sdk.generate({ ...song, seed: 1729, colors: ['#884499'], chroma: 0.73 });
+        expect(compressMock.mock.calls.at(-1)?.[0]).toMatchObject({ obsAiSlot: true });
+        expect(bakedTheme().extensions.melanin.level).toBe(73);
+        for (const side of ['light', 'dark'] as const) {
+            expect(bakedTheme()[side].accentColor).toBe(chosen.theme[side].accentColor);
+        }
+        expect(pair).toEqual(original);
     });
 
     it('bakes the applied custom theme in static mode', async () => {

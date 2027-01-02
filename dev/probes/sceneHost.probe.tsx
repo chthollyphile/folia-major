@@ -148,8 +148,14 @@ const SceneHostProbe: React.FC = () => {
     const [paused, setPaused] = useState(false);
     const signals = useMemo(() => ({
         currentTime: motionValue(0),
-        audioPower: motionValue(0.3),
-        audioBands: { bass: motionValue(0.4), lowMid: motionValue(0.3), mid: motionValue(0.3), vocal: motionValue(0.2), treble: motionValue(0.1) },
+        audioPower: motionValue(255 * 0.3),
+        audioBands: {
+            bass: motionValue(255 * 0.4),
+            lowMid: motionValue(255 * 0.3),
+            mid: motionValue(255 * 0.3),
+            vocal: motionValue(255 * 0.2),
+            treble: motionValue(255 * 0.1),
+        },
     }), []);
     const [lineIndex, setLineIndex] = useState(-1);
 

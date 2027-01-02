@@ -26,6 +26,11 @@ describe('isPureMusicLyricText', () => {
         expect(isPureMusicLyricText(krc)).toBe(true);
     });
 
+    it('recognises the notice when QRC splits it with two-number word tags', () => {
+        const qrc = '[0,3200]此(0,200)歌(200,200)曲(400,200)为(600,200)没(800,200)有(1000,200)填(1200,200)词(1400,200)的(1600,200)纯(1800,200)音(2000,200)乐(2200,200)，请(2400,200)您(2600,200)欣(2800,200)赏(3000,200)';
+        expect(isPureMusicLyricText(qrc)).toBe(true);
+    });
+
     it('recognises the notice behind credit metadata lines', () => {
         const lrc = [
             '[00:00.00] 作曲 : 某某',

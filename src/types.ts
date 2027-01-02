@@ -120,6 +120,25 @@ export interface LyricData {
   };
 }
 
+export interface MelaninExtension {
+  generated?: true;
+  seed?: number;
+  primary?: string;
+  titleOnly?: boolean;
+  level?: number;
+  palettes?: Partial<Record<'light' | 'dark', MelaninPalette>>;
+  selection?: Partial<Record<'light' | 'dark', 'words' | 'overlay'>>;
+}
+
+export interface MelaninPalette {
+  keys: string[];
+  /** Accent followed by the saved core keywords, never lyric positions or text features. */
+  saved: string[];
+  raw: string[];
+  normal: string[];
+  vivid: string[];
+}
+
 export interface Theme {
   name: string;
   backgroundColor: string;
@@ -131,7 +150,7 @@ export interface Theme {
   fontFamilyStack?: string[];
   fontWeight?: number;
   animationIntensity: 'calm' | 'normal' | 'chaotic';
-  wordColors?: { word: string; color: string; }[];
+  wordColors?: { word: string; color: string; manual?: true }[];
   lyricsIcons?: string[];
   provider?: string;
   description?: string;
@@ -146,9 +165,21 @@ export interface StoredCustomLyricsFont {
   fontId?: string;
 }
 
+/** Reconstruct a local OBS view from colours and settings only. Positions stay in the renderer. */
+export interface LyricPaintSettings {
+  selection?: 'words' | 'overlay';
+  fill?: Record<'light' | 'dark', Pick<Theme, 'primaryColor' | 'backgroundColor' | 'wordColors'>>;
+  light: string;
+  dark: string;
+  side: 'light' | 'dark';
+  percent: number;
+  chroma: number;
+}
+
 export interface DualTheme {
   light: Theme;
   dark: Theme;
+  extensions?: { melanin?: MelaninExtension };
 }
 
 export type ThemeMode = 'default' | 'ai' | 'custom';
@@ -1718,6 +1749,7 @@ export type ReplayGainMode = 'off' | 'track' | 'album' | 'auto';
 // Audio Analysis Types
 import { MotionValue } from 'framer-motion';
 
+/** Band energies use the 0..255 analyser scale and may be fractional after averaging. */
 export interface AudioBands {
     bass: MotionValue<number>;    // 20-150Hz (Circles)
     lowMid: MotionValue<number>;  // 150-400Hz (Squares)

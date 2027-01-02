@@ -2,6 +2,7 @@ import { getSongAlbumLabel, getSongArtistLabel } from '../../../services/onlineM
 import { beatImpact, handoffProgress } from '../../../stores/motionSignals';
 import { selectCoverUrl, usePlaybackStore } from '../../../stores/usePlaybackStore';
 import type { DualTheme } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import type { VisualizerSharedProps } from '../../visualizer/definition';
 import type { LyricPhase, MusicCharacter, SceneContext, SceneEvents, SceneSong } from '../definition';
 import { computeLyricPhase, type LyricPhaseState } from './lyricPhase';
@@ -37,9 +38,6 @@ export const diffSceneSignals = (previous: SceneSignalSnapshot | null, next: Sce
     if (next.phase !== previous.phase) events.push('phaseChange');
     return events;
 };
-
-// ponytail: the main player's analyser reads 0..255 and the previews 0..1; anything above 1.5 is taken as the first.
-const unit = (value: number) => Math.min(1, Math.max(0, value > 1.5 ? value / 255 : value));
 
 // The record effects' strengths reach the scene with the room sound (phase 2); until then a clean record.
 const CLEAN_RECORD: MusicCharacter = { saturation: 0, bitcrush: 0, wobble: 0, vinylNoise: 0, filter: 0 };
@@ -101,10 +99,16 @@ export const createSceneSignals = (getProps: () => VisualizerSharedProps, getSon
             nextLineIn: () => lyric.nextLineIn,
         },
         music: {
-            power: () => unit(getProps().audioPower.get()),
+            power: () => normalizeAudioLevel(getProps().audioPower.get()),
             bands: () => {
                 const bands = getProps().audioBands;
-                return { bass: unit(bands.bass.get()), lowMid: unit(bands.lowMid.get()), mid: unit(bands.mid.get()), vocal: unit(bands.vocal.get()), treble: unit(bands.treble.get()) };
+                return {
+                    bass: normalizeAudioLevel(bands.bass.get()),
+                    lowMid: normalizeAudioLevel(bands.lowMid.get()),
+                    mid: normalizeAudioLevel(bands.mid.get()),
+                    vocal: normalizeAudioLevel(bands.vocal.get()),
+                    treble: normalizeAudioLevel(bands.treble.get()),
+                };
             },
             beat: () => beatImpact.get(),
             character: () => CLEAN_RECORD,

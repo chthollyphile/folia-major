@@ -233,7 +233,7 @@ export class MachiLyricScreen {
         const layout = card
             ? layoutMachiBoardCard(content.cardTitle, content.cardSubtitle, this.box, content.measure)
             : layoutMachiBoardLine(line, this.box, content.measure);
-        const keywordRanges = card ? [] : buildWordColorRangesFromMatchers(line!.fullText, content.matchers);
+        const keywordRanges = card ? [] : buildWordColorRangesFromMatchers(line!.fullText, content.matchers, line);
         paintMachiBoard(slot.canvas, { layout, font: content.font, unlit: content.palette.boardUnlit, lit: content.palette.boardLit, keywordRanges, card });
         slot.texture.needsUpdate = true;
         slot.key = key;

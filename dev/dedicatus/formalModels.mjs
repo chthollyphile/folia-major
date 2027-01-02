@@ -11,6 +11,31 @@
 /** @type {FormalModelEntry[]} */
 export const FORMAL_MODELS = [
     {
+        module: 'src/hooks/useMelaninReplay.ts',
+        model: 'test/formal/melaninReplay.model.test.ts',
+        invariants: '连续调节色彩浓度或回到已保存色板时，仅当前档位的成功结果可以替换预览，失败和迟到结果不改写当前色板。',
+    },
+    {
+        module: 'src/components/visualizer/useLyricColors.ts',
+        model: 'test/formal/lyricColors.model.test.ts',
+        invariants: '当前歌词版本的全文着色到达前保留核心词色，晚到或失败的旧结果不能覆盖当前版本，隐藏后不恢复颜色。',
+    },
+    {
+        module: 'src/hooks/themeGenerationRequests.ts',
+        model: 'test/formal/themeGenerationRequests.model.test.ts',
+        invariants: '每首歌至多一个未结束的请求，编辑只取消该曲在途请求的写入资格；过期请求不能重新获得资格或结束新请求，所有请求结束后不再忙。',
+    },
+    {
+        module: 'src/services/localTheme/modelClient.ts',
+        model: 'test/formal/themeModelClient.model.test.ts',
+        invariants: '同一模型至多一个活跃 Worker；多首歌乱序返回不串结果；加载失败、崩溃和超时释放挂起请求，重试不受旧回复影响；空闲后释放模型。',
+    },
+    {
+        module: 'src/components/visualizer/bit/createBitRuntime.ts',
+        model: 'test/formal/bitRuntime.model.test.ts',
+        invariants: '播放、暂停、唤醒和销毁交错时最多一个待画帧，播放不断帧，暂停后最终停下，销毁后不再调度。',
+    },
+    {
         module: 'src/components/visualizer/monet/monetPortraitCrossfade.ts',
         model: 'test/formal/monetPortraitCrossfade.model.test.ts',
         invariants: '第一张图和保底图不等播放继续才能显示。连续切歌和取消交接时保留可回退的底图，完成交接后显示目标封面。过期回收不误删新图，图层数有上限，停止切歌后最终只剩当前封面。',
@@ -138,7 +163,7 @@ export const FORMAL_MODELS = [
     {
         module: 'src/components/visualizer/tune/mood.ts',
         model: 'test/formal/tuneMood.model.test.ts',
-        invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，坐着手放下，跳起不超过 0.45 s；有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不挥手；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
+        invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，侧移时抬起另一侧的脚，蹲坐时重心回正，坐着手放下，跳起不超过 0.45 s；开唱动作只在歌词行内，有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不摇摆；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
     },
     {
         module: 'src/library/suites/bravais/bravaisDeleteSession.ts',

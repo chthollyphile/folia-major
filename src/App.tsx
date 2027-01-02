@@ -147,6 +147,7 @@ import { useLyricApiPublisher } from './hooks/useLyricApiPublisher';
 import { useSessionRestoreController } from './components/app/playback/restore/useSessionRestoreController';
 import { useStagePlaybackController } from './components/app/playback/useStagePlaybackController';
 import { useSongThemeAutoGeneration } from './hooks/useSongThemeAutoGeneration';
+import { canGenerateSongTheme } from './utils/songThemeAutoGeneration';
 import { useThemeController } from './hooks/useThemeController';
 import { useOnlineSongMetadataHydration } from './hooks/useOnlineSongMetadataHydration';
 import { isLibrarySearchCollection, resolveCommandPaletteSearchSource, resolveSearchSource, type SearchCollectionResult, useSearchNavigationStore } from './stores/useSearchNavigationStore';
@@ -328,8 +329,6 @@ export default function App() {
     useEffect(() => {
         window.electron?.setAutomixEnabled?.(automixEnabled && transitionMode === 'automix');
     }, [automixEnabled, transitionMode]);
-
-    const startupExperience = useStartupExperienceGate();
 
     useEffect(() => initializeSyncCoordinator(), []);
 
@@ -682,8 +681,6 @@ export default function App() {
         hasCustomTheme,
         themeSourceModel,
         isCustomThemePreferred,
-        songThemeAutoSwitchEnabled,
-        songThemeAutoGenerateEnabled,
         themeGenerationSource,
         bgMode,
         isGeneratingTheme,
@@ -702,9 +699,7 @@ export default function App() {
         handleSongThemeAutoGenerateChange,
         handleThemeGenerationSourceChange,
     } = themeController;
-    // Folium: publish what is on screen to the main process (runtime snapshot
-    // for main-side mods and the export service).
-    useFoliumHostBridge(theme, isDaylight);
+    const startupExperience = useStartupExperienceGate(themeController.needsThemeSourcePrompt);
     useFoliumAnimationIntensity(theme, setTheme);
 
     useThemeQuickEditorContext({
@@ -1679,7 +1674,7 @@ export default function App() {
         offset: effectiveLyricTimelineOffsetMs,
         audioSrc,
     });
-    const canGenerateAITheme = Boolean((lyrics?.lines.length ?? 0) > 0 || currentSong?.isPureMusic);
+    const canGenerateAITheme = canGenerateSongTheme(themeGenerationSource, currentSong, lyrics);
     const generateCurrentSongTheme = useCallback(() => {
         void generateAITheme(lyrics, currentSong);
     }, [currentSong, generateAITheme, lyrics]);
@@ -1900,7 +1895,7 @@ export default function App() {
     ]);
     const themeParkSeedTheme = useMemo(() => getThemeParkSeedTheme(), [getThemeParkSeedTheme]);
     useSongThemeAutoGeneration({
-        enabled: songThemeAutoSwitchEnabled && songThemeAutoGenerateEnabled,
+        enabled: themeController.canAutoGenerateSongTheme,
         isLyricsLoading,
         themeGenerationSource,
         generateAITheme,
@@ -2136,6 +2131,10 @@ export default function App() {
         onBack: navigateBackFromPlayer,
     });
 
+    // Folium: publish what is on screen to the main process (runtime snapshot
+    // for main-side mods and the export service).
+    useFoliumHostBridge(theme, isDaylight, visualizerRendererModel.theme);
+
     const handlePlayerPanelAlbumSelect = useCallback(async (song: SongResult, album: Album) => {
         try {
             const ref = await resolveSongCatalogRef(song as UnifiedSong, 'album', album);
@@ -2180,6 +2179,7 @@ export default function App() {
         invokeCommandById: commandPalette.invokeCommandById,
         canInvokeCommandById: commandPalette.canInvokeCommandById,
         isGeneratingTheme,
+        canVaryTheme: themeSourceModel.canVary,
         previewVolume: handlePreviewVolume,
         navigateToPlayer,
         playQueue,
@@ -2894,6 +2894,7 @@ export default function App() {
             {/* Folium `app.overlay` stage layers: above the whole app, inert unless a layer opts in. */}
             <FoliumStageLayerSlot
                 slot="app.overlay"
+                lyricSource={visualizerRendererModel}
                 theme={theme}
                 isDaylight={isDaylight}
                 paused={displayPlayerState !== PlayerState.PLAYING || backgroundLyricHeld}
@@ -2990,7 +2991,7 @@ export default function App() {
                 onClose={startupExperience.closeReleaseNotes}
             />
             <UserGuideModal theme={theme} />
-            <PlaybackEntryViewPrompt theme={theme} />
+            <PlaybackEntryViewPrompt theme={theme} value={themeGenerationSource} onChange={themeController.chooseThemeSource} />
             <LocalFolderAccessPrompt theme={theme} />
             <QishuiRetiredPrompt />
             {/* With 自动 AI 分词 on, segments a song that has no saved split by itself (issue #960). */}

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { type MotionValue } from 'framer-motion';
 import * as THREE from 'three';
 import { type AudioBands, type DioramaGeometryVisibility, type Theme } from '../../../types';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import { buildLineGraphemeTimeline, type GraphemeTiming } from '../../../utils/lyrics/graphemeTiming';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { prepareDioramaKeywordMatchers, resolveDioramaKeywordUnitColors } from './dioramaKeywordColor';
@@ -38,9 +39,9 @@ import {
     updateDioramaNeighborLines,
 } from './dioramaSceneFrame';
 import { DioramaActiveUnitPlanes } from './DioramaActiveUnitPlanes';
-import { resolveDioramaLyricHop } from './dioramaBeatRipples';
-import { getBeatFxFiredCounts, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
-import { beatImpact, downbeatImpact } from '../../../stores/motionSignals';
+import { createDioramaBeatCounter, resolveDioramaLyricHop, stepDioramaBeatCounter } from './dioramaBeatRipples';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { beatFxFor } from '../preview/beatFxFor';
 
 // src/components/visualizer/diorama/DioramaScene.tsx
 // Renders the lyric corridor along the winding path. Each nearby lyric line is staged on its path
@@ -79,6 +80,7 @@ interface DioramaSceneProps {
     // window around it so the outgoing corridor recedes on-screen instead of vanishing. Null when idle.
     transitionOutgoingIndex: number | null;
     currentTime: MotionValue<number>;
+    staticMode: boolean;
     // Written each frame with the active line's measured WORLD width so CameraRig can size its
     // word-following lateral truck to the actual subtitle - the subtitle/camera coupling.
     activeLineWidthRef: React.MutableRefObject<number>;
@@ -127,6 +129,7 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
     globalIndex,
     transitionOutgoingIndex,
     currentTime,
+    staticMode,
     activeLineWidthRef,
     audioPower,
     audioBands,
@@ -160,7 +163,11 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
     // The beat hop (智能动感模式): which unit of the active line jumps (the one sung when the last beat
     // fired, -1 none), and the clock's beat count it was picked at.
     const hopUnitRef = useRef(-1);
-    const hopBeatsRef = useRef<number | null>(null);
+    const hopBeatsRef = useRef(createDioramaBeatCounter());
+    useEffect(() => {
+        hopBeatsRef.current = createDioramaBeatCounter();
+        hopUnitRef.current = -1;
+    }, [currentTime]);
     const unitPlanesRef = useRef<DioramaUnitPlanes>({ baseMats: [], glowMats: [], glowMeshes: [], soulMats: [], soulMeshes: [], unitGroups: [] });
     // Per-unit smoothed values (one slot per unit): lightVals drive the glow (fast release), soulVals
     // the ghost (slow release so it lingers and drifts after the word finishes). Both reset on a line
@@ -329,6 +336,7 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
             colorTargets.primary,
             colorTargets.accent,
             colorTargets.bg,
+            activeLine ?? undefined,
         ),
         [activeLine, activeLineUnits, keywordMatchers, colorTargets],
     );
@@ -431,8 +439,8 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
         // background motes and lyric effects use smoothed envelopes here; the point-cloud field owns its
         // separate shader uniforms. Neither path writes audio into the camera.
         const audioK = motion.audioLevel;
-        const treble01 = Math.min(1, audioBands.treble.get() / 255) * audioK;
-        const power01 = Math.min(1, audioPower.get() / 255) * audioK;
+        const treble01 = normalizeAudioLevel(audioBands.treble.get()) * audioK;
+        const power01 = normalizeAudioLevel(audioPower.get()) * audioK;
         const trebleEnv = stepEnvelope(trebleEnvRef.current, treble01, 14, 3.2, delta);
         trebleEnvRef.current = trebleEnv;
         const powerEnv = stepEnvelope(powerEnvRef.current, power01, 18, 3.5, delta);
@@ -526,17 +534,17 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
             // (dioramaBeatRipples.ts). Picked when the beat fires - the unit sung then, or the last one
             // begun if the beat lands between words - and kept through its fall, so moving on to the
             // next word does not cut the hop short. Off, or until the beats are in, every unit rests.
-            const fired = getBeatFxFiredCounts().beats;
-            const beatFxOn = isBeatFxReady();
-            if (beatFxOn && hopBeatsRef.current !== null && fired > hopBeatsRef.current) {
+            const fx = beatFxFor(currentTime, BEAT_EFFECT_IDS.dioramaRipple);
+            const fired = stepDioramaBeatCounter(hopBeatsRef.current, fx.getBeatFxFiredCounts(), now, fx.preview?.duration);
+            const beatFxOn = !staticMode && fx.isBeatFxReady();
+            if (beatFxOn && (fired.beat || fired.downbeat)) {
                 let picked = -1;
                 activeLineUnits.forEach((unit, index) => {
                     if (unit.startTime <= now) picked = index;
                 });
                 hopUnitRef.current = picked;
             }
-            hopBeatsRef.current = fired;
-            const hop = beatFxOn ? resolveDioramaLyricHop(beatImpact.get(), downbeatImpact.get()) : 0;
+            const hop = beatFxOn ? resolveDioramaLyricHop(fx.beatImpact, fx.downbeatImpact) : 0;
             unitPlanesRef.current.unitGroups.forEach((group, index) => {
                 if (!group) return;
                 const placed = activeUnitsRaster.units[index];
@@ -596,6 +604,7 @@ const DioramaScene: React.FC<DioramaSceneProps> = ({
                     particleGlowEnabled={particleGlowEnabled}
                     particleGlowIntensity={particleGlowIntensity}
                     currentTime={currentTime}
+                    staticMode={staticMode}
                     audioPower={audioPower}
                     audioBands={audioBands}
                     audioLevel={motion.audioLevel}

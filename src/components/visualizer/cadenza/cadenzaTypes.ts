@@ -41,6 +41,7 @@ export interface WordFragment {
 }
 
 export interface WordPlacement {
+    glyphColors?: string[];
     id: string;
     wordIndex: number;
     word: WordType;
@@ -95,6 +96,10 @@ export interface OverlayWordNodes {
 
 /** One word's DOM state for a frame, as strings ready to assign. */
 export interface OverlayWordFrame {
+    glyphs?: string[];
+    glyphColors?: string[];
+    primary?: string;
+    mix?: number;
     outerTransform: string;
     willChange: string;
     font: string;

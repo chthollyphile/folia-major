@@ -41,7 +41,7 @@ const lineIndexAt = (lines: Line[], time: number) => {
 
 const IcuFoliaCompareProbe: React.FC = () => {
     const currentTime = useMotionValue(FROZEN_AT ?? 0);
-    const level = useMotionValue(0.4);
+    const level = useMotionValue(255 * 0.4);
     const audioBands = useMemo(() => ({ bass: level, lowMid: level, mid: level, vocal: level, treble: level }), [level]);
     const [lines, setLines] = useState<Line[]>(BASE_LINES);
     const [lineIndex, setLineIndex] = useState(lineIndexAt(BASE_LINES, FROZEN_AT ?? 0));

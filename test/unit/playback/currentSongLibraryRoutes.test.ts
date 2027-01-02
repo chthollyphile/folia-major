@@ -845,6 +845,8 @@ describe('the audio address of a local file and of a Navidrome song', () => {
     it('a local file: read, asked for its cover asset, the blob URL of the song before handed over and not revoked', async () => {
         const { refs, watch, library } = await afterLocalOne();
         env.songs = [localOne, localThree];
+        usePlaybackStore.setState({ cachedCoverUrl: 'https://cover.test/previous' });
+        watch.take();
 
         await library.onPlayLocalSong(localThree);
         await settle();
@@ -856,6 +858,8 @@ describe('the audio address of a local file and of a Navidrome song', () => {
             'retire blob:l1',
             'lyrics=null | song=L1 key=local:l3',
             'song=L3 key=local:l3',
+            // A slow cover cache must not leave L1's palette in place for L3.
+            'cover=null key=local:l3',
             // A local play leaves the fetch time of the song before as it was.
             'audio=blob:l3 key=local:l3 blobRef=blob:l3 fetchedAt=777',
             'wait cover cache cover_local_l3',

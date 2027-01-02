@@ -65,6 +65,7 @@ export default defineVisualizer({
     background: false,
     // 智能动感模式 (engine/beatFx.ts): the neon and the lights swell on the beats; each kick rings a ripple out over
     // the wet ground and each snare flashes the lyric screen (htdemucs_gpu drum hits).
+    drawsFallbackBeat: tunings => machiTuning.read(tunings).simulatedBeat,
     beatEffects: [
         {
             id: BEAT_EFFECT_IDS.machiNeonPulse,

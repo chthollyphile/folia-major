@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShownTheme } from '../components/visualizer/useShownTheme';
+import { lyricPaintSettings } from '../utils/aiThemeDecorations';
 import type { MutableRefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
 import type {
@@ -49,7 +51,7 @@ import { loadTemperaLayerImageBlobs } from '../services/temperaLayerImages';
 import type { VisualizerTuningBundle } from '../components/visualizer/tuningRegistry';
 import type { VisualizerBackgroundConfig } from '../components/visualizer/backgrounds/definition';
 import { getSongAlbumLabel, getSongArtistLabel } from '../services/onlineMusic/songMetadata';
-import { selectDisplayDuration, selectDisplayLyrics, selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../stores/usePlaybackStore';
+import { selectDisplayDuration, selectDisplayLyrics, selectDisplayPlayerState, selectDisplaySong, selectIsShowingTail, usePlaybackStore } from '../stores/usePlaybackStore';
 import { omni } from '../services/onlineMusic/omni';
 import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
 import { useVisualizerSettingsStore } from '../stores/useVisualizerSettingsStore';
@@ -128,8 +130,8 @@ export const useObsBrowserSourcePublisher = ({
     stageSource,
     coverUrl,
     offsetMs,
-    theme,
-    subtitleTheme,
+    theme: liveTheme,
+    subtitleTheme: liveSubtitleTheme,
     hideTranslationSubtitle,
     seed,
 }: UseObsBrowserSourcePublisherOptions) => {
@@ -150,6 +152,8 @@ export const useObsBrowserSourcePublisher = ({
     const playbackRoute = usePlaybackStore(state => state.playbackRoute);
     const currentSong = usePlaybackStore(selectDisplaySong);
     const lyrics = usePlaybackStore(selectDisplayLyrics);
+    const liveThemes = useMemo(() => ({ theme: liveTheme, subtitleTheme: liveSubtitleTheme }), [liveTheme, liveSubtitleTheme]);
+    const { theme, subtitleTheme } = useShownTheme(liveThemes, usePlaybackStore(selectIsShowingTail), currentSong?.id);
     const duration = usePlaybackStore(selectDisplayDuration);
     // Shown, not raw: the overlay pauses its picture on anything but PLAYING, so the raw IDLE of
     // every song change paused it for as long as the next song took to start.
@@ -289,6 +293,7 @@ export const useObsBrowserSourcePublisher = ({
             coverUrl: obsCoverUrl,
             lyrics,
             theme,
+            lyricPaint: lyricPaintSettings(theme),
             subtitleTheme,
             isDaylight,
             visualizerMode,

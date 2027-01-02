@@ -24,6 +24,15 @@ const readyState = {
 };
 
 describe('startup experience gate', () => {
+    it('asks for a theme source once on upgrades and waits behind any open surface', () => {
+        const upgrade = { ...readyState, needsThemeSourcePrompt: true, hasSeenPonder: true, hasChosenPlaybackEntryView: true };
+        expect(resolveStartupExperienceStep(upgrade)).toBe('release-notes');
+        expect(resolveStartupExperienceStep({ ...upgrade, isCurrentRelease: false })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...upgrade, hasFinishedThisRelease: true })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...upgrade, isReleaseNotesOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...upgrade, hasFinishedThisRelease: true, needsThemeSourcePrompt: false })).toBeNull();
+    });
+
     it('orders release notes, playback entry choice, then Ponder onboarding', () => {
         expect(resolveStartupExperienceStep(readyState)).toBe('release-notes');
 

@@ -257,6 +257,56 @@ describe('Spotify Connect main module (connect.cjs)', () => {
             payload: { command: { endpoint: 'transfer', data: transferState.toString('base64') } },
         })).toEqual({ type: 'transfer', trackId: TRACK_A, positionMs: 12_000, paused: false });
 
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12b',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'skip_next', track: { uri: `spotify:track:${TRACK_C}` } } },
+        })).toEqual({ type: 'next', trackId: TRACK_C });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12c',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'skip_prev', track: { uid: TRACK_B } } },
+        })).toEqual({ type: 'previous', trackId: TRACK_B });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12d',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: { command: { endpoint: 'add_to_queue', track: { uri: `spotify:track:${TRACK_A}` } } },
+        })).toEqual({ type: 'enqueue', trackId: TRACK_A });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12e',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'set_queue',
+                    next_tracks: [
+                        { uri: `spotify:track:${TRACK_B}`, metadata: { is_queued: 'true' } },
+                        { uri: `spotify:track:${TRACK_C}`, provider: 'context' },
+                    ],
+                },
+            },
+        })).toEqual({ type: 'enqueue', trackId: TRACK_B });
+
+        expect(parseDealerCommand({
+            type: 'request',
+            key: 'k12f',
+            message_ident: 'hm://connect-state/v1/player/command',
+            payload: {
+                command: {
+                    endpoint: 'set_queue',
+                    next_tracks: [
+                        { uri: `spotify:track:${TRACK_C}`, provider: 'context' },
+                    ],
+                },
+            },
+        })).toBeNull();
+
         expect(parseDealerCommand({ type: 'message' })).toBeNull();
     });
 
@@ -944,6 +994,7 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
             setMuted: vi.fn(),
             setLoopMode: vi.fn(),
             shuffleQueue: vi.fn(() => true),
+            enqueue: vi.fn(() => true),
             playQueueItem: vi.fn(async () => true),
             playSong: vi.fn(async (song: FoliumSong) => {
                 currentSong = song;
@@ -1056,6 +1107,93 @@ describe('Spotify Connect client bridge (spotifyConnect.ts)', () => {
         emitRpc('connect.command', { type: 'next' });
         await flushMicrotasks();
         expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
+
+        dispose();
+    });
+
+    it('jumps directly to the chosen Up Next track when skip_next carries a trackId', async () => {
+        const songA = makeSong(TRACK_A, 'spotify', 'ref:A');
+        const songB = makeSong(TRACK_B, 'spotify', 'ref:B');
+        const songC = makeSong(TRACK_C, 'spotify', 'ref:C');
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, emitRpc } = createFakeFolium({
+            song: songA,
+            state: 'playing',
+            queue: [
+                { index: 0, song: songA },
+                { index: 1, song: songB },
+                { index: 2, song: songC },
+            ],
+            currentIndex: 0,
+            connectEnabled: true,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'next', trackId: TRACK_C });
+        await flushMicrotasks();
+        expect(playback.playQueueItem).toHaveBeenCalledWith(2, 'ref:C');
+
+        dispose();
+    });
+
+    it('falls back to playSong when skip_next target trackId is not in the host queue', async () => {
+        const songA = makeSong(TRACK_A, 'spotify', 'ref:A');
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: songA,
+            state: 'playing',
+            queue: [{ index: 0, song: songA }],
+            currentIndex: 0,
+            connectEnabled: true,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'next', trackId: TRACK_C });
+        await flushMicrotasks();
+
+        expect(playback.playQueueItem).not.toHaveBeenCalled();
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_C }]);
+        expect(playback.playSong).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_C, source: 'spotify' }));
+
+        dispose();
+    });
+
+    it('resolves and enqueues a Spotify track when add_to_queue arrives', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: makeSong(TRACK_A, 'spotify', 'ref:A'),
+            state: 'playing',
+            queue: [{ index: 0, song: makeSong(TRACK_A, 'spotify', 'ref:A') }],
+            currentIndex: 0,
+            connectEnabled: true,
+        });
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'enqueue', trackId: TRACK_B });
+        await flushMicrotasks();
+
+        expect(omni.resolveSongs).toHaveBeenCalledWith([{ source: 'spotify', id: TRACK_B }]);
+        expect(playback.enqueue).toHaveBeenCalledWith(expect.objectContaining({ id: TRACK_B, source: 'spotify' }));
+
+        dispose();
+    });
+
+    it('does not call enqueue when resolveSongs fails to find the track', async () => {
+        const sendReport = vi.fn(async () => ({}));
+        const { folium, playback, omni, emitRpc } = createFakeFolium({
+            song: makeSong(TRACK_A, 'spotify', 'ref:A'),
+            state: 'playing',
+            queue: [{ index: 0, song: makeSong(TRACK_A, 'spotify', 'ref:A') }],
+            currentIndex: 0,
+            connectEnabled: true,
+        });
+        omni.resolveSongs.mockResolvedValueOnce([{ status: 'not-found' as never, song: null as never }]);
+
+        const dispose = startSpotifyConnect(folium, { sendReport, setEnabled: async () => ({}), isSoloist: () => false, debounceMs: 0 });
+        emitRpc('connect.command', { type: 'enqueue', trackId: TRACK_B });
+        await flushMicrotasks();
+
+        expect(playback.enqueue).not.toHaveBeenCalled();
 
         dispose();
     });

@@ -1,17 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, AudioLines, FileInput, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { DualTheme, SongResult, Theme } from '../../types';
 import type { ThemeCacheSongKey } from '../../services/themeCache';
 import { FALLBACK_AI_DUAL_THEME, sanitizeDualTheme } from '../../services/themeSanitizer';
 import { BASE_DUAL_THEME } from '../../services/baseThemes';
+import { useMelaninReplay } from '../../hooks/useMelaninReplay';
+import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
+import { openThemeParkWithDraft } from '../../stores/useSettingsModalStore';
+import { usePlaybackStore } from '../../stores/usePlaybackStore';
+import { useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
+import { applyAiThemeDecorationPreference, canFillAiLyrics, MELANIN_PROVIDER } from '../../utils/aiThemeDecorations';
 import { useThemeQuickEditorStore, type ThemeQuickEditorKind } from '../../stores/useThemeQuickEditorStore';
-import { Button, CopyButton } from '../modal/settings/kit';
-import { ThemeColorPickerCard, ThemeColorWells, ThemeModeSwitch } from '../modal/theme-park/ThemeColorParts';
+import { QuickMelaninSettings, QuickLyricSample } from './QuickMelaninSettings';
+import { Button, ColorPicker, CopyButton, Row } from '../modal/settings/kit';
+import { ThemeColorWells, ThemeModeSwitch } from '../modal/theme-park/ThemeColorParts';
 import ThemeNameField from '../modal/theme-park/ThemeNameField';
-import { SAMPLE_COLOR_MOTION_CLASS, ThemeSampleButton, ThemeSampleCard, themeSampleVars } from '../modal/theme-park/ThemeSample';
+import { SAMPLE_COLOR_MOTION_CLASS, themeSampleVars } from '../modal/theme-park/ThemeSample';
 import { AiThemeJsonBox, buildAiThemePrompt, useAiThemeImport, type AiThemePromptSource } from '../modal/theme-park/aiThemeTransfer';
-import { isThemeNameValid, type EditableColorKey, type EditableMode } from '../modal/theme-park/themeParkDraft';
+import { COLOR_FIELDS, isThemeNameValid, type EditableColorKey, type EditableMode } from '../modal/theme-park/themeParkDraft';
 import { useThemeRecommendedColors } from '../modal/theme-park/useThemeRecommendedColors';
 import { Sheet, SheetButton } from '../shared/Sheet';
 import { useColorPreviewThrottle } from '../shared/useColorPreviewThrottle';
@@ -25,33 +33,42 @@ import { VIS_PLAYGROUND_PREVIEW_LINES } from '../visualizer/PreviewPlaceholder';
 
 /** The line the sample strip shows: the lyric sample's line in Latin letters, with its translation. */
 const SAMPLE_LINE = VIS_PLAYGROUND_PREVIEW_LINES[1];
-/** How many of its words are drawn as sung already; the next one is the word being sung. */
-const SAMPLE_SUNG_WORDS = 2;
+const SAMPLE_ACCENT_INDEX = 2;
 
-/** The theme at work, small: a lyric line, a now-playing card and a button. */
-const ThemeQuickSample: React.FC<{ theme: Theme }> = ({ theme }) => (
+/** The record label shows the accent even when none of the preview words uses it. */
+const ThemeQuickSample: React.FC<React.PropsWithChildren<{ theme: Theme; title: string }>> = ({ theme, title, children }) => (
     <div
         aria-hidden
-        className={`${SAMPLE_COLOR_MOTION_CLASS} relative flex h-[104px] items-center gap-4 overflow-hidden rounded-xl bg-[var(--ts-bg)] px-5 shadow-[0_0_0_1px_var(--st-line)]`}
+        className={`${SAMPLE_COLOR_MOTION_CLASS} relative flex min-h-[190px] flex-1 flex-col justify-between overflow-hidden rounded-2xl bg-[var(--ts-bg)] p-5 shadow-[inset_0_0_0_1px_var(--st-line)]`}
         style={themeSampleVars(theme)}
     >
-        {/* A glow of the secondary colour behind the line, as the lyric backgrounds have. */}
-        <span className={`${SAMPLE_COLOR_MOTION_CLASS} pointer-events-none absolute inset-0 bg-[var(--ts-muted)] opacity-[0.28] [mask-image:radial-gradient(60%_75%_at_50%_46%,#000,transparent)]`} />
-        <div className="relative min-w-0 flex-1">
-            <p className={`${SAMPLE_COLOR_MOTION_CLASS} truncate text-xl font-semibold leading-7 text-[color:var(--ts-fg)]`}>
-                {(SAMPLE_LINE.words ?? []).map((word, index) => (
-                    <span
-                        key={index}
-                        className={index < SAMPLE_SUNG_WORDS ? 'opacity-[0.42]' : index === SAMPLE_SUNG_WORDS ? `${SAMPLE_COLOR_MOTION_CLASS} text-[color:var(--ts-accent)]` : undefined}
-                    >
-                        {word.text}{' '}
-                    </span>
-                ))}
-            </p>
-            <p className={`${SAMPLE_COLOR_MOTION_CLASS} mt-1 truncate text-xs leading-[18px] text-[color:var(--ts-muted)]`}>{SAMPLE_LINE.translation}</p>
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_90%_5%,var(--ts-accent),transparent_68%)] opacity-35" />
+        <div
+            className="pointer-events-none absolute -right-10 -top-20 grid size-56 place-items-center rounded-full shadow-[-8px_10px_36px_#0003] [mask-image:linear-gradient(175deg,#000_55%,transparent_99%)]"
+            style={{ background: 'repeating-radial-gradient(circle,#fff1 0 0.7px,transparent 1px 3px),conic-gradient(from 25deg,#101017,#41414b 18%,#101017 25%,#22222a 48%,#56565e 64%,#101017 76%,#101017)' }}
+        >
+            <div className="grid size-[74px] place-items-center rounded-full bg-[var(--ts-accent)] shadow-[0_0_0_5px_#0005]">
+                <span className="grid size-14 place-items-center rounded-full border border-[color:var(--ts-on-accent)]/30">
+                    <span className="size-2.5 rounded-full bg-[var(--ts-bg)] shadow-inner" />
+                </span>
+            </div>
         </div>
-        <ThemeSampleCard />
-        <ThemeSampleButton />
+        <div className="relative flex max-w-[52%] items-center gap-2 text-xs font-medium text-[color:var(--ts-fg)]">
+            <AudioLines size={16} className="shrink-0 text-[color:var(--ts-accent)]" />
+            <span className="truncate">{title}</span>
+        </div>
+        {children ?? (
+            <div className="relative mt-12">
+                <p className="line-clamp-2 text-xl font-semibold leading-7 text-[color:var(--ts-fg)]">
+                    {SAMPLE_LINE.words?.map((word, index) => (
+                        <span key={index} className={index === SAMPLE_ACCENT_INDEX ? 'text-[color:var(--ts-accent)]' : undefined}>
+                            {word.text}{' '}
+                        </span>
+                    ))}
+                </p>
+                <p className="mt-1 truncate text-xs leading-[18px] text-[color:var(--ts-muted)]">{SAMPLE_LINE.translation}</p>
+            </div>
+        )}
     </div>
 );
 
@@ -62,6 +79,7 @@ type ThemeQuickEditorProps = {
     coverUrl: string | null;
     isDaylight: boolean;
     promptSource: AiThemePromptSource;
+    playbackKey: string | null;
     onClose: () => void;
     onSave: (theme: DualTheme) => void;
 };
@@ -73,6 +91,7 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
     coverUrl,
     isDaylight,
     promptSource,
+    playbackKey,
     onClose,
     onSave,
 }) => {
@@ -85,12 +104,17 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
         light: normalizedInitialTheme.light.name || '',
         dark: normalizedInitialTheme.dark.name || '',
     }));
+    const [touched, setTouched] = useState(false);
+    const [draftSongKey, setDraftSongKey] = useState(playbackKey);
+    const wrongSong = kind === 'ai' && draftSongKey !== playbackKey;
     const [view, setView] = useState<'main' | 'import'>('main');
     // Whether the view has changed since the dialog opened: the first view is there with the dialog,
     // a later one comes in.
     const viewChangedRef = useRef(false);
 
     useEffect(() => {
+        if (touched || view === 'import') return;
+        setDraftSongKey(playbackKey);
         setDraftTheme(normalizedInitialTheme);
         setThemeNames({
             light: normalizedInitialTheme.light.name || '',
@@ -98,13 +122,23 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
         });
         setMode(isDaylight ? 'light' : 'dark');
         setActiveKey('accentColor');
-    }, [isDaylight, normalizedInitialTheme]);
+    }, [isDaylight, normalizedInitialTheme, playbackKey, touched, view]);
 
     // 组件内调色板产生的必定是合法 Hex，直接跳过 sanitizeDualTheme 以节约性能
-    const activeTheme = draftTheme[mode];
+    const [dragColor, setDragColor] = useState<string | null>(null);
+    const chroma = useThemeSettingsStore(state => state.melaninChromaPercent);
+    const displayPair = useMelaninReplay(draftTheme, chroma, isOpen && !wrongSong && view === 'main');
+    const activeTheme = useMemo(() => dragColor ? { ...displayPair[mode], [activeKey]: dragColor } : displayPair[mode],
+        [displayPair, mode, activeKey, dragColor]);
+    const melanin = activeTheme.provider === MELANIN_PROVIDER;
+    const supplement = kind === 'ai' && canFillAiLyrics(activeTheme);
+    const showMelanin = melanin || supplement;
+    const lines = usePlaybackStore(state => isOpen && showMelanin && !wrongSong && view === 'main' ? state.lyrics?.lines : undefined);
+    const sample = useMemo(() => applyAiThemeDecorationPreference(activeTheme, false, false, 0, chroma, draftTheme, mode), [activeTheme, chroma, draftTheme, mode]);
     const recommendedColors = useThemeRecommendedColors(normalizedInitialTheme, coverUrl);
 
     const writeColor = (color: string) => {
+        setTouched(true);
         setDraftTheme(previous => ({
             ...previous,
             [mode]: {
@@ -113,11 +147,11 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
             },
         }));
     };
-    // A drag writes at the pace of the app's colour previews; a choice writes at once, after what
-    // the drag still held back.
-    const { previewColor, flushColor } = useColorPreviewThrottle(writeColor);
+    // Preview pointer motion locally. Only a committed background colour requests a new contrast pass.
+    const { previewColor, flushColor } = useColorPreviewThrottle(setDragColor);
     const chooseColor = (color: string) => {
         flushColor();
+        setDragColor(null);
         writeColor(color);
     };
 
@@ -129,6 +163,18 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
     }, normalizedInitialTheme);
 
     const isNameValid = isThemeNameValid(themeNames.light) && isThemeNameValid(themeNames.dark);
+
+    const continueInPark = () => {
+        onClose();
+        openThemeParkWithDraft({
+            target: kind, mode, activeKey, songKey: draftSongKey,
+            theme: {
+                ...draftTheme,
+                light: { ...draftTheme.light, name: themeNames.light },
+                dark: { ...draftTheme.dark, name: themeNames.dark },
+            },
+        });
+    };
 
     const handleSave = () => {
         if (!isNameValid) return;
@@ -144,6 +190,7 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
     };
 
     const handleReset = () => {
+        setTouched(kind === 'custom');
         if (kind === 'custom') {
             setDraftTheme(previous => ({
                 ...previous,
@@ -179,24 +226,25 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
         <Sheet
             isOpen={isOpen}
             onClose={onClose}
-            size="m"
+            size="side"
             title={view === 'import'
                 ? t('options.manualImportAiTheme')
                 : t(kind === 'custom' ? 'options.customThemeQuickEditTitle' : 'options.aiThemeQuickEditTitle')}
             headerActions={view === 'main' ? (
-                <Button variant="quiet" onClick={handleReset}>{t('ui.resetToDefaultTheme')}</Button>
+                <Button variant="quiet" icon={ArrowUpRight} onClick={continueInPark}>{t('options.openThemePark')}</Button>
             ) : undefined}
             footer={view === 'main' ? (
                 <>
                     <div className="mr-auto flex flex-wrap gap-2">
                         {kind === 'ai' && (
-                            <SheetButton onClick={() => showView('import')}>{t('options.manualImportAiTheme')}</SheetButton>
+                            <Button icon={FileInput} onClick={() => showView('import')}>{t('options.manualImportAiTheme')}</Button>
                         )}
                         <CopyButton text={() => JSON.stringify(buildFinalTheme(), null, 2)} disabled={!isNameValid}>
                             {t('options.copyThemeJson')}
                         </CopyButton>
                     </div>
-                    <SheetButton variant="primary" disabled={!isNameValid} onClick={handleSave}>
+                    <Button variant="quiet" icon={RotateCcw} tip={t('ui.resetToDefaultTheme')} onClick={handleReset} />
+                    <SheetButton variant="primary" disabled={!isNameValid || wrongSong} onClick={handleSave}>
                         {t(kind === 'custom' ? 'options.customThemeQuickEditSave' : 'options.aiThemeQuickEditSave')}
                     </SheetButton>
                 </>
@@ -210,35 +258,47 @@ const ThemeQuickEditor: React.FC<ThemeQuickEditorProps> = ({
                     >
                         {t('ui.cancel')}
                     </SheetButton>
-                    <SheetButton variant="primary" disabled={!importer.canApply} onClick={importer.apply}>
+                    <SheetButton variant="primary" disabled={!importer.canApply || wrongSong} onClick={importer.apply}>
                         {t('ui.apply')}
                     </SheetButton>
                 </>
             )}
         >
+            {wrongSong && <Row notice={t('theme.draftSongChanged')} />}
             <div className="grid">
                 <div inert={view !== 'main'} className={viewClass(view === 'main')}>
-                    <ThemeQuickSample theme={activeTheme} />
-                    <div className="mt-4 grid gap-5 sm:grid-cols-[220px_minmax(0,1fr)]">
-                        <div className="flex min-w-0 flex-col gap-3">
-                            <ThemeModeSwitch mode={mode} onChange={setMode} />
-                            <ThemeColorWells theme={activeTheme} activeKey={activeKey} onChange={setActiveKey} stacked />
-                            <label className="block">
-                                <span className="mb-1.5 ml-0.5 block text-xs leading-[18px] text-[color:var(--st-t2)]">{t('options.themeName')}</span>
+                    <div className="grid min-w-0 gap-4 pt-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] min-[760px]:gap-6">
+                        <div className="flex min-w-0 flex-col gap-4">
+                            <ThemeQuickSample theme={sample} title={(!wrongSong && promptSource.songTitle) || themeNames[mode]}>
+                                {lines?.length ? (
+                                    <QuickLyricSample lines={lines} title={promptSource.songTitle} theme={activeTheme} pair={draftTheme} mode={mode} supplement={supplement} />
+                                ) : null}
+                            </ThemeQuickSample>
+                            <label className="flex items-center gap-4">
+                                <span className="shrink-0 text-[13px] text-[color:var(--st-t2)]">{t('options.themeName')}</span>
                                 <ThemeNameField
                                     value={themeNames[mode]}
-                                    onChange={name => setThemeNames(previous => ({ ...previous, [mode]: name }))}
+                                    onChange={name => {
+                                        setTouched(true);
+                                        setThemeNames(previous => ({ ...previous, [mode]: name }));
+                                    }}
                                 />
                             </label>
+                            {showMelanin && <QuickMelaninSettings supplement={supplement} wordsOnly={draftTheme.extensions?.melanin?.selection?.[mode] === 'words'} />}
                         </div>
-                        <ThemeColorPickerCard
-                            theme={activeTheme}
-                            activeKey={activeKey}
-                            recommendedColors={recommendedColors}
-                            onDrag={previewColor}
-                            onChange={chooseColor}
-                            areaHeight={150}
-                        />
+                        <div className="flex min-w-0 flex-col gap-4 sm:border-l sm:border-[var(--st-line)] sm:pl-4 min-[760px]:pl-6">
+                            <ThemeModeSwitch mode={mode} onChange={setMode} />
+                            <ThemeColorWells theme={sample} activeKey={activeKey} onChange={setActiveKey} />
+                            <ColorPicker
+                                label={t((COLOR_FIELDS.find(field => field.key === activeKey) ?? COLOR_FIELDS[0]).labelKey)}
+                                value={sample[activeKey]}
+                                swatches={recommendedColors}
+                                swatchesLabel={t('options.aiThemeQuickEditRecommendedColors')}
+                                onDrag={previewColor}
+                                onChange={chooseColor}
+                                areaHeight={154}
+                            />
+                        </div>
                     </div>
                 </div>
 
@@ -304,12 +364,15 @@ const ThemeQuickEditorHost: React.FC<ThemeQuickEditorHostProps> = ({ onSaveAiThe
             initialTheme={held.initialTheme}
             coverUrl={held.coverUrl}
             isDaylight={isDaylight}
+            playbackKey={song ? getPlaybackSongKey(song) : null}
             promptSource={{ promptSourceText, isPureMusic, songTitle }}
             onClose={closeEditor}
             onSave={(theme) => {
                 if (held.kind === 'custom') {
                     onSaveCustomTheme(theme);
                 } else {
+                    const playing = usePlaybackStore.getState().currentSong;
+                    if ((playing ? getPlaybackSongKey(playing) : null) !== (song ? getPlaybackSongKey(song) : null)) return;
                     onSaveAiTheme(theme, song, songKey);
                 }
                 closeEditor();

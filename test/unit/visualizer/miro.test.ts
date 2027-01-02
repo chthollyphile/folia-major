@@ -103,7 +103,7 @@ it('keeps explicit original and translated starts even when they equal the estim
 });
 
 it('maps playback power to at most 40 pixels of paper motion', () => {
-    const firstCrest = (power: number, powerMax?: 1 | 255) => {
+    const firstCrest = (power: number) => {
         let crest: number | undefined;
         const ctx = {
             createRadialGradient: () => ({ addColorStop() {} }),
@@ -114,14 +114,14 @@ it('maps playback power to at most 40 pixels of paper motion', () => {
             },
             stroke() {},
         } as unknown as CanvasRenderingContext2D;
-        drawMiroPaper(ctx, 0, power, false, powerMax);
+        drawMiroPaper(ctx, 0, power, false);
         return Number(crest);
     };
     const rest = firstCrest(0);
     expect(firstCrest(1) - rest).toBeCloseTo(40 / 255);
     expect(firstCrest(127.5) - rest).toBeCloseTo(20);
     expect(firstCrest(255) - rest).toBeCloseTo(40);
-    expect(firstCrest(0.5, 1) - rest).toBeCloseTo(20);
+    expect(firstCrest(0.5) - rest).toBeCloseTo(20 / 255);
     expect(firstCrest(300) - rest).toBeCloseTo(40);
 });
 

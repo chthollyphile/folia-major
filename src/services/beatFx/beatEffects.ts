@@ -62,6 +62,7 @@ export const BEAT_EFFECT_IDS = {
     nebbiaSnowRide: 'nebbia.snowRide',
     nebbiaAquaBeat: 'nebbia.aquaBeat',
     metaphorAnnihilation: 'metaphor.annihilation',
+    bitSkaterJump: 'bit.skaterJump',
     tuneActorBeat: 'tune.actorBeat',
 } as const;
 

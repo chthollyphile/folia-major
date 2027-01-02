@@ -28,6 +28,7 @@ export type SettingsSearchEntry = {
      */
     workWindowSection?: VisualizerSettingsSection;
     label: string;
+    aliases?: string[];
     /** Where the entry is: the category, then the group. Empty for a category. */
     path: string;
 };
@@ -63,6 +64,7 @@ export const buildSettingsSearchEntries = (
             targetId: option.id,
             groupId: option.group.id,
             label: t(option.labelKey),
+            ...(option.searchKeys ? { aliases: option.searchKeys.map(key => t(key)) } : {}),
             path: `${section.label} › ${groupTitle}`,
         });
     }
@@ -96,7 +98,7 @@ export const searchSettings = (
     const byLabel: SettingsSearchEntry[] = [];
     const byOther: SettingsSearchEntry[] = [];
     for (const entry of entries) {
-        if (contains(entry.label)) {
+        if (contains(entry.label) || entry.aliases?.some(contains)) {
             byLabel.push(entry);
         } else if (!entry.workWindowSection && (contains(entry.path) || (entry.targetId ? targetHits.has(entry.targetId) : sectionHits.has(entry.sectionId)))) {
             byOther.push(entry);

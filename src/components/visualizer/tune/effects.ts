@@ -47,8 +47,8 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
     // Past the hair on the right: the sprite is opaque, so anything drawn behind the head is hidden.
     const edge = persona ? 37 : 31;
     const [right] = at(edge, head.top);
-    const [outX, outY] = at(33, head.top + (persona ? 13 : 3));
-    const [upX, upY] = at(34, head.top + (persona ? 4 : -2));
+    // The open palm is a fixed offset from the mouth even with a snow hat on.
+    const [outX, outY] = at(32, head.mouth + (persona ? 3 : -2));
     const c = d.clock;
     const fade = Math.min(1, d.age / EDGE, (d.length - d.age) / EDGE);
     switch (d.id) {
@@ -127,13 +127,13 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
             }
             return;
         case 'kite': {
-            const kx = upX + 12 + Math.sin(c * 1.2) * 2;
-            const ky = upY - 8 + Math.sin(c * 1.7);
+            const kx = outX + 12 + Math.sin(c * 1.2) * 2;
+            const ky = outY - 8 + Math.sin(c * 1.7);
             const light = 0.9 * fade;
             art(kx - 1, ky - 1, KITE, light);
             for (let i = 0; i < 3; i++) put(kx - 2 - i, ky + 2 + i * 0.6, (Math.floor(c * 4) + i) % 2 ? '~' : '-', light * 0.8);
-            const steps = Math.max(2, Math.round(Math.hypot(kx - upX, ky - upY) / 2));
-            for (let i = 1; i < steps; i++) put(upX + (kx - upX) * i / steps, upY + (ky + 1 - upY) * i / steps, '.', 0.5 * fade);
+            const steps = Math.max(2, Math.round(Math.hypot(kx - outX, ky - outY) / 2));
+            for (let i = 1; i < steps; i++) put(outX + (kx - outX) * i / steps, outY + (ky + 1 - outY) * i / steps, '.', 0.5 * fade);
             return;
         }
         case 'heartHands': {
@@ -153,7 +153,7 @@ export function drawEffects(g: Grid, s: Stage, character: Character, beat: numbe
         // Only the pose (tricks.ts) or the props on the sheet (props.ts): nothing in the grid.
         case 'birdOnHead': case 'drink': case 'fish': case 'juggle': case 'kickStone': case 'petCat': case 'read':
         case 'rubEyes': case 'smellFlower': case 'spin': case 'stretch': case 'sunglasses': case 'swingLegs':
-        case 'waveBye': case 'yawn': case 'yoyo':
+        case 'toss': case 'watchTV': case 'waveBye': case 'yawn': case 'yoyo':
     }
 }
 

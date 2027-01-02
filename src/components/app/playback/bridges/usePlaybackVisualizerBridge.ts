@@ -255,20 +255,22 @@ export function usePlaybackVisualizerBridge({
         if (backgroundHold) {
             // The bands keep their last values: nothing draws from them while held.
         } else if (hasAudibleSignal && analyserRef.current) {
-            const bufferLength = analyserRef.current.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            analyserRef.current.getByteFrequencyData(dataArray);
+            const analyser = analyserRef.current;
+            const hzPerBin = analyser.context.sampleRate / analyser.fftSize;
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(dataArray);
             audioBands.spectrum?.set(dataArray);
 
+            // Include bin centres in [minHz, maxHz) so adjacent bands never share a boundary bin.
             const getEnergy = (minHz: number, maxHz: number): number => {
-                const start = Math.floor(minHz / 21.5);
-                const end = Math.floor(maxHz / 21.5);
+                const start = Math.ceil(minHz / hzPerBin);
+                const end = Math.min(dataArray.length, Math.ceil(maxHz / hzPerBin));
+                if (start >= end) return 0;
                 let sum = 0;
-                for (let index = start; index <= end; index += 1) {
+                for (let index = start; index < end; index += 1) {
                     sum += dataArray[index];
                 }
-                const count = end - start + 1;
-                return count > 0 ? sum / count : 0;
+                return sum / (end - start);
             };
 
             const bass = getEnergy(20, 150);

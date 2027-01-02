@@ -220,6 +220,7 @@ export const buildSonnetScene = (
             .map(line => line.segments.filter(isSonnetLayoutSegment))
             .filter(segs => segs.length > 0);
         const segments = linesSegments.flat();
+        const segmentLines = new Map(compiledLines.flatMap(item => item.segments.map(segment => [segment, item.line] as const)));
         const wordCount = Math.max(1, segments.filter(segment => segment.isWordLike).length);
         const heroScale = shot.kind === 'type-impact' ? 1.55 : shot.kind === 'quiet-tableau' ? 0.82 : 1;
         const fontSize = Math.max(24, Math.min(112, (
@@ -245,7 +246,6 @@ export const buildSonnetScene = (
             height,
             shotSeed,
             iconTextures,
-            options.smartBeatEnabled,
         );
         shotContainer.addChild(mgLayer);
         const mgBackgroundLayer = (mgLayer as any).bgLayer as import('pixi.js').Container | undefined;
@@ -286,6 +286,7 @@ export const buildSonnetScene = (
                 pixi,
                 {
                     segment,
+                    sourceLine: segmentLines.get(segment),
                     placement,
                     segmentIndex: placement.segmentIndex,
                     baseFontSize: fontSize,

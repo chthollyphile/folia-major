@@ -1,15 +1,10 @@
+import { lyricColorRevision } from '../lyricColorScope';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import type { AudioBands, Line, LyricRenderQuality, Theme } from '../../../types';
 import { getDrumHits, type DrumHits } from '../../../services/analysis/drumHits';
 import { BEAT_EFFECT_IDS, smartBeatActive } from '../../../services/beatFx/beatEffects';
-import {
-    getBeatEffectStrength,
-    getBeatFxHeard,
-    getBeatFxEvents,
-    getBeatFxTrackScale,
-    isBeatFxReady,
-} from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import { resolveLucideIconNames } from '../../../services/lucideIconResolver';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import {
@@ -125,6 +120,7 @@ const throwIfAborted = (signal: AbortSignal) => {
 /** 换主题时只看真正影响画面的字段：主题对象在改字体时也会换引用。 */
 const themeKey = (theme: Theme) => [
     theme.backgroundColor, theme.primaryColor, theme.accentColor, theme.secondaryColor,
+    lyricColorRevision(theme),
     (theme.wordColors ?? []).map(entry => `${entry.word}=${entry.color}`).join(','),
     (theme.lyricsIcons ?? []).join(','),
     theme.fontStyle, theme.fontFamily ?? '', (theme.fontFamilyStack ?? []).join(','), String(theme.fontWeight ?? ''),
@@ -901,17 +897,19 @@ export class MachiRuntime {
             resolveMachiSteadyScreenFlash(this.clock.elapsed, 1, beat);
             return beat;
         }
-        const neonStrength = idle ? 0 : getBeatEffectStrength(BEAT_EFFECT_IDS.machiNeonPulse);
-        const rippleStrength = idle ? 0 : getBeatEffectStrength(BEAT_EFFECT_IDS.machiDrumRipple);
-        const flashStrength = idle ? 0 : getBeatEffectStrength(BEAT_EFFECT_IDS.machiScreenFlash);
-        const heard = getBeatFxHeard();
+        const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.machiNeonPulse);
+        const neonStrength = idle ? 0 : fx.getBeatEffectStrength(BEAT_EFFECT_IDS.machiNeonPulse);
+        const rippleStrength = idle ? 0 : fx.getBeatEffectStrength(BEAT_EFFECT_IDS.machiDrumRipple);
+        const flashStrength = idle ? 0 : fx.getBeatEffectStrength(BEAT_EFFECT_IDS.machiScreenFlash);
+        const heard = fx.getBeatFxHeard();
         const time = heard.time ?? songTime;
-        if (neonStrength > 0 && isBeatFxReady()) {
-            resolveMachiNeonPulse(getBeatFxEvents(), time, neonStrength, getBeatFxTrackScale(), beat);
+        if (neonStrength > 0 && fx.isBeatFxReady()) {
+            resolveMachiNeonPulse(fx.getBeatFxEvents(), time, neonStrength, fx.getBeatFxTrackScale(), beat);
         }
         let hits: DrumHits | null = null;
         if (rippleStrength > 0 || flashStrength > 0) {
-            hits = machiDrumHitsAt(this.debugDrumHits ?? getDrumHits(heard.key), time);
+            const drums = this.debugDrumHits ?? (fx.preview ? fx.preview.drums : getDrumHits(heard.key));
+            hits = machiDrumHitsAt(drums, time);
         }
         // 光斑的一跳只在干的地面上（湿的地面上是涟漪）。
         beat.thump = resolveMachiDrumRipples(hits, time, rippleStrength, this.kickRings) * (1 - machiRippleWetness(this.environment.wetness));

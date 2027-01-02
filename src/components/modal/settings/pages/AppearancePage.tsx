@@ -9,6 +9,7 @@ import { useThemeSettingsStore } from '../../../../stores/useThemeSettingsStore'
 import { useVisualizerSettingsStore } from '../../../../stores/useVisualizerSettingsStore';
 import { Button, Group, Reveal, Row, Segmented, Toggle, Value, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { settingsAnchorSubview } from '../../../../utils/settingsAnchorModel';
+import { MelaninChromaRow, MelaninHighlightRow } from './ai/MelaninHighlightRow';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/AppearancePage.tsx
@@ -33,7 +34,14 @@ const O = {
     themePark: option(THEME, 'openThemePark', 'options.openThemePark'),
     autoSwitch: option(SONG_THEME, 'autoSwitchSongTheme', 'options.autoSwitchSongTheme'),
     autoGenerate: option(SONG_THEME, 'autoGenerateSongTheme', 'options.autoGenerateSongTheme'),
-    source: option(SONG_THEME, 'themeGenerationSource', 'options.themeGenerationSource'),
+    chroma: option(SONG_THEME, 'melaninChromaPercent', 'options.melaninChromaPercent'),
+    highlight: option(SONG_THEME, 'melaninHighlightPercent', 'options.melaninHighlightPercent'),
+    wordColors: option(SONG_THEME, 'songThemeWordColors', 'options.aiThemeWordColors', {
+        searchKeys: ['options.settingsHeadingAiThemeDecorations'],
+    }),
+    source: option(SONG_THEME, 'themeGenerationSource', 'options.themeGenerationSource', {
+        searchKeys: ['options.themeGenerationSourceFusion', 'options.themeGenerationSourceFusionDesc', 'options.themeGenerationSourceAi', 'options.themeGenerationSourceCover'],
+    }),
     preferCustom: option(SONG_THEME, 'preferCustomTheme', 'options.preferCustomTheme'),
 
 };
@@ -52,6 +60,8 @@ const AppearancePage: React.FC = () => {
         setFollowSystemTheme: state.setFollowSystemTheme,
     })));
     const visualizerMode = useVisualizerSettingsStore(state => state.visualizerMode);
+    const wordColors = useThemeSettingsStore(state => state.aiThemeWordColorsEnabled);
+    const setWordColors = useThemeSettingsStore(state => state.handleToggleAiThemeWordColors);
     const randomEnabled = useVisualizerSettingsStore(state => state.randomVisualizerModePerSong);
     const nativeBlurEnabled = usePlayerChromeSettingsStore(state => state.enablePlayerPageNativeBlur);
 
@@ -107,24 +117,42 @@ const AppearancePage: React.FC = () => {
                     <Row
                         sub
                         option={O.autoGenerate}
-                        note={t(themeControls.themeGenerationSource === 'cover' ? 'options.autoGenerateSongThemeCoverDesc' : 'options.autoGenerateSongThemeDesc')}
+                        note={t({
+                            fusion: 'options.autoGenerateSongThemeFusionDesc',
+                            cover: 'options.autoGenerateSongThemeCoverDesc',
+                            ai: 'options.autoGenerateSongThemeDesc',
+                        }[themeControls.themeGenerationSource])}
                     >
                         <Toggle checked={themeControls.songThemeAutoGenerateEnabled} onChange={themeControls.onToggleSongThemeAutoGenerate} />
                     </Row>
                 </Reveal>
                 <Row
                     option={O.source}
-                    note={t(themeControls.themeGenerationSource === 'cover' ? 'options.themeGenerationSourceCoverDesc' : 'options.themeGenerationSourceAiDesc')}
+                    note={themeControls.themeGenerationSource !== 'fusion' && t(themeControls.themeGenerationSource === 'cover'
+                        ? 'options.themeGenerationSourceCoverDesc' : 'options.themeGenerationSourceAiDesc')}
+                    below={themeControls.themeGenerationSource === 'fusion' && (
+                        <p className="text-xs leading-5 text-[color:var(--st-t2)]">{t('options.themeGenerationSourceFusionDesc')}</p>
+                    )}
                 >
                     <Segmented
                         value={themeControls.themeGenerationSource}
                         options={[
+                            { value: 'fusion', label: t('options.themeGenerationSourceFusion') },
                             { value: 'ai', label: t('options.themeGenerationSourceAi'), disabled: themeControls.aiApiKeyStatus !== 'configured' },
                             { value: 'cover', label: t('options.themeGenerationSourceCover') },
                         ]}
                         onChange={themeControls.onChangeThemeGenerationSource}
                     />
                 </Row>
+                <Reveal when={themeControls.themeGenerationSource !== 'cover'}>
+                    <Row sub option={O.wordColors} tag={t('options.settingsHeadingAiThemeDecorations')}
+                        hint={themeControls.themeGenerationSource === 'ai' && t('options.melaninFillHint')}
+                        note={t('options.melaninQuickAbout')}>
+                        <Toggle checked={wordColors} onChange={setWordColors} />
+                    </Row>
+                    <MelaninHighlightRow option={O.highlight} />
+                    <MelaninChromaRow option={O.chroma} />
+                </Reveal>
                 <Reveal when={themeControls.aiApiKeyStatus === 'missing'}>
                     <Row sub notice={t('options.themeGenerationSourceAiUnavailable')}>
                         <Button onClick={() => openSettings('options', settingsAnchorSubview('electronSettings'), null, 'electronSettings')}>

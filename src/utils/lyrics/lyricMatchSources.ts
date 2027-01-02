@@ -6,6 +6,7 @@ import { getMatchArtistAliases, isNearAliasCandidate } from './matchAliases';
 import { fetchAmllDbLyrics, getAmllDbMusicIds, searchAmllDbSongs } from './providers/amllDbProvider';
 import { buildAmllDbSearchQueries, toAmllDbSongResults } from './amllDbCandidates';
 import { applyChorusRangesByTime, type ChorusRange } from './chorusEffects';
+import { isPureMusicLyricLines } from './pureMusic';
 import { hasRenderableLyrics } from './validity';
 import {
     getLyricSourceFallback,
@@ -241,9 +242,10 @@ export async function fetchLyricsForMatchSource(
 ): Promise<LyricMatchFetchResult | null> {
     const result = await getLyricSourceAccess(source).fetch(selectedResult, { chorusRanges: [] });
     if (!result) return null;
+    const isPureMusic = result.isPureMusic || isPureMusicLyricLines(result.lyrics?.lines);
     return {
-        lyrics: hasRenderableLyrics(result.lyrics) ? result.lyrics : null,
-        isPureMusic: result.isPureMusic,
+        lyrics: !isPureMusic && hasRenderableLyrics(result.lyrics) ? result.lyrics : null,
+        isPureMusic,
         ...(result.matchedLyricsProviderPlatform ? { matchedLyricsProviderPlatform: result.matchedLyricsProviderPlatform } : {}),
     };
 }

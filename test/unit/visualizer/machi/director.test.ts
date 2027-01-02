@@ -97,9 +97,9 @@ describe('flicker and audio', () => {
         expect(follower.value).toBeGreaterThan(0.95);
         follower.step(0, 1 / 60);
         expect(follower.value).toBeGreaterThan(0.8);
-        const preview = new MachiAudioFollower();
-        for (let index = 0; index < 60; index += 1) preview.step(0.4, 1 / 60);
-        expect(preview.value).toBeCloseTo(0.4, 2);
+        const quiet = new MachiAudioFollower();
+        for (let index = 0; index < 60; index += 1) quiet.step(0.4, 1 / 60);
+        expect(quiet.value).toBeCloseTo(0.4 / 255, 7);
     });
 });
 

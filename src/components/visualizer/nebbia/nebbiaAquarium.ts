@@ -14,7 +14,7 @@ import { NebbiaWeedSway } from './nebbiaWeedSway';
 type Rgb = [number, number, number];
 
 /** 跟拍时读的：这首歌的节拍表，听到的歌里时刻（秒），三项各自的强度（0 是这一项不跟）。 */
-export interface NebbiaAquaBeats { events: readonly BeatFxEvent[]; heard: number; jelly: number; weed: number; bubble: number; spot: number }
+export interface NebbiaAquaBeats { events: readonly BeatFxEvent[]; heard: number; loopDuration?: number; jelly: number; weed: number; bubble: number; spot: number }
 
 /** 一排泡留多久（秒）：这么久早浮出画面了，之后那一格可以给新的一排。 */
 const BURST_LIFE = 6;
@@ -59,7 +59,7 @@ export class NebbiaAquarium {
      */
     step(dt: number, time: number, aspect: number, tuning: NebbiaTuning, beats: NebbiaAquaBeats | null): NebbiaAquaUniforms {
         const { out } = this;
-        const hits = this.cursor.step(beats?.events ?? null, beats?.heard ?? 0);
+        const hits = this.cursor.step(beats?.events ?? null, beats?.heard ?? 0, beats?.loopDuration);
         this.jellies.step(out, dt, time, aspect, tuning, hits, beats?.jelly ?? 0);
         out.bubbles = tuning.bubbles;
         const { sway, bursts } = out;

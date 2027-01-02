@@ -155,6 +155,20 @@ describe('Navidrome lyric match, at play and ahead of time', () => {
         await expect(matchNavidromeSongLyricsOnPlay(carrier('n2'))).resolves.toMatchObject({
             isAutoMatched: true, lyrics: null, autoMatchedLyrics: null, matchedIsPureMusic: true,
         });
+
+        mocks.lyricSettings.autoUseBestLyric = false;
+        mocks.saveToCache.mockClear();
+        mocks.findNavidromeLyricFallback.mockResolvedValueOnce({
+            source: 'qq',
+            song: { id: 'pure' },
+            lyrics: { lyrics: { lines: [{ fullText: '此歌曲为没有填词的纯音乐，请您欣赏', startTime: 0, endTime: 5, words: [] }], isWordByWord: false }, isPureMusic: true },
+        });
+        await expect(matchNavidromeSongLyricsOnPlay(carrier('n3'))).resolves.toMatchObject({
+            isAutoMatched: true, lyrics: null, autoMatchedLyrics: null, matchedLyricsSource: 'qq', matchedIsPureMusic: true,
+        });
+        expect(mocks.saveToCache).toHaveBeenCalledWith('navidrome_match_n3', expect.objectContaining({
+            matchedSongId: 'pure', matchedLyrics: undefined, matchedIsPureMusic: true,
+        }));
     });
 
     it('does not prematch a song the server gave lyrics, one matched online already, or one excluded from matching', async () => {

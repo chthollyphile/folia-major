@@ -59,6 +59,7 @@ import { selectLyricSettingsSnapshot, useLyricSettingsStore } from '../../stores
 import { selectTypographySettingsSnapshot, useTypographySettingsStore } from '../../stores/useTypographySettingsStore';
 import { selectPlayerChromeSettingsSnapshot, usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
 import { selectThemeSettingsSnapshot, useThemeSettingsStore } from '../../stores/useThemeSettingsStore';
+import { hasDesktopAiProvider } from '../../services/aiText';
 import { selectDesktopSettingsSnapshot, useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import { setNavidromeEnabledState, useLibraryStore } from '../../stores/useLibraryStore';
@@ -343,6 +344,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     /** The page a settings search hit opened the lyric style window on; null keeps the requested one. */
     const [visPlaygroundSection, setVisPlaygroundSection] = useState<VisualizerSettingsSection | null>(null);
     const [showThemePark, setShowThemePark] = useState(false);
+    const [parkRequest, setParkRequest] = useState<Pick<SettingsModalState, 'requestSeq' | 'themeParkDraft'>>({});
     const [showSceneWindow, setShowSceneWindow] = useState(false);
     const [showModsWindow, setShowModsWindow] = useState(false);
     const [showLyricFilterSettings, setShowLyricFilterSettings] = useState(false);
@@ -357,7 +359,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         setActiveTab(initialTab);
         setShowVisPlayground(initialSubview === 'visualizer');
         setVisPlaygroundSection(null);
-        setShowThemePark(initialSubview === 'themePark');
+        setParkRequest({ requestSeq, themeParkDraft: useSettingsModalStore.getState().settingsModalState.themeParkDraft });
+        setShowThemePark(initialSubview === 'themePark' || initialSubview === 'themeWords');
         setShowSceneWindow(initialSubview === 'scene');
         setShowModsWindow(initialSubview === 'modsWindow');
         setShowLyricFilterSettings(initialSubview === 'lyricFilter');
@@ -425,7 +428,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         STAGE_MODE_SOURCE: 'stage-api',
         DISCORD_RICH_PRESENCE_ENABLED: false,
     });
-    const [electronSettingsLoaded, setElectronSettingsLoaded] = useState(false);
     // Keys stay in the main process; the renderer only knows which ones are saved, and the endpoint
     // the OpenAI-compatible key is bound to. The GEMINI_API_KEY / OPENAI_API_KEY fields in
     // electronSettings are drafts of a replacement key.
@@ -441,23 +443,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const [cacheDirectory, setCacheDirectory] = useState<string>('');
     const [cacheDirectoryIsDefault, setCacheDirectoryIsDefault] = useState(true);
     const [cacheDirectoryStatus, setCacheDirectoryStatus] = useState<'idle' | 'choosing'>('idle');
-    const isElectronRuntime = typeof window !== 'undefined' && Boolean(window.electron);
-    const savedAiApiKey = savedElectronAiCredentials.AI_PROVIDER === 'openai'
-        ? savedElectronAiCredentials.OPENAI_API_KEY
-        : savedElectronAiCredentials.GEMINI_API_KEY;
-    const aiApiKeyStatus: 'loading' | 'configured' | 'missing' = !isElectronRuntime
-        ? 'configured'
-        : !electronSettingsLoaded
-            ? 'loading'
-            : savedAiApiKey
-                ? 'configured'
-                : 'missing';
-
-    useEffect(() => {
-        if (aiApiKeyStatus === 'missing' && themeGenerationSource === 'ai') {
-            onChangeThemeGenerationSource('cover');
-        }
-    }, [aiApiKeyStatus, onChangeThemeGenerationSource, themeGenerationSource]);
+    const aiApiKeyStatus = useThemeSettingsStore(state => state.aiApiKeyStatus);
 
     // The four answers land while the window is still opening, and each one alone rendered the whole
     // window again. Read together and applied as one transition, they render it once, between frames.
@@ -491,7 +477,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         OPENAI_API_KEY_ENDPOINT: typeof openaiKeyEndpoint === 'string' ? openaiKeyEndpoint : null,
                     });
                 }
-                setElectronSettingsLoaded(true);
+                useThemeSettingsStore.setState({ aiApiKeyStatus: hasDesktopAiProvider(settings) ? 'configured' : 'missing' });
                 if (cacheDirectoryResult?.path) {
                     setCacheDirectory(cacheDirectoryResult.path);
                     setCacheDirectoryIsDefault(cacheDirectoryResult.isDefault);
@@ -586,6 +572,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             await (window as any).electron.saveSettings('UPDATE_CHANNEL', electronSettings.UPDATE_CHANNEL);
             const savedSettings = await (window as any).electron.saveSettings('DISCORD_RICH_PRESENCE_ENABLED', electronSettings.DISCORD_RICH_PRESENCE_ENABLED);
             const configuredKeys = savedSettings?.AI_API_KEYS_CONFIGURED;
+            useThemeSettingsStore.setState({ aiApiKeyStatus: hasDesktopAiProvider(savedSettings) ? 'configured' : 'missing' });
             setSavedElectronAiCredentials({
                 AI_PROVIDER: electronSettings.AI_PROVIDER === 'openai' ? 'openai' : 'gemini',
                 GEMINI_API_KEY: configuredKeys?.GEMINI_API_KEY === true,
@@ -610,6 +597,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             return;
         }
         const settings = await window.electron.saveSettings(key, '');
+        useThemeSettingsStore.setState({ aiApiKeyStatus: hasDesktopAiProvider(settings) ? 'configured' : 'missing' });
         setSavedElectronAiCredentials(prev => ({
             ...prev,
             [key]: settings?.AI_API_KEYS_CONFIGURED?.[key] === true,
@@ -1078,7 +1066,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             setVisPlaygroundSection(null);
             setShowVisPlayground(true);
         },
-        onOpenThemePark: () => setShowThemePark(true),
+        onOpenThemePark: () => {
+            setParkRequest({});
+            setShowThemePark(true);
+        },
         onOpenSceneWindow: () => setShowSceneWindow(true),
         onOpenModsWindow: () => setShowModsWindow(true),
         onToggleTransparentPlayerBackground: resolvedToggleTransparentPlayerBackground,
@@ -1412,6 +1403,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <AnimatePresence>
                 {showThemePark && (
                     <ThemePark
+                        key={parkRequest.requestSeq}
+                        handoff={parkRequest.themeParkDraft}
+                        initialTab={initialSubview === 'themeWords' ? 'content' : 'colors'}
                         initialTheme={themeParkInitialTheme}
                         isDaylight={isDaylight}
                         visualizerMode={visualizerMode}

@@ -474,7 +474,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         );
     }
 
-    const headerRow = (
+    // Both frames keep their exit boundary mounted. Neither needs new rows while closing or hidden.
+    const headerRow = isOpen && (
         <div className={`flex items-center gap-3 px-4 py-3 ${capsuleFrame ? 'border-t' : 'border-b'}`} style={{ borderColor: isDaylight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)' }}>
             {isExecuting ? (
                 <Loader2 size={18} className="animate-spin opacity-60 text-zinc-400" />
@@ -526,7 +527,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
     );
 
-    const bodyBox = (
+    const bodyBox = isOpen && (
         <>
             {/* Removed activePreview top panel, it is now shown inline in the list items description */}
 
@@ -650,7 +651,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         </>
     );
 
-    const pinnedRow = (
+    const pinnedRow = isOpen && (
         <PinnedCommandRow
             commands={pinnedCommands}
             isDaylight={isDaylight}
@@ -670,7 +671,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             ? (isDaylight ? 'rgba(250,250,249,0.12)' : 'rgba(0,0,0,0.16)')
             : (isDaylight ? 'rgba(250,250,249,0.46)' : 'rgba(0,0,0,0.48)'),
     };
-    const panelBox = (
+    const panelBox = isOpen && (
         <div
             className={`overflow-hidden rounded-3xl border shadow-2xl ${panelBg}`}
             data-testid="command-palette-panel"

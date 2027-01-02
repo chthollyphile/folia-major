@@ -7,6 +7,7 @@ import {
     FOLIUM_LYRIC_TEXT_LIMIT,
     normalizeFoliumLyricsTrack,
     resolveFoliumLyricsResult,
+    resolveFoliumSourceLyricsResult,
 } from '@/mods/folium/lyricsSource';
 import { FOLIUM_LYRICS_HELPERS } from '@/mods/folium/sharedHelpers';
 
@@ -209,6 +210,38 @@ describe('resolveFoliumLyricsResult', () => {
             .toEqual({ lyrics: null, isPureMusic: false });
         expect(await resolveFoliumLyricsResult({}, 'p')).toEqual({ lyrics: null, isPureMusic: false });
         expect(await resolveFoliumLyricsResult(null, 'p')).toEqual({ lyrics: null, isPureMusic: false });
+    });
+
+    it('detects a pure-music notice line without an explicit isPureMusic flag', async () => {
+        const noticeLrc = '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏';
+        expect(await resolveFoliumLyricsResult({ main: { format: 'lrc', text: noticeLrc } }, 'p'))
+            .toEqual({ lyrics: null, isPureMusic: true });
+        expect(await resolveFoliumLyricsResult({ lrc: noticeLrc }, 'p'))
+            .toMatchObject({ lyrics: null, isPureMusic: true });
+    });
+});
+
+describe('resolveFoliumSourceLyricsResult pure-music detection', () => {
+    const noticeLrc = '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏';
+    const noticeQrc = '[0,3000]此(0,200)歌(200,200)曲(400,200)为(600,200)没(800,200)有(1000,200)填(1200,200)词(1400,200)的(1600,200)纯(1800,200)音(2000,200)乐(2200,200)，请(2400,200)您(2600,200)欣(2800,200)赏(3000,200)';
+
+    it('marks an LRC or QRC pure-music notice line as pure music even when the source omits isPureMusic', async () => {
+        const fromLrc = await resolveFoliumSourceLyricsResult({ main: { format: 'lrc', text: noticeLrc } }, 'source');
+        expect(fromLrc.isPureMusic).toBe(true);
+        expect(fromLrc.lyrics?.lines.map((line) => line.fullText)).toEqual(['此歌曲为没有填词的纯音乐，请您欣赏']);
+
+        const fromQrc = await resolveFoliumSourceLyricsResult({ wordByWord: { format: 'qrc', text: noticeQrc } }, 'source');
+        expect(fromQrc.isPureMusic).toBe(true);
+        expect(fromQrc.lyrics?.lines.map((line) => line.fullText)).toEqual(['此歌曲为没有填词的纯音乐，请您欣赏']);
+    });
+
+    it('does not mark real lyrics mentioning pure music as instrumental', async () => {
+        const result = await resolveFoliumSourceLyricsResult(
+            { main: { format: 'lrc', text: '[00:10.00]我只听纯音乐，请欣赏这首歌' } },
+            'source',
+        );
+        expect(result.isPureMusic).toBe(false);
+        expect(textLines(result.lyrics).map((line) => line.fullText)).toEqual(['我只听纯音乐，请欣赏这首歌']);
     });
 });
 

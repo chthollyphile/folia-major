@@ -2,29 +2,28 @@ import type { Line } from '../../../types';
 
 // What the character does with the music and the lyrics, decided once per scene frame. The stage script says where
 // it is and what it holds; at the free stops (listen, look) the mood picks a pose instead: nod or step on the beat,
-// jump on the downbeats of a loud passage, wave through a repeated line, sit out an interlude, and look or point up
+// jump on the downbeats of a loud passage, sway through a repeated line, sit out an interlude, and rise
 // at a line as it starts. A pose holds at least MIN_HOLD and changes on a beat, and crouching sits between standing,
 // sitting and jumping, so nothing flickers.
 //
 // The beat comes from beat_this' list when 智能动感模式 has one for this track (the runtime passes it), otherwise
 // from bass onsets; loudness from the playback analyser's power, which is 0..255 and breathes 0..40 without a signal.
 
-/**
- * The hands. The mood uses down, wave and point; the little doings (tricks.ts) the rest: both up, one at the mouth,
- * both at the eyes, one on the head, both held in front, together at the chest, one out to the side, one down low.
- */
-export type Arms = 'down' | 'wave' | 'point' | 'up' | 'mouth' | 'eyes' | 'head' | 'hold' | 'chest' | 'out' | 'low';
+/** At rest unless a little doing brings the hands to the face or holds a prop. */
+export type Arms = 'down' | 'mouth' | 'eyes' | 'head' | 'hold' | 'chest' | 'out' | 'low';
 export type Pose = {
     /** Art pixels the whole figure is off the ground: a jump. */
     air: number;
-    /** 1 on the beat: head and body dip a pixel. */
+    /** 1 to dip a pixel, -1 to stand on tiptoe. The planted feet stay on the ground. */
     dip: number;
     /** 0 standing, 1 crouched (between standing and sitting, before and after a jump), 2 sitting. */
     low: number;
     /** A foot lifted, in walk-frame numbering: 1 the left, 3 the right, 0 both down. */
     step: number;
     arms: Arms;
-    /** Which way a waving hand leans. */
+    /** Weight shift in whole art pixels: left, centred or right. */
+    sway: number;
+    /** Alternating hand positions when rubbing sleepy eyes or scratching. */
     side: number;
     /** Eyes up at the lyrics. */
     up: boolean;
@@ -34,15 +33,13 @@ export type Pose = {
     eyes: 'auto' | 'closed' | 'down';
     /** Where the eyes look sideways, -1..1, or null for the act's own glance. */
     gaze: number | null;
-    /** The mouth open (a yawn, a hum). */
-    mouth: boolean;
     /** Sitting, a foot swung out: -1 the left, 1 the right, 0 none. */
     kick: number;
     /** Drawn mirrored: a turn. */
     flip: boolean;
 };
 
-export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', side: 0, up: false, halt: false, eyes: 'auto', gaze: null, mouth: false, kick: 0, flip: false };
+export const REST: Pose = { air: 0, dip: 0, low: 0, step: 0, arms: 'down', sway: 0, side: 0, up: false, halt: false, eyes: 'auto', gaze: null, kick: 0, flip: false };
 
 export type Cue = { start: number; end: number; hook: boolean };
 
@@ -84,7 +81,7 @@ export type Hearing = {
     heard: number;
     /** Jump height scale: the beat effect's strength; 0 keeps the character on the ground. */
     lift: number;
-    /** Calm themes and reduced animation: nods and steps only, no jumps or waving. */
+    /** Calm themes and reduced animation: nods and steps only, no jumps or swaying. */
     calm: boolean;
 };
 
@@ -93,13 +90,13 @@ const FREE = new Set(['listen', 'look']);
 const MIN_HOLD = 1.5;
 const CROUCH = 0.16;
 const LOOK_UP = 1.2;
-const POINT = 1.6;
+const CUE_DURATION = 1.6;
 /** Silence, or a gap between lines longer than this in a song that has lines, sits the character down. */
 const BREAK = 4.5;
 /** Walking stops for a quiet stretch, then goes on even if it lasts. */
 const MAX_HOLD = 12;
 
-export type Mood = 'idle' | 'nod' | 'step' | 'jump' | 'wave' | 'sit';
+export type Mood = 'idle' | 'nod' | 'step' | 'jump' | 'sway' | 'sit';
 
 const ease = (value: number, target: number, dt: number, tau: number) => value + (target - value) * (1 - Math.exp(-dt / tau));
 
@@ -202,7 +199,7 @@ export function createMood() {
         const gap = cues.length > 0 && !line && (!next || next.start - h.now > BREAK) && (!previous || h.now - previous.end > 1);
         if (quiet || (gap && !hype)) return 'sit';
         if (hype) return h.calm || h.lift <= 0 ? 'step' : 'jump';
-        if (line?.hook) return h.calm ? 'nod' : 'wave';
+        if (line?.hook) return h.calm ? 'nod' : 'sway';
         if (fast > 20) return fast > mean * 0.9 ? 'step' : 'nod';
         return 'idle';
     }
@@ -282,25 +279,30 @@ export function createMood() {
                 beat,
                 hold,
                 kind: mood,
+                cueing: false,
+                busy: jumping,
             };
         }
-        const pointing = line !== null && age < POINT && (i === 0 || cues[i - 1].end < line.start - 3 || (line.hook && !cues[i - 1].hook));
+        const opens = line !== null && (i === 0 || cues[i - 1].end < line.start - 3 || (line.hook && !cues[i - 1].hook));
+        const cueing = opens && age < CUE_DURATION && mood !== 'jump' && low === 0;
+        // Settle, gather, rise and settle again. Short lines get the glance without a rushed bounce.
+        const span = line ? Math.min(CUE_DURATION, line.end - line.start, (cues[i + 1]?.start ?? Infinity) - line.start) : 0;
+        const progress = cueing && span >= 0.8 ? age / span : 0;
+        const rise = progress >= 0.1 && progress < 0.25 ? 1 : progress >= 0.34 && progress < 0.78 ? -1 : 0;
+        // Reserve the centre crossing too, but leave room for a doing if a beat never came or has expired.
+        const swaying = mood === 'sway' && low === 0 && clock >= beatAt && clock - beatAt < period;
+        const sway = !cueing && swaying && phase >= 0.2 && phase < 0.8 ? (beatIndex % 2 ? -1 : 1) : 0;
+        const step = !cueing && mood === 'step' && low === 0 && phase < 0.5 ? (Math.floor(beat) % 2 ? 1 : 3) : 0;
         const pose: Pose = {
+            ...REST,
             air: mood === 'jump' ? air : 0,
-            dip: mood === 'nod' || mood === 'wave' ? dip : 0,
+            dip: cueing ? rise : mood === 'nod' ? dip : 0,
             low: low > 0 ? low : (mood === 'jump' && (nextDown || landing)) ? 1 : 0,
-            step: mood === 'step' && low === 0 && phase < 0.5 ? (Math.floor(beat) % 2 ? 1 : 3) : 0,
-            arms: low === 2 ? 'down' : pointing && mood !== 'jump' ? 'point' : mood === 'wave' ? 'wave' : 'down',
-            side: Math.floor(beat) % 2,
-            up: up || pointing,
-            halt: false,
-            eyes: 'auto',
-            gaze: null,
-            mouth: false,
-            kick: 0,
-            flip: false,
+            step: sway ? (sway < 0 ? 3 : 1) : step,
+            sway,
+            up: up || cueing,
         };
-        return { pose, beat, hold: false, kind: mood };
+        return { pose, beat, hold: false, kind: mood, cueing, busy: mood === 'jump' || cueing || swaying };
     }
 
     return { step, reset };

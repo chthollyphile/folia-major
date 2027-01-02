@@ -1,4 +1,5 @@
 import type { LyricData, SongResult } from '../types';
+import type { ThemeGenerationSource } from '../services/themePreferences';
 import { getPlaybackSongKey } from './appPlaybackGuards';
 
 // src/utils/songThemeAutoGeneration.ts
@@ -11,7 +12,7 @@ export type SongThemeAutoGenerationDecisionInput = {
     isLyricsLoading: boolean;
     hasAttempted: boolean;
     hasCachedTheme: boolean;
-    // Cover-derived themes read the artwork, not the lyrics, so they need no prompt source.
+    // Fusion can fall back to the title, and the cover source only needs artwork.
     requiresPromptSource?: boolean;
 };
 
@@ -21,6 +22,10 @@ export const getSongThemeAutoGenerationKey = (song: SongResult | null) => (
 
 export const hasSongThemePromptSource = (song: SongResult, lyrics: LyricData | null) => (
     Boolean(song.isPureMusic) || Boolean((lyrics?.lines.length ?? 0) > 0)
+);
+
+export const canGenerateSongTheme = (source: ThemeGenerationSource, song: SongResult | null, lyrics: LyricData | null) => (
+    Boolean(lyrics?.lines.length || song?.isPureMusic || (source !== 'ai' && song))
 );
 
 export const isSongThemeGenerationStillCurrent = ({

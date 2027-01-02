@@ -21,6 +21,8 @@ export type SettingsOptionDef = {
     id: string;
     /** Translation key of the label. */
     labelKey: string;
+    /** Localized choices and explanations that also lead to this row. */
+    searchKeys?: readonly string[];
     group: SettingsGroupDef;
     /** A row only the desktop app draws, in a group the web has too; the search leaves it out on web. */
     electronOnly?: boolean;
@@ -34,7 +36,7 @@ export const isDrawnHere = (
     machine: { isElectron: boolean },
 ): boolean => (machine.isElectron || !def.electronOnly) && def.available?.() !== false;
 
-export const option = (group: SettingsGroupDef, id: string, labelKey: string, marks?: Pick<SettingsOptionDef, 'electronOnly' | 'available'>): SettingsOptionDef => ({
+export const option = (group: SettingsGroupDef, id: string, labelKey: string, marks?: Pick<SettingsOptionDef, 'electronOnly' | 'available' | 'searchKeys'>): SettingsOptionDef => ({
     id,
     labelKey,
     group,

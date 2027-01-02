@@ -8,6 +8,7 @@ import type {
     DioramaTuning,
     FumeTuning,
     LyricData,
+    LyricPaintSettings,
     MonetBackgroundImage,
     MonetBackgroundTuning,
     MonetPortraitImage,
@@ -46,6 +47,7 @@ export interface ObsBrowserSourceConfig {
     coverUrl: string | null;
     lyrics: LyricData | null;
     theme: Theme;
+    lyricPaint?: LyricPaintSettings;
     subtitleTheme?: Theme;
     isDaylight: boolean;
     visualizerMode: VisualizerMode;

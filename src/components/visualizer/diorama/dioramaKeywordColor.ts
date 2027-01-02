@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Theme } from '../../../types';
+import type { Line, Theme } from '../../../types';
 import {
     buildWordColorRangesFromMatchers,
     prepareWordColorMatchers,
@@ -149,11 +149,12 @@ export const resolveDioramaKeywordUnitColors = (
     primary: THREE.Color,
     accent: THREE.Color,
     background: THREE.Color,
+    line?: Line,
 ): Map<number, THREE.Color> => {
     const resolved = new Map<number, THREE.Color>();
     if (!lineText || units.length === 0 || matchers.length === 0) return resolved;
 
-    const ranges = buildWordColorRangesFromMatchers(lineText, matchers);
+    const ranges = buildWordColorRangesFromMatchers(lineText, matchers, line);
     if (ranges.length === 0) return resolved;
 
     const colorByKey = resolveTokenColorMap(

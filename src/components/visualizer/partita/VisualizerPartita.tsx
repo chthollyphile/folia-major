@@ -20,6 +20,7 @@ import { OVERLAP_FIT_LINE_ATTRIBUTE, useOverlapFit } from '../useOverlapFit';
 import { measureGlowWordWidth } from '../glowWordOverlap';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { resolveLyricTextDirection } from '../../../utils/lyrics/textDirection';
+import { wordPaint } from '../lyricColors';
 import { buildPartitaWordConfigs } from './partitaLayout';
 import { getPartitaOverlapSpacing, type PartitaRowSpacing } from './partitaOverlap';
 import { useStrokeWriteSource } from '../fontStrokes/useStrokeWriteSource';
@@ -107,6 +108,18 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
 
         return layoutCache.getOrBuild(activeLine, theme, windowHeight, resolvedPartitaTuning);
     }, [activeLine, layoutCache, theme, windowHeight, resolvedPartitaTuning]);
+
+    const rowColors = useMemo(() => {
+        if (!props.lyricColors || !sequentialLayout.columns.length) return;
+        const rows = sequentialLayout.columns.flatMap(column => column.words).sort((a, b) => a.order - b.order);
+        const colors = wordPaint(props.lyricColors, activeLine, rows.flatMap(row => row.displayWords));
+        let start = 0;
+        return rows.map(row => {
+            const rowPaint = colors.slice(start, start + row.displayWords.length);
+            start += row.displayWords.length;
+            return rowPaint;
+        });
+    }, [props.lyricColors, activeLine, sequentialLayout]);
 
     const nextLineRef = useRef<Line | null>(upcomingLine);
     useEffect(() => {
@@ -230,6 +243,7 @@ const VisualizerPartita: React.FC<VisualizerPartitaProps> = (props) => {
                                                     key={`${config.id}`}
                                                     chunkWords={chunkWords}
                                                     displayWords={displayWords}
+                                                    colors={rowColors?.[order]}
                                                     config={config}
                                                     guideIndex={rowIndex}
                                                     currentTime={currentTime}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lyricPaintSettings } from '@/utils/aiThemeDecorations';
 import { compressConfig } from '@/utils/appearanceCodec';
 import { buildObsAppearanceFromShortcode, parseObsAiParams, parseObsWebParams } from '@/utils/obsWebAppearance';
 import { buildObsSourceUrl, extractCfgFromInput } from '@/utils/obsUrl';
@@ -58,7 +59,46 @@ const sampleConfig = {
 };
 
 describe('buildObsAppearanceFromShortcode', () => {
+    it('keeps the static theme visible when a pasted highlight list is malformed', () => {
+        const raw = JSON.stringify({
+            ...sampleConfig,
+            aiThemeWordColorsEnabled: false,
+            theme: { ...sampleConfig.theme, dark: { ...sampleConfig.theme.dark, wordColors: { length: 3 } } },
+        });
+        const appearance = buildObsAppearanceFromShortcode(raw, { isDaylight: false, transparent: false });
+        expect(appearance.theme).toMatchObject({ name: 'Dark X', wordColors: [] });
+    });
+
+    it('keeps supplemental lyrics only for a static link copied from the AI slot', () => {
+        const theme = {
+            light: { ...sampleConfig.theme.light, provider: 'Gemini' },
+            dark: { ...sampleConfig.theme.dark, provider: 'Gemini', wordColors: [{ word: 'rain', color: '#aa88cc' }] },
+        };
+        const view = (obsAiSlot: boolean) => buildObsAppearanceFromShortcode(
+            compressConfig({ theme, obsAiSlot, melaninHighlightPercent: 100 }),
+            { isDaylight: false, transparent: false, themeMode: 'static' },
+        ).theme!;
+        expect(lyricPaintSettings(view(true))?.fill?.dark.wordColors).toEqual(theme.dark.wordColors);
+        expect(lyricPaintSettings(view(false))).toBeUndefined();
+    });
+
     const shortcode = compressConfig(sampleConfig);
+
+    it('leaves uncalibrated imports and explicit Malvi words intact without an SDK baseline', () => {
+        const dark = {
+            ...sampleConfig.theme.dark, provider: 'Melanin', accentColor: '#d0cd9e',
+            wordColors: [{ word: 'dawn', color: '#dda16d' }],
+        };
+        const read = (wordsOnly: boolean, melaninChromaPercent: number) => buildObsAppearanceFromShortcode(
+            compressConfig({ theme: { ...sampleConfig.theme, dark, extensions: wordsOnly ? { melanin: { selection: { dark: 'words' } } } : undefined }, melaninChromaPercent }),
+            { isDaylight: false, transparent: false },
+        ).theme!;
+        expect(read(false, 0)).toMatchObject(dark);
+        const full = read(false, 50);
+        expect(full.accentColor).toBe(dark.accentColor);
+        expect(full.wordColors).toEqual(dark.wordColors);
+        expect(read(true, 50)).toMatchObject({ accentColor: dark.accentColor, wordColors: full.wordColors });
+    });
 
     it('maps cfg fields to renderer props (with store→prop renames)', () => {
         const a = buildObsAppearanceFromShortcode(shortcode, { isDaylight: false, transparent: true });

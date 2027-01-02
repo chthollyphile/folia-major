@@ -1,4 +1,5 @@
-import type { LyricRenderQuality, SubtitleContentMode, SubtitleOverlayLayout, Theme, VisualizerMode } from '../types';
+import { themeExtensions } from './melaninChroma';
+import type { DualTheme, LyricRenderQuality, SubtitleContentMode, SubtitleOverlayLayout, Theme, VisualizerMode } from '../types';
 import type { VisualizerTuningBundle } from '../components/visualizer/tuningRegistry';
 import type { VisualizerBackgroundConfig } from '../components/visualizer/backgrounds/definition';
 // OBS 覆盖层不加载 mods（initModVisualizers 需要 Electron 桥接，web 上是 no-op），
@@ -11,7 +12,8 @@ import type { ObsAiConfig } from '../services/aiText';
 import { getWebAiProvider } from '../services/runtimeConfig';
 import { resolveObsNowPlayingCard, type ObsNowPlayingCardConfig } from './obsNowPlayingCard';
 import { readCfgParam } from './obsUrl';
-import { applyAiThemeDecorationPreference } from './aiThemeDecorations';
+import { normalizeMelaninChromaPercent } from './melaninChroma';
+import { applyAiThemeDecorationPreference, normalizeMelaninHighlightPercent } from './aiThemeDecorations';
 
 // src/utils/obsWebAppearance.ts
 // Parse the OBS URL params (including the appearance cfg shortcode) into the appearance
@@ -46,6 +48,8 @@ export interface ObsWebAppearance {
   transparent: boolean;
   theme: Theme | null; // cfg theme (side picked by daylight); null -> shell uses cover colors
   /** Whether the copied cfg shows lyric keyword colours / lyric icons. */
+  melaninChromaPercent: number;
+  melaninHighlightPercent: number;
   aiThemeWordColorsEnabled: boolean;
   aiThemeLyricsIconsEnabled: boolean;
   visualizerTunings?: VisualizerTuningBundle;
@@ -149,15 +153,21 @@ export function buildObsAppearanceFromShortcode(
   const isDynamicMode = themeMode === 'builtin' || themeMode === 'ai';
   const decorations = decoded as {
     aiThemeDecorationsEnabled?: unknown;
+    obsAiSlot?: unknown;
+    melaninChromaPercent?: unknown;
+    melaninHighlightPercent?: unknown;
     aiThemeWordColorsEnabled?: unknown;
     aiThemeLyricsIconsEnabled?: unknown;
   } | null;
+  const melaninChromaPercent = normalizeMelaninChromaPercent(decorations?.melaninChromaPercent);
+  const melaninHighlightPercent = normalizeMelaninHighlightPercent(decorations?.melaninHighlightPercent);
   const legacyDecorationsEnabled = decorations?.aiThemeDecorationsEnabled;
   const aiThemeWordColorsEnabled = (decorations?.aiThemeWordColorsEnabled ?? legacyDecorationsEnabled) !== false;
   const aiThemeLyricsIconsEnabled = (decorations?.aiThemeLyricsIconsEnabled ?? legacyDecorationsEnabled) !== false;
-  const themeConfig = (decoded as { theme?: { light: Theme; dark: Theme } | null } | null)?.theme;
+  const pair = (decoded as { theme?: Partial<DualTheme> | null } | null)?.theme;
+  const themeConfig = pair?.light && pair.dark ? { light: pair.light, dark: pair.dark, ...themeExtensions(pair.extensions, { light: pair.light, dark: pair.dark }) } : null;
   const theme: Theme | null = themeConfig && !isDynamicMode
-    ? applyAiThemeDecorationPreference(isDaylight ? themeConfig.light : themeConfig.dark, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled)
+    ? applyAiThemeDecorationPreference(isDaylight ? themeConfig.light : themeConfig.dark, aiThemeWordColorsEnabled, aiThemeLyricsIconsEnabled, melaninHighlightPercent, melaninChromaPercent, themeConfig, isDaylight ? 'light' : 'dark', decorations?.obsAiSlot === true)
     : null;
 
   // Guard urlBackgroundList: an untrusted cfg may carry a non-array value, and the URL
@@ -189,6 +199,8 @@ export function buildObsAppearanceFromShortcode(
     isDaylight,
     transparent,
     theme,
+    melaninChromaPercent,
+    melaninHighlightPercent,
     aiThemeWordColorsEnabled,
     aiThemeLyricsIconsEnabled,
     visualizerTunings: decoded?.visualizerTunings,

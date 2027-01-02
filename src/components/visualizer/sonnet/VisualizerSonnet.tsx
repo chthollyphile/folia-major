@@ -1,3 +1,4 @@
+import { useScenePalette } from '../useScenePalette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { MotionValue } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -134,9 +135,10 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
     });
 
     // Song-scoped inputs, kept as one object so a track change is a single identity change.
+    const palette = useScenePalette(theme, program);
     const songContext = useMemo<SonnetSongContext>(
-        () => ({ seed: committedSeed, program, theme }),
-        [committedSeed, program, theme],
+        () => ({ seed: committedSeed, program, theme: palette }),
+        [committedSeed, program, palette],
     );
 
     const runtimeRef = useVisualizerPixiHost<SonnetPixiRuntime, SonnetSongContext>({

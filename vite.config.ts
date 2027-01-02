@@ -205,8 +205,16 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
           importScripts: [localCoverWorkerImport],
           // Docker serves this file dynamically; it must never be pinned in the PWA precache.
           // The cover route is stored with the worker script itself, so precaching it is redundant.
-          globIgnores: ['**/runtime-config.js', '**/assets/folium-icons/**', '**/folia-cover-sw.js'],
+          globIgnores: ['**/runtime-config.js', '**/assets/folium-icons/**', '**/folia-cover-sw.js', '**/folia-models/**'],
           runtimeCaching: [{
+            // Versioned SDK directories stay together. Cache each model only on first use.
+            urlPattern: /\/folia-models\/[^/]+\/[^/]+\.(?:mjs|bin)(?:\?v=[\w.-]+)?$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'folia-theme-models',
+              expiration: { maxEntries: 12 },
+            },
+          }, {
             // Per-icon chunks load on demand. Their names are content-hashed, so an icon cached on
             // first use can be served as-is when the app later starts offline.
             urlPattern: /\/assets\/folium-icons\/[^/]+\.js$/,
