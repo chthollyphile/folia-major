@@ -272,7 +272,9 @@ export type CommandPaletteNavigationContext = {
     toggleBrowserFullscreen: () => Promise<boolean>;
     toggleRemoteControlWindow: () => Promise<boolean>;
     toggleMainWindowAlwaysOnTop: () => Promise<boolean>;
-    /** Window-level toggles (fullscreen, always-on-top) are meaningless in wallpaper mode. */
+    /** Brings the main window to the front, or hides it when it is the one in use (electron/mainWindowToggle.cjs). */
+    toggleMainWindowVisibility: () => Promise<boolean>;
+    /** Window-level toggles (fullscreen, always-on-top, show/hide) are meaningless in wallpaper mode. */
     isWallpaperMode: boolean;
     /** False on native Wayland, where Electron's always-on-top is silently ignored. */
     isWindowAlwaysOnTopSupported: boolean;

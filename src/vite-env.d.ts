@@ -964,6 +964,8 @@ declare global {
       /** 扫码登录失败后的主动自检（electron/loginSelfCheck.cjs）。 */
       runLoginSelfCheck?: (providerId: string) => Promise<import('./types/onlineMusic').LoginSelfCheckResult | null>;
       minimizeWindow: () => Promise<boolean>;
+      /** Brings the main window to the front, or hides it when it already has the focus. False in wallpaper mode. */
+      toggleMainWindowVisibility: () => Promise<boolean>;
       toggleMaximizeWindow: () => Promise<boolean>;
       toggleFullscreenWindow: () => Promise<boolean>;
       closeWindow: () => Promise<boolean>;

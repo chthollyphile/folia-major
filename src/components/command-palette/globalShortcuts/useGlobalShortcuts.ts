@@ -6,8 +6,8 @@ import { useGlobalShortcutStatusStore, type GlobalShortcutBackend } from './glob
 
 // src/components/command-palette/globalShortcuts/useGlobalShortcuts.ts
 // Keeps the main process's registered shortcuts in step with the settings, and runs the bound
-// command when one is pressed. Natively that is the listener's five bindings; on the Wayland portal
-// it is the fixed table of every playback command, and only once the listener has asked for it.
+// command when one is pressed. Natively that is the listener's bindings; on the Wayland portal
+// it is the fixed table of every host command, and only once the listener has asked for it.
 // Desktop only: on web `window.electron` is absent and this does nothing.
 //
 // A slot may also hold a mod command (Folium 1.7 `globalShortcut`). Its key is registered only while

@@ -230,6 +230,7 @@ contextBridge.exposeInMainWorld('electron', {
     getLoginDiagnostics: (providerId) => ipcRenderer.invoke('get-login-diagnostics', providerId),
     runLoginSelfCheck: (providerId) => ipcRenderer.invoke('run-login-self-check', providerId),
     minimizeWindow: () => ipcRenderer.invoke('window-minimize'),
+    toggleMainWindowVisibility: () => ipcRenderer.invoke('window-toggle-visibility'),
     toggleMaximizeWindow: () => ipcRenderer.invoke('window-toggle-maximize'),
     toggleFullscreenWindow: () => ipcRenderer.invoke('window-toggle-fullscreen'),
     closeWindow: () => ipcRenderer.invoke('window-close'),

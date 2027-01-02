@@ -19,13 +19,14 @@ import {
 } from '../../../src/components/command-palette/globalShortcuts/globalShortcutRules';
 import {
     DEFAULT_GLOBAL_SHORTCUT_MODIFIERS,
+    GLOBAL_SHORTCUT_MAX_SLOTS,
     type GlobalShortcutBinding,
     type GlobalShortcutModifier,
 } from '../../../src/stores/useInteractionSettingsStore';
 import { isMacPlatform } from '../../../src/utils/platform';
 
 // test/unit/command-palette/globalShortcutRules.test.ts
-// Which system-wide shortcuts the desktop app registers: playback commands only, modifiers of the
+// Which system-wide shortcuts the desktop app registers: playback commands and the main window's show/hide, modifiers of the
 // listener's choice but never none, Shift alone, one modifier with anything but a function key, the sets
 // that type characters, or a combination a desktop holds; letters, digits, F1–F24, Space and the
 // navigation keys; never one combination twice. Mod commands (Folium 1.7 `globalShortcut`) come in as
@@ -39,15 +40,19 @@ const MOD_PING = 'folium:sample:ping';
 const MOD_EXPORT = 'folium:sample:export';
 
 describe('GLOBAL_SHORTCUT_COMMAND_IDS', () => {
-    it('names only registered playback commands that run without input or a surface', () => {
+    it('names only registered commands that run without input or a surface', () => {
         for (const id of GLOBAL_SHORTCUT_COMMAND_IDS) {
             const command = COMMAND_PALETTE_COMMANDS.find(entry => entry.id === id);
             expect(command, id).toBeDefined();
-            expect(command?.group, id).toBe('playback');
             expect(command?.scope, id).toBeUndefined();
             expect(command?.requiresInput, id).toBeFalsy();
             expect(command?.surface, id).toBeUndefined();
         }
+    });
+
+    it('holds the playback controls, and nothing else but showing or hiding the window', () => {
+        const others = GLOBAL_SHORTCUT_COMMAND_IDS.filter(id => COMMAND_PALETTE_COMMANDS.find(entry => entry.id === id)?.group !== 'playback');
+        expect(others).toEqual(['desktop-toggle-main-window']);
     });
 
     it('leaves out like, which toggles where a background press cannot see the result', () => {
@@ -363,6 +368,13 @@ describe('resolveActiveGlobalShortcuts', () => {
         expect(resolveActiveGlobalShortcuts(bindings)).toEqual([
             { slot: 0, accelerator: 'Control+Alt+Shift+M', commandId: 'playback-loop' },
         ]);
+    });
+
+    it('registers slots past the first five, up to the most there may be', () => {
+        const bindings: GlobalShortcutBinding[] = [...'abcdefghijklmnopqrstu'].map(key => ({ key, modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' }));
+        const active = resolveActiveGlobalShortcuts(bindings, undefined, 'windows');
+        expect(active).toHaveLength(GLOBAL_SHORTCUT_MAX_SLOTS);
+        expect(active[GLOBAL_SHORTCUT_MAX_SLOTS - 1]).toEqual({ slot: 19, accelerator: 'Control+Alt+Shift+T', commandId: 'desktop-toggle-main-window' });
     });
 
     it('keeps two slots that hold the same key with different modifiers', () => {

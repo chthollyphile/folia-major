@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { COMMAND_PALETTE_COMMANDS } from '../../../command-palette/commandRegistry';
@@ -18,19 +19,19 @@ import {
 } from '../../../command-palette/globalShortcuts/globalShortcutRules';
 import { useGlobalShortcutStatusStore } from '../../../command-palette/globalShortcuts/globalShortcutStatusStore';
 import { useFoliumGlobalShortcutCommands } from '../../../../mods/folium/registries/globalShortcutCommands';
-import { useInteractionSettingsStore } from '../../../../stores/useInteractionSettingsStore';
+import { GLOBAL_SHORTCUT_MAX_SLOTS, useInteractionSettingsStore } from '../../../../stores/useInteractionSettingsStore';
 import { Button, Group, KeyCapture, Keys, Row, Select, Status, option, type SettingsGroupDef } from '../kit';
 
 // src/components/modal/settings/pages/GlobalShortcutsGroup.tsx
-// The 全局快捷键 group of the 快捷操作 page: five system-wide shortcuts of the desktop app, each a
-// combination of modifiers and one key, run against one playback command. The listener records the
+// The 全局快捷键 group of the 快捷操作 page: the system-wide shortcuts of the desktop app, each a
+// combination of modifiers and one key, run against one command; rows can be added and taken out. The listener records the
 // combination by pressing it, so the modifiers are theirs to choose. Which combinations are allowed
 // is globalShortcutRules' answer; whether the system took a combination is the main process's, read
 // from the status store. On native Wayland the combinations picked here would do nothing, so the rows
-// give way to one button that hands every playback command to the desktop's shortcut portal, and
+// give way to one button that hands every host command to the desktop's shortcut portal, and
 // the note lists which suggested key is which command, for the desktop's own list.
 //
-// After the playback commands, each command list offers the mod commands marked `globalShortcut`
+// After the host's commands, each command list offers the mod commands marked `globalShortcut`
 // (Folium 1.7), labelled with the command first and its mod's name after it: CustomSelect has no
 // option groups, so the mod name in the label is the grouping. A slot bound to a mod command that is not registered now
 // keeps it, shows it as its value, and says why its key does nothing. Not on the portal.
@@ -62,9 +63,11 @@ const WARNING_KEYS: Record<GlobalShortcutWarning, string> = {
 
 export const GlobalShortcutsGroup: React.FC = () => {
     const { t, i18n } = useTranslation();
-    const { bindings, setBinding, portalEnabled, setPortalEnabled } = useInteractionSettingsStore(useShallow(state => ({
+    const { bindings, setBinding, addBinding, removeBinding, portalEnabled, setPortalEnabled } = useInteractionSettingsStore(useShallow(state => ({
         bindings: state.globalShortcutBindings,
         setBinding: state.setGlobalShortcutBinding,
+        addBinding: state.addGlobalShortcutBinding,
+        removeBinding: state.removeGlobalShortcutBinding,
         portalEnabled: state.globalShortcutPortalEnabled,
         setPortalEnabled: state.setGlobalShortcutPortalEnabled,
     })));
@@ -88,7 +91,7 @@ export const GlobalShortcutsGroup: React.FC = () => {
         })),
     ], [commandTitle, modCommands, t]);
 
-    // One validator per slot, so a combination is refused against the other four.
+    // One validator per slot, so a combination is refused against the others.
     const validators = useMemo(() => bindings.map((_, slot) => (chord: string): string | null => {
         const { key, modifiers } = parseGlobalShortcutChord(chord);
         const refusal = refuseGlobalShortcutChord(key, modifiers, slot, bindings);
@@ -179,9 +182,19 @@ export const GlobalShortcutsGroup: React.FC = () => {
                                 onChange={value => setBinding(slot, { commandId: value || null })}
                             />
                         </div>
+                        {bindings.length > 1 && (
+                            <Button variant="quiet" icon={Trash2} tip={t('options.globalShortcutRemove')} onClick={() => removeBinding(slot)} />
+                        )}
                     </Row>
                 );
             })}
+            <Row sub>
+                <Button icon={Plus} onClick={addBinding} disabled={bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS}>
+                    {bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS
+                        ? t('options.globalShortcutLimit', { max: GLOBAL_SHORTCUT_MAX_SLOTS })
+                        : t('options.globalShortcutAdd')}
+                </Button>
+            </Row>
         </Group>
     );
 };

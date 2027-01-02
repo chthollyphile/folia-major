@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PlayerState, type SongResult } from '../../../src/types';
 import { COMMAND_PALETTE_COMMANDS, getAvailableCommandPaletteCommands, getCommandPaletteMatches, getQueueSongMatches } from '../../../src/components/command-palette/commandRegistry';
+import { runGlobalShortcutCommand } from '../../../src/components/command-palette/globalShortcuts/runGlobalShortcutCommand';
 import { sleepTimerSurface } from '../../../src/components/command-palette/surfaces/sleepTimerSurface';
 import { latticePosterTintSurface } from '../../../src/components/command-palette/surfaces/latticePosterTintSurface';
 import type { CommandPaletteContext } from '../../../src/components/command-palette/types';
@@ -89,6 +90,7 @@ const createContext = (overrides: CommandPaletteContextOverrides = {}): CommandP
             toggleBrowserFullscreen: vi.fn(async () => true),
             toggleRemoteControlWindow: vi.fn(async () => true),
             toggleMainWindowAlwaysOnTop: vi.fn(async () => true),
+            toggleMainWindowVisibility: vi.fn(async () => true),
             isWallpaperMode: false,
             isWindowAlwaysOnTopSupported: true,
         },
@@ -962,6 +964,28 @@ describe('command palette registry', () => {
             expect(topMatch.command.id).toBe('desktop-toggle-main-window-always-on-top');
             await topMatch.command.execute('', context);
             expect(context.navigation.toggleMainWindowAlwaysOnTop).toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('shows or hides the main window, and is not offered in wallpaper mode', async () => {
+        vi.stubGlobal('window', { electron: {} });
+
+        try {
+            const context = createContext();
+            const [match] = getCommandPaletteMatches('隐藏主界面', context);
+            expect(match.command.id).toBe('desktop-toggle-main-window');
+            await match.command.execute('', context);
+            expect(context.navigation.toggleMainWindowVisibility).toHaveBeenCalledTimes(1);
+
+            // The system-wide shortcut asks the same question at the press.
+            expect(runGlobalShortcutCommand('desktop-toggle-main-window', context)).toBe(true);
+            expect(context.navigation.toggleMainWindowVisibility).toHaveBeenCalledTimes(2);
+            context.navigation.isWallpaperMode = true;
+            expect(getCommandPaletteMatches('隐藏主界面', context).map(entry => entry.command.id)).not.toContain('desktop-toggle-main-window');
+            expect(runGlobalShortcutCommand('desktop-toggle-main-window', context)).toBe(false);
+            expect(context.navigation.toggleMainWindowVisibility).toHaveBeenCalledTimes(2);
         } finally {
             vi.unstubAllGlobals();
         }

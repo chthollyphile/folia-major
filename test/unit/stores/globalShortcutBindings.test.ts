@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { useInteractionSettingsStore as StoreHook } from '@/stores/useInteractionSettingsStore';
 
 // test/unit/stores/globalShortcutBindings.test.ts
-// How the system-wide shortcut bindings are stored: always five slots, anything unreadable is an
-// empty slot, keys are kept in lower case, modifiers are kept to the four known ones in the shown
+// How the system-wide shortcut bindings are stored: five slots to start with, as many as were
+// stored after that, anything unreadable is an empty slot, keys are kept in lower case, modifiers are kept to the four known ones in the shown
 // order (a binding stored before they could be chosen gets the trio older versions could only use),
-// and clearing every slot removes the stored value. The store reads storage at import, so each case
+// and the starting list with every slot empty is not stored. The store reads storage at import, so each case
 // imports it again.
 
 const KEY = 'global_shortcut_bindings';
@@ -43,7 +43,7 @@ describe('global shortcut bindings', () => {
         }
     });
 
-    it('keeps legal entries, empties illegal ones, and pads a short list', async () => {
+    it('keeps legal entries and empties illegal ones', async () => {
         const store = await loadStore({
             [KEY]: JSON.stringify([
                 { key: 'p', commandId: 'playback-toggle' },
@@ -74,6 +74,51 @@ describe('global shortcut bindings', () => {
 
         store.getState().setGlobalShortcutBinding(2, { key: 'SPACE', modifiers: ['meta', 'control'] });
         expect(store.getState().globalShortcutBindings[2]).toEqual({ key: 'space', modifiers: ['control', 'meta'], commandId: null });
+    });
+
+    it('reads the five bindings an older version stored exactly as they were, and writes them back unchanged', async () => {
+        const old = [
+            { key: 'p', modifiers: ['control', 'alt', 'shift'], commandId: 'playback-toggle' },
+            { key: 'f9', modifiers: ['control'], commandId: 'playback-next' },
+            { key: null, modifiers: ['control', 'alt', 'shift'], commandId: 'playback-prev' },
+            { key: 'space', modifiers: ['control', 'alt', 'meta'], commandId: 'folium:sample:ping' },
+            EMPTY,
+        ];
+        const store = await loadStore({ [KEY]: JSON.stringify(old) });
+        expect(store.getState().globalShortcutBindings).toEqual(old);
+        store.getState().addGlobalShortcutBinding();
+        store.getState().setGlobalShortcutBinding(5, { key: 'g', commandId: 'desktop-toggle-main-window' });
+        const added = [...old, { key: 'g', modifiers: TRIO, commandId: 'desktop-toggle-main-window' }];
+        expect(JSON.parse(storage.get(KEY) ?? 'null')).toEqual(added);
+        const reloaded = await loadStore({ [KEY]: storage.get(KEY)! });
+        expect(reloaded.getState().globalShortcutBindings).toEqual(added);
+    });
+
+    it('adds up to the most there may be, and reads no more than that', async () => {
+        const store = await loadStore();
+        for (let i = 0; i < 30; i += 1) {
+            store.getState().addGlobalShortcutBinding();
+        }
+        expect(store.getState().globalShortcutBindings).toHaveLength(20);
+        const long = Array.from({ length: 25 }, () => ({ key: 'p', modifiers: TRIO, commandId: null }));
+        expect((await loadStore({ [KEY]: JSON.stringify(long) })).getState().globalShortcutBindings).toHaveLength(20);
+    });
+
+    it('takes out the slot asked for, remembers a shorter list even when empty, and keeps the last slot', async () => {
+        const store = await loadStore();
+        store.getState().setGlobalShortcutBinding(0, { key: 'p', commandId: 'playback-toggle' });
+        store.getState().setGlobalShortcutBinding(2, { key: 'n', commandId: 'playback-next' });
+        store.getState().removeGlobalShortcutBinding(0);
+        store.getState().removeGlobalShortcutBinding(9);
+        expect(store.getState().globalShortcutBindings.map(binding => binding.key)).toEqual([null, 'n', null, null]);
+
+        store.getState().removeGlobalShortcutBinding(1);
+        expect((await loadStore({ [KEY]: storage.get(KEY)! })).getState().globalShortcutBindings).toEqual([EMPTY, EMPTY, EMPTY]);
+
+        for (let i = 0; i < 5; i += 1) {
+            store.getState().removeGlobalShortcutBinding(0);
+        }
+        expect(store.getState().globalShortcutBindings).toEqual([EMPTY]);
     });
 
     it('removes the stored value once every slot is empty again', async () => {

@@ -75,5 +75,15 @@ export const navigationCommands: CommandPaletteCommand[] = [
         isAvailable: (context) => !context?.navigation.isWallpaperMode
             && context?.navigation.isWindowAlwaysOnTopSupported !== false,
         execute: (_input, context) => context.navigation.toggleMainWindowAlwaysOnTop(),
-    }
+    },
+    {
+        id: 'desktop-toggle-main-window',
+        platform: ['electron'],
+        group: 'navigation',
+        title: 'Show or hide the main window',
+        description: 'Bring Folia to the front, or hide it while it is in use; playback goes on',
+        keywords: ['hide window', 'show window', 'minimize to tray', 'bring to front', 'boss key', '显示主界面', '隐藏主界面', '主窗口', '呼出', '老板键'],
+        isAvailable: (context) => !context?.navigation.isWallpaperMode,
+        execute: (_input, context) => context.navigation.toggleMainWindowVisibility(),
+    },
 ];

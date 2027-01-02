@@ -121,8 +121,10 @@ const { createCrashLog, installCrashHandlers, flushPageStorage } = require('./de
 const { measureLeftovers, removeDownloadedLeftovers } = require('./analysis/modelPaths.cjs');
 const { resolveLinuxPasswordStore } = require('./linuxPasswordStore.cjs');
 const { resolveLinuxVulkanChoice, logLinuxVulkanChoice } = require('./linuxVulkan.cjs');
-const { isWindowAlwaysOnTopSupported } = require('./windowAlwaysOnTopSupport.cjs');
+const { isWindowAlwaysOnTopSupported, resolveLinuxOzonePlatform } = require('./windowAlwaysOnTopSupport.cjs');
 const { createGlobalShortcutController, usesGlobalShortcutsPortal } = require('./globalShortcuts.cjs');
+const { createHeldKeyGate, resolveMainWindowToggle } = require('./mainWindowToggle.cjs');
+const { isWindowInFront } = require('./windowInFront.cjs');
 const { createTranscodeService } = require('./transcode/service.cjs');
 const { TRANSCODE_PROTOCOL_SCHEME } = require('./transcode/protocol.cjs');
 const { createMpvRuntime } = require('./hifi/mpvRuntime.cjs');
@@ -7450,6 +7452,39 @@ ipcMain.handle('window-minimize', firstParty('window-minimize', () => {
   mainWindow.minimize();
   refreshTrayMenu();
   return true;
+}));
+
+// The 显示/隐藏主界面 command. Not the tray item's toggleMainWindowVisibility: see mainWindowToggle.cjs.
+const isNewMainWindowTogglePress = createHeldKeyGate();
+ipcMain.handle('window-toggle-visibility', firstParty('window-toggle-visibility', () => {
+  if (!mainWindow || mainWindow.isDestroyed() || !isNewMainWindowTogglePress()) {
+    return false;
+  }
+
+  switch (resolveMainWindowToggle({
+    wallpaperMode: isWallpaperModeEnabled(),
+    visible: isMainWindowVisible(),
+    inFront: isWindowInFront(mainWindow),
+    canRaise: resolveLinuxOzonePlatform({ ozonePlatform: app.commandLine.getSwitchValue('ozone-platform') }) !== 'wayland',
+    hasTray: Boolean(appTray),
+  })) {
+    case 'show':
+      focusMainWindow();
+      return true;
+    case 'hide':
+      // Windows leaves a hidden window in the foreground, with the keyboard going nowhere; letting go
+      // of the focus first gives it back to the program underneath.
+      if (process.platform === 'win32') {
+        mainWindow.blur();
+      }
+      return hideMainWindow();
+    case 'minimize':
+      mainWindow.minimize();
+      refreshTrayMenu();
+      return true;
+    default:
+      return false;
+  }
 }));
 
 ipcMain.handle('window-toggle-maximize', firstParty('window-toggle-maximize', () => {
