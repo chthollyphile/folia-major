@@ -202,6 +202,43 @@ describe('helpers', () => {
             .toMatchObject({ artists: ['Unknown'], durationSec: null, positionSec: 0 });
     });
 
+    it('falls back to song metadata duration only when media is ready but lacks a finite duration', () => {
+        const songWithDuration = { ...(song as object), durationMs: 240_000 } as never;
+        expect(buildNativeSmtcState({
+            song: songWithDuration,
+            status: 'Playing',
+            unknownArtistLabel: 'Unknown',
+            media: { currentTime: 45, duration: Number.POSITIVE_INFINITY },
+            nowMs: 7,
+        })).toMatchObject({ durationSec: 240, positionSec: 45 });
+
+        expect(buildNativeSmtcState({
+            song: songWithDuration,
+            status: 'Playing',
+            unknownArtistLabel: 'Unknown',
+            media: { currentTime: 300, duration: Number.NaN },
+            nowMs: 7,
+        })).toMatchObject({ durationSec: 240, positionSec: 240 });
+
+        // Real media duration wins over metadata (e.g. a 30s preview clip).
+        expect(buildNativeSmtcState({
+            song: songWithDuration,
+            status: 'Playing',
+            unknownArtistLabel: 'Unknown',
+            media: { currentTime: 10, duration: 30 },
+            nowMs: 7,
+        })).toMatchObject({ durationSec: 30, positionSec: 10 });
+
+        // media === null (source not ready yet) never fabricates a timeline from metadata.
+        expect(buildNativeSmtcState({
+            song: songWithDuration,
+            status: 'Playing',
+            unknownArtistLabel: 'Unknown',
+            media: null,
+            nowMs: 7,
+        })).toMatchObject({ durationSec: null, positionSec: 0 });
+    });
+
     it('asks main for the status once per interface', async () => {
         const api = (window as unknown as { electron: { systemMediaControls: never } }).electron.systemMediaControls;
         await Promise.all([loadNativeSmtcStatus(api), loadNativeSmtcStatus(api)]);
@@ -367,6 +404,33 @@ describe('useNativeSmtc', () => {
             element.dispatchEvent(new Event('loadedmetadata'));
         });
         expect(lastState()).toMatchObject({ durationSec: 200, positionSec: 12 });
+    });
+
+    it('uses song metadata duration for streaming audio with Infinity duration and keeps source checks strict', () => {
+        const songWithDuration = { ...(song as object), durationMs: 245_000 } as never;
+        const element = audio('https://media.example/old.mp3');
+        Object.defineProperty(element, 'duration', { configurable: true, value: Number.POSITIVE_INFINITY });
+        element.currentTime = 300;
+        render(options({ audioRef: { current: element }, currentSong: songWithDuration }));
+        // Mismatched source still withholds the clock even with metadata duration.
+        expect(lastState()).toMatchObject({ title: '晴天', durationSec: null, positionSec: 0 });
+
+        act(() => {
+            Object.defineProperty(element, 'currentSrc', { configurable: true, value: SOURCE });
+            element.dispatchEvent(new Event('loadedmetadata'));
+        });
+        expect(lastState()).toMatchObject({ durationSec: 245, positionSec: 245 });
+
+        act(() => {
+            Object.defineProperty(element, 'duration', { configurable: true, value: 30 });
+            element.dispatchEvent(new Event('durationchange'));
+        });
+        expect(lastState()).toMatchObject({ durationSec: 30, positionSec: 30 });
+
+        // Without metadata duration, Infinity duration stays without a clock.
+        Object.defineProperty(element, 'duration', { configurable: true, value: Number.POSITIVE_INFINITY });
+        render(options({ audioRef: { current: element }, currentSong: song }));
+        expect(lastState()).toMatchObject({ durationSec: null, positionSec: 0 });
     });
 
     it('hands the playback rate over and re-pushes when it changes', () => {

@@ -2,11 +2,12 @@ import { useEffect } from 'react';
 import type { RefObject } from 'react';
 import { PlayerState } from '../types';
 import type { SongResult } from '../types';
-import { getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl } from '../services/onlineMusic/songMetadata';
+import { getProviderSongMetadata, getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl } from '../services/onlineMusic/songMetadata';
 import {
     getSupportedMediaSessionArtworkUrl,
     isMediaSessionSourceReady,
     publishMediaSessionTrack,
+    toMediaSessionDurationSec,
 } from '../utils/mediaSessionSync';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
 import { useHifiTrackStore } from '../services/hifi/hifiPlayback';
@@ -143,8 +144,10 @@ export const useMediaSessionBridge = ({
         const sourceArtworkUrl = cachedCoverUrl || getSongCoverUrl(currentSong) || '';
         let artworkUrl = getSupportedMediaSessionArtworkUrl(sourceArtworkUrl, document.baseURI);
         let disposableArtworkUrl: string | null = null;
+        // Fallback duration comes from the same displayed track so blend transitions never mix tracks.
+        const fallbackDurationSec = toMediaSessionDurationSec(getProviderSongMetadata(currentSong).durationMs);
         const publish = () => {
-            if (disposed || !isMediaSessionSourceReady(audio, expectedSource, document.baseURI)) {
+            if (disposed || !isMediaSessionSourceReady(audio, expectedSource, document.baseURI, fallbackDurationSec)) {
                 return;
             }
 
@@ -154,6 +157,7 @@ export const useMediaSessionBridge = ({
                     artist: getSongArtistLabel(currentSong) || unknownArtistLabel,
                     album: getSongAlbumLabel(currentSong),
                     artworkUrl,
+                    fallbackDurationSec,
                 });
             } catch (e) {
                 console.warn('[MediaSession] Failed to update metadata', e);
