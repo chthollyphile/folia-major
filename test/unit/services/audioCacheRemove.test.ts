@@ -16,7 +16,33 @@ vi.mock('@/services/db', () => ({
     saveToCache: vi.fn(),
 }));
 
-const { removeAudioBlob } = await import('@/services/audioCache');
+const { onAudioCached, removeAudioBlob, saveAudioBlob } = await import('@/services/audioCache');
+
+describe('guarded audio cache writes', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('checks ownership after preparing bytes and before asking Electron to store them', async () => {
+        const saveAudioCache = vi.fn();
+        vi.stubGlobal('window', { electron: { getAudioCache: vi.fn(), hasAudioCache: vi.fn(), saveAudioCache } });
+        const notified = vi.fn();
+        const unsubscribe = onAudioCached(notified);
+        let prepared: (bytes: ArrayBuffer) => void = () => { };
+        const buffer = new Promise<ArrayBuffer>(resolve => { prepared = resolve; });
+        const blob = new Blob(['audio']);
+        vi.spyOn(blob, 'arrayBuffer').mockReturnValueOnce(buffer);
+        let canSave = true;
+        try {
+            const saving = saveAudioBlob('audio_old', blob, () => canSave);
+            canSave = false;
+            prepared(new ArrayBuffer(5));
+            await expect(saving).resolves.toBe(false);
+            expect(saveAudioCache).not.toHaveBeenCalled();
+            expect(notified).not.toHaveBeenCalled();
+        } finally {
+            unsubscribe();
+        }
+    });
+});
 
 describe('removeAudioBlob', () => {
     afterEach(() => {
