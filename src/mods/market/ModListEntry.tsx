@@ -126,8 +126,14 @@ export const ModListEntry: React.FC<ModListEntryProps> = ({
                     {item.builtin ? <Mark>{t('mods.signatureBuiltin')}</Mark> : null}
                     {mod?.rangeOverridden ? <Mark tone="warn">{t('mods.view.markForced')}</Mark> : null}
                     {item.rangeExpired ? <Mark tone="warn">{t('mods.view.markExpired')}</Mark> : null}
+                    {item.delisted ? <Mark tone="warn">{t('mods.view.markDelisted')}</Mark> : null}
                     {mod?.error === 'community-off' ? <Mark>{t('mods.communityOffMark')}</Mark> : null}
                 </span>
+                {item.delisted?.reason ? (
+                    <span className="truncate pt-0.5 text-[11px] leading-[16px] text-[color:var(--st-warn)]" title={item.delisted.reason}>
+                        {item.delisted.reason}
+                    </span>
+                ) : null}
                 {busy ? (
                     <span className="mt-1 block h-[3px] w-full overflow-hidden rounded-full bg-[var(--st-track)]">
                         <span

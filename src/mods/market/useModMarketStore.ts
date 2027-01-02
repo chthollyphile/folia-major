@@ -100,13 +100,20 @@ export const useModMarketStore = create<ModMarketState>((set, get) => ({
         set({ loading: true });
         const result = await getMarketCatalog(options);
         if (result.ok) {
-            set({
-                catalog: result.catalog,
-                stale: result.stale,
-                error: result.stale ? result.error ?? null : null,
-                fetchedAt: result.fetchedAt,
-                loading: false,
-                updateCount: countUpdates(result.catalog, useModsStore.getState().mods),
+            set((state) => {
+                const delistedIds = new Set((result.catalog.delisted ?? []).map((entry) => entry.id));
+                const progress = Object.fromEntries(Object.entries(state.progress).filter(([id, entry]) => (
+                    !(entry.phase === 'error' && entry.error === 'market-mod-delisted' && !delistedIds.has(id))
+                )));
+                return {
+                    catalog: result.catalog,
+                    stale: result.stale,
+                    error: result.stale ? result.error ?? null : null,
+                    fetchedAt: result.fetchedAt,
+                    loading: false,
+                    progress,
+                    updateCount: countUpdates(result.catalog, useModsStore.getState().mods),
+                };
             });
             setStoredString(MOD_UPDATE_CHECKED_AT_KEY, String(Date.now()));
         } else {
