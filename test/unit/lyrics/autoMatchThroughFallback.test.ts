@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
 import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
+import { toProviderResult } from '@/services/lyricFallback/toProviderResult';
 import {
     registerLyricSourceFallback,
     setLyricSourceFallbackPolicy,
@@ -22,6 +23,19 @@ vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     fetchAmllDbLyrics: vi.fn(async () => null),
     searchAmllDbSongs: vi.fn(async () => []),
 }));
+
+vi.mock('@/utils/lyrics/workerClient', async () => {
+    const { parseLyricsByFormat } = await import('@/utils/lyrics/parserCore');
+    return {
+        parseLyricsAsync: vi.fn(async (
+            format: Parameters<typeof parseLyricsByFormat>[0],
+            content: string,
+            translation: string,
+            options: Parameters<typeof parseLyricsByFormat>[3],
+            romanization: string,
+        ) => parseLyricsByFormat(format, content, translation, options, romanization)),
+    };
+});
 
 const entry = (id: string): LyricSourceEntry => ({ id, labelKey: `lyricProvider.${id}`, platform: true, metadataMatch: true, localMetadataIdentity: true });
 const song = (providerId: string, id: number | string): SongResult => ({
@@ -97,6 +111,16 @@ describe('autoMatchBestLyric through the fallbacks', () => {
         expect(netease.fetch).toHaveBeenCalledWith(expect.objectContaining({ id: 101 }), { chorusRanges: [] });
         expect(qq.fetch).not.toHaveBeenCalled();
         expect(match).toMatchObject({ source: 'netease', id: 101 });
+    });
+
+    it('returns a pure-music verdict when a fallback returns only an instrumental notice line', async () => {
+        vi.mocked(qq.fetch).mockImplementationOnce(async () => (
+            toProviderResult({ main: { format: 'lrc', text: '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏' } }, 'qq fallback')
+        ));
+
+        const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'qq' });
+
+        expect(match).toEqual({ isPureMusic: true, source: 'qq', id: 7 });
     });
 
     describe('an AMLL DB lyric kept under the NetEase id, which marks no chorus', () => {

@@ -6,6 +6,7 @@ import { parseLRC, parseLyricsByFormat } from '@/utils/lyrics/parserCore';
 import { parseLyricsAsync } from '@/utils/lyrics/workerClient';
 import { parseFoliaLyricDocument } from '@/utils/lyrics/foliaLyricDocument';
 import { applyLineTextChorus } from '@/utils/lyrics/chorusResolver';
+import { isPureMusicLyricLines } from '@/utils/lyrics/pureMusic';
 import type { FoliumLegacyLyricsResult, FoliumLyricFormat, FoliumLyricsTrack } from './contract';
 import type { FoliumSourceLyricFormat, FoliumSourceLyricsTrack } from './sources/contract';
 
@@ -110,11 +111,13 @@ export const isFoliumLegacyLyricsResult = (raw: unknown): raw is FoliumLegacyLyr
 const resolveLegacyLyricsResult = (raw: FoliumLegacyLyricsResult): ProviderLyricsResult => {
     if (!raw.lrc.trim()) return NO_LYRICS;
     const translationLrc = typeof raw.translationLrc === 'string' ? raw.translationLrc : undefined;
+    const lyrics = parseLRC(raw.lrc, translationLrc ?? '');
+    const isPureMusic = isPureMusicLyricLines(lyrics.lines);
     return {
-        lyrics: parseLRC(raw.lrc, translationLrc ?? ''),
+        lyrics: isPureMusic ? null : lyrics,
         mainText: raw.lrc,
         translationText: translationLrc ?? null,
-        isPureMusic: false,
+        isPureMusic,
     };
 };
 
@@ -175,6 +178,7 @@ export const resolveFoliumLyricsResult = async (raw: unknown, label: string): Pr
         }
     }
     if (!chosen || !lyrics) return NO_LYRICS;
+    if (isPureMusicLyricLines(lyrics.lines)) return { lyrics: null, isPureMusic: true };
 
     const chorusRanges = normalizeChorusRanges(result.chorusRanges);
     return {
@@ -284,7 +288,6 @@ const tryParseSourceTrack = async (track: FoliumSourceLyricsTrack, label: string
 export const resolveFoliumSourceLyricsResult = async (raw: unknown, label: string): Promise<ProviderLyricsResult> => {
     if (!raw || typeof raw !== 'object') return NO_LYRICS;
     const result = raw as Record<string, unknown>;
-    const isPureMusic = result.isPureMusic === true;
     const checkTrack = (key: 'main' | 'wordByWord'): FoliumSourceLyricsTrack | null => {
         if (result[key] === undefined || result[key] === null) return null;
         const { track, reason } = normalizeFoliumSourceLyricsTrack(result[key]);
@@ -329,6 +332,7 @@ export const resolveFoliumSourceLyricsResult = async (raw: unknown, label: strin
     if (lyrics && chorusRanges.length === 0 && readFirst && !LRC_TEXT_FORMATS.has(readFirst.format) && !lyrics.lines.some((line) => line.isChorus)) {
         lyrics = applyLineTextChorus(lyrics);
     }
+    const isPureMusic = result.isPureMusic === true || isPureMusicLyricLines(lyrics?.lines);
     return {
         lyrics,
         mainText: main?.text ?? null,

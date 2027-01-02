@@ -120,8 +120,8 @@ const findNavidromeSongLyricMatch = async (
     // Plan §7.1: the first source ready to match, not one named here (navidromeLyricFallback.ts).
     const fallback = await findNavidromeLyricFallback(`${title} ${artist}`.trim(), { title, artist, album, durationMs }, priority);
     if (!fallback) return { kind: 'none' };
-    const lyrics = fallback.lyrics.lyrics || null;
     const isPureMusic = fallback.lyrics.isPureMusic || false;
+    const lyrics = isPureMusic ? null : (fallback.lyrics.lyrics || null);
     if (!lyrics && !isPureMusic) return { kind: 'none' };
     return {
         kind: 'lyrics',

@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import { fetchLyricsForMatchSource, searchAmllDbLyricCandidates } from '@/utils/lyrics/lyricMatchSources';
+import {
+    registerLyricSourceFallback,
+    setLyricSourceFallbackPolicy,
+    type LyricSourceFallbackAccess,
+} from '@/utils/lyrics/lyricSources';
 import type { AmllApiSongItem } from '@/utils/lyrics/providers/amllApi';
 
 // test/unit/lyrics/lyricMatchSources.test.ts
@@ -128,6 +133,39 @@ describe('lyricMatchSources', () => {
 
             expect(fetchAmllDbLyricsMock).toHaveBeenCalledWith('qq', ['000zi9gH0OEMMu', '105094238']);
             expect(result).toMatchObject({ matchedLyricsProviderPlatform: 'qq', isPureMusic: false });
+        });
+    });
+
+    describe('fetchLyricsForMatchSource pure-music handling', () => {
+        const undo: Array<() => void> = [];
+
+        afterEach(() => {
+            undo.splice(0).reverse().forEach(step => step());
+        });
+
+        it('drops notice-only lyrics when the fetched result is pure music', async () => {
+            const noticeLyrics = {
+                lines: [{ fullText: '此歌曲为没有填词的纯音乐，请您欣赏', startTime: 0, endTime: 5, words: [] }],
+                isWordByWord: false,
+            };
+            const fetch = vi.fn<LyricSourceFallbackAccess['fetch']>()
+                .mockResolvedValueOnce({ lyrics: noticeLyrics, isPureMusic: true })
+                .mockResolvedValueOnce({ lyrics: noticeLyrics, isPureMusic: false });
+            undo.push(setLyricSourceFallbackPolicy({ availability: () => 'on', reach: (_id, access) => access }));
+            undo.push(registerLyricSourceFallback(
+                { id: 'test-pure-music', labelKey: 'lyricProvider.qq', platform: true },
+                {
+                    search: async () => [],
+                    fetch,
+                    songKey: song => String(song.id),
+                    getChorusRanges: async () => [],
+                    getSongDetail: async () => null,
+                },
+            ));
+            const selected = { id: 168753, name: 'Main Theme', artists: [], album: { id: 0, name: '' }, durationMs: 88_000 };
+
+            expect(await fetchLyricsForMatchSource('test-pure-music', selected)).toEqual({ lyrics: null, isPureMusic: true });
+            expect(await fetchLyricsForMatchSource('test-pure-music', selected)).toEqual({ lyrics: null, isPureMusic: true });
         });
     });
 });

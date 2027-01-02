@@ -7,9 +7,9 @@ import { createStaffCreditMatcher, isColonShaped, isFillerLine, isSpacedStaffLin
 // 歌词正文里恰好出现“纯音乐”三个字、或者根本没有歌词，都不算纯音乐。
 
 const LRC_TAG_PATTERN = /\[[^\]]*]/g;
-// 逐字时间标签：KRC `<0,500,0>`、增强 LRC `<00:01.00>`、YRC `(0,500,0)`。
+// 逐字时间标签：KRC `<0,500,0>`、增强 LRC `<00:01.00>`、YRC `(0,500,0)`、QRC `(0,500)`。
 // 不去掉的话，酷狗按字拆开的“纯 音 乐”拼不回整句。
-const WORD_TIMING_TAG_PATTERN = /<[\d:.,\s]*>|\(\d+,\d+,\d+\)/g;
+const WORD_TIMING_TAG_PATTERN = /<[\d:.,\s]*>|\(\d+,\d+(?:,\d+)?\)/g;
 const JSON_LINE_PATTERN = /^\s*\{.*}\s*$/;
 const NOTICE_IGNORED_CHARS_PATTERN = /[\s\p{P}\p{S}]+/gu;
 
