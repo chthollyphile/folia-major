@@ -1,7 +1,7 @@
 import type { LyricRenderScale, Theme } from '../../../types';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { loadLucideIcons, resolveLucideIconNames } from '../../../services/lucideIconResolver';
-import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
+import { resolveThemeFontStack, resolveThemeFontWeight, themeFontArrived } from '../../../utils/fontStacks';
 import { buildNebbiaLines, collectEmojiIcons, NEBBIA_DEFAULT_DOODLES, type NebbiaSourceLine } from './nebbiaChars';
 import { appendNebbiaCredits } from './nebbiaCredits';
 import { NEBBIA_FIXED } from './nebbiaConstants';
@@ -241,11 +241,12 @@ export class NebbiaRuntime {
         this.input.onRestored();
     };
 
-    // 别的字体加载完也会触发：只在主题字体刚变成可用时重排
-    private handleFontsLoaded = () => {
+    // 别的字体加载完也会触发：只在主题字体刚变成可用、或者事件带来了主题字体时重排。
+    // check() 对还没注册的字体也是 true（回退了），晚到的主题字体（启动时恢复的上传字体）只能从事件里认
+    private handleFontsLoaded = (event?: Event) => {
         if (this.dead) return;
         const ready = this.glyphs.fontReady();
-        const arrived = ready && !this.fontReady;
+        const arrived = themeFontArrived(ready, this.fontReady, event, resolveThemeFontStack(this.theme));
         this.fontReady = ready;
         if (!arrived) return;
         this.glyphs.clear();
