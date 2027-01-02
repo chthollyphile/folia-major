@@ -21,7 +21,7 @@ const SECONDS_PER_LINE = 3;
 
 const buildLines = (count: number): Line[] => Array.from({ length: count }, (_, index) => {
     const start = index * SECONDS_PER_LINE;
-    const fullText = CJK_LINES[index % CJK_LINES.length]!;
+    const fullText = CJK_LINES[index % CJK_LINES.length];
     const chars = Array.from(fullText);
     const step = (SECONDS_PER_LINE - 0.2) / chars.length;
     return {
@@ -101,7 +101,7 @@ const PerfVisualizer: React.FC<PerfVisualizerProps> = ({ mode, quality, showText
                 songTitle: null,
                 songArtist: null,
                 songAlbum: null,
-            } as never)}
+            })}
         </div>
     );
 };
