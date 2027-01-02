@@ -55,13 +55,16 @@ async function hashCoverBytes(bytes: BufferSource): Promise<string | undefined> 
 
 /**
  * LRC of a lyrics entry with synchronized lines. music-metadata joins word- or syllable-timed ID3 SYLT
- * entries to whole lines; entries timed in MPEG frames give no LRC.
+ * entries to whole lines, with the time of each word as enhanced LRC; entries timed in MPEG frames give
+ * no LRC. Text which itself reads as a word time tag cannot be written as enhanced LRC, only with line times.
  */
 function syncedLyricsToLrc(tag: ParsedLyricTag): string | undefined {
     if (!Array.isArray(tag.syncText) || tag.syncText.length === 0) {
         return undefined;
     }
-    return lyricsToLrc(tag as ILyricsTag);
+    // Time stamp format 0 is undefined in ID3; read such times as milliseconds instead of dropping the lyrics.
+    const lyrics = { ...tag, timeStampFormat: tag.timeStampFormat || 2 } as ILyricsTag;
+    return lyricsToLrc(lyrics, { wordTimes: true }) ?? lyricsToLrc(lyrics);
 }
 
 function hasTimelineMarkers(text: string): boolean {
