@@ -13,7 +13,9 @@ import { describe, expect, it, vi } from 'vitest';
 const require = createRequire(import.meta.url);
 const {
     createBrowserSignIn, BrowserSignInError, browserCandidates, commandExecutable, cookieHeaderOf, createPipeReader, isSignedIn, registeredPlaces, youtubeCookies, startedOn, FOLDER_MARK,
+    withoutCompatLayer, sanitizeDiagnostics, formatBrowserDiagnostics, parseProcessList, SKIP_COMPAT_RELAUNCH,
 } = require('../../../sources/ytm/main/browserSignIn.cjs');
+const { toErrorResult, describeError } = require('../../../sources/ytm/main/errors.cjs');
 
 const cookie = (name: string, value: string, domain: string, cookiePath = '/') => ({ name, value, domain, path: cookiePath });
 
@@ -336,12 +338,17 @@ const fakeBrowser = (answer: (message: { id: number; method: string }, browser: 
 };
 
 const BROWSER = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const PROFILE = 'C:\\Users\\某人\\AppData\\Roaming\\folia app\\ytm-browser';
 const quiet = { log: () => {}, warn: () => {} };
+const emptyProcessList = (_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => { done(null, ''); };
+const instantWait = async () => {};
 
 describe('openSignIn', () => {
     // The folder is not made here: `mark` is a stand-in.
-    const open = (elapsed: { ms: number }, spawn: unknown, mark: unknown = () => {}, platform = 'win32') => createBrowserSignIn({ spawn, mark, platform, now: () => elapsed.ms, ...quiet }).openSignIn(BROWSER, PROFILE);
+    const open = (elapsed: { ms: number }, spawn: unknown, mark: unknown = () => {}, platform = 'win32') => createBrowserSignIn({
+        spawn, mark, platform, now: () => elapsed.ms, execFile: emptyProcessList, wait: instantWait, ...quiet,
+    }).openSignIn(BROWSER, PROFILE);
 
     it('puts the app\'s mark into the folder before the browser is started, and starts none on a folder it could not mark', async () => {
         const { spawn } = fakeBrowser();
@@ -357,7 +364,7 @@ describe('openSignIn', () => {
 
         // The mark as it is really made: a file of the app's own in a folder that may not exist yet.
         const folder = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'folia-ytm-mark-')), 'ytm-sign-in');
-        createBrowserSignIn({ spawn: fakeBrowser().spawn, ...quiet }).openSignIn(BROWSER, folder);
+        createBrowserSignIn({ spawn: fakeBrowser().spawn, execFile: emptyProcessList, wait: instantWait, ...quiet }).openSignIn(BROWSER, folder);
         expect(fs.readdirSync(folder)).toEqual([FOLDER_MARK]);
         fs.rmSync(path.dirname(folder), { recursive: true, force: true });
     });
@@ -368,15 +375,47 @@ describe('openSignIn', () => {
         const [file, args, options] = spawn.mock.calls[0];
         expect(file).toBe(BROWSER);
         expect(args).toEqual([
-            `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--portable',
+            `--user-data-dir=${PROFILE}`, '--no-first-run', '--no-default-browser-check', '--portable', SKIP_COMPAT_RELAUNCH,
             'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F',
         ]);
-        expect(args.some(arg => /debug|headless|automation/i.test(arg))).toBe(false);
+        expect(args.some(arg => /debug|headless|automation|do-not-de-elevate/i.test(arg))).toBe(false);
         expect(options).toMatchObject({ shell: false, stdio: 'ignore', detached: true });
-        // `--portable` keeps a chrome++ portable browser from starting itself again (#1227); only on Windows.
-        const elsewhere = fakeBrowser();
-        open({ ms: 0 }, elsewhere.spawn, () => {}, 'linux');
-        expect(elsewhere.spawn.mock.calls[0][1]).not.toContain('--portable');
+        // Windows-only switches (`--portable`, `--edge-skip-compat-layer-relaunch`) stay off on macOS and Linux.
+        for (const platform of ['darwin', 'linux']) {
+            const elsewhere = fakeBrowser();
+            open({ ms: 0 }, elsewhere.spawn, () => {}, platform);
+            const [, otherArgs, otherOptions] = elsewhere.spawn.mock.calls[0];
+            expect(otherArgs).not.toContain('--portable');
+            expect(otherArgs).not.toContain(SKIP_COMPAT_RELAUNCH);
+            expect(otherArgs).not.toContain('--do-not-de-elevate');
+            expect(otherOptions).not.toHaveProperty('env');
+        }
+    });
+
+    it('strips __COMPAT_LAYER case-insensitively from the child env on Windows without mutating the parent env', () => {
+        const parentEnv: Record<string, string> = {
+            PATH: 'C:\\Windows\\System32',
+            __COMPAT_LAYER: 'DetectorsAppHealth',
+            __compat_layer: 'RunAsInvoker',
+            __Compat_Layer: 'HighDpiAware',
+            KEEP_ME: 'ok',
+        };
+        const { spawn } = fakeBrowser();
+        createBrowserSignIn({ spawn, mark: () => {}, platform: 'win32', env: parentEnv, execFile: emptyProcessList, wait: instantWait, ...quiet }).openSignIn(EDGE, PROFILE);
+        const [, args, options] = spawn.mock.calls[0];
+        expect(args).toContain(SKIP_COMPAT_RELAUNCH);
+        expect(args).not.toContain('--do-not-de-elevate');
+        const childEnv = options.env as Record<string, string>;
+        expect(childEnv).toEqual({ PATH: 'C:\\Windows\\System32', KEEP_ME: 'ok' });
+        expect(Object.keys(childEnv).some(key => key.toLowerCase() === '__compat_layer')).toBe(false);
+        // The parent environment object stays untouched.
+        expect(parentEnv.__COMPAT_LAYER).toBe('DetectorsAppHealth');
+        expect(parentEnv.__compat_layer).toBe('RunAsInvoker');
+        expect(parentEnv.__Compat_Layer).toBe('HighDpiAware');
+
+        // Helper function directly preserves unrelated variables and handles empty inputs.
+        expect(withoutCompatLayer(parentEnv)).toEqual({ PATH: 'C:\\Windows\\System32', KEEP_ME: 'ok' });
+        expect(withoutCompatLayer(undefined)).toEqual({});
     });
 
     it('reads an end after a while as the window being closed', async () => {
@@ -425,21 +464,39 @@ describe('readCookies', () => {
         { name: 'SAPISID', value: 'secret-value-1', domain: '.youtube.com', path: '/', expires: 1, secure: true },
         { name: 'SID', value: 'secret-value-2', domain: '.google.com', path: '/' },
     ];
-    const reader = (spawn: unknown, lines: string[] = []) => createBrowserSignIn({
-        spawn, platform: 'win32', log: (line: string) => lines.push(line), warn: (line: string) => lines.push(line),
+    const reader = (spawn: unknown, lines: string[] = [], extra: Record<string, unknown> = {}) => createBrowserSignIn({
+        spawn, platform: 'win32', execFile: emptyProcessList, wait: instantWait,
+        log: (line: string) => lines.push(line), warn: (line: string) => lines.push(line), ...extra,
     });
 
     it('starts the browser headless on the pipe, with no page to open', async () => {
+        const parentEnv: Record<string, string> = { PATH: 'C:\\Windows', __COMPAT_LAYER: 'DetectorsAppHealth', __compat_layer: 'ElevateCreateProcess' };
         const { spawn } = fakeBrowser((message, browser) => {
             if (message.method === 'Storage.getCookies') browser.say({ id: message.id, result: { cookies: [] } });
             else browser.emit('exit', 0, null);
         });
-        await reader(spawn).readCookies(BROWSER, PROFILE);
+        await reader(spawn, [], { env: parentEnv }).readCookies(EDGE, PROFILE);
         const [file, args, options] = spawn.mock.calls[0];
-        expect(file).toBe(BROWSER);
-        expect(args).toEqual(expect.arrayContaining(['--headless=new', '--remote-debugging-pipe', '--no-startup-window', `--user-data-dir=${PROFILE}`, '--portable']));
-        expect(args.some(arg => /^(https?:|about:)/.test(arg) || /debugging-port/.test(arg))).toBe(false);
+        expect(file).toBe(EDGE);
+        expect(args).toEqual(expect.arrayContaining([
+            '--headless=new', '--remote-debugging-pipe', '--no-startup-window', `--user-data-dir=${PROFILE}`, '--portable', SKIP_COMPAT_RELAUNCH,
+        ]));
+        expect(args.some(arg => /^(https?:|about:)/.test(arg) || /debugging-port|do-not-de-elevate/.test(arg))).toBe(false);
         expect(options).toMatchObject({ shell: false, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+        expect(options.env).toEqual({ PATH: 'C:\\Windows' });
+        expect(parentEnv.__COMPAT_LAYER).toBe('DetectorsAppHealth');
+
+        // macOS and Linux keep their flags and env unchanged.
+        for (const platform of ['darwin', 'linux']) {
+            const other = fakeBrowser((message, browser) => {
+                if (message.method === 'Storage.getCookies') browser.say({ id: message.id, result: { cookies: [] } });
+                else browser.emit('exit', 0, null);
+            });
+            await reader(other.spawn, [], { platform, env: parentEnv }).readCookies('/usr/bin/chromium', '/tmp/profile');
+            expect(other.spawn.mock.calls[0][1]).not.toContain(SKIP_COMPAT_RELAUNCH);
+            expect(other.spawn.mock.calls[0][1]).not.toContain('--portable');
+            expect(other.spawn.mock.calls[0][2]).not.toHaveProperty('env');
+        }
     });
 
     it('gives the cookies of YouTube after the browser has closed, and logs no value', async () => {
@@ -682,5 +739,586 @@ describe('a browser an earlier run left on the folder', () => {
         expect(unlisted.kill).not.toHaveBeenCalled();
         expect(unlisted.lines.join('\n')).toContain('could not be listed (ENOENT)');
         expect(unlisted.lines.join('\n')).not.toContain(PROFILE);
+    });
+});
+
+describe('Windows handoff tracking and diagnostics', () => {
+    type FakeProc = { pid: number; createdAt: number | null; commandLine: string };
+    const START_AT = 100_000;
+    const OWN_CMD = `"${EDGE}" "--user-data-dir=${PROFILE}" --edge-skip-compat-layer-relaunch --no-first-run`;
+    const OTHER_PROFILE_CMD = `"${EDGE}" "--user-data-dir=C:\\Users\\某人\\AppData\\Local\\Microsoft\\Edge\\User Data"`;
+    const PREFIX_SIMILAR_CMD = `"${EDGE}" "--user-data-dir=${PROFILE}-other" --no-first-run`;
+    const PREFIX_COPY_CMD = `"${EDGE}" "--user-data-dir=${PROFILE} - Copy" --no-first-run`;
+    const SUBDIR_CMD = `"${EDGE}" "--user-data-dir=${PROFILE}\\Default" --no-first-run`;
+    const OVERRIDDEN_CMD = `"${EDGE}" "--user-data-dir=${PROFILE}" "--user-data-dir=C:\\Users\\某人\\real-profile"`;
+
+    const formatList = (procs: FakeProc[]) => procs
+        .map(proc => `${proc.pid}\t${proc.createdAt ?? ''}\t${proc.commandLine}`)
+        .join('\r\n');
+
+    // A simulated Windows process table + advancing virtual clock.
+    const createHandoffHarness = (initialProcs: FakeProc[] = [], platform = 'win32') => {
+        const procs: FakeProc[] = initialProcs.map(proc => ({ ...proc }));
+        const clock = { ms: START_AT };
+        const lines: string[] = [];
+        const killed: number[] = [];
+        const execFile = vi.fn((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            done(null, formatList(procs));
+        });
+        const kill = vi.fn((pid: number, signal: string | number) => {
+            const index = procs.findIndex(proc => proc.pid === pid);
+            if (index === -1) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+            if (signal !== 0) {
+                killed.push(pid);
+                procs.splice(index, 1);
+            }
+        });
+        // `onWait` lets a test react on each poll step (e.g. closing the window, calling stop, sending cookies).
+        let onWait: ((step: number, clockMs: number) => void) | null = null;
+        let waitStep = 0;
+        const wait = vi.fn(async (ms: number) => {
+            clock.ms += ms;
+            waitStep += 1;
+            onWait?.(waitStep, clock.ms);
+            await new Promise<void>(resolve => { setImmediate(resolve); });
+        });
+        const make = (spawn: unknown) => createBrowserSignIn({
+            spawn, mark: () => {}, platform, env: { SystemRoot: 'C:\\Windows' },
+            execFile, kill, now: () => clock.ms, wait,
+            log: (line: string) => lines.push(line), warn: (line: string) => lines.push(line),
+        });
+        return {
+            procs, clock, lines, killed, execFile, kill, wait, make,
+            setOnWait: (fn: ((step: number, clockMs: number) => void) | null) => { onWait = fn; },
+        };
+    };
+
+    it('parses tabbed process rows with creation timestamps and keeps backward compatibility with space-separated rows', () => {
+        expect(parseProcessList(`5001\t100025\t${OWN_CMD}\r\n5002\t\t${OTHER_PROFILE_CMD}\r\n  6000 /usr/bin/chrome --user-data-dir=/tmp/a\r\n`)).toEqual([
+            { pid: 5001, createdAt: 100025, commandLine: OWN_CMD },
+            { pid: 5002, createdAt: null, commandLine: OTHER_PROFILE_CMD },
+            { pid: 6000, createdAt: null, commandLine: '/usr/bin/chrome --user-data-dir=/tmp/a' },
+        ]);
+        // Only the last --user-data-dir counts (Chromium's own rule).
+        expect(startedOn(OVERRIDDEN_CMD, PROFILE)).toBe(false);
+        expect(startedOn(`"${EDGE}" "--user-data-dir=C:\\other" "--user-data-dir=${PROFILE}"`, PROFILE)).toBe(true);
+    });
+
+    it('keeps waiting when the first process exits early and a matching handoff process takes over, then detects user close promptly', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
+            { pid: 5002, createdAt: START_AT + 25, commandLine: `${OWN_CMD} --type=renderer` },
+            { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        let settled = false;
+        void run.closed.then(() => { settled = true; });
+
+        // First process exits in 30ms (Edge compat-layer relaunch).
+        harness.clock.ms = START_AT + 30;
+        // Simulate user keeping the window open for several polls, then closing it after 4 seconds.
+        harness.setOnWait((step, nowMs) => {
+            if (step === 2) expect(settled).toBe(false);
+            if (nowMs >= START_AT + 4000) {
+                // Only our handed-off browser processes exit; the user's own browser (9001) keeps running.
+                harness.procs.splice(0, harness.procs.length, { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD });
+            }
+        });
+        browser.emit('exit', 0, null);
+
+        await expect(run.closed).resolves.toBe('closed');
+        expect(harness.killed).toEqual([]);
+        expect(run.diagnostics()).toEqual({ exitCode: 0, aliveMs: expect.any(Number), handoffCount: 2 });
+        expect(run.diagnostics().aliveMs).toBeGreaterThanOrEqual(4000);
+        // Prompt close detection: resolved right after the user closed the window, not stuck waiting for the 12-minute cap.
+        expect(harness.clock.ms).toBeLessThan(START_AT + 5500);
+    });
+
+    it('reports at-once when the first process exits early and no matching handoff process exists', async () => {
+        // Contains only unrelated, prefix-similar, older, or timestamp-less processes.
+        const harness = createHandoffHarness([
+            { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD },
+            { pid: 9002, createdAt: START_AT + 20, commandLine: PREFIX_SIMILAR_CMD },
+            { pid: 9003, createdAt: START_AT + 20, commandLine: PREFIX_COPY_CMD },
+            { pid: 9004, createdAt: START_AT + 20, commandLine: SUBDIR_CMD },
+            { pid: 9005, createdAt: START_AT + 20, commandLine: OVERRIDDEN_CMD },
+            { pid: 9006, createdAt: START_AT - 10_000, commandLine: OWN_CMD },
+            { pid: 9007, createdAt: null, commandLine: OWN_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        harness.clock.ms = START_AT + 32;
+        browser.emit('exit', 0, null);
+
+        await expect(run.closed).resolves.toBe('at-once');
+        expect(harness.killed).toEqual([]);
+        expect(run.diagnostics()).toMatchObject({ exitCode: 0, handoffCount: 0 });
+    });
+
+    it('stops handed-off processes on stop() without touching other profiles, prefix-similar folders, older launches, or reused PIDs', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
+            { pid: 5002, createdAt: START_AT + 25, commandLine: `${OWN_CMD} --type=gpu-process` },
+            { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD },
+            { pid: 9002, createdAt: START_AT + 20, commandLine: PREFIX_SIMILAR_CMD },
+            { pid: 9003, createdAt: START_AT + 20, commandLine: PREFIX_COPY_CMD },
+            { pid: 9004, createdAt: START_AT + 20, commandLine: SUBDIR_CMD },
+            { pid: 9005, createdAt: START_AT + 20, commandLine: OVERRIDDEN_CMD },
+            { pid: 9006, createdAt: START_AT - 10_000, commandLine: OWN_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+
+        harness.clock.ms = START_AT + 30;
+        harness.setOnWait(step => {
+            if (step === 2) {
+                // Simulate PID 5002 exiting and the OS reusing PID 5002 for a brand-new process with a different CreationDate.
+                const reused = harness.procs.find(proc => proc.pid === 5002)!;
+                reused.createdAt = START_AT + 5000;
+                run.stop();
+            }
+        });
+        browser.emit('exit', 0, null);
+
+        await expect(run.closed).resolves.toBe('stopped');
+        // Only PID 5001 (exact profile + matching original CreationDate) was killed; PID 5002 (reused) and all 900x were spared.
+        expect(harness.killed).toEqual([5001]);
+        expect(harness.procs.map(proc => proc.pid)).toEqual([5002, 9001, 9002, 9003, 9004, 9005, 9006]);
+    });
+
+    it('ends handed-off processes when handoff tracking reaches its upper bound', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
+            { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE, { handoffTrackLimitMs: 1500, handoffPollMs: 500 });
+        harness.clock.ms = START_AT + 30;
+        browser.emit('exit', 0, null);
+
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(harness.killed).toEqual([5001]);
+        expect(harness.procs.map(proc => proc.pid)).toEqual([9001]);
+    });
+
+    it('keeps macOS and Linux unchanged when the first process exits early', async () => {
+        for (const platform of ['darwin', 'linux']) {
+            const harness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD }], platform);
+            const { browser, spawn } = fakeBrowser();
+            const run = harness.make(spawn).openSignIn('/usr/bin/chromium', PROFILE);
+            harness.clock.ms = START_AT + 30;
+            browser.emit('exit', 0, null);
+            await expect(run.closed).resolves.toBe('at-once');
+            expect(harness.execFile).not.toHaveBeenCalled();
+        }
+    });
+
+    it('still reads cookies when readCookies hands off to a new process that keeps the debugging pipe', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 15, commandLine: OWN_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const reading = harness.make(spawn).readCookies(EDGE, PROFILE, { timeoutMs: 10_000 });
+
+        harness.clock.ms = START_AT + 28;
+        harness.setOnWait(step => {
+            if (step === 2) {
+                browser.say({
+                    id: 1,
+                    result: {
+                        cookies: [
+                            { name: 'SAPISID', value: 'handoff-secret', domain: '.youtube.com', path: '/' },
+                            { name: 'SID', value: 'google-secret', domain: '.google.com', path: '/' },
+                        ],
+                    },
+                });
+            } else if (step === 3) {
+                // Handed-off process finishes closing after Browser.close.
+                harness.procs.length = 0;
+            }
+        });
+        browser.emit('exit', 0, null);
+
+        const cookies = await reading;
+        expect(cookies).toEqual([{ name: 'SAPISID', value: 'handoff-secret', domain: '.youtube.com', path: '/' }]);
+        expect(browser.asked).toEqual(['Storage.getCookies', 'Browser.close']);
+        expect(harness.killed).toEqual([]);
+        expect(harness.lines.join('\n')).not.toContain('handoff-secret');
+        expect(harness.lines.join('\n')).not.toContain(PROFILE);
+    });
+
+    it('ends handed-off processes when readCookies times out or loses its pipe', async () => {
+        // Case 1: handed-off process keeps pipe open but never answers -> timeout kills only the handed-off process.
+        const timedOut = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 15, commandLine: OWN_CMD },
+            { pid: 9001, createdAt: START_AT + 15, commandLine: PREFIX_SIMILAR_CMD },
+        ]);
+        const first = fakeBrowser();
+        const readingTimeout = timedOut.make(first.spawn).readCookies(EDGE, PROFILE, { timeoutMs: 600, handoffPollMs: 200 });
+        timedOut.clock.ms = START_AT + 25;
+        first.browser.emit('exit', 0, null);
+        const timeoutErr = await readingTimeout.catch((error: unknown) => error);
+        expect(timeoutErr).toBeInstanceOf(BrowserSignInError);
+        expect(timeoutErr).toMatchObject({ code: 'timeout', diagnostics: { exitCode: 0, handoffCount: 1 } });
+        expect(timedOut.killed).toEqual([5001]);
+        expect(timedOut.procs.map(proc => proc.pid)).toEqual([9001]);
+
+        // Case 2: handed-off process did not inherit the pipe (fromBrowser closes) -> kills it promptly and rejects 'exited'.
+        const brokenPipe = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 15, commandLine: OWN_CMD },
+            { pid: 9001, createdAt: START_AT + 15, commandLine: OTHER_PROFILE_CMD },
+        ]);
+        const second = fakeBrowser();
+        const readingBroken = brokenPipe.make(second.spawn).readCookies(EDGE, PROFILE, { timeoutMs: 15_000, handoffPollMs: 200 });
+        brokenPipe.clock.ms = START_AT + 25;
+        second.browser.stdio[4].end();
+        second.browser.emit('exit', 0, null);
+        const exitedErr = await readingBroken.catch((error: unknown) => error);
+        expect(exitedErr).toBeInstanceOf(BrowserSignInError);
+        expect(exitedErr).toMatchObject({ code: 'exited', diagnostics: { exitCode: 0, handoffCount: 1 } });
+        expect(brokenPipe.killed).toEqual([5001]);
+        expect(brokenPipe.procs.map(proc => proc.pid)).toEqual([9001]);
+    });
+
+    it('records only exit code, alive duration and handoff count in diagnostics and logs, never command lines, paths, cookies or accounts', async () => {
+        // Whitelist strips any extra or sensitive fields even if passed in.
+        const dirty = sanitizeDiagnostics({
+            exitCode: 0,
+            aliveMs: 32.4,
+            handoffCount: 2,
+            commandLine: OWN_CMD,
+            profileDir: PROFILE,
+            cookie: 'SAPISID=top-secret',
+            account: 'private-user@example.test',
+        });
+        expect(dirty).toEqual({ exitCode: 0, aliveMs: 32, handoffCount: 2 });
+        expect(formatBrowserDiagnostics(dirty)).toBe(' [exitCode=0, aliveMs=32, handoffCount=2]');
+
+        const err = new BrowserSignInError('exited', {
+            exitCode: 0,
+            aliveMs: 32,
+            handoffCount: 0,
+            commandLine: OWN_CMD,
+            cookie: 'SAPISID=top-secret',
+        });
+        const wire = toErrorResult(err);
+        expect(wire).toEqual({
+            ok: false,
+            error: {
+                code: 'unavailable',
+                message: 'The browser for the YouTube Music sign-in ended without an answer [exitCode=0, aliveMs=32, handoffCount=0]',
+                reason: 'exited',
+            },
+        });
+        expect(describeError(err)).toContain('[exitCode=0, aliveMs=32, handoffCount=0]');
+
+        // Full run: logs and error never leak profile path, command line, cookie or account.
+        const harness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 15, commandLine: `${OWN_CMD} --account=private-user` }]);
+        const { browser, spawn } = fakeBrowser();
+        const reading = harness.make(spawn).readCookies(EDGE, PROFILE, { timeoutMs: 15_000, handoffPollMs: 200 });
+        harness.clock.ms = START_AT + 28;
+        browser.stdio[4].end();
+        browser.emit('exit', 0, null);
+        const failure = await reading.catch((error: unknown) => error);
+        const combined = `${JSON.stringify(failure)} ${JSON.stringify(toErrorResult(failure))} ${harness.lines.join('\n')}`;
+        expect(combined).toContain('exitCode=0');
+        expect(combined).toContain('aliveMs=');
+        expect(combined).toContain('handoffCount=1');
+        for (const secret of [PROFILE, '--user-data-dir', 'private-user', 'SAPISID', 'top-secret']) {
+            expect(combined).not.toContain(secret);
+        }
+    });
+
+    it('uses its built-in default wait when no custom wait is passed and a killed handoff process exits asynchronously', async () => {
+        const nowMs = Date.now();
+        const procs: FakeProc[] = [{ pid: 5001, createdAt: nowMs + 10, commandLine: OWN_CMD }];
+        const killed: number[] = [];
+        const execFile = vi.fn((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            done(null, formatList(procs));
+        });
+        const kill = vi.fn((pid: number, signal: string | number) => {
+            const index = procs.findIndex(proc => proc.pid === pid);
+            if (index === -1) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+            if (signal !== 0) {
+                killed.push(pid);
+                // Process stays alive briefly after SIGKILL so endProcesses must wait using the default wait.
+                setTimeout(() => {
+                    const current = procs.findIndex(proc => proc.pid === pid);
+                    if (current !== -1) procs.splice(current, 1);
+                }, 40);
+            }
+        });
+
+        // No `wait` option passed: exercises the production default path.
+        const { browser, spawn } = fakeBrowser();
+        const bsi = createBrowserSignIn({ spawn, mark: () => {}, platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, execFile, kill, ...quiet });
+        const run = bsi.openSignIn(EDGE, PROFILE, { handoffTrackLimitMs: 120, handoffPollMs: 40 });
+        browser.emit('exit', 0, null);
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(killed).toEqual([5001]);
+        expect(procs).toEqual([]);
+
+        // Same production default path when stop() is called on a handed-off process that exits asynchronously.
+        procs.push({ pid: 5002, createdAt: Date.now() + 10, commandLine: OWN_CMD });
+        killed.length = 0;
+        const second = fakeBrowser();
+        const bsi2 = createBrowserSignIn({ spawn: second.spawn, mark: () => {}, platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, execFile, kill, ...quiet });
+        const run2 = bsi2.openSignIn(EDGE, PROFILE, { handoffPollMs: 40 });
+        second.browser.emit('exit', 0, null);
+        await new Promise(resolve => { setTimeout(resolve, 60); });
+        run2.stop();
+        await expect(run2.closed).resolves.toBe('stopped');
+        expect(killed).toEqual([5002]);
+        expect(procs).toEqual([]);
+    });
+
+    it('finds and ends a late-appearing handoff process when stop() or readCookies timeout hits before the first process exits', async () => {
+        // 1. openSignIn: stop() called while first process is still alive; first process exits early and handoff process appears on the 2nd listing.
+        const openHarness = createHandoffHarness([{ pid: 9001, createdAt: START_AT + 10, commandLine: OTHER_PROFILE_CMD }]);
+        let openLists = 0;
+        openHarness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            openLists += 1;
+            if (openLists === 2) openHarness.procs.push({ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD });
+            done(null, formatList(openHarness.procs));
+        });
+        const first = fakeBrowser();
+        first.browser.kill = vi.fn(() => {
+            openHarness.clock.ms = START_AT + 25;
+            setImmediate(() => first.browser.emit('exit', 0, null));
+            return true;
+        });
+        const run = openHarness.make(first.spawn).openSignIn(EDGE, PROFILE);
+        run.stop();
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(openHarness.killed).toEqual([5001]);
+        expect(openHarness.procs.map(proc => proc.pid)).toEqual([9001]);
+
+        // 2. readCookies: timeout kills first process while it is still alive; it exits quickly and a handoff process appears shortly after.
+        const readHarness = createHandoffHarness([{ pid: 9001, createdAt: START_AT + 10, commandLine: OTHER_PROFILE_CMD }]);
+        let readLists = 0;
+        readHarness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            readLists += 1;
+            if (readLists === 2) readHarness.procs.push({ pid: 5002, createdAt: START_AT + 20, commandLine: OWN_CMD });
+            done(null, formatList(readHarness.procs));
+        });
+        const second = fakeBrowser();
+        second.browser.kill = vi.fn(() => {
+            readHarness.clock.ms = START_AT + 25;
+            setImmediate(() => second.browser.emit('exit', 0, null));
+            return true;
+        });
+        const failure = await readHarness.make(second.spawn).readCookies(EDGE, PROFILE, { timeoutMs: 20 }).catch((error: unknown) => error);
+        expect(failure).toMatchObject({ code: 'timeout' });
+        expect(readHarness.killed).toEqual([5002]);
+        expect(readHarness.procs.map(proc => proc.pid)).toEqual([9001]);
+    });
+
+    it('looks once, not repeatedly, for a handoff when stop() itself ended the first process', async () => {
+        const harness = createHandoffHarness([]);
+        const { browser, spawn } = fakeBrowser();
+        browser.kill = vi.fn(() => {
+            harness.clock.ms = START_AT + 500;
+            setImmediate(() => browser.emit('exit', null, 'SIGTERM'));
+            return true;
+        });
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        run.stop();
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(harness.execFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps tracking when process listing fails repeatedly while known handoff processes are still alive', async () => {
+        // 1. openSignIn: listing fails 4 times while PID 5001 is still alive; must not report closed until 5001 actually exits.
+        const openHarness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD }]);
+        let listCalls = 0;
+        openHarness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            listCalls += 1;
+            if (listCalls === 1) done(null, formatList(openHarness.procs));
+            else done(Object.assign(new Error(`failed ${PROFILE}`), { code: 'EACCES' }));
+        });
+        const first = fakeBrowser();
+        const run = openHarness.make(first.spawn).openSignIn(EDGE, PROFILE, { handoffPollMs: 500, handoffRelistMs: 1000 });
+        let settled = false;
+        void run.closed.then(() => { settled = true; });
+        openHarness.clock.ms = START_AT + 30;
+        openHarness.setOnWait(step => {
+            if (step === 10) {
+                // Still alive after multiple failed relists: must still be waiting!
+                expect(settled).toBe(false);
+                openHarness.procs.length = 0;
+            }
+        });
+        first.browser.emit('exit', 0, null);
+        await expect(run.closed).resolves.toBe('closed');
+        expect(listCalls).toBeGreaterThanOrEqual(5);
+        expect(openHarness.lines.join('\n')).not.toContain(PROFILE);
+
+        // 2. readCookies: listing fails while handed-off PID 5001 is alive, then cookies arrive and 5001 exits.
+        const readHarness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD }]);
+        let readCalls = 0;
+        readHarness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            readCalls += 1;
+            if (readCalls === 1) done(null, formatList(readHarness.procs));
+            else done(Object.assign(new Error('list failed'), { code: 'EPERM' }));
+        });
+        const second = fakeBrowser();
+        const reading = readHarness.make(second.spawn).readCookies(EDGE, PROFILE, { timeoutMs: 20_000, handoffPollMs: 200, handoffRelistMs: 400 });
+        readHarness.clock.ms = START_AT + 30;
+        readHarness.setOnWait(step => {
+            if (step === 8) {
+                second.browser.say({ id: 1, result: { cookies: [{ name: 'SAPISID', value: 'ok', domain: '.youtube.com', path: '/' }] } });
+            } else if (step === 9) {
+                readHarness.procs.length = 0;
+            }
+        });
+        second.browser.emit('exit', 0, null);
+        await expect(reading).resolves.toEqual([{ name: 'SAPISID', value: 'ok', domain: '.youtube.com', path: '/' }]);
+    });
+
+    it('relists infrequently (~30s) while all tracked PIDs stay alive, does not relist for a helper that exits, and detects close promptly', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
+            { pid: 5002, createdAt: START_AT + 25, commandLine: `${OWN_CMD} --type=renderer` },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        let callsAt65s = 0;
+        let callsBeforeOneExit = 0;
+        let callsRightAfterOneExit = 0;
+        let closeAt = 0;
+        harness.clock.ms = START_AT + 30;
+        harness.setOnWait((_step, nowMs) => {
+            const elapsed = nowMs - START_AT;
+            if (elapsed >= 65_000 && callsAt65s === 0) {
+                callsAt65s = harness.execFile.mock.calls.length;
+                // A helper process exits while the browser runs on: no listing of its own.
+                callsBeforeOneExit = callsAt65s;
+                harness.procs.splice(1, 1);
+            } else if (callsBeforeOneExit > 0 && callsRightAfterOneExit === 0) {
+                callsRightAfterOneExit = harness.execFile.mock.calls.length;
+                // Now close the remaining window process.
+                closeAt = nowMs;
+                harness.procs.length = 0;
+            }
+        });
+        browser.emit('exit', 0, null);
+        await expect(run.closed).resolves.toBe('closed');
+        // Initial discovery (1) + ~2 relists in 65s = at most 4 calls (not 32+).
+        expect(callsAt65s).toBeLessThanOrEqual(4);
+        // No listing for the helper that exited.
+        expect(callsRightAfterOneExit).toBe(callsBeforeOneExit);
+        // Prompt close detection (~0.5-1s after the last process exited).
+        expect(harness.clock.ms - closeAt).toBeLessThanOrEqual(1000);
+    });
+
+    it('handles readCookies exit-then-pipe-end without concurrent listings and reports accurate handoffCount', async () => {
+        const harness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 15, commandLine: OWN_CMD }]);
+        let inFlight = 0;
+        let maxInFlight = 0;
+        let releaseFirst!: () => void;
+        let callIndex = 0;
+        harness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            callIndex += 1;
+            inFlight += 1;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            const finish = () => {
+                inFlight -= 1;
+                done(null, formatList(harness.procs));
+            };
+            if (callIndex === 1) releaseFirst = finish;
+            else setImmediate(finish);
+        });
+        const { browser, spawn } = fakeBrowser();
+        const reading = harness.make(spawn).readCookies(EDGE, PROFILE, { timeoutMs: 15_000 });
+        harness.clock.ms = START_AT + 25;
+        browser.emit('exit', 0, null);
+        await new Promise(resolve => { setImmediate(resolve); });
+        // Pipe closes while the first discovery listing is still in flight.
+        browser.stdio[4].end();
+        await new Promise(resolve => { setImmediate(resolve); });
+        releaseFirst();
+
+        const failure = await reading.catch((error: unknown) => error);
+        expect(maxInFlight).toBe(1);
+        expect(harness.killed).toEqual([5001]);
+        expect(failure).toMatchObject({ code: 'exited', diagnostics: { exitCode: 0, handoffCount: 1 } });
+    });
+
+    it('waits for a handed-off readCookies process to exit even if cookies arrive during discovery', async () => {
+        const harness = createHandoffHarness([]);
+        let callIndex = 0;
+        harness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null, stdout?: string) => void) => {
+            callIndex += 1;
+            if (callIndex === 1) {
+                // First probe misses the freshly spawned handoff process; it appears by the second probe.
+                done(null, '');
+                return;
+            }
+            done(null, formatList(harness.procs));
+        });
+        const { browser, spawn } = fakeBrowser();
+        const reading = harness.make(spawn).readCookies(EDGE, PROFILE, { timeoutMs: 15_000 });
+        let settled = false;
+        void reading.then(() => { settled = true; });
+
+        harness.clock.ms = START_AT + 25;
+        harness.setOnWait(step => {
+            if (step === 1) {
+                // Before the second discovery probe, the handoff process is alive and sends cookies.
+                harness.procs.push({ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD });
+                browser.say({ id: 1, result: { cookies: [{ name: 'SAPISID', value: 'early-cookie', domain: '.youtube.com', path: '/' }] } });
+            } else if (step === 2) {
+                expect(settled).toBe(false);
+                harness.procs.length = 0;
+            }
+        });
+        browser.emit('exit', 0, null);
+
+        await expect(reading).resolves.toEqual([{ name: 'SAPISID', value: 'early-cookie', domain: '.youtube.com', path: '/' }]);
+        expect(harness.procs).toEqual([]);
+        expect(callIndex).toBeGreaterThanOrEqual(2);
+    });
+
+    it('keeps tracking and stopping registered handoff processes even if the system clock steps backward by more than 2 seconds', async () => {
+        const harness = createHandoffHarness([
+            { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
+            { pid: 9001, createdAt: START_AT + 20, commandLine: OTHER_PROFILE_CMD },
+            { pid: 9002, createdAt: START_AT - 10_000, commandLine: OWN_CMD },
+        ]);
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        harness.clock.ms = START_AT + 30;
+        harness.setOnWait(step => {
+            if (step === 1) {
+                // System clock jumps backward by 10 seconds after PID 5001 was registered.
+                harness.clock.ms = START_AT - 10_000;
+            } else if (step === 2) {
+                run.stop();
+            }
+        });
+        browser.emit('exit', 0, null);
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(harness.killed).toEqual([5001]);
+        expect(harness.procs.map(proc => proc.pid)).toEqual([9001, 9002]);
+    });
+
+    it('enforces left boundary on startedOn, logs error code when all discovery listings fail, and reports first-process aliveMs when no handoff occurred', async () => {
+        expect(startedOn(`"${EDGE}" foo--user-data-dir="${PROFILE}"`, PROFILE)).toBe(false);
+        expect(startedOn(`"${EDGE}" --other="--user-data-dir=${PROFILE}"`, PROFILE)).toBe(false);
+
+        const harness = createHandoffHarness([]);
+        harness.execFile.mockImplementation((_file: string, _args: string[], _options: unknown, done: (error: Error | null) => void) => {
+            done(Object.assign(new Error(`powershell failed at ${PROFILE}`), { code: 'EIO' }));
+        });
+        const { browser, spawn } = fakeBrowser();
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        harness.clock.ms = START_AT + 32;
+        browser.emit('exit', 0, null);
+        await expect(run.closed).resolves.toBe('at-once');
+        // No handoff occurred: aliveMs reflects the first process's real lifetime (32ms), not discovery wait time.
+        expect(run.diagnostics()).toEqual({ exitCode: 0, aliveMs: 32, handoffCount: 0 });
+        expect(harness.lines.join('\n')).toContain('(EIO)');
+        expect(harness.lines.join('\n')).not.toContain(PROFILE);
     });
 });

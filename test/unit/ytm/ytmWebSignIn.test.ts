@@ -1,7 +1,9 @@
+import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/ytm/ytmWebSignIn.test.ts — the web sign-in of YouTube Music against stand-ins for the
@@ -13,7 +15,7 @@ const require = createRequire(import.meta.url);
 const { createYtmApiBridge, YTM_OPERATIONS } = require('../../../sources/ytm/main/ytmApiBridge.cjs');
 const { publicAccountId } = require('../../../sources/ytm/main/session.cjs');
 const { createYtmWebSessionRepository, createYtmWebSignIn, desktopChromeName, guardAccountHeaders, WEB_SESSION_KEY } = require('../../../sources/ytm/main/webSignIn.cjs');
-const { BrowserSignInError } = require('../../../sources/ytm/main/browserSignIn.cjs');
+const { BrowserSignInError, createBrowserSignIn } = require('../../../sources/ytm/main/browserSignIn.cjs');
 const { toErrorResult } = require('../../../sources/ytm/main/errors.cjs');
 const webPages = require('../../../sources/ytm/main/webPages.cjs');
 
@@ -316,6 +318,94 @@ describe('YouTube Music web sign-in, from the browser window to the stored accou
         expect(other.browser.windows[0].stop).not.toHaveBeenCalled();
     });
 
+    it('ends handed-off Windows browser processes on cancel and on the 10-minute timeout without touching other profiles', async () => {
+        const makeWired = () => {
+            let time = 100_000;
+            const procs = [
+                { pid: 5001, createdAt: 100_020, commandLine: `"${BROWSER}" "--user-data-dir=${FOLDER}" --edge-skip-compat-layer-relaunch` },
+                { pid: 9001, createdAt: 100_020, commandLine: `"${BROWSER}" "--user-data-dir=${FOLDER}-other"` },
+            ];
+            const killed: number[] = [];
+            const children: any[] = [];
+            const spawn = vi.fn((file: string, args: string[]) => {
+                expect(file).toBe(BROWSER);
+                const child: any = new EventEmitter();
+                child.pid = 4242;
+                child.kill = vi.fn(() => { setImmediate(() => child.emit('exit', null, 'SIGKILL')); return true; });
+                if (args.includes('--remote-debugging-pipe')) {
+                    const toBrowser = new PassThrough();
+                    const fromBrowser = new PassThrough();
+                    child.stdio = [null, null, null, toBrowser, fromBrowser];
+                    toBrowser.on('data', () => {
+                        if (child.answered) return;
+                        child.answered = true;
+                        fromBrowser.write(`${JSON.stringify({ id: 1, result: { cookies } })}\0`);
+                        setImmediate(() => child.emit('exit', 0, null));
+                    });
+                }
+                children.push(child);
+                return child;
+            });
+            const execFile = vi.fn((...callArgs: unknown[]) => {
+                const done = callArgs.at(-1) as (error: Error | null, stdout?: string) => void;
+                done(null, procs.map(proc => `${proc.pid}\t${proc.createdAt}\t${proc.commandLine}`).join('\r\n'));
+            });
+            const kill = vi.fn((pid: number, signal: string | number) => {
+                const index = procs.findIndex(proc => proc.pid === pid);
+                if (index === -1) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+                if (signal !== 0) {
+                    killed.push(pid);
+                    procs.splice(index, 1);
+                }
+            });
+            let folderPresent = false;
+            const browser = createBrowserSignIn({
+                spawn, execFile, kill, platform: 'win32', env: { SystemRoot: 'C:\\Windows' },
+                exists: (file: string) => file === BROWSER,
+                mark: () => { folderPresent = true; },
+                remove: async () => { folderPresent = false; },
+                now: () => time,
+                wait: (ms: number) => new Promise<void>(resolve => { setTimeout(() => { time += ms; resolve(); }, ms); }),
+                log: () => {}, warn: () => {},
+            });
+            // Override findBrowser to return BROWSER directly without filesystem lookup.
+            const wrappedBrowser = { ...browser, findBrowser: async () => BROWSER };
+            const kept: unknown[] = [];
+            const flow = createYtmWebSignIn({
+                browser: wrappedBrowser, profileDir: () => FOLDER,
+                accountOf: async () => user, keep: (signIn: unknown) => { kept.push(signIn); },
+                browserName: () => AGENT, exists: () => folderPresent, now: () => time, log: () => {}, warn: () => {},
+            });
+            return { flow, children, procs, killed, kept, setTime: (next: number) => { time = next; } };
+        };
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        // 1. Cancel kills the handed-off process and leaves the other profile intact.
+        const cancelled = makeWired();
+        await cancelled.flow.start();
+        cancelled.setTime(100_030);
+        cancelled.children[0].emit('exit', 0, null);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(cancelled.flow.check()).toEqual({ state: 'waiting' });
+        cancelled.flow.cancel();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(cancelled.killed).toEqual([5001]);
+        expect(cancelled.procs.map(proc => proc.pid)).toEqual([9001]);
+        expect(cancelled.flow.check()).toEqual({ state: 'expired' });
+
+        // 2. 10-minute timeout ends the handed-off process, then reads cookies and confirms sign-in.
+        const timedOut = makeWired();
+        await timedOut.flow.start();
+        timedOut.setTime(100_030);
+        timedOut.children[0].emit('exit', 0, null);
+        await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(timedOut.killed).toEqual([5001]);
+        expect(timedOut.procs.map(proc => proc.pid)).toEqual([9001]);
+        expect(timedOut.kept).toEqual([{ cookie: COOKIE, userAgent: AGENT, user }]);
+        expect(timedOut.flow.check()).toEqual({ state: 'confirmed', user });
+    });
+
     it('answers "unsupported" where no browser is found, and opens nothing', async () => {
         const { flow, browser } = signInFlow(null);
         await expect(flow.start()).rejects.toMatchObject({ name: 'YtmError', code: 'unsupported' });
@@ -357,6 +447,28 @@ describe('YouTube Music web sign-in, from the browser window to the stored accou
         expect(atOnce.browser.readCookies).not.toHaveBeenCalled();
         expect(atOnce.browser.folder).toBe(false);
         expect(atOnce.warn).toHaveBeenLastCalledWith('[Ytm] Web sign-in after 0ms: failed, unavailable (The browser ended before it answered)');
+
+        // When openSignIn supplies numeric diagnostics, they pass through to check() without secrets.
+        const diagnosed = signInFlow();
+        diagnosed.browser.openSignIn.mockImplementationOnce(() => {
+            diagnosed.browser.folder = true;
+            let end!: (outcome: string) => void;
+            const closed = new Promise<string>(resolve => { end = resolve; });
+            const stop = vi.fn();
+            diagnosed.browser.windows.push({ end, stop });
+            return { closed, stop, diagnostics: () => ({ exitCode: 0, aliveMs: 32, handoffCount: 0, path: FOLDER, cookie: COOKIE }) };
+        });
+        await diagnosed.flow.start();
+        diagnosed.browser.windows[0].end('at-once');
+        await settled();
+        expect(diagnosed.flow.check()).toEqual({
+            state: 'error',
+            code: 'unavailable',
+            message: 'The browser for the YouTube Music sign-in ended without an answer [exitCode=0, aliveMs=32, handoffCount=0]',
+            reason: 'exited',
+        });
+        expect(JSON.stringify(diagnosed.flow.check())).not.toContain(FOLDER);
+        expect(JSON.stringify(diagnosed.flow.check())).not.toContain('sapisid-private');
 
         const unread = signInFlow();
         await unread.flow.start();

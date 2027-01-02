@@ -1,6 +1,22 @@
 const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  SKIP_COMPAT_RELAUNCH,
+  HANDOFF_DISCOVER_LIMIT_MS,
+  HANDOFF_DISCOVER_INTERVAL_MS,
+  HANDOFF_DISCOVER_TRIES,
+  HANDOFF_POLL_MS,
+  READ_HANDOFF_POLL_MS,
+  HANDOFF_RELIST_MS,
+  HANDOFF_TRACK_LIMIT_MS,
+  defaultWait,
+  withoutCompatLayer,
+  sanitizeDiagnostics,
+  formatBrowserDiagnostics,
+  parseProcessList,
+  createHandoffHelper,
+} = require('./browserHandoff.cjs');
 
 // electron/ytm/browserSignIn.cjs
 // Google refuses a sign-in typed into an Electron window, so the person signs in to YouTube Music
@@ -74,11 +90,14 @@ const REMOVE_AGAIN_MS = 250;
 const LIST_LIMIT_MS = 10000;
 const ENDED_LIMIT_MS = 2000;
 const ENDED_CHECK_MS = 100;
-// Windows: the processes whose command line holds the folder, one a line as "<id> <command line>".
-// The folder is read from an environment variable and is no part of this text.
+// Windows: the processes whose command line holds the folder, one a line as
+// "<id>\t<createdAtMs>\t<command line>". The folder is read from an environment variable and is
+// no part of this text. CreationDate is included so handoff tracking and cleanup can verify a
+// process started with this run and defend against PID reuse.
 const LIST_ON_WINDOWS = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process'
   + ' | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:FOLIA_SIGN_IN_FOLDER) }'
-  + ' | ForEach-Object { [string]$_.ProcessId + [char]32 + $_.CommandLine }';
+  + ' | ForEach-Object { $c = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { "" };'
+  + ' [string]$_.ProcessId + [char]9 + $c + [char]9 + $_.CommandLine }';
 // Windows: the commands the registry gives for browsers, one a line, best first: the one Windows
 // opens https links with (the person's default browser; newer Windows 11 builds keep it in the
 // ProgId subkey of UserChoiceLatest, measured on build 26200, older ones in UserChoice itself), then every browser registered under
@@ -162,12 +181,15 @@ const FAILURES = Object.freeze({
 });
 
 // Why the cookies could not be read. The message is one of the fixed sentences above: nothing
-// the browser said is in it.
+// the browser said is in it. Optional `diagnostics` keeps only numeric facts (exitCode, aliveMs,
+// handoffCount) and never command lines, paths, cookies or account info.
 class BrowserSignInError extends Error {
-  constructor(code) {
+  constructor(code, diagnostics) {
     super(FAILURES[code]);
     this.name = 'BrowserSignInError';
     this.code = code;
+    const clean = sanitizeDiagnostics(diagnostics);
+    if (clean) this.diagnostics = clean;
   }
 }
 
@@ -219,17 +241,20 @@ function browserCandidates(options) {
   return browserPlaces(options).map(place => place.file);
 }
 
-// Whether a command line is that of a browser started on exactly this folder: it gives the
-// folder as its `--user-data-dir`, and the folder's name ends there. In quotes (the value's own,
-// or the whole argument's, as Node writes one that holds a space on Windows) the name ends at
-// the closing quote; bare, at the end of the line or before the next switch. A space alone is no
-// end: `ps` prints no quotes, and a folder beside this one may be named "<this one> - Copy".
-const startedOn = (commandLine, dir) => [...commandLine.matchAll(/("?)--user-data-dir=("?)/g)].some(match => {
-  const rest = commandLine.slice(match.index + match[0].length);
+// Whether a command line is that of a browser started on exactly this folder: its last
+// `--user-data-dir` (which is the one Chromium takes when the switch appears more than once)
+// gives this folder, and the folder's name ends there. In quotes (the value's own, or the whole
+// argument's, as Node writes one that holds a space on Windows) the name ends at the closing
+// quote; bare, at the end of the line or before the next switch. A space alone is no end: `ps`
+// prints no quotes, and a folder beside this one may be named "<this one> - Copy".
+const startedOn = (commandLine, dir) => {
+  const last = [...commandLine.matchAll(/(?:^|\s)("?)--user-data-dir=("?)/g)].at(-1);
+  if (!last) return false;
+  const rest = commandLine.slice(last.index + last[0].length);
   if (!rest.startsWith(dir)) return false;
   const after = rest.slice(dir.length);
-  return match[1] || match[2] ? after.startsWith('"') : /^(?:\s*$|\s+--)/.test(after);
-});
+  return last[1] || last[2] ? after.startsWith('"') : /^(?:\s*$|\s+--)/.test(after);
+};
 
 // One pass over the sign-in folder: everything in it but the app's mark, then the mark, then the
 // folder. A pass that fails half-way so leaves a folder that is still known as the app's own.
@@ -323,12 +348,18 @@ function createBrowserSignIn({
   // `mark(dir)` makes the folder and puts the app's mark into it; `remove(dir)` is one pass of
   // its removal. `execFile` and `kill` are Node's, for the processes an earlier run left.
   mark = dir => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, FOLDER_MARK), ''); },
-  remove = removeFolderOnce, wait = ms => new Promise(resolve => { setTimeout(resolve, ms); }),
+  remove = removeFolderOnce, wait,
   execFile = childProcess.execFile, kill = (pid, signal) => process.kill(pid, signal),
 } = {}) {
+  const sleep = typeof wait === 'function' ? wait : defaultWait;
   // A file name is cut from its path by the rules of `platform`, not of the computer this runs on.
   const fileName = file => (platform === 'win32' ? path.win32 : path.posix).basename(file);
-  const portableHold = platform === 'win32' ? [PORTABLE_HOLD] : [];
+  // Windows: `--portable` keeps chrome++ portable builds from relaunching (#1227), and
+  // `--edge-skip-compat-layer-relaunch` together with stripping `__COMPAT_LAYER` from the child
+  // environment keeps Edge from relaunching under Windows compatibility layers (#1399, #1556).
+  // Non-Edge Chromium browsers ignore both switches. macOS and Linux stay unchanged.
+  const windowsSwitches = platform === 'win32' ? [PORTABLE_HOLD, SKIP_COMPAT_RELAUNCH] : [];
+  const launchEnvOption = () => (platform === 'win32' ? { env: withoutCompatLayer(env) } : {});
   const powerShell = () => path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   // Windows: the browsers the registry names (REGISTERED_ON_WINDOWS), as `browserPlaces` gives
   // places. Empty where the registry could not be read: that is told in the log and is no error.
@@ -364,57 +395,190 @@ function createBrowserSignIn({
     }
   };
 
+  // The processes whose command line names the folder, as { pid, createdAt, commandLine } entries.
+  // Windows: PowerShell is the system's own, by its full path, and is given the folder in an
+  // environment variable (`wmic` is gone from current Windows). Elsewhere `ps` lists every
+  // process, and the folder is looked for here.
+  const processesNaming = dir => new Promise((resolve, reject) => {
+    const [file, args, extra] = platform === 'win32'
+      ? [powerShell(),
+        ['-NoProfile', '-NonInteractive', '-Command', LIST_ON_WINDOWS], { env: { ...env, FOLIA_SIGN_IN_FOLDER: dir } }]
+      : ['/bin/ps', ['-axww', '-o', 'pid=,command='], {}];
+    execFile(file, args, { ...extra, windowsHide: true, timeout: LIST_LIMIT_MS, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
+      if (error) reject(error);
+      else resolve(parseProcessList(stdout));
+    });
+  });
+
+  const handoff = createHandoffHelper({
+    processesNaming, startedOn, kill, now, wait, warn,
+  });
+
   // Opens the sign-in window. `closed` resolves, and never rejects, with how the run ended:
   //   'closed'  - the browser ended after the person had used it: the cookies can be read now;
-  //   'at-once' - it ended within AT_ONCE_MS, or never started: a running browser holds the
-  //               folder, or the browser cannot start. The person did not close anything;
-  //   'stopped' - `stop()` was called.
+  //   'at-once' - it ended within AT_ONCE_MS (with no handoff process taking over on Windows), or
+  //               never started: a running browser holds the folder, or the browser cannot start.
+  //               The person did not close anything;
+  //   'stopped' - `stop()` was called (or handoff tracking reached its upper bound).
   // The browser is started detached: an ordinary child is ended together with this process on
   // Windows, at once and before it has written its cookies. So it is not ended when the app
   // quits; the caller calls `stop()` for that.
   // The folder gets the app's mark before a browser puts anything into it (see removeProfile);
   // where it cannot be marked, no browser is started.
-  const openSignIn = (browserPath, profileDir) => {
+  const openSignIn = (browserPath, profileDir, {
+    handoffDiscoverLimitMs = HANDOFF_DISCOVER_LIMIT_MS,
+    handoffDiscoverIntervalMs = HANDOFF_DISCOVER_INTERVAL_MS,
+    handoffPollMs = HANDOFF_POLL_MS,
+    handoffRelistMs = HANDOFF_RELIST_MS,
+    handoffTrackLimitMs = HANDOFF_TRACK_LIMIT_MS,
+  } = {}) => {
     const startedAt = now();
     let stopping = false;
+    let stopAt = null;
     let ended = false;
+    let childExited = false;
+    let firstExitCode = null;
+    let firstAliveMs = null;
+    let finalDiagnostics = null;
     let force;
     let finish;
+    const knownPids = new Map();
+    const seenHandoff = new Set();
+    const waitSignal = handoff.createSignal();
+    const currentDiagnostics = () => sanitizeDiagnostics({
+      exitCode: firstExitCode,
+      aliveMs: seenHandoff.size === 0 && firstAliveMs !== null ? firstAliveMs : now() - startedAt,
+      handoffCount: seenHandoff.size,
+    });
     const closed = new Promise(resolve => {
       finish = outcome => {
         if (ended) return;
         ended = true;
         clearTimeout(force);
-        log(`[Ytm] The sign-in browser ended after ${now() - startedAt}ms: ${outcome}`);
+        waitSignal.cancel();
+        finalDiagnostics = currentDiagnostics();
+        log(`[Ytm] The sign-in browser ended after ${finalDiagnostics.aliveMs}ms: ${outcome}${formatBrowserDiagnostics(finalDiagnostics)}`);
         resolve(outcome);
       };
     });
     let child = null;
     try {
       mark(profileDir);
-      child = start(browserPath, [`--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', ...portableHold, SIGN_IN_URL], { stdio: 'ignore', detached: true });
+      child = start(
+        browserPath,
+        [`--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', ...windowsSwitches, SIGN_IN_URL],
+        { stdio: 'ignore', detached: true, ...launchEnvOption() },
+      );
     } catch (error) {
       warn(`[Ytm] The sign-in folder could not be marked as the app's own (${error?.code ?? 'unknown'}); no browser was started`);
     }
     if (!child) {
       finish('at-once');
-      return { closed, stop() {} };
+      return { closed, stop() {}, diagnostics: () => finalDiagnostics };
     }
     log(`[Ytm] The sign-in window was opened with ${fileName(browserPath)}`);
+
+    const endHandoffAndStop = (stoppedAt, retryDiscover) => {
+      handoff.endProcesses(profileDir, startedAt, knownPids, stoppedAt, {
+        endedLimitMs: ENDED_LIMIT_MS,
+        endedCheckMs: ENDED_CHECK_MS,
+        seenHandoff,
+        excludePid: child.pid,
+        discoverLimitMs: handoffDiscoverLimitMs,
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: retryDiscover ? HANDOFF_DISCOVER_TRIES : 1,
+      }).catch(error => {
+        warn(`[Ytm] Stopping handed-off sign-in browser failed (${error?.code ?? 'unknown'})`);
+      }).finally(() => finish('stopped'));
+    };
+
+    const trackHandoff = async exitedAfterMs => {
+      const found = await handoff.discoverProcesses(profileDir, startedAt, {
+        excludePid: child.pid,
+        discoverLimitMs: handoffDiscoverLimitMs,
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: HANDOFF_DISCOVER_TRIES,
+        signal: waitSignal,
+      });
+      if (ended || stopping) return;
+      if (found.length === 0) {
+        finish('at-once');
+        return;
+      }
+      for (const proc of found) {
+        knownPids.set(proc.pid, proc.createdAt);
+        seenHandoff.add(`${proc.pid}:${proc.createdAt}`);
+      }
+      log(`[Ytm] The sign-in browser handed off after ${exitedAfterMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: exitedAfterMs, handoffCount: seenHandoff.size })}`);
+      const trackedResult = await handoff.trackUntilGone({
+        profileDir,
+        startedAt,
+        excludePid: child.pid,
+        initial: found,
+        knownPids,
+        seenHandoff,
+        pollMs: handoffPollMs,
+        relistMs: handoffRelistMs,
+        limitMs: handoffTrackLimitMs,
+        signal: waitSignal,
+      });
+      if (ended || stopping) return;
+      if (trackedResult === 'limit') {
+        warn(`[Ytm] The handed-off sign-in browser reached its tracking limit after ${now() - startedAt}ms (handoffCount=${seenHandoff.size})`);
+        await handoff.endProcesses(profileDir, startedAt, knownPids, now(), {
+          endedLimitMs: ENDED_LIMIT_MS,
+          endedCheckMs: ENDED_CHECK_MS,
+          seenHandoff,
+          excludePid: child.pid,
+        });
+        finish('stopped');
+        return;
+      }
+      finish(now() - startedAt < AT_ONCE_MS ? 'at-once' : 'closed');
+    };
+
     child.on('error', error => {
       warn(`[Ytm] The sign-in browser reported an error (${error?.code ?? 'unknown'})`);
       // Without a process id the browser never started; with one, the process is still there
       // and its end is waited for.
       if (child.pid === undefined) finish(stopping ? 'stopped' : 'at-once');
     });
-    child.once('exit', () => finish(stopping ? 'stopped' : now() - startedAt < AT_ONCE_MS ? 'at-once' : 'closed'));
+    child.once('exit', code => {
+      childExited = true;
+      firstExitCode = typeof code === 'number' ? code : null;
+      firstAliveMs = now() - startedAt;
+      if (stopping) {
+        if (platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
+          // Without an exit code it was ended by the kill above, not by handing over: one look is enough.
+          endHandoffAndStop(stopAt ?? now(), firstExitCode !== null);
+          return;
+        }
+        finish('stopped');
+        return;
+      }
+      if (firstAliveMs >= AT_ONCE_MS || platform !== 'win32') {
+        finish(firstAliveMs < AT_ONCE_MS ? 'at-once' : 'closed');
+        return;
+      }
+      trackHandoff(firstAliveMs).catch(error => {
+        warn(`[Ytm] Tracking handed-off sign-in browser failed (${error?.code ?? 'unknown'})`);
+        finish(stopping ? 'stopped' : 'at-once');
+      });
+    });
     return {
       closed,
+      diagnostics: () => finalDiagnostics ?? currentDiagnostics(),
       stop() {
         if (ended || stopping) return;
         stopping = true;
+        stopAt = now();
+        waitSignal.cancel();
+        if (childExited) {
+          endHandoffAndStop(stopAt, knownPids.size === 0);
+          return;
+        }
         child.kill();
-        force = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS);
+        force = setTimeout(() => { if (!childExited) child.kill('SIGKILL'); }, STOP_GRACE_MS);
         force.unref?.();
       },
     };
@@ -423,22 +587,41 @@ function createBrowserSignIn({
   // Reads the cookies of the profile: starts the browser headless with the debugging pipe (it
   // reads at fd 3 and writes at fd 4), asks for all cookies, asks it to close and waits for its
   // end. `--no-startup-window` keeps it from opening any page, so nothing is loaded as the
-  // account by a browser that pages can tell is driven. Resolves with the cookies of YouTube as
+  // account by a browser that pages can tell is driven. On Windows, if the first process exits
+  // within AT_ONCE_MS without answering, checks for a handoff process using the same profile and
+  // keeps listening while it runs. Resolves with the cookies of YouTube as
   // { name, value, domain, path }; rejects with a BrowserSignInError:
   //   'not-started' - the browser could not be started;
   //   'exited'      - it ended without answering: a running browser holds the folder (the start
   //                   was handed over to it), or the browser cannot run;
   //   'timeout'     - no answer within `timeoutMs`; the process was ended by force;
   //   'protocol'    - what came over the pipe was not an answer to the question.
-  const readCookies = (browserPath, profileDir, { timeoutMs = READ_LIMIT_MS } = {}) => new Promise((resolve, reject) => {
+  const readCookies = (browserPath, profileDir, {
+    timeoutMs = READ_LIMIT_MS,
+    handoffDiscoverLimitMs = HANDOFF_DISCOVER_LIMIT_MS,
+    handoffDiscoverIntervalMs = HANDOFF_DISCOVER_INTERVAL_MS,
+    handoffPollMs = READ_HANDOFF_POLL_MS,
+    handoffRelistMs = HANDOFF_RELIST_MS,
+  } = {}) => new Promise((resolve, reject) => {
     const startedAt = now();
+    let firstExitCode = null;
+    let firstAliveMs = null;
+    const knownPids = new Map();
+    const seenHandoff = new Set();
+    const waitSignal = handoff.createSignal();
+    const currentDiagnostics = () => sanitizeDiagnostics({
+      exitCode: firstExitCode,
+      aliveMs: seenHandoff.size === 0 && firstAliveMs !== null ? firstAliveMs : now() - startedAt,
+      handoffCount: seenHandoff.size,
+    });
     const refuse = code => {
-      warn(`[Ytm] The browser profile could not be read after ${now() - startedAt}ms: ${code}`);
-      reject(new BrowserSignInError(code));
+      const diagnostics = currentDiagnostics();
+      warn(`[Ytm] The browser profile could not be read after ${diagnostics.aliveMs}ms: ${code}${formatBrowserDiagnostics(diagnostics)}`);
+      reject(new BrowserSignInError(code, diagnostics));
     };
     const child = start(browserPath, [
-      '--headless=new', '--remote-debugging-pipe', '--no-startup-window', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', ...portableHold,
-    ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
+      '--headless=new', '--remote-debugging-pipe', '--no-startup-window', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', ...windowsSwitches,
+    ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true, ...launchEnvOption() });
     // Listened to from the start, before the pipes are looked at: a browser that could not be
     // started for want of file handles comes without pipes and says so a moment later, and an
     // 'error' nobody listens to ends the app as an uncaught exception. What `notStarted` does
@@ -458,38 +641,131 @@ function createBrowserSignIn({
     const read = createPipeReader();
     let cookies = null;
     let failure = null;
+    let timedOut = false;
+    let stopAt = null;
     let settled = false;
-    const send = (id, method) => toBrowser.write(`${JSON.stringify({ id, method })}\0`);
-    // A browser that failed is not asked to close: this run changes nothing it would have to save.
-    const fail = code => {
-      if (failure || cookies) return;
-      failure = code;
-      child.kill('SIGKILL');
+    let childExited = false;
+    let pipeEnded = false;
+    let endingHandoff = false;
+    const send = (id, method) => {
+      try {
+        toBrowser.write(`${JSON.stringify({ id, method })}\0`);
+      } catch { /* pipe already closed */ }
     };
-    const limit = setTimeout(() => {
-      if (!cookies) {
-        fail('timeout');
-        return;
-      }
-      warn('[Ytm] The browser gave its cookies but did not close; it was ended by force');
-      child.kill('SIGKILL');
-    }, timeoutMs);
     const settle = () => {
       if (settled) return;
       settled = true;
       clearTimeout(limit);
+      waitSignal.cancel();
       if (!cookies) {
         refuse(failure ?? 'exited');
         return;
       }
       const kept = youtubeCookies(cookies);
-      log(`[Ytm] The browser profile was read in ${now() - startedAt}ms: ${cookies.length} cookies, ${kept.length} of YouTube, signed in: ${isSignedIn(kept)}`);
+      const diagnostics = currentDiagnostics();
+      log(`[Ytm] The browser profile was read in ${diagnostics.aliveMs}ms: ${cookies.length} cookies, ${kept.length} of YouTube, signed in: ${isSignedIn(kept)}${seenHandoff.size > 0 ? formatBrowserDiagnostics(diagnostics) : ''}`);
       resolve(kept);
+    };
+    const endHandoffAndSettle = (stoppedAt, retryDiscover = false) => {
+      if (settled || endingHandoff) return;
+      endingHandoff = true;
+      waitSignal.cancel();
+      handoff.endProcesses(profileDir, startedAt, knownPids, stoppedAt, {
+        endedLimitMs: ENDED_LIMIT_MS,
+        endedCheckMs: ENDED_CHECK_MS,
+        seenHandoff,
+        excludePid: child.pid,
+        discoverLimitMs: handoffDiscoverLimitMs,
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: retryDiscover ? HANDOFF_DISCOVER_TRIES : 1,
+      }).catch(error => {
+        warn(`[Ytm] Stopping handed-off cookie-reading browser failed (${error?.code ?? 'unknown'})`);
+      }).finally(settle);
+    };
+    // A browser that failed is not asked to close: this run changes nothing it would have to save.
+    const fail = code => {
+      if (failure || cookies) return;
+      failure = code;
+      stopAt = now();
+      if (childExited) {
+        endHandoffAndSettle(stopAt, knownPids.size === 0);
+        return;
+      }
+      child.kill('SIGKILL');
+    };
+    const limit = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      if (!cookies) {
+        fail('timeout');
+        return;
+      }
+      warn('[Ytm] The browser gave its cookies but did not close; it was ended by force');
+      stopAt = now();
+      if (childExited) {
+        endHandoffAndSettle(stopAt, knownPids.size === 0);
+        return;
+      }
+      child.kill('SIGKILL');
+    }, timeoutMs);
+
+    const trackReadHandoff = async exitedAfterMs => {
+      const remaining = Math.max(0, timeoutMs - exitedAfterMs);
+      const found = await handoff.discoverProcesses(profileDir, startedAt, {
+        excludePid: child.pid,
+        discoverLimitMs: Math.min(handoffDiscoverLimitMs, remaining),
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: pipeEnded ? 1 : HANDOFF_DISCOVER_TRIES,
+        signal: waitSignal,
+        stopWhen: () => settled || Boolean(failure),
+        stopAfterEmpty: () => (pipeEnded && !cookies) || Boolean(cookies),
+      });
+      if (settled || endingHandoff) return;
+      if (found.length === 0) {
+        settle();
+        return;
+      }
+      for (const proc of found) {
+        knownPids.set(proc.pid, proc.createdAt);
+        seenHandoff.add(`${proc.pid}:${proc.createdAt}`);
+      }
+      log(`[Ytm] The cookie-reading browser handed off after ${exitedAfterMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: exitedAfterMs, handoffCount: seenHandoff.size })}`);
+      if (pipeEnded && !cookies) {
+        endHandoffAndSettle(now());
+        return;
+      }
+      const trackedResult = await handoff.trackUntilGone({
+        profileDir,
+        startedAt,
+        excludePid: child.pid,
+        initial: found,
+        knownPids,
+        seenHandoff,
+        pollMs: handoffPollMs,
+        relistMs: handoffRelistMs,
+        limitMs: timeoutMs,
+        signal: waitSignal,
+        shouldStopEarly: () => Boolean(failure) || (pipeEnded && !cookies),
+      });
+      if (settled || endingHandoff) return;
+      if (trackedResult === 'early-stop' || trackedResult === 'limit') {
+        if (trackedResult === 'limit' && !cookies && !failure) failure = 'timeout';
+        endHandoffAndSettle(now());
+        return;
+      }
+      settle();
     };
 
     // A pipe whose other end is gone reports an error of its own; the end of the process says the same.
     toBrowser.on('error', () => {});
     fromBrowser.on('error', () => {});
+    const onPipeGone = () => {
+      if (pipeEnded) return;
+      pipeEnded = true;
+      waitSignal.wake();
+    };
+    fromBrowser.once('end', onPipeGone);
+    fromBrowser.once('close', onPipeGone);
     fromBrowser.on('data', chunk => {
       for (const text of read(chunk)) {
         let message;
@@ -514,7 +790,26 @@ function createBrowserSignIn({
       failure = 'not-started';
       settle();
     };
-    child.once('exit', settle);
+    child.once('exit', code => {
+      childExited = true;
+      firstExitCode = typeof code === 'number' ? code : null;
+      firstAliveMs = now() - startedAt;
+      if (settled) return;
+      if ((failure || timedOut) && platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
+        // As in openSignIn: no exit code means it was ended here, so one look is enough.
+        endHandoffAndSettle(stopAt ?? now(), firstExitCode !== null);
+        return;
+      }
+      if (cookies || failure || platform !== 'win32' || firstAliveMs >= AT_ONCE_MS) {
+        settle();
+        return;
+      }
+      trackReadHandoff(firstAliveMs).catch(error => {
+        warn(`[Ytm] Tracking handed-off cookie-reading browser failed (${error?.code ?? 'unknown'})`);
+        if (!failure && !cookies) failure = 'exited';
+        settle();
+      });
+    });
     send(1, 'Storage.getCookies');
   });
 
@@ -555,25 +850,10 @@ function createBrowserSignIn({
           warn(`[Ytm] The browser profile could not be removed in ${passes} pass(es) (${error?.code ?? 'unknown'}); it still holds the sign-in`);
           return false;
         }
-        await wait(REMOVE_AGAIN_MS);
+        await sleep(REMOVE_AGAIN_MS);
       }
     }
   };
-
-  // The processes whose command line names the folder, as [process id, command line] pairs.
-  // Windows: PowerShell is the system's own, by its full path, and is given the folder in an
-  // environment variable (`wmic` is gone from current Windows). Elsewhere `ps` lists every
-  // process, and the folder is looked for here.
-  const processesNaming = dir => new Promise((resolve, reject) => {
-    const [file, args, extra] = platform === 'win32'
-      ? [powerShell(),
-        ['-NoProfile', '-NonInteractive', '-Command', LIST_ON_WINDOWS], { env: { ...env, FOLIA_SIGN_IN_FOLDER: dir } }]
-      : ['/bin/ps', ['-axww', '-o', 'pid=,command='], {}];
-    execFile(file, args, { ...extra, windowsHide: true, timeout: LIST_LIMIT_MS, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(String(stdout).split(/\r?\n/).map(line => /^\s*(\d+)\s(.*)$/.exec(line)).filter(Boolean).map(([, pid, commandLine]) => [Number(pid), commandLine]));
-    });
-  });
 
   // Ends a browser that still runs on the folder: one left by a run of the app that ended
   // without quitting. Its processes are found by one look at the command lines of all processes,
@@ -585,7 +865,7 @@ function createBrowserSignIn({
   const endLeftBrowsers = async profileDir => {
     let pids;
     try {
-      pids = (await processesNaming(profileDir)).filter(([, commandLine]) => startedOn(commandLine, profileDir)).map(([pid]) => pid);
+      pids = (await processesNaming(profileDir)).filter(proc => startedOn(proc.commandLine, profileDir)).map(proc => proc.pid);
     } catch (error) {
       // Not knowing is not a browser being there: the removal that follows tells whether the folder is held.
       warn(`[Ytm] The running processes could not be listed (${error?.code ?? 'unknown'}); a sign-in browser an earlier run left was not looked for`);
@@ -597,21 +877,13 @@ function createBrowserSignIn({
         kill(pid, 'SIGKILL');
       } catch { /* gone by itself, or not ours to end: the look below tells which */ }
     }
-    const runs = pid => {
-      try {
-        kill(pid, 0);
-        return true;
-      } catch (error) {
-        return error?.code !== 'ESRCH';
-      }
-    };
     const startedAt = now();
-    while (pids.some(runs)) {
+    while (pids.some(handoff.processRuns)) {
       if (now() - startedAt >= ENDED_LIMIT_MS) {
         warn(`[Ytm] A sign-in browser an earlier run left could not be ended (${pids.length} process(es) were found)`);
         return false;
       }
-      await wait(ENDED_CHECK_MS);
+      await sleep(ENDED_CHECK_MS);
     }
     log(`[Ytm] A sign-in browser an earlier run left was ended (${pids.length} process(es)) after ${now() - startedAt}ms`);
     return true;
@@ -622,5 +894,6 @@ function createBrowserSignIn({
 
 module.exports = {
   createBrowserSignIn, BrowserSignInError, browserCandidates, commandExecutable, cookieHeaderOf, registeredPlaces, createPipeReader, isSignedIn, youtubeCookies, startedOn,
-  FOLDER_MARK, SIGN_IN_URL,
+  withoutCompatLayer, sanitizeDiagnostics, formatBrowserDiagnostics, parseProcessList,
+  FOLDER_MARK, SIGN_IN_URL, SKIP_COMPAT_RELAUNCH,
 };
