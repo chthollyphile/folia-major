@@ -78,8 +78,10 @@ export const getGrid3DSliderSummaryText = (
     return summary && summary !== getGrid3DSliderSecondaryText(item) ? summary : '';
 };
 
+// Trackpads often send small samples every frame, even at a steady speed.
+const TRACKPAD_INTERVAL_MS = 24;
 const DISCRETE_WHEEL_PIXEL_THRESHOLD = 40;
-const DISCRETE_WHEEL_DISTANCE_MULTIPLIER = 3;
+const WHEEL_IDLE_MS = 80;
 const GRID3D_CARD_GAP = 48;
 export const GRID3D_WINDOW_RADIUS = 18;
 export const GRID3D_LEAP_CARDS = 4;
@@ -90,29 +92,34 @@ const WHEEL_SMOOTHING_SETTLE_DISTANCE = 0.5;
 const WHEEL_SMOOTHING_MIN_PROGRESS = 0.01;
 const WHEEL_SMOOTHING_MAX_DURATION_MS = 800;
 
-export interface Grid3DWheelInput {
-    delta: number;
-    isDiscreteMouseWheel: boolean;
-}
+type WheelSample = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'timeStamp'>;
+type WheelGesture = { delta: number; target: number | null; timeStamp: number };
+type ActiveWheelGesture = WheelGesture & { timer: ReturnType<typeof setTimeout> };
 
-// Normalizes browser wheel units while keeping high-frequency trackpad input on the direct-scroll path.
+// A small first pixel delta is ambiguous. Wait for a second sample or the idle timeout.
 export const resolveGrid3DWheelInput = (
-    deltaX: number,
-    deltaY: number,
-    deltaMode: number,
-    pageSize: number,
-): Grid3DWheelInput => {
-    const rawDelta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
-    const unitScale = deltaMode === 1
-        ? 32
-        : deltaMode === 2
-            ? Math.max(pageSize, 1)
-            : 1;
+    { deltaX, deltaY, deltaMode, timeStamp }: WheelSample,
+    previous: WheelGesture | null,
+): { kind: 'step' | 'scroll' | 'pending'; delta: number } => {
+    const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+    if (deltaMode !== 0) return { kind: 'step', delta };
+    if (deltaX !== 0 || previous?.target === null) return { kind: 'scroll', delta };
 
-    return {
-        delta: rawDelta * unitScale,
-        isDiscreteMouseWheel: deltaMode !== 0 || Math.abs(rawDelta) >= DISCRETE_WHEEL_PIXEL_THRESHOLD,
-    };
+    if (!previous) {
+        const large = Math.abs(delta) >= DISCRETE_WHEEL_PIXEL_THRESHOLD;
+        return { kind: large ? 'step' : 'pending', delta };
+    }
+
+    // Equal, spaced-out samples are repeated mouse notches, even at low wheel speeds.
+    const repeatedNotch = timeStamp - previous.timeStamp >= TRACKPAD_INTERVAL_MS
+        && Math.abs(delta) === Math.abs(previous.delta);
+    return { kind: repeatedNotch ? 'step' : 'scroll', delta };
+};
+
+// Accumulate from the pending destination so rapid notches count even mid-animation.
+export const getGrid3DWheelTarget = (currentTarget: number, delta: number, cardPitch: number, maxScrollLeft: number) => {
+    const index = Math.round(currentTarget / cardPitch) + Math.sign(delta);
+    return Math.max(0, Math.min(maxScrollLeft, index * cardPitch));
 };
 
 /**
@@ -243,7 +250,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
     const programmaticTargetLeftRef = useRef<number | null>(null);
     const programmaticScrollTimeoutRef = useRef<any>(null);
     const lastKeyboardNavTimeRef = useRef(0);
-    const wheelIdleTimerRef = useRef<any>(null);
+    const wheelGestureRef = useRef<ActiveWheelGesture | null>(null);
     const momentumVelocityRef = useRef(0);
     const momentumRafRef = useRef<number | null>(null);
     const wheelSmoothingRafRef = useRef<number | null>(null);
@@ -380,7 +387,11 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         onFocusedIndexChangeRef.current(nextIndex);
     }, [items.length]);
 
-    const stopMomentum = useCallback(() => {
+    const cancelGestureAndMomentum = useCallback(() => {
+        if (wheelGestureRef.current) {
+            clearTimeout(wheelGestureRef.current.timer);
+            wheelGestureRef.current = null;
+        }
         if (momentumRafRef.current !== null) {
             cancelAnimationFrame(momentumRafRef.current);
             momentumRafRef.current = null;
@@ -399,16 +410,8 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
     }, []);
 
     // Coalesces low-frequency mouse-wheel notches into one compositor-friendly scroll update per frame.
-    const smoothDiscreteWheelBy = useCallback((delta: number) => {
-        const container = scrollContainerRef.current;
-        if (!container) return;
-
-        const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
-        const currentTarget = wheelSmoothingTargetRef.current ?? container.scrollLeft;
-        wheelSmoothingTargetRef.current = Math.max(
-            0,
-            Math.min(maxScrollLeft, currentTarget + delta * DISCRETE_WHEEL_DISTANCE_MULTIPLIER),
-        );
+    const smoothWheelTo = useCallback((targetLeft: number) => {
+        wheelSmoothingTargetRef.current = targetLeft;
         wheelSmoothingStartedAtRef.current = performance.now();
 
         if (wheelSmoothingRafRef.current !== null) return;
@@ -506,13 +509,9 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
     }, [clearProgrammaticScrollState]);
 
     const stopKineticScroll = useCallback(() => {
-        if (wheelIdleTimerRef.current) {
-            clearTimeout(wheelIdleTimerRef.current);
-            wheelIdleTimerRef.current = null;
-        }
         stopWheelSmoothing();
-        stopMomentum();
-    }, [stopMomentum, stopWheelSmoothing]);
+        cancelGestureAndMomentum();
+    }, [cancelGestureAndMomentum, stopWheelSmoothing]);
 
     const centerIndex = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
         if (index < 0 || index >= items.length) return;
@@ -707,43 +706,45 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
 
         const handleWheelEvent = (event: WheelEvent) => {
             event.preventDefault();
+            const previous = wheelGestureRef.current;
+            const { kind, delta } = resolveGrid3DWheelInput(event, previous);
+            if (!delta) return;
 
-            // 用户滚轮主动接管滚动，解除程序化抑制并打断惯性滚动。
             clearProgrammaticScrollState();
-            stopMomentum();
-            const wheelInput = resolveGrid3DWheelInput(
-                event.deltaX,
-                event.deltaY,
-                event.deltaMode,
-                container.clientWidth,
-            );
+            cancelGestureAndMomentum();
 
-            if (wheelInput.isDiscreteMouseWheel) {
-                if (wheelIdleTimerRef.current) {
-                    clearTimeout(wheelIdleTimerRef.current);
-                    wheelIdleTimerRef.current = null;
-                }
-                smoothDiscreteWheelBy(wheelInput.delta);
+            const destination = wheelSmoothingTargetRef.current;
+            const target = kind === 'scroll' ? null : getGrid3DWheelTarget(
+                previous?.target ?? destination ?? container.scrollLeft,
+                delta,
+                cardPitch,
+                container.scrollWidth - container.clientWidth,
+            );
+            if (target !== null && (kind === 'step' || destination !== null)) {
+                smoothWheelTo(target);
                 return;
             }
 
+            // Apply direct input now. At idle, centre a lone notch or continue the glide.
             stopWheelSmoothing();
-            const scaled = wheelInput.delta * 0.6;
+            const scaled = delta * 0.6;
             container.scrollLeft += scaled;
             momentumVelocityRef.current = scaled;
 
-            if (wheelIdleTimerRef.current) clearTimeout(wheelIdleTimerRef.current);
-            wheelIdleTimerRef.current = setTimeout(() => {
-                startMomentum();
-            }, 80);
+            const timer = setTimeout(() => {
+                wheelGestureRef.current = null;
+                if (target !== null) smoothWheelTo(target);
+                else startMomentum();
+            }, WHEEL_IDLE_MS);
+            wheelGestureRef.current = { delta, target, timeStamp: event.timeStamp, timer };
         };
 
         container.addEventListener('wheel', handleWheelEvent, { passive: false });
         return () => {
             container.removeEventListener('wheel', handleWheelEvent);
-            if (wheelIdleTimerRef.current) clearTimeout(wheelIdleTimerRef.current);
+            stopKineticScroll();
         };
-    }, [clearProgrammaticScrollState, isInteractive, smoothDiscreteWheelBy, startMomentum, stopMomentum, stopWheelSmoothing]);
+    }, [cardPitch, clearProgrammaticScrollState, isInteractive, smoothWheelTo, startMomentum, stopKineticScroll, cancelGestureAndMomentum, stopWheelSmoothing]);
 
     // Repaints the fixed card window after layout or focus changes.
     useEffect(() => {
