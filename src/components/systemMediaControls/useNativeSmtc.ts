@@ -9,7 +9,7 @@ import { useHifiTrackStore } from '../../services/hifi/hifiTrackStore';
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
 import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
-import { isMediaSessionSourceReady } from '../../utils/mediaSessionSync';
+import { isMediaSessionSourceReady, resolveMediaSessionDuration, toMediaSessionDurationSec } from '../../utils/mediaSessionSync';
 import { setStatusMessage } from '../../stores/useStatusMessageStore';
 import i18n from '../../i18n/config';
 import { readSmtcArtwork, smtcCoverCandidates } from './smtcArtwork';
@@ -76,9 +76,16 @@ export const buildNativeSmtcState = ({ song, status, unknownArtistLabel, media, 
     media: ObservedClock;
     nowMs: number;
 }): NativeSmtcState => {
-    const artists = getProviderSongMetadata(song).artists.map(artist => artist.name).filter(Boolean);
-    const duration = media?.duration ?? Number.NaN;
-    const position = media?.currentTime ?? 0;
+    const metadata = getProviderSongMetadata(song);
+    const artists = metadata.artists.map(artist => artist.name).filter(Boolean);
+    const fallbackDurationSec = toMediaSessionDurationSec(metadata.durationMs);
+    // media 为 null（换歌尚未就绪）时只推曲目、不带时钟，也不拿元数据时长充数。
+    const durationSec = media
+        ? resolveMediaSessionDuration(media.duration, fallbackDurationSec)
+        : null;
+    const rawPosition = media?.currentTime ?? 0;
+    const position = Number.isFinite(rawPosition) && rawPosition > 0 ? rawPosition : 0;
+    const positionSec = durationSec !== null ? Math.min(position, durationSec) : position;
     const rate = media?.playbackRate ?? 1;
     return {
         active: true,
@@ -86,9 +93,9 @@ export const buildNativeSmtcState = ({ song, status, unknownArtistLabel, media, 
         title: song.name,
         artists: artists.length > 0 ? artists : [unknownArtistLabel],
         album: getSongAlbumLabel(song),
-        durationSec: Number.isFinite(duration) && duration > 0 ? duration : null,
+        durationSec,
         status,
-        positionSec: Number.isFinite(position) && position > 0 ? position : 0,
+        positionSec,
         atMs: nowMs,
         rate: Number.isFinite(rate) && rate > 0 ? rate : 1,
     };
@@ -162,8 +169,10 @@ export function useNativeSmtc({
         // 和页面 Media Session 一样认源（useMediaSessionBridge）：Web 路线上是 audioSrc，别的路线是 shim 自己的源。
         // 认不上（换歌瞬间元素还是上一首的、还没读到时长）时只推曲目，等 loadedmetadata / durationchange 再带时钟。
         const expectedSource = playbackRoute === 'web' ? audioSrc : getObservedMedia(null)?.currentSrc;
+        const fallbackDurationSec = toMediaSessionDurationSec(getProviderSongMetadata(song).durationMs);
         const push = () => {
-            const ready = media !== null && !!expectedSource && isMediaSessionSourceReady(media, expectedSource, document.baseURI);
+            const ready = media !== null && !!expectedSource
+                && isMediaSessionSourceReady(media, expectedSource, document.baseURI, fallbackDurationSec);
             const state = buildNativeSmtcState({ song, status, unknownArtistLabel, media: ready ? media : null, nowMs: Date.now() });
             api.setState(state).catch((error: unknown) => console.warn('[SMTC] could not update the system media controls', error));
         };
