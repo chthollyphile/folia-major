@@ -469,6 +469,11 @@ export interface ModMarketCategory {
     label: { 'zh-CN': string; en: string };
 }
 
+export interface ModMarketDelistedEntry {
+    id: string;
+    reason: string | null;
+}
+
 export interface ModMarketCatalog {
     version: number | null;
     commit: string | null;
@@ -476,6 +481,8 @@ export interface ModMarketCatalog {
     categories: ModMarketCategory[];
     mods: ModMarketEntry[];
     awesome: ModAwesomeEntry[];
+    /** Delisted market mods listed explicitly in catalog.json (always an array from the main process; absent from an older main process). */
+    delisted?: ModMarketDelistedEntry[];
 }
 
 export type ModMarketCatalogResult =

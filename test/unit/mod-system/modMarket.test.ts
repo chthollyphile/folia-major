@@ -104,6 +104,7 @@ describe('reading a catalog', () => {
         expect(catalog.version).toBe(2);
         expect(catalog.categories).toEqual([]);
         expect(catalog.awesome).toEqual([]);
+        expect(catalog.delisted).toEqual([]);
         const [mod] = catalog.mods;
         expect(mod).toMatchObject({
             id: 'nice-mod', origin: 'community', channel: 'release', kind: 'standard', category: null, tags: [], readmeUrl: null,
@@ -180,6 +181,72 @@ describe('reading a catalog', () => {
         expect(catalog.mods.map((mod: { id: string }) => mod.id)).toEqual(['kept']);
         expect(catalog.mods[0]).toMatchObject({ readmeUrl: null, preview: null });
     });
+
+    it('normalizes delisted entries, drops malformed ones, deduplicates and prefers delisted over mods/awesome', () => {
+        const longReason = `${'a'.repeat(560)} tail`;
+        const cloudCacheReason = '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。';
+        const catalog = market.normalizeCatalog(catalogOf([
+            modEntry({ id: 'cloud-cache', name: '云缓存供应商 Cloud Cache Provider', version: '0.1.2' }),
+            modEntry({ id: 'nice-mod', version: '1.2.0' }),
+        ], {
+            awesome: [
+                { id: 'cloud-cache', name: 'Cloud Cache', kind: 'source', url: 'https://github.com/me/cloud-cache', owners: ['me'] },
+                { id: 'outside', name: 'Outside', kind: 'source', url: 'https://github.com/me/outside', owners: ['me'] },
+            ],
+            delisted: [
+                null,
+                42,
+                {},
+                { id: 'BAD_ID', reason: 'bad id' },
+                { id: '../escape', reason: 'path' },
+                {
+                    id: 'cloud-cache',
+                    reason: `  ${cloudCacheReason}\r\n`,
+                },
+                { id: 'cloud-cache', reason: 'should be ignored' },
+                { id: 'plain-text', reason: '  <script>alert(1)</script>\tline2  ' },
+                { id: 'too-long', reason: longReason },
+                { id: 'blank-reason', reason: '   ' },
+                { id: 'non-string-reason', reason: { text: 'nope' } },
+            ],
+        }), ORIGIN)!;
+
+        expect(catalog.delisted).toEqual([
+            {
+                id: 'cloud-cache',
+                reason: cloudCacheReason,
+            },
+            {
+                id: 'plain-text',
+                reason: '<script>alert(1)</script> line2',
+            },
+            {
+                id: 'too-long',
+                reason: 'a'.repeat(500),
+            },
+            {
+                id: 'blank-reason',
+                reason: null,
+            },
+            {
+                id: 'non-string-reason',
+                reason: null,
+            },
+        ]);
+        // Delisted wins when the same id also appears in mods or awesome.
+        expect(catalog.mods.map((mod: { id: string }) => mod.id)).toEqual(['nice-mod']);
+        expect(catalog.awesome.map((entry: { id: string }) => entry.id)).toEqual(['outside']);
+    });
+
+    it('treats missing or non-array delisted field as unknown (empty list) without failing', () => {
+        for (const bad of [undefined, null, 'cloud-cache', 123, { id: 'cloud-cache' }]) {
+            const raw = bad === undefined ? catalogOf([modEntry()]) : catalogOf([modEntry()], { delisted: bad });
+            const catalog = market.normalizeCatalog(raw, ORIGIN)!;
+            expect(catalog).not.toBeNull();
+            expect(catalog.delisted).toEqual([]);
+            expect(catalog.mods.map((mod: { id: string }) => mod.id)).toEqual(['nice-mod']);
+        }
+    });
 });
 
 type FakeResponse = { status: number; ok: boolean; headers: Map<string, string>; body: null; arrayBuffer: () => Promise<ArrayBuffer> };
@@ -235,6 +302,19 @@ describe('the catalog cache', () => {
         expect(offline).toMatchObject({ ok: true, stale: true });
         expect(offline.error).toMatch(/^market-offline:/);
         expect(offline.catalog.mods).toHaveLength(1);
+    });
+
+    it('keeps explicit delisted marks when falling back to a cached catalog offline', async () => {
+        const delisted = [{
+            id: 'cloud-cache',
+            reason: '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。',
+        }];
+        answer = () => respond(200, JSON.stringify(catalogOf([modEntry()], { delisted })));
+        await create().getCatalog();
+        answer = () => { throw new Error('getaddrinfo ENOTFOUND'); };
+        const offline = await create().getCatalog({ force: true });
+        expect(offline).toMatchObject({ ok: true, stale: true });
+        expect(offline.catalog.delisted).toEqual(delisted);
     });
 
     it('fails with the reason when there is nothing kept', async () => {
@@ -321,6 +401,104 @@ describe('installing from the market', () => {
         catalog = catalogOf([modEntry({ download: { url: '/downloads/nice-mod-1.2.0.zip', sha256: sha(zipBytes), size: zipBytes.length } })]);
         expect(await instance.install('nice-mod')).toMatchObject({ ok: true });
         expect(catalogReads).toHaveLength(3);
+    });
+
+    it('refuses to install or update a delisted mod, keeps normal mods working, and recovers after relisting', async () => {
+        const cloudCacheDelisted = {
+            id: 'cloud-cache',
+            reason: '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。',
+        };
+        let catalog = catalogOf([
+            modEntry({ id: 'nice-mod', download: { url: '/downloads/nice-mod-1.2.0.zip', sha256: sha(zipBytes), size: zipBytes.length } }),
+        ], { delisted: [cloudCacheDelisted] });
+        let online = true;
+        const progress: Array<Record<string, unknown>> = [];
+        const installed: string[] = [];
+        const downloaded: string[] = [];
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async (url: string) => {
+                if (!online) throw new Error('ENOTFOUND');
+                if (url.endsWith('/catalog.json')) return respond(200, JSON.stringify(catalog));
+                downloaded.push(url);
+                return respond(200, zipBytes);
+            },
+            installModFromZip: async (_zipPath: string, options: { expect?: { id?: string } }) => {
+                installed.push(options?.expect?.id ?? '');
+                return { ok: true, id: options?.expect?.id ?? '', mods: [] };
+            },
+            onProgress: (event: Record<string, unknown>) => progress.push(event),
+        });
+
+        // Delisted mod is refused by the main process without downloading or calling zipInstall.
+        expect(await instance.install('cloud-cache')).toEqual({ ok: false, error: 'market-mod-delisted' });
+        expect(downloaded).toEqual([]);
+        expect(installed).toEqual([]);
+        expect(progress.at(-1)).toMatchObject({ id: 'cloud-cache', phase: 'error', error: 'market-mod-delisted' });
+
+        // Normal mod in the same catalog still installs cleanly.
+        expect(await instance.install('nice-mod')).toMatchObject({ ok: true, id: 'nice-mod' });
+        expect(installed).toEqual(['nice-mod']);
+
+        // While offline, the cached delisted entry still blocks market install.
+        online = false;
+        expect(await instance.install('cloud-cache')).toEqual({ ok: false, error: 'market-mod-delisted' });
+        expect(installed).toEqual(['nice-mod']);
+
+        // After relisting, refreshing clears the delisted status and installing succeeds again.
+        online = true;
+        catalog = catalogOf([
+            modEntry({ id: 'nice-mod', download: { url: '/downloads/nice-mod-1.2.0.zip', sha256: sha(zipBytes), size: zipBytes.length } }),
+            modEntry({
+                id: 'cloud-cache',
+                name: '云缓存供应商 Cloud Cache Provider',
+                version: '0.2.0',
+                download: { url: '/downloads/cloud-cache-0.2.0.zip', sha256: sha(zipBytes), size: zipBytes.length },
+            }),
+        ], { delisted: [] });
+        const refreshed = await instance.getCatalog({ force: true });
+        expect(refreshed).toMatchObject({ ok: true, stale: false });
+        expect(refreshed.catalog.delisted).toEqual([]);
+        expect(await instance.install('cloud-cache')).toMatchObject({ ok: true, id: 'cloud-cache' });
+        expect(installed).toEqual(['nice-mod', 'cloud-cache']);
+    });
+
+    it('detects a newly delisted mod when a cached package download returns 404', async () => {
+        const cloudCacheEntry = modEntry({
+            id: 'cloud-cache',
+            name: '云缓存供应商 Cloud Cache Provider',
+            version: '0.1.2',
+            download: { url: '/downloads/cloud-cache-0.1.2.zip', sha256: sha(zipBytes), size: zipBytes.length },
+        });
+        let catalog: Record<string, unknown> = catalogOf([cloudCacheEntry], { delisted: [] });
+        let packageAvailable = true;
+        const instance = market.createModMarket({
+            origin: ORIGIN,
+            cacheDir: path.join(work, 'mod-market'),
+            fetchImpl: async (url: string) => {
+                if (url.endsWith('/catalog.json')) return respond(200, JSON.stringify(catalog));
+                return packageAvailable ? respond(200, zipBytes) : respond(404);
+            },
+            installModFromZip: async () => ({ ok: true }),
+        });
+
+        // Cache still lists cloud-cache as published.
+        expect((await instance.getCatalog()).catalog.mods.map((mod: { id: string }) => mod.id)).toEqual(['cloud-cache']);
+
+        // Upstream delists it and removes the zip before TTL expires.
+        packageAvailable = false;
+        catalog = catalogOf([], {
+            delisted: [{
+                id: 'cloud-cache',
+                reason: '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。',
+            }],
+        });
+        expect(await instance.install('cloud-cache')).toEqual({ ok: false, error: 'market-mod-delisted' });
+        // Cache was refreshed in the process.
+        const current = await instance.getCatalog();
+        expect(current.catalog.mods).toEqual([]);
+        expect(current.catalog.delisted.map((entry: { id: string }) => entry.id)).toEqual(['cloud-cache']);
     });
 });
 

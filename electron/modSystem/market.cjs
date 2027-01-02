@@ -46,7 +46,7 @@ const RELEASE_STALL_TIMEOUT_MS = 30 * 1000;
 const RELEASE_ROUTE_TIMEOUT_MS = 60 * 1000;
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024;
 const README_MAX_BYTES = 256 * 1024;
-const TEXT_LIMITS = { name: 120, author: 120, description: 2000, short: 200 };
+const TEXT_LIMITS = { name: 120, author: 120, description: 2000, reason: 500, short: 200 };
 
 /*
  * The market origin: the folium-compound site of foliumShared.json. A development build may point it at a
@@ -85,6 +85,11 @@ const resolveReleaseProxies = ({ isPackaged, env = process.env }) => {
 };
 
 const text = (value, limit) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, limit) : null);
+const plainText = (value, limit) => {
+    if (typeof value !== 'string') return null;
+    const cleaned = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    return cleaned ? cleaned.slice(0, limit) : null;
+};
 const stringList = (value, limit = 64) => (Array.isArray(value)
     ? value.filter((item) => typeof item === 'string' && item.length > 0 && item.length <= TEXT_LIMITS.short).slice(0, limit)
     : []);
@@ -281,18 +286,35 @@ const normalizeCategory = (entry) => {
     };
 };
 
-/* A catalog as the window gets it (format version 2 or 3; 3 adds categories, tags, README links and awesome). */
+/* One delisted mod of the catalog (`{ id, reason }`), or null when its id is missing or invalid. */
+const normalizeDelistedEntry = (entry) => {
+    if (!entry || typeof entry !== 'object') return null;
+    const id = typeof entry.id === 'string' && MOD_ID_PATTERN.test(entry.id) ? entry.id : null;
+    if (!id) return null;
+    return {
+        id,
+        reason: plainText(entry.reason, TEXT_LIMITS.reason),
+    };
+};
+
+/* A catalog as the window gets it (format version 2 or 3; 3 adds categories, tags, README links, awesome and delisted). */
 const normalizeCatalog = (raw, origin) => {
     if (!raw || typeof raw !== 'object' || raw.format !== CATALOG_FORMAT || !Array.isArray(raw.mods)) return null;
+    const delistedSeen = new Set();
+    const delisted = (Array.isArray(raw.delisted) ? raw.delisted : []).map(normalizeDelistedEntry).filter((entry) => {
+        if (!entry || delistedSeen.has(entry.id)) return false;
+        delistedSeen.add(entry.id);
+        return true;
+    });
     const seen = new Set();
     const mods = raw.mods.map((entry) => normalizeModEntry(entry, origin)).filter((entry) => {
-        if (!entry || seen.has(entry.id)) return false;
+        if (!entry || seen.has(entry.id) || delistedSeen.has(entry.id)) return false;
         seen.add(entry.id);
         return true;
     });
     const awesomeSeen = new Set();
     const awesome = (Array.isArray(raw.awesome) ? raw.awesome : []).map(normalizeAwesomeEntry).filter((entry) => {
-        if (!entry || awesomeSeen.has(entry.id)) return false;
+        if (!entry || awesomeSeen.has(entry.id) || delistedSeen.has(entry.id)) return false;
         awesomeSeen.add(entry.id);
         return true;
     });
@@ -303,6 +325,7 @@ const normalizeCatalog = (raw, origin) => {
         categories: (Array.isArray(raw.categories) ? raw.categories : []).map(normalizeCategory).filter(Boolean),
         mods,
         awesome,
+        delisted,
     };
 };
 
@@ -452,7 +475,7 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
             if (!catalog) throw new Error('market-catalog-format');
             memory = { raw, catalog, etag: response.headers.get('etag'), fetchedAt: Date.now() };
             writeAtomic(catalogFile(), JSON.stringify({ origin, raw, etag: memory.etag, fetchedAt: memory.fetchedAt }));
-            console.info(`[ModMarket] catalog read: ${catalog.mods.length} mods, ${catalog.awesome.length} awesome entries (format ${catalog.version ?? '?'})`);
+            console.info(`[ModMarket] catalog read: ${catalog.mods.length} mods, ${catalog.awesome.length} awesome entries, ${catalog.delisted.length} delisted (format ${catalog.version ?? '?'})`);
             return memory;
         } finally {
             clearTimeout(timer);
@@ -522,14 +545,20 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
             progress('error', { error: current.error });
             return { ok: false, error: current.error };
         }
-        const findIn = (catalog) => catalog.mods.some((mod) => mod.id === modId)
-            || catalog.awesome.some((item) => item.id === modId && item.download);
-        // An id the kept catalog does not list may have been added since it was read (an install asked for by id,
-        // not picked from the list on screen, such as the notice for a source Folia no longer ships): read the
-        // site once more before saying it is not there.
+        const isDelistedIn = (catalog) => catalog.delisted.some((item) => item.id === modId);
+        const findIn = (catalog) => !isDelistedIn(catalog) && (
+            catalog.mods.some((mod) => mod.id === modId)
+            || catalog.awesome.some((item) => item.id === modId && item.download)
+        );
+        // An id the kept catalog does not list (or currently marks delisted) may have been added or relisted since
+        // it was read: read the site once more before refusing it.
         if (!findIn(current.catalog)) {
             const fresh = await getCatalog({ force: true });
             if (fresh.ok && !fresh.stale) current = fresh;
+        }
+        if (isDelistedIn(current.catalog)) {
+            progress('error', { error: 'market-mod-delisted' });
+            return { ok: false, error: 'market-mod-delisted' };
         }
         const listed = current.catalog.mods.find((mod) => mod.id === modId) ?? null;
         const awesome = !listed ? current.catalog.awesome.find((item) => item.id === modId && item.download) ?? null : null;
@@ -580,6 +609,15 @@ const createModMarket = ({ origin, cacheDir, fetchImpl, installModFromZip, onPro
             return result;
         } catch (error) {
             const message = error?.message ?? String(error);
+            // A stale cached catalog may still point at a package that was just delisted: re-check once on 404.
+            if (!awesome && message === 'market-http:404') {
+                const fresh = await getCatalog({ force: true });
+                if (fresh.ok && !fresh.stale && isDelistedIn(fresh.catalog)) {
+                    console.warn(`[ModMarket] ${modId}: package returned 404 and catalog now lists it as delisted`);
+                    progress('error', { error: 'market-mod-delisted' });
+                    return { ok: false, error: 'market-mod-delisted' };
+                }
+            }
             // A release is read from GitHub (or its proxies), not from the market: say so when it does not get through.
             const reason = awesome && /^market-(http|offline|timeout)/.test(message) ? `market-release-unreachable:${message}` : message;
             console.warn(`[ModMarket] ${modId}: install failed`, error);

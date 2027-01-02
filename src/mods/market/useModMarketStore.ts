@@ -100,13 +100,20 @@ export const useModMarketStore = create<ModMarketState>((set, get) => ({
         set({ loading: true });
         const result = await getMarketCatalog(options);
         if (result.ok) {
-            set({
-                catalog: result.catalog,
-                stale: result.stale,
-                error: result.stale ? result.error ?? null : null,
-                fetchedAt: result.fetchedAt,
-                loading: false,
-                updateCount: countUpdates(result.catalog, useModsStore.getState().mods),
+            set((state) => {
+                const delistedIds = new Set((result.catalog.delisted ?? []).map((entry) => entry.id));
+                const progress = Object.fromEntries(Object.entries(state.progress).filter(([id, entry]) => (
+                    !(entry.phase === 'error' && entry.error === 'market-mod-delisted' && !delistedIds.has(id))
+                )));
+                return {
+                    catalog: result.catalog,
+                    stale: result.stale,
+                    error: result.stale ? result.error ?? null : null,
+                    fetchedAt: result.fetchedAt,
+                    loading: false,
+                    progress,
+                    updateCount: countUpdates(result.catalog, useModsStore.getState().mods),
+                };
             });
             setStoredString(MOD_UPDATE_CHECKED_AT_KEY, String(Date.now()));
         } else {
@@ -139,6 +146,10 @@ export const useModMarketStore = create<ModMarketState>((set, get) => ({
                 : { ...state.progress, [modId]: { id: modId, phase: 'error' as const, error: answer.error } };
             return { progress, updateCount: countUpdates(state.catalog, useModsStore.getState().mods) };
         });
+        // The main process may have read a newer catalog during the install (the mod was delisted or relisted since
+        // the one shown here): take it over, so the list stops offering, or stops warning about, this mod.
+        const shownDelisted = get().catalog?.delisted?.some((entry) => entry.id === modId) ?? false;
+        if (answer.ok ? shownDelisted : answer.error === 'market-mod-delisted' && !shownDelisted) await get().load();
         return answer;
     },
 

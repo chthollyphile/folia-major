@@ -1,4 +1,4 @@
-import type { ModAwesomeEntry, ModMarketCatalog, ModMarketCategory, ModMarketEntry, ModRuntimeInfo } from '../types';
+import type { ModAwesomeEntry, ModMarketCatalog, ModMarketCategory, ModMarketDelistedEntry, ModMarketEntry, ModRuntimeInfo } from '../types';
 import { isEmptyModsQuery, type ModsQuery } from './modsQuery';
 
 // src/mods/market/marketModel.ts
@@ -31,6 +31,8 @@ export type ModViewItem = {
     updateVersion: string | null;
     /** Installed, held back because its `folia` range ran out above (it may be let through). */
     rangeExpired: boolean;
+    /** Explicit delisting notice from the catalog, for an installed copy known to come from the market. */
+    delisted: ModMarketDelistedEntry | null;
     beta: boolean;
     builtin: boolean;
     source: boolean;
@@ -71,6 +73,26 @@ export const compareModVersions = (left: string | null | undefined, right: strin
 const UPDATABLE_TIERS = new Set(['user', 'override']);
 
 /*
+ * Only an installed copy in the user mods folder carrying a valid Folium signature (verified or beta) can be
+ * confirmed as coming from the market: unsigned local mods, modified copies (invalid signature), dev-tree mods
+ * and built-in/resources mods are never marked delisted.
+ */
+export const isMarketSignedCopy = (mod: ModRuntimeInfo): boolean => (
+    UPDATABLE_TIERS.has(mod.tier ?? 'user')
+    && !mod.devSource
+    && (mod.signature.status === 'verified' || mod.signature.status === 'beta')
+);
+
+/** Explicit delisting entry from the catalog for a confirmed market-signed installed copy, or null. */
+export const delistedEntryOf = (
+    mod: ModRuntimeInfo,
+    catalog: ModMarketCatalog | null,
+): ModMarketDelistedEntry | null => {
+    if (!catalog || !isMarketSignedCopy(mod)) return null;
+    return catalog.delisted?.find((entry) => entry.id === mod.id) ?? null;
+};
+
+/*
  * Whether an Awesome-Folia release may stand for an installed mod of its id: only an unsigned copy in the user
  * folder (the main process refuses the rest too: a built-in source's id, a copy Folium signed).
  */
@@ -82,9 +104,11 @@ const releaseCanReplace = (mod: ModRuntimeInfo): boolean => (
  * The version an installed mod could be updated to, or null: the market's (for a mod in the user folder or an
  * override of a built-in one, and not one this Folia is too old for), else its Awesome-Folia entry's GitHub
  * release (only for an unsigned copy in the user folder, and while the community mods switch lets it in).
+ * A mod explicitly listed as delisted in the catalog never offers a market update.
  */
 export const availableUpdateOf = (mod: ModRuntimeInfo, catalog: ModMarketCatalog | null): string | null => {
     if (!catalog) return null;
+    if (catalog.delisted?.some((entry) => entry.id === mod.id)) return null;
     const market = catalog.mods.find((entry) => entry.id === mod.id);
     if (market) {
         return UPDATABLE_TIERS.has(mod.tier ?? 'user') && compareModVersions(market.version, mod.version) > 0
@@ -107,13 +131,15 @@ export const buildModViewItems = (
     catalog: ModMarketCatalog | null,
     categoryLabel: (id: string) => string = (id) => id,
 ): ModViewItem[] => {
-    const marketById = new Map((catalog?.mods ?? []).map((entry) => [entry.id, entry]));
-    const releaseById = new Map((catalog?.awesome ?? []).filter((entry) => entry.download).map((entry) => [entry.id, entry]));
+    const delistedById = new Map((catalog?.delisted ?? []).map((entry) => [entry.id, entry]));
+    const marketById = new Map((catalog?.mods ?? []).filter((entry) => !delistedById.has(entry.id)).map((entry) => [entry.id, entry]));
+    const releaseById = new Map((catalog?.awesome ?? []).filter((entry) => entry.download && !delistedById.has(entry.id)).map((entry) => [entry.id, entry]));
     const items: ModViewItem[] = [];
     const seen = new Set<string>();
     for (const mod of installed) {
         const market = marketById.get(mod.id) ?? null;
-        const awesomeRelease = market || !releaseCanReplace(mod) ? null : releaseById.get(mod.id) ?? null;
+        const delisted = isMarketSignedCopy(mod) ? delistedById.get(mod.id) ?? null : null;
+        const awesomeRelease = market || delistedById.has(mod.id) || !releaseCanReplace(mod) ? null : releaseById.get(mod.id) ?? null;
         const updateVersion = availableUpdateOf(mod, catalog);
         const builtin = mod.tier === 'builtin' || mod.signature.status === 'builtin';
         const category = market?.category ?? null;
@@ -137,15 +163,16 @@ export const buildModViewItems = (
             hasUpdate: updateVersion !== null,
             updateVersion,
             rangeExpired: mod.error === 'host-range-expired',
+            delisted,
             beta: mod.signature.status === 'beta' || market?.channel === 'beta',
             builtin,
             source: mod.kind === 'source',
             updatedAt: market?.updatedAt ?? null,
-            searchText: words(mod.name, mod.id, mod.author, mod.description, market?.description, category, category ? categoryLabel(category) : null, tags),
+            searchText: words(mod.name, mod.id, mod.author, mod.description, market?.description, delisted?.reason, category, category ? categoryLabel(category) : null, tags),
         });
     }
     for (const market of catalog?.mods ?? []) {
-        if (seen.has(market.id)) continue;
+        if (seen.has(market.id) || delistedById.has(market.id)) continue;
         items.push({
             key: `mod:${market.id}`,
             id: market.id,
@@ -163,6 +190,7 @@ export const buildModViewItems = (
             hasUpdate: false,
             updateVersion: null,
             rangeExpired: false,
+            delisted: null,
             beta: market.channel === 'beta',
             builtin: false,
             source: market.kind === 'source',
@@ -172,6 +200,7 @@ export const buildModViewItems = (
         });
     }
     for (const awesome of catalog?.awesome ?? []) {
+        if (delistedById.has(awesome.id)) continue;
         // Installed from its release (an unsigned user copy of that id): the installed mod's line stands for it.
         if (awesome.download && items.some((item) => item.installed && item.awesomeRelease === awesome)) continue;
         items.push({
@@ -191,6 +220,7 @@ export const buildModViewItems = (
             hasUpdate: false,
             updateVersion: null,
             rangeExpired: false,
+            delisted: null,
             beta: false,
             builtin: false,
             source: awesome.kind === 'source',

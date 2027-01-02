@@ -1,13 +1,18 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isEmptyModsQuery, parseModsQuery, toggleModsQueryToken } from '@/mods/market/modsQuery';
-import { buildModViewItems, compareModVersions, searchModViewItems, sectionModViewItems } from '@/mods/market/marketModel';
-import { primaryActionOf } from '@/mods/market/modActions';
+import { availableUpdateOf, buildModViewItems, compareModVersions, delistedEntryOf, searchModViewItems, sectionModViewItems } from '@/mods/market/marketModel';
+import { canUninstall, primaryActionOf } from '@/mods/market/modActions';
+import { translateModError } from '@/mods/manager/modErrors';
+import zhCN from '@/i18n/locales/zh-CN';
+import en from '@/i18n/locales/en';
+import idLocale from '@/i18n/locales/in';
+import viLocale from '@/i18n/locales/vi';
 import { COMPOUND_ISSUES_URL, FOLIA_ISSUES_URL, issuesUrlOf, modFeedbackOf } from '@/mods/market/modFeedback';
 import { parseReadme, parseReadmeInline, readmeImageBase } from '@/mods/market/readmeMarkdown';
 import { ReadmeView } from '@/mods/market/ReadmeView';
-import type { ModAwesomeEntry, ModMarketCatalog, ModMarketEntry, ModRuntimeInfo } from '@/mods/types';
+import type { ModAwesomeEntry, ModMarketCatalog, ModMarketDelistedEntry, ModMarketEntry, ModRuntimeInfo } from '@/mods/types';
 
 // test/unit/mod-system/modMarketView.test.ts
 // The window's half of the mods view (src/mods/market/): the search box's filters, the list that merges the
@@ -99,7 +104,11 @@ const releaseOf = (version: string) => ({
     releasePage: `https://github.com/me/outside/releases/tag/v${version}`,
 });
 
-const catalogOf = (mods: ModMarketEntry[], awesome: ModAwesomeEntry[] = []): ModMarketCatalog => ({
+const catalogOf = (
+    mods: ModMarketEntry[],
+    awesome: ModAwesomeEntry[] = [],
+    delisted: ModMarketDelistedEntry[] = [],
+): ModMarketCatalog => ({
     version: 3,
     commit: null,
     origin: 'https://market.example',
@@ -109,6 +118,7 @@ const catalogOf = (mods: ModMarketEntry[], awesome: ModAwesomeEntry[] = []): Mod
     ],
     mods,
     awesome,
+    delisted,
 } as ModMarketCatalog);
 
 describe('the search box', () => {
@@ -229,6 +239,226 @@ describe('the merged list', () => {
         expect(ids('@source')).toEqual(['awesome:outside']);
         expect(ids('歌词')).toEqual(['mod:lyric-wall']);
         expect(ids('@category:lyrics wall')).toEqual(['mod:lyric-wall']);
+    });
+
+    it('marks only market-signed installed copies as delisted, keeps toggle/uninstall and blocks updates', () => {
+        const cloudCacheReason = '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。';
+        const delistedEntry: ModMarketDelistedEntry = {
+            id: 'cloud-cache',
+            reason: cloudCacheReason,
+        };
+        const cloudCacheInstalled = installedMod({
+            id: 'cloud-cache',
+            name: '云缓存供应商 Cloud Cache Provider',
+            version: '0.1.2',
+            tier: 'user',
+            uninstallable: true,
+            signature: { status: 'verified', reason: null, keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: '2026-12-16T00:00:00Z' },
+        });
+        const normalInstalled = installedMod({
+            id: 'nice-mod',
+            version: '1.0.0',
+            tier: 'user',
+            uninstallable: true,
+            signature: { status: 'verified', reason: null, keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: '2026-12-01T00:00:00Z' },
+        });
+        // Even if a dirty catalog lists the same id in both mods and delisted, delisted wins.
+        const catalog = catalogOf([
+            marketMod({ id: 'cloud-cache', version: '0.2.0' }),
+            marketMod({ id: 'nice-mod', version: '1.1.0' }),
+            marketMod({ id: 'other-delisted', version: '1.0.0' }),
+        ], [], [
+            delistedEntry,
+            { id: 'other-delisted', reason: 'Removed' },
+        ]);
+
+        const items = buildModViewItems([cloudCacheInstalled, normalInstalled], catalog);
+        // Uninstalled delisted mod is not offered in the market list.
+        expect(items.map((item) => item.id)).toEqual(['cloud-cache', 'nice-mod']);
+
+        const cloudItem = items[0];
+        // Name and version come from the locally installed manifest, not the delisted entry.
+        expect(cloudItem.name).toBe('云缓存供应商 Cloud Cache Provider');
+        expect(cloudItem.version).toBe('0.1.2');
+        expect(cloudItem.delisted).toEqual(delistedEntry);
+        expect(cloudItem.market).toBeNull();
+        expect(cloudItem.hasUpdate).toBe(false);
+        expect(cloudItem.updateVersion).toBeNull();
+        expect(availableUpdateOf(cloudCacheInstalled, catalog)).toBeNull();
+        expect(primaryActionOf(cloudItem, false)).toEqual({ kind: 'toggle' });
+        expect(canUninstall(cloudItem)).toBe(true);
+
+        // Normal mod still gets its update and appears in the updates section.
+        const normalItem = items[1];
+        expect(normalItem.delisted).toBeNull();
+        expect(normalItem.hasUpdate).toBe(true);
+        expect(normalItem.updateVersion).toBe('1.1.0');
+        expect(primaryActionOf(normalItem, false)).toEqual({ kind: 'update' });
+        const sections = sectionModViewItems(items, catalog.categories, 'name');
+        expect(sections.find((section) => section.id === 'updates')?.items.map((item) => item.id)).toEqual(['nice-mod']);
+
+        // Beta-signed and override market copies are also recognized as coming from the market.
+        const betaCopy = installedMod({
+            id: 'cloud-cache',
+            version: '0.1.2',
+            tier: 'user',
+            signature: { status: 'beta', reason: null, keyId: 'folium-beta-2026-1', keyLabel: 'Folium beta', signedAt: null },
+        });
+        expect(delistedEntryOf(betaCopy, catalog)).toEqual(delistedEntry);
+        const overrideCopy = installedMod({
+            id: 'cloud-cache',
+            version: '0.1.2',
+            tier: 'override',
+            signature: { status: 'verified', reason: null, keyId: 'folium-2026-1', keyLabel: 'Folium official', signedAt: null },
+        });
+        expect(delistedEntryOf(overrideCopy, catalog)).toEqual(delistedEntry);
+    });
+
+    it('never marks manual local, modified, dev, builtin, or resources mods as delisted', () => {
+        const catalog = catalogOf([], [], [{
+            id: 'cloud-cache',
+            reason: '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。',
+        }]);
+        const localCopies: ModRuntimeInfo[] = [
+            installedMod({ id: 'cloud-cache', version: '0.1.2', tier: 'user', signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null } }),
+            installedMod({ id: 'cloud-cache', version: '0.1.2', tier: 'user', signature: { status: 'invalid', reason: 'digest-mismatch', keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: null } }),
+            installedMod({ id: 'cloud-cache', version: '0.1.2', tier: 'repo', devSource: true, signature: { status: 'verified', reason: null, keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: null } }),
+            installedMod({ id: 'cloud-cache', version: '0.1.2', tier: 'builtin', signature: { status: 'builtin', reason: null, keyId: null, keyLabel: null, signedAt: null } }),
+            installedMod({ id: 'cloud-cache', version: '0.1.2', tier: 'resources', signature: { status: 'verified', reason: null, keyId: 'folium-2026-1', keyLabel: 'Folium official', signedAt: null } }),
+        ];
+        for (const mod of localCopies) {
+            expect(delistedEntryOf(mod, catalog), `${mod.tier}:${mod.signature.status}`).toBeNull();
+            const [item] = buildModViewItems([mod], catalog);
+            expect(item.delisted, `${mod.tier}:${mod.signature.status}`).toBeNull();
+            expect(item.hasUpdate).toBe(false);
+        }
+    });
+
+    it('never marks mods delisted when catalog is absent, legacy, or simply omits the id, and clears after relisting', () => {
+        const cloudCacheInstalled = installedMod({
+            id: 'cloud-cache',
+            name: '云缓存供应商 Cloud Cache Provider',
+            version: '0.1.2',
+            tier: 'user',
+            signature: { status: 'verified', reason: null, keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: null },
+        });
+        // No catalog (offline / fetch failed without cache).
+        expect(buildModViewItems([cloudCacheInstalled], null)[0].delisted).toBeNull();
+        // Legacy catalog without a delisted field.
+        const legacyCatalog = { ...catalogOf([]), delisted: undefined };
+        expect(buildModViewItems([cloudCacheInstalled], legacyCatalog)[0].delisted).toBeNull();
+        // Catalog omits cloud-cache from both mods and delisted.
+        expect(buildModViewItems([cloudCacheInstalled], catalogOf([marketMod()]))[0].delisted).toBeNull();
+
+        // Relisted with a newer version: delisted notice disappears and update resumes.
+        const relistedCatalog = catalogOf([marketMod({ id: 'cloud-cache', version: '0.2.0' })], [], []);
+        const [relistedItem] = buildModViewItems([cloudCacheInstalled], relistedCatalog);
+        expect(relistedItem.delisted).toBeNull();
+        expect(relistedItem.hasUpdate).toBe(true);
+        expect(relistedItem.updateVersion).toBe('0.2.0');
+        expect(primaryActionOf(relistedItem, false)).toEqual({ kind: 'update' });
+    });
+
+    it('provides localized delisted copy and error text across all shipped locales', () => {
+        const locales = [zhCN, en, idLocale, viLocale] as Array<{ mods: { view: Record<string, unknown>; errors: Record<string, string> } }>;
+        for (const locale of locales) {
+            expect(typeof locale.mods.view.markDelisted).toBe('string');
+            expect(String(locale.mods.view.markDelisted).length).toBeGreaterThan(0);
+            expect(typeof locale.mods.view.delistedTitle).toBe('string');
+            expect(typeof locale.mods.view.delistedHint).toBe('string');
+            const translated = translateModError(
+                (key, options) => {
+                    const errorKey = key.replace(/^mods\.errors\./, '');
+                    return locale.mods.errors[errorKey] ?? String(options.defaultValue ?? key);
+                },
+                'market-mod-delisted',
+                'install-failed',
+            );
+            expect(translated).toBe(locale.mods.errors['market-mod-delisted']);
+            expect(translated).not.toBe('market-mod-delisted');
+        }
+    });
+
+    it('clears stale market-mod-delisted progress and updates updateCount after relisting refresh', async () => {
+        const cloudCacheInstalled = installedMod({
+            id: 'cloud-cache',
+            name: '云缓存供应商 Cloud Cache Provider',
+            version: '0.1.2',
+            tier: 'user',
+            signature: { status: 'verified', reason: null, keyId: 'folium-ci-2026-1', keyLabel: 'Folium CI', signedAt: null },
+        });
+        const delistedCatalog = catalogOf([], [], [{
+            id: 'cloud-cache',
+            reason: '作者已关闭服务器，云端缓存无法继续使用。应作者申请，该模组已下架。',
+        }]);
+        const relistedCatalog = catalogOf([marketMod({ id: 'cloud-cache', version: '0.2.0' })], [], []);
+        let currentCatalog = delistedCatalog;
+        let currentMods: ModRuntimeInfo[] = [cloudCacheInstalled];
+        const listeners = new Set<(state: { mods: ModRuntimeInfo[] }, prev: { mods: ModRuntimeInfo[] }) => void>();
+
+        vi.resetModules();
+        vi.doMock('@/mods/useModsStore', () => ({
+            useModsStore: {
+                getState: () => ({ mods: currentMods, refresh: vi.fn(async () => {}) }),
+                setState: (patch: { mods?: ModRuntimeInfo[] }) => {
+                    const prev = { mods: currentMods };
+                    if (patch.mods) currentMods = patch.mods;
+                    listeners.forEach((fn) => fn({ mods: currentMods }, prev));
+                },
+                subscribe: (fn: (state: { mods: ModRuntimeInfo[] }, prev: { mods: ModRuntimeInfo[] }) => void) => {
+                    listeners.add(fn);
+                    return () => listeners.delete(fn);
+                },
+            },
+        }));
+        vi.doMock('@/mods/ipc', () => ({
+            isModsBridgeAvailable: () => true,
+            getMarketCatalog: vi.fn(async () => ({ ok: true, catalog: currentCatalog, fetchedAt: Date.now(), stale: false })),
+            getMarketReadme: vi.fn(async () => ({ ok: false, error: 'market-readme-url' })),
+            installFromMarket: vi.fn(async () => ({ ok: false, error: 'market-mod-delisted' })),
+            subscribeMarketProgress: vi.fn(() => () => {}),
+            uninstallMod: vi.fn(async () => ({ ok: true, mods: [] })),
+            allowExpiredModRange: vi.fn(async () => ({ ok: true, mods: [] })),
+            revokeExpiredModRange: vi.fn(async () => ({ ok: true, mods: [] })),
+        }));
+        try {
+            const { useModMarketStore } = await import('@/mods/market/useModMarketStore');
+            useModMarketStore.setState({ catalog: null, progress: {}, updateCount: 0 });
+
+            await useModMarketStore.getState().load({ force: true });
+            expect(useModMarketStore.getState().updateCount).toBe(0);
+
+            const refused = await useModMarketStore.getState().install('cloud-cache');
+            expect(refused).toEqual({ ok: false, error: 'market-mod-delisted' });
+            expect(useModMarketStore.getState().progress['cloud-cache']).toEqual({
+                id: 'cloud-cache',
+                phase: 'error',
+                error: 'market-mod-delisted',
+            });
+
+            currentCatalog = relistedCatalog;
+            await useModMarketStore.getState().load({ force: true });
+            expect(useModMarketStore.getState().progress['cloud-cache']).toBeUndefined();
+            expect(useModMarketStore.getState().updateCount).toBe(1);
+
+            // Delisted again while this window still shows the mod with an update: a refused install takes over
+            // the catalog the main process has just read.
+            currentCatalog = delistedCatalog;
+            await useModMarketStore.getState().install('cloud-cache');
+            expect(useModMarketStore.getState().catalog).toBe(delistedCatalog);
+            expect(useModMarketStore.getState().updateCount).toBe(0);
+            expect(useModMarketStore.getState().progress['cloud-cache']).toMatchObject({ phase: 'error', error: 'market-mod-delisted' });
+
+            // Relisted, and installed from the newer catalog: the notice goes with the old one.
+            currentCatalog = relistedCatalog;
+            vi.mocked((await import('@/mods/ipc')).installFromMarket).mockResolvedValueOnce({ ok: true, mods: [] });
+            await useModMarketStore.getState().install('cloud-cache');
+            expect(useModMarketStore.getState().catalog).toBe(relistedCatalog);
+            expect(useModMarketStore.getState().progress['cloud-cache']).toBeUndefined();
+        } finally {
+            vi.doUnmock('@/mods/useModsStore');
+            vi.doUnmock('@/mods/ipc');
+        }
     });
 });
 

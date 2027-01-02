@@ -174,6 +174,7 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
                         {item.beta ? <Mark tone="beta">{t('mods.signatureBeta')}</Mark> : null}
                         {item.kind === 'awesome' ? <Mark>{t('mods.view.markExternal')}</Mark> : null}
                         {mod?.rangeOverridden ? <Mark tone="warn">{t('mods.view.markForced')}</Mark> : null}
+                        {item.delisted ? <Mark tone="warn">{t('mods.view.markDelisted')}</Mark> : null}
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-[12px] text-[color:var(--st-t3)]">
                         {owners.length > 0 ? owners.map((owner) => (
@@ -212,6 +213,16 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
             </div>
 
             <div className="mt-3 flex flex-col gap-2">
+                {item.delisted ? (
+                    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${classes.warning}`}>
+                        <TriangleAlert size={13} className="mt-px shrink-0" />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="font-medium">{t('mods.view.delistedTitle')}</span>
+                            {item.delisted.reason ? <span className="break-words">{item.delisted.reason}</span> : null}
+                            <span className="opacity-85">{t('mods.view.delistedHint')}</span>
+                        </div>
+                    </div>
+                ) : null}
                 {release ? (
                     <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${classes.preview}`}>
                         <Package size={13} className="mt-px shrink-0" />
