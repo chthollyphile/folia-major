@@ -113,6 +113,8 @@ const createExportService = ({ app, BrowserWindow, resolveFfmpeg, getModClients 
                 visualizerMode: typeof state.visualizerMode === 'string' ? state.visualizerMode : 'classic',
                 visualizerTunings: state.visualizerTunings && typeof state.visualizerTunings === 'object' ? state.visualizerTunings : null,
                 theme: state.theme && typeof state.theme === 'object' ? state.theme : null,
+                isDaylight: state.isDaylight === true,
+                lyricPaint: state.lyricPaint,
                 songMeta: state.songMeta && typeof state.songMeta === 'object' ? state.songMeta : {},
                 foliumParams: state.foliumParams && typeof state.foliumParams === 'object' ? state.foliumParams : {},
                 alphaGuaranteed,
@@ -324,16 +326,19 @@ const createExportService = ({ app, BrowserWindow, resolveFfmpeg, getModClients 
             // with the same settings/tunings the user sees.
             const modClients = safeModClients();
             const injected = JSON.stringify({
+                visualizerMode: renderSpec.visualizerMode, modClients, foliumParams: renderSpec.foliumParams,
+            });
+            const picture = JSON.stringify({
                 lyricData: renderSpec.lyricData,
                 visualizerMode: renderSpec.visualizerMode,
                 visualizerTunings: renderSpec.visualizerTunings,
                 theme: renderSpec.theme,
+                isDaylight: renderSpec.isDaylight,
+                lyricPaint: renderSpec.lyricPaint,
                 songMeta: renderSpec.songMeta,
                 startSec: renderSpec.startSec,
                 backgroundMode: renderSpec.backgroundMode,
                 transparent: renderSpec.transparent,
-                modClients,
-                foliumParams: renderSpec.foliumParams,
             });
             // configure() returns a promise (it imports the mod visualizer
             // modules); executeJavaScript resolves it, so the first frame is
@@ -371,6 +376,16 @@ const createExportService = ({ app, BrowserWindow, resolveFfmpeg, getModClients 
             if (configured && configured.ok === false) {
                 throw new Error(configured.error || 'export-failed');
             }
+
+            // The mod has started. Palette inference and the style's first draw belong to rendering.
+            onProgress({ phase: 'rendering', frame: 0, totalFrames, percent: 0 });
+            const preparing = exportWindow.webContents.executeJavaScript(
+                `window.__foliaModExport.prepare(${picture})`,
+                true
+            );
+            const prepared = await Promise.race([preparing, cancelRequested]);
+            if (cancelled) throw new Error('cancelled');
+            if (prepared?.ok === false) throw new Error(prepared.error || 'export-failed');
 
             let lastPercent = -1;
             let alphaProbeDone = false;

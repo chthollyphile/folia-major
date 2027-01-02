@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import type { VisualizerSharedProps } from '@/components/visualizer/definition';
 import type { Theme } from '@/types';
 import type { FoliumStageLayerDef, FoliumStageSlot } from '../contract';
 import { createFoliumRegistry, useFoliumRegistryEntries } from '../../runtime/registry';
@@ -40,6 +41,7 @@ const LazyStageLayerSlotView = React.lazy(() => import('./stageLayerView'));
  */
 export const FoliumStageLayerSlot: React.FC<{
     slot: FoliumStageSlot;
+    lyricSource?: Pick<VisualizerSharedProps, 'theme' | 'lines' | 'songTitle' | 'lyricColors'>;
     theme: Theme;
     isDaylight: boolean;
     paused: boolean;

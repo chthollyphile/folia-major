@@ -5,7 +5,7 @@ import VisualizerSubtitleOverlay from '@/components/visualizer/VisualizerSubtitl
 import { resolveSubtitleFontSizes } from '@/components/visualizer/subtitleFontSizes';
 import { useVisualizerRuntime } from '@/components/visualizer/runtime';
 import { getLineRenderEndTime } from '@/utils/lyrics/renderHints';
-import { useFoliumStageContext } from './stageContext';
+import { useFoliumLyricColors, useFoliumStageContext } from './stageContext';
 import { FoliumMountHost } from '../../runtime/FoliumMountHost';
 import type { StoredFoliumVisualizer } from './visualizers';
 import { foliumMountName } from '../kinds';
@@ -82,6 +82,7 @@ const FoliumVisualizerStage: React.FC<{
     );
     const ctx = useFoliumStageContext({
         lines: props.lines,
+        lyricColors: useFoliumLyricColors(props),
         currentTime: props.currentTime,
         duration: props.duration ?? 0,
         currentLineIndex: props.currentLineIndex,

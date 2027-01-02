@@ -700,9 +700,6 @@ export default function App() {
         handleThemeGenerationSourceChange,
     } = themeController;
     const startupExperience = useStartupExperienceGate(themeController.needsThemeSourcePrompt);
-    // Folium: publish what is on screen to the main process (runtime snapshot
-    // for main-side mods and the export service).
-    useFoliumHostBridge(theme, isDaylight);
     useFoliumAnimationIntensity(theme, setTheme);
 
     useThemeQuickEditorContext({
@@ -2134,6 +2131,10 @@ export default function App() {
         onBack: navigateBackFromPlayer,
     });
 
+    // Folium: publish what is on screen to the main process (runtime snapshot
+    // for main-side mods and the export service).
+    useFoliumHostBridge(theme, isDaylight, visualizerRendererModel.theme);
+
     const handlePlayerPanelAlbumSelect = useCallback(async (song: SongResult, album: Album) => {
         try {
             const ref = await resolveSongCatalogRef(song as UnifiedSong, 'album', album);
@@ -2893,6 +2894,7 @@ export default function App() {
             {/* Folium `app.overlay` stage layers: above the whole app, inert unless a layer opts in. */}
             <FoliumStageLayerSlot
                 slot="app.overlay"
+                lyricSource={visualizerRendererModel}
                 theme={theme}
                 isDaylight={isDaylight}
                 paused={displayPlayerState !== PlayerState.PLAYING || backgroundLyricHeld}

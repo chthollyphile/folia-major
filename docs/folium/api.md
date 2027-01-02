@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.5**。
+当前契约版本：**Folium 2.6**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -14,7 +14,7 @@
 
 - **客户端入口**：[权限一览](#权限一览) · [FoliumContextKind](#foliumcontextkind) · [FoliumHostInfo](#foliumhostinfo) · [FoliumStorage](#foliumstorage) · [FoliumSecretAccess](#foliumsecretaccess) · [FoliumRpc](#foliumrpc) · [FoliumLogger](#foliumlogger) · [FoliumClientApi](#foliumclientapi) · [FoliumClientModule](#foliumclientmodule)
 - **注册表与条目**：[注册表一览](#注册表一览) · [FoliumVisualizerDef](#foliumvisualizerdef) · [FoliumTuningDef](#foliumtuningdef) · [FoliumCommandContext](#foliumcommandcontext) · [FoliumCommandDef](#foliumcommanddef) · [FoliumBackgroundContext](#foliumbackgroundcontext) · [FoliumBackgroundDef](#foliumbackgrounddef) · [FoliumStageSlot](#foliumstageslot) · [FoliumStageLayerDef](#foliumstagelayerdef) · [FoliumSettingsSectionDef](#foliumsettingssectiondef) · [FoliumPlayerPanelTabDef](#foliumplayerpaneltabdef) · [FoliumHomeTabDef](#foliumhometabdef) · [FoliumProgressContext](#foliumprogresscontext) · [FoliumProgressButtonSlot](#foliumprogressbuttonslot) · [FoliumProgressButtonDef](#foliumprogressbuttondef) · [FoliumProgressLayerDef](#foliumprogresslayerdef) · [FoliumStyleDef](#foliumstyledef) · [FoliumRegistryHandle](#foliumregistryhandle) · [FoliumSettingsSectionHandle](#foliumsettingssectionhandle) · [FoliumRegistry](#foliumregistry) · [FoliumRegistries](#foliumregistries)
-- **宿主容器与上下文**：[FoliumMount](#foliummount) · [FoliumSize](#foliumsize) · [FoliumMountHelpers](#foliummounthelpers) · [FoliumPanelContext](#foliumpanelcontext) · [FoliumSettingsPanelContext](#foliumsettingspanelcontext) · [FoliumClock](#foliumclock) · [FoliumSurface](#foliumsurface) · [FoliumAudioBands](#foliumaudiobands) · [FoliumAudio](#foliumaudio) · [FoliumDisplay](#foliumdisplay) · [FoliumStageContext](#foliumstagecontext)
+- **宿主容器与上下文**：[FoliumMount](#foliummount) · [FoliumSize](#foliumsize) · [FoliumMountHelpers](#foliummounthelpers) · [FoliumPanelContext](#foliumpanelcontext) · [FoliumSettingsPanelContext](#foliumsettingspanelcontext) · [FoliumClock](#foliumclock) · [FoliumSurface](#foliumsurface) · [FoliumAudioBands](#foliumaudiobands) · [FoliumAudio](#foliumaudio) · [FoliumDisplay](#foliumdisplay) · [FoliumLyricColorRange](#foliumlyriccolorrange) · [FoliumLyricWordPaint](#foliumlyricwordpaint) · [FoliumLyricColors](#foliumlyriccolors) · [FoliumStageContext](#foliumstagecontext)
 - **事件**：[事件一览](#事件一览) · [FoliumEventPriority](#foliumeventpriority) · [FoliumPlaybackFailureReason](#foliumplaybackfailurereason) · [FoliumNotificationEvents](#foliumnotificationevents) · [FoliumLyricsTransformEvent](#foliumlyricstransformevent) · [FoliumBeforePlayEvent](#foliumbeforeplayevent) · [FoliumOmniLyricsEvent](#foliumomnilyricsevent) · [FoliumOmniAudioEvent](#foliumomniaudioevent) · [FoliumHookEvents](#foliumhookevents) · [FoliumEventMap](#foliumeventmap) · [FoliumEvents](#foliumevents)
 - **服务**：[FoliumPlaybackService](#foliumplaybackservice) · [FoliumFileHandle](#foliumfilehandle) · [FoliumIconOptions](#foliumiconoptions) · [FoliumUiService](#foliumuiservice) · [FoliumFetchInit](#foliumfetchinit) · [FoliumFetchResponse](#foliumfetchresponse) · [FoliumLyricsService](#foliumlyricsservice) · [FoliumNetService](#foliumnetservice) · [FoliumAccountState](#foliumaccountstate) · [FoliumAccountService](#foliumaccountservice) · [FoliumSongKey](#foliumsongkey) · [FoliumOmniProviderInfo](#foliumomniproviderinfo) · [FoliumOmniPage](#foliumomnipage) · [FoliumSongResolution](#foliumsongresolution) · [FoliumSongDetails](#foliumsongdetails) · [FoliumOmniLyrics](#foliumomnilyrics) · [FoliumCollectionKey](#foliumcollectionkey) · [FoliumCollection](#foliumcollection) · [FoliumOmniErrorCode](#foliumomnierrorcode) · [FoliumOmniService](#foliumomniservice) · [FoliumEqualizerBand](#foliumequalizerband) · [FoliumEqualizerPresetId](#foliumequalizerpresetid) · [FoliumEqualizerCustomId](#foliumequalizercustomid) · [FoliumEqualizerUserMode](#foliumequalizerusermode) · [FoliumEqualizerMode](#foliumequalizermode) · [FoliumEqualizerState](#foliumequalizerstate) · [FoliumEqualizerChangeOrigin](#foliumequalizerchangeorigin) · [FoliumEqualizerRefusal](#foliumequalizerrefusal) · [FoliumEqualizerWriteResult](#foliumequalizerwriteresult) · [FoliumEqualizerService](#foliumequalizerservice) · [FoliumLyricRenderScale](#foliumlyricrenderscale) · [FoliumLyricAntialias](#foliumlyricantialias) · [FoliumLyricRenderQuality](#foliumlyricrenderquality) · [FoliumRenderQualityChangeOrigin](#foliumrenderqualitychangeorigin) · [FoliumRenderQualityRefusal](#foliumrenderqualityrefusal) · [FoliumRenderQualityWriteResult](#foliumrenderqualitywriteresult) · [FoliumVisualizerChangeOrigin](#foliumvisualizerchangeorigin) · [FoliumVisualizerWriteRefusal](#foliumvisualizerwriterefusal) · [FoliumTuningKeyInfo](#foliumtuningkeyinfo) · [FoliumTuningValue](#foliumtuningvalue) · [FoliumVisualizerTuning](#foliumvisualizertuning) · [FoliumBeatEffectSource](#foliumbeateffectsource) · [FoliumBeatEffectPartInfo](#foliumbeateffectpartinfo) · [FoliumBeatEffectInfo](#foliumbeateffectinfo) · [FoliumVisualizerModeInfo](#foliumvisualizermodeinfo) · [FoliumBeatEffectState](#foliumbeateffectstate) · [FoliumSmartBeatMode](#foliumsmartbeatmode) · [FoliumBeatEffectsState](#foliumbeateffectsstate) · [FoliumBeatEffectPatch](#foliumbeateffectpatch) · [FoliumModeWriteResult](#foliummodewriteresult) · [FoliumTuningWriteResult](#foliumtuningwriteresult) · [FoliumBeatEffectsWriteResult](#foliumbeateffectswriteresult) · [FoliumBackgroundInfo](#foliumbackgroundinfo) · [FoliumAnimationIntensity](#foliumanimationintensity) · [FoliumBackgroundWriteResult](#foliumbackgroundwriteresult) · [FoliumAnimationIntensityWriteResult](#foliumanimationintensitywriteresult) · [FoliumSceneInfo](#foliumsceneinfo) · [FoliumSceneWriteResult](#foliumscenewriteresult) · [FoliumBeatAccents](#foliumbeataccents) · [FoliumBeatAnalysis](#foliumbeatanalysis) · [FoliumDrumHits](#foliumdrumhits) · [FoliumVocalEnvelope](#foliumvocalenvelope) · [FoliumAnalysisService](#foliumanalysisservice) · [FoliumVisualizerService](#foliumvisualizerservice)
 - **共享工具**：[FoliumWordSegment](#foliumwordsegment) · [FoliumWordColorRange](#foliumwordcolorrange) · [FoliumLyricsHelpers](#foliumlyricshelpers) · [FoliumThemeInput](#foliumthemeinput) · [FoliumDualThemeInput](#foliumdualthemeinput) · [FoliumDualTheme](#foliumdualtheme) · [FoliumThemeOverride](#foliumthemeoverride) · [FoliumThemeOverrideChangeOrigin](#foliumthemeoverridechangeorigin) · [FoliumThemeRefusal](#foliumthemerefusal) · [FoliumThemeWriteResult](#foliumthemewriteresult) · [FoliumThemeHelpers](#foliumthemehelpers)
@@ -674,12 +674,46 @@ and draws its own reads the subtitle settings here.
 | `isPanelOpen` | `boolean` | The player panel is open. |
 | `visualizerOpacity` | `number` | Lyric layer opacity, 0..1. The host already applies it to the layer a visualizer and the `player.stage.*` layers draw in: do not apply it again, or the content fades twice. |
 
+### FoliumLyricColorRange
+
+Folium 2.6: a painted span of fullText in UTF-16 code units, end exclusive.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly startOffset` | `number` | Inclusive start in the line's fullText. |
+| `readonly endOffset` | `number` | Exclusive end in the line's fullText. |
+| `readonly color` | `string` | Resolved CSS color. |
+
+### FoliumLyricWordPaint
+
+Folium 2.6: paint for one timed word, preserving its timing and geometry.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly color?` | `string` | First painted grapheme, absent when unpainted. |
+| `readonly glyphs?` | `readonly (string \| undefined)[]` | Per-grapheme overrides for mixed words. Undefined entries use the style's default. |
+
+### FoliumLyricColors
+
+Folium 2.6: live, read-only coloring shared with builtin styles, including keywords, manual edits and
+full-song paint. Indices refer to ctx.lines. Results are frozen snapshots. Read again on ctx.onChange,
+including while paused. Unpainted text uses your style's default. No additional permission needed.
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `getColor()` | `(lineIndex: number, offset: number): string \| undefined` | Color at a UTF-16 offset in fullText, undefined for unpainted or out-of-bounds positions. |
+| `getRanges()` | `(lineIndex: number): readonly FoliumLyricColorRange[]` | Ordered non-overlapping spans. Empty for missing lines or absent paint. |
+| `getWordPaint()` | `(lineIndex: number): readonly FoliumLyricWordPaint[]` | In line.words order. Empty for missing lines or absent paint. |
+| `getFragmentColors()` | `(lineIndex: number, fragments: readonly string[]): readonly (string \| undefined)[]` | Split fullText in reading order. One color per fragment, undefined for missing or unmatched text. |
+
+相关：[FoliumLyricColorRange](#foliumlyriccolorrange) · [FoliumLyricWordPaint](#foliumlyricwordpaint)
+
 ### FoliumStageContext
 
 Context for lyric-synced content (visualizers, stage layers). Snapshot fields are fixed for one mount; the
 host remounts only when the lyric data, the song or `staticMode` changes (or the preview line in static
 mode). Everything else is read through getters, and `onChange` fires when the line index, pause, theme,
-subtitle theme, cover, display, settings, surface or duration change, including while paused, when the
+subtitle theme, lyric colors, cover, display, settings, surface or duration change, including while paused, when the
 lyric clock stands still. The time itself comes through `onLyricTime`.
 
 ```ts
@@ -688,6 +722,7 @@ interface FoliumStageContext extends FoliumMountHelpers
 
 | 成员 | 类型 | 说明 |
 | --- | --- | --- |
+| `readonly lyricColors` | `FoliumLyricColors` | Folium 2.6: stable for this mount. Available in previews and export too. |
 | `readonly lines` | `readonly FoliumLine[]` | Lyrics of this song (fixed for the mount). |
 | `readonly song` | `FoliumSong \| null` | This song (fixed for the mount). |
 | `readonly staticMode` | `boolean` | A still preview: draw one frame of `staticLineIndex`, do not animate. |
@@ -713,7 +748,7 @@ interface FoliumStageContext extends FoliumMountHelpers
 | `every()` | `(ms: number, listener: () => void): FoliumDisposer` | 继承自 [FoliumMountHelpers](#foliummounthelpers)。Calls `listener` every `ms` milliseconds. `ms` is at least 16 and at most 2147483647 (the longest a browser timer can wait); for work on every frame use `onFrame`. |
 | `onDispose()` | `(disposer: FoliumDisposer): void` | 继承自 [FoliumMountHelpers](#foliummounthelpers)。Runs `disposer` when the mount ends, after the disposer `mount` returned; at once when the mount has already ended. Returns nothing. |
 
-相关：[FoliumMountHelpers](#foliummounthelpers) · [FoliumLine](#foliumline) · [FoliumSong](#foliumsong) · [FoliumClock](#foliumclock) · [FoliumTheme](#foliumtheme) · [FoliumDisplay](#foliumdisplay) · [FoliumSettingValues](#foliumsettingvalues) · [FoliumSurface](#foliumsurface) · [FoliumPlayerLayout](#foliumplayerlayout) · [FoliumAudio](#foliumaudio) · [FoliumDisposer](#foliumdisposer)
+相关：[FoliumMountHelpers](#foliummounthelpers) · [FoliumLyricColors](#foliumlyriccolors) · [FoliumLine](#foliumline) · [FoliumSong](#foliumsong) · [FoliumClock](#foliumclock) · [FoliumTheme](#foliumtheme) · [FoliumDisplay](#foliumdisplay) · [FoliumSettingValues](#foliumsettingvalues) · [FoliumSurface](#foliumsurface) · [FoliumPlayerLayout](#foliumplayerlayout) · [FoliumAudio](#foliumaudio) · [FoliumDisposer](#foliumdisposer)
 
 ## 事件
 
@@ -2244,7 +2279,7 @@ The current theme, the same fields and meanings as the host `Theme` builtin visu
 | `fontFamilyStack?` | `string[]` | The user's font fallback list. |
 | `fontWeight?` | `number` | For a concrete weight use `folium.theme.resolveFontWeight(theme, fallback)`. |
 | `animationIntensity` | `'calm' \| 'normal' \| 'chaotic'` | How lively animations should be; builtin modes scale motion by it. |
-| `wordColors?` | `{ word: string; color: string }[]` | Keyword colors; match them with `folium.lyrics.buildWordColorRanges` / `resolveWordColor`. |
+| `wordColors?` | `{ word: string; color: string }[]` | Keyword colors. For final stage colors use ctx.lyricColors. Match keywords with `folium.lyrics.buildWordColorRanges` / `resolveWordColor`. |
 | `lyricsIcons?` | `string[]` | Decorative icon names the theme suggests. |
 | `provider?` | `string` | Where the theme came from (e.g. an AI provider). |
 | `description?` | `string` | Theme description. |
@@ -4201,7 +4236,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 5 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 6 })
 ```
 
 ### FoliumId

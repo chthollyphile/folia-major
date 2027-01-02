@@ -88,7 +88,7 @@ const mountStage = (
 /** Only stage-shaped registries need manifest/layout ownership; the shared registry stays generic. */
 export const bindFoliumStageRegistry = <Def extends StageDefinition, Stored>(
     registry: FoliumHostRegistry<Def, Stored>,
-    mod: Pick<ModRuntimeInfo, 'id' | 'experimental'>,
+    mod: Pick<ModRuntimeInfo, 'id' | 'experimental' | 'folium'>,
     context: FoliumContextKind,
 ): FoliumRegistry<Def> => {
     const layoutAllowed = context === 'main' && (mod.experimental ?? []).includes(FOLIUM_EXPERIMENTAL.playerLayout);
@@ -101,6 +101,11 @@ export const bindFoliumStageRegistry = <Def extends StageDefinition, Stored>(
             const isCurrent = () => entry !== null && registry.get(entry.id) === entry;
             const mount: FoliumMount<FoliumStageContext> = (container, base) => {
                 if (!isCurrent()) return;
+                // The Folium 1 track keeps its 1.10 mount surface.
+                if (mod.folium !== 2) {
+                    const { lyricColors: _colors, ...legacy } = base;
+                    base = Object.freeze(legacy) as FoliumStageContext;
+                }
                 return mountStage(render, container, base, layoutAllowed, isCurrent, registry.subscribe);
             };
             const handle = registry.register(mod.id, { ...def, mount });

@@ -347,7 +347,7 @@ Visualizer 消费已解析的 `LyricData` / `Line` / `Word`，不负责解析 `.
 这几处不经过 `VisualizerRenderer`，直接用 registry 的 `render` 画样式本身，要画背景时由样式自己的外壳画：
 
 - 选择器里的小预览图（`preview/LyricStylePicture.tsx`）：不画背景和字幕。
-- `src/mods/export/modExportPage.tsx`（mod 导出页）：自己做 `applyVisualizerTuning`；导出设置的 `backgroundMode` 是 `theme` 时画默认背景，是 `none` 时背景透明。
+- `src/mods/export/modExportPage.tsx`（mod 导出页）：按快照恢复着色设置，等全曲配色和样式首帧就绪后开始采集。自己做 `applyVisualizerTuning`；导出设置的 `backgroundMode` 是 `theme` 时画默认背景，是 `none` 时背景透明。
 - 开发探针 `dev/probes/*.probe.tsx`。
 
 宿主可以提供不同的 `staticMode`、背景、面板和字幕 props，但模式契约仍来自 `definition.ts`。

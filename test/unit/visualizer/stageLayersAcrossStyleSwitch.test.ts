@@ -23,6 +23,8 @@ import { motionValue } from 'framer-motion';
 import VisualizerBackdrop from '@/components/visualizer/VisualizerBackdrop';
 import VisualizerShell from '@/components/visualizer/VisualizerShell';
 import type { VisualizerRegistryEntry, VisualizerSharedProps } from '@/components/visualizer/definition';
+import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { buildLyricColors, mapLyricOffsets } from '@/components/visualizer/lyricColors';
 import { stageLayersRegistry } from '@/mods/folium/registries/stageLayers';
 
 // test/unit/visualizer/stageLayersAcrossStyleSwitch.test.ts
@@ -76,6 +78,29 @@ const settle = () => act(async () => {
 });
 
 describe('stage layers across a style switch', () => {
+    it('keeps the outgoing lyrics painted while the backdrop takes the incoming theme', async () => {
+        const lines = [{ fullText: '月', startTime: 0, endTime: 1, words: [] }];
+        const lyricColors = buildLyricColors(mapLyricOffsets(lines)!, [{ word: '月', color: '#abcdef' }]);
+        const previous = usePlaybackStore.getState().lyrics;
+        usePlaybackStore.setState({ lyrics: { lines } });
+        try {
+            const seen: (string | undefined)[] = [];
+            stageLayersRegistry.register('mod-a', {
+                id: 'handoff', slot: 'player.stage.front',
+                mount: (_, ctx) => { seen.push(ctx.lyricColors.getColor(0, 0)); },
+            });
+            root = createRoot(document.createElement('div'));
+            act(() => root!.render(React.createElement(VisualizerBackdrop, {
+                entry, props: { ...props, lines }, lyricSource: { ...props, lines, lyricColors },
+                children: React.createElement(StyleA),
+            })));
+            await settle();
+            expect(seen).toEqual(['#abcdef']);
+        } finally {
+            act(() => usePlaybackStore.setState({ lyrics: previous }));
+        }
+    });
+
     it('mounts each layer once and keeps it while the style changes', async () => {
         const mounts = { back: 0, front: 0 };
         const unmounts = { back: 0, front: 0 };

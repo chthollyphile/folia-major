@@ -160,6 +160,7 @@ function mountHello(folium, container, ctx) {
 | 把鼠标按键或手势绑成「返回一层」（1.9） | `folium.ui.back()`，返回宿主有没有接 | — | [FoliumUiService](api.md#foliumuiservice)，规范里的「folium.ui.back」 |
 | 读屏幕上的主题、按颜色做主题、把自己的主题盖在歌曲主题上（1.10） | `folium.theme.getCurrent` / `fromColors` / `apply` / `release`，变化看 `theme.overrideChanged` 的 `origin` | 读和 `fromColors` 不需要；`apply`、`release` 需 `theme.write` | [FoliumThemeHelpers](api.md#foliumthemehelpers)，规范里的「folium.theme」 |
 | 替用户切换播放页场景（2.5） | `folium.visualizer.listScenes` / `getScene` / `setScene`，变化看 `visualizer.sceneChanged` 的 `origin` | 读不需要；写需 `visualizer.scene` | [FoliumVisualizerService](api.md#foliumvisualizerservice)，规范里的「场景（2.5）」 |
+| 在歌词动画、舞台图层里跟随宿主的关键词和全曲着色（2.6） | `ctx.lyricColors`，变化时在 `ctx.onChange` 中重读 | 无需额外权限 | [FoliumLyricColors](api.md#foliumlyriccolors)，[示例与旧版兼容](../../mods/README.md#统一歌词着色26) |
 | 读已存下的拍点、鼓点、人声包络，以及实时频段与频谱（2.5） | `folium.analysis.getBeats` / `getDrums` / `getVocalEnvelope`、`folium.audio` | — | [FoliumAnalysisService](api.md#foliumanalysisservice)，规范里的「只读分析与实时音频（2.5）」 |
 | 调用 Omni 还没有的平台专有接口（后备，1.7） | `experimental['platform.raw']`，清单选用 `platform.raw`；`folium.omni` 有的不要用它读 | `platform.<平台>.read`，改动账号的接口另要 `.write` | [FoliumPlatformService](api.md#foliumplatformservice)，规范里的「platform.raw」，`dev/folium/sample-account-console` |
 

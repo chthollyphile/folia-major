@@ -15,12 +15,12 @@ import { useTypographySettingsStore } from '@/stores/useTypographySettingsStore'
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import { audioBands, audioPower, lyricCurrentTime } from '@/stores/motionSignals';
 import { NO_LYRIC_LINES } from '@/utils/lyrics/noLyricLines';
-import type { FoliumStageLayerDef, FoliumStageSlot, FoliumSurface } from '../contract';
+import type { FoliumStageLayerDef, FoliumSurface } from '../contract';
 import { useFoliumRegistryEntries, type FoliumRegistryEntry } from '../../runtime/registry';
-import { useFoliumStageContext, type FoliumStageInputs } from './stageContext';
+import { useFoliumLyricColors, useFoliumStageContext, type FoliumStageInputs } from './stageContext';
 import { FoliumMountHost, foliumThemeVars } from '../../runtime/FoliumMountHost';
 import { toFoliumTheme } from '../dto';
-import { stageLayersRegistry } from './stageLayers';
+import { stageLayersRegistry, type FoliumStageLayerSlot } from './stageLayers';
 import { foliumMountName } from '../kinds';
 
 // src/mods/folium/registries/stageLayerView.tsx
@@ -73,18 +73,20 @@ const useStageLayerDisplay = (): FoliumStageInputs['display'] => {
 
 const FoliumStageLayer: React.FC<{
     entry: FoliumRegistryEntry<FoliumStageLayerDef>;
+    lines: FoliumStageInputs['lines'];
+    lyricColors: FoliumStageInputs['lyricColors'];
     theme: Theme;
     isDaylight: boolean;
     paused: boolean;
-}> = ({ entry, theme, isDaylight, paused }) => {
-    const lyrics = usePlaybackStore(selectDisplayLyrics);
+}> = ({ entry, theme, isDaylight, paused, lines, lyricColors }) => {
     const song = usePlaybackStore(selectDisplaySong);
     const currentLineIndex = usePlaybackStore((state) => state.currentLineIndex);
     const coverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const duration = usePlaybackStore(selectDisplayDuration);
     const display = useStageLayerDisplay();
     const ctx = useFoliumStageContext({
-        lines: lyrics?.lines ?? NO_LYRIC_LINES,
+        lines,
+        lyricColors,
         currentTime: lyricCurrentTime,
         duration: Number.isFinite(duration) ? duration : 0,
         currentLineIndex,
@@ -122,15 +124,14 @@ const FoliumStageLayer: React.FC<{
     );
 };
 
-const FoliumStageLayerSlotView: React.FC<{
-    slot: FoliumStageSlot;
-    theme: Theme;
-    isDaylight: boolean;
-    paused: boolean;
-    className?: string;
-}> = ({ slot, theme, isDaylight, paused, className }) => {
+const FoliumStageLayerSlotView: React.FC<React.ComponentProps<typeof FoliumStageLayerSlot>> = ({
+    slot, lyricSource, theme, isDaylight, paused, className,
+}) => {
     const entries = useFoliumRegistryEntries(stageLayersRegistry);
     const layers = entries.filter((entry) => entry.def.slot === slot).sort(byOrder);
+    const lines = usePlaybackStore(selectDisplayLyrics)?.lines ?? NO_LYRIC_LINES;
+    const songTitle = usePlaybackStore(selectDisplaySong)?.name;
+    const lyricColors = useFoliumLyricColors(lyricSource?.lines === lines ? lyricSource : { lines, songTitle, theme });
     if (layers.length === 0) return null;
     return (
         <div
@@ -139,7 +140,7 @@ const FoliumStageLayerSlotView: React.FC<{
             data-folium-slot={slot}
         >
             {layers.map((entry) => (
-                <FoliumStageLayer key={entry.id} entry={entry} theme={theme} isDaylight={isDaylight} paused={paused} />
+                <FoliumStageLayer key={entry.id} entry={entry} lines={lines} lyricColors={lyricColors} theme={theme} isDaylight={isDaylight} paused={paused} />
             ))}
         </div>
     );

@@ -27,6 +27,35 @@ function readPalette(lines: Line[], input: Request) {
     return promise;
 }
 
+function paletteText(lines: Line[]) {
+    if (!lines.length || lines.length > MAX_LYRIC_UNITS) return '';
+    let length = lines.length - 1;
+    for (const line of lines) if ((length += line.fullText.length) > MAX_LYRIC_UNITS) return '';
+    const text = lines.map(line => line.fullText).join('\n');
+    return text.trim() && !isPureMusicLyricText(text) ? text : '';
+}
+
+const paletteRequest = (lyrics: string, title: string, light?: string, dark?: string, signature?: string): Request | null => lyrics && light && dark ? {
+    song: { lyrics, title, instrumental: false },
+    light: light as `#${string}`, dark: dark as `#${string}`,
+    ...(signature ? { fill: JSON.parse(signature) as Request['fill'] } : {}),
+} : null;
+
+// Offline capture cannot replace keyword-only frames after the full palette arrives.
+export async function prepareLyricColors({ lines, theme, songTitle }: Input) {
+    const prefs = lyricPaintSettings(theme);
+    const request = prefs && prefs.selection !== 'words'
+        ? paletteRequest(paletteText(lines), songTitle?.trim() ?? '', prefs.light, prefs.dark, JSON.stringify(prefs.fill))
+        : null;
+    const result = request && await readPalette(lines, { ...request, chroma: prefs?.chroma }).catch(() => undefined);
+    const paint = result?.starts.length ? result : undefined;
+    if (!paint && !theme.wordColors?.length) return;
+    const offsets = mapLyricOffsets(lines, paint);
+    const side = prefs?.side;
+    const swatches = paint && side ? lyricSwatches(paint, side) : undefined;
+    return offsets && buildLyricColors(offsets, theme.wordColors, swatches, prefs?.percent, side);
+}
+
 // Own only the current song's analysis. The entire style tree shares the result, including during a transition.
 export function useLyricColors(input: Input | null) {
     const lines = input?.lines ?? noLines;
@@ -36,21 +65,11 @@ export function useLyricColors(input: Input | null) {
     const light = prefs?.light;
     const dark = prefs?.dark;
     const enabled = Boolean(light && dark && !lyricColors && prefs.selection !== 'words');
-    const lyrics = useMemo(() => {
-        if (!enabled || !lines.length || lines.length > MAX_LYRIC_UNITS) return '';
-        let length = lines.length - 1;
-        for (const line of lines) if ((length += line.fullText.length) > MAX_LYRIC_UNITS) return '';
-        const text = lines.map(line => line.fullText).join('\n');
-        return text.trim() && !isPureMusicLyricText(text) ? text : '';
-    }, [enabled, lines]);
+    const lyrics = useMemo(() => enabled ? paletteText(lines) : '', [enabled, lines]);
     const title = songTitle?.trim() ?? '';
     // A fresh settings object (including OBS JSON) can describe the same saved keywords on every drag.
     const signature = useMemo(() => JSON.stringify(prefs?.fill), [prefs?.fill]);
-    const request = useMemo(() => lyrics && light && dark ? {
-        song: { lyrics, title, instrumental: false },
-        light: light as `#${string}`, dark: dark as `#${string}`,
-        ...(signature ? { fill: JSON.parse(signature) as Request['fill'] } : {}),
-    } : null, [lyrics, title, light, dark, signature]);
+    const request = useMemo(() => paletteRequest(lyrics, title, light, dark, signature), [lyrics, title, light, dark, signature]);
     // OBS recreates the line objects on each config message. Only a changed model input needs new work.
     const load = useEffectEvent((next: Request) => readPalette(lines, next));
     const [answer, setAnswer] = useState<{ request: typeof request; result: LyricPalette }>();

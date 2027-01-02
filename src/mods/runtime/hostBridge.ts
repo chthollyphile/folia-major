@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Theme } from '@/types';
+import { lyricPaintSettings } from '@/utils/aiThemeDecorations';
 import { PlayerState } from '@/types';
 import {
     usePlaybackStore,
@@ -43,7 +44,7 @@ const toFoliumPlaybackState = (state: PlayerState): FoliumPlaybackState => {
     return 'stopped';
 };
 
-export const useFoliumHostBridge = (theme: Theme, isDaylight: boolean) => {
+export const useFoliumHostBridge = (theme: Theme, isDaylight: boolean, exportTheme = theme) => {
     const song = usePlaybackStore(selectDisplaySong);
     const lyrics = usePlaybackStore(selectDisplayLyrics);
     const playerState = usePlaybackStore(selectDisplayPlayerState);
@@ -187,12 +188,14 @@ export const useFoliumHostBridge = (theme: Theme, isDaylight: boolean) => {
                     lyricData: lyrics ?? null,
                     visualizerMode: visualizerMode ?? null,
                     visualizerTunings,
-                    theme,
+                    theme: exportTheme,
+                    isDaylight,
+                    lyricPaint: lyricPaintSettings(exportTheme),
                     songMeta,
                     foliumParams,
                 },
             });
         }, PUSH_DEBOUNCE_MS);
         return () => window.clearTimeout(timer);
-    }, [song, lyrics, playerState, duration, theme, isDaylight, visualizerMode, visualizerTunings, foliumParams, seekRevision, volume, muted, loopMode]);
+    }, [song, lyrics, playerState, duration, theme, exportTheme, isDaylight, visualizerMode, visualizerTunings, foliumParams, seekRevision, volume, muted, loopMode]);
 };
