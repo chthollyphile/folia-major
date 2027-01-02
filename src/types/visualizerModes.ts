@@ -22,6 +22,7 @@ export const BUILTIN_VISUALIZER_MODES = [
     'miro',
     'nebbia',
     'fume',
+    'glacial',
     'hanabi',
     'lumiere',
     'machi',
