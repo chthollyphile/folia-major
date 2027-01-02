@@ -3,6 +3,7 @@ import {
     getGrid3DCardGeometryKey,
     getGrid3DItemsSignature,
     getGrid3DTargetScrollLeft,
+    getGrid3DWheelTarget,
     getGrid3DWindowRange,
     getGrid3DSliderDisplayName,
     getGrid3DSliderSecondaryText,
@@ -116,29 +117,44 @@ describe('getGrid3DWindowRange', () => {
 });
 
 describe('resolveGrid3DWheelInput', () => {
-    it('keeps small pixel deltas on the trackpad path', () => {
-        expect(resolveGrid3DWheelInput(2.5, 12.25, 0, 1200)).toEqual({
-            delta: 12.25,
-            isDiscreteMouseWheel: false,
-        });
+    const sample = (deltaY: number, timeStamp = 0) => ({ deltaX: 0, deltaY, deltaMode: 0, timeStamp });
+
+    it('waits for an isolated slow notch but keeps continuous gestures on the trackpad path', () => {
+        const first = { delta: 8, target: 1064, timeStamp: 0 };
+        expect(resolveGrid3DWheelInput(sample(8), null).kind).toBe('pending');
+        expect(resolveGrid3DWheelInput(sample(8, 16), first).kind).toBe('scroll');
+        expect(resolveGrid3DWheelInput(sample(12, 50), first).kind).toBe('scroll');
+        expect(resolveGrid3DWheelInput(sample(80, 50), { ...first, target: null }).kind).toBe('scroll');
     });
 
-    it('recognizes and normalizes discrete mouse-wheel input', () => {
-        expect(resolveGrid3DWheelInput(0, 100, 0, 1200)).toEqual({
-            delta: 100,
-            isDiscreteMouseWheel: true,
-        });
-        expect(resolveGrid3DWheelInput(0, 3, 1, 1200)).toEqual({
-            delta: 96,
-            isDiscreteMouseWheel: true,
-        });
+    it('starts moving on the second equal slow notch without waiting for idle', () => {
+        const first = { delta: 15, timeStamp: 0, target: getGrid3DWheelTarget(798, 15, 266, 3458) };
+        const second = resolveGrid3DWheelInput(sample(15, 50), first);
+        expect(second.kind).toBe('step');
+        expect(getGrid3DWheelTarget(first.target, second.delta, 266, 3458)).toBe(1330);
+    });
+
+    it('steps immediately for a large vertical notch or line and page units', () => {
+        expect(resolveGrid3DWheelInput(sample(100), null).kind).toBe('step');
+        expect(resolveGrid3DWheelInput({ ...sample(3), deltaMode: 1 }, null).kind).toBe('step');
+        expect(resolveGrid3DWheelInput({ ...sample(-1), deltaMode: 2 }, null).kind).toBe('step');
     });
 
     it('uses the dominant axis without changing trackpad direction', () => {
-        expect(resolveGrid3DWheelInput(-18, 7, 0, 1200)).toEqual({
-            delta: -18,
-            isDiscreteMouseWheel: false,
-        });
+        expect(resolveGrid3DWheelInput({ ...sample(12.25), deltaX: 2.5 }, null)).toEqual({ kind: 'scroll', delta: 12.25 });
+        expect(resolveGrid3DWheelInput({ ...sample(7), deltaX: -18 }, null)).toEqual({ kind: 'scroll', delta: -18 });
+    });
+});
+
+describe('getGrid3DWheelTarget', () => {
+    it.each([8, 15, 100, 300])('centres the next card for a single delta of %i', delta => {
+        expect(getGrid3DWheelTarget(798, delta, 266, 3458)).toBe(1064);
+    });
+
+    it('uses the actual pitch, recentres from a partial offset and respects both ends', () => {
+        expect(getGrid3DWheelTarget(750, -100, 360, 1440)).toBe(360);
+        expect(getGrid3DWheelTarget(0, -100, 360, 1440)).toBe(0);
+        expect(getGrid3DWheelTarget(1440, 100, 360, 1440)).toBe(1440);
     });
 });
 
