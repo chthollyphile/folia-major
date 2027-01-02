@@ -1114,6 +1114,20 @@ describe('Windows handoff tracking and diagnostics', () => {
         expect(readHarness.procs.map(proc => proc.pid)).toEqual([9001]);
     });
 
+    it('looks once, not repeatedly, for a handoff when stop() itself ended the first process', async () => {
+        const harness = createHandoffHarness([]);
+        const { browser, spawn } = fakeBrowser();
+        browser.kill = vi.fn(() => {
+            harness.clock.ms = START_AT + 500;
+            setImmediate(() => browser.emit('exit', null, 'SIGTERM'));
+            return true;
+        });
+        const run = harness.make(spawn).openSignIn(EDGE, PROFILE);
+        run.stop();
+        await expect(run.closed).resolves.toBe('stopped');
+        expect(harness.execFile).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps tracking when process listing fails repeatedly while known handoff processes are still alive', async () => {
         // 1. openSignIn: listing fails 4 times while PID 5001 is still alive; must not report closed until 5001 actually exits.
         const openHarness = createHandoffHarness([{ pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD }]);
@@ -1162,7 +1176,7 @@ describe('Windows handoff tracking and diagnostics', () => {
         await expect(reading).resolves.toEqual([{ name: 'SAPISID', value: 'ok', domain: '.youtube.com', path: '/' }]);
     });
 
-    it('relists infrequently (~30s) while all tracked PIDs stay alive, relists immediately when any PID exits, and detects close promptly', async () => {
+    it('relists infrequently (~30s) while all tracked PIDs stay alive, does not relist for a helper that exits, and detects close promptly', async () => {
         const harness = createHandoffHarness([
             { pid: 5001, createdAt: START_AT + 20, commandLine: OWN_CMD },
             { pid: 5002, createdAt: START_AT + 25, commandLine: `${OWN_CMD} --type=renderer` },
@@ -1178,7 +1192,7 @@ describe('Windows handoff tracking and diagnostics', () => {
             const elapsed = nowMs - START_AT;
             if (elapsed >= 65_000 && callsAt65s === 0) {
                 callsAt65s = harness.execFile.mock.calls.length;
-                // One of the two tracked PIDs exits -> should trigger an immediate relist on this poll.
+                // A helper process exits while the browser runs on: no listing of its own.
                 callsBeforeOneExit = callsAt65s;
                 harness.procs.splice(1, 1);
             } else if (callsBeforeOneExit > 0 && callsRightAfterOneExit === 0) {
@@ -1192,8 +1206,8 @@ describe('Windows handoff tracking and diagnostics', () => {
         await expect(run.closed).resolves.toBe('closed');
         // Initial discovery (1) + ~2 relists in 65s = at most 4 calls (not 32+).
         expect(callsAt65s).toBeLessThanOrEqual(4);
-        // Immediate relist when one tracked PID exited.
-        expect(callsRightAfterOneExit).toBeGreaterThan(callsBeforeOneExit);
+        // No listing for the helper that exited.
+        expect(callsRightAfterOneExit).toBe(callsBeforeOneExit);
         // Prompt close detection (~0.5-1s after the last process exited).
         expect(harness.clock.ms - closeAt).toBeLessThanOrEqual(1000);
     });

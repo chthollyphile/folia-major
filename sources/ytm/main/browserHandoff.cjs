@@ -10,7 +10,7 @@ const PROCESS_TIME_SKEW_MS = 2000;
 const HANDOFF_DISCOVER_LIMIT_MS = 1500;
 const HANDOFF_DISCOVER_INTERVAL_MS = 250;
 const HANDOFF_DISCOVER_TRIES = 3;
-// 跟踪接管进程存活的轮询间隔与全量重查进程表的间隔（全部存活时约 30 秒复核一次，有 PID 退出则立即重查）。
+// 跟踪接管进程存活的轮询间隔与全量重查进程表的间隔（仍有已知进程存活时约 30 秒复核一次，全部退出则立即重查）。
 const HANDOFF_POLL_MS = 500;
 const READ_HANDOFF_POLL_MS = 200;
 const HANDOFF_RELIST_MS = 30_000;
@@ -19,11 +19,8 @@ const HANDOFF_TRACK_LIMIT_MS = 12 * 60 * 1000;
 // 已知进程均已退出时，允许连续进程列举失败的次数。
 const HANDOFF_LIST_FAILURES = 3;
 
-/** 默认等待函数（unref 避免阻塞进程退出），供未注入自定义 wait 的生产路径统一使用。 */
-const defaultWait = ms => new Promise(resolve => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref?.();
-});
+/** 默认等待函数，供未注入自定义 wait 的生产路径统一使用。等待都有上限且有人 await，所以不 unref。 */
+const defaultWait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 
 /** 返回去掉 `__COMPAT_LAYER`（不区分大小写）的环境浅拷贝，不修改父进程环境对象。 */
 function withoutCompatLayer(sourceEnv) {
@@ -113,7 +110,6 @@ function createWaitSignal(customWait = null) {
                         resolve();
                     };
                     const timer = setTimeout(finish, ms);
-                    timer.unref?.();
                     listeners.add(finish);
                 });
             }
@@ -281,9 +277,9 @@ function createHandoffHelper({ processesNaming, startedOn, kill, now, wait, warn
 
             const currentNow = now();
             if (currentNow < lastRelistAt) lastRelistAt = currentNow;
-            const allAlive = [...activePids].every(processRuns);
-            const needRelist = !allAlive || currentNow - lastRelistAt >= relistMs;
-            if (!needRelist) continue;
+            // 浏览器的辅助进程随页面频繁退出，单个退出不代表关窗：只剔除它，不为它重查进程表。
+            activePids = new Set([...activePids].filter(processRuns));
+            if (activePids.size > 0 && currentNow - lastRelistAt < relistMs) continue;
 
             try {
                 const matched = await listOwned(profileDir, startedAt, { excludePid, knownPids });

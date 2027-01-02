@@ -549,7 +549,8 @@ function createBrowserSignIn({
       firstAliveMs = now() - startedAt;
       if (stopping) {
         if (platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
-          endHandoffAndStop(stopAt ?? now(), true);
+          // Without an exit code it was ended by the kill above, not by handing over: one look is enough.
+          endHandoffAndStop(stopAt ?? now(), firstExitCode !== null);
           return;
         }
         finish('stopped');
@@ -795,7 +796,8 @@ function createBrowserSignIn({
       firstAliveMs = now() - startedAt;
       if (settled) return;
       if ((failure || timedOut) && platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
-        endHandoffAndSettle(stopAt ?? now(), true);
+        // As in openSignIn: no exit code means it was ended here, so one look is enough.
+        endHandoffAndSettle(stopAt ?? now(), firstExitCode !== null);
         return;
       }
       if (cookies || failure || platform !== 'win32' || firstAliveMs >= AT_ONCE_MS) {
