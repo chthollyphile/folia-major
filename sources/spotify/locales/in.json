@@ -9,7 +9,9 @@
         "note": "Pilih Setuju di halaman Spotify yang terbuka di browser",
         "unfinished": "Tidak dikonfirmasi dalam 10 menit",
         "denied": "Pilih Setuju di halaman Spotify",
-        "port": "Port 5588 sudah digunakan"
+        "port": "Tidak dapat mendengarkan port 5588",
+        "portInUse": "Port 5588 sudah digunakan. Tutup program yang memakainya lalu coba lagi",
+        "portDenied": "Port 5588 dicadangkan atau diblokir sistem. Mulai ulang komputer, atau periksa Hyper-V / WSL / Docker dan perangkat lunak keamanan"
     },
     "likedSongs": "Lagu yang Disukai",
     "newReleases": "Rilis baru dari artis yang Anda ikuti",

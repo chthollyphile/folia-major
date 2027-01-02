@@ -2,7 +2,7 @@ import type {
     FoliumSourceAudioQuality, FoliumSourceDef, FoliumSourceLoginMethod, FoliumSourceLoginState, FoliumSourceSearchContext, FoliumSourceSong,
     FoliumSourceUser, FoliumText,
 } from '@folia/folium';
-import { querySpotify, requestSpotify } from './spotifyTransport';
+import { querySpotify, requestSpotify, spotifyReasonOf } from './spotifyTransport';
 import type { SpotifyWireAudio, SpotifyWireLoginStart, SpotifyWireLyrics } from './spotifyTransport';
 import { normalizeSpotifyUser, present, requireSpotifySong, spotifySongOf, spotifyUri } from './spotifyNormalize';
 import type { SpotifyArtistRow, SpotifyTrack } from './spotifyNormalize';
@@ -11,7 +11,7 @@ import { connectSpotifyExplore, spotifyExplore } from './spotifyExplore';
 import { createSpotifyLibrary } from './spotifyLibrary';
 import { spotifyMutations } from './spotifyMutations';
 import { resetSpotifyRecommendations, spotifyRecommendations } from './spotifyRecommendations';
-import { describeSpotifyLoginFailure, spotifyLoginFailure } from './spotifyLoginFailure';
+import { describeSpotifyLoginFailure, spotifyListenErrorCode, spotifyListenNoteKey, spotifyLoginFailure } from './spotifyLoginFailure';
 import { describeSpotifyFailure } from './spotifyFailure';
 import {
     readSpotifyPlaybackMode, spotifyPlaybackMode, spotifyPlaysThroughSoloist, spotifySoloistOffered, spotifySoloistPlayback,
@@ -88,6 +88,8 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
     const sessionSearchWalks = new Map<string, SearchWalk>();
     // The sign-in attempt in progress; the desktop side decides how long it stays open.
     let activeLogin: SpotifyWireLoginStart | null = null;
+    // The system error code from the last `startLogin` loopback listen failure, read by `caseNotes`.
+    let lastListenErrorCode: string | null = null;
 
     // The desktop side asks for pages in the app's language; an album or artist read before the language changed
     // is named in the previous one. A mod is told of no change of language: the mod's own `pageLanguage` text is
@@ -238,10 +240,14 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
                 getLoginTexts: () => ({
                     title: env.text('login.title'),
                     note: env.text('login.note'),
-                    caseNotes: {
-                        'browser-unfinished': env.text('login.unfinished'),
-                        'not-authorized': env.text('login.denied'),
-                        'cannot-listen': env.text('login.port'),
+                    // Read each time the sign-in window draws a failure, so `cannot-listen` reflects
+                    // the system error code of the attempt that just failed.
+                    get caseNotes() {
+                        return {
+                            'browser-unfinished': env.text('login.unfinished'),
+                            'not-authorized': env.text('login.denied'),
+                            'cannot-listen': env.text(spotifyListenNoteKey(lastListenErrorCode)),
+                        };
                     },
                 }),
                 async getLoginStatus() {
@@ -250,6 +256,7 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
                 },
                 async logout() {
                     activeLogin = null;
+                    lastListenErrorCode = null;
                     clearSpotifyCatalogCache();
                     resetSpotifyRecommendations();
                     await requestSpotify('logout');
@@ -264,8 +271,14 @@ export const createSpotifySource = (env: SpotifySourceEnv): FoliumSourceDef => {
                 },
                 // The way picked goes with the sign-in: the desktop side keeps it once Spotify approves.
                 async startLogin(methodId?: string) {
-                    activeLogin = await requestSpotify<SpotifyWireLoginStart>('login_start', methodId ? { method: methodId } : {});
-                    return activeLogin.key;
+                    lastListenErrorCode = null;
+                    try {
+                        activeLogin = await requestSpotify<SpotifyWireLoginStart>('login_start', methodId ? { method: methodId } : {});
+                        return activeLogin.key;
+                    } catch (error) {
+                        lastListenErrorCode = spotifyListenErrorCode(spotifyReasonOf(error));
+                        throw error;
+                    }
                 },
                 async openLoginPage(key: string) { await requestSpotify('login_open', { key }); },
                 // A sign-in that went through may be another account's (a sign-in Spotify stopped accepting

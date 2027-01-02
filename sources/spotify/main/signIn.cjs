@@ -44,6 +44,14 @@ const PAGE_HEADERS = Object.freeze({ 'Content-Type': 'text/html; charset=utf-8',
 // nothing is known.
 const RETURN_REASONS = Object.freeze({ access_denied: 'access-denied', server_error: 'unreachable', temporarily_unavailable: 'asked-to-wait' });
 
+// Only a short system error code (EADDRINUSE, EACCES, …) leaves the main process; never a path or message.
+const SYSTEM_ERROR_CODE = /^[A-Z][A-Z0-9_]{0,31}$/;
+const listenReason = error => (
+  typeof error?.code === 'string' && SYSTEM_ERROR_CODE.test(error.code)
+    ? `cannot-listen:${error.code}`
+    : 'cannot-listen'
+);
+
 const base64url = buffer => buffer.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 function createSpotifySignIn({
@@ -141,7 +149,7 @@ function createSpotifySignIn({
       })}`;
       attempt.server.on('request', (request, response) => answer(attempt, request, response));
       await new Promise((resolve, reject) => {
-        attempt.server.once('error', error => reject(spotifyError('unavailable', 'Spotify sign-in could not listen for the answer', error?.code, 'cannot-listen')));
+        attempt.server.once('error', error => reject(spotifyError('unavailable', 'Spotify sign-in could not listen for the answer', error?.code, listenReason(error))));
         attempt.server.listen(PORT, '127.0.0.1', resolve);
       });
       attempt.timer = setTimeout(() => stopListening(attempt), ATTEMPT_MS);

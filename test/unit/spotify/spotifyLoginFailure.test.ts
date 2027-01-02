@@ -1,9 +1,13 @@
 // @builtin-sources
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n/config';
 import { omni } from '@/services/onlineMusic/omni';
 import type { LoginStep, LoginState } from '@/types/onlineMusic';
+import { formatLoginDiagnosticReport } from '@/services/onlineMusic/login/loginDiagnosticReport';
 import { loginCaseOf, loginFailureFacts } from '@/services/onlineMusic/login/loginFailureCase';
+import { failureNoteKey, failureQuote } from '@/components/login/window/loginView';
+import { spotifyLoginFailure } from '../../../sources/spotify/client/spotifyLoginFailure';
 import { setBuiltinSourceRpc } from '../helpers/builtinSources';
 
 // test/unit/spotify/spotifyLoginFailure.test.ts
@@ -28,13 +32,13 @@ const cipher = { isEncryptionAvailable: () => true, encryptString: (text: string
 // `token` and `account` are what Spotify's token endpoint and its other services answer.
 const issued = () => json({ access_token: 'access-private', refresh_token: 'refresh-private', expires_in: 3600 });
 const desktop = ({
-    listens = true, opens = true, profile = {} as unknown, now = (): number => 1_000_000,
+    listens = true, listenError = { code: 'EADDRINUSE' } as { code?: unknown; message?: string }, opens = true, profile = {} as unknown, now = (): number => 1_000_000,
     token = issued as () => unknown, account = (): unknown => json(profile),
 } = {}) => {
     const handlers: Record<string, (...args: any[]) => void> = {};
     const server: any = {
         on: (event: string, handler: (...args: any[]) => void) => { handlers[event] = handler; return server; },
-        listen: (_port: number, _host: string, done: () => void) => (listens ? done() : handlers.error({ code: 'EADDRINUSE' })),
+        listen: (_port: number, _host: string, done: () => void) => (listens ? done() : handlers.error(listenError)),
         close: () => { },
     };
     server.once = server.on;
@@ -88,11 +92,59 @@ afterEach(() => {
 });
 
 describe('Spotify', () => {
-    it('cannot-listen: another program holds the port the answer comes back to', async () => {
-        desktop({ listens: false });
-        expect(await thrown('start', () => omni.startLogin('spotify'))).toMatchObject({
-            id: 'cannot-listen', mainCode: 'cannot-listen', errorCode: 'unavailable',
+    it.each([
+        [{ code: 'EADDRINUSE' }, 'cannot-listen:EADDRINUSE', 'folium-mod/spotify:login.portInUse'],
+        [{ code: 'EACCES' }, 'cannot-listen:EACCES', 'folium-mod/spotify:login.portDenied'],
+        [{ code: 'EADDRNOTAVAIL' }, 'cannot-listen:EADDRNOTAVAIL', 'folium-mod/spotify:login.port'],
+        [{}, 'cannot-listen', 'folium-mod/spotify:login.port'],
+    ])('cannot-listen (%o): reports %s and shows %s', async (listenError, mainCode, noteKey) => {
+        desktop({ listens: false, listenError });
+        // The sign-in window takes the texts before `startLogin` runs and reads `caseNotes` again on failure.
+        const texts = omni.getLoginTexts('spotify');
+        const failed = await thrown('start', () => omni.startLogin('spotify'));
+        expect(failed).toMatchObject({ id: 'cannot-listen', mainCode, errorCode: 'unavailable' });
+
+        const loginFailure = { case: loginCaseOf(failed), facts: failed, at: 1_000_000 };
+        expect(failureNoteKey(loginFailure, texts?.caseNotes)).toBe(noteKey);
+        expect(failureQuote(loginFailure, null)).toBeUndefined();
+
+        const report = formatLoginDiagnosticReport({
+            generatedAt: 1_000_000,
+            appVersion: '0.8.6',
+            userAgent: 'test',
+            providerId: 'spotify',
+            methodId: 'standard',
+            failure: 'start-error',
+            loginFailure,
+            timeline: [],
+            providerLines: [],
         });
+        expect(report).toContain('case: cannot-listen (kind D)');
+        expect(report).toContain(`mainCode=${mainCode}`);
+    });
+
+    it('cannot-listen: drops non-code values from the listener error and resets the note on the next attempt', async () => {
+        desktop({ listens: false, listenError: { code: 'EACCES' } });
+        const texts = omni.getLoginTexts('spotify');
+        await thrown('start', () => omni.startLogin('spotify'));
+        expect(texts?.caseNotes?.['cannot-listen']).toBe('folium-mod/spotify:login.portDenied');
+
+        desktop({ listens: false, listenError: { code: 'EACCES C:\\Users\\secret\\file.sock', message: 'listen EACCES C:\\Users\\secret\\file.sock' } });
+        const failed = await thrown('start', () => omni.startLogin('spotify'));
+        expect(failed).toMatchObject({ id: 'cannot-listen', mainCode: 'cannot-listen', errorCode: 'unavailable' });
+        expect(JSON.stringify(failed)).not.toContain('secret');
+        expect(texts?.caseNotes?.['cannot-listen']).toBe('folium-mod/spotify:login.port');
+
+        // Client-side sanitization also strips non-code suffixes from `cannot-listen:*`.
+        expect(spotifyLoginFailure('cannot-listen:EACCES /tmp/x')).toEqual({ mainCode: 'cannot-listen', case: 'cannot-listen' });
+
+        // All three port notes exist and are distinct across every locale file of the mod.
+        for (const language of ['zh-CN', 'en', 'in', 'vi']) {
+            const textsInLang = ['login.port', 'login.portInUse', 'login.portDenied']
+                .map(path => i18n.getResource(language, 'folium-mod/spotify', path));
+            expect(textsInLang.every(value => typeof value === 'string' && value.length > 0), language).toBe(true);
+            expect(new Set(textsInLang).size, language).toBe(3);
+        }
     });
 
     it('browser-not-opened: the system would not open Spotify\'s page', async () => {
