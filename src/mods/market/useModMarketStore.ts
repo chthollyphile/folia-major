@@ -146,6 +146,10 @@ export const useModMarketStore = create<ModMarketState>((set, get) => ({
                 : { ...state.progress, [modId]: { id: modId, phase: 'error' as const, error: answer.error } };
             return { progress, updateCount: countUpdates(state.catalog, useModsStore.getState().mods) };
         });
+        // The main process may have read a newer catalog during the install (the mod was delisted or relisted since
+        // the one shown here): take it over, so the list stops offering, or stops warning about, this mod.
+        const shownDelisted = get().catalog?.delisted?.some((entry) => entry.id === modId) ?? false;
+        if (answer.ok ? shownDelisted : answer.error === 'market-mod-delisted' && !shownDelisted) await get().load();
         return answer;
     },
 

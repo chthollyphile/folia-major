@@ -440,6 +440,21 @@ describe('the merged list', () => {
             await useModMarketStore.getState().load({ force: true });
             expect(useModMarketStore.getState().progress['cloud-cache']).toBeUndefined();
             expect(useModMarketStore.getState().updateCount).toBe(1);
+
+            // Delisted again while this window still shows the mod with an update: a refused install takes over
+            // the catalog the main process has just read.
+            currentCatalog = delistedCatalog;
+            await useModMarketStore.getState().install('cloud-cache');
+            expect(useModMarketStore.getState().catalog).toBe(delistedCatalog);
+            expect(useModMarketStore.getState().updateCount).toBe(0);
+            expect(useModMarketStore.getState().progress['cloud-cache']).toMatchObject({ phase: 'error', error: 'market-mod-delisted' });
+
+            // Relisted, and installed from the newer catalog: the notice goes with the old one.
+            currentCatalog = relistedCatalog;
+            vi.mocked((await import('@/mods/ipc')).installFromMarket).mockResolvedValueOnce({ ok: true, mods: [] });
+            await useModMarketStore.getState().install('cloud-cache');
+            expect(useModMarketStore.getState().catalog).toBe(relistedCatalog);
+            expect(useModMarketStore.getState().progress['cloud-cache']).toBeUndefined();
         } finally {
             vi.doUnmock('@/mods/useModsStore');
             vi.doUnmock('@/mods/ipc');
