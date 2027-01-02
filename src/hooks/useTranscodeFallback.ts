@@ -26,6 +26,7 @@ type UseTranscodeFallbackParams = {
     getRecoveryTarget: (element: HTMLAudioElement) => PlaybackRecoveryTarget | null;
     replaceRecoverySource: (element: HTMLAudioElement, failedSource: string, nextSource: string) => boolean;
     clearFailedWarmSource: (element: HTMLAudioElement, failedSource: string) => void;
+    isTransitionAudible: () => boolean;
     abortTransition: () => void;
     handleTailEnded: () => void;
     skipAfterPlaybackFailure: () => void;
@@ -40,11 +41,13 @@ export function useTranscodeFallback({
     getRecoveryTarget,
     replaceRecoverySource,
     clearFailedWarmSource,
+    isTransitionAudible,
     abortTransition,
     handleTailEnded,
     skipAfterPlaybackFailure,
 }: UseTranscodeFallbackParams) {
     const enabled = useAudioSettingsStore(state => state.enableTranscodeFallback);
+    const seekCopyRef = useRef<{ original: string; url: string } | null>(null);
     const generationRef = useRef(0);
     const activeRequestsRef = useRef(new Map<string, string>());
     // Keyed by the song's source revision rather than by the media element: the automix arming
@@ -53,6 +56,8 @@ export function useTranscodeFallback({
     const failedRepresentationsRef = useRef(new Set<string>());
 
     useEffect(() => {
+        const copy = seekCopyRef.current;
+        if (copy && audioSrc !== copy.url && audioSrc !== copy.original) seekCopyRef.current = null;
         generationRef.current += 1;
         activeRequestsRef.current.forEach(cancelPlayableTranscode);
         activeRequestsRef.current.clear();
@@ -63,7 +68,54 @@ export function useTranscodeFallback({
         activeRequestsRef.current.clear();
     }, []);
 
-    return useCallback((element: HTMLAudioElement): boolean => {
+    // Chromium 跳转 MP3 后，声音可能与 currentTime 错位。跳转后才请求副本，失败时继续播放原文件。
+    // MP3 seeks can drift from currentTime in Chromium (#1285). Request a copy only after a seek
+    // and keep playing the original if conversion fails.
+    const handleMp3Seek = async (element: HTMLAudioElement, isExportRunning: () => boolean) => {
+        const source = element.currentSrc;
+        if (!enabled || !window.electron?.requestTranscodeFallback || !source.startsWith('blob:')) return;
+
+        const key = `seek:${source}`;
+        const requests = activeRequestsRef.current;
+        if (seekCopyRef.current?.original === source || requests.has(key)) return;
+
+        const getActiveSeekSong = () => {
+            if (element.currentTime <= 0 || isTransitionAudible() || isExportRunning()) return null;
+            const target = getRecoveryTarget(element);
+            return target?.role === 'active' ? target.song : null;
+        };
+        const song = getActiveSeekSong();
+        if (!song || !('localRef' in song) || !song.localRef || !isLocalPlaybackSong(song)) return;
+        const local = localSongs.find(item => item.id === song.localRef.songId);
+        if (!local || !/\.mp3$/i.test(local.fileName)) return;
+
+        const { requestId, result } = startPlayableTranscode(song, source, [local], 'playback');
+        requests.set(key, requestId);
+        const { ok, representation: copy } = await result;
+        if (requests.get(key) !== requestId) return;
+        requests.delete(key);
+        if (!ok || !copy || copy.sourceRevision !== song.playbackSourceRevision) return;
+
+        // 转码期间用户可能已切歌或开始导出。
+        // The user may have changed tracks or started an export during conversion.
+        const state = usePlaybackStore.getState();
+        if (state.audioSrc !== source || state.playbackRoute !== 'web') return;
+        if (state.currentSong?.playbackSourceRevision !== copy.sourceRevision) return;
+        if (!getActiveSeekSong() || element.ended || element.error || element.seeking) return;
+
+        const resumeAt = element.currentTime;
+        const autoplay = state.isLoadingToPlay
+            ? shouldAutoPlayRef.current
+            : !element.paused && state.playerState !== PlayerState.PAUSED;
+        // 只在本次播放中使用副本，避免重播时引用已清理的缓存。
+        // Use the copy only for this play so replay never depends on an evicted file.
+        if (!replaceRecoverySource(element, source, copy.url)) return;
+        seekCopyRef.current = { original: source, url: copy.url };
+        pendingResumeTimeRef.current = resumeAt;
+        shouldAutoPlayRef.current = autoplay;
+    };
+
+    const handleTranscodeFallback = useCallback((element: HTMLAudioElement): boolean => {
         const failedSource = element.currentSrc || element.getAttribute('src') || '';
         const classification = classifyMediaElementFailure(element.error, failedSource);
         const target = getRecoveryTarget(element);
@@ -71,6 +123,24 @@ export function useTranscodeFallback({
 
         if (target.role === 'tail') {
             handleTailEnded();
+            return true;
+        }
+
+        const resumeAt = Math.max(0, element.currentTime || currentTime.get());
+        const wantsPlayback = target.role === 'active' && (
+            (!element.paused && !element.ended)
+            || usePlaybackStore.getState().playerState === PlayerState.PLAYING
+            || shouldAutoPlayRef.current
+        );
+
+        // 清缓存后分段读取可能失败。回退到原文件，避免续播时再次触发转码。
+        // Clearing the cache can break a later Range request. Fall back to the original
+        // without triggering another conversion on resume.
+        const copy = seekCopyRef.current;
+        if (target.role === 'active' && copy?.url === failedSource && usePlaybackStore.getState().audioSrc === failedSource) {
+            if (!replaceRecoverySource(element, failedSource, copy.original)) return false;
+            pendingResumeTimeRef.current ??= resumeAt;
+            shouldAutoPlayRef.current = wantsPlayback;
             return true;
         }
 
@@ -103,13 +173,6 @@ export function useTranscodeFallback({
         }
 
         const generation = generationRef.current;
-        const resumeAt = Math.max(0, element.currentTime || currentTime.get());
-        const wantsPlayback = target.role === 'active' && (
-            (!element.paused && !element.ended)
-            || usePlaybackStore.getState().playerState === PlayerState.PLAYING
-            || shouldAutoPlayRef.current
-        );
-
         if (target.role === 'active') abortTransition();
         setStatusMessage({ type: 'info', text: i18n.t('status.transcodeFallbackStarting') });
 
@@ -186,4 +249,13 @@ export function useTranscodeFallback({
         shouldAutoPlayRef,
         skipAfterPlaybackFailure,
     ]);
+
+    // 换源后、元数据加载前，用户的新跳转优先于原续播位置。
+    // A seek before loadedmetadata overrides the pending resume position.
+    const seekTo = useCallback((element: HTMLAudioElement, time: number) => {
+        if (pendingResumeTimeRef.current !== null) pendingResumeTimeRef.current = time;
+        element.currentTime = time;
+    }, [pendingResumeTimeRef]);
+
+    return { handleTranscodeFallback, handleMp3Seek, seekTo };
 }

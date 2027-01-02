@@ -511,6 +511,7 @@ export const useElectronVideoExportController = ({
 
     return {
         exportState,
+        isExportRunning: () => runningRef.current,
         handleExportCommand,
     };
 };

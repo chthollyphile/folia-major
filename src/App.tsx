@@ -1330,7 +1330,7 @@ export default function App() {
         isTransitionAudible: automix.isTransitionAudible,
     });
 
-    const handleTranscodeFallback = useTranscodeFallback({
+    const { handleTranscodeFallback, handleMp3Seek, seekTo } = useTranscodeFallback({
         audioSrc,
         localSongs,
         currentTime,
@@ -1338,6 +1338,7 @@ export default function App() {
         shouldAutoPlayRef: shouldAutoPlay,
         getRecoveryTarget: automix.getRecoveryTarget,
         replaceRecoverySource: automix.replaceRecoverySource,
+        isTransitionAudible: automix.isTransitionAudible,
         clearFailedWarmSource: automix.clearFailedWarmSource,
         abortTransition: automix.abortTransition,
         handleTailEnded: automix.handleTailEnded,
@@ -1439,6 +1440,7 @@ export default function App() {
 
     const {
         exportState,
+        isExportRunning,
         handleExportCommand,
     } = useElectronVideoExportController({
         isElectronWindow,
@@ -2050,14 +2052,14 @@ export default function App() {
         // (a session restore): a seek starts it at that position, as it resumes a deck on the web route.
         if (seekExternalSongIfNotLoaded(time, latestPlaySongRef.current)) return;
         if (audioRef.current) {
-            audioRef.current.currentTime = time;
+            seekTo(audioRef.current, time);
             if (audioRef.current.paused) {
                 void audioRef.current.play();
                 setPlayerState(PlayerState.PLAYING);
             }
             void publishStagePlayerPlaybackUpdate();
         }
-    }, [publishStagePlayerPlaybackUpdate]);
+    }, [publishStagePlayerPlaybackUpdate, seekTo]);
 
     const handleMonetLyricLineSeek = useCallback((lyricTimeSec: number) => {
         if (isNowPlayingControlDisabled) {
@@ -2580,6 +2582,7 @@ export default function App() {
             }}
             onSeeked={(e) => {
                 if (isHifiRoute()) return;
+                void handleMp3Seek(e.currentTarget, isExportRunning);
                 // Same split as onTimeUpdate: whichever deck the bar is showing is the one a seek
                 // on it has to be reflected from.
                 const isActive = automix.isActiveDeck(e.currentTarget);

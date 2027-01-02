@@ -53,6 +53,9 @@ export const cachePlayedTrackAssets = async (
     coverUrl?: string | null,
 ): Promise<PlayedTrackCacheResult> => {
     if (!song) return NOTHING_WRITTEN;
+    // 本地转码副本已有专用缓存，无需再写入媒体缓存。
+    // Local transcodes have their own cache. Avoid storing them again in the media cache.
+    if (src?.startsWith('folia-transcode:') && getPlaybackSourceRef(song).kind === 'local') return NOTHING_WRITTEN;
 
     const result: PlayedTrackCacheResult = { audio: false, cover: false };
 
