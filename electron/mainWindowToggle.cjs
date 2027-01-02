@@ -153,7 +153,11 @@ function createMacFullScreenHideDeferrer({
         return true;
     };
 
-    return { defer, cancel };
+    // macOS clears the full screen flag before the exit animation ends and `leave-full-screen` fires,
+    // so a window already being waited for counts as full screen until then.
+    const mustWait = (win) => pending?.win === win || win.isFullScreen();
+
+    return { cancel, defer, mustWait };
 }
 
 module.exports = {

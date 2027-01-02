@@ -3221,6 +3221,9 @@ function focusMainWindow() {
     return;
   }
 
+  // Asked for after a hide that still waits for macOS to leave full screen: that hide is off.
+  macFullScreenHideDeferrer.cancel();
+
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
   }
@@ -3238,6 +3241,8 @@ function hideMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return false;
   }
+
+  macFullScreenHideDeferrer.cancel();
 
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
@@ -6677,6 +6682,7 @@ app.on('window-all-closed', () => {
 let isQuitHeldForAccounts = false;
 
 app.on('before-quit', (event) => {
+  macFullScreenHideDeferrer.cancel();
   // Work of a source mod that must not be cut off (its api.onBeforeQuit, through modSystem.prepareQuit): a
   // token renewal whose answer is not stored yet, as the next run may not be able to use the token it
   // replaces; a web sign-in under way, whose ended browser leaves a folder holding a whole sign-in session
@@ -7517,7 +7523,7 @@ ipcMain.handle('window-toggle-visibility', firstParty('window-toggle-visibility'
   }
 
   if (action === 'hide' || action === 'minimize') {
-    if (process.platform === 'darwin' && mainWindow.isFullScreen()) {
+    if (process.platform === 'darwin' && macFullScreenHideDeferrer.mustWait(mainWindow)) {
       return macFullScreenHideDeferrer.defer(mainWindow, action);
     }
     macFullScreenHideDeferrer.cancel();
@@ -7928,7 +7934,6 @@ ipcMain.handle('global-shortcuts-set', (event, accelerators) => {
 });
 
 app.on('will-quit', () => {
-  macFullScreenHideDeferrer.cancel();
   stageApi.dispose();
   globalShortcutController?.dispose();
   hifiSession.killSync();

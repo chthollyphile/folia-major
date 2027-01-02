@@ -38,7 +38,7 @@ const {
         timeoutMs?: number;
         setTimeoutFn?: typeof setTimeout;
         clearTimeoutFn?: typeof clearTimeout;
-    }) => { defer: (win: FakeWindow, action: 'hide' | 'minimize') => boolean; cancel: () => void };
+    }) => { defer: (win: FakeWindow, action: 'hide' | 'minimize') => boolean; cancel: () => void; mustWait: (win: FakeWindow) => boolean };
     isSkipTaskbarEffective: (options?: { platform?: string; ozonePlatform?: string; env?: Record<string, string> }) => boolean;
     resolveMainWindowToggle: (state: State) => 'none' | 'show' | 'hide' | 'minimize';
 };
@@ -178,6 +178,26 @@ describe('createMacFullScreenHideDeferrer', () => {
         win.emit('leave-full-screen');
         expect(performAction).toHaveBeenCalledTimes(1);
         expect(performAction).toHaveBeenCalledWith('minimize', win);
+    });
+
+    it('keeps waiting for leave-full-screen after the full screen flag has already cleared', () => {
+        const win = createFakeWindow();
+        const other = createFakeWindow();
+        other.fullScreen = false;
+        const deferrer = createMacFullScreenHideDeferrer({
+            getWindow: () => win,
+            isWallpaperMode: () => false,
+            performAction: vi.fn(),
+        });
+
+        expect(deferrer.mustWait(win)).toBe(true);
+        deferrer.defer(win, 'hide');
+        expect(win.fullScreen).toBe(false);
+        expect(deferrer.mustWait(win)).toBe(true);
+        expect(deferrer.mustWait(other)).toBe(false);
+
+        win.emit('leave-full-screen');
+        expect(deferrer.mustWait(win)).toBe(false);
     });
 
     it('cleans up and skips the action when the window closes or is destroyed while waiting', () => {
