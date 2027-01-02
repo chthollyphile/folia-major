@@ -94,6 +94,13 @@ http {
             try_files $uri =404;
         }
 
+        location /assets/ {
+            gzip_static on;
+            gzip_vary on;
+            gzip_proxied any;
+            try_files $uri $uri/ /index.html;
+        }
+
         location / {
             try_files $uri $uri/ /index.html;
         }
