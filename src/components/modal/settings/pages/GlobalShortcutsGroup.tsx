@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -91,6 +91,45 @@ export const GlobalShortcutsGroup: React.FC = () => {
         })),
     ], [commandTitle, modCommands, t]);
 
+    // Stable per-row keys kept locally so removing a row does not shift KeyCapture listening/error
+    // state onto the next row, without changing the stored binding array shape.
+    const [rowKeys, setRowKeys] = useState(() => ({
+        ids: bindings.map((_, index) => index),
+        next: bindings.length,
+    }));
+    let resolvedRowIds = rowKeys.ids;
+    if (resolvedRowIds.length !== bindings.length) {
+        const delta = bindings.length - resolvedRowIds.length;
+        const nextIds = delta < 0
+            ? resolvedRowIds.slice(0, bindings.length)
+            : [...resolvedRowIds, ...Array.from({ length: delta }, (_, offset) => rowKeys.next + offset)];
+        const nextCounter = delta > 0 ? rowKeys.next + delta : rowKeys.next;
+        setRowKeys({ ids: nextIds, next: nextCounter });
+        resolvedRowIds = nextIds;
+    }
+
+    const handleAddBinding = useCallback(() => {
+        if (bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS) {
+            return;
+        }
+        setRowKeys(current => (current.ids.length >= GLOBAL_SHORTCUT_MAX_SLOTS ? current : {
+            ids: [...current.ids, current.next],
+            next: current.next + 1,
+        }));
+        addBinding();
+    }, [addBinding, bindings.length]);
+
+    const handleRemoveBinding = useCallback((slot: number) => {
+        if (bindings.length <= 1 || slot < 0 || slot >= bindings.length) {
+            return;
+        }
+        setRowKeys(current => (current.ids.length <= 1 ? current : {
+            ids: current.ids.filter((_, index) => index !== slot),
+            next: current.next,
+        }));
+        removeBinding(slot);
+    }, [bindings.length, removeBinding]);
+
     // One validator per slot, so a combination is refused against the others.
     const validators = useMemo(() => bindings.map((_, slot) => (chord: string): string | null => {
         const { key, modifiers } = parseGlobalShortcutChord(chord);
@@ -152,7 +191,7 @@ export const GlobalShortcutsGroup: React.FC = () => {
                     : commandOptions;
                 return (
                     <Row
-                        key={slot}
+                        key={resolvedRowIds[slot]}
                         sub
                         label={t('options.globalShortcutSlot', { index: slot + 1 })}
                         below={below}
@@ -183,13 +222,13 @@ export const GlobalShortcutsGroup: React.FC = () => {
                             />
                         </div>
                         {bindings.length > 1 && (
-                            <Button variant="quiet" icon={Trash2} tip={t('options.globalShortcutRemove')} onClick={() => removeBinding(slot)} />
+                            <Button variant="quiet" icon={Trash2} tip={t('options.globalShortcutRemove')} onClick={() => handleRemoveBinding(slot)} />
                         )}
                     </Row>
                 );
             })}
             <Row sub>
-                <Button icon={Plus} onClick={addBinding} disabled={bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS}>
+                <Button icon={Plus} onClick={handleAddBinding} disabled={bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS}>
                     {bindings.length >= GLOBAL_SHORTCUT_MAX_SLOTS
                         ? t('options.globalShortcutLimit', { max: GLOBAL_SHORTCUT_MAX_SLOTS })
                         : t('options.globalShortcutAdd')}

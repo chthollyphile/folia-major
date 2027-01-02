@@ -417,6 +417,36 @@ export const PORTAL_GLOBAL_SHORTCUTS: ReadonlyArray<ActiveGlobalShortcut> = ([
     ['w', 'desktop-toggle-main-window'],
 ] as const).map(([key, commandId], slot) => ({ slot, accelerator: toGlobalShortcutAccelerator(key), commandId }));
 
+/** Commands that flip window visibility instead of repeating while a key is held. */
+export const HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS: ReadonlySet<string> = new Set([
+    'desktop-toggle-main-window',
+]);
+
+/** Longer than the wait before a held key starts repeating (Windows: half a second unless changed). */
+export const GLOBAL_SHORTCUT_HELD_KEY_GAP_MS = 600;
+
+/**
+ * Tells a new press from a held key, tracked per accelerator so switching to a second shortcut is
+ * never swallowed by the first. Callers pass the monotonic timestamp captured when the main process
+ * received the key (`performance.now()`), so triggers bunched up by background throttling still keep
+ * their real spacing; falls back to the local monotonic clock when absent.
+ */
+export const createGlobalShortcutHeldKeyGate = ({
+    now = () => performance.now(),
+    gapMs = GLOBAL_SHORTCUT_HELD_KEY_GAP_MS,
+}: {
+    now?: () => number;
+    gapMs?: number;
+} = {}) => {
+    const lastByAccelerator = new Map<string, number>();
+    return (accelerator: string, triggeredAt?: number): boolean => {
+        const time = typeof triggeredAt === 'number' && Number.isFinite(triggeredAt) ? triggeredAt : now();
+        const last = lastByAccelerator.get(accelerator);
+        lastByAccelerator.set(accelerator, time);
+        return last === undefined || time - last >= gapMs;
+    };
+};
+
 /**
  * The command a pressed accelerator runs, or null when no current binding has it. The command is
  * checked again against `modCommandIds` as of the press: a mod command unregistered since the
@@ -429,6 +459,28 @@ export const commandForGlobalShortcut = (
 ): string | null => {
     const commandId = active.find(shortcut => shortcut.accelerator === accelerator)?.commandId ?? null;
     return commandId && isGlobalShortcutCommand(commandId, modCommandIds) ? commandId : null;
+};
+
+/**
+ * Resolves a global shortcut trigger and gates held-key repeats only for commands in
+ * `HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS`, returning the command id to execute or null when
+ * unbound or swallowed as a held repeat.
+ */
+export const resolveTriggeredGlobalShortcutCommand = (
+    active: ReadonlyArray<ActiveGlobalShortcut>,
+    accelerator: string,
+    triggeredAt: number | undefined,
+    isNewPress: (accelerator: string, triggeredAt?: number) => boolean,
+    modCommandIds: ReadonlySet<string> = NO_MOD_GLOBAL_SHORTCUT_COMMANDS,
+): string | null => {
+    const commandId = commandForGlobalShortcut(active, accelerator, modCommandIds);
+    if (!commandId) {
+        return null;
+    }
+    if (HELD_KEY_GATED_GLOBAL_SHORTCUT_COMMANDS.has(commandId) && !isNewPress(accelerator, triggeredAt)) {
+        return null;
+    }
+    return commandId;
 };
 
 /**

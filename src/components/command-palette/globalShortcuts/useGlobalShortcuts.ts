@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInteractionSettingsStore } from '../../../stores/useInteractionSettingsStore';
 import { getFoliumGlobalShortcutCommandIds, useFoliumGlobalShortcutCommandIds } from '../../../mods/folium/registries/globalShortcutCommands';
-import { commandForGlobalShortcut, PORTAL_GLOBAL_SHORTCUTS, resolveActiveGlobalShortcuts, type ActiveGlobalShortcut } from './globalShortcutRules';
+import {
+    createGlobalShortcutHeldKeyGate,
+    PORTAL_GLOBAL_SHORTCUTS,
+    resolveActiveGlobalShortcuts,
+    resolveTriggeredGlobalShortcutCommand,
+    type ActiveGlobalShortcut,
+} from './globalShortcutRules';
 import { useGlobalShortcutStatusStore, type GlobalShortcutBackend } from './globalShortcutStatusStore';
 
 // src/components/command-palette/globalShortcuts/useGlobalShortcuts.ts
@@ -73,11 +79,20 @@ export const useGlobalShortcuts = (runCommand: (commandId: string) => void) => {
         };
     }, [accelerators, backend]);
 
-    useEffect(() => window.electron?.onGlobalShortcut?.((accelerator) => {
-        // The mod commands as of the press, not of the last render: a mod may have just stopped.
-        const commandId = commandForGlobalShortcut(activeRef.current, accelerator, getFoliumGlobalShortcutCommandIds());
-        if (commandId) {
-            runCommandRef.current(commandId);
-        }
-    }), []);
+    useEffect(() => {
+        const isNewPress = createGlobalShortcutHeldKeyGate();
+        return window.electron?.onGlobalShortcut?.((accelerator, triggeredAt) => {
+            // The mod commands as of the press, not of the last render: a mod may have just stopped.
+            const commandId = resolveTriggeredGlobalShortcutCommand(
+                activeRef.current,
+                accelerator,
+                triggeredAt,
+                isNewPress,
+                getFoliumGlobalShortcutCommandIds(),
+            );
+            if (commandId) {
+                runCommandRef.current(commandId);
+            }
+        });
+    }, []);
 };

@@ -312,7 +312,7 @@ contextBridge.exposeInMainWorld('electron', {
     getGlobalShortcutBackend: () => ipcRenderer.invoke('global-shortcuts-backend'),
     setGlobalShortcuts: (accelerators) => ipcRenderer.invoke('global-shortcuts-set', accelerators),
     onGlobalShortcut: (callback) => {
-        const listener = (_event, accelerator) => callback(accelerator);
+        const listener = (_event, accelerator, triggeredAt) => callback(accelerator, triggeredAt);
         ipcRenderer.on('global-shortcut-triggered', listener);
         return () => ipcRenderer.removeListener('global-shortcut-triggered', listener);
     },

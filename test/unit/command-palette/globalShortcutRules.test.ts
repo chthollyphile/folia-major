@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_PALETTE_COMMANDS } from '../../../src/components/command-palette/commandRegistry';
 import {
     commandForGlobalShortcut,
+    createGlobalShortcutHeldKeyGate,
     formatGlobalShortcutPart,
     GLOBAL_SHORTCUT_COMMAND_IDS,
     globalShortcutKeyLabels,
@@ -15,6 +16,7 @@ import {
     readGlobalShortcutKey,
     refuseGlobalShortcutChord,
     resolveActiveGlobalShortcuts,
+    resolveTriggeredGlobalShortcutCommand,
     toGlobalShortcutAccelerator,
 } from '../../../src/components/command-palette/globalShortcuts/globalShortcutRules';
 import {
@@ -450,6 +452,65 @@ describe('commandForGlobalShortcut', () => {
         const active = resolveActiveGlobalShortcuts(bindings);
         expect(commandForGlobalShortcut(active, 'Control+Shift+P')).toBe('playback-toggle');
         expect(commandForGlobalShortcut(active, 'Control+Shift+N')).toBeNull();
+    });
+});
+
+describe('createGlobalShortcutHeldKeyGate and resolveTriggeredGlobalShortcutCommand', () => {
+    it('gates held repeats and quick double taps per accelerator without swallowing another shortcut', () => {
+        const isNewPress = createGlobalShortcutHeldKeyGate();
+        expect(isNewPress('Control+Alt+Shift+W', 1000)).toBe(true);
+        // Switching to a second accelerator within 600ms is not swallowed.
+        expect(isNewPress('Control+Shift+W', 1100)).toBe(true);
+        // Same accelerator held across many repeats counts as one press.
+        expect(isNewPress('Control+Alt+Shift+W', 1500)).toBe(false);
+        let time = 1500;
+        for (let repeat = 0; repeat < 40; repeat += 1) {
+            time += 33;
+            expect(isNewPress('Control+Alt+Shift+W', time)).toBe(false);
+        }
+        // Next press >= 600ms after the last repeat gets through.
+        expect(isNewPress('Control+Alt+Shift+W', time + 600)).toBe(true);
+    });
+
+    it('uses the trigger timestamp rather than delivery time when background throttling batches messages', () => {
+        const localNow = () => 9999;
+        const isNewPress = createGlobalShortcutHeldKeyGate({ now: localNow });
+        // Held key burst delivered all at once at local t=9999: only the first fires.
+        expect(isNewPress('Control+Alt+Shift+W', 1000)).toBe(true);
+        expect(isNewPress('Control+Alt+Shift+W', 1500)).toBe(false);
+        expect(isNewPress('Control+Alt+Shift+W', 1533)).toBe(false);
+        // Two distinct presses 700ms apart delivered together at local t=9999: both fire.
+        expect(isNewPress('Control+Shift+W', 2000)).toBe(true);
+        expect(isNewPress('Control+Shift+W', 2700)).toBe(true);
+    });
+
+    it('falls back to the local monotonic clock when triggeredAt is absent', () => {
+        let now = 100;
+        const isNewPress = createGlobalShortcutHeldKeyGate({ now: () => now });
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(true);
+        now = 400;
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(false);
+        now = 1000;
+        expect(isNewPress('Control+Alt+Shift+W')).toBe(true);
+    });
+
+    it('only applies the held-key gate to desktop-toggle-main-window, leaving volume repeats untouched', () => {
+        const bindings = empty();
+        bindings[0] = { key: 'w', modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' };
+        bindings[1] = { key: 'h', modifiers: [...TRIO], commandId: 'desktop-toggle-main-window' };
+        bindings[2] = { key: 'u', modifiers: [...TRIO], commandId: 'playback-volume-up' };
+        const active = resolveActiveGlobalShortcuts(bindings);
+        const isNewPress = createGlobalShortcutHeldKeyGate();
+
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1000, isNewPress)).toBe('desktop-toggle-main-window');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1200, isNewPress)).toBeNull();
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+H', 1250, isNewPress)).toBe('desktop-toggle-main-window');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+W', 1800, isNewPress)).toBe('desktop-toggle-main-window');
+
+        // Volume keys repeat freely at 33ms intervals.
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1000, isNewPress)).toBe('playback-volume-up');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1033, isNewPress)).toBe('playback-volume-up');
+        expect(resolveTriggeredGlobalShortcutCommand(active, 'Control+Alt+Shift+U', 1066, isNewPress)).toBe('playback-volume-up');
     });
 });
 
