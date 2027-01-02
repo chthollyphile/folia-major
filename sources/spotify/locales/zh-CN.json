@@ -9,7 +9,9 @@
         "note": "在浏览器打开的 Spotify 页面上点“同意”",
         "unfinished": "10 分钟内未确认",
         "denied": "请在 Spotify 页面点“同意”",
-        "port": "端口 5588 已被占用"
+        "port": "无法监听端口 5588",
+        "portInUse": "端口 5588 已被占用，请关闭占用它的程序后重试",
+        "portDenied": "端口 5588 被系统保留或拦截，请重启电脑，或检查 Hyper-V / WSL / Docker 与安全软件"
     },
     "likedSongs": "已点赞的歌曲",
     "newReleases": "关注歌手的新发行",

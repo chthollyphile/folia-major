@@ -9,7 +9,9 @@
         "note": "Choose Agree on the Spotify page that opens in your browser",
         "unfinished": "Not confirmed within 10 minutes",
         "denied": "Choose Agree on the Spotify page",
-        "port": "Port 5588 is already in use"
+        "port": "Cannot listen on port 5588",
+        "portInUse": "Port 5588 is already in use. Close the program using it and try again",
+        "portDenied": "Port 5588 is reserved or blocked by the system. Restart your computer, or check Hyper-V / WSL / Docker and security software"
     },
     "likedSongs": "Liked Songs",
     "newReleases": "New from artists you follow",

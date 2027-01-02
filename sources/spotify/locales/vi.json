@@ -9,7 +9,9 @@
         "note": "Chọn “Đồng ý” trên trang Spotify mở trong trình duyệt của bạn",
         "unfinished": "Không xác nhận trong vòng 10 phút",
         "denied": "Vui lòng chọn “Đồng ý” trên trang Spotify",
-        "port": "Cổng 5588 đã bị chiếm dụng"
+        "port": "Không thể lắng nghe cổng 5588",
+        "portInUse": "Cổng 5588 đang được sử dụng. Hãy đóng chương trình đang dùng cổng này rồi thử lại",
+        "portDenied": "Cổng 5588 bị hệ thống giữ riêng hoặc chặn. Hãy khởi động lại máy tính, hoặc kiểm tra Hyper-V / WSL / Docker và phần mềm bảo mật"
     },
     "likedSongs": "Bài hát đã thích",
     "newReleases": "Phát hành mới từ nghệ sĩ theo dõi",
