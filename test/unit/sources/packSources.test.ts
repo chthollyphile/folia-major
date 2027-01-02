@@ -275,6 +275,13 @@ describe('native files, by system', () => {
         const windows = packSource(appleMusic(), { outRoot: temporary('packs'), system: 'win32-x64', nativeRoot: root });
         expect(windows.files.filter((file: string) => file.startsWith('native/')).sort())
             .toEqual(WINDOWS_COMPANION_FILES.map((file: string) => `native/apple-music-companion/win32-x64/${file}`).sort());
+        expect(() => packSource(appleMusic(), { outRoot: temporary('packs'), system: 'win32-arm64', nativeRoot: root })).toThrow(/buildCompanion\.ps1/);
+        const arm64Companion = path.join(root, 'build', 'apple-music-native', 'win-arm64');
+        fs.mkdirSync(arm64Companion, { recursive: true });
+        for (const file of WINDOWS_COMPANION_FILES) fs.writeFileSync(path.join(arm64Companion, file), file);
+        const windowsArm64 = packSource(appleMusic(), { outRoot: temporary('packs'), system: 'win32-arm64', nativeRoot: root });
+        expect(windowsArm64.files.filter((file: string) => file.startsWith('native/')).sort())
+            .toEqual(WINDOWS_COMPANION_FILES.map((file: string) => `native/apple-music-companion/win32-arm64/${file}`).sort());
     });
 
     it('stops at a native file past the install limit', () => {

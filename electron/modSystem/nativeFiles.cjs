@@ -43,11 +43,14 @@ function resolveAppPackage(name) {
  */
 // A takeover's companion: Windows only. A macOS .app unpacked from a zip into the user's folders keeps neither its signature
 // nor its executable bits for certain, which nobody has checked.
-const WINDOWS_COMPANION_ENTRY = Object.freeze({ 'win32-x64': WINDOWS_COMPANION_EXE });
+const WINDOWS_COMPANION_ENTRY = Object.freeze({
+    'win32-x64': WINDOWS_COMPANION_EXE,
+    'win32-arm64': WINDOWS_COMPANION_EXE,
+});
 // A takeover's librespot: the package's own loader, which finds the binding of this system in ../prebuilds/<platform>-<arch>[-<abi>]/.
 const LIBRESPOT_LOADER = 'dist/index.js';
 const NATIVE_FILES = Object.freeze({
-    // The system-WebView companion (WKWebView on macOS 14+, WebView2 on Windows x64); Linux has none.
+    // The system-WebView companion (WKWebView on macOS 14+, WebView2 on Windows x64/arm64); Linux has none.
     'apple-music-companion': Object.freeze({ resolve: resolveNativeExecutable, env: 'FOLIA_APPLE_MUSIC_NATIVE', mod: WINDOWS_COMPANION_ENTRY }),
     // librespot's Node binding (`api.native.load`): builds for darwin-arm64, linux-x64/arm64 (glibc) and win32-x64 only;
     // where there is none, loading it throws and the source says it cannot play on this system.

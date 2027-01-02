@@ -41,6 +41,10 @@ export const FFMPEG_ASSETS = Object.freeze({
     archive: "ffmpeg-8.1.2-folia-x86_64-w64-mingw32.tar.gz",
     sha256: "66e4514a41edaa2245eaf2bc5f08d506d99d06979d171d2283a635fc879b3db6",
   },
+  "win-arm64": {
+    archive: "ffmpeg-8.1.2-folia-aarch64-w64-mingw32.tar.gz",
+    sha256: "7fc94c8a87a4e3c0b1c82a42cb75752e454b02a10be91182ce7bcdd135bbcbd5",
+  },
 });
 
 const PLATFORM_NAMES = Object.freeze({

@@ -14,11 +14,22 @@ const WINDOWS_COMPANION_FILES = [
     'WebView2Loader.dll',
 ];
 
-// The project targets x64 only (PlatformTarget x64); other architectures would ship a host that cannot load its loader.
+// Compile per target architecture so packaging never mixes x64 and arm64 hosts or WebView2 loaders.
 function prepareWindowsCompanion({ arch, projectRoot, run = execFileSync }) {
-    if (arch !== 'x64') throw new Error(`Unsupported Apple Music companion architecture: ${arch}`);
-    run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(projectRoot, 'sources/appleMusic/native/windows/buildCompanion.ps1')], { stdio: 'inherit' });
-    return path.join(projectRoot, 'build/apple-music-native/windows');
+    if (arch !== 'x64' && arch !== 'arm64') throw new Error(`Unsupported Apple Music companion architecture: ${arch}`);
+    const outputDirectory = path.join(projectRoot, 'build/apple-music-native/win-' + arch);
+    run('powershell', [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        path.join(projectRoot, 'sources/appleMusic/native/windows/buildCompanion.ps1'),
+        '-Arch',
+        arch,
+        '-OutputDirectory',
+        outputDirectory,
+    ], { stdio: 'inherit' });
+    return outputDirectory;
 }
 
 // Fail packaging when any of the host's files did not reach resources/apple-music/windows.

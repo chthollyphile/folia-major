@@ -201,6 +201,10 @@ const LIBRESPOT_PREBUILDS = Object.freeze({
     'linux-arm64': 'linux-arm64-gnu',
 });
 const LIBRESPOT_PACKAGE = '@lox-audioserver/node-librespot';
+const WINDOWS_COMPANION_ARCH = Object.freeze({
+    'win32-x64': 'x64',
+    'win32-arm64': 'arm64',
+});
 const NATIVE_SOURCES = Object.freeze({
     librespot: (system, root) => {
         const prebuild = Object.hasOwn(LIBRESPOT_PREBUILDS, system) ? LIBRESPOT_PREBUILDS[system] : null;
@@ -221,12 +225,17 @@ const NATIVE_SOURCES = Object.freeze({
         if (system.startsWith('darwin-')) {
             return { none: 'macOS 的伴侣程序是签名的 .app，经 zip 解到用户目录后签名与可执行位保不保得住没验证，不带' };
         }
-        if (system !== 'win32-x64') return { none: `${system} 没有伴侣程序` };
-        const folder = path.join(root, 'build', 'apple-music-native', 'windows');
+        const arch = Object.hasOwn(WINDOWS_COMPANION_ARCH, system) ? WINDOWS_COMPANION_ARCH[system] : null;
+        if (!arch) return { none: `${system} 没有伴侣程序` };
+        const archFolder = path.join(root, 'build', 'apple-music-native', `win-${arch}`);
+        const legacyFolder = arch === 'x64' ? path.join(root, 'build', 'apple-music-native', 'windows') : null;
+        const folder = fs.existsSync(archFolder)
+            ? archFolder
+            : (legacyFolder && fs.existsSync(legacyFolder) ? legacyFolder : archFolder);
         const absent = WINDOWS_COMPANION_FILES.filter((file) => !fs.existsSync(path.join(folder, file)));
         if (absent.length > 0) {
-            throw new Error(`build/apple-music-native/windows 里没有 ${absent.join('、')}：在 Windows 上先构建伴侣程序`
-                + '（powershell -NoProfile -ExecutionPolicy Bypass -File sources/appleMusic/native/windows/buildCompanion.ps1，要 .NET SDK），或 --no-native');
+            throw new Error(`build/apple-music-native/win-${arch} 里没有 ${absent.join('、')}：在 Windows 上先构建伴侣程序`
+                + `（powershell -NoProfile -ExecutionPolicy Bypass -File sources/appleMusic/native/windows/buildCompanion.ps1 -Arch ${arch} -OutputDirectory build/apple-music-native/win-${arch}，要 .NET SDK），或 --no-native`);
         }
         return { files: WINDOWS_COMPANION_FILES.map((file) => ({ from: path.join(folder, file), to: file })) };
     },

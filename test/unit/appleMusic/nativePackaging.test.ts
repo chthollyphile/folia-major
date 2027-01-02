@@ -36,12 +36,25 @@ describe('Apple Music native delivery', () => {
         expect(resolveNativeExecutable({ ...base, platform: 'win32' })).toBe(path.join(root, 'build/apple-music-native/windows/FoliaAppleMusicCompanion.exe'));
         expect(resolveNativeExecutable({ ...base, platform: 'win32', isPackaged: true, override: path.resolve('/custom/native') })).toBe(path.join(resources, 'apple-music/windows/FoliaAppleMusicCompanion.exe'));
     });
-    it('compiles the Windows host for x64 only and fails when packaged files are missing', async () => {
+    it.each(['x64', 'arm64'])('compiles the Windows host for %s and fails when packaged files are missing', async (arch) => {
         const run = vi.fn();
-        expect(prepareWindowsCompanion({ arch: 'x64', projectRoot: root, run })).toBe(path.join(root, 'build/apple-music-native/windows'));
-        expect(run).toHaveBeenCalledWith('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'sources/appleMusic/native/windows/buildCompanion.ps1')], { stdio: 'inherit' });
-        run.mockClear();
-        expect(() => prepareWindowsCompanion({ arch: 'arm64', projectRoot: root, run })).toThrow('Unsupported');
+        const outDir = path.join(root, `build/apple-music-native/win-${arch}`);
+        expect(prepareWindowsCompanion({ arch, projectRoot: root, run })).toBe(outDir);
+        expect(run).toHaveBeenCalledWith('powershell', [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            path.join(root, 'sources/appleMusic/native/windows/buildCompanion.ps1'),
+            '-Arch',
+            arch,
+            '-OutputDirectory',
+            outDir,
+        ], { stdio: 'inherit' });
+    });
+    it('rejects unsupported Windows architectures and missing packaged files', async () => {
+        const run = vi.fn();
+        expect(() => prepareWindowsCompanion({ arch: 'ia32', projectRoot: root, run })).toThrow('Unsupported');
         expect(run).not.toHaveBeenCalled();
         await expect(verifyWindowsCompanion(path.join(root, 'missing-resources'))).rejects.toThrow();
     });
@@ -66,7 +79,7 @@ describe('Apple Music native delivery', () => {
             to: 'apple-music/FoliaAppleMusicCompanion.app',
         });
         expect(config.win.extraResources).toContainEqual({
-            from: 'build/apple-music-native/windows',
+            from: 'build/apple-music-native/win-${arch}',
             to: 'apple-music/windows',
             filter: WINDOWS_COMPANION_FILES,
         });

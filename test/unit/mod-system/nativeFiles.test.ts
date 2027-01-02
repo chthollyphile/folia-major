@@ -46,6 +46,7 @@ describe('a takeover\'s own native files', () => {
     it('lays a name out by system, and knows only the names and systems it has an entry for', () => {
         expect(modNativeRelativePath('librespot', 'win32-x64')).toBe('native/librespot/win32-x64/dist/index.js');
         expect(modNativeRelativePath('apple-music-companion', 'win32-x64')).toBe('native/apple-music-companion/win32-x64/FoliaAppleMusicCompanion.exe');
+        expect(modNativeRelativePath('apple-music-companion', 'win32-arm64')).toBe('native/apple-music-companion/win32-arm64/FoliaAppleMusicCompanion.exe');
         // No macOS companion, no darwin-x64 librespot, no other name.
         expect(modNativeRelativePath('apple-music-companion', 'darwin-arm64')).toBeNull();
         expect(modNativeRelativePath('librespot', 'darwin-x64')).toBeNull();
