@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+import { createRequire } from 'node:module';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -12,7 +12,8 @@ import { compressConfig } from '@/utils/appearanceCodec';
 import { buildObsAppearanceFromShortcode } from '@/utils/obsWebAppearance';
 import type { Theme } from '@/types';
 
-// Run the real model on both sides of JSON transport without a browser Worker.
+// Load the SDK under Node so its sibling weights resolve on disk. Only the React probe needs a DOM.
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 vi.mock('@/services/localTheme/modelClient', () => ({ paintLocalLyrics: vi.fn() }));
 
 const song = { title: '纸船', lyrics: '晚风卷起蓝色的纸船，晚风又穿过河湾。\n星光洒落在银色的海面。', instrumental: false };
@@ -21,6 +22,9 @@ const pair = asMelaninTheme(sdk.generate(song).theme);
 const ranges = (colors: ReturnType<typeof useLyricColors>) => rows().map((_, i) => colors?.getRanges(i));
 
 it.each(['light', 'dark', 'fill'] as const)('matches playback in export and both OBS transports (%s)', async mode => {
+    const { window } = new JSDOM();
+    vi.stubGlobal('window', window);
+    vi.stubGlobal('document', window.document);
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const side = mode === 'light' ? 'light' : 'dark';
     const ai = mode === 'fill';
@@ -54,6 +58,7 @@ it.each(['light', 'dark', 'fill'] as const)('matches playback in export and both
         }
     } finally {
         act(() => root.unmount());
+        window.close();
         vi.unstubAllGlobals();
     }
 });
