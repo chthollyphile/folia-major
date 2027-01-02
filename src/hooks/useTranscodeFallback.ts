@@ -68,8 +68,9 @@ export function useTranscodeFallback({
         activeRequestsRef.current.clear();
     }, []);
 
-    // Chromium MP3 seeks can drift from currentTime (#1285). Only request a copy
-    // after a jump, and leave the original playing if conversion fails.
+    // Chromium 跳转 MP3 后，声音可能与 currentTime 错位。跳转后才请求副本，失败时继续播放原文件。
+    // MP3 seeks can drift from currentTime in Chromium (#1285). Request a copy only after a seek
+    // and keep playing the original if conversion fails.
     const handleMp3Seek = async (element: HTMLAudioElement, isExportRunning: () => boolean) => {
         const source = element.currentSrc;
         if (!enabled || !window.electron?.requestTranscodeFallback || !source.startsWith('blob:')) return;
@@ -95,7 +96,8 @@ export function useTranscodeFallback({
         requests.delete(key);
         if (!ok || !copy || copy.sourceRevision !== song.playbackSourceRevision) return;
 
-        // Playback may have moved on while FFmpeg was working.
+        // 转码期间用户可能已切歌或开始导出。
+        // The user may have changed tracks or started an export during conversion.
         const state = usePlaybackStore.getState();
         if (state.audioSrc !== source || state.playbackRoute !== 'web') return;
         if (state.currentSong?.playbackSourceRevision !== copy.sourceRevision) return;
@@ -105,7 +107,8 @@ export function useTranscodeFallback({
         const autoplay = state.isLoadingToPlay
             ? shouldAutoPlayRef.current
             : !element.paused && state.playerState !== PlayerState.PAUSED;
-        // Keep this optional copy session-local. Cache eviction must not break replay.
+        // 只在本次播放中使用副本，避免重播时引用已清理的缓存。
+        // Use the copy only for this play so replay never depends on an evicted file.
         if (!replaceRecoverySource(element, source, copy.url)) return;
         seekCopyRef.current = { original: source, url: copy.url };
         pendingResumeTimeRef.current = resumeAt;
@@ -130,8 +133,9 @@ export function useTranscodeFallback({
             || shouldAutoPlayRef.current
         );
 
-        // Clearing the cache can break a later Range read. Return to the still-live
-        // blob once and keep the resume seek from starting the same conversion again.
+        // 清缓存后分段读取可能失败。回退到原文件，避免续播时再次触发转码。
+        // Clearing the cache can break a later Range request. Fall back to the original
+        // without triggering another conversion on resume.
         const copy = seekCopyRef.current;
         if (target.role === 'active' && copy?.url === failedSource && usePlaybackStore.getState().audioSrc === failedSource) {
             if (!replaceRecoverySource(element, failedSource, copy.original)) return false;
@@ -246,7 +250,8 @@ export function useTranscodeFallback({
         skipAfterPlaybackFailure,
     ]);
 
-    // A user seek between replacement and loadedmetadata supersedes the pending resume.
+    // 换源后、元数据加载前，用户的新跳转优先于原续播位置。
+    // A seek before loadedmetadata overrides the pending resume position.
     const seekTo = useCallback((element: HTMLAudioElement, time: number) => {
         if (pendingResumeTimeRef.current !== null) pendingResumeTimeRef.current = time;
         element.currentTime = time;
