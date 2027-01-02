@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FileDown, FolderSync, IdCard, ImagePlus, ListMusic, ListOrdered, ListPlus, NotebookPen, PencilLine, RefreshCw, WandSparkles } from 'lucide-react';
+import { FileDown, FolderSync, IdCard, ImagePlus, ListMusic, ListOrdered, ListPlus, ListX, NotebookPen, PencilLine, RefreshCw, WandSparkles } from 'lucide-react';
 import type { SongResult, UnifiedSong } from '../../../types';
 import type { LibraryActionId, LibraryCollectionSurfaceProps } from '../../core/suite/suite.contract';
 import type { CollectionMutationController, CollectionMutationSnapshot, LibraryMutationResult } from '../../core/collection/mutations/mutations.contract';
@@ -14,7 +14,7 @@ import type { LocalSongFolderSortDirection, LocalSongFolderSortField } from '../
 import type { DailyStyleSelection } from '../../../types/onlineMusic';
 import { projectCollectionStatus, resolveWallPeriodCount } from './bravaisCollectionStatus';
 import { quickPriority } from './bravaisSeamQuickCells';
-import type { BravaisLayerEntries, BravaisLayerWall, BravaisSeamCollection, BravaisSeamFilter, BravaisSeamMenuItem, BravaisSeamReload } from './bravaisSeamModels';
+import type { BravaisDeleteMode, BravaisLayerEntries, BravaisLayerWall, BravaisSeamCollection, BravaisSeamFilter, BravaisSeamMenuItem, BravaisSeamReload } from './bravaisSeamModels';
 import type { useBravaisCollectionForms } from './useBravaisCollectionForms';
 import type { useBravaisMutationNotice } from './useBravaisMutationNotice';
 import { openRecommendationPreferences, useRecommendationPreferencesEntry } from '../../../components/recommendationPreferences/recommendationPreferencesEntry';
@@ -55,6 +55,8 @@ export type BravaisCollectionSeamInput = {
     trackByKey: ReadonlyMap<string, SongResult>;
     forms: Forms;
     notice: Notice;
+    /** Folia 歌单的删除模式（useBravaisDeleteMode）；不能进的集合不给。 */
+    deleteMode?: { active: boolean; toggle: () => void; model: BravaisDeleteMode | undefined };
 };
 
 const isLocalSong = (track: SongResult | undefined) => Boolean((track as UnifiedSong | undefined)?.localRef?.songId);
@@ -118,6 +120,8 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
 
     // 集合动作（改名、加入歌单、收进速记簿、重扫、整理、导出、实体信息、设置封面、删除）。方案 C：带图标与优先级的项
     // 在按钮行下面的动作格放得下时直接成一格（BravaisSeamCollectionMenu），放不下的和删除留在「⋯ 更多」里。
+    const deleteModeOffered = Boolean(input.deleteMode);
+    const deleteModeActive = Boolean(input.deleteMode?.active);
     const menu = useMemo<BravaisSeamMenuItem[]>(() => {
         const items: BravaisSeamMenuItem[] = [];
         const runMutation = (action: (controller: CollectionMutationController) => Promise<LibraryMutationResult>) => () => {
@@ -150,6 +154,15 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
         if (offers('resync-all-folders')) items.push({ ...quick('resync-all-folders', FolderSync), label: t('localMusic.reimport'), disabled: pending, run: runMutation(c => c.resyncAllFolders()) });
         if (offers('organize-song-info')) items.push({ ...quick('organize-song-info', WandSparkles), label: t('localMusic.organizeSongInfo'), run: runMutation(c => c.organizeSongInfo()) });
         if (offers('reorder-playlist')) items.push({ ...quick('reorder-playlist', ListOrdered), label: t('localPlaylistOrder.edit'), run: runMutation(c => c.reorderPlaylist()) });
+        // 删除模式紧跟在「调整歌曲顺序」后面（同是编辑歌单里的歌）；开着时这一项是退出。
+        if (deleteModeOffered) {
+            items.push({
+                ...quick('delete-mode', ListX),
+                label: t(deleteModeActive ? 'libraryBravaisCollection.deleteModeDone' : 'libraryBravaisCollection.deleteMode'),
+                disabled: !deleteModeActive && (pending || view.displayTracks.length === 0),
+                run: () => latest.current.deleteMode?.toggle(),
+            });
+        }
         if (offers('export-playlist')) items.push({ ...quick('export-playlist', FileDown), label: t('localMusic.exportPlaylist'), disabled: pending, run: runMutation(c => c.exportPlaylist()) });
         if (offers('edit-entity')) {
             items.push({
@@ -169,7 +182,7 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
             });
         }
         return items;
-    }, [actions.capabilities.collect, collection.type, declares, forms.openDelete, forms.openRename, isLocalFolder, offers, pending, t, view.contextTracks.length, view.playableTracks.length]);
+    }, [actions.capabilities.collect, collection.type, declares, deleteModeActive, deleteModeOffered, forms.openDelete, forms.openRename, isLocalFolder, offers, pending, t, view.contextTracks.length, view.displayTracks.length, view.playableTracks.length]);
 
     // 每日推荐的日期步进：‹ 更早 · 日期 · 更近 ›，今天还能「刷新今天」。换日期就是换内容：整面翻牌，不换层。
     // 平台有风格推荐（#938）时上面多一行「默认推荐 / 风格推荐」；看风格推荐时步进换成选中的风格，点它翻出风格选择。
@@ -339,6 +352,7 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
 
     // 列表面板与聚焦卡「⋯」。
     const sortInput = input.sort;
+    const deleteModel = input.deleteMode?.model;
     const entries = useMemo<BravaisLayerEntries>(() => ({
         hasPanel: true,
         panelTitle: t('libraryBravaisCollection.panelTitle'),
@@ -365,7 +379,7 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
                     ? { id: 'remove-entry', label: t('libraryBravaisCollection.dislike') }
                     : { id: 'remove-entry', label: t('libraryBravaisCollection.removeEntry'), danger: true });
             }
-            if (has('match-song') && isLocalSong(track)) entryMenu.push({ id: 'match-song', label: t('localMusic.manualMetadataMatch') });
+            if (has('match-song') && isLocalSong(track)) entryMenu.push({ id: 'match-song', label: t('localMusic.matchMetadataAction') });
             if (has('add-to-playlist')) entryMenu.push({ id: 'add-to-playlist', label: t('localMusic.addToPlaylist') });
             return entryMenu;
         },
@@ -381,7 +395,13 @@ export const useBravaisCollectionSeam = (input: BravaisCollectionSeamInput) => {
         clearQuery: () => latest.current.setQuery(''),
         hasForm: Boolean(formState),
         cancelForm: forms.cancel,
-    }), [declares, formState, forms.cancel, input.query, isDaily, sortInput.direction, sortInput.field, sortInput.supported, t]);
+        deleteMode: deleteModel,
+        enterDeleteMode: deleteModeOffered && !deleteModeActive ? {
+            label: t('libraryBravaisCollection.deleteMode'),
+            disabled: pending || view.displayTracks.length === 0,
+            enter: () => latest.current.deleteMode?.toggle(),
+        } : undefined,
+    }), [declares, deleteModeActive, deleteModeOffered, deleteModel, formState, forms.cancel, input.query, isDaily, pending, sortInput.direction, sortInput.field, sortInput.supported, t, view.displayTracks.length]);
 
     return { seamCollection, filter, wall, entries, matchLabel };
 };

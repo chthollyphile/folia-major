@@ -14,6 +14,7 @@ import { errorFields, errorMessage } from '@folia/folium-source-kit';
 import { isQqDesktop, isQqError, qqEnv, qqError, qqTextKey } from './qqEnv';
 import { fetchQQLyrics } from './qqLyricProvider';
 import { getQqLyricSearchAlias, normalizeQqCollection, normalizeQqSong, normalizeQqUser, qqSongMidOf } from './qqNormalize';
+import { normalizeQqDescription, withNormalizedQqDescription } from './qqDescription';
 import {
     clearQqSession,
     getQqTransportAvailability,
@@ -26,6 +27,7 @@ import {
 import { collectQqLoginDiagnostics } from './qqLoginDiagnostics';
 import { canRunQqSelfCheck, runQqSelfCheck } from './qqSelfCheck';
 import { getQqSongDetailById, getQqSongDetails, QQ_SONG_DETAILS_PER_REQUEST, requestQqSongDetail } from './qqSongDetail';
+import { getQqArtistAliases } from './qqArtistAliases';
 import { qqRecommendations, resetQqPersonalFmPage } from './qqRecommendations';
 import { clearQqGuessYouLikeCatalog } from './qqGuessYouLike';
 import { resetQqSearchFallbackMemory, searchQqCollections, searchQqSongs } from './qqSearch';
@@ -183,7 +185,7 @@ const loadRawOwnedPlaylistTracks = async (
     if (ownedPlaylistRouteMissing) return null;
     try {
         const response = await requestQq<any>('user_playlist_detail', {
-            tid: String(tid),
+            tid,
             dirid: dirId,
             offset,
             limit,
@@ -281,12 +283,14 @@ const playCountOf = (value: unknown): number | undefined => {
 };
 
 /**
- * 歌单页上方的资料（播放数）。自建歌单带 `playCount=1` 读一首歌，播放数和这次回包一起来；收藏的、推荐的歌单
- * 已经带着播放数就不再请求，没带才读一次匿名的歌单详情。「我喜欢」、排行榜和电台没有播放数可补。
+ * 歌单页上方的资料（播放数、简介）。自建歌单带 `playCount=1` 读一首歌，播放数和这次回包一起来；别人的歌单播放数和
+ * 简介都带着就不再请求，缺一样就读一次匿名的歌单详情：推荐的两样都有，搜到的没有简介，收藏的两样都没有。
+ * 「我喜欢」、排行榜和电台没有可补的。
  * 读不到时照原样交回集合：这只是补资料，不该挡住歌单本身。
  */
-const getPlaylistDetail = async (id: string, collection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
-    if (!collection) return null;
+const getPlaylistDetail = async (id: string, cachedCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+    if (!cachedCollection) return null;
+    const collection = withNormalizedQqDescription(cachedCollection);
     const dirId = Number(collection.data?.dirId);
     const owned = collection.data?.owned === true;
     if (qqListKindOf(collection) || collection.isLiked || (owned && dirId === QQ_LIKED_DIR_ID)) return collection;
@@ -304,11 +308,11 @@ const getPlaylistDetail = async (id: string, collection?: FoliumSourceCollection
             const playCount = playCountOf(response?.play_cnt);
             return playCount === undefined ? collection : { ...collection, playCount };
         }
-        if (collection.playCount !== undefined) return collection;
-        const response = await requestQq<any>('song_list_detail', { disstid: String(id) });
+        if (collection.playCount !== undefined && collection.description) return collection;
+        const response = await requestQq<any>('song_list_detail', { disstid: id });
         const detail = Array.isArray(response?.response?.cdlist) ? response.response.cdlist[0] : undefined;
         const playCount = playCountOf(detail?.visitnum);
-        const description = typeof detail?.desc === 'string' ? detail.desc.trim() : '';
+        const description = normalizeQqDescription(detail?.desc);
         return {
             ...collection,
             ...(playCount === undefined ? {} : { playCount }),
@@ -421,7 +425,7 @@ const getAudioSource = async (song: FoliumSourceSong, quality: FoliumSourceAudio
     const tiers = QQ_QUALITY_FALLBACKS[quality] ?? QQ_QUALITY_FALLBACKS.high;
     const standardTier = tiers[tiers.length - 1];
     // 标准音质（最后一档）回了空链接：这个账号拿不到整首，更高的档连不上也一样。后端 3.3.3 在原因没确认时
-    // 已经替这一档再要过一次（qq-music-api 的 services/auth/playback.js）。
+    // 已经替这一档再要过一次（qq-music-api 的 services/playback/playback.js）。
     let standardTierEmpty = false;
     // 第一个连不上的档（断网、没带拒绝码的 5xx）的错。
     let firstUnreachable: unknown;
@@ -860,19 +864,20 @@ const getUserAlbums = async (_userId: string, limit: number, offset: number): Pr
 
 // `/getAlbumInfo` 一次返回专辑详情与全部曲目，专辑详情与曲目两个方法共用同一份响应形状。
 const loadRawAlbum = async (id: string): Promise<{ album: Record<string, unknown> | undefined; tracks: unknown[] }> => {
-    const response = await requestQq<any>('album_info', { albummid: String(id ?? '').trim() });
+    const response = await requestQq<any>('album_info', { albummid: id.trim() });
     const data = response?.response?.data;
     const album = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : undefined;
     return { album, tracks: Array.isArray(album?.list) ? album.list : [] };
 };
 
-const getAlbumDetail = async (id: string, existingCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+const getAlbumDetail = async (id: string, cachedCollection?: FoliumSourceCollection): Promise<FoliumSourceCollection | null> => {
+    const existingCollection = cachedCollection && withNormalizedQqDescription(cachedCollection);
     const { album } = await loadRawAlbum(id);
     if (!album) return existingCollection || null;
 
     const normalized = normalizeQqCollection({ ...album, albummid: album.mid ?? id }, 'album');
     const coverUrl = normalized.coverUrl || existingCollection?.coverUrl;
-    const description = normalized.description || existingCollection?.description;
+    const description = normalized.description ?? existingCollection?.description;
     const trackCount = normalized.trackCount !== undefined && normalized.trackCount > 0 ? normalized.trackCount : existingCollection?.trackCount;
     const artists = normalized.artists?.length ? normalized.artists : existingCollection?.artists;
     const publishedAt = normalized.publishedAt ?? existingCollection?.publishedAt;
@@ -881,7 +886,7 @@ const getAlbumDetail = async (id: string, existingCollection?: FoliumSourceColle
         ...normalized,
         name: normalized.name || existingCollection?.name || '',
         ...(coverUrl ? { coverUrl } : {}),
-        ...(description ? { description } : {}),
+        ...(description !== undefined ? { description } : {}),
         ...(trackCount !== undefined ? { trackCount } : {}),
         ...(artists ? { artists } : {}),
         ...(publishedAt !== undefined ? { publishedAt } : {}),
@@ -917,7 +922,7 @@ const getAlbumTracks = async (
 };
 
 const getArtistDetail = async (id: string): Promise<FoliumSourceCollection | null> => {
-    const singermid = String(id ?? '').trim();
+    const singermid = id.trim();
     if (!singermid) return null;
 
     // `get_singer_detail_info` 与歌手曲目共用一条路由，顺带返回 singer_info、singer_brief 与两个总数，
@@ -938,7 +943,7 @@ const getArtistSongs = async (id: string, limit: number, offset: number): Promis
     const pageSize = Math.max(1, limit);
     // `/getSingerHotsong` 的 page 是从 1 起算的页码，上游会换算成 sin = (page - 1) * num。
     const response = await requestQq<any>('artist_songs', {
-        singermid: String(id ?? '').trim(),
+        singermid: id.trim(),
         limit: pageSize,
         page: Math.floor(Math.max(0, offset) / pageSize) + 1,
     });
@@ -960,7 +965,7 @@ const getArtistAlbums = async (id: string, limit: number, offset: number): Promi
     const pageSize = Math.max(1, limit);
     // 同名参数在两个端点语意相反：`/getSingerAlbum` 把 page 直接当 begin 偏移量用，所以原样传 offset。
     const response = await requestQq<any>('artist_albums', {
-        singermid: String(id ?? '').trim(),
+        singermid: id.trim(),
         limit: pageSize,
         page: Math.max(0, offset),
     });
@@ -1108,6 +1113,7 @@ export const createQqSource = (): FoliumSourceDef => ({
             crossSource: { name: qqTextKey('name.lyrics') },
             getLyrics,
             getSearchAlias: song => getQqLyricSearchAlias(song),
+            getArtistAliases: songs => getQqArtistAliases(songs),
         },
         'auth@1': {
             getLoginTexts: () => ({

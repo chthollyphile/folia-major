@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,10 +33,9 @@ const files: Record<string, string> = {
     'sources/qq/core/types.ts': "import type { createSource } from '../../netease/core/index';\nexport type C = typeof createSource;\n",
     // 允许：网页版的 adapter 用 core
     'src/services/onlineMusic/web/netease.ts': "import { createSource } from '../../../../sources/netease/core/index';\nexport const web = createSource;\n",
-    // D131：网页版的 adapter 越过 core 用 client；宿主别处用 core；主进程用音源
+    // D131：网页版的 adapter 越过 core 用 client；宿主别处用 core（主进程的 require 由 ESLint 的 restricted-apis 查）
     'src/services/onlineMusic/web/qq.ts': "import activate from '../../../../sources/qq/client/index';\nexport const web = activate;\n",
     'src/services/onlineMusic/lyricsGlue.ts': "import { request } from '../../../sources/netease/core/transport';\nexport const glue = request;\n",
-    'electron/legacyBridge.cjs': "const core = require('../sources/netease/core/index');\nmodule.exports = core;\n",
     // 宿主只有 import type 指向音源：D131 只看值导入，不报
     'src/services/onlineMusic/typesOnly.ts': "import type { createSource } from '../../../sources/netease/core/index';\nexport type C = typeof createSource;\n",
     // D110：界面直连音源，或者直连旧位置的 Transport
@@ -72,7 +71,7 @@ describe('the boundaries of the source mods in sources/', () => {
         ]);
     });
 
-    it('D131: the host uses a source other than through web/* and core (the main process is the text scan below)', () => {
+    it('D131: the host uses a source other than through web/* and core', () => {
         expect(found.filter((entry) => entry.code === 'D131')).toEqual([
             { code: 'D131', file: 'src/services/onlineMusic/lyricsGlue.ts', to: 'sources/netease/core/transport.ts' },
             { code: 'D131', file: 'src/services/onlineMusic/web/qq.ts', to: 'sources/qq/client/index.ts' },
@@ -103,28 +102,5 @@ describe('the boundaries of the source mods in sources/', () => {
         const graph = buildModuleGraph(root);
         expect([...(graph.forward.get('sources/netease/core/index.ts') ?? [])]).toEqual(['packages/folium-source-kit/src/index.ts']);
         expect([...(graph.forward.get('src/utils/errorText.ts') ?? [])]).toEqual(['packages/folium-source-kit/src/index.ts']);
-    });
-});
-
-// The module graph does not read `require()`, so the main process (electron/, shared/: CommonJS) is scanned as text.
-const SOURCE_REQUIRE = /\brequire\(\s*['"]([^'"]*\bsources\/[^'"]*)['"]\s*\)/g;
-const sourceRequires = (text: string) => [...text.matchAll(SOURCE_REQUIRE)].map((match) => match[1]);
-const REPO = path.resolve(__dirname, '../../..');
-const commonJsFiles = (dir: string): string[] => readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((entry) => {
-    const relative = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : commonJsFiles(relative);
-    return /\.(cjs|js)$/.test(entry.name) ? [relative] : [];
-});
-
-describe('D131 in the main process, where require is read as text', () => {
-    it('finds a require of sources/ in a planted file', () => {
-        expect(sourceRequires(files['electron/legacyBridge.cjs'])).toEqual(['../sources/netease/core/index']);
-        expect(sourceRequires("const a = require('./resources/x');\nconst b = require('electron');\n")).toEqual([]);
-    });
-
-    it('finds none in electron/ and shared/: the main process reaches a source only through the mod runtime', () => {
-        const found = ['electron', 'shared'].flatMap(commonJsFiles)
-            .flatMap((file) => sourceRequires(readFileSync(path.join(REPO, file), 'utf8')).map((target) => `${file} → ${target}`));
-        expect(found).toEqual([]);
     });
 });

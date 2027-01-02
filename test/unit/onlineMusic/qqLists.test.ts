@@ -55,6 +55,24 @@ describe('QQ charts and radio stations as collections', () => {
         expect(qqToplistCollection({ id: 0, title: '没有 id' })).toBeNull();
     });
 
+    it('preserves the paragraphs of a chart intro through collection normalization', () => {
+        const chart = qqToplistCollection({ id: 26, title: '示例榜', intro: '第一段<br>第二段' });
+
+        expect(chart?.description).toBe('第一段\n第二段');
+        expect(normalizeQqCollection(chart).description).toBe('第一段\n第二段');
+    });
+
+    it('returns the same chart when its cached description is clean and clears an empty legacy description', async () => {
+        const chart = { ...qqToplistCollection({ id: 26, title: '示例榜' })!, description: '第一段\n第二段' };
+        const getDetail = def.capabilities['catalog@1']!.getPlaylistDetail!;
+        await expect(getDetail(chart.id, chart)).resolves.toBe(chart);
+
+        const cached = { ...chart, description: '<br>&nbsp;' };
+        await expect(getDetail(cached.id, cached)).resolves.toHaveProperty('description', '');
+        expect(cached.description).toBe('<br>&nbsp;');
+        expect(requestMock).not.toHaveBeenCalled();
+    });
+
     it('reads a chart a page at a time, for the period the card was made of', async () => {
         const chart = qqToplistCollection({ id: 26, title: '示例榜', period: '2026_41' })!;
         requestMock.mockResolvedValueOnce({ code: 200, songs: [track('mid-a', 1), track('mid-b', 2)], total: 100, more: true });

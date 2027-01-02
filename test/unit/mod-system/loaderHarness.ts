@@ -107,6 +107,14 @@ stubModule('electron', {
     },
 });
 stubModule('electron-store', FakeStore);
+// safeNetFetch rebuilds fetch on net.request (test/unit/electron/safeNetFetch.test.ts covers it); here it hands the
+// request to the fake net.fetch / session.fetch above, so the loader's tests see which one it reached.
+stubModule('../../../electron/safeNetFetch.cjs', {
+    safeNetFetch: ({ net, session }: { net: { fetch: Fetch }; session?: { fetch: Fetch } }, url: string, init: unknown) => (
+        session ? session.fetch(url, init) : net.fetch(url, init)
+    ),
+});
+type Fetch = (url: string, init: unknown) => Promise<Response>;
 
 export const { createModSystem } = require('../../../electron/modSystem/modSystem.cjs') as {
     createModSystem: (options: Record<string, unknown>) => ModSystem;

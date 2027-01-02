@@ -205,11 +205,13 @@ export const resolveFoliumSongRef = (ref: unknown): SongResult | null => (
 
 export const toFoliumSong = (song: SongResult | null | undefined): FoliumSong | null => {
     if (!song) return null;
+    const album = song.album as (typeof song.album) | null | undefined;
     return {
         id: song.id === undefined || song.id === null ? null : String(song.id),
         title: song.name ?? '',
         artist: (song.artists ?? []).map((artist) => artist?.name).filter(Boolean).join(' / '),
-        album: song.album?.name ?? null,
+        album: album?.name ?? null,
+        coverUrl: album?.coverUrl ?? null,
         source: describeSource(song),
         ref: refFor(song),
     };

@@ -1,4 +1,6 @@
 import i18n from '@/i18n/config';
+import { getScene as sceneDefinitionOf, listScenes } from '@/components/scenes/registry';
+import { useSceneSettingsStore } from '@/components/scenes/settings/useSceneSettingsStore';
 import {
     DEFAULT_VISUALIZER_BACKGROUND_MODE,
     VISUALIZER_BACKGROUND_REGISTRY,
@@ -20,6 +22,7 @@ import type {
     FoliumBeatEffectsState,
     FoliumLyricRenderQuality,
     FoliumRenderQualityChangeOrigin,
+    FoliumSceneInfo,
     FoliumTuningKeyInfo,
     FoliumTuningValue,
     FoliumVisualizerChangeOrigin,
@@ -27,6 +30,7 @@ import type {
     FoliumVisualizerTuning,
 } from '../../folium/contract';
 import { emitFoliumEvent, hasFoliumEventHandlers } from '../../folium/events';
+import { resolveFoliumLabel } from '../../params/params';
 import { registerFoliumVisualizerSource, type FoliumCheckedBeatEffectPatch, type FoliumVisualizerSource } from '../../folium/visualizer/service';
 import { readFoliumAnimationIntensity, writeFoliumAnimationIntensity } from './hostAnimationIntensity';
 
@@ -182,6 +186,18 @@ const buildFoliumBackgrounds = (): readonly FoliumBackgroundInfo[] => Object.fre
 /** The background type the user has picked: the store's, or the default while none was ever picked. */
 const pickedBackground = (): string => useVisualizerSettingsStore.getState().visualizerBackgroundMode ?? DEFAULT_VISUALIZER_BACKGROUND_MODE;
 
+// ---------------------------------------------------------------- Scenes
+
+/** The scenes there are now, in the order of the scene picker: every listed scene is selectable now. */
+const buildFoliumScenes = (): readonly FoliumSceneInfo[] => Object.freeze(listScenes().map(scene => Object.freeze({
+    id: scene.manifest.id,
+    label: resolveFoliumLabel(scene.manifest.name, i18n.language, scene.manifest.id),
+    available: true,
+})));
+
+/** The scene picked now; null for the plain player page. */
+const pickedScene = (): string | null => useSceneSettingsStore.getState().sceneId;
+
 // ---------------------------------------------------------------- Writes
 
 // The mod whose write is in the store's action right now: the store's subscribers run inside it.
@@ -272,6 +288,16 @@ export const FOLIUM_HOST_VISUALIZER_SOURCE: FoliumVisualizerSource = Object.free
     },
     getAnimationIntensity: readFoliumAnimationIntensity,
     setAnimationIntensity: writeFoliumAnimationIntensity,
+    listScenes: buildFoliumScenes,
+    getScene: pickedScene,
+    hasScene: (id: string) => sceneDefinitionOf(id) !== null,
+    setScene: (mod: ModRuntimeInfo, id: string | null) => {
+        const before = pickedScene();
+        asMod(mod, () => useSceneSettingsStore.getState().setSceneId(id));
+        const changed = pickedScene() !== before;
+        if (changed) console.info(`[FoliumVisualizer] ${mod.id} switched the scene to ${id ?? 'none'}`);
+        return changed;
+    },
 });
 
 // ---------------------------------------------------------------- Events
@@ -326,6 +352,7 @@ const noteChange = (key: string) => {
 const RENDER_QUALITY_EVENT = 'renderQuality';
 const BEAT_EFFECTS_EVENT = 'beatEffects';
 const BACKGROUND_EVENT = 'background';
+const SCENE_EVENT = 'scene';
 const tuningEventKey = (mode: string) => `tuning:${mode}`;
 
 /* The modes whose tuning mods may set, with the store field each is held in. */
@@ -382,6 +409,13 @@ export const installFoliumHostVisualizer = () => {
             emitFoliumEvent('visualizer.backgroundChanged', { background: pickedBackground(), origin });
         },
     });
+    taskEvents.set(SCENE_EVENT, {
+        signature: () => signatureOf(pickedScene()),
+        emit: (origin) => {
+            if (!hasFoliumEventHandlers('visualizer.sceneChanged')) return;
+            emitFoliumEvent('visualizer.sceneChanged', { scene: pickedScene(), origin });
+        },
+    });
     watchedTunings = modTuningFields();
     for (const { mode } of watchedTunings) {
         taskEvents.set(tuningEventKey(mode), {
@@ -395,4 +429,7 @@ export const installFoliumHostVisualizer = () => {
     // The starting point: what is there before any mod could listen is no change.
     for (const [key, event] of taskEvents) lastSignatures.set(key, event.signature());
     useVisualizerSettingsStore.subscribe(onVisualizerSettingsChange);
+    useSceneSettingsStore.subscribe((state, previous) => {
+        if (state.sceneId !== previous.sceneId) noteChange(SCENE_EVENT);
+    });
 };

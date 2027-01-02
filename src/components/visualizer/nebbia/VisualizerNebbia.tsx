@@ -12,8 +12,9 @@ import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import { useLyricRenderQuality } from '../renderQuality/useLyricRenderQuality';
+import { nebbiaRenderTuning } from './tuning';
 import { NebbiaRuntime } from './createNebbiaRuntime';
-import { nebbiaSeesThrough } from './nebbiaBehind';
+import { nebbiaSeesThrough, nebbiaWindowScene } from './nebbiaBehind';
 import { DEFAULT_NEBBIA_TUNING, type NebbiaTuning } from './types';
 
 // src/components/visualizer/nebbia/VisualizerNebbia.tsx
@@ -30,8 +31,9 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
         showText = true, lyricsFontScale = 1, staticMode = false, paused = false, seed = 'nebbia', songTitle, songArtist,
         isPlayerChromeHidden = false, hideTranslationSubtitle = false, isPreviewMode = false,
         subtitleOverlayLayout, subtitleTheme, subtitleFontScale, subtitleOverlayOpacity, subtitleOverlayBackground, subtitleUpcomingLyricsBlur,
-        isDaylight = false, nebbiaTuning = DEFAULT_NEBBIA_TUNING,
+        isDaylight = false, nebbiaTuning: saved = DEFAULT_NEBBIA_TUNING,
     } = props;
+    const nebbiaTuning = useMemo(() => nebbiaRenderTuning(saved), [saved]);
     const { t } = useTranslation();
     const hostRef = useRef<HTMLDivElement>(null);
     const runtimeRef = useRef<NebbiaRuntime | null>(null);
@@ -46,8 +48,12 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
     const renderScale = isPreviewMode ? 1 : renderQuality.scale;
     const seeThrough = nebbiaSeesThrough(nebbiaTuning, props.background, props.isPreviewMode);
     // 透出后面时（播放页透明）窗外不画，但选了水族箱时水珠里折射的还是水族箱（水母照样游，车不颠）；选了共用背景就折射街景
-    const scene = nebbiaTuning.behind === 'aquarium' ? 'aquarium' : 'night';
+    const scene = nebbiaWindowScene(nebbiaTuning.behind);
     const glass = nebbiaTuning.glass;
+    // 共用背景在 WebGL 画布之外，只模糊下层，透明输出不铺底色。
+    const backdropFilter = nebbiaTuning.directWrite && seeThrough && nebbiaTuning.behind === 'backdrop' && !props.background?.transparent
+        ? `blur(${nebbiaTuning.mist * 2.4}vmin)`
+        : undefined;
 
     // 真正在画的歌：切歌时滞后于 props，免得对着还没到的歌词排版（songHandover.ts）
     const committed = useVisualizerSongCommit({ seed, lines, currentTime, readyGraceMs: 3000 });
@@ -117,7 +123,7 @@ const VisualizerNebbia: React.FC<Props> = (props) => {
 
     return (
         <VisualizerShell theme={theme} audioPower={audioPower} audioBands={audioBands} sharedProps={props} renderBackground={seeThrough}>
-            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ background: seeThrough ? undefined : '#05070a' }}>
+            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" style={{ backdropFilter, background: seeThrough ? undefined : '#05070a' }}>
                 <div ref={hostRef} className="absolute inset-0" aria-hidden="true" {...(drawn ? {} : { [ARRIVING_MARK]: '' })} />
                 {failed && (
                     <div

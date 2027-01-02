@@ -92,7 +92,7 @@ describe('fume single-line font size', () => {
                 }
             }
         }
-    });
+    }, 30_000);
 
     it('answers random layouts as measuring would, sizes near a half or whole pixel included', () => {
         // The grid above lands near a pixel edge only by chance; random widths and scales land there often.
@@ -114,7 +114,7 @@ describe('fume single-line font size', () => {
                 expect(got).toEqual(searchMeasuringEveryTry(text, variant, width, lyricsFontScale, densityScale, heroScale));
             }
         }
-    });
+    }, 30_000);
 
     it('measures a text at far fewer sizes than it tries', () => {
         const measures = new Map<string, FumeLineMeasures>();

@@ -173,7 +173,7 @@ describe('login diagnosis in issue triage', () => {
         expect(plan.close).toEqual({ reason: 'web-deployment', stateReason: 'not_planned' });
         expect(plan.labelsAdd).toEqual(expect.arrayContaining(['deployment config', 'bot: auto-closed']));
         expect(plan.comments[0]).toContain('部署配置问题');
-        expect(plan.comments[0]).toContain('VITE_NETEASE_API_BASE');
+        expect(plan.comments[0]).toContain('VITE_KUGOU_API_BASE');
 
         const unreachable = await run({ title: '[QR login] kugou login failed', body: webFetchFailedReport('Mozilla/5.0 (Linux; Android 16; wv) Chrome/148 Mobile Safari/537.36') }).result;
         expect(unreachable.plan.close?.reason).toBe('web-deployment');

@@ -87,6 +87,36 @@ test.describe('悬停提示', () => {
     });
 });
 
+test.describe('和悬停说明一起', () => {
+    test('说明出来时胶囊让开，不叠在说明和它说的东西上；按住 G 说明收起，胶囊回来', async ({ page }) => {
+        const anchor = page.locator('[data-probe-tooltip-anchor]');
+        const box = (await anchor.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        const tooltip = page.getByRole('tooltip');
+        await expect(tooltip).toBeVisible({ timeout: 2000 });
+        // 悬停满 600ms，目标已经认出来了，胶囊仍不出。
+        await expect.poll(() => hoveredOf(page), { timeout: 2000 }).toBe('side-panel');
+        await page.waitForTimeout(300);
+        await expect(page.locator(CAPSULE)).toHaveCount(0);
+
+        await page.keyboard.down('g');
+        await expect(tooltip).toHaveCount(0);
+        await expect(page.locator(CAPSULE)).toBeVisible();
+        await page.keyboard.up('g');
+    });
+
+    test('说明还没出来时先按住 G，说明就不再出来，不打断按住 G', async ({ page }) => {
+        const anchor = page.locator('[data-probe-tooltip-anchor]');
+        const box = (await anchor.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.keyboard.down('g');
+        // 说明的悬停延迟是 400ms：过了它还不该出来。
+        await page.waitForTimeout(700);
+        await expect(page.getByRole('tooltip')).toHaveCount(0);
+        await page.keyboard.up('g');
+    });
+});
+
 test.describe('长按 G', () => {
     test('不到 400ms 松手会取消', async ({ page }) => {
         await hoverToggle(page);

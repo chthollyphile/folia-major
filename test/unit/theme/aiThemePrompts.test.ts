@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { FALLBACK_AI_DUAL_THEME, sanitizeDualTheme } from '@/services/themeSanitizer';
+import { canFillAiLyrics } from '@/utils/aiThemeDecorations';
 import { parseAiThemeJsonInput } from '@/utils/aiThemePrompts';
 
 // test/unit/theme/aiThemePrompts.test.ts
@@ -26,6 +28,19 @@ const themeJson = {
 };
 
 describe('aiThemePrompts', () => {
+    it('does not inherit cover identity when importing ordinary prompt output into the AI slot', () => {
+        const cover = {
+            light: { ...FALLBACK_AI_DUAL_THEME.light, provider: 'Built-in' },
+            dark: { ...FALLBACK_AI_DUAL_THEME.dark, provider: 'Built-in' },
+        };
+        const parsed = parseAiThemeJsonInput(JSON.stringify(themeJson));
+        const imported = sanitizeDualTheme(parsed, cover, 'ai');
+        expect(imported.dark.provider).toBe('AI');
+        expect(canFillAiLyrics(imported.light)).toBe(true);
+        expect(sanitizeDualTheme(cover, cover, 'ai')).toEqual(cover);
+        expect(sanitizeDualTheme(parsed, cover).light.provider).toBe('Built-in');
+    });
+
     it('parses raw dual theme JSON', () => {
         expect(parseAiThemeJsonInput(JSON.stringify(themeJson))).toEqual(themeJson);
     });

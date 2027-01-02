@@ -16,6 +16,10 @@ import {
     type SegmentationProgress,
 } from '../../../services/lyricSegmentationAi';
 import { copyText } from '../../../utils/system/clipboard';
+import { useThemeSettingsStore } from '../../../stores/useThemeSettingsStore';
+import { openSettings } from '../../../stores/useSettingsModalStore';
+import { settingsAnchorSubview } from '../../../utils/settingsAnchorModel';
+import { isMissingAiApiKeyError } from '../../../services/aiText';
 import LyricSegmentationActionBar from './LyricSegmentationActionBar';
 import { registerLyricSegmentationHandle } from './lyricSegmentationSurface';
 import type { LyricSegmentationAction } from '../lyricSegmentationQuery';
@@ -36,6 +40,7 @@ type LyricSegmentationSurfaceViewProps = {
     setStatusMsg: React.Dispatch<React.SetStateAction<StatusMessage | null>>;
     record: LyricSegmentationRecord | null;
     isAiAvailable: boolean;
+    onClose?: () => void;
     onSave: (lines: Record<string, string[]>, source: LyricSegmentationSource) => Promise<void>;
     onReset: () => Promise<void>;
     /** The flag the user is part-way through typing, so the matching button can be highlighted. */
@@ -54,11 +59,13 @@ const LyricSegmentationSurfaceView: React.FC<LyricSegmentationSurfaceViewProps> 
     setStatusMsg,
     record,
     isAiAvailable,
+    onClose,
     onSave,
     onReset,
     pendingAction,
 }) => {
     const [isRunningAi, setIsRunningAi] = useState(false);
+    const keyStatus = useThemeSettingsStore(state => state.aiApiKeyStatus);
     const [progress, setProgress] = useState<SegmentationProgress | null>(null);
     // The batch counter only moves when a batch comes back. A song short enough to fit one batch
     // would therefore sit on "0 / 12" for the whole run and read as frozen, so the elapsed second
@@ -105,7 +112,13 @@ const LyricSegmentationSurfaceView: React.FC<LyricSegmentationSurfaceViewProps> 
     };
 
     const runAi = async () => {
-        if (!lyrics || segmentableLines.length === 0) return;
+        if (!lyrics || segmentableLines.length === 0 || !isAiAvailable || keyStatus === 'loading') return;
+        // Both the button and --ai come here. A missing desktop key must never send the lyrics.
+        if (keyStatus === 'missing') {
+            onClose?.();
+            openSettings('options', settingsAnchorSubview('electronSettings'), null, 'electronSettings');
+            return;
+        }
         const controller = new AbortController();
         abortRef.current = controller;
         setError(null);
@@ -147,7 +160,9 @@ const LyricSegmentationSurfaceView: React.FC<LyricSegmentationSurfaceViewProps> 
             }
         } catch (aiError) {
             if (!isMountedRef.current || (aiError instanceof DOMException && aiError.name === 'AbortError')) return;
-            setError(aiError instanceof Error ? aiError.message : String(aiError));
+            setError(isMissingAiApiKeyError(aiError)
+                ? t('lyricSegmentation.notConfigured')
+                : aiError instanceof Error ? aiError.message : String(aiError));
         } finally {
             if (isMountedRef.current) {
                 setIsRunningAi(false);
@@ -241,7 +256,8 @@ const LyricSegmentationSurfaceView: React.FC<LyricSegmentationSurfaceViewProps> 
                 isDaylight={isDaylight}
                 t={t}
                 statusText={statusText}
-                isAiAvailable={isAiAvailable}
+                isAiAvailable={isAiAvailable && keyStatus !== 'loading'}
+                needsConfiguration={keyStatus === 'missing'}
                 isRunningAi={isRunningAi}
                 aiRunningLabel={aiRunningLabel}
                 isImporting={isImporting}
@@ -254,6 +270,9 @@ const LyricSegmentationSurfaceView: React.FC<LyricSegmentationSurfaceViewProps> 
                 onReset={() => { setError(null); void onReset(); }}
             />
 
+            {keyStatus === 'missing' && (
+                <div className="shrink-0 px-2 text-xs opacity-70">{t('lyricSegmentation.notConfigured')}</div>
+            )}
             {error && (
                 <div role="alert" className="shrink-0 rounded-lg bg-red-500/15 px-2 py-1.5 text-[11px] text-red-400">{error}</div>
             )}

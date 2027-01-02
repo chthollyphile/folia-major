@@ -21,15 +21,16 @@ import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccount
 import { resolveSearchSources } from '@/components/app/search/searchSources';
 import { findAutomaticOnlineMetadataCandidate, searchOnlineMetadata } from '@/services/onlineMetadataSearchService';
 import { autoMatchBestLyric } from '@/utils/lyrics/autoMatchBestLyric';
-import { searchLyricsByMatchSource } from '@/utils/lyrics/lyricMatchSources';
+import { searchLyricMatchResults } from '@/utils/lyrics/lyricMatchSources';
 import { buildLyricSourceOrder, migratePreferredLyricSource } from '@/utils/lyrics/sourcePriority';
+import { fetchAmllDbLyrics, searchAmllDbSongs } from '@/utils/lyrics/providers/amllDbProvider';
 import type { LocalSong } from '@/types';
 import type { OnlineMusicProvider } from '@/types/onlineMusic';
 
 // test/unit/onlineMusic/crossSource.test.ts
 // Folium 2.0 plan §7.1 and the S1 gate: the one rule for the cross-source features (crossSource.ts), its five
 // states, and the three features - federated search, metadata match, lyric match across sources - with each of
-// the nine platforms taken away in turn: none of them throws, the platform is left out as `not-enabled`, and
+// the built-in platforms taken away in turn: none of them throws, the platform is left out as `not-enabled`, and
 // the stored choices (the preferred lyric source, a local song's online metadata source) are not written over.
 
 vi.mock('../../../sources/qq/core/qqLyricProvider', () => ({ searchQQLyrics: vi.fn(async () => []), fetchQQLyrics: vi.fn(async () => null) }));
@@ -39,7 +40,7 @@ vi.mock('@/utils/lyrics/providers/amllDbProvider', async (importOriginal) => ({
     searchAmllDbSongs: vi.fn(async () => []),
 }));
 
-const NINE = ['netease', 'kugou', 'qq', 'bodian', 'ytm', 'spotify', 'qishui', 'appleMusic', 'fnmusic'] as const;
+const BUILT_IN = ['kugou', 'qq', 'bodian', 'ytm', 'spotify', 'appleMusic', 'fnmusic'] as const;
 
 const declaration = (overrides: Partial<CrossSourceDeclaration> = {}): CrossSourceDeclaration => ({
     sourceId: 'alpha',
@@ -56,8 +57,9 @@ const state = (overrides: Partial<CrossSourceState> = {}): CrossSourceState => (
 
 describe('crossSource · the five states (plan §7.1)', () => {
     it('uses an enabled source that works anonymously, signed in or not', () => {
-        expect(resolveParticipants([declaration()], () => state())).toEqual({ ready: ['alpha'], skipped: [] });
-        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual({ ready: ['alpha'], skipped: [] });
+        const asked = { ready: ['alpha'], skipped: [], routes: { alpha: 'source' }, standIns: {} };
+        expect(resolveParticipants([declaration()], () => state())).toEqual(asked);
+        expect(resolveParticipants([declaration()], () => state({ signedIn: true }))).toEqual(asked);
     });
 
     it('uses an enabled source that needs an account while one is signed in', () => {
@@ -66,7 +68,7 @@ describe('crossSource · the five states (plan §7.1)', () => {
 
     it('skips an enabled source that needs an account while nobody is signed in: needs-account', () => {
         expect(resolveParticipants([declaration({ access: 'account' })], () => state()))
-            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }] });
+            .toEqual({ ready: [], skipped: [{ sourceId: 'alpha', reason: 'needs-account' }], routes: {}, standIns: {} });
     });
 
     it('skips an enabled source whose getAvailability says it is not set up or cannot run here, for that reason', () => {
@@ -92,26 +94,31 @@ describe('crossSource · the five states (plan §7.1)', () => {
             declaration({ sourceId: 'c' }),
             declaration({ sourceId: 'b' }),
         ], ({ sourceId }) => state({ enabled: sourceId !== 'host' }));
-        expect(result).toEqual({ ready: ['c', 'host', 'b'], skipped: [{ sourceId: 'a', reason: 'needs-account' }] });
+        expect(result).toEqual({
+            ready: ['c', 'host', 'b'],
+            skipped: [{ sourceId: 'a', reason: 'needs-account' }],
+            routes: { c: 'source', host: 'source', b: 'source' },
+            standIns: {},
+        });
     });
 });
 
 describe('crossSource · what the sources declare today (the S1 seam)', () => {
-    it('declares the lyric sources in their registry order, and the metadata match as NetEase, QQ, KuGou', () => {
-        expect(declaredParticipants('lyrics').map(entry => entry.sourceId)).toEqual(['netease', 'amll', 'qq', 'kugou', 'qishui', 'spotify', 'appleMusic']);
+    it('declares the lyric sources in their registry order, and the metadata match as QQ, KuGou', () => {
+        expect(declaredParticipants('lyrics').map(entry => entry.sourceId)).toEqual(['amll', 'qq', 'kugou', 'spotify', 'appleMusic']);
         expect(declaredParticipants('lyrics').find(entry => entry.sourceId === 'amll')?.hostOwned).toBe(true);
-        expect(declaredParticipants('metadata').map(entry => entry.sourceId)).toEqual(['netease', 'qq', 'kugou']);
+        expect(declaredParticipants('metadata').map(entry => entry.sourceId)).toEqual(['qq', 'kugou']);
         // Folium 2.0: Bodian, a source mod now, keeps its place from before it moved (the registry order).
-        expect(declaredParticipants('search').map(entry => entry.sourceId)).toEqual([...NINE, 'lxmusic']);
+        expect(declaredParticipants('search').map(entry => entry.sourceId)).toEqual([...BUILT_IN, 'lxmusic']);
     });
 
-    it('with all nine there and nobody signed in: the lyric sources that need an account are skipped, the rest ready', () => {
+    it('with all the built-in ones there and nobody signed in: the lyric sources that need an account are skipped, the rest ready', () => {
         const lyrics = participants('lyrics');
-        expect(lyrics.ready).toEqual(expect.arrayContaining(['netease', 'amll', 'qq', 'kugou']));
+        expect(lyrics.ready).toEqual(expect.arrayContaining(['amll', 'qq', 'kugou']));
         expect(lyrics.skipped).toEqual(expect.arrayContaining([
             { sourceId: 'spotify', reason: 'needs-account' },
         ]));
-        expect(participants('metadata').ready).toEqual(['netease', 'qq', 'kugou']);
+        expect(participants('metadata').ready).toEqual(['qq', 'kugou']);
     });
 
     it('logs each skipped source once per reported run, and nothing for an unreported read', () => {
@@ -136,7 +143,7 @@ const localSong = (overrides: Partial<LocalSong> = {}): LocalSong => ({
     ...overrides,
 } as unknown as LocalSong);
 
-describe('crossSource · each of the nine platforms taken away (the S1 gate)', () => {
+describe('crossSource · each of the built-in platforms taken away (the S1 gate)', () => {
     const removed = new Map<string, OnlineMusicProvider>();
     const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -166,10 +173,10 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
         unregisterOnlineMusicProvider(providerId);
     };
 
-    it.each(NINE)('without %s: the federated search, the metadata match and the lyric match run and leave it out', async (providerId) => {
+    it.each(BUILT_IN)('without %s: the federated search, the metadata match and the lyric match run and leave it out', async (providerId) => {
         // Everyone signed in, so that only the missing platform is left out.
         useOnlineProviderAccountStore.setState({
-            accounts: Object.fromEntries(NINE.map(id => [id, {
+            accounts: Object.fromEntries(BUILT_IN.map(id => [id, {
                 status: 'authenticated', user: { id: 1, nickname: id }, collections: [], likedSongIds: [], wantedLikes: {}, hydration: 'ready', freshness: 'fresh',
             }])),
         });
@@ -192,7 +199,7 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
         await expect(findAutomaticOnlineMetadataCandidate(song)).resolves.toBeNull();
         // The automatic metadata match only reads the song; what the match writes back is pinned in
         // test/unit/services/localMusicLyricsMatch.test.ts (the source it matched with, not a fixed one).
-        await expect(searchOnlineMetadata('netease', 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual([]);
+        await expect(searchOnlineMetadata('qq', 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual([]);
 
         // Lyric match across sources: skipped as not-enabled where it is a lyric source; the automatic pick and a
         // match window search still answer, with the stored preference left as it is.
@@ -201,7 +208,7 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
             expect(participantSkipReason('lyrics', providerId)).toBe('not-enabled');
         }
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: providerId })).resolves.toBeNull();
-        await expect(searchLyricsByMatchSource(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual([]);
+        await expect(searchLyricMatchResults(providerId, 'Song Title Singer', { title: 'Song Title', artist: 'Singer', durationMs: 180_000 })).resolves.toEqual({ songs: [] });
         expect(migratePreferredLyricSource(providerId, null)).toBe(providerId);
         expect(buildLyricSourceOrder(providerId)[0]).toBe(providerId);
     });
@@ -210,16 +217,16 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
     it('matches lyrics from the next ready source while the preferred one is missing, and asks the preferred one again once it is back', async () => {
         const found = {
             id: 777, name: 'Song Title', artists: [{ id: 1, name: 'Singer' }], album: { id: 2, name: 'Album' }, durationMs: 180_000,
-            sourceRef: { kind: 'online', providerId: 'netease', mediaId: '777' },
+            sourceRef: { kind: 'online', providerId: 'kugou', mediaId: '777' },
         };
         const lyrics = { lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 1, words: [] }], isWordByWord: true };
-        vi.mocked(getOnlineMusicProvider('netease')!.search!.searchSongs).mockResolvedValue({ items: [found] as never, hasMore: false, nextOffset: 0 });
-        vi.mocked(getOnlineMusicProvider('netease')!.lyrics!.getLyrics).mockResolvedValue({ lyrics: lyrics as never, isPureMusic: false });
+        vi.mocked(getOnlineMusicProvider('kugou')!.search!.searchSongs).mockResolvedValue({ items: [found] as never, hasMore: false, nextOffset: 0 });
+        vi.mocked(getOnlineMusicProvider('kugou')!.lyrics!.getLyrics).mockResolvedValue({ lyrics: lyrics as never, isPureMusic: false });
         const preferred = 'qq';
         takeAway('qq');
 
         const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: preferred });
-        expect(match).toMatchObject({ source: 'netease' });
+        expect(match).toMatchObject({ source: 'kugou' });
         expect(preferred).toBe('qq');
         expect(buildLyricSourceOrder(migratePreferredLyricSource(preferred, null))[0]).toBe('qq');
 
@@ -231,21 +238,37 @@ describe('crossSource · each of the nine platforms taken away (the S1 gate)', (
     it('takes a platform back into all three features once it registers again', () => {
         takeAway('qq');
         expect(participantSkipReason('lyrics', 'qq')).toBe('not-enabled');
-        expect(participants('metadata').ready).toEqual(['netease', 'kugou']);
+        expect(participants('metadata').ready).toEqual(['kugou']);
         registerOnlineMusicProvider(removed.get('qq')!);
         removed.delete('qq');
         expect(isParticipantReady('lyrics', 'qq')).toBe(true);
-        expect(participants('metadata').ready).toEqual(['netease', 'qq', 'kugou']);
+        expect(participants('metadata').ready).toEqual(['qq', 'kugou']);
     });
 
     it('with no platform at all: every feature has no source, and none of them throws', async () => {
         for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
-        expect(participants('search')).toEqual({ ready: [], skipped: [] });
+        expect(participants('search')).toEqual({ ready: [], skipped: [], routes: {}, standIns: {} });
         expect(participants('metadata').ready).toEqual([]);
         // AMLL DB is the host's own and stays.
         expect(participants('lyrics').ready).toEqual(['amll']);
-        expect(resolveSearchSources({ providers: [], activeProviderId: 'netease', hasLocalSongs: true, navidromeReady: false })).toEqual(['local']);
+        expect(resolveSearchSources({ providers: [], activeProviderId: 'qq', hasLocalSongs: true, navidromeReady: false })).toEqual(['local']);
         await expect(findAutomaticOnlineMetadataCandidate(localSong())).resolves.toBeNull();
         await expect(autoMatchBestLyric('Song Title', 'Singer', 180_000, { preferredSource: 'qq' })).resolves.toBeNull();
+    });
+
+    // AMLL DB's automatic turn needs no platform: with no candidate id to probe, its own search finds the song.
+    it('with no platform at all: the automatic pick takes AMLL DB lyrics its own search finds', async () => {
+        for (const provider of listOnlineMusicProviders()) takeAway(provider.id);
+        vi.mocked(searchAmllDbSongs).mockResolvedValueOnce([{
+            id: 1, filename: 'entry.ttml', createdAt: 0, musicNames: ['Song Title'], artistNames: ['Singer'], albumNames: ['Album'],
+            ncmMusicIds: ['555'], qqMusicIds: [], appleMusicIds: [], spotifyIds: [], isrcs: [], authorIds: [], authorUsernames: [],
+        }]);
+        vi.mocked(fetchAmllDbLyrics).mockResolvedValueOnce({ lines: [{ fullText: 'Test lyric', startTime: 0, endTime: 170, words: [] }], isWordByWord: true });
+
+        const fetchesBefore = vi.mocked(fetchAmllDbLyrics).mock.calls.length;
+        const match = await autoMatchBestLyric('Song Title', 'Singer', 180_000, { album: 'Album', preferredSource: 'qq' });
+        expect(match).toMatchObject({ source: 'amll', id: 555, matchedLyricsProviderPlatform: 'ncm', lyrics: { isWordByWord: true } });
+        expect(vi.mocked(fetchAmllDbLyrics).mock.calls.length - fetchesBefore).toBe(1);
+        expect(vi.mocked(fetchAmllDbLyrics)).toHaveBeenCalledWith('ncm', ['555']);
     });
 });

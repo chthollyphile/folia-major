@@ -5,7 +5,7 @@ import { getLineRenderEndTime } from '../../../utils/lyrics/renderHints';
 import { colorWithAlpha, mixColors } from '../../../utils/colorMix';
 import { resolveMonetFillWidth, resolveMonetGlow } from './monetLyricMotion';
 import { buildWordColorRangesFromMatchers, resolveTokenColorMap, type WordColorMatcher } from '../wordColoring';
-import { buildMonetDisplayTokens, measureMonetGraphemeOffsets, resolveMonetSweepEdgeSoftness, resolveMonetSweepEnd, resolveMonetWordStatus, type MonetLineStatus } from './monetLyricsModel';
+import { buildMonetDisplayTokens, measureMonetGraphemeOffsets, resolveMonetSweepEdgeSoftness, resolveMonetSweepEnd, resolveMonetWordStatus, type MonetDisplayToken, type MonetLineStatus } from './monetLyricsModel';
 import type { PositionedMonetLineEntry } from './monetRailLayout';
 
 // src/components/visualizer/monet/MonetRailTokens.tsx
@@ -13,6 +13,34 @@ import type { PositionedMonetLineEntry } from './monetRailLayout';
 
 /** A clock that never moves, for words whose look does not depend on the time. */
 const STILL_TIME = motionValue(0);
+
+// Split only at real grapheme boundaries; each part retains its original sub-timing for the sweep.
+export function splitMonetColors(token: MonetDisplayToken, colorAt: (offset: number) => string | undefined) {
+    if (!token.timed || token.graphemeTimings.length < 2) return [token];
+    const pieces: MonetDisplayToken[] = [];
+    let offset = token.startOffset;
+    let from = 0;
+    let previous = colorAt(offset);
+    const timings = token.graphemeTimings;
+    for (let i = 0; i <= timings.length; i++) {
+        const next = colorAt(offset);
+        if (i === timings.length || next !== previous) {
+            if (!from && i === timings.length) return [token];
+            const glyphs = timings.slice(from, i);
+            const text = glyphs.map(g => g.char).join('');
+            pieces.push({
+                ...token, text, key: `${token.key}-${from}`,
+                startOffset: offset - text.length, endOffset: offset,
+                startTime: glyphs[0].startTime, endTime: glyphs[glyphs.length - 1].endTime,
+                graphemeTimings: glyphs,
+            });
+            previous = next;
+            from = i;
+        }
+        if (i < timings.length) offset += timings[i].char.length;
+    }
+    return pieces;
+}
 
 export const MonetTimedTokenSpan: React.FC<{
     entry: PositionedMonetLineEntry;
@@ -30,14 +58,18 @@ export const MonetTimedTokenSpan: React.FC<{
     rtl?: boolean;
 }> = ({ entry, currentTime, accentColor, fontPx, fontStack, fontsEpoch, wordColorMatchers, isChorus, chorusAccentColor, audioPower, renderStaticPassed = false, rtl = false }) => {
     const lineRenderEndTime = useMemo(() => getLineRenderEndTime(entry.line), [entry.line]);
-    const tokens = useMemo(() => buildMonetDisplayTokens(entry.line), [entry.line]);
+    const sourceTokens = useMemo(() => buildMonetDisplayTokens(entry.line), [entry.line]);
+    const groups = useMemo(() => {
+        const index = wordColorMatchers[0]?.index;
+        return sourceTokens.map(token => index ? splitMonetColors(token, offset => index.getColor(entry.line, offset)) : [token]);
+    }, [sourceTokens, wordColorMatchers, entry.line]);
     const wordColorRanges = useMemo(
-        () => buildWordColorRangesFromMatchers(entry.line.fullText, wordColorMatchers),
-        [entry.line.fullText, wordColorMatchers],
+        () => buildWordColorRangesFromMatchers(entry.line.fullText, wordColorMatchers, entry.line),
+        [entry.line, wordColorMatchers],
     );
     const tokenColors = useMemo(
-        () => resolveTokenColorMap(tokens, wordColorRanges),
-        [tokens, wordColorRanges],
+        () => resolveTokenColorMap(groups.flat(), wordColorRanges),
+        [groups, wordColorRanges],
     );
     const fontSpec = useMemo(
         () => `${entry.tone.fontWeight} ${fontPx}px ${fontStack}`,
@@ -48,9 +80,7 @@ export const MonetTimedTokenSpan: React.FC<{
         ? mixColors(accentColor, chorusAccentColor, 0.48)
         : accentColor;
 
-    return (
-        <span className="block w-full min-w-0 max-w-full whitespace-pre-wrap break-words">
-            {tokens.map(token => (
+    const renderToken = (token: MonetDisplayToken) => (
                 renderStaticPassed ? (
                     <span
                         key={token.key}
@@ -86,6 +116,11 @@ export const MonetTimedTokenSpan: React.FC<{
                         {token.text}
                     </span>
                 )
+    );
+    return (
+        <span className="block w-full min-w-0 max-w-full whitespace-pre-wrap break-words">
+            {groups.map((group, i) => group.length === 1 ? renderToken(group[0]) : (
+                <span className="inline-block whitespace-nowrap" key={sourceTokens[i].key}>{group.map(renderToken)}</span>
             ))}
         </span>
     );

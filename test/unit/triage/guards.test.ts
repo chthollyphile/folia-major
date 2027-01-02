@@ -67,6 +67,20 @@ describe('canClose', () => {
         expect(close({ reason: 'stale', evidence: {}, history: { ...noHistory, maintainerCommented: true } }).allowed).toBe(true);
     });
 
+    it('closes for Aeolian only after a reply, for a closable verdict a maintainer asked for, without the per-run cap', () => {
+        const aeolian = (evidence: Record<string, unknown>, overrides: Record<string, unknown> = {}) => close({ reason: 'aeolian', evidence, ...overrides }).allowed;
+        const ok = { verdict: 'answer', requestedBy: 'maintainer', replied: true };
+        expect(aeolian(ok)).toBe(true);
+        expect(aeolian({ ...ok, verdict: 'duplicate' })).toBe(true);
+        expect(aeolian(ok, { closesSoFar: config.thresholds.maxClosesPerRun })).toBe(true);
+        expect(aeolian({ ...ok, verdict: 'needs-info' })).toBe(false);
+        expect(aeolian({ ...ok, replied: false })).toBe(false);
+        expect(aeolian({ ...ok, requestedBy: null })).toBe(false);
+        // 其余护栏照常：维护者是作者、重开过的不关
+        expect(aeolian(ok, { issue: makeIssue({ authorAssociation: 'OWNER' }) })).toBe(false);
+        expect(aeolian(ok, { history: { ...noHistory, reopened: true } })).toBe(false);
+    });
+
     it('lets rewrite timeouts through after a maintainer comment but keeps the other guards', () => {
         expect(close({ reason: 'rewrite-timeout', evidence: {}, history: { ...noHistory, maintainerCommented: true } }).allowed).toBe(true);
         expect(close({ reason: 'rewrite-timeout', evidence: {}, issue: makeIssue({ labels: ['bot: skip'] }) }).allowed).toBe(false);

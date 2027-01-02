@@ -1,11 +1,12 @@
 import React, { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Store } from 'lucide-react';
 import { providerDisplayName } from '../../../i18n/providerName';
 import { omni } from '../../../services/onlineMusic/omni';
 import { PlatformMark } from '../../login/PlatformMark';
 import { manifestSourceName } from '../settings/pages/sources/sourcesModel';
 import { onAccentColor } from '../settings/kit/kitTheme';
+import { externalSourceName } from '../../external-sources/externalSourceName';
 import { useSourcesOnboardingStore, type OnboardingSource } from './sourcesOnboarding';
 
 // src/components/modal/playback-entry-view/SourcesOnboardingOptions.tsx
@@ -17,6 +18,10 @@ import { useSourcesOnboardingStore, type OnboardingSource } from './sourcesOnboa
 // 点名：不勾也留着，只给本地歌配歌词和信息。勾选只记在这里，关掉引导时一次交给主进程。
 // 最下面一句说 Navidrome：它是自建的服务器，不是音源模组，不在这张表里，在设置里连接（维护者 2026-11-21：暂不迁成音源）。
 // 按钮关掉引导（按答完算）再打开它在设置里的连接处。
+// 格子最后是 Folia 不再自带、由第三方模组接上的音源（受信表的 external 行），每家一格，名字下面只注一句「第三方模组」，
+// 可以勾；勾上就是下载推荐模组，在引导答完后安装（sourcesOnboarding.ts）。社区模组开关和启用的说明由安装时主进程的确认框
+// 自己讲，这里不预告。
+// 「浏览更多音源模组」同样关掉引导（按答完算），再打开模组窗口、搜索框里带上音源类的筛选。
 
 // The registry's version, followed so names and marks appear once a source registers (module-level subscription).
 const subscribeRegistry = (listener: () => void) => omni.subscribeProviders(listener);
@@ -27,11 +32,14 @@ type SourcesOnboardingOptionsProps = {
     accentColor: string;
     /** Closes the start prompt as answered and opens the Navidrome connection in Settings. */
     onOpenNavidrome?: () => void;
+    /** Closes the start prompt as answered and opens the mods window on the source mods. */
+    onBrowseSourceMods?: () => void;
 };
 
-export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> = ({ isDaylight, accentColor, onOpenNavidrome }) => {
+export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> = ({ isDaylight, accentColor, onOpenNavidrome, onBrowseSourceMods }) => {
     const { t, i18n } = useTranslation();
     const sources = useSourcesOnboardingStore(state => state.sources);
+    const externals = useSourcesOnboardingStore(state => state.externals);
     const ticked = useSourcesOnboardingStore(state => state.ticked);
     const toggle = useSourcesOnboardingStore(state => state.toggle);
     useSyncExternalStore(subscribeRegistry, readRegistryVersion);
@@ -53,37 +61,29 @@ export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> =
     return (
         <>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {ordered.map((source) => {
-                    const name = nameOf(source);
-                    const isTicked = ticked.has(source.sourceId);
-                    const frameClass = isTicked
-                        ? (isDaylight ? 'bg-white shadow-md' : 'bg-white/[0.07]')
-                        : (isDaylight ? 'bg-zinc-50 hover:bg-white' : 'bg-white/[0.03] hover:bg-white/[0.06]');
-                    return (
-                        <button
-                            key={source.sourceId}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={isTicked}
-                            onClick={() => toggle(source.sourceId)}
-                            data-onboarding-source={source.sourceId}
-                            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${frameClass}`}
-                            style={{ borderColor: isTicked ? accentColor : (isDaylight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)') }}
-                        >
-                            <PlatformMark providerId={source.sourceId} label={name} size={20} />
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{name}</span>
-                            <span
-                                aria-hidden
-                                className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border transition-colors"
-                                style={isTicked
-                                    ? { backgroundColor: accentColor, borderColor: accentColor, color: onAccentColor(accentColor) }
-                                    : { borderColor: isDaylight ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.25)' }}
-                            >
-                                {isTicked && <Check size={12} strokeWidth={3} />}
-                            </span>
-                        </button>
-                    );
-                })}
+                {ordered.map(source => (
+                    <SourceTick
+                        key={source.sourceId}
+                        sourceId={source.sourceId}
+                        name={nameOf(source)}
+                        isTicked={ticked.has(source.sourceId)}
+                        onToggle={toggle}
+                        isDaylight={isDaylight}
+                        accentColor={accentColor}
+                    />
+                ))}
+                {externals.map(external => (
+                    <SourceTick
+                        key={external.sourceId}
+                        sourceId={external.sourceId}
+                        name={externalSourceName(t, external.sourceId)}
+                        tag={t('sourcesOnboarding.externalTag')}
+                        isTicked={ticked.has(external.sourceId)}
+                        onToggle={toggle}
+                        isDaylight={isDaylight}
+                        accentColor={accentColor}
+                    />
+                ))}
             </div>
             {kept.length > 0 && (
                 <p className="mt-3 text-xs leading-relaxed opacity-70" style={{ color: 'var(--text-secondary)' }}>
@@ -109,6 +109,64 @@ export const SourcesOnboardingOptions: React.FC<SourcesOnboardingOptionsProps> =
                     </button>
                 </div>
             )}
+            {onBrowseSourceMods && (
+                <button
+                    type="button"
+                    data-onboarding-source-mods=""
+                    onClick={onBrowseSourceMods}
+                    className={`mt-3 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${isDaylight ? 'bg-black/[0.05] hover:bg-black/[0.09]' : 'bg-white/[0.06] hover:bg-white/[0.1]'}`}
+                    style={{ color: 'var(--text-primary)' }}
+                >
+                    <Store size={13} />
+                    {t('sourcesOnboarding.moreSources')}
+                    <ChevronRight size={13} />
+                </button>
+            )}
         </>
+    );
+};
+
+type SourceTickProps = {
+    sourceId: string;
+    name: string;
+    /** A second line under the name (a source whose recommended mod, from a third party, is downloaded). */
+    tag?: string;
+    isTicked: boolean;
+    onToggle: (sourceId: string) => void;
+    isDaylight: boolean;
+    accentColor: string;
+};
+
+// One source's tick: its mark, its name and the box.
+const SourceTick: React.FC<SourceTickProps> = ({ sourceId, name, tag, isTicked, onToggle, isDaylight, accentColor }) => {
+    const frameClass = isTicked
+        ? (isDaylight ? 'bg-white shadow-md' : 'bg-white/[0.07]')
+        : (isDaylight ? 'bg-zinc-50 hover:bg-white' : 'bg-white/[0.03] hover:bg-white/[0.06]');
+    return (
+        <button
+            type="button"
+            role="checkbox"
+            aria-checked={isTicked}
+            onClick={() => onToggle(sourceId)}
+            data-onboarding-source={sourceId}
+            data-onboarding-external={tag ? '' : undefined}
+            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${frameClass}`}
+            style={{ borderColor: isTicked ? accentColor : (isDaylight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)') }}
+        >
+            <PlatformMark providerId={sourceId} label={name} size={20} />
+            <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{name}</span>
+                {tag && <span className="block truncate text-[11px] leading-4 opacity-70" style={{ color: 'var(--text-secondary)' }}>{tag}</span>}
+            </span>
+            <span
+                aria-hidden
+                className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border transition-colors"
+                style={isTicked
+                    ? { backgroundColor: accentColor, borderColor: accentColor, color: onAccentColor(accentColor) }
+                    : { borderColor: isDaylight ? 'rgba(0,0,0,0.2)' : 'rgba(255,255,255,0.25)' }}
+            >
+                {isTicked && <Check size={12} strokeWidth={3} />}
+            </span>
+        </button>
     );
 };

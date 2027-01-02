@@ -42,7 +42,6 @@ import { omni } from '@/services/onlineMusic/omni';
 import { onlineFailureOf } from '@/services/onlineMusic/failure/onlineFailureCase';
 import type { ProviderCollection } from '@/types/onlineMusic';
 import type { UnifiedSong } from '@/types';
-import { toQishuiLyrics } from '../../../sources/qishui/client/qishuiLyrics';
 import { processNeteaseLyrics } from '@/utils/lyrics/neteaseProcessing';
 import { resolveProviderLyricsChorus } from '@/utils/lyrics/chorusResolver';
 import { parseAwlrc, parseLyricsByFormat } from '@/utils/lyrics/parserCore';
@@ -68,65 +67,6 @@ const parseBodianLyrics = ({ mainText, wordByWordText }: { mainText: string; wor
     };
 };
 
-// The built-in Qishui provider's normalizing and lyric steps as they were before Qishui became a source mod
-// (src/services/onlineMusic/qishui/qishuiNormalize.ts and qishuiLyrics.ts until Folium 2.0 S5): the old path the
-// source's DTOs and tracks are held to.
-type QishuiRecord = Record<string, any>;
-const qRecord = (raw: unknown): QishuiRecord => raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as QishuiRecord : {};
-const qText = (value: unknown) => value == null ? '' : String(value);
-const qImage = (raw: unknown): string => {
-    if (typeof raw === 'string') return raw.startsWith('https://') ? raw : '';
-    const value = qRecord(raw);
-    const url = Array.isArray(value.urls) ? value.urls.find((item: unknown) => typeof item === 'string' && item.startsWith('https://')) : '';
-    if (!url) return '';
-    return value.uri && url.endsWith('/') ? `${url}${value.uri}${value.template_prefix ? `~${value.template_prefix}-image.image` : ''}` : url;
-};
-const normalizeQishuiSong = (raw: unknown): UnifiedSong => {
-    const song = qRecord(raw);
-    const base = qRecord(song.base_info);
-    const id = qText(base.id || song.id);
-    const related = qRecord(song.related_info);
-    const album = qRecord(related.album_link);
-    const artists = Array.isArray(related.artist_links) ? related.artist_links : base.song_maker_team?.composers || [];
-    return {
-        id, name: qText(base.name), durationMs: Math.max(0, Number(base.duration_ms) || 0),
-        artists: artists.filter((artist: QishuiRecord) => artist.name).map((artist: QishuiRecord) => ({
-            id: qText(artist.id), name: qText(artist.name), ...(artist.id ? { catalogRef: { providerId: 'qishui', kind: 'artist' as const, id: qText(artist.id) } } : {}),
-        })),
-        album: { id: qText(album.id), name: qText(album.name), coverUrl: qImage(song.display_info?.cover_url) },
-        sourceRef: { kind: 'online', providerId: 'qishui', mediaId: id },
-    };
-};
-const normalizeQishuiCollection = (raw: unknown, type = 'playlist'): ProviderCollection => {
-    const item = qRecord(raw);
-    const base = qRecord(item.base_info);
-    const owner = qRecord(item.relation_info?.owner);
-    return { providerId: 'qishui', id: qText(base.id), type, name: qText(base.title || base.name),
-        coverUrl: qImage(type === 'artist' ? base.url_avatar : item.display_info?.url_cover), description: qText(base.desc || base.intro),
-        ...(item.resource_cnt?.track_cnt == null ? {} : { trackCount: Number(item.resource_cnt.track_cnt) }),
-        ...(owner.id ? { creator: { id: qText(owner.id), nickname: qText(owner.nickname) } } : {}),
-        ...(item.isOwned == null ? {} : { isOwned: Boolean(item.isOwned) }), providerData: { ownerId: qText(base.owner_id || owner.id) },
-        ...(Number(base.type) === 1 && item.isOwned === true ? { isLiked: true } : {}),
-    };
-};
-const parseQishuiLyrics = (raw: unknown): ProviderLyricsResult => {
-    const info = qRecord(raw);
-    const entity = qRecord(info.lyric_entity);
-    const content = typeof entity.content === 'string' ? entity.content.replace(/\u0000/g, '') : '';
-    if (!content.trim()) return { lyrics: null, mainText: '', isPureMusic: false };
-    const translations = qRecord(info.lang_translations);
-    const translated = qRecord(translations['zh-CN'] || translations['ZH-HANS-CN'] || Object.values(translations)[0]);
-    const translation = typeof translated.content === 'string' ? translated.content : '';
-    const lyrics = parseLyricsByFormat(entity.type === 'krc' ? 'krc' : 'lrc', content);
-    if (translation) {
-        const lines = parseLyricsByFormat(translated.type === 'krc' ? 'krc' : 'lrc', translation).lines;
-        const byTime = new Map(lines.map(line => [line.startTime, line.fullText]));
-        for (const line of lyrics.lines) line.translation = byTime.get(line.startTime) || line.translation;
-    }
-    return { lyrics: lyrics.lines.length ? lyrics : null, mainText: content,
-        wordByWordText: entity.type === 'krc' ? content : null, translationText: translation || null, isPureMusic: false };
-};
-
 const MOD_ID = 'equiv-mod';
 const mod: ModRuntimeInfo = {
     id: MOD_ID, name: 'E', version: '1.0.0', author: null, description: null, permissions: [], status: 'loaded', error: null,
@@ -141,44 +81,39 @@ afterEach(() => {
     markFoliumSourceMod(MOD_ID, false);
 });
 
-// A Qishui track as its car API answers it (the shape normalizeQishuiSong reads).
-const QISHUI_TRACK = {
-    base_info: { id: '7234567890123456789', name: '晚风', duration_ms: 213000 },
-    related_info: {
-        album_link: { id: '7111', name: '晚风集' },
-        artist_links: [{ id: '501', name: '甲' }, { id: '', name: '乙' }],
-    },
-    display_info: { cover_url: { urls: ['https://p3.qishui.example/'], uri: 'cover/7111', template_prefix: 'tpl' } },
-};
-
 describe('identity: a source song has the shape of a built-in one', () => {
-    it('as Qishui normalizes its track, from the same answer handed over as a DTO', () => {
-        const builtIn = normalizeQishuiSong(QISHUI_TRACK);
-        const fromSource = toHostSong('qishui', {
+    // The shapes a built-in provider normalized its tracks and playlists to before the platforms became source mods
+    // (Folium 2.0 S5), written out: the DTO handed over by a source has to come out the same.
+    it('a track handed over as a DTO comes out as a built-in provider normalized it', () => {
+        const coverUrl = 'https://p3.example.test/cover/7111~tpl-image.image';
+        const builtIn: UnifiedSong = {
+            id: '7234567890123456789', name: '晚风', durationMs: 213000,
+            artists: [{ id: '501', name: '甲', catalogRef: { providerId: 'demo', kind: 'artist', id: '501' } }, { id: '', name: '乙' }],
+            album: { id: '7111', name: '晚风集', coverUrl },
+            sourceRef: { kind: 'online', providerId: 'demo', mediaId: '7234567890123456789' },
+        };
+        const fromSource = toHostSong('demo', {
             id: '7234567890123456789',
             title: '晚风',
             durationMs: 213000,
             artists: [{ id: '501', name: '甲' }, { id: '', name: '乙' }],
-            album: { id: '7111', name: '晚风集', coverUrl: builtIn.album.coverUrl, ref: false },
+            album: { id: '7111', name: '晚风集', coverUrl, ref: false },
         });
         expect(fromSource).toEqual(builtIn);
         // And back: what the source reads of it is what it gave.
         expect(toSourceSong(builtIn)).toMatchObject({ id: '7234567890123456789', title: '晚风', album: { id: '7111', ref: false } });
     });
 
-    it('as Qishui normalizes a playlist', () => {
-        const raw = {
-            base_info: { id: 'pl9', title: '夜行', desc: '一张歌单', owner_id: 'u1' },
-            display_info: { url_cover: 'https://p3.qishui.example/pl9.jpg' },
-            resource_cnt: { track_cnt: 12 },
-            relation_info: { owner: { id: 'u1', nickname: '我' } },
-            isOwned: true,
+    it('a playlist handed over as a DTO comes out as a built-in provider normalized it', () => {
+        const builtIn: ProviderCollection = {
+            providerId: 'demo', id: 'pl9', type: 'playlist', name: '夜行', coverUrl: 'https://p3.example.test/pl9.jpg', description: '一张歌单',
+            trackCount: 12, creator: { id: 'u1', nickname: '我' }, isOwned: true, providerData: { ownerId: 'u1' },
         };
-        const fromSource = toHostCollection('qishui', {
-            id: 'pl9', type: 'playlist', name: '夜行', coverUrl: 'https://p3.qishui.example/pl9.jpg', description: '一张歌单',
+        const fromSource = toHostCollection('demo', {
+            id: 'pl9', type: 'playlist', name: '夜行', coverUrl: 'https://p3.example.test/pl9.jpg', description: '一张歌单',
             trackCount: 12, creator: { id: 'u1', nickname: '我' }, isOwned: true, data: { ownerId: 'u1' },
         });
-        expect(fromSource).toEqual(normalizeQishuiCollection(raw));
+        expect(fromSource).toEqual(builtIn);
     });
 
     it('keeps old top-level platform fields and other sources\' ids on the way to the source and back', () => {
@@ -226,9 +161,9 @@ describe('errors: a source error reads as a built-in provider\'s', () => {
         const failure = await omni.getAudioSource(song, 'high').catch((error: unknown) => error);
         expect(failure).toBeInstanceOf(OnlineProviderError);
         expect(failure).toMatchObject({ code: 'subscription-required', providerId: 'folium.equiv-mod.src', httpStatus: 402, retryAfterMs: 5 });
-        const builtIn = new OnlineProviderError('subscription-required', 'paying accounts only', 'qishui', undefined, 402, 5);
+        const builtIn = new OnlineProviderError('subscription-required', 'paying accounts only', 'bodian', undefined, 402, 5);
         const asSource = onlineFailureOf({ operation: 'audio', providerId: 'folium.equiv-mod.src' }, { error: failure });
-        const asBuiltIn = onlineFailureOf({ operation: 'audio', providerId: 'qishui' }, { error: builtIn });
+        const asBuiltIn = onlineFailureOf({ operation: 'audio', providerId: 'bodian' }, { error: builtIn });
         expect({ ...asSource, providerId: 'x' }).toEqual({ ...asBuiltIn, providerId: 'x' });
     });
 
@@ -278,44 +213,6 @@ describe('lyrics: the built-in path and the new path parse the same answer to th
         const builtIn = await builtInThroughHost({ lyrics: processed.lyrics, mainText: processed.mainLrc, isPureMusic: false }, 'netease');
         expect(fromSource.lyrics).toEqual(builtIn.lyrics);
         expect(fromSource.lyrics?.isWordByWord).toBe(false);
-    });
-
-    it('Qishui: KRC with a KRC translation laid on by start time', async () => {
-        const answer = {
-            lyric_entity: { type: 'krc', content: '[1000,1000]<0,400,0>你<400,600,0>好\n[2500,1500]<0,700,0>再<700,800,0>见\u0000' },
-            lang_translations: { 'zh-CN': { type: 'krc', content: '[1000,1000]<0,1000,0>Hello\n[2500,1500]<0,1500,0>Bye' } },
-        };
-        const builtIn = await builtInThroughHost(parseQishuiLyrics(answer), 'qishui');
-        // The source mod's own tracks (sources/qishui/client/qishuiLyrics.ts) from the same answer.
-        const fromSource = await throughHost(toQishuiLyrics(answer), 'qishui');
-        expect(fromSource.lyrics).toEqual(builtIn.lyrics);
-        expect(fromSource.lyrics?.lines.map((line) => line.translation)).toEqual(['Hello', 'Bye']);
-        expect(fromSource.wordByWordText).toBe(builtIn.wordByWordText);
-    });
-
-    it('Qishui: KRC with an LRC translation', async () => {
-        const answer = {
-            lyric_entity: { type: 'krc', content: '[1000,1000]<0,400,0>你<400,600,0>好\n[2500,1500]<0,700,0>再<700,800,0>见\u0000' },
-            lang_translations: { 'zh-CN': { type: 'lrc', content: '[00:01.00]Hello\n[00:02.50]Bye' } },
-        };
-        const builtIn = await builtInThroughHost(parseQishuiLyrics(answer), 'qishui');
-        const fromSource = await throughHost(toQishuiLyrics(answer), 'qishui');
-        expect(fromSource.lyrics).toEqual(builtIn.lyrics);
-        expect(fromSource.lyrics?.lines.map((line) => line.translation)).toEqual(['Hello', 'Bye']);
-    });
-
-    it('Qishui: LRC with an LRC translation, and LRC with a KRC translation', async () => {
-        for (const translation of [
-            { type: 'lrc', content: '[00:01.00]Hello\n[00:02.50]Bye' },
-            { type: 'krc', content: '[1000,1500]<0,1500,0>Hello\n[2500,1500]<0,1500,0>Bye' },
-        ]) {
-            const answer = { lyric_entity: { type: 'lrc', content: '[00:01.00]你好\n[00:02.50]再见' }, lang_translations: { 'zh-CN': translation } };
-            const builtIn = await builtInThroughHost(parseQishuiLyrics(answer), 'qishui');
-            const fromSource = await throughHost(toQishuiLyrics(answer), 'qishui');
-            expect(fromSource.lyrics).toEqual(builtIn.lyrics);
-            expect(fromSource.lyrics?.lines.map((line) => line.translation)).toEqual(['Hello', 'Bye']);
-            expect(fromSource.lyrics?.isWordByWord).toBe(false);
-        }
     });
 
     it('Bodian: a word-timed awlrc track with its line track, pure music marked from the text', async () => {

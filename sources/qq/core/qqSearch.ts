@@ -106,29 +106,27 @@ export const searchQqSongs = async (query: string, limit: number, offset: number
         if (offset > 0 && anonymousSearchFallbackKeywords.has(keyword)) {
             return searchAnonymously(keyword, page, pageSize);
         }
+        let sessionPage: FoliumSourcePage<FoliumSourceSong>;
         try {
-            const sessionPage = await searchWithSession(keyword, page, pageSize);
-            // 会话路径固定送 search_type 0；上游对部分账号会回 200 + 空清单（匿名路径的 7 正常）。
-            // 只有第一页又空又没有下一页时才重试匿名，别把上游的拒绝显示成「没有结果」。
-            if (sessionPage.items.length > 0 || sessionPage.hasMore) {
-                if (offset === 0) forgetAnonymousSearchFallback(keyword);
-                return sessionPage;
-            }
-            if (offset > 0) return sessionPage;
-            console.warn('[QQProvider] session search returned no items, retrying anonymously');
-            rememberAnonymousSearchFallback(keyword);
-            try {
-                return await searchAnonymously(keyword, page, pageSize);
-            } catch (fallbackError) {
-                // 匿名也失败时保留会话的空页，只记日志，别把「没有结果」变成错误页。
-                console.warn('[QQProvider] anonymous search fallback failed, keeping the empty session page', fallbackError);
-                return sessionPage;
-            }
+            sessionPage = await searchWithSession(keyword, page, pageSize);
         } catch (error) {
             if (isSearchRejected(error)) throw error;
             console.warn('[QQProvider] session search unavailable, falling back to anonymous search', error);
             rememberAnonymousSearchFallback(keyword);
+            return searchAnonymously(keyword, page, pageSize);
         }
+        // 会话路径固定送 search_type 0；上游对部分账号会回 200 + 空清单（匿名路径的 7 正常）。
+        // 只有第一页又空又没有下一页时才重试匿名，别把上游的拒绝显示成「没有结果」。
+        if (sessionPage.items.length > 0 || sessionPage.hasMore) {
+            if (offset === 0) forgetAnonymousSearchFallback(keyword);
+            return sessionPage;
+        }
+        if (offset > 0) return sessionPage;
+        console.warn('[QQProvider] session search returned no items, retrying anonymously');
+        rememberAnonymousSearchFallback(keyword);
+        // 匿名也失败时照样抛出，不交会话的空页：那一页可能只是上游对这个账号回的空清单，说不准是真没有。
+        // 空页在宿主那边是「确实没有」（docs/folium/sources.md 第 3 节）。
+        return searchAnonymously(keyword, page, pageSize);
     }
     return searchAnonymously(keyword, page, pageSize);
 };

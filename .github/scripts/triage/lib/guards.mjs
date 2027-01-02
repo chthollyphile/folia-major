@@ -4,7 +4,9 @@
 
 import { isMaintainerAssociation } from './config.mjs';
 
-export const CLOSE_REASONS = ['duplicate', 'qr-aggregate', 'web-deployment', 'unofficial-build', 'invalid', 'out_of_scope', 'needs-info-timeout', 'rewrite-timeout', 'stale'];
+export const CLOSE_REASONS = ['duplicate', 'qr-aggregate', 'web-deployment', 'unofficial-build', 'invalid', 'out_of_scope', 'needs-info-timeout', 'rewrite-timeout', 'stale', 'aeolian'];
+// Aeolian（维护者打了 aeolian 触发标签、本机代理判断后回复过）能关的结论。
+const AEOLIAN_CLOSABLE = new Set(['answer', 'duplicate']);
 const TRIAGE_REASONS = new Set(['duplicate', 'qr-aggregate', 'web-deployment', 'unofficial-build', 'invalid', 'out_of_scope']);
 
 // 判断能否关闭。history 来自时间线与评论：{ reopened, botClosedBefore, maintainerCommented }。
@@ -26,7 +28,8 @@ export function canClose({ reason, issue, history, evidence = {}, mode, closesSo
     if (history.reopened) blockedBy.push('曾被重开过');
     if (history.botClosedBefore) blockedBy.push('bot 之前关闭过它');
     if (TRIAGE_REASONS.has(reason) && history.maintainerCommented) blockedBy.push('维护者已参与讨论');
-    if (closesSoFar >= thresholds.maxClosesPerRun) blockedBy.push(`本次运行已关闭 ${closesSoFar} 个，达到上限`);
+    // 每次运行的关闭上限防的是分类机器人失控；Aeolian 的每一次关闭都是维护者逐条打标签请求的，不受它限制
+    if (reason !== 'aeolian' && closesSoFar >= thresholds.maxClosesPerRun) blockedBy.push(`本次运行已关闭 ${closesSoFar} 个，达到上限`);
 
     if (reason === 'duplicate') {
         const { target, confirmed, confirmConfidence, candidateNumbers } = evidence;
@@ -47,6 +50,11 @@ export function canClose({ reason, issue, history, evidence = {}, mode, closesSo
     if (reason === 'invalid') {
         if (!evidence.effectivelyEmpty) blockedBy.push('正文并非空模板');
         if (evidence.llmSuggestion !== 'invalid' || !(evidence.llmConfidence >= thresholds.invalidConfidence)) blockedBy.push('LLM 未以足够置信度判为无效');
+    }
+    if (reason === 'aeolian') {
+        if (!AEOLIAN_CLOSABLE.has(evidence.verdict)) blockedBy.push(`Aeolian 的结论 ${evidence.verdict} 不能据此关闭`);
+        if (!evidence.requestedBy) blockedBy.push('没有维护者请求 Aeolian 处理');
+        if (!evidence.replied) blockedBy.push('Aeolian 还没有回复作者');
     }
     if (reason === 'out_of_scope') {
         if (!config.outOfScope.some(item => item.id === evidence.topic)) blockedBy.push('超范围主题不在配置列表中');

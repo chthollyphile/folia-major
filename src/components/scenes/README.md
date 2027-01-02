@@ -35,7 +35,7 @@ src/services/sceneSound/  房间声：acousticsTypes.ts（和声学进程的约�
                           roomIr.ts（响度补偿、缓存键）、roomStage.ts（播放链里的两路卷积）、sceneSound.ts（ctx.sound）
 ```
 
-接入点（删掉 `scenes/` 和这几处，功能就删干净了）：`src/App.tsx` 挂 `SceneHost`；`src/components/panelTab/controls/AppearanceSection.tsx` 的场景一行和过滤；设置 `AppearancePage.tsx` 的「场景」一行，`SettingsModal.tsx` 里打开 `SceneWindow` 的几行（子视图 `scene`）；`src/components/command-palette/commands/sceneCommands.ts` 和 `index.ts` 里的一行；`usePlaybackQueueController.ts` 的 `announceQueueEnd()`；`src/services/sceneSound/` 和 `usePlaybackAudioBridge.ts` 里的 `registerRoomSlot` 一行；三份语言文件的 `ui.scene*`、`ui.soundTracing*` 和 `commandPalette.commands.scene-*`。
+接入点（删掉 `scenes/` 和这几处，功能就删干净了）：`src/App.tsx` 挂 `SceneHost`；`src/components/panelTab/controls/AppearanceSection.tsx` 的场景一行和过滤；设置 `AppearancePage.tsx` 的「场景」一行，`SettingsModal.tsx` 里打开 `SceneWindow` 的几行（子视图 `scene`）；`src/components/command-palette/commands/sceneCommands.ts` 和 `index.ts` 里的一行；`usePlaybackQueueController.ts` 的 `announceQueueEnd()`；`src/services/sceneSound/` 和 `usePlaybackAudioBridge.ts` 里的 `registerRoomSlot` 一行；`src/i18n/locales/` 下每个语言文件的 `ui.scene*`、`ui.soundTracing*` 和 `commandPalette.commands.scene-*`。
 
 ## 约定（定了就不改）
 
@@ -80,7 +80,7 @@ src/services/sceneSound/  房间声：acousticsTypes.ts（和声学进程的约�
    - 每帧的 `dt` 是秒，暂停时为 0。不要每帧写 React state。
    - 颜色：`ctx.song.current().theme` 是歌曲的一对主题 `{ light, dark }`，app 切亮暗模式时不变。场景按自己的画面挑一个（影厅暗，用 `dark`）；app 现在的模式在 `ctx.display.isDaylight()`，场景的灯光不该跟它走。
 4. 设置和画质只写在清单里（`settings` 用 Folium 的设置表格式，`quality` 三档），值从 `ctx.settings.get()`、`ctx.quality.get(key)` 读；用户改了就在 `onChange` 里就地用新值，场景不重载。
-5. 文案：三份语言文件（`en.ts`、`zh-CN.ts`、`in.ts`）的 `commandPalette.commands` 加 `scene-rooftop` 的 `title`、`description`（切换命令按名单自动生成，缺了 `commandRegistryContract.test.ts` 会失败），再更新那个测试的命令顺序快照（确认只多了 `scene-rooftop`）。场景的名字写在清单的 `name` 里，不进语言文件。
+5. 文案：`src/i18n/locales/` 下每个语言文件的 `commandPalette.commands` 加 `scene-rooftop` 的 `title`、`description`（切换命令按名单自动生成，缺了 `commandRegistryContract.test.ts` 会失败），再更新那个测试的命令顺序快照（确认只多了 `scene-rooftop`）。场景的名字写在清单的 `name` 里，不进语言文件。
 6. 只有场景里有用户看不见的逻辑才写单元测试，放 `test/unit/scenes/`。
 
 不用改的：发现、选择器、命令、出错时的退路、借来的歌词样式和背景怎么贴，都由名单和宿主处理。

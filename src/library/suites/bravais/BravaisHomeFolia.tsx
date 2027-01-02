@@ -22,6 +22,9 @@ import type { BravaisHomeSection } from './bravaisHomeModels';
 import type { BravaisHomeChrome } from './useBravaisHomeChrome';
 import BravaisHomeDirectory from './BravaisHomeDirectory';
 import { quickPriority } from './bravaisSeamQuickCells';
+import type { LibraryAccountController } from '../../core/account/account.contract';
+import type { LibraryHomeOnlineSource } from '../../core/home/homeModel.contract';
+import { useBravaisHomeAccount } from './useBravaisHomeAccount';
 
 // src/library/suites/bravais/BravaisHomeFolia.tsx
 // 首页 Folia 组的墙，两个二级页签（core/home/foliaHomeSection，网格与 Bravais 共用一个选择）：
@@ -30,6 +33,7 @@ import { quickPriority } from './bravaisSeamQuickCells';
 // - 标签：速记簿「时刻」里打的标签，一个标签一张卡，点开去「时刻」展开整页的那一组。和歌单墙区分开（用户定）：
 //   一直是有限墙（不循环重复），卡与卡之间的空隙更宽（bravais.css 的 data-bravais-kind="tag"）。
 // 层的 key 都是 `home:folia`（换页签整面翻牌，同本地的几行）。
+// 首页宽信息条里这一页也有在线平台的账户入口（未登录时是「连接在线平台」腰封），窄缝里没有（BravaisHomeSeam.wideAccount）。
 
 const ACTION_ICONS: Record<FoliaHomeActionId, LucideIcon> = {
     'folia-new-playlist': ListPlus,
@@ -49,8 +53,13 @@ export const BravaisHomeFolia: React.FC<{
     meta: string;
     playlists: FoliaPlaylistSummary[];
     localSongs: LocalSong[];
-}> = ({ meta, playlists, localSongs, homeActions, onOpenGridView, ...common }) => {
+    /** 在线平台的账户入口（只在首页宽信息条里画，见 BravaisHomeSeam.wideAccount）；没有在线音源时不给。 */
+    online: LibraryHomeOnlineSource;
+    account: LibraryAccountController;
+}> = ({ meta, playlists, localSongs, homeActions, onOpenGridView, online, account: accountController, ...common }) => {
     const { t } = useTranslation();
+    const onlineAccount = useBravaisHomeAccount(accountController, online);
+    const wideAccount = common.chrome.noSources ? null : onlineAccount;
     const playlistFileInputRef = useRef<HTMLInputElement>(null);
     const folia = useLibraryHomeFolia({ playlists, localSongs });
     const section = useFoliaHomeSectionStore(state => state.section);
@@ -159,6 +168,7 @@ export const BravaisHomeFolia: React.FC<{
                 onOpen={onOpen}
                 bounded={onTags}
                 shortcutCards={folia.cards}
+                wideAccount={wideAccount}
             />
         </>
     );

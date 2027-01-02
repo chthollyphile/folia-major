@@ -1,0 +1,183 @@
+{
+  "songs": [
+    {
+      "name": "晴天",
+      "id": 186016,
+      "position": 3,
+      "alias": [
+        "Sunny Day"
+      ],
+      "status": 0,
+      "fee": 0,
+      "copyrightId": 1007,
+      "disc": "1",
+      "no": 3,
+      "artists": [
+        {
+          "name": "周杰伦",
+          "id": 6452,
+          "picId": 0,
+          "img1v1Id": 0,
+          "briefDesc": "",
+          "picUrl": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+          "img1v1Url": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+          "albumSize": 0,
+          "alias": [],
+          "trans": "",
+          "musicSize": 0,
+          "topicPerson": 0
+        }
+      ],
+      "album": {
+        "name": "叶惠美",
+        "id": 18905,
+        "type": "专辑",
+        "size": 11,
+        "picId": 109951165566379710,
+        "blurPicUrl": "https://p2.music.126.net/ZGffiDQZrGj5s_hnR1CNbg==/109951165566379710.jpg",
+        "companyId": 0,
+        "pic": 109951165566379710,
+        "picUrl": "https://p2.music.126.net/ZGffiDQZrGj5s_hnR1CNbg==/109951165566379710.jpg",
+        "publishTime": 1059580800000,
+        "description": "",
+        "tags": "",
+        "company": "杰威尔",
+        "briefDesc": "",
+        "artist": {
+          "name": "",
+          "id": 0,
+          "picId": 0,
+          "img1v1Id": 0,
+          "briefDesc": "",
+          "picUrl": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+          "img1v1Url": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+          "albumSize": 0,
+          "alias": [],
+          "trans": "",
+          "musicSize": 0,
+          "topicPerson": 0
+        },
+        "songs": [],
+        "alias": [
+          "Yeh Hui–mei"
+        ],
+        "status": 1,
+        "copyrightId": 1007,
+        "commentThreadId": "R_AL_3_18905",
+        "artists": [
+          {
+            "name": "周杰伦",
+            "id": 6452,
+            "picId": 0,
+            "img1v1Id": 0,
+            "briefDesc": "",
+            "picUrl": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+            "img1v1Url": "https://p2.music.126.net/6y-UleORITEDbvrOLV0Q8A==/5639395138885805.jpg",
+            "albumSize": 0,
+            "alias": [],
+            "trans": "",
+            "musicSize": 0,
+            "topicPerson": 0
+          }
+        ],
+        "subType": "录音室版",
+        "transName": null,
+        "onSale": false,
+        "mark": 0,
+        "gapless": 0,
+        "dolbyMark": 0,
+        "picId_str": "109951165566379710"
+      },
+      "starred": false,
+      "popularity": 100,
+      "score": 100,
+      "starredNum": 0,
+      "duration": 269000,
+      "playedNum": 0,
+      "dayPlays": 0,
+      "hearTime": 0,
+      "sqMusic": {
+        "name": null,
+        "id": 99168326,
+        "size": 31529673,
+        "extension": "flac",
+        "sr": 44100,
+        "dfsId": 0,
+        "bitrate": 935088,
+        "playTime": 269000,
+        "volumeDelta": -34548
+      },
+      "hrMusic": null,
+      "ringtone": "600902000006889364",
+      "crbt": null,
+      "audition": null,
+      "copyFrom": "",
+      "commentThreadId": "R_SO_4_186016",
+      "rtUrl": null,
+      "ftype": 0,
+      "rtUrls": [],
+      "copyright": 1,
+      "transName": null,
+      "sign": null,
+      "mark": 0,
+      "originCoverType": 1,
+      "originSongSimpleData": null,
+      "single": 0,
+      "freePromotion": 0,
+      "noCopyrightRcmd": null,
+      "hMusic": {
+        "name": null,
+        "id": 99168328,
+        "size": 10792794,
+        "extension": "mp3",
+        "sr": 44100,
+        "dfsId": 0,
+        "bitrate": 320000,
+        "playTime": 269000,
+        "volumeDelta": -34556
+      },
+      "mMusic": {
+        "name": null,
+        "id": 99168329,
+        "size": 6475693,
+        "extension": "mp3",
+        "sr": 44100,
+        "dfsId": 0,
+        "bitrate": 192000,
+        "playTime": 269000,
+        "volumeDelta": -31967
+      },
+      "lMusic": {
+        "name": null,
+        "id": 99168330,
+        "size": 4317143,
+        "extension": "mp3",
+        "sr": 44100,
+        "dfsId": 0,
+        "bitrate": 128000,
+        "playTime": 269000,
+        "volumeDelta": -30311
+      },
+      "bMusic": {
+        "name": null,
+        "id": 99168330,
+        "size": 4317143,
+        "extension": "mp3",
+        "sr": 44100,
+        "dfsId": 0,
+        "bitrate": 128000,
+        "playTime": 269000,
+        "volumeDelta": -30311
+      },
+      "mvid": 0,
+      "mp3Url": null,
+      "rurl": null,
+      "rtype": 0,
+      "publishTime": 1059580800000
+    }
+  ],
+  "equalizers": {
+    "186016": "pop"
+  },
+  "code": 200
+}

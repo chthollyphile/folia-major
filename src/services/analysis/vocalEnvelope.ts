@@ -1,6 +1,9 @@
 import { MEL_BANDS, type MelSpectrogram } from './beatThis';
 import { getFromCache, saveToCache } from '../db';
 import { VOCAL_ENVELOPE_PREFIX } from './beatGridKeys';
+import { VOCAL_FPS, vocalEnvelopeOfFeatures, type VocalEnvelope } from './vocalEnvelopeFeatures';
+
+export { VOCAL_FPS, pickVocalOnsets, vocalEnvelopeOfFeatures, type VocalEnvelope } from './vocalEnvelopeFeatures';
 
 // src/services/analysis/vocalEnvelope.ts
 // A track's vocal envelope off htdemucs' vocal stem: how loud the singing is, frame by frame, and
@@ -31,35 +34,44 @@ import { VOCAL_ENVELOPE_PREFIX } from './beatGridKeys';
 // of its own. Such an envelope is kept for the play but not stored: the stored one is the whole track's,
 // from a play that separates the voice from the start.
 
-/** beat_this' frame rate (BEAT_THIS_FPS), spelled out: read at load, where a test may stand in for beatThis.ts. */
-export const VOCAL_FPS = 50;
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
-export interface VocalEnvelope {
-    fps: number;
-    /** Level per frame, dB. */
-    db: Float32Array;
-    /** The track's loud singing, dB: the 97th percentile of `db`. */
-    top: number;
-    /** Frames where a sung syllable starts, ascending. */
-    onsets: Uint32Array;
-    /** The first frame read (see the header): before it the stem was not separated. Missing for the whole track. */
-    from?: number;
-}
+/** Ascending array: the index of the first value not less than `v`. */
+const lowerBound = (sorted: number[], v: number) => {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < v) lo = m + 1; else hi = m; }
+    return lo;
+};
 
+/**
+ * Per-frame vocal energy 0..1, the same scale the builtin visualizers use: the frame's dB against the
+ * 10%–95% range of the singing frames around it (±1.5 s, above `top - 28 dB`), then ^1.2. A silent
+ * stem has no range and reads 0 everywhere. Cached per envelope.
+ */
+const energies = new WeakMap<VocalEnvelope, Float32Array>();
+export const vocalEnvelopeEnergy = (env: VocalEnvelope): Float32Array => {
+    const known = energies.get(env);
+    if (known) return known;
+    const { db, top, fps } = env;
+    const n = db.length, reach = Math.round(1.5 * fps), floor = top - 28;
+    const e = new Float32Array(n);
+    const win: number[] = [];
+    for (let j = 0; j < Math.min(n, reach); j += 1) if (db[j] > floor) win.splice(lowerBound(win, db[j]), 0, db[j]);
+    for (let i = 0; i < n; i += 1) {
+        if (i > 0) {
+            const enter = i + reach - 1, leave = i - reach - 1;
+            if (enter < n && db[enter] > floor) win.splice(lowerBound(win, db[enter]), 0, db[enter]);
+            if (leave >= 0 && db[leave] > floor) win.splice(lowerBound(win, db[leave]), 1);
+        }
+        if (db[i] <= floor) continue;
+        const a = win[Math.floor(win.length * 0.1)], b = Math.max(a + 3, win[Math.floor(win.length * 0.95)]);
+        e[i] = clamp01((db[i] - a) / (b - a)) ** 1.2;
+    }
+    energies.set(env, e);
+    return e;
+};
 /** Samples per frame at 44.1 kHz (20 ms), and the level's window: one frame either side. */
 const FRAME = 882;
-const TOP_SHARE = 0.97;
-/** Below `top` minus this it is not singing: no onset there (the prototype's floor). */
-const SINGING_DB = 28;
-/** A peak is the highest of PEAK_REACH frames either side... */
-const PEAK_REACH = 3;
-/** ...above the mean from AVERAGE_BEFORE frames before to PEAK_REACH after, by ONSET_DELTA flux deviations. */
-const AVERAGE_BEFORE = 10;
-const ONSET_DELTA = 0.7;
-/** The level falling by more than this across a frame's neighbours: a release, not an onset. */
-const FALLING_DB = 3;
-/** Onsets at least this many frames apart (60 ms). */
-const ONSET_GAP = 3;
 /** Frames past the first whole sample before an envelope starting part way is read (see the header). */
 const FROM_MARGIN = 2;
 
@@ -73,13 +85,6 @@ export const vocalLevels = (stem: Float32Array, frames = Math.ceil(stem.length /
         db[frame] = 10 * Math.log10(sum / (2 * FRAME) + 1e-12);
     }
     return db;
-};
-
-/** The value at `share` of the sorted values. */
-const quantile = (values: Float32Array, share: number): number => {
-    if (!values.length) return -120;
-    const sorted = values.slice().sort();
-    return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))];
 };
 
 /** The mean rise of the spectrogram's bands from row `before` to row `at` of `data` (the positive spectral flux). */
@@ -100,40 +105,6 @@ const spectralFlux = (mel: MelSpectrogram): Float32Array => {
 };
 
 /**
- * Onset frames: a flux peak (the highest within PEAK_REACH either side), clear of the local mean by
- * ONSET_DELTA of the flux's deviation, while singing (`db` over `top` - SINGING_DB), ONSET_GAP apart.
- */
-export const pickVocalOnsets = (flux: Float32Array, db: Float32Array, top: number, from = 0): Uint32Array => {
-    const n = Math.min(flux.length, db.length);
-    // Part way, the flux of the frame at `from` is the step from silence: its spread is read after it.
-    const first = from > 0 ? from + 1 : 0;
-    const count = Math.max(1, n - first);
-    let mean = 0;
-    for (let at = first; at < n; at += 1) mean += flux[at];
-    mean /= count;
-    let variance = 0;
-    for (let at = first; at < n; at += 1) variance += (flux[at] - mean) ** 2;
-    const delta = ONSET_DELTA * Math.sqrt(variance / count);
-    const onsets: number[] = [];
-    let last = -Infinity;
-    for (let frame = from > 0 ? first + AVERAGE_BEFORE : PEAK_REACH; frame < n - PEAK_REACH; frame += 1) {
-        if (db[frame] <= top - SINGING_DB || frame - last < ONSET_GAP) continue;
-        // A note let go splatters across the spectrum as it falls: an onset is where the level holds or rises.
-        if (db[frame + 1] < db[frame - 1] - FALLING_DB) continue;
-        let peak = true;
-        for (let at = frame - PEAK_REACH; at <= frame + PEAK_REACH && peak; at += 1) peak = flux[at] <= flux[frame];
-        if (!peak) continue;
-        let local = 0;
-        const from = Math.max(0, frame - AVERAGE_BEFORE);
-        for (let at = from; at <= frame + PEAK_REACH; at += 1) local += flux[at];
-        if (flux[frame] < local / (frame + PEAK_REACH + 1 - from) + delta) continue;
-        onsets.push(frame);
-        last = frame;
-    }
-    return Uint32Array.from(onsets);
-};
-
-/**
  * The envelope of a 44.1 kHz mono vocal stem and its beat_this spectrogram (22.05 kHz, 50 fps), whole
  * from sample `wholeFrom` on (0: the whole track; see the header).
  */
@@ -141,17 +112,6 @@ export const vocalEnvelopeOf = (stem: Float32Array, mel: MelSpectrogram, wholeFr
     const db = vocalLevels(stem, mel.frames);
     const from = wholeFrom > 0 ? Math.min(db.length, Math.ceil(wholeFrom / FRAME) + FROM_MARGIN) : 0;
     return vocalEnvelopeOfFeatures(db, spectralFlux(mel), from);
-};
-
-/**
- * The envelope of a stem's level `db` and flux per frame, read from frame `from` on (0: the whole
- * track; see the header): `db` before it is set to silence.
- */
-export const vocalEnvelopeOfFeatures = (db: Float32Array, flux: Float32Array, from: number): VocalEnvelope => {
-    if (from > 0) db.fill(-120, 0, from);
-    const top = quantile(db.subarray(from), TOP_SHARE);
-    const onsets = pickVocalOnsets(flux, db, top, from);
-    return from > 0 ? { fps: VOCAL_FPS, db, top, onsets, from } : { fps: VOCAL_FPS, db, top, onsets };
 };
 
 const isVocalEnvelope = (value: unknown): value is VocalEnvelope => {
@@ -189,6 +149,24 @@ export const rememberVocalEnvelope = async (key: string, envelope: VocalEnvelope
 export const loadStoredVocalEnvelope = async (key: string): Promise<VocalEnvelope | null> => {
     const known = envelopes.get(key);
     if (known) return known;
+    try {
+        const stored = await getFromCache<VocalEnvelope>(`${VOCAL_ENVELOPE_PREFIX}${key}`);
+        if (!isVocalEnvelope(stored)) return null;
+        keep(key, stored);
+        return stored;
+    } catch (error) {
+        console.warn(`[VocalEnvelope] ${key}: cache read failed`, error);
+        return null;
+    }
+};
+
+/**
+ * The whole-track envelope stored for `key`, or null when none is stored. Unlike
+ * loadStoredVocalEnvelope this ignores a part-way envelope kept only for this play.
+ */
+export const loadStoredWholeVocalEnvelope = async (key: string): Promise<VocalEnvelope | null> => {
+    const known = envelopes.get(key);
+    if (known && !known.from) return known;
     try {
         const stored = await getFromCache<VocalEnvelope>(`${VOCAL_ENVELOPE_PREFIX}${key}`);
         if (!isVocalEnvelope(stored)) return null;

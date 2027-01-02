@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
     createPendoloClockworkMotionState,
-    normalizePendoloBass,
     stepPendoloClockworkMotion,
 } from '@/components/visualizer/pendolo/pendoloClockworkMotion';
 import { resolvePendoloMotionProfile } from '@/components/visualizer/pendolo/pendoloMotionProfile';
@@ -12,11 +11,14 @@ import golden from './fixtures/pendoloClockworkMotion.golden.json';
 // test/unit/visualizer/pendoloClockworkMotion.test.ts
 
 describe('Pendolo clockwork motion', () => {
-    it('normalizes byte-scale and unit-scale bass into 0..1', () => {
-        expect(normalizePendoloBass(0.4)).toBeCloseTo(0.4);
-        expect(normalizePendoloBass(128)).toBeCloseTo(128 / 255);
-        expect(normalizePendoloBass(-1)).toBe(0);
-        expect(normalizePendoloBass(300)).toBe(1);
+    it('keeps fractional bass and a level of one near silence', () => {
+        const profile = resolvePendoloMotionProfile('normal');
+        const response = (bass: number) =>
+            stepPendoloClockworkMotion({ ...createPendoloClockworkMotionState(), smoothedBass: 0 }, 1 / 60, bass, false, profile).bass;
+        const full = response(255);
+        expect(full).toBeGreaterThan(0);
+        expect(response(0.4)).toBeCloseTo(full * 0.4 / 255, 8);
+        expect(response(1)).toBeCloseTo(full / 255, 8);
     });
 
     it('advances phase while playing and freezes while paused', () => {
@@ -24,8 +26,8 @@ describe('Pendolo clockwork motion', () => {
         const playing = createPendoloClockworkMotionState();
         const paused = createPendoloClockworkMotionState();
 
-        const played = stepPendoloClockworkMotion(playing, 0.1, 0.5, false, profile);
-        stepPendoloClockworkMotion(paused, 0.1, 0.5, true, profile);
+        const played = stepPendoloClockworkMotion(playing, 0.1, 127.5, false, profile);
+        stepPendoloClockworkMotion(paused, 0.1, 127.5, true, profile);
 
         expect(played.phase).toBeGreaterThan(0);
         expect(paused.phase).toBe(0);
@@ -37,7 +39,7 @@ describe('Pendolo clockwork motion', () => {
         const state = createPendoloClockworkMotionState();
 
         for (let i = 0; i < 40; i++) {
-            stepPendoloClockworkMotion(state, 0.05, 0.3, false, profile);
+            stepPendoloClockworkMotion(state, 0.05, 76.5, false, profile);
         }
 
         expect(state.secondGearStep).toBeGreaterThanOrEqual(1);
@@ -98,7 +100,9 @@ describe('Pendolo clockwork motion with beats (智能动感模式)', () => {
             const state = createPendoloClockworkMotionState();
             for (let i = 0; i < 400; i++) {
                 const dt = [1 / 60, 1 / 120, 0.05, 1 / 30][i % 4];
-                const r = stepPendoloClockworkMotion(state, dt, (i * 37) % 256, i % 97 > 90, profile, null);
+                // The fixture used 1 for full volume. Preserve its stimulus on the analyser scale.
+                const sample = (i * 37) % 256;
+                const r = stepPendoloClockworkMotion(state, dt, sample === 1 ? 255 : sample, i % 97 > 90, profile, null);
                 out.push([r.bass, r.bassOscillation, r.secondGearAngle, r.phase]);
             }
         }
@@ -110,15 +114,15 @@ describe('Pendolo clockwork motion with beats (智能动感模式)', () => {
             const want = golden[index][column];
             expect(Math.abs(value - want)).toBeLessThanOrEqual(1e-12 * Math.max(1, Math.abs(want)));
         }));
-        const off =stepPendoloClockworkMotion(createPendoloClockworkMotionState(), 1 / 60, 0.5, false, resolvePendoloMotionProfile('normal'), null);
+        const off = stepPendoloClockworkMotion(createPendoloClockworkMotionState(), 1 / 60, 127.5, false, resolvePendoloMotionProfile('normal'), null);
         expect(off.transBeatAngle).toBe(0);
     });
 
     const none = { beats: 0, downbeats: 0, beatGain: 1, downbeatGain: 1 };
     const run = (state: ReturnType<typeof createPendoloClockworkMotionState>, seconds: number, input = none) => {
         const profile = resolvePendoloMotionProfile('normal');
-        let result = stepPendoloClockworkMotion(state, 1 / 60, 0.5, false, profile, input);
-        for (let t = 1 / 60; t < seconds; t += 1 / 60) result = stepPendoloClockworkMotion(state, 1 / 60, 0.5, false, profile, none);
+        let result = stepPendoloClockworkMotion(state, 1 / 60, 127.5, false, profile, input);
+        for (let t = 1 / 60; t < seconds; t += 1 / 60) result = stepPendoloClockworkMotion(state, 1 / 60, 127.5, false, profile, none);
         return result;
     };
 
@@ -136,9 +140,9 @@ describe('Pendolo clockwork motion with beats (智能动感模式)', () => {
         const state = createPendoloClockworkMotionState();
         const profile = resolvePendoloMotionProfile('normal');
         let peak = 0;
-        let result = stepPendoloClockworkMotion(state, 1 / 60, 0.5, false, profile, { ...none, beats: 1 });
+        let result = stepPendoloClockworkMotion(state, 1 / 60, 127.5, false, profile, { ...none, beats: 1 });
         for (let i = 0; i < 30; i += 1) {
-            result = stepPendoloClockworkMotion(state, 1 / 60, 0.5, false, profile, none);
+            result = stepPendoloClockworkMotion(state, 1 / 60, 127.5, false, profile, none);
             peak = Math.max(peak, result.transBeatAngle);
         }
         // A light jolt: past the tooth, by under about a tenth.

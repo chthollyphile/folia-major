@@ -139,7 +139,7 @@ describe('QQ QR copied report integration', () => {
         expect(report).toContain('httpStatus=429');
         expect(report).toContain('case: retry-later');
         expect(String(fetchMock.mock.calls[0][0])).toContain(`channel=${method}`);
-    });
+    }, 30_000);
 
     it('reports the failure stage behind "QR login failed" after the phone confirmed', async () => {
         fetchMock

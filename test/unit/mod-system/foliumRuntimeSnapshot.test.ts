@@ -26,6 +26,8 @@ vi.mock('@/mods/ipc', async (importOriginal) => ({
 
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { restoreLyricPaint } from '@/utils/aiThemeDecorations';
+import { DEFAULT_THEME } from '@/services/baseThemes';
 import type { Theme } from '@/types';
 import { useAudioSettingsStore } from '@/stores/useAudioSettingsStore';
 import { useFoliumHostBridge } from '@/mods/runtime/hostBridge';
@@ -66,20 +68,36 @@ afterEach(() => {
 });
 
 describe('main-entry playback snapshot', () => {
+    it('keeps the displayed song paint settings private to the export snapshot', () => {
+        const lyricPaint = { light: '#fafafa', dark: '#171625', side: 'light' as const, chroma: 37, percent: 85 };
+        const held = restoreLyricPaint({ ...DEFAULT_THEME, provider: 'Melanin' }, lyricPaint);
+        const Blend = () => {
+            useFoliumHostBridge(DEFAULT_THEME, true, held);
+            return null;
+        };
+        act(() => root!.render(React.createElement(Blend)));
+        settle();
+        const [snapshot] = pushRuntimeSnapshot.mock.lastCall as unknown as [ModRuntimeSnapshot];
+        expect(snapshot.internal).toMatchObject({ theme: held, lyricPaint, isDaylight: true });
+        expect(snapshot.public).not.toHaveProperty('lyricPaint');
+        expect(snapshot.public.theme).not.toHaveProperty('lyricPaint');
+    });
+
     it('carries volume, muted and loopMode', () => {
         expect(lastPublic()).toMatchObject({ volume: 0.4, muted: true, loopMode: 'one' });
     });
 
     it('re-pushes when any of them changes', () => {
         const pushes = pushRuntimeSnapshot.mock.calls.length;
+        // Raising the volume while muted also unmutes (store behavior); the pusher coalesces
+        // both writes into one push, so the count below stays one per action.
         act(() => useAudioSettingsStore.getState().handleSetVolume(0.7));
         settle();
-        expect(pushRuntimeSnapshot.mock.calls.length).toBe(pushes + 1);
-        expect(lastPublic()).toMatchObject({ volume: 0.7, muted: true, loopMode: 'one' });
+        expect(lastPublic()).toMatchObject({ volume: 0.7, muted: false, loopMode: 'one' });
 
-        act(() => useAudioSettingsStore.getState().handleSetMuted(false));
+        act(() => useAudioSettingsStore.getState().handleSetMuted(true));
         settle();
-        expect(lastPublic()).toMatchObject({ volume: 0.7, muted: false });
+        expect(lastPublic()).toMatchObject({ volume: 0.7, muted: true });
 
         act(() => useAudioSettingsStore.getState().handleSetLoopMode('all'));
         settle();

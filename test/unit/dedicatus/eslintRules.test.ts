@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +15,7 @@ import {
 } from '../../../dev/dedicatus/credentialWriters.mjs';
 import plugin from '../../../dev/dedicatus/eslint/plugin.mjs';
 import { codeForMessage, toFindings } from '../../../dev/dedicatus/eslint/run.mjs';
+import { platformWordPattern, readSourcePlatforms } from '../../../dev/dedicatus/eslint/sourcePlatforms.mjs';
 
 // test/unit/dedicatus/eslintRules.test.ts
 // Dedicatus 的 ESLint 部分：规则 id 和消息换成代码（不依赖 ESLint，单测任务里照常跑）；
@@ -73,6 +75,30 @@ describe('dedicatus credential writers registry', () => {
                 expect(defined.test(text), `${file} 里找不到登记的 ${name}`).toBe(true);
             }
         }
+    });
+});
+
+describe('D124 platform ids and names from sources/*/mod.json', () => {
+    it('reads the mod id, the source ids and every name, without the generic last word', () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'd124-'));
+        try {
+            mkdirSync(path.join(root, 'sources/radioStar'), { recursive: true });
+            mkdirSync(path.join(root, 'sources/_shared'), { recursive: true });
+            writeFileSync(path.join(root, 'sources/radioStar/mod.json'), JSON.stringify({
+                id: 'radio-star', name: '星河音乐', sources: [{ id: 'radioStar', name: { 'zh-CN': '星河音乐', en: 'Radio Star Music' } }, { id: 'rs', name: { en: 'RS Music' } }],
+            }));
+            expect(readSourcePlatforms(root)).toEqual({ ids: ['radio-star', 'radioStar', 'rs'], names: ['RS Music', 'Radio Star', '星河'] });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('matches an id or a name as a word of its own, in any case, and in camelCase', () => {
+        const pattern = new RegExp(platformWordPattern({ ids: ['radio-star', 'radioStar', 'rs'], names: ['RS Music', 'Radio Star', '星河'] }));
+        for (const text of ['radioStar', 'RADIOSTAR_LIMIT', 'radiostarLogin', 'the rs source', 'Radio  Star', '打开星河']) expect(pattern.test(text), text).toBe(true);
+        for (const text of ['radioStarter', 'users', 'first', 'radio', 'star']) expect(pattern.test(text), text).toBe(false);
+        // esquery 的 /…/ 里不能有斜杠
+        expect(pattern.source).not.toContain('/');
     });
 });
 

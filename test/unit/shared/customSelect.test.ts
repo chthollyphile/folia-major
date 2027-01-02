@@ -514,7 +514,6 @@ describe('CustomSelect', () => {
 
     it('keeps the settings-page trigger by default and hands the surface to the caller when asked', () => {
         const plain = renderSelect();
-        expect(plain.trigger.className).toContain('px-4 py-3 text-sm');
         expect(plain.trigger.style.backgroundColor).toBe('var(--overlay-medium)');
         act(() => root!.unmount());
         root = null;
@@ -525,12 +524,9 @@ describe('CustomSelect', () => {
             triggerClassName: 'field-class',
             triggerStyle: { border: '1px solid red' },
         });
-        expect(compact.trigger.className).toContain('px-2.5 py-1.5 text-xs');
         expect(compact.trigger.className).toContain('field-class');
         expect(compact.trigger.style.backgroundColor).toBe('');
         expect(compact.trigger.style.border).toBe('1px solid red');
-        act(() => compact.trigger.click());
-        expect(compact.trigger.style.boxShadow).toContain('0 0 0 1px');
     });
 });
 

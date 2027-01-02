@@ -13,6 +13,8 @@ import type {
     FoliumLyricRenderScale,
     FoliumModeWriteResult,
     FoliumRenderQualityWriteResult,
+    FoliumSceneInfo,
+    FoliumSceneWriteResult,
     FoliumTuningKeyInfo,
     FoliumTuningValue,
     FoliumTuningWriteResult,
@@ -72,6 +74,12 @@ export interface FoliumVisualizerSource {
     getAnimationIntensity(): FoliumAnimationIntensity;
     /** Sets the intensity as the player panel's chip does, for this mod; whether anything changed. Throws while the App is not there to take it. */
     setAnimationIntensity(mod: ModRuntimeInfo, value: FoliumAnimationIntensity): boolean;
+    listScenes(): readonly FoliumSceneInfo[];
+    getScene(): string | null;
+    /** Whether `id` is a scene now. */
+    hasScene(id: string): boolean;
+    /** Switches to the scene (null: plain player page) as the scene row does, for this mod; whether anything changed. */
+    setScene(mod: ModRuntimeInfo, id: string | null): boolean;
 }
 
 let visualizerSource: FoliumVisualizerSource | null = null;
@@ -109,7 +117,7 @@ export const FOLIUM_ANIMATION_INTENSITIES: readonly FoliumAnimationIntensity[] =
 export const FOLIUM_BEAT_EFFECT_STRENGTH_MAX = BEAT_EFFECT_STRENGTH_MAX;
 
 /** The kinds of write, each with the permission it needs and an allowance of its own. */
-type WriteKind = 'renderQuality' | 'mode' | 'tuning' | 'beatEffects' | 'background' | 'animationIntensity';
+type WriteKind = 'renderQuality' | 'mode' | 'tuning' | 'beatEffects' | 'background' | 'animationIntensity' | 'scene';
 const PERMISSION_OF: Record<WriteKind, FoliumPermissionId> = {
     renderQuality: 'visualizer.renderQuality',
     mode: 'visualizer.mode',
@@ -117,6 +125,7 @@ const PERMISSION_OF: Record<WriteKind, FoliumPermissionId> = {
     beatEffects: 'visualizer.beatEffects',
     background: 'visualizer.background',
     animationIntensity: 'visualizer.animationIntensity',
+    scene: 'visualizer.scene',
 };
 
 /** The shortest time between two counted writes of one kind by one mod. */
@@ -421,6 +430,22 @@ export const createFoliumVisualizerService = (
                 () => source.getAnimationIntensity() === value,
                 () => source.setAnimationIntensity(mod, value),
                 () => Object.freeze({ ok: true as const, intensity: source.getAnimationIntensity() }),
+            );
+        },
+        listScenes: () => sourceOf().listScenes(),
+        getScene: () => sourceOf().getScene(),
+        setScene: (id: string | null): FoliumSceneWriteResult => {
+            requirePermission('scene');
+            const source = sourceOf();
+            if (id !== null && (typeof id !== 'string' || !source.hasScene(id))) {
+                throw invalid(`"${id}" is not a scene`);
+            }
+            return write(
+                'scene',
+                'visualizer.setScene',
+                () => source.getScene() === id,
+                () => source.setScene(mod, id),
+                () => Object.freeze({ ok: true as const, scene: source.getScene() }),
             );
         },
     });

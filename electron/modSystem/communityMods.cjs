@@ -1,12 +1,14 @@
 'use strict';
 
 // electron/modSystem/communityMods.cjs
-// Folium 2.0: the mod system is on by default, and on its own installs and runs only official source mods
-// (signed by an official key, `verified`, and a source mod: an override pack of a built-in source, a pack
-// `sources:pack` makes). Every other mod from the user's folders is a community mod: third-party code with the
-// app's full rights, installed and run only once the "community mods" switch is on. The switch is the main
-// process's (the host's config store, MOD_COMMUNITY_ENABLED): the window shows it and asks for it through
-// folia-mods:set-community, which confirms in a native dialog; save-settings never writes it.
+// Folium 2.0: the mod system is on by default, and with the "community mods" switch off it installs and runs only
+// official source mods (signed by an official key, `verified`, and a source mod: an override pack of a built-in
+// source, a pack `sources:pack` makes). Every other mod from the user's folders is a community mod: third-party code
+// with the app's full rights, installed and run only while the switch is on. The switch is the main process's (the
+// host's config store, MOD_COMMUNITY_ENABLED): a fresh profile starts with it on, so the start prompt can download a
+// third-party source mod without asking for it first (each mod is still confirmed before it runs); the window shows it
+// and asks for it through folia-mods:set-community, which confirms in a native dialog when it is turned on by hand;
+// save-settings never writes it.
 //
 // Which folders it covers: the user's mods folder and resources/mods (a per-user install can write there). The
 // source tree's mods/ of a development build (tier 'repo', never in a packaged app) is the developer's own
@@ -46,15 +48,20 @@ const storedBoolean = (value) => {
 };
 
 /*
- * Once per profile, before anything reads either switch: a profile that has no community record yet gets one.
- * Before Folium 2.0 the master switch was off by default and on meant "run the mods I installed": a profile
- * whose master switch was explicitly on keeps its mods running (community on); any other (fresh, never touched,
- * explicitly off) starts with it off. A profile that has the record is left as it is, so running it again
- * changes nothing. Returns what it wrote, or null.
+ * Once per profile, before anything reads either switch: a profile that has no community record yet gets one, so
+ * the switch always reads as what was written here. Where no record can be read, main.cjs reads it as off (fail
+ * closed): only this record turns it on.
+ *   - A fresh profile (`freshProfile`, freshProfile.cjs: its config store and mod-system store were both empty)
+ *     starts with it on.
+ *   - A profile from before Folium 2.0, where the master switch was off by default and on meant "run the mods I
+ *     installed": one whose master switch was explicitly on keeps its mods running (community on); any other (never
+ *     touched, explicitly off) starts with it off, as it did when this record was first written.
+ * A profile that has the record is left as it is (the listener's own choice, or what an earlier start wrote), so
+ * running it again changes nothing. Returns what it wrote, or null.
  */
-const migrateCommunityModsSetting = (store) => {
+const migrateCommunityModsSetting = (store, { freshProfile = false } = {}) => {
     if (storedBoolean(store.get(COMMUNITY_MODS_SETTING_KEY)) !== undefined) return null;
-    const value = storedBoolean(store.get(MOD_SYSTEM_SETTING_KEY)) === true;
+    const value = freshProfile || storedBoolean(store.get(MOD_SYSTEM_SETTING_KEY)) === true;
     store.set(COMMUNITY_MODS_SETTING_KEY, value);
     return value;
 };

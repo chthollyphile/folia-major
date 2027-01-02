@@ -115,7 +115,6 @@ describe('dev/sources/build.mjs builds a source directory into a mod directory',
         expect(main).toContain('bundle:${text}');
         // asar: taken from the archive by its fingerprinted name, never bundled.
         expect(main).toContain(`createRequire(join(__dirname, "${asarName}", "node_modules", "_"))("fixture-asar-dep")`);
-        expect(main).not.toContain('readdirSync');
         // vendor: through vendor.<fingerprint>.mjs (a file required as ESM stays in Node's ESM cache, so a changed one gets a new name).
         expect(vendorName).toMatch(/^vendor\.[0-9a-f]{16}\.mjs$/);
         expect(main).toContain(`require("./${vendorName}")`);

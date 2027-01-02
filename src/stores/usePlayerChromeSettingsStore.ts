@@ -199,6 +199,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'cursorAutoHideOn' : 'cursorAutoHideOff')),
+            channel: 'setting:auto_hide_cursor_with_player_chrome',
         });
     },
     handleToggleHideCursorWhenIdle: (enable) => {
@@ -207,6 +208,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'cursorIdleHideOn' : 'cursorIdleHideOff')),
+            channel: 'setting:hide_cursor_when_idle',
         });
     },
     handleToggleHidePlayerProgressBar: (enable) => {
@@ -215,6 +217,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'progressBarHidden' : 'progressBarShown')),
+            channel: 'setting:hide_player_progress_bar',
         });
     },
     handleToggleProgressBarChorusMarker: (enable) => {
@@ -223,6 +226,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'progressBarChorusMarkerOn' : 'progressBarChorusMarkerOff')),
+            channel: 'setting:progress_bar_chorus_marker',
         });
     },
     handleSetPlayerBottomBarOffset: (offsetPx) => {
@@ -278,6 +282,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'playerBackButtonAlwaysShown' : 'playerBackButtonAutoHidden')),
+            channel: 'setting:always_show_player_back_button',
         });
     },
     handleToggleAlwaysShowTrackSwitchButtons: (enable) => {
@@ -286,6 +291,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'trackSwitchButtonsAlwaysShown' : 'trackSwitchButtonsAutoHidden')),
+            channel: 'setting:always_show_track_switch_buttons',
         });
     },
     handleToggleAlwaysShowMainWindowTitlebar: (enable) => {
@@ -294,6 +300,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'mainWindowTitlebarAlwaysShown' : 'mainWindowTitlebarAutoHidden')),
+            channel: 'setting:always_show_main_window_titlebar',
         });
     },
     handleTogglePlayerHeaderBlur: (enable) => {
@@ -302,6 +309,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'playerHeaderBlurOn' : 'playerHeaderBlurOff')),
+            channel: 'setting:player_header_blur',
         });
     },
     handleToggleHideFullscreenButton: (enable) => {
@@ -323,6 +331,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.restartToApplyWindowChrome'),
+            channel: 'setting:use_native_mac_traffic_lights',
         });
     },
     handleToggleHidePlayerRightPanelButton: (enable) => {
@@ -331,6 +340,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'rightBtnHidden' : 'rightBtnShown')),
+            channel: 'setting:hide_player_right_panel_button',
         });
     },
     handleToggleTransparentPlayerBackground: (enable) => {
@@ -339,6 +349,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'transparentBgOn' : 'transparentBgOff')),
+            channel: 'setting:transparent_player_background',
         });
     },
     // Main-process guard fired the refusal (classic Windows wallpaper mode cannot present a
@@ -347,6 +358,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.transparentBgWallpaperUnsupported'),
+            channel: 'setting:transparent_player_background',
         });
     },
     handleToggleOpenPanelCloseButton: (enable) => {
@@ -355,6 +367,7 @@ export const usePlayerChromeSettingsStore = create<PlayerChromeSettingsState>((s
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'panelCloseBtnShown' : 'panelCloseBtnHidden')),
+            channel: 'setting:show_open_panel_close_button',
         });
     },
 }));

@@ -223,6 +223,7 @@ export const wantsBuiltinSources = (testFile: string | undefined): boolean => {
 //     测试文件里的 vi.mock 就盖不到它们了（lyricsSource 拿到的是真的 workerClient）。beforeAll 在测试文件载入、它的
 //     vi.mock 生效之后才跑，注册用的就是测试文件看到的同一批模块。所以测试文件顶层（第一个用例之前）还拿不到内置音源：
 //     要用的在用例或 beforeAll 里取（helpers/bodianSource.ts 的 lazyBodian）。
-if (listBuiltinSourceDirs().length > 0 && wantsBuiltinSources(expect.getState().testPath)) {
-    beforeAll(async () => { await registerBuiltinSources(); });
+if (wantsBuiltinSources(expect.getState().testPath)) {
+    // 冷启动会载入宿主、各音源和语言表。在并行穷举时仍要等注册完成，不能跳过整套用例。
+    beforeAll(async () => { await registerBuiltinSources(); }, 60_000);
 }

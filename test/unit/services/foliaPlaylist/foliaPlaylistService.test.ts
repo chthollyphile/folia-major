@@ -4,6 +4,7 @@ import {
     addLocalSongsToFoliaPlaylist,
     addPickedSongsToFoliaPlaylist,
     addSongsToFoliaPlaylist,
+    countLocalSongsLeavingFoliaPlaylists,
     createFoliaPlaylist,
     createFoliaPlaylistFromLocalSongs,
     createFoliaPlaylistFromPickedSongs,
@@ -302,6 +303,39 @@ describe('foliaPlaylistService', () => {
             const playlists = await getFoliaPlaylists();
             expect(await keysOf(playlists.find(item => item.id === playlist.id))).toEqual(['online:netease:1', 'local:b']);
             expect(await keysOf(playlists.find(item => item.isFavorite))).toEqual([]);
+        });
+
+        it('counts, before a removal, exactly the songs whose rows that removal drops, repeated imports included', async () => {
+            const b = track('b');
+            await appDatabase.local_music.bulkPut([original, duplicate, b]);
+            const withOriginal = await createFoliaPlaylistFromLocalSongs('Has the canonical copy', [original, b]);
+            const withDuplicate = await createFoliaPlaylistFromLocalSongs('Has the second copy', [duplicate]);
+
+            // Asked before the library lets go of them, the way the settings page asks before a save.
+            const count = await countLocalSongsLeavingFoliaPlaylists(['original', 'duplicate']);
+
+            // The removal itself, the way a rescan does it: out of the library, then the playlists repaired.
+            await appDatabase.local_music.bulkDelete(['original', 'duplicate']);
+            await removeDeletedLocalSongsFromFoliaPlaylists(['original', 'duplicate']);
+            const after = await getFoliaPlaylists();
+            const keysAfter = [
+                ...(await keysOf(after.find(item => item.id === withOriginal.id)) ?? []),
+                ...(await keysOf(after.find(item => item.id === withDuplicate.id)) ?? []),
+            ];
+            const dropped = ['original', 'duplicate'].filter(songId => !keysAfter.includes(`local:${songId}`));
+            expect(keysAfter).toEqual(['local:b']);
+            expect(count).toBe(dropped.length);
+        });
+
+        it('does not count a copy whose rows move to the copy that stays', async () => {
+            await appDatabase.local_music.bulkPut([original, duplicate]);
+            await createFoliaPlaylistFromLocalSongs('Has the second copy', [duplicate]);
+
+            // Only the canonical copy leaves: the second copy's row stays (it becomes the canonical one itself).
+            expect(await countLocalSongsLeavingFoliaPlaylists(['original'])).toBe(0);
+            await appDatabase.local_music.delete('original');
+            await removeDeletedLocalSongsFromFoliaPlaylists(['original']);
+            expect(await keysOf((await getFoliaPlaylists()).find(item => item.name === 'Has the second copy'))).toEqual(['local:duplicate']);
         });
 
         it('drops local rows whose song is no longer in the library when the list is read', async () => {

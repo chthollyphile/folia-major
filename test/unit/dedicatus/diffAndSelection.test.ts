@@ -12,7 +12,7 @@ import {
     suppressionGrowth,
     suppressionGrowthWithTransfers,
 } from '../../../dev/dedicatus/baseline.mjs';
-import { findNoteChanges, isNoteComment, noteBlockLines } from '../../../dev/dedicatus/checks/notes.mjs';
+import { checkNotes, findNoteChanges, isNoteComment, NOTE_APPROVALS_FILE, newNoteApprovals, noteBlockLines } from '../../../dev/dedicatus/checks/notes.mjs';
 import { addedFiles, changedLines, movedLines, parseDiff, renames, withUntracked, writtenLines } from '../../../dev/dedicatus/diff.mjs';
 import { untrackedFiles } from '../../../dev/dedicatus/git.mjs';
 import { actualCounts, codeForMessage, selectNewFindings, staleSuppressions, toFindings } from '../../../dev/dedicatus/eslint/run.mjs';
@@ -273,6 +273,58 @@ describe('dedicatus @note guard', () => {
         const old = source('const a = 1;', '// @note 导航只留一套', '// 以前这里有两套导航并存', 'run();');
         expect(findNoteChanges(continuation, () => old)).toEqual([{ file: 'src/p.ts', line: 3, text: '// 以前这里有两套导航并存' }]);
         expect(findNoteChanges(continuation)).toEqual([]);
+    });
+
+    describe('approvals recorded in noteApprovals.json', () => {
+        const noteEdit = (file: string) => source(
+            `diff --git a/${file} b/${file}`,
+            `--- a/${file}`,
+            `+++ b/${file}`,
+            '@@ -2 +2 @@',
+            '-// @note 原因记在 dev/dedicatus/appearanceDestinations.mjs',
+            '+// @note 原因记在 src/services/settingsTransfer/settingDestinations.ts',
+        );
+        const twoFiles = parseDiff(source(noteEdit('src/demo/a.ts'), noteEdit('src/demo/b.ts')));
+        const table = (...files: string[]) => JSON.stringify({
+            approvals: files.map(file => ({ file, reason: '换掉已删除文件的引用', approvedBy: 'https://github.com/o/r/pull/1' })),
+        });
+        const reported = (approvals: ReturnType<typeof newNoteApprovals>) => checkNotes(twoFiles, () => null, approvals)
+            .map(finding => [finding.code, finding.file]);
+
+        it('without an approval, every rewritten @note still reports D506', () => {
+            expect(reported(newNoteApprovals(table(), table()))).toEqual([['D506', 'src/demo/a.ts'], ['D506', 'src/demo/b.ts']]);
+            expect(reported(newNoteApprovals(null, null))).toEqual([['D506', 'src/demo/a.ts'], ['D506', 'src/demo/b.ts']]);
+        });
+
+        it('an approval added in this diff passes that file and only that file', () => {
+            expect(reported(newNoteApprovals(table('src/demo/a.ts'), table()))).toEqual([['D506', 'src/demo/b.ts']]);
+            expect(reported(newNoteApprovals(table('src/demo/a.ts', 'src/demo/b.ts'), null))).toEqual([]);
+        });
+
+        it('an approval already on the base does not cover later changes', () => {
+            expect(reported(newNoteApprovals(table('src/demo/a.ts'), table('src/demo/a.ts'))))
+                .toEqual([['D506', 'src/demo/a.ts'], ['D506', 'src/demo/b.ts']]);
+        });
+
+        it('covers a deleted file by its old path', () => {
+            const deleted = parseDiff(source(
+                'diff --git a/src/gone.ts b/src/gone.ts',
+                'deleted file mode 100644',
+                '--- a/src/gone.ts',
+                '+++ /dev/null',
+                '@@ -1 +0,0 @@',
+                '-// @note 整个文件不要了',
+            ));
+            expect(checkNotes(deleted, () => null, newNoteApprovals(table('src/gone.ts'), null))).toEqual([]);
+        });
+
+        it('an incomplete entry or unreadable table approves nothing and is reported on the table', () => {
+            const incomplete = newNoteApprovals(JSON.stringify({ approvals: [{ file: 'src/demo/a.ts', reason: '' }] }), null);
+            expect(incomplete.files.size).toBe(0);
+            expect(reported(incomplete)).toEqual([['D506', NOTE_APPROVALS_FILE], ['D506', 'src/demo/a.ts'], ['D506', 'src/demo/b.ts']]);
+            expect(reported(newNoteApprovals('{ not json', null))[0]).toEqual(['D506', NOTE_APPROVALS_FILE]);
+            expect(newNoteApprovals(table('src/demo/a.ts'), '{ not json').files.size).toBe(0);
+        });
     });
 });
 

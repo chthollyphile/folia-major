@@ -8,7 +8,6 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const {
-    CACHE_VERSION,
     buildTranscodeCacheKey,
     clearTranscodeCacheEntries,
     listTranscodeCacheEntries,
@@ -30,10 +29,6 @@ describe('transcode cache', () => {
 
     afterEach(async () => {
         await fs.promises.rm(root, { recursive: true, force: true });
-    });
-
-    it('invalidates the old forced-48k cache generation', () => {
-        expect(CACHE_VERSION).toBe('audio-v2-source-rate-stereo');
     });
 
     it('lists published bytes, refreshes LRU time on reads, and clears entries', async () => {

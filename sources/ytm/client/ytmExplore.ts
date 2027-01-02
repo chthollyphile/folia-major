@@ -12,7 +12,7 @@ import type { YtmWireExploreItem, YtmWireExplorePage, YtmWireSong } from './ytmT
 // The recommendation page of YouTube Music: the shelves YouTube shows the signed-in account, and
 // with them shelves made here, each of the songs YouTube Music lists as like one song. YouTube's
 // headings come as it writes them, in the app's language.
-// Which pages YouTube's shelves are of is the main process's matter (electron/ytm/webExplore.cjs):
+// Which pages YouTube's shelves are of is the main process's matter (main/webExplore.cjs):
 // YouTube Music's own home feed, and after it its explore and charts pages. They come as the
 // `explore` operation's answer, a page of shelves with the token of the next; a token may be a
 // page's name made up there. A shelf of YouTube's comes whole: it has no further entries of its

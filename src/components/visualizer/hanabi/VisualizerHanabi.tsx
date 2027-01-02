@@ -1,4 +1,5 @@
 // Copyright (c) 2026 chthollyphile
+import { useScenePalette } from '../useScenePalette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Line, Theme } from '../../../types';
@@ -94,9 +95,10 @@ const VisualizerHanabi: React.FC<VisualizerSharedProps & { hanabiTuning: HanabiT
         getLineEndTime: getLineRenderEndTime,
     });
 
+    const palette = useScenePalette(theme, program);
     const songContext = useMemo<HanabiSongContext>(
-        () => ({ seed: committedSeed, program, theme }),
-        [committedSeed, program, theme],
+        () => ({ seed: committedSeed, program, theme: palette }),
+        [committedSeed, program, palette],
     );
 
     const runtimeRef = useVisualizerPixiHost<HanabiPixiRuntime, HanabiSongContext>({

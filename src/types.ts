@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { LineRenderHints } from './utils/lyrics/renderHints';
 import type { LyricProviderSource } from './utils/lyrics/lyricSources';
 import type { MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
+import type { LocalSongLyricSearchMisses, LocalSongMetadataMatchState } from './types/localLibrary';
 
 export interface LyricRuby {
   text: string;
@@ -75,6 +76,8 @@ export type LyricChorusOrigin = 'source' | 'text';
 
 export interface Line {
   words: Word[];
+  // The parser supplied placeholder words for a line without an explicit word timeline.
+  estimatedWordTiming?: boolean;
   startTime: number;
   endTime: number;
   fullText: string;
@@ -117,6 +120,25 @@ export interface LyricData {
   };
 }
 
+export interface MelaninExtension {
+  generated?: true;
+  seed?: number;
+  primary?: string;
+  titleOnly?: boolean;
+  level?: number;
+  palettes?: Partial<Record<'light' | 'dark', MelaninPalette>>;
+  selection?: Partial<Record<'light' | 'dark', 'words' | 'overlay'>>;
+}
+
+export interface MelaninPalette {
+  keys: string[];
+  /** Accent followed by the saved core keywords, never lyric positions or text features. */
+  saved: string[];
+  raw: string[];
+  normal: string[];
+  vivid: string[];
+}
+
 export interface Theme {
   name: string;
   backgroundColor: string;
@@ -128,7 +150,7 @@ export interface Theme {
   fontFamilyStack?: string[];
   fontWeight?: number;
   animationIntensity: 'calm' | 'normal' | 'chaotic';
-  wordColors?: { word: string; color: string; }[];
+  wordColors?: { word: string; color: string; manual?: true }[];
   lyricsIcons?: string[];
   provider?: string;
   description?: string;
@@ -143,9 +165,21 @@ export interface StoredCustomLyricsFont {
   fontId?: string;
 }
 
+/** Reconstruct a local OBS view from colours and settings only. Positions stay in the renderer. */
+export interface LyricPaintSettings {
+  selection?: 'words' | 'overlay';
+  fill?: Record<'light' | 'dark', Pick<Theme, 'primaryColor' | 'backgroundColor' | 'wordColors'>>;
+  light: string;
+  dark: string;
+  side: 'light' | 'dark';
+  percent: number;
+  chroma: number;
+}
+
 export interface DualTheme {
   light: Theme;
   dark: Theme;
+  extensions?: { melanin?: MelaninExtension };
 }
 
 export type ThemeMode = 'default' | 'ai' | 'custom';
@@ -494,6 +528,8 @@ export interface ClassicTuning {
   wordSpacing?: number;
   /** Space the words by how far they are drawn when scaled, turned and offset, so none overlaps another. */
   avoidOverlap?: boolean;
+  /** 手写笔画：正在唱的汉字 / 假名按笔顺写出来（用笔顺模型，首次用到时下载）。默认关。 */
+  handwriting?: boolean;
 }
 
 export const DEFAULT_CLASSIC_TUNING: ClassicTuning = {
@@ -502,6 +538,7 @@ export const DEFAULT_CLASSIC_TUNING: ClassicTuning = {
   useLegacyLayout: false,
   wordSpacing: 0.7,
   avoidOverlap: false,
+  handwriting: false,
 };
 
 export interface CadenzaTuning {
@@ -512,6 +549,8 @@ export interface CadenzaTuning {
   motionAmount: number;
   glowIntensity: number;
   beamIntensity: number;
+  /** 手写笔画：正在唱的汉字 / 假名按笔顺写出来（用笔顺模型，首次用到时下载）。默认关。 */
+  handwriting?: boolean;
 }
 
 export const DEFAULT_CADENZA_TUNING: CadenzaTuning = {
@@ -521,6 +560,7 @@ export const DEFAULT_CADENZA_TUNING: CadenzaTuning = {
   motionAmount: 1,
   glowIntensity: 1,
   beamIntensity: 0,
+  handwriting: false,
 };
 
 export interface PartitaTuning {
@@ -530,6 +570,8 @@ export interface PartitaTuning {
   staggerMax: number;
   /** Space the words and rows by how far they are drawn when scaled, so none overlaps another. */
   avoidOverlap?: boolean;
+  /** 手写笔画：正在唱的汉字 / 假名按笔顺写出来（用笔顺模型，首次用到时下载）。默认关。 */
+  handwriting?: boolean;
 }
 
 export const DEFAULT_PARTITA_TUNING: PartitaTuning = {
@@ -538,6 +580,7 @@ export const DEFAULT_PARTITA_TUNING: PartitaTuning = {
   staggerMin: 20,
   staggerMax: 100,
   avoidOverlap: false,
+  handwriting: false,
 };
 
 export interface FumeTuning {
@@ -551,6 +594,8 @@ export interface FumeTuning {
   cameraSpeed: number;
   glowIntensity: number;
   heroScale: number;
+  /** 手写笔画：正在唱的汉字 / 假名按笔顺写出来（用笔顺模型，首次用到时下载）。默认关。 */
+  handwriting: boolean;
 }
 
 export const DEFAULT_FUME_TUNING: FumeTuning = {
@@ -563,6 +608,7 @@ export const DEFAULT_FUME_TUNING: FumeTuning = {
   cameraSpeed: 1,
   glowIntensity: 1,
   heroScale: 1,
+  handwriting: false,
 };
 
 export interface CladdaghTuning {
@@ -1123,7 +1169,7 @@ export type MonetBackgroundLayout = 'full-overlay' | 'half-pane-gradient';
 export type MonetBackgroundWashColorMode = 'theme' | 'custom';
 export type NomandBackgroundSource = 'cover-derived' | 'uploaded-global';
 export type NomandBackgroundDitheringType = '2x2' | '4x4' | '8x8';
-export type NomandBackgroundEffect = 'dithering' | 'fluted-glass' | 'paper-texture' | 'halftone-dots' | 'lens-distortion';
+export type NomandBackgroundEffect = 'dithering' | 'fluted-glass' | 'paper-texture' | 'halftone-dots' | 'lens-distortion' | 'ascii';
 export type LatentBackgroundDisplayMode = 'dithering' | 'mesh' | 'both';
 export type LatentBackgroundColorSource = 'cover-theme' | 'cover-only';
 export type MonetAudioStyle = 'bar' | 'line';
@@ -1182,6 +1228,12 @@ export interface NomandBackgroundTuning {
   lensDistortionSpread: number;
   lensDistortionBulge: number;
   lensDistortionDispersion: number;
+  /** ASCII effect: CSS pixels per glyph pixel (a glyph is 5×7), in half steps; drawn rounded to whole device pixels. */
+  asciiScale: number;
+  /** ASCII effect: how far the strokes sway; 0 holds them still. */
+  asciiMotion: number;
+  asciiOriginalColors: boolean;
+  asciiInverted: boolean;
   overlayEnabled: boolean;
   overlayOpacity: number;
 }
@@ -1270,6 +1322,10 @@ export const DEFAULT_NOMAND_BACKGROUND_TUNING: NomandBackgroundTuning = {
   lensDistortionSpread: 0.45,
   lensDistortionBulge: 0.3,
   lensDistortionDispersion: 0.65,
+  asciiScale: 2.5,
+  asciiMotion: 0.1,
+  asciiOriginalColors: true,
+  asciiInverted: false,
   overlayEnabled: true,
   overlayOpacity: 0.35,
 };
@@ -1370,21 +1426,58 @@ export enum PlayerState {
   PAUSED = 'PAUSED',
 }
 
+/**
+ * Which stream of toasts a message belongs to: a channel holds at most one card, and a new message on it
+ * replaces that card where it stands instead of stacking another. Every channel is named here and only here.
+ */
+export type StatusChannel =
+  /** Starting a song: its loader, its result, its failure, the skip countdown, a click-to-play. */
+  | 'playback-load'
+  /** A best-lyrics match the listener asked for, and its result. */
+  | 'best-lyric-match'
+  /** The loop mode and the queue shuffle. */
+  | 'play-mode'
+  /** The hint that offers the loop and shuffle tutorial. */
+  | 'play-mode-hint'
+  /** Personal FM's mode. */
+  | 'fm-mode'
+  | 'volume'
+  | 'replay-gain'
+  /** Hiding and showing the player's controls. */
+  | 'player-chrome'
+  /** The lyric style switched. */
+  | 'visualizer-mode'
+  /** The song's cover theme being made and its result. */
+  | 'song-theme'
+  /** Songs added to, inserted into, removed from or cleared out of the queue. */
+  | 'queue-edit'
+  | 'sleep-timer'
+  /** Liking the song (or taking the like back), and its failure. */
+  | 'like'
+  /** One setting's switch, by its storage key: flipping it back and forth keeps one card. */
+  | `setting:${string}`;
+
 export interface StatusMessage {
+  /** The stream this message belongs to (see StatusChannel). */
+  channel?: StatusChannel;
   /** Shows a decorative loader beside the visible status text. */
   activity?: 'loading' | 'success' | 'error';
   /** Keeps one loader mounted while its strokes morph into the result. */
   activityId?: number;
   type: 'error' | 'success' | 'info';
+  /** The main title. Stays fixed while the toast lives. */
   text: string;
+  /** The subtitle under the main title: a short, permanent second line. */
+  subtitle?: string;
   /** A second line under the text: what to do about it. */
   note?: string;
   /** Words quoted from outside the app (a platform's own answer), with their code. */
   quote?: { text: string; code?: string };
   /** A count down to the action happening on its own (the skip to the next song): its line ("5 秒后跳到下一首"),
    *  the whole seconds left and the whole time, so the action button fills over it without stepping. Kept out
-   *  of `text` so the toast stays the same one while it counts. */
-  countdown?: { text: string; seconds: number; totalMs: number };
+   *  of `text` so the toast stays the same one while it counts. `isRunning`: whether its timer still runs;
+   *  only a running count keeps its place against a result said in its channel (sayStatusResult). */
+  countdown?: { text: string; seconds: number; totalMs: number; isRunning?: () => boolean };
   /** The online platform the message is about: its mark stands before the text, in place of the type's icon. */
   providerId?: OnlineProviderId;
   nonce?: number;
@@ -1527,6 +1620,7 @@ export interface LocalSong {
   titleOrigin: import('./types/localLibrary').LocalSongTitleOrigin;
   importedMetadata: import('./types/localLibrary').LocalSongImportedMetadata;
   onlineMetadata?: import('./types/localLibrary').LocalSongOnlineMetadata;
+  metadataMatchState?: LocalSongMetadataMatchState;
   trackNumber?: number;
   discNumber?: number;
   embeddedMetadataVersion?: number;
@@ -1549,6 +1643,7 @@ export interface LocalSong {
   markedPureMusic?: boolean; // User marked the song as instrumental: automatic lyric matching never runs for it
   folderName?: string; // Name of the folder if imported via folder import
   noAutoMatch?: boolean; // If true, do not attempt to auto-match metadata
+  lyricSearchMisses?: LocalSongLyricSearchMisses; // Automatic lyric searches in a row that found nothing
   matchedLyricsSource?: LyricProviderSource;
   matchedLyricsProviderPlatform?: AmllDbPlatform;
 
@@ -1593,6 +1688,8 @@ export interface LocalLibrarySnapshotNode {
 export interface LocalLibrarySnapshot {
   rootFolderName: string;
   ignoredFolderPaths?: string[];
+  /** Every .foliaignore the scan read, as root-prefixed paths like the tree's (`Root/sub/.foliaignore`). Absent in snapshots saved before it was recorded: read as none until the next scan. */
+  ignoreFilePaths?: string[];
   lyricFormatOrder?: import('./utils/lyrics/localLyricFormatOrder').LocalLyricFileFormat[]; // Sidecar lyric format order this scan used; undefined = default order
   scannedAt: number;
   tree: LocalLibrarySnapshotNode;
@@ -1640,6 +1737,9 @@ export interface UnifiedSong extends SongResult {
   foliaOriginalKey?: string;
   isLocal?: boolean;
   localRef?: import('./types/localLibrary').LocalSongReference;
+  // A local song without a cover of its own: `album.coverUrl` is its album's cover, lent for display
+  // (services/playbackAdapters.ts applyLocalAlbumCoverFallback), not the song's. Swapped when the album's changes.
+  albumCoverFallback?: boolean;
   isNavidrome?: boolean;
   navidromeData?: any;
 }
@@ -1649,6 +1749,7 @@ export type ReplayGainMode = 'off' | 'track' | 'album' | 'auto';
 // Audio Analysis Types
 import { MotionValue } from 'framer-motion';
 
+/** Band energies use the 0..255 analyser scale and may be fractional after averaging. */
 export interface AudioBands {
     bass: MotionValue<number>;    // 20-150Hz (Circles)
     lowMid: MotionValue<number>;  // 150-400Hz (Squares)

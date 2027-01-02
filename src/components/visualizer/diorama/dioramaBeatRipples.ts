@@ -34,11 +34,12 @@ export const DIORAMA_DOWNBEAT_RIPPLE_STRENGTH = 2.2;
 export interface DioramaBeatCounter {
     beats: number;
     downbeats: number;
+    time: number;
     /** False until the first step, which only takes the clock's counts and fires nothing. */
     synced: boolean;
 }
 
-export const createDioramaBeatCounter = (): DioramaBeatCounter => ({ beats: 0, downbeats: 0, synced: false });
+export const createDioramaBeatCounter = (): DioramaBeatCounter => ({ beats: 0, downbeats: 0, time: 0, synced: false });
 
 export interface DioramaBeatTriggers {
     /** At least one beat that was not a downbeat fired since the last step. */
@@ -48,16 +49,24 @@ export interface DioramaBeatTriggers {
 }
 
 /**
- * What fired since the last step, from the clock's ever-growing counts. Several beats in one step (a
+ * What fired since the last step. Several beats in one step (a
  * long frame) still spawn one ripple of each kind: the pool has three slots a band, and a burst would
  * evict the ripples still on screen.
  */
 export const stepDioramaBeatCounter = (
     counter: DioramaBeatCounter,
     fired: Readonly<{ beats: number; downbeats: number }>,
+    time = 0,
+    previewDuration = 0,
 ): DioramaBeatTriggers => {
-    const newBeats = counter.synced ? fired.beats - counter.beats : 0;
-    const newDownbeats = counter.synced ? fired.downbeats - counter.downbeats : 0;
+    // A sample counts from its first downbeat each loop. As in the particle field, a jump beyond
+    // half a second is a seek: sync to the destination without replaying the beats in between.
+    const looped = previewDuration > 0 && time < counter.time;
+    const elapsed = time - counter.time + (looped ? previewDuration : 0);
+    const continuous = counter.synced && (!previewDuration || (counter.beats > 0 && elapsed <= 0.5));
+    const newBeats = continuous ? fired.beats - (looped ? 0 : counter.beats) : 0;
+    const newDownbeats = continuous ? fired.downbeats - (looped ? 0 : counter.downbeats) : 0;
+    counter.time = time;
     counter.beats = fired.beats;
     counter.downbeats = fired.downbeats;
     counter.synced = true;

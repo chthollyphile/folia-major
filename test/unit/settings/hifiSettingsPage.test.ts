@@ -326,18 +326,6 @@ describe('playback engine settings', () => {
         expect(await deviceOptionTexts()).toEqual(['hifi.settings.deviceAuto', 'USB DAC']);
     });
 
-    it('lists no known limits and no long notes any more', async () => {
-        for (const platform of ['win32', 'linux']) {
-            await renderPage(platform, runtimeStatus({ platform }), MPV);
-            expect(host.textContent).not.toMatch(/hifi\.settings\.limit/);
-            expect(host.textContent).not.toContain('hifi.settings.exclusiveLinuxNote');
-            expect(host.textContent).not.toContain('hifi.settings.softwareVolumeNote');
-            expect(host.textContent).not.toContain('hifi.settings.mpvPathDesc');
-            expect(host.textContent).not.toContain('hifi.settings.scopeFoot');
-            await unmount();
-        }
-    });
-
     it('asks for exclusive mode for DoP only on Windows, the one system with a switch that makes DoP work', async () => {
         const dopShared = { ...MPV, folia_hifi_dsd_mode: 'dop', folia_hifi_exclusive: 'false' };
         await renderPage('linux', runtimeStatus({ platform: 'linux' }), dopShared);

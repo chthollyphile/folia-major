@@ -75,6 +75,11 @@ switch only decides whether what is kept is also written to disk: with the sessi
 is written, from either process, whatever the file switch says. The renderer owns the switch and
 tells the main process, which remembers it for the lines it writes before a window exists.
 
+One file is outside both switches: `logs/updater.log`, what the Windows updater says about checks and
+downloads (`electron/updateLog.cjs`). A failed update, such as a differential download falling back to
+the whole installer, is reported after the fact by people who never turned the developer log on, and
+the updater writes a few lines a day. It is capped in size and keeps no signed download addresses.
+
 In the panel:
 
 | | |

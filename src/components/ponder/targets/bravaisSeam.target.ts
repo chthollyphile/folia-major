@@ -1,6 +1,7 @@
 import {
     BRAVAIS_EDGE_TAB,
     BRAVAIS_HOME_DOCK as D,
+    BRAVAIS_HOME_DOCK_GUEST,
     BRAVAIS_HOME_DOCK_STAGE,
     BRAVAIS_HOME_SEAM_GEOMETRY as H,
     BRAVAIS_PANEL_GEOMETRY as P,
@@ -20,11 +21,11 @@ import type { PonderAnchorSource, PonderRelativeRect, PonderSceneScript, PonderT
 
 // src/components/ponder/targets/bravaisSeam.target.ts
 // bravais 资料库中间那道缝（信息条）。和 bravais-wall 的分工：那一篇讲墙本身（平移、翻牌换层、磁贴、聚焦卡、透光），
-// 这一篇只讲缝里的东西 —— 三档开合、集合 / 歌手页的信息条、首页窄缝（页签、二级切换、直达、账户、工具格）、
-// 当前页过滤与搜索的区分，以及右下角那颗墙面工具。
+// 这一篇只讲缝里的东西 —— 三档开合、集合 / 歌手页的信息条、首页的宽信息条（书背上的页签、账户与 app 工具，
+// 目录页里的二级切换、直达与本页工具，没登录时的腰封）、当前页过滤与搜索的区分，以及右下角那颗墙面工具。
 //
 // 收进来的都是「看不出来、但一定会撞上」的：标题本身是收起按钮、折叠藏在「⋯ 更多」最后一项、
-// 二级切换只有选中项写字、在墙上打字就是过滤而放大镜才是联网搜索。
+// 「过滤当前页」排在本页工具最前、在墙上打字就是过滤而放大镜才是联网搜索。
 //
 // 指针停在缝上（任何一档，包括折叠后侧边那枚标签）长按 G 进这里。墙上其它地方归 bravais-wall。
 
@@ -64,7 +65,7 @@ const stripAnchors = {
     ),
 } satisfies Record<string, PonderAnchorSource>;
 
-/** 首页：120px 的窄缝，以及搜索态、右下角的工具面板。 */
+/** 首页：272px 的宽信息条（书背 + 目录页），以及搜索态、右下角的工具面板。 */
 const homeAnchors = {
     page: {
         kind: 'synthetic',
@@ -74,16 +75,21 @@ const homeAnchors = {
         labelKey: label('homePage'),
     },
     homeSeam: region('page', bravaisSeamRect('home'), label('homeSeam')),
+    homeSpine: region('homeSeam', H.spine, label('homeSpine')),
+    homeContents: region('homeSeam', H.contents, label('homeContents')),
     tabs: region('homeSeam', H.tabs, label('tabs')),
     tabLocal: region('homeSeam', H.tab[2], label('tabLocal')),
+    /** 目录、直达、本页工具都按本地那一页取：导航那一章切到本地之后才讲它们。 */
     sections: region('homeSeam', H.sections, label('sections')),
     shortcuts: region('homeSeam', H.shortcuts, label('shortcuts')),
+    pageTools: region('homeSeam', H.pageTools, label('pageTools')),
     account: region('homeSeam', D.account, label('account')),
+    obi: region('homeSeam', BRAVAIS_HOME_DOCK_GUEST.account, label('obi')),
     tools: region('homeSeam', D.tools, label('tools')),
     searchTool: region('homeSeam', D.search, label('searchTool')),
     homeMore: region('homeSeam', D.more, label('homeMore')),
     menuPopup: region('homeSeam', H.menuPopup, label('menuPopup')),
-    stageRow: region('homeSeam', BRAVAIS_HOME_DOCK_STAGE.stageRow, label('stageRow')),
+    stageRow: region('homeSeam', BRAVAIS_HOME_DOCK_STAGE.stage, label('stageRow')),
     filter: region('homeSeam', H.filter, label('filter')),
     /** 缝右边那半面墙（打字落在墙上）。 */
     wall: region('page', { left: 0.5 + BRAVAIS_SEAM_WIDTHS.home / 2 + BRAVAIS_WALL_GAP_X, right: 0, top: 0, bottom: 0 }, label('wall')),
@@ -161,13 +167,18 @@ const collection: PonderSceneScript = {
     ],
 };
 
-/** 第三章：首页窄缝的导航 —— 竖排页签、二级切换、直达入口。 */
+/** 第三章：首页宽信息条的导航 —— 书背与目录页两栏、竖排页签、目录式的二级切换、直达、本页工具。 */
 const homeNavigation: PonderSceneScript = {
     id: 'bravais-seam-home-navigation',
     titleKey: 'ponder.scenes.bravaisSeamHomeNavigation',
     anchors: homeAnchors,
     steps: [
-        { kind: 'highlight', id: 'markTabs', anchor: 'tabs', intensity: [0, 0.7], durationMs: 420, keyframe: true },
+        { kind: 'highlight', id: 'markSpine', anchor: 'homeSpine', intensity: [0, 0.6], durationMs: 420, keyframe: true },
+        { kind: 'caption', id: 'book', textKey: caption('homeBook'), pointTo: { anchor: 'homeSpine' }, durationMs: 6000, withPrevious: true },
+        { kind: 'pause', id: 'readBook' },
+
+        { kind: 'highlight', id: 'dimSpine', anchor: 'homeSpine', intensity: [0.6, 0], durationMs: 300, keyframe: true },
+        { kind: 'highlight', id: 'markTabs', anchor: 'tabs', intensity: [0, 0.7], durationMs: 420, withPrevious: true },
         { kind: 'caption', id: 'tabs', textKey: caption('homeTabs'), pointTo: { anchor: 'tabs' }, durationMs: 5000, withPrevious: true },
         { kind: 'pause', id: 'readTabs' },
 
@@ -184,12 +195,17 @@ const homeNavigation: PonderSceneScript = {
 
         { kind: 'highlight', id: 'dimSections', anchor: 'sections', intensity: [0.8, 0], durationMs: 300, keyframe: true },
         { kind: 'highlight', id: 'markShortcuts', anchor: 'shortcuts', intensity: [0, 0.8], durationMs: 400, withPrevious: true },
-        { kind: 'caption', id: 'shortcuts', textKey: caption('homeShortcuts'), pointTo: { anchor: 'shortcuts' }, durationMs: 5800, withPrevious: true },
+        { kind: 'caption', id: 'shortcuts', textKey: caption('homeShortcuts'), pointTo: { anchor: 'shortcuts' }, durationMs: 5200, withPrevious: true },
         { kind: 'pause', id: 'readShortcuts' },
+
+        { kind: 'highlight', id: 'dimShortcuts', anchor: 'shortcuts', intensity: [0.8, 0], durationMs: 300, keyframe: true },
+        { kind: 'highlight', id: 'markPageTools', anchor: 'pageTools', intensity: [0, 0.8], durationMs: 400, withPrevious: true },
+        { kind: 'caption', id: 'pageTools', textKey: caption('homePageTools'), pointTo: { anchor: 'pageTools' }, durationMs: 6000, withPrevious: true },
+        { kind: 'pause', id: 'readPageTools' },
     ],
 };
 
-/** 第四章：首页窄缝底部 —— 账户入口、工具格、「⋯」菜单，以及舞台开着时多出来的那一行。 */
+/** 第四章：书背底部 —— 账户头像、app 工具一列、「⋯」菜单、舞台开着时多出来的那一颗，以及没登录时的腰封。 */
 const homeDock: PonderSceneScript = {
     id: 'bravais-seam-home-dock',
     titleKey: 'ponder.scenes.bravaisSeamHomeDock',
@@ -213,6 +229,11 @@ const homeDock: PonderSceneScript = {
         { kind: 'surfaceState', id: 'stageShown', anchor: 'page', state: 'stage-on', durationMs: 560, keyframe: true },
         { kind: 'caption', id: 'stage', textKey: caption('dockStage'), pointTo: { anchor: 'stageRow' }, durationMs: 4800, withPrevious: true },
         { kind: 'pause', id: 'readStage' },
+
+        { kind: 'surfaceState', id: 'guestShown', anchor: 'page', state: 'guest', durationMs: 600, keyframe: true },
+        { kind: 'highlight', id: 'markObi', anchor: 'obi', intensity: [0, 0.6], durationMs: 400 },
+        { kind: 'caption', id: 'obi', textKey: caption('dockObi'), pointTo: { anchor: 'obi' }, durationMs: 6000, withPrevious: true },
+        { kind: 'pause', id: 'readObi' },
     ],
 };
 

@@ -22,6 +22,7 @@ export type ThemeSourceModel = {
     editableSource: EditableThemeSourceKind | null;
     canOpenQuickEditor: boolean;
     hasLocalAiTheme: boolean;
+    canVary?: boolean;
 };
 
 export const getBaseThemeForMode = ({
@@ -39,6 +40,16 @@ export const getBaseThemeForMode = ({
 const getSelectedDualTheme = (dualTheme: DualTheme, isDaylight: boolean) => (
     isDaylight ? dualTheme.light : dualTheme.dark
 );
+
+/**
+ * The theme surface only edits its animation intensity. Keep the rest of the stored theme (notably
+ * the decorations hidden from the visible copy) rather than writing the filtered theme back.
+ */
+export const applyAnimationIntensityChange = (currentTheme: Theme, changedTheme: Theme): Theme => ({
+    ...currentTheme,
+    animationIntensity: changedTheme.animationIntensity,
+});
+
 
 const buildThemeSourceOption = (
     source: ThemeSourceKind,
@@ -63,6 +74,7 @@ export const buildThemeSourceModel = ({
     defaultTheme,
     daylightTheme,
     currentSongHasLocalAiTheme,
+    canVary,
 }: {
     bgMode: ThemeSourceKind;
     aiTheme: DualTheme | null;
@@ -72,6 +84,7 @@ export const buildThemeSourceModel = ({
     defaultTheme: Theme;
     daylightTheme: Theme;
     currentSongHasLocalAiTheme: boolean;
+    canVary?: boolean;
 }): ThemeSourceModel => {
     const defaultSourceTheme = getBaseThemeForMode({ defaultTheme, daylightTheme, isDaylight });
     const aiSourceTheme = aiTheme
@@ -99,6 +112,7 @@ export const buildThemeSourceModel = ({
         editableSource,
         canOpenQuickEditor: options.ai.editable || options.custom.editable,
         hasLocalAiTheme: currentSongHasLocalAiTheme,
+        canVary,
     };
 };
 

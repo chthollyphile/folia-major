@@ -85,9 +85,6 @@ const { notifyPlaybackFailed } = await import('@/services/hostExtensionHooks');
 const { askForSong, askedSongKeyRef, dropPlaysInFlight, startOfAskedSong } = await import('@/components/app/playback/currentSong');
 const { mediaFailureOf, onlineFailureOf } = await import('@/services/onlineMusic/failure/onlineFailureCase');
 const { useLoginWindowStore } = await import('@/components/login/loginWindowStore');
-const { neteaseAnswerError } = await import('../../../sources/netease/core/neteaseFailure');
-// The NetEase source's errors are made through its env (createSource): the core is made for that.
-await (await import('../helpers/neteaseSource')).createNeteaseCore();
 const { hifiTransport } = await import('@/services/hifi/hifiPlayback');
 const notified = vi.mocked(notifyPlaybackFailed);
 const getSongReplacement = vi.mocked(omni.getSongReplacement);
@@ -180,7 +177,7 @@ describe('online playback stop conditions', () => {
     it.each([
         ['region-restricted', 'status.songRegionRestricted'],
         ['sign-in-needed', 'failure.signInNeeded'],
-        ['preview-only', 'status.songPreviewOnly'],
+        ['preview-only', 'status.accountLimited'],
         ['subscription-required', 'status.songSubscriptionRequired'],
         ['purchase-required', 'status.songPurchaseRequired'],
         ['entitlement-required', 'status.songEntitlementRequired'],
@@ -198,15 +195,16 @@ describe('online playback stop conditions', () => {
         expect(getSongReplacement).not.toHaveBeenCalled();
     });
 
-    // It used to come back as an empty address, and the song was skipped as taken down.
-    it('stops with the sign-in message when NetEase answers 301 for the address', async () => {
-        const error = neteaseAnswerError({ code: 301, msg: '需要登录' }, 'the song URL');
-        loader.mockResolvedValue({ kind: 'unavailable', failure: onlineFailureOf({ operation: 'audio', providerId: 'netease' }, { error }) });
+    // A source that says the address needs a sign-in (NetEase's 301 used to come back as an empty address, and the song
+    // was skipped as taken down): the queue stops and offers the sign-in, it does not count down to the next song.
+    it('stops with the sign-in message when the source says the address needs a sign-in', async () => {
+        const error = new OnlineProviderError('auth-required', '需要登录', 'bodian');
+        loader.mockResolvedValue({ kind: 'unavailable', failure: onlineFailureOf({ operation: 'audio', providerId: 'bodian' }, { error }) });
         const queue = controller();
         await queue.playSong(songs[0], songs);
         expect(queue.pause).toHaveBeenCalledOnce();
         expect(window.setTimeout).not.toHaveBeenCalled();
-        expect(message()).toMatchObject({ text: 'failure.signInNeeded', actionLabel: 'failure.signIn', providerId: 'netease' });
+        expect(message()).toMatchObject({ text: 'failure.signInNeeded', actionLabel: 'failure.signIn', providerId: 'bodian' });
     });
 
     it.each(['account-refused', 'not-configured'] as const)('offers the platform setup checklist for %s where the platform has one', async (caseId) => {
@@ -535,7 +533,7 @@ describe('skip unplayable songs setting', () => {
         audioSettings.autoSkipUnplayable = true;
         const queue = controller();
         queue.skipAfterPlaybackFailure(failureOf('preview-only'), { failedSongKey: getPlaybackSongKey(songs[0]) });
-        expect(message()).toMatchObject({ text: 'status.songPreviewOnly', cancelLabel: 'status.cancel', countdown: { text: 'failure.skipCountdown' } });
+        expect(message()).toMatchObject({ text: 'status.accountLimited', subtitle: 'status.songPreviewOnly', cancelLabel: 'status.cancel', countdown: { text: 'failure.skipCountdown' } });
         expect(queue.pause).not.toHaveBeenCalled();
 
         message()?.onCancel?.();
@@ -543,7 +541,7 @@ describe('skip unplayable songs setting', () => {
         expect(queue.pause).toHaveBeenCalledOnce();
         expect(queue.shouldAutoPlayRef.current).toBe(false);
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PAUSED);
-        expect(message()).toMatchObject({ text: 'status.songPreviewOnly' });
+        expect(message()).toMatchObject({ text: 'status.accountLimited' });
         expect(notified).toHaveBeenCalledOnce();
         expect(notified).toHaveBeenCalledWith(expect.objectContaining({ reason: 'preview-only', phase: 'mid-playback', willAutoSkip: true }));
     });
@@ -808,13 +806,14 @@ describe('skipAfterPlaybackFailure', () => {
         loader.mockResolvedValue(unavailable('no-audio'));
         await controller().playSong(songs[0], songs);
         const first = message();
-        expect(first?.countdown).toEqual({ text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 });
+        expect(first?.countdown).toMatchObject({ text: 'failure.skipCountdown', seconds: 5, totalMs: 5000 });
+        expect(first?.countdown?.isRunning?.()).toBe(true);
         const [atEnd, after] = vi.mocked(window.setTimeout).mock.calls[0] as unknown as [() => void, number];
         expect(after).toBe(5000);
 
         (vi.mocked(window.setInterval).mock.calls[0][0] as () => void)();
         const ticked = message();
-        expect(ticked?.countdown).toEqual({ text: 'failure.skipCountdown', seconds: 4, totalMs: 5000 });
+        expect(ticked?.countdown).toMatchObject({ text: 'failure.skipCountdown', seconds: 4, totalMs: 5000 });
         expect(ticked?.nonce).toBe(first?.nonce);
 
         // The next song that cannot be had either counts in a toast of its own, though it says the same.
@@ -834,6 +833,15 @@ describe('skipAfterPlaybackFailure', () => {
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.IDLE);
         expect(message()).toMatchObject({ type: 'error', text: 'status.playbackError' });
         expect(message()?.countdown).toBeUndefined();
+    });
+
+    it('says the last failure, not the count it stopped, when a song fails again while its count runs', () => {
+        controller().skipAfterPlaybackFailure();
+        expect(message()?.countdown).toBeDefined();
+        controller({ skipsSoFar: 2 }).skipAfterPlaybackFailure(unavailable('no-audio').failure);
+        expect(useStatusMessageStore.getState().entries).toHaveLength(1);
+        expect(message()?.countdown).toBeUndefined();
+        expect(message()).toMatchObject({ type: 'error' });
     });
 
     it('skips along the queue as it is when the skip comes, not as it was when the failure showed', async () => {

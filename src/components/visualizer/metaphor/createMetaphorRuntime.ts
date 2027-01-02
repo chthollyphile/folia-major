@@ -1,10 +1,12 @@
+import { colorsOf, lyricColorRevision } from '../lyricColorScope';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import type { Line, LyricRenderScale, Theme } from '../../../types';
-import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
+import { resolveThemeFontStack, resolveThemeFontWeight, themeFontArrived } from '../../../utils/fontStacks';
 import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
-import { getBeatEffectStrength, getBeatFxEvents, getBeatFxTrackScale, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { beatFxFor } from '../preview/beatFxFor';
 import type { BeatFxEvent } from '../../../services/beatFx/clock';
 import { whenIdle } from '../../../utils/whenIdle';
 import { createVisualizerRng } from '../visualizerSeedHash';
@@ -114,10 +116,10 @@ declare global {
     }
 }
 
-/** 换主题时要重排的那部分（字体、关键词、动效强度）；只改颜色不算。 */
+/** 关键词只改变字形着色，布局仍由字体和动效强度决定。 */
 const themeLayoutKey = (theme: Theme) => [
     resolveThemeFontStack(theme), resolveThemeFontWeight(theme, DEFAULT_WEIGHT), theme.animationIntensity,
-    (theme.wordColors ?? []).map(entry => `${entry.word}:${entry.color}`).join(','),
+
 ].join('|');
 
 /** 注记的字在字形几何里的结束时间：着色器靠它认出注记（metaphorShaders.ts）。 */
@@ -184,11 +186,10 @@ export class MetaphorRuntime {
     private layoutAspect = 1.6;
     private raf = 0;
     private disposed = false;
-    /** 音量 0..1（起音快、释放慢）；见过大于 1 的值就按 0..255 换算（主播放器是 0..255，预览是 0..1）。 */
+    /** 音量 0..1（起音快、释放慢）。 */
     private audio = 0;
     private palette: MetaphorPalette | null = null;
     private paletteKey = '';
-    private audioRaw = false;
     private audioAt = 0;
     private debugTime: number | null = null;
     /** 正在画的 cue。 */
@@ -346,12 +347,16 @@ export class MetaphorRuntime {
 
     setTheme(theme: Theme) {
         const key = themeLayoutKey(theme);
+        const previous = this.theme;
         this.theme = theme;
         this.applyPalette();
         if (key !== this.themeKey) {
             this.themeKey = key;
             if (this.glyphs.setFont(resolveThemeFontStack(theme), resolveThemeFontWeight(theme, DEFAULT_WEIGHT))) this.fontReady = this.glyphs.fontReady();
             this.rebuildProgram();
+        } else if (this.tuning.keywordColors && (lyricColorRevision(previous) !== lyricColorRevision(theme)
+            || previous.wordColors !== theme.wordColors)) {
+            this.clearSets();
         }
         this.requestFrame();
     }
@@ -417,11 +422,12 @@ export class MetaphorRuntime {
         this.options.onContextLost();
     };
 
-    // 别的字体加载完也会触发：只在主题字体刚变成可用时重排（之前画的是回退字体）
-    private handleFontsLoaded = () => {
+    // 别的字体加载完也会触发：只在主题字体刚变成可用、或者事件带来了主题字体时重排（之前画的是回退字体）。
+    // check() 对还没注册的字体也是 true，晚到的主题字体（启动时恢复的上传字体）只能从事件里认
+    private handleFontsLoaded = (event?: Event) => {
         if (this.disposed) return;
         const ready = this.glyphs.fontReady();
-        const arrived = ready && !this.fontReady;
+        const arrived = themeFontArrived(ready, this.fontReady, event, resolveThemeFontStack(this.theme));
         this.fontReady = ready;
         if (!arrived) return;
         this.glyphs.clear();
@@ -535,10 +541,18 @@ export class MetaphorRuntime {
         const rng = createVisualizerRng(`metaphor:${this.song.seed}:${cueIndex}`);
         const line = cue.lineIndex >= 0 ? this.song.lines[cue.lineIndex] : null;
         const tokens = line ? buildMetaphorTokens(line) : cue.text ? buildMetaphorTextTokens(cue.text, cue.start - 10) : [];
+        const index = line && this.tuning.keywordColors && colorsOf(this.theme.wordColors);
+        let offset = 0;
+        const glyphTints = index ? tokens.map(token => token.chars.map(({ char }) => {
+            const tint = index.getColor(cue.lineIndex, offset);
+            offset += char.length;
+            return tint ?? null;
+        })) : undefined;
         const layout: MetaphorLayout = tokens.some(token => !token.space)
             ? buildMetaphorLayout({
                 tokens, composition: cue.composition, measure: this.glyphs.measure, rng,
-                tints: line ? this.keywordTints(tokens) : undefined,
+                glyphTints,
+                tints: line && !glyphTints ? this.keywordTints(tokens, cue.lineIndex) : undefined,
             })
             : { composition: 'block', glyphs: [], words: [], bounds: METAPHOR_EMPTY_STAGE };
         const interlude = cue.lineIndex < 0;
@@ -619,11 +633,11 @@ export class MetaphorRuntime {
      * 一句歌词每个 token 的关键字颜色（不是关键字的是 null）。匹配走各样式共用的 wordColoring：中日韩按短语包含、英文按词。
      * 「关键字着色」关着、主题没有关键字时全是 null。
      */
-    private keywordTints(tokens: readonly MetaphorToken[]): Array<string | null> {
+    private keywordTints(tokens: readonly MetaphorToken[], lineIndex: number): Array<string | null> {
         const matchers = prepareWordColorMatchers(this.theme.wordColors, this.tuning.keywordColors);
         const none = tokens.map(() => null);
         if (matchers.length === 0) return none;
-        const ranges = buildWordColorRangesFromMatchers(tokens.map(token => token.text).join(''), matchers);
+        const ranges = buildWordColorRangesFromMatchers(tokens.map(token => token.text).join(''), matchers, lineIndex);
         if (ranges.length === 0) return none;
         let offset = 0;
         const spans = tokens.map((token, index) => {
@@ -683,9 +697,7 @@ export class MetaphorRuntime {
     }
 
     private sampleAudio(now: number) {
-        const raw = this.options.audioPower.get();
-        if (raw > 1) this.audioRaw = true;
-        const level = this.paused || !Number.isFinite(raw) ? 0 : Math.min(1, Math.max(0, this.audioRaw ? raw / 255 : raw));
+        const level = this.paused ? 0 : normalizeAudioLevel(this.options.audioPower.get());
         const dt = this.audioAt > 0 ? Math.min(0.1, (now - this.audioAt) / 1000) : 0.016;
         this.audioAt = now;
         this.audio += (level - this.audio) * (1 - Math.exp(-dt / (level > this.audio ? 0.3 : 0.9)));
@@ -738,11 +750,12 @@ export class MetaphorRuntime {
         if (!still) {
             if (this.showText) count = writeMetaphorPairs(set.layout.glyphs, safeTime, this.shapeData, count);
             // 智能动感的「湮灭对撞」：对撞挪到拍上，平常的拍从对撞点放小环。没就绪、关着时走原来的那一组
-            const strength = isBeatFxReady() ? getBeatEffectStrength(BEAT_EFFECT_IDS.metaphorAnnihilation) : 0;
-            const events = strength > 0 ? getBeatFxEvents() : null;
+            const fx = beatFxFor(this.options.currentTime, BEAT_EFFECT_IDS.metaphorAnnihilation);
+            const strength = fx.isBeatFxReady() ? fx.getBeatEffectStrength(BEAT_EFFECT_IDS.metaphorAnnihilation) : 0;
+            const events = strength > 0 ? fx.getBeatFxEvents() : null;
             const collisions = events ? this.snappedCollisions(set, cue, events) : set.collisions;
             count = writeMetaphorCollisions(collisions, cueTime, this.shapeData, count);
-            if (events) count = writeMetaphorBeatRings(collisions, events, safeTime, cueTime - safeTime, strength, getBeatFxTrackScale(), this.shapeData, count);
+            if (events) count = writeMetaphorBeatRings(collisions, events, safeTime, cueTime - safeTime, strength, fx.getBeatFxTrackScale(), this.shapeData, count);
         }
         // 和流场一样每秒 8 格地跳
         this.shapeMaterial.uniforms.uTime.value = Math.floor(fluidTime * 8) / 8;

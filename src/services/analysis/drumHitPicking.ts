@@ -1,5 +1,8 @@
 import { BEAT_THIS_FPS, MEL_BANDS, melBandCentresHz, type MelSpectrogram } from './beatThis';
 import type { DrumBands } from './drumHitStream';
+import type { DrumHits } from './drumHitTypes';
+
+export { DRUM_KICK, DRUM_SNARE, DRUM_HAT, type DrumHitKind, type DrumHits } from './drumHitTypes';
 
 // src/services/analysis/drumHitPicking.ts
 // The drum hits' arithmetic, apart from running anything (split out of drumHits.ts, which separates
@@ -19,18 +22,6 @@ import type { DrumBands } from './drumHitStream';
 // every track with a drum kit from 0.135 up (走马 0.148), so DRUMLESS_COVERAGE sits in that gap. The
 // stem's and the mix's energy are stored beside the hits so the guard can be tuned without separating
 // anything again.
-
-export type DrumHitKind = 0 | 1 | 2;
-export const DRUM_KICK: DrumHitKind = 0;
-export const DRUM_SNARE: DrumHitKind = 1;
-export const DRUM_HAT: DrumHitKind = 2;
-export interface DrumHits {
-    times: Float64Array;
-    strengths: Float32Array;
-    kinds: Uint8Array;
-    /** While the track is still separating: the time (s) the hits reach, none after it known yet. */
-    until?: number;
-}
 
 /** What one separation leaves behind: the hits, and the stem's and the mix's energy per ENERGY_HOP. */
 export interface DrumAnalysis {

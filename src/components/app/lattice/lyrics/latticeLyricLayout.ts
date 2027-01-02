@@ -42,8 +42,31 @@ export function resolveLatticeTypography(input: LatticeLyricInput, width: number
         padding: Math.ceil(fontPx * 0.6) };
 }
 export type LatticeTypography = ReturnType<typeof resolveLatticeTypography>;
+/** Subdivide a measured piece only for painting. Its row, original clock and sweep widths stay fixed. */
+export function latticeColorPieces(piece: LyricPiece, colorAt: (offset: number) => string | undefined): LyricPiece[] {
+    if (piece.translation || !piece.token.timed || piece.sourceOffset === undefined) return [piece];
+    let cursor = piece.sourceOffset;
+    const glyphs = splitMonetGraphemes(piece.text);
+    const runs: LyricPiece[] = [];
+    let first = 0;
+    for (let i = 0; i < glyphs.length; i++) {
+        const color = colorAt(cursor);
+        cursor += glyphs[i].length;
+        if (i + 1 < glyphs.length && colorAt(cursor) === color) continue;
+        const origin = piece.glyphStart ?? 0;
+        const start = piece.offsets[origin + first];
+        const left = start - piece.tokenOffset;
+        const end = i + 1 === glyphs.length ? piece.width : piece.offsets[origin + i + 1] - piece.tokenOffset;
+        runs.push({ ...piece, text: glyphs.slice(first, i + 1).join(''), color, tokenOffset: start,
+            x: piece.x + (piece.rtl ? piece.width - end : left), width: end - left });
+        first = i + 1;
+    }
+    return runs;
+}
+
 export interface LyricPiece {
     text: string; x: number; y: number; width: number; row: number;
+    glyphStart?: number; sourceOffset?: number; color?: string;
     token: MonetDisplayToken; offsets: number[]; tokenOffset: number; translation: boolean;
     /** Right-to-left text: the piece is placed from the right edge and its sweep runs leftward. */
     rtl: boolean;
@@ -61,6 +84,8 @@ export function wrapLatticeTokens(tokens: MonetDisplayToken[], width: number, fo
         const glyphs = splitMonetGraphemes(token.text);
         const offsets = [0];
         for (let i = 1; i <= glyphs.length; i++) offsets.push(measure(glyphs.slice(0, i).join(''), font).width);
+        const sourceOffsets = [token.startOffset];
+        for (const glyph of glyphs) sourceOffsets.push(sourceOffsets[sourceOffsets.length - 1] + glyph.length);
         const fullWidth = offsets.at(-1) ?? 0;
         if (!token.text.includes('\n') && x > 0 && x + fullWidth > width) { row++; x = 0; }
         let first = 0;
@@ -72,7 +97,7 @@ export function wrapLatticeTokens(tokens: MonetDisplayToken[], width: number, fo
             const text = glyphs.slice(first, last).join('');
             const pieceWidth = measure(text, font).width;
             pieces.push({ text, x: rtl ? width - x - pieceWidth : x, y: row * lineHeight, width: pieceWidth, row, token, offsets,
-                tokenOffset: offsets[first], translation, rtl });
+                tokenOffset: offsets[first], glyphStart: first, sourceOffset: sourceOffsets[first], translation, rtl });
             x += pieceWidth;
             first = last;
             if (first < glyphs.length && glyphs[first] !== '\n') { row++; x = 0; }

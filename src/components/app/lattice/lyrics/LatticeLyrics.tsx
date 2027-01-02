@@ -1,6 +1,8 @@
 import { useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useFontsEpoch } from '../../../../hooks/useFontsEpoch';
+import { useLyricColors } from '../../../visualizer/useLyricColors';
+import { bindLyricColors } from '../../../visualizer/lyricColors';
 import { useLatticeLyrics } from './LatticeLyricsProvider';
 import { useLatticeLyricCanvas } from './useLatticeLyricCanvas';
 import VisualizerHarmonyOverlay, { HarmonyTopContext } from '../../../visualizer/VisualizerHarmonyOverlay';
@@ -12,8 +14,10 @@ export default function LatticeLyrics({ tile, reducedMotion }: { tile: LatticeTi
     const source = useLatticeLyrics();
     const fontsEpoch = useFontsEpoch();
     const host = useRef<HTMLDivElement>(null);
-    const input = useMemo(() => source && source.songKey === tile.id
-        ? { ...source, fontsEpoch, reducedMotion } : null, [source, tile.id, fontsEpoch, reducedMotion]);
+    const colors = useLyricColors(source?.songKey === tile.id && source.keywordColoringEnabled ? source : null);
+    const theme = useMemo(() => source?.theme && bindLyricColors(source.theme, colors), [source?.theme, colors]);
+    const input = useMemo(() => source && theme && source.songKey === tile.id
+        ? { ...source, theme, fontsEpoch, reducedMotion } : null, [source, theme, tile.id, fontsEpoch, reducedMotion]);
     const ready = useLatticeLyricCanvas(host, input);
     const line = input?.lines[input.currentLineIndex];
     return <>
@@ -36,6 +40,7 @@ export default function LatticeLyrics({ tile, reducedMotion }: { tile: LatticeTi
             {ready && input && (
                 <HarmonyTopContext.Provider value={0}>
                     <VisualizerHarmonyOverlay
+                        keywordColorsEnabled={input.keywordColoringEnabled}
                         currentTime={input.currentTime}
                         lines={input.lines}
                         showText

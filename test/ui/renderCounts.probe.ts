@@ -55,7 +55,7 @@ const openApp = async (page: import('@playwright/test').Page, view: 'player' | '
         // Armed from the first script so the mount itself is counted; see the wait after goto.
         (window as unknown as { __renderCounts: Counts }).__renderCounts = {};
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY, view]);
-    await page.route('**/__mock_netease__/**', async (route) => {
+    await page.route('**/__mock_kugou__/**', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     });
     // Deliberately no seeded track. A loaded queue drags in audio-source resolution, lyric
@@ -222,7 +222,7 @@ const openWall = async (page: import('@playwright/test').Page) => {
         localStorage.setItem('static_mode', 'true');
         localStorage.setItem(guideKey, version);
     }, [APP_VERSION, GUIDE_VERSION_STORAGE_KEY]);
-    await page.route('**/__mock_netease__/**', route => (
+    await page.route('**/__mock_kugou__/**', route => (
         route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
     ));
     await page.goto('/');

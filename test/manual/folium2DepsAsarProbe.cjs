@@ -31,7 +31,7 @@ const PACKAGE_NAME = 'folium-probe-dep';
 
 const fixtureFiles = (version) => ({
     'node_modules/folium-probe-dep/package.json': JSON.stringify({ name: PACKAGE_NAME, version: `${version}.0.0`, main: 'index.js' }),
-    // 入口：相对 require、按目录扫 module/（网易云的上游库就是这样加载接口的）、读数据文件、再往里一层的依赖。
+    // 入口：相对 require、按目录扫 module/（有的上游库就是这样加载接口的）、读数据文件、再往里一层的依赖。
     'node_modules/folium-probe-dep/index.js': [
         "'use strict';",
         "const fs = require('fs');",

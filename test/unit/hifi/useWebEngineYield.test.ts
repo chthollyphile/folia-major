@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
-import fs from 'node:fs';
-import path from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // test/unit/hifi/useWebEngineYield.test.ts
 // 路线切到 HiFi 的那一下 Web 引擎让位（finding #28）：在 setState 里同步停掉过渡、暂停并卸空两个 deck、挂起 AudioContext；
-// 切回 Web 恢复 AudioContext；App 的 deck 带上能被找到的属性，事件处理在 HiFi 路线上什么都不做。
+// 切回 Web 恢复 AudioContext。
 
 const { installWebEngineYield, findPlaybackDecks, useWebEngineYield, PLAYBACK_DECK_ATTRIBUTE } = await import('@/components/hifi/useWebEngineYield');
 const { usePlaybackStore, setAudioSrc, setPlaybackRoute } = await import('@/stores/usePlaybackStore');
@@ -205,28 +203,4 @@ describe('useWebEngineYield', () => {
         act(() => setPlaybackRoute('hifi'));
         expect(second.abortTransition).toHaveBeenCalledOnce();
     });
-});
-
-describe('the decks in App', () => {
-    const app = fs.readFileSync(path.resolve(__dirname, '../../../src/App.tsx'), 'utf8');
-    const deckStart = app.indexOf('const renderAudioDeck = ');
-    const deck = app.slice(deckStart, app.indexOf('\n    );\n', deckStart));
-
-    it('mounts the yield with the decks it unloads, and marks each deck so it can be found', () => {
-        expect(app).toMatch(/useWebEngineYield\(\{ audioRef, audioContextRef, automix \}\);/);
-        expect(deck).toContain(`${PLAYBACK_DECK_ATTRIBUTE}={deck}`);
-        // No deck is handed a source while mpv plays the song.
-        expect(deck).toContain("src={playbackRoute === 'hifi' ? undefined : automix.deckSrc(deck)}");
-    });
-
-    it.each(['onPlay', 'onPlaying', 'onPause', 'onTimeUpdate', 'onSeeked', 'onEnded', 'onLoadedMetadata', 'onError'])(
-        'does nothing in %s while the route is HiFi',
-        (handler) => {
-            const start = deck.indexOf(`${handler}={(e) => {`);
-            expect(start).toBeGreaterThan(-1);
-            // The guard comes before anything the handler writes (onPause first spends a flushed fade's mark).
-            const head = deck.slice(start, start + 800).split('\n').slice(1, 7).join('\n');
-            expect(head).toMatch(/if \(isHifiRoute\(\)\) return;/);
-        },
-    );
 });

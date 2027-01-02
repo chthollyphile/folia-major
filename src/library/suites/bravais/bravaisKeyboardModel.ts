@@ -57,13 +57,15 @@ export const resolveBravaisKey = (input: BravaisKeyInput): BravaisKeyAction | nu
 /**
  * Esc 阶梯的一级（设计稿 §10.8：表单态 → 聚焦卡 → 键盘焦点 → 面板 → 过滤词 → onBack）。没有的级别跳过。
  * B9：首页的管理隐藏视图（view）排在面板之后、过滤词之前（两者互斥：有批量的目录没有可隐藏的条目）。
+ * 集合页的删除模式（delete-mode）排在面板之前：先退出模式（写入草稿），模式自己打开的面板随之收起，进入前就开着的面板留着。
  */
-export type BravaisEscapeStep = 'form' | 'focus-card' | 'keyboard-focus' | 'panel' | 'view' | 'query' | 'back';
+export type BravaisEscapeStep = 'form' | 'focus-card' | 'keyboard-focus' | 'delete-mode' | 'panel' | 'view' | 'query' | 'back';
 
 export const resolveEscapeStep = ({
     hasForm = false,
     hasFocusCard,
     hasKeyboardFocus,
+    hasDeleteMode = false,
     hasPanel = false,
     hasViewMode = false,
     hasQuery = false,
@@ -72,6 +74,8 @@ export const resolveEscapeStep = ({
     hasForm?: boolean;
     hasFocusCard: boolean;
     hasKeyboardFocus: boolean;
+    /** 集合页的删除模式开着：在面板之前退出它（它自己打开的面板随之收起）。 */
+    hasDeleteMode?: boolean;
     hasPanel?: boolean;
     hasViewMode?: boolean;
     hasQuery?: boolean;
@@ -80,6 +84,7 @@ export const resolveEscapeStep = ({
     if (hasForm) return 'form';
     if (hasFocusCard) return 'focus-card';
     if (hasKeyboardFocus) return 'keyboard-focus';
+    if (hasDeleteMode) return 'delete-mode';
     if (hasPanel) return 'panel';
     if (hasViewMode) return 'view';
     if (hasQuery) return 'query';

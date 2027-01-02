@@ -1,12 +1,8 @@
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
 import type { AudioBands } from '../../../types';
-import { beatImpact, downbeatImpact } from '../../../stores/motionSignals';
-import {
-    getBeatFxLastBeat,
-    getBeatFxLastDownbeat,
-    getBeatFxRotationSign,
-    isBeatFxHearing,
-    isBeatFxReady,
-} from '../../../services/beatFx/beatFxLive';
+import type { MotionValue } from 'framer-motion';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { beatFxFor } from '../preview/beatFxFor';
 import type { BeatFxEvent } from '../../../services/beatFx/clock';
 import type { SonnetAnimationCue } from './types';
 
@@ -96,8 +92,6 @@ export interface SonnetBeatFxShotLayers {
     mgFixedGeoLayer?: { alpha: number };
 }
 
-const normalizeLevel = (value: number) => Math.min(1, Math.max(0, value > 1 ? value / 255 : value));
-
 /**
  * Envelope math for one frame, from the two impacts (already scaled by their strengths) and the
  * alternating tilt sign. Writes into `out` when given - the per-frame reader reuses one - and
@@ -121,38 +115,35 @@ export const resolveSonnetBeatFxFrame = (
     return out;
 };
 
-/** Whether this frame is a beat FX frame: 智能动感模式 on and the track's beats installed. */
-export const isSonnetBeatFxActive = (smartBeatEnabled: boolean): boolean =>
-    smartBeatEnabled && isBeatFxReady();
-
 /**
  * Creates the per-runtime frame reader. Returns null every frame the FX are not active, so callers
  * keep their original code path. Holds the treble smoothing state and the one frame it fills.
  */
-export const createSonnetBeatFxReader = () => {
+export const createSonnetBeatFxReader = (currentTime?: MotionValue<number>) => {
     let smoothedTreble = 0;
     const frame: SonnetBeatFxFrame = { zoom: 1, rotation: 0, tear: 0, tearSeed: 0, flare: 0, lineLift: 0 };
     const accent: SonnetBeatFxAccent = { zoom: 1, tilt: 1 };
     return (audioBands: AudioBands | undefined, smartBeatEnabled: boolean): SonnetBeatFxFrame | null => {
-        if (!isSonnetBeatFxActive(smartBeatEnabled)) {
+        const fx = beatFxFor(currentTime, BEAT_EFFECT_IDS.sonnetLensTear);
+        if (!smartBeatEnabled || !fx.isBeatFxReady()) {
             smoothedTreble = 0;
             return null;
         }
         // At rest while nothing is heard: paused, the bridge writes an idle breath into the bands,
         // which would otherwise pulse the lines in time with nothing.
-        const treble = isBeatFxHearing() ? normalizeLevel(audioBands?.treble?.get() ?? 0) : 0;
+        const treble = fx.isBeatFxHearing() ? normalizeAudioLevel(audioBands?.treble?.get()) : 0;
         // Ignore the idle breathing floor, then ease: quick attack, slow release, no discrete trigger.
         const target = Math.min(1, Math.max(0, (treble - 0.04) / 0.35));
         smoothedTreble += (target - smoothedTreble) * (target > smoothedTreble ? 0.25 : 0.08);
         // The punch on screen is the latest one, a downbeat or a plain beat.
-        const beat = getBeatFxLastBeat();
-        const downbeat = getBeatFxLastDownbeat();
+        const beat = fx.getBeatFxLastBeat();
+        const downbeat = fx.getBeatFxLastDownbeat();
         const last = beat && (!downbeat || beat.t > downbeat.t) ? beat : downbeat;
         return resolveSonnetBeatFxFrame(
-            beatImpact.get(),
-            downbeatImpact.get(),
-            getBeatFxRotationSign(),
-            performance.now() / 1000,
+            fx.beatImpact,
+            fx.downbeatImpact,
+            fx.getBeatFxRotationSign(),
+            fx.preview && currentTime ? currentTime.get() : performance.now() / 1000,
             smoothedTreble,
             frame,
             resolveSonnetBeatFxAccent(last, accent),

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DualTheme, Theme, ThemeMode } from '../../../types';
+import type { ThemeParkHandoff } from '../../../stores/useSettingsModalStore';
+import { asMelaninTheme } from '../../../services/localTheme/melaninTheme';
 import {
+    editThemeWordColors,
     normalizeThemeParkDualTheme,
     patchDualThemeMode,
     patchDualThemeShared,
     type EditableColorKey,
     type EditableMode,
     type ThemeEditTarget,
+    type WordColorEdit,
 } from './themeParkDraft';
 
 // src/components/modal/theme-park/useThemeParkDraft.ts
@@ -16,6 +20,8 @@ import {
 const COLOR_THROTTLE_MS = 33; // ~30fps
 
 type UseThemeParkDraftOptions = {
+    handoff?: ThemeParkHandoff;
+    songKey: string | null;
     aiTheme: DualTheme | null;
     customTheme: DualTheme | null;
     bgMode: ThemeMode;
@@ -35,6 +41,8 @@ const resolveInitialTarget = (
 };
 
 export const useThemeParkDraft = ({
+    songKey,
+    handoff,
     aiTheme,
     customTheme,
     bgMode,
@@ -42,14 +50,14 @@ export const useThemeParkDraft = ({
     isDaylight,
     defaultCustomTheme,
 }: UseThemeParkDraftOptions) => {
-    const [target, setTarget] = useState<ThemeEditTarget>(() => resolveInitialTarget(bgMode, aiTheme, customTheme));
-    const hasChosenTargetRef = useRef(false);
+    const [target, setTarget] = useState<ThemeEditTarget>(() => handoff?.target ?? resolveInitialTarget(bgMode, aiTheme, customTheme));
+    const hasChosenTargetRef = useRef(Boolean(handoff));
     const chooseTarget = useCallback((nextTarget: ThemeEditTarget) => {
         hasChosenTargetRef.current = true;
         setTarget(nextTarget);
     }, []);
-    const [mode, setMode] = useState<EditableMode>(() => (isDaylight ? 'light' : 'dark'));
-    const [activeColorKey, setActiveColorKey] = useState<EditableColorKey>('accentColor');
+    const [mode, setMode] = useState<EditableMode>(() => handoff?.mode ?? (isDaylight ? 'light' : 'dark'));
+    const [activeColorKey, setActiveColorKey] = useState<EditableColorKey>(handoff?.activeKey ?? 'accentColor');
 
     // seedTheme is rebuilt on every parent render, so it is only read once: it is just the
     // fallback used when a target has no saved theme yet, never a reason to rebuild the baseline.
@@ -60,7 +68,15 @@ export const useThemeParkDraft = ({
         custom: normalizeThemeParkDualTheme(customTheme ?? seedThemeRef.current, 'custom'),
     }), [aiTheme, customTheme]);
 
-    const [drafts, setDrafts] = useState<Record<ThemeEditTarget, DualTheme>>(baseThemes);
+    const [drafts, setDrafts] = useState<Record<ThemeEditTarget, DualTheme>>(() =>
+        handoff ? { ...baseThemes, [handoff.target]: handoff.theme } : baseThemes);
+    // The edited song can leave playback while the window stays open. Keep its unsaved draft for a return.
+    const [draftSongKey, setDraftSongKey] = useState(handoff?.target === 'ai' ? handoff.songKey : songKey);
+    const editedSong = drafts.ai !== baseThemes.ai;
+    const wrongSong = target === 'ai' && editedSong && draftSongKey !== songKey;
+    useEffect(() => {
+        if (!editedSong) setDraftSongKey(songKey);
+    }, [editedSong, songKey]);
     const previousBaseThemesRef = useRef(baseThemes);
 
     // A theme saved or regenerated elsewhere refreshes the baseline, but only replaces a draft the
@@ -86,7 +102,10 @@ export const useThemeParkDraft = ({
         setTarget(resolveInitialTarget(bgMode, aiTheme, customTheme));
     }, [aiTheme, bgMode, customTheme]);
 
+    const previousDaylight = useRef(isDaylight);
     useEffect(() => {
+        if (previousDaylight.current === isDaylight) return;
+        previousDaylight.current = isDaylight;
         setMode(isDaylight ? 'light' : 'dark');
     }, [isDaylight]);
 
@@ -143,6 +162,14 @@ export const useThemeParkDraft = ({
         applyDraft(target, previous => patchDualThemeShared(previous, patch));
     }, [applyDraft, target]);
 
+    const editWordColor = (edit: WordColorEdit, visible?: DualTheme) => {
+        applyDraft(target, previous => editThemeWordColors(previous, mode, edit, visible));
+    };
+
+    const applyLocalWordColors = (colors: Record<EditableMode, Theme['wordColors']>) => {
+        applyDraft(target, previous => asMelaninTheme(previous, colors));
+    };
+
     const replaceDraft = useCallback((nextTheme: DualTheme) => {
         flushPendingColor();
         applyDraft(target, () => normalizeThemeParkDualTheme(nextTheme, target, baseTheme));
@@ -190,6 +217,7 @@ export const useThemeParkDraft = ({
 
     return {
         target,
+        wrongSong,
         setTarget: chooseTarget,
         mode,
         setMode,
@@ -202,6 +230,8 @@ export const useThemeParkDraft = ({
         updateColorInstant,
         updateModeField,
         updateSharedField,
+        editWordColor,
+        applyLocalWordColors,
         replaceDraft,
         reset,
         buildFinalTheme,

@@ -95,8 +95,10 @@ export const useFoliumHostActions = (actions: FoliumAppActions) => {
                 const state = usePlaybackStore.getState();
                 const playerState = selectDisplayPlayerState(state);
                 const duration = selectDisplayDuration(state);
+                const song = toFoliumSong(selectDisplaySong(state));
                 return {
-                    song: toFoliumSong(selectDisplaySong(state)),
+                    song,
+                    coverUrl: song?.coverUrl ?? null,
                     state: playerState === PlayerState.PLAYING ? 'playing' : playerState === PlayerState.PAUSED ? 'paused' : 'stopped',
                     position: currentTime.get(),
                     duration: Number.isFinite(duration) ? duration : 0,

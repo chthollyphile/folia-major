@@ -5,7 +5,7 @@ import { resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationF
 import { buildLineGraphemeTimeline } from '../../utils/lyrics/graphemeTiming';
 import { measureMonetGraphemeOffsets, resolveClampFontPx } from './monet/monetLyricsModel';
 import { colorWithAlpha } from '../../utils/colorMix';
-import { resolveWordColor } from './wordColoring';
+import { buildLyricColors, mapLyricOffsets } from './lyricColors';
 import {
     getLyricsBackgroundVocals,
     resolveHarmonyAlternateText,
@@ -17,6 +17,7 @@ import {
 // Renders TTML background vocals in one shared top safe-area without changing mode-specific main lyrics.
 
 interface VisualizerHarmonyOverlayProps {
+    keywordColorsEnabled?: boolean;
     currentTime: MotionValue<number>;
     lines: Line[];
     showText: boolean;
@@ -80,11 +81,12 @@ const createHarmonyLine = (vocal: LyricBackgroundVocal): Line => ({
 });
 
 const HarmonyGlowText: React.FC<{
+    keywordColorsEnabled: boolean;
     vocal: LyricBackgroundVocal;
     currentTime: MotionValue<number>;
     theme: Theme;
     subtitleFontScale: number;
-}> = ({ vocal, currentTime, theme, subtitleFontScale }) => {
+}> = ({ vocal, currentTime, theme, subtitleFontScale, keywordColorsEnabled }) => {
     const fontPx = resolveClampFontPx(0.95, 1.8, 1.3) * subtitleFontScale;
     const fontWeight = resolveThemeFontWeight(theme, 500);
     const fontFamily = resolveThemeFontStack(theme);
@@ -124,10 +126,27 @@ const HarmonyGlowText: React.FC<{
         const solidEnd = Math.max(edge - softness, 0);
         return `linear-gradient(90deg, #000 0px, #000 ${solidEnd}px, rgba(0,0,0,0.86) ${Math.max(solidEnd, edge - softness * 0.5)}px, transparent ${edge}px, transparent 100%)`;
     });
-    const renderParts = (active: boolean) => parts.map(part => {
-        const color = part.word
-            ? resolveWordColor(part.word.text, theme.wordColors, theme.accentColor, { cjkMatchMode: 'exact' })
-            : theme.secondaryColor;
+    // Harmonies have their own text and timing; a lead-vocal position has no meaning here.
+    const coloredParts = useMemo(() => {
+        const offsets = keywordColorsEnabled && theme.wordColors?.length ? mapLyricOffsets([createHarmonyLine(vocal)]) : undefined;
+        const index = offsets && buildLyricColors(offsets, theme.wordColors);
+        let start = 0;
+        return parts.flatMap(part => {
+            const base = part.word ? theme.accentColor : theme.secondaryColor;
+            const pieces = [];
+            let from = 0;
+            for (let i = 0; i < part.text.length; i++) {
+                const color = index?.getColor(0, start + i) ?? base;
+                if (i + 1 < part.text.length && (index?.getColor(0, start + i + 1) ?? base) === color) continue;
+                pieces.push({ key: start + from, text: part.text.slice(from, i + 1), color });
+                from = i + 1;
+            }
+            start += part.text.length;
+            return pieces;
+        });
+    }, [keywordColorsEnabled, parts, theme.wordColors, theme.accentColor, theme.secondaryColor, vocal]);
+    const renderParts = (active: boolean) => coloredParts.map(part => {
+        const color = part.color;
         return (
             <span
                 key={part.key}
@@ -172,6 +191,7 @@ const HarmonyGlowText: React.FC<{
 };
 
 const VisualizerHarmonyOverlay: React.FC<VisualizerHarmonyOverlayProps> = ({
+    keywordColorsEnabled = true,
     currentTime,
     lines,
     showText,
@@ -260,7 +280,7 @@ const VisualizerHarmonyOverlay: React.FC<VisualizerHarmonyOverlayProps> = ({
                             exit={{ opacity: 0, scale: 0.97 }}
                             className="relative z-10 max-w-4xl overflow-visible whitespace-pre-wrap break-words"
                         >
-                            <HarmonyGlowText vocal={entry.vocal} currentTime={currentTime} theme={subtitleTheme ?? theme} subtitleFontScale={subtitleFontScale} />
+                            <HarmonyGlowText keywordColorsEnabled={keywordColorsEnabled} vocal={entry.vocal} currentTime={currentTime} theme={subtitleTheme ?? theme} subtitleFontScale={subtitleFontScale} />
                             {alternateText && (
                                 <motion.div
                                     initial={{ opacity: 0, y: -4 }}

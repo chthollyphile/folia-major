@@ -7,6 +7,7 @@ import { useThemeSettingsStore } from '@/stores/useThemeSettingsStore';
 import { useVisualizerSettingsStore } from '@/stores/useVisualizerSettingsStore';
 import type { DualTheme } from '@/types';
 import { ACTIVATE_CUSTOM_THEME_KEY, THEME_DARK_KEY } from '@/utils/appearanceImportPlan';
+import { compressConfig, decompressConfig } from '@/utils/appearanceCodec';
 
 // test/unit/settings/visualConfigTransfer.test.ts
 // Applying an imported config: which picked field ends up in which store, and what is left alone.
@@ -32,6 +33,44 @@ const controls = (over: Partial<ConfigThemeControls> = {}): ConfigThemeControls 
 });
 
 describe('applyImportedConfig', () => {
+    it('imports only the selected colour intensity, including zero, independently of highlight density', () => {
+        const store = useThemeSettingsStore.getState();
+        onTestFinished(() => {
+            store.setMelaninChromaPercent(store.melaninChromaPercent);
+            store.setMelaninHighlightPercent(store.melaninHighlightPercent);
+        });
+        store.setMelaninChromaPercent(0);
+        store.setMelaninHighlightPercent(20);
+        const config = decompressConfig(compressConfig(buildCurrentConfig(controls(), 'none')));
+        store.setMelaninChromaPercent(75);
+        store.setMelaninHighlightPercent(90);
+        applyImportedConfig(config, ['melaninChromaPercent'], controls());
+        expect(useThemeSettingsStore.getState()).toMatchObject({ melaninChromaPercent: 0, melaninHighlightPercent: 90 });
+        expect(decompressConfig(compressConfig({ melaninChromaPercent: 77 }))).toMatchObject({ melaninChromaPercent: 77 });
+    });
+    it('round-trips the Melanin highlight percentage including a deliberate zero', () => {
+        const store = useThemeSettingsStore.getState();
+        const before = store.melaninHighlightPercent;
+        onTestFinished(() => store.setMelaninHighlightPercent(before));
+        store.setMelaninHighlightPercent(0);
+        const config = decompressConfig(compressConfig(buildCurrentConfig(controls(), 'none')));
+        store.setMelaninHighlightPercent(75);
+        applyImportedConfig(config, ['melaninHighlightPercent'], controls());
+        expect(useThemeSettingsStore.getState().melaninHighlightPercent).toBe(0);
+    });
+    it('preserves the provider and word colors for the side chosen from a theme code', () => {
+        const local = dual('local');
+        local.dark.provider = 'Melanin';
+        local.dark.wordColors = [{ word: 'silver moon', color: '#aabbcc' }];
+        const restored = decompressConfig(compressConfig({ theme: local }));
+        const other = controls({ customTheme: dual('other') });
+        applyImportedConfig(restored, [THEME_DARK_KEY], other);
+        expect(other.onSaveCustomTheme).toHaveBeenCalledWith({
+            light: dual('other').light,
+            dark: expect.objectContaining({ provider: 'Melanin', wordColors: local.dark.wordColors }),
+        });
+    });
+
     it('applies the picked fields and leaves the others as they are', () => {
         const before = useVisualizerSettingsStore.getState().backgroundOpacity;
 
@@ -83,6 +122,35 @@ describe('applyImportedConfig', () => {
         expect(useThemeSettingsStore.getState().followSystemTheme).toBe(false);
     });
 
+    it('exports and imports the keyword-color and lyric-icon switches independently', () => {
+        const before = useThemeSettingsStore.getState();
+        onTestFinished(() => {
+            useThemeSettingsStore.getState().handleToggleAiThemeWordColors(before.aiThemeWordColorsEnabled);
+            useThemeSettingsStore.getState().handleToggleAiThemeLyricsIcons(before.aiThemeLyricsIconsEnabled);
+        });
+        useThemeSettingsStore.getState().handleToggleAiThemeWordColors(false);
+        useThemeSettingsStore.getState().handleToggleAiThemeLyricsIcons(true);
+        const exported = buildCurrentConfig(controls(), 'none') as Record<string, unknown>;
+        expect(exported.aiThemeWordColorsEnabled).toBe(false);
+        expect(exported.aiThemeLyricsIconsEnabled).toBe(true);
+        const decoded = decompressConfig(compressConfig(exported));
+        expect(decoded.aiThemeWordColorsEnabled).toBe(false);
+        expect(decoded.aiThemeLyricsIconsEnabled).toBe(true);
+        // Only the picked switch moves; the other keeps this device's value.
+        applyImportedConfig({ aiThemeWordColorsEnabled: true, aiThemeLyricsIconsEnabled: false }, ['aiThemeWordColorsEnabled'], controls());
+        expect(useThemeSettingsStore.getState().aiThemeWordColorsEnabled).toBe(true);
+        expect(useThemeSettingsStore.getState().aiThemeLyricsIconsEnabled).toBe(true);
+        applyImportedConfig({ aiThemeWordColorsEnabled: true, aiThemeLyricsIconsEnabled: false }, ['aiThemeWordColorsEnabled', 'aiThemeLyricsIconsEnabled'], controls());
+        expect(useThemeSettingsStore.getState().aiThemeLyricsIconsEnabled).toBe(false);
+        // A config from the single-switch version still carries its old field and moves both switches.
+        const legacy = decompressConfig(compressConfig({ aiThemeDecorationsEnabled: false }));
+        expect(legacy.aiThemeDecorationsEnabled).toBe(false);
+        applyImportedConfig(legacy, ['aiThemeDecorationsEnabled'], controls());
+        expect(useThemeSettingsStore.getState().aiThemeWordColorsEnabled).toBe(false);
+        expect(useThemeSettingsStore.getState().aiThemeLyricsIconsEnabled).toBe(false);
+        expect(decompressConfig(JSON.stringify({ aiThemeDecorationsEnabled: true })).aiThemeDecorationsEnabled).toBe(true);
+    });
+
     it('writes numbering only the playing song to the tile wall store, and only when picked', () => {
         onTestFinished(() => useLatticeSettingsStore.getState().handleToggleLatticeBadgeCurrentOnly(false));
         applyImportedConfig({ latticeBadgeCurrentOnly: true }, ['latticeBadgeCurrentOnly'], controls());
@@ -130,6 +198,8 @@ describe('applyImportedConfig', () => {
 
         applyImportedConfig({ themeGenerationSource: 'cover' }, ['themeGenerationSource'], theme);
         expect(theme.onChangeThemeGenerationSource).toHaveBeenCalledWith('cover');
+        applyImportedConfig({ themeGenerationSource: 'fusion' }, ['themeGenerationSource'], theme);
+        expect(theme.onChangeThemeGenerationSource).toHaveBeenCalledWith('fusion');
     });
 });
 

@@ -234,7 +234,7 @@ HiFi 在放时（HiFi 路线、有曲目），主进程自己在会话总线上�
 
 ## 已知限制
 
-- **Windows、macOS 上系统媒体控制只在共享输出时有**：mpv 发声时页面里没有在放的媒体元素，Chromium 就不登记媒体会话。`useHifiMediaSessionKeepAlive.ts` 在 HiFi 放着时循环一段音量为 0 的 6 秒静音，让 Windows 的 SMTC、macOS 的「正在播放」一直在。开着独占时不放：页面里多开一路流会和 mpv 抢设备，系统媒体控制和媒体键这时没有。Linux 上不靠保活，由主进程登记 MPRIS，任何输出设备（包括 hw: 直连）都有系统媒体控制。
+- **Windows、macOS 上系统媒体控制只在共享输出时有**：mpv 发声时页面里没有在放的媒体元素，Chromium 就不登记媒体会话。`useHifiMediaSessionKeepAlive.ts` 在 HiFi 放着时循环一段音量为 0 的 6 秒静音，让 Windows 的 SMTC、macOS 的「正在播放」一直在。开着独占时不放：页面里多开一路流会和 mpv 抢设备，系统媒体控制和媒体键这时没有。Linux 上不靠保活，由主进程登记 MPRIS，任何输出设备（包括 hw: 直连）都有系统媒体控制。Windows 上打开「设置 → 桌面 → 系统媒体控制 → 由 Folia 自己登记系统媒体控制」（#1506，重启生效）后同样不靠保活：主进程用 WinRT 自己登记 SMTC（`electron/systemMediaControls/`，状态和封面校验复用 `mpris/mprisIpc.cjs`），独占输出时也有媒体键和系统浮窗，封面还能按选的挡位给大图；没打开时照旧。
 - 不能导出歌词视频，没有频谱（见上表）。
 - **设备被占**：别的程序占着输出设备（独占时尤其）时载入报 `DEVICE_BUSY`；Windows、macOS 上这首停着等按播放重试，Linux 上回落 Web 引擎。不会自己在设备放开时重试：Folia 看不到别的程序什么时候放开。Linux 上 PipeWire 正在用的声卡的 hw: 设备也算被占；放着放着输出断流也报 `DEVICE_BUSY`。
 - **设备名只认设备表里的**：设置里的设备要在这个 mpv 列出的设备表里（Linux 再加主进程补的 hw:）才交给 mpv，不在就留在 `auto` 并记日志；之后每次载入（至少隔 5 秒）再核对一次，DAC 插上了就换过去。

@@ -29,7 +29,7 @@ vi.mock('../../../src/services/onlineMusic/omni', () => ({
     },
 }));
 
-const { MAX_REPORTS_PER_HOUR, MIN_REPORT_GAP_MS, isPlaybackReportReady, resetPlaybackReportGate, sendPlaybackReport } = await import(
+const { MAX_REPORTS_PER_HOUR, MIN_REPORT_GAP_MS, isPlaybackReportOffered, isPlaybackReportReady, resetPlaybackReportGate, sendPlaybackReport } = await import(
     '../../../src/services/onlineMusic/playbackReportGate'
 );
 
@@ -63,6 +63,20 @@ describe('whether listening reports can be turned on', () => {
         expect(isPlaybackReportReady({ id: 1, sourceRef: { kind: 'local', mediaId: 'a' } } as unknown as SongResult)).toBe(false);
         signIn('plain');
         expect(isPlaybackReportReady(songOf('reports'))).toBe(false);
+    });
+
+    // Without a source that takes reports the setting is not offered at all (its row and palette command hide);
+    // signed in or not does not matter here.
+    it('is offered while a configured provider takes reports, and not once none does', () => {
+        signIn();
+        expect(isPlaybackReportOffered()).toBe(true);
+        const kept = providers.list;
+        providers.list = kept.filter(provider => provider.providerId !== 'reports');
+        try {
+            expect(isPlaybackReportOffered()).toBe(false);
+        } finally {
+            providers.list = kept;
+        }
     });
 });
 

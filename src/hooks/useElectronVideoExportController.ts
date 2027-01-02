@@ -13,6 +13,9 @@ import {
     getVideoExportRecorderOptions,
     getSupportedVideoExportFormat,
     installVideoExportCursorGuard,
+    isWindowsAacVideoExport,
+    needsVideoExportAudioResampling,
+    prepareVideoExportAudio,
     stopMediaStream,
     wait,
     waitForExportViewport,
@@ -23,11 +26,14 @@ import {
 } from '../services/videoExportFramePipeline';
 import { useTranslation } from 'react-i18next';
 import { usePlaybackStore } from '../stores/usePlaybackStore';
+import { useAudioSettingsStore } from '../stores/useAudioSettingsStore';
 import { useAppChromeStore } from '../stores/useAppChromeStore';
 import { setIsPanelOpen } from '../stores/useAppViewStore';
 import { currentTime } from '../stores/motionSignals';
 import { isHifiRoute } from '../services/hifi/hifiPlayback';
 import { isExternalRoute } from '../services/onlineMusic/externalPlayback';
+import { isSamePlaybackSong } from '../utils/appPlaybackGuards';
+import { shownLoopMode } from '../utils/loopMode';
 import { useAlphaVideoExport } from './useAlphaVideoExport';
 
 // src/hooks/useElectronVideoExportController.ts
@@ -57,12 +63,18 @@ export const useElectronVideoExportController = ({
 
     const [exportState, setExportState] = useState<VideoExportState>(idleVideoExportState);
     const recorderRef = useRef<MediaRecorder | null>(null);
-    const cancelRequestedRef = useRef(false);
+    const stopIntentRef = useRef<'save' | 'discard' | null>(null);
+    const audioSetupAbortRef = useRef<AbortController | null>(null);
     const runningRef = useRef(false);
     const { startAlphaExport, cancelAlphaExport } = useAlphaVideoExport({ setExportState, runningRef });
 
     const stopActiveExport = useCallback((discard: boolean) => {
-        cancelRequestedRef.current = discard;
+        if (discard) {
+            stopIntentRef.current = 'discard';
+        } else {
+            stopIntentRef.current ??= 'save';
+        }
+        audioSetupAbortRef.current?.abort();
         const recorder = recorderRef.current;
         if (recorder && recorder.state !== 'inactive') {
             recorder.stop();
@@ -119,19 +131,29 @@ export const useElectronVideoExportController = ({
         }
 
         runningRef.current = true;
-        cancelRequestedRef.current = false;
+        stopIntentRef.current = null;
+        const audioSetup = new AbortController();
+        audioSetupAbortRef.current = audioSetup;
         let videoStream: MediaStream | null = null;
         let audioStream: MediaStream | null = null;
-        let combinedStream: MediaStream | null = null;
-        let progressIntervalId: number | null = null;
-        let endedListener: (() => void) | null = null;
+        const isCancelled = () => stopIntentRef.current === 'discard';
+        const isStopRequested = () => stopIntentRef.current !== null;
         let removeCursorGuard: (() => void) | null = null;
         let presetStreamCleanup: (() => void) | null = null;
+        let audioStreamCleanup: (() => void) | undefined;
         // Set while a partial export file is open on disk; cleared once it is finished.
         let fileSessionId: string | null = null;
         const wasPaused = audioElement.paused;
-        const previousLoop = audioElement.loop;
+        let loopOverridden = false;
         const previousTime = audioElement.currentTime;
+        const captureSource = audioElement.currentSrc;
+        const playbackSource = usePlaybackStore.getState().audioSrc;
+        const isCurrentSource = () => {
+            const playback = usePlaybackStore.getState();
+            return audioRef.current === audioElement && audioElement.currentSrc === captureSource
+                && playback.audioSrc === playbackSource && isSamePlaybackSong(currentSong, playback.currentSong);
+        };
+        let retryRestoreTime: number | null = null;
 
         try {
             const exportFormat = getSupportedVideoExportFormat();
@@ -149,9 +171,32 @@ export const useElectronVideoExportController = ({
                 return;
             }
 
+            const windowsAac = isWindowsAacVideoExport(exportFormat, electron.platform);
             // Open the output before touching the window so an unwritable path fails fast.
             fileSessionId = await electron.openVideoExportFile(saveResult.filePath);
             const writeSessionId = fileSessionId;
+            if (windowsAac && !isCurrentSource()) throw new Error(t('export.noRecordableContent'));
+
+            // Capture a playing deck before the countdown pauses it so Chromium can report
+            // its native sample rate and channel layout with the first audio callbacks.
+            if (windowsAac && !audioElement.paused) {
+                audioStream = getAudioElementCaptureStream(audioElement);
+                const track = audioStream.getAudioTracks()[0];
+                const deadline = performance.now() + 100;
+                while (
+                    track.readyState === 'live' && !track.getSettings().sampleRate
+                    && performance.now() < deadline && !isCancelled()
+                ) {
+                    await wait(10);
+                }
+                if (isCancelled()) {
+                    throw new Error(t('export.recordingCancelled'));
+                }
+                // The track can finish and advance the queue while the parameters arrive.
+                if (track.readyState !== 'live' || !isCurrentSource()) {
+                    throw new Error(t('export.noRecordableContent'));
+                }
+            }
 
             const exportStartTime = startMode === 'from-start' ? 0 : Math.max(0, audioElement.currentTime);
             const safeDuration = Number.isFinite(duration) && duration > 0
@@ -178,6 +223,7 @@ export const useElectronVideoExportController = ({
             removeCursorGuard = installVideoExportCursorGuard();
             pausePlayback();
             audioElement.pause();
+            loopOverridden = audioElement.loop;
             audioElement.loop = false;
 
             if (startMode === 'from-start') {
@@ -209,11 +255,13 @@ export const useElectronVideoExportController = ({
             videoStream = presetSized.stream;
             presetStreamCleanup = presetSized.cleanup;
 
-            audioStream = getAudioElementCaptureStream(audioElement);
-            combinedStream = new MediaStream([
-                ...videoStream.getVideoTracks(),
-                ...audioStream.getAudioTracks(),
-            ]);
+            audioStream ??= getAudioElementCaptureStream(audioElement);
+            const originalAudio = audioStream;
+            const captureTrack = originalAudio.getAudioTracks().at(0);
+            if (!captureTrack) throw new Error(t('export.noRecordableContent'));
+            let recordingAudio = await prepareVideoExportAudio(originalAudio, exportFormat, electron.platform, audioSetup.signal);
+            audioStreamCleanup = recordingAudio.cleanup;
+            const videoTracks = videoStream.getVideoTracks();
 
             for (let remaining = COUNTDOWN_SECONDS; remaining > 0; remaining -= 1) {
                 setExportState(prev => ({
@@ -222,87 +270,137 @@ export const useElectronVideoExportController = ({
                     countdown: remaining,
                 }));
                 await wait(1000);
-                if (cancelRequestedRef.current) {
+                if (isCancelled()) {
                     throw new Error(t('export.recordingCancelled'));
                 }
             }
 
-            const recorder = new MediaRecorder(combinedStream, getVideoExportRecorderOptions(preset, exportFormat));
-            recorderRef.current = recorder;
-            const requestStop = () => {
-                if (recorder.state !== 'inactive') {
-                    recorder.stop();
+            const record = async (stream: MediaStream, resampled: boolean) => {
+                if (isStopRequested()) return { errorName: null, hasWritableData: false };
+                if (windowsAac && (!isCurrentSource() || captureTrack.readyState !== 'live')) {
+                    throw new Error(t('export.noRecordableContent'));
+                }
+                const combined = new MediaStream([...videoTracks, ...stream.getAudioTracks()]);
+                const recorder = new MediaRecorder(combined, getVideoExportRecorderOptions(preset, exportFormat));
+                recorderRef.current = recorder;
+                const requestStop = () => {
+                    if (recorder.state !== 'inactive') recorder.stop();
+                };
+                let progressIntervalId: number | undefined;
+                let errorName: string | null = null;
+                let hasWritableData = false;
+                // Each chunk is written as it arrives and the chain preserves their byte order.
+                let writeChain: Promise<void> = Promise.resolve();
+                let writeError: unknown = null;
+                const captureEnded = () => {
+                    // Once the recorder is stopping (the song ended or a stop was asked), the queue
+                    // may load the next song before the stop event; that is not a broken capture.
+                    if (recorder.state !== 'inactive' && !audioElement.ended && !isStopRequested()) {
+                        errorName ??= 'CaptureSourceChanged';
+                    }
+                    requestStop();
+                };
+                const stopped = new Promise<{ errorName: string | null; hasWritableData: boolean }>(resolve => {
+                    recorder.ondataavailable = event => {
+                        const chunk = event.data;
+                        // A terminal chunk after an encoder error is not usable output.
+                        if (chunk.size === 0 || errorName !== null) return;
+                        hasWritableData = true;
+                        writeChain = writeChain
+                            .then(async () => {
+                                if (writeError !== null || isCancelled()) return;
+                                await electron.appendVideoExportChunk(writeSessionId, await chunk.arrayBuffer());
+                            })
+                            .catch(error => {
+                                writeError ??= error;
+                                requestStop();
+                            });
+                    };
+                    recorder.onerror = event => {
+                        const recorderError = (event as Event & { error?: DOMException }).error;
+                        console.warn('[VideoExport] MediaRecorder error', recorderError);
+                        errorName = recorderError?.name ?? 'UnknownError';
+                    };
+                    recorder.onstop = () => resolve({ errorName, hasWritableData });
+                });
+                audioElement.addEventListener('ended', requestStop, { once: true });
+                if (resampled) captureTrack.addEventListener('ended', captureEnded, { once: true });
+
+                try {
+                    recorder.start(1000);
+                    setExportState(prev => ({
+                        ...prev,
+                        status: 'recording',
+                        countdown: null,
+                        elapsed: 0,
+                        progress: 0,
+                    }));
+                    // A stop must be able to release the export even if the deck is still
+                    // waiting for a media source. Pause that pending start on the same deck.
+                    const resumed = await Promise.race([resumePlayback().then(() => true), stopped.then(() => false)]);
+                    if (resumed) {
+                        if (resampled && !audioElement.ended && !isCurrentSource()) {
+                            throw new Error(t('export.noRecordableContent'));
+                        }
+                        if (!audioElement.paused) retryRestoreTime = null;
+                        progressIntervalId = window.setInterval(() => {
+                            const elapsed = Math.max(0, audioElement.currentTime - exportStartTime);
+                            const progress = exportDuration > 0 ? Math.min(1, elapsed / exportDuration) : 0;
+                            setExportState(prev => ({ ...prev, elapsed, progress }));
+                            if (exportDuration > 0 && elapsed >= exportDuration - 0.12) requestStop();
+                        }, 250);
+                    } else if (isCurrentSource() && !audioElement.ended) {
+                        retryRestoreTime ??= audioElement.currentTime;
+                        audioElement.pause();
+                        pausePlayback();
+                    }
+
+                    const outcome = await stopped;
+                    await writeChain;
+                    if (writeError !== null) {
+                        throw writeError instanceof Error ? writeError : new Error(String(writeError));
+                    }
+                    return outcome;
+                } finally {
+                    if (progressIntervalId !== undefined) window.clearInterval(progressIntervalId);
+                    audioElement.removeEventListener('ended', requestStop);
+                    if (resampled) captureTrack.removeEventListener('ended', captureEnded);
+                    recorderRef.current = null;
+                    recorder.ondataavailable = null;
+                    recorder.onerror = null;
+                    recorder.onstop = null;
+                    requestStop();
+                    await writeChain;
                 }
             };
-            // Each timeslice chunk is appended to the file as it arrives instead of being kept
-            // in memory; a 4K recording of a whole song is far too large for one buffer.
-            // The chain keeps chunks in order, and a failed write stops the recording.
-            let writeChain: Promise<void> = Promise.resolve();
-            let writeError: unknown = null;
-            const stopped = new Promise<void>((resolve, reject) => {
-                recorder.ondataavailable = event => {
-                    const chunk = event.data;
-                    if (chunk.size === 0) {
-                        return;
-                    }
-                    writeChain = writeChain
-                        .then(async () => {
-                            if (writeError !== null || cancelRequestedRef.current) {
-                                return;
-                            }
-                            await electron.appendVideoExportChunk(writeSessionId, await chunk.arrayBuffer());
-                        })
-                        .catch(error => {
-                            writeError ??= error;
-                            requestStop();
-                        });
-                };
-                recorder.onerror = () => reject(new Error(t('export.recorderUnknownError')));
-                recorder.onstop = () => resolve();
-            });
-            endedListener = requestStop;
-            audioElement.addEventListener('ended', requestStop, { once: true });
 
-            recorder.start(1000);
-            setExportState(prev => ({
-                ...prev,
-                status: 'recording',
-                countdown: null,
-            }));
-            await resumePlayback();
-
-            progressIntervalId = window.setInterval(() => {
-                const elapsed = Math.max(0, audioElement.currentTime - exportStartTime);
-                const progress = exportDuration > 0 ? Math.min(1, elapsed / exportDuration) : 0;
-                setExportState(prev => ({
-                    ...prev,
-                    status: 'recording',
-                    elapsed,
-                    progress,
-                }));
-
-                if (exportDuration > 0 && elapsed >= exportDuration - 0.12) {
-                    requestStop();
+            let outcome = await record(recordingAudio.stream, Boolean(audioStreamCleanup));
+            // A paused capture can report its first sample rate after recording starts. At
+            // that point AAC can reject the rate. Retry only while the output file is empty.
+            if (
+                !isStopRequested() && !audioStreamCleanup && !outcome.hasWritableData && outcome.errorName === 'EncodingError'
+                && needsVideoExportAudioResampling(originalAudio, exportFormat, electron.platform)
+            ) {
+                if (!isCurrentSource() || captureTrack.readyState !== 'live') {
+                    throw new Error(t('export.noRecordableContent'));
                 }
-            }, 250);
-
-            await stopped;
-            // The final dataavailable fires before stop, so this drains every queued chunk.
-            await writeChain;
-
-            if (progressIntervalId !== null) {
-                window.clearInterval(progressIntervalId);
-                progressIntervalId = null;
+                retryRestoreTime = audioElement.currentTime;
+                audioElement.pause();
+                audioElement.currentTime = exportStartTime;
+                currentTime.set(exportStartTime);
+                recordingAudio = await prepareVideoExportAudio(originalAudio, exportFormat, electron.platform, audioSetup.signal);
+                audioStreamCleanup = recordingAudio.cleanup;
+                if (!isCurrentSource()) throw new Error(t('export.noRecordableContent'));
+                if (!audioStreamCleanup) throw new Error(t('export.recorderUnknownError'));
+                outcome = await record(recordingAudio.stream, true);
             }
 
-            if (cancelRequestedRef.current) {
+            if (isCancelled() || (isStopRequested() && !outcome.hasWritableData)) {
                 setExportState(idleVideoExportState());
                 return;
             }
-
-            if (writeError !== null) {
-                throw writeError instanceof Error ? writeError : new Error(String(writeError));
-            }
+            if (outcome.errorName === 'CaptureSourceChanged') throw new Error(t('export.noRecordableContent'));
+            if (outcome.errorName !== null || !outcome.hasWritableData) throw new Error(t('export.recorderUnknownError'));
 
             setExportState(prev => ({
                 ...prev,
@@ -320,40 +418,48 @@ export const useElectronVideoExportController = ({
                 filePath: saveResult.filePath,
             }));
         } catch (error) {
+            const interrupted = audioSetup.signal.aborted && error === audioSetup.signal.reason;
+            const discard = isCancelled() || interrupted;
+            if (!discard) console.warn('[VideoExport] Export failed', error);
             const message = error instanceof Error ? error.message : String(error);
             setExportState({
                 ...idleVideoExportState(),
-                status: cancelRequestedRef.current ? 'idle' : 'error',
+                status: discard ? 'idle' : 'error',
                 presetId: preset.id,
-                error: cancelRequestedRef.current ? null : message,
+                error: discard ? null : message,
             });
         } finally {
-            if (progressIntervalId !== null) {
-                window.clearInterval(progressIntervalId);
-            }
-            if (endedListener) {
-                audioElement.removeEventListener('ended', endedListener);
-            }
-            recorderRef.current = null;
-            if (fileSessionId !== null) {
-                // Cancelled or failed: drop the partial file instead of leaving a broken video.
-                void electron.abortVideoExportFile(fileSessionId).catch(() => {});
-            }
             stopMediaStream(videoStream);
             stopMediaStream(audioStream);
-            stopMediaStream(combinedStream);
-            audioElement.loop = previousLoop;
-            if (wasPaused) {
-                audioElement.pause();
-                audioElement.currentTime = previousTime;
-                currentTime.set(previousTime);
+            audioStreamCleanup?.();
+            if (loopOverridden && audioRef.current === audioElement) {
+                const { loopMode } = useAudioSettingsStore.getState();
+                audioElement.loop = shownLoopMode(loopMode, usePlaybackStore.getState().isFmMode) === 'one';
+            }
+            if (isCurrentSource()) {
+                if (wasPaused) {
+                    audioElement.pause();
+                    audioElement.currentTime = previousTime;
+                    currentTime.set(previousTime);
+                } else if (retryRestoreTime !== null && audioElement.paused) {
+                    audioElement.currentTime = retryRestoreTime;
+                    currentTime.set(retryRestoreTime);
+                    void resumePlayback().catch((error: unknown) => {
+                        console.warn('[VideoExport] Could not resume playback after export', error);
+                    });
+                }
+            }
+            if (fileSessionId !== null) {
+                // Let the writer discard the partial file before permitting a new export.
+                await electron.abortVideoExportFile(fileSessionId).catch(() => {});
             }
             setIsPlayerChromeHidden(false);
             removeCursorGuard?.();
             presetStreamCleanup?.();
             void electron.restoreVideoExportWindow();
             runningRef.current = false;
-            cancelRequestedRef.current = false;
+            audioSetupAbortRef.current = null;
+            stopIntentRef.current = null;
         }
     }, [audioRef, currentSong, currentTime, duration, isElectronWindow, navigateToPlayer, pausePlayback, resumePlayback, setIsPanelOpen, setIsPlayerChromeHidden]);
 

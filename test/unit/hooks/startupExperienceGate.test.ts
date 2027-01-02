@@ -14,9 +14,25 @@ const readyState = {
     needsSourcesPrompt: false,
     isPlaybackEntryViewPromptOpen: false,
     isPonderOnboardingOpen: false,
+    needsLocalFolderAccessPrompt: false,
+    isLocalFolderAccessPromptOpen: false,
+    isLocalFolderAccessPending: false,
+    needsQishuiRetiredPrompt: false,
+    isQishuiRetiredPromptOpen: false,
+    needsExternalSourcesPrompt: false,
+    isExternalSourcesPromptOpen: false,
 };
 
 describe('startup experience gate', () => {
+    it('asks for a theme source once on upgrades and waits behind any open surface', () => {
+        const upgrade = { ...readyState, needsThemeSourcePrompt: true, hasSeenPonder: true, hasChosenPlaybackEntryView: true };
+        expect(resolveStartupExperienceStep(upgrade)).toBe('release-notes');
+        expect(resolveStartupExperienceStep({ ...upgrade, isCurrentRelease: false })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...upgrade, hasFinishedThisRelease: true })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...upgrade, isReleaseNotesOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...upgrade, hasFinishedThisRelease: true, needsThemeSourcePrompt: false })).toBeNull();
+    });
+
     it('orders release notes, playback entry choice, then Ponder onboarding', () => {
         expect(resolveStartupExperienceStep(readyState)).toBe('release-notes');
 
@@ -90,5 +106,41 @@ describe('startup experience gate', () => {
         expect(resolveStartupExperienceStep(answered)).toBe('playback-entry-view');
         expect(resolveStartupExperienceStep({ ...answered, isPlaybackEntryViewPromptOpen: true })).toBeNull();
         expect(resolveStartupExperienceStep({ ...answered, needsSourcesPrompt: false })).toBeNull();
+    });
+    it('ends with the local folder access page, after everything else and outside the release', () => {
+        const owed = { ...readyState, needsLocalFolderAccessPrompt: true };
+        expect(resolveStartupExperienceStep(owed)).toBe('release-notes');
+        expect(resolveStartupExperienceStep({ ...owed, hasSeenReleaseNotes: true, hasChosenPlaybackEntryView: true })).toBe('ponder');
+        expect(resolveStartupExperienceStep({
+            ...owed, hasSeenReleaseNotes: true, hasChosenPlaybackEntryView: true, hasSeenPonder: true,
+        })).toBe('local-folder-access');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false })).toBe('local-folder-access');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isPonderOnboardingOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPromptOpen: true })).toBeNull();
+    });
+    it('shows the Qishui removal notice last, after the local folder page and outside the release', () => {
+        const owed = { ...readyState, needsQishuiRetiredPrompt: true };
+        expect(resolveStartupExperienceStep(owed)).toBe('release-notes');
+        expect(resolveStartupExperienceStep({
+            ...owed, hasSeenReleaseNotes: true, hasChosenPlaybackEntryView: true, hasSeenPonder: true,
+        })).toBe('qishui-retired');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false })).toBe('qishui-retired');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, needsLocalFolderAccessPrompt: true })).toBe('local-folder-access');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isQishuiRetiredPromptOpen: true })).toBeNull();
+        // The folder check has not answered yet: its page may still come first, so the notice waits for it.
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: false, isLocalFolderAccessPending: true })).toBeNull();
+    });
+    it('shows the notice for a source Folia no longer ships after everything else, the Qishui notice included', () => {
+        const owed = { ...readyState, isCurrentRelease: false, needsExternalSourcesPrompt: true };
+        expect(resolveStartupExperienceStep(owed)).toBe('external-sources');
+        expect(resolveStartupExperienceStep({ ...owed, isCurrentRelease: true })).toBe('release-notes');
+        expect(resolveStartupExperienceStep({ ...owed, needsSourcesPrompt: true })).toBe('playback-entry-view');
+        expect(resolveStartupExperienceStep({ ...owed, needsLocalFolderAccessPrompt: true })).toBe('local-folder-access');
+        expect(resolveStartupExperienceStep({ ...owed, needsQishuiRetiredPrompt: true })).toBe('qishui-retired');
+        expect(resolveStartupExperienceStep({ ...owed, isQishuiRetiredPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isPlaybackEntryViewPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isExternalSourcesPromptOpen: true })).toBeNull();
+        expect(resolveStartupExperienceStep({ ...owed, isLocalFolderAccessPending: true })).toBeNull();
     });
 });

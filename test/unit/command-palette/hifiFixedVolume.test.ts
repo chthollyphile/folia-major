@@ -37,7 +37,7 @@ import { useHifiSettingsStore } from '@/stores/useHifiSettingsStore';
 // leave the stored volume alone and say so in a status message, instead of changing a number nobody
 // hears. With software volume on, or on the Web engine, they change it as before. Mute keeps working.
 
-const FIXED = { type: 'info', text: 'hifi.player.volumeFixed' };
+const FIXED = { type: 'info', text: 'hifi.player.volumeFixed', channel: 'volume' };
 
 const contextFor = ({ route = true }: { route?: boolean } = {}) => {
     const playback = {

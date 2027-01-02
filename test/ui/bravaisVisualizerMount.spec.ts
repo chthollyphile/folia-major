@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 
 // test/ui/bravaisVisualizerMount.spec.ts
 // bravais 透光档与播放页 visualizer 的挂载（B6b③，plan「实色档卸载 visualizer」的验证）：
@@ -25,7 +25,7 @@ const visualizerMounted = (page: Page) => surface(page).evaluate(element => elem
  * visualizer），所以验证「实色档卸载」的用例显式种 `seamClear: false`；`seamClear: null` 不种、走默认。
  */
 const bootHome = async (page: Page, suite: 'bravais' | 'grid', look: 'solid' | 'partial' | null, { seamClear = false }: { seamClear?: boolean | null } = {}) => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     await page.addInitScript(([suiteId, wallLook, clearSeam]) => {
         localStorage.setItem('library_suite', suiteId as string);
         if (wallLook) localStorage.setItem('library_wall_look', wallLook as string);
@@ -36,7 +36,7 @@ const bootHome = async (page: Page, suite: 'bravais' | 'grid', look: 'solid' | '
             getCacheDirectory: async () => ({ path: '', isDefault: true }),
         });
     }, [suite, look, seamClear] as const);
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
 

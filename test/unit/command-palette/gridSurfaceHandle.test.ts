@@ -167,6 +167,7 @@ const fakeController = (snapshot: CollectionMutationSnapshot) => {
         subscribe: () => () => {},
         update: vi.fn(),
         removeEntry: vi.fn(ok),
+        removeEntries: vi.fn(ok),
         toggleSubscribe: vi.fn(ok),
         rename: vi.fn(ok),
         deleteCollection: vi.fn(ok),

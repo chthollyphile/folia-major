@@ -27,7 +27,7 @@ export const buildAiThemePrompt = ({ promptSourceText, isPureMusic, songTitle }:
  * from `fallbackTheme`, hands it to `onImport` and empties the box; a text that is no theme stays
  * in the box with an error.
  */
-export const useAiThemeImport = (fallbackTheme: DualTheme, onImport: (theme: DualTheme) => void) => {
+export const useAiThemeImport = (fallbackTheme: DualTheme, onImport: (theme: DualTheme) => void, target: 'ai' | 'custom' = 'ai') => {
     const { t } = useTranslation();
     const [text, setText] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export const useAiThemeImport = (fallbackTheme: DualTheme, onImport: (theme: Dua
                 return;
             }
             try {
-                onImport(sanitizeDualTheme(parseAiThemeJsonInput(text) as DualTheme, fallbackTheme));
+                onImport(sanitizeDualTheme(parseAiThemeJsonInput(text), fallbackTheme, target));
                 setText('');
                 setError(null);
             } catch {

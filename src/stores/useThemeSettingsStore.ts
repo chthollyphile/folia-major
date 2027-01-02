@@ -13,11 +13,18 @@
 import { create } from 'zustand';
 import i18n from '../i18n/config';
 
-import { getStoredBoolean, setStoredBoolean } from './storagePrimitives';
+import { DEFAULT_MELANIN_CHROMA, normalizeMelaninChromaPercent } from '../utils/melaninChroma';
+import { DEFAULT_MELANIN_HIGHLIGHT, normalizeMelaninHighlightPercent } from '../utils/aiThemeDecorations';
+import { getStoredBoolean, getStoredString, setStoredString, setStoredBoolean } from './storagePrimitives';
 import { setStatusMessage } from './useStatusMessageStore';
 import { isPerfCheckSurface } from '../utils/appSurface';
 
 export const FOLLOW_SYSTEM_THEME_STORAGE_KEY = 'follow_system_theme';
+export const AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY = 'ai_theme_decorations_enabled';
+const MELANIN_CHROMA_KEY = 'melanin_chroma_percent';
+const MELANIN_HIGHLIGHT_KEY = 'melanin_highlight_percent';
+export const AI_THEME_WORD_COLORS_ENABLED_STORAGE_KEY = 'ai_theme_word_colors_enabled';
+export const AI_THEME_LYRICS_ICONS_ENABLED_STORAGE_KEY = 'ai_theme_lyrics_icons_enabled';
 
 export const readSystemThemeIsDaylight = (): boolean | null => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -29,6 +36,9 @@ export const readSystemThemeIsDaylight = (): boolean | null => {
 
 const initialFollowSystemTheme = getStoredBoolean(FOLLOW_SYSTEM_THEME_STORAGE_KEY, false);
 const initialStoredDaylight = getStoredBoolean('default_theme_daylight', false);
+// The merged combined switch remains the initial value for both independent switches until one is
+// saved on its own; it is never written again, so old installations migrate without losing a choice.
+const initialAiThemeDecorationsEnabled = getStoredBoolean(AI_THEME_DECORATIONS_ENABLED_STORAGE_KEY, true);
 const initialDaylight = initialFollowSystemTheme
     ? (readSystemThemeIsDaylight() ?? initialStoredDaylight)
     : initialStoredDaylight;
@@ -53,31 +63,58 @@ const readStoredDisableHomeDynamicBackground = (): boolean => {
 };
 
 export type ThemeSettingsState = {
+    aiApiKeyStatus: 'loading' | 'configured' | 'missing';
     useCoverColorBg: boolean;
     staticMode: boolean;
     disableHomeDynamicBackground: boolean;
     isDaylight: boolean;
     followSystemTheme: boolean;
+    /** Whether theme keyword colours are shown. */
+    aiThemeWordColorsEnabled: boolean;
+    melaninChromaPercent: number;
+    setMelaninChromaPercent: (value: number) => void;
+    melaninHighlightPercent: number;
+    setMelaninHighlightPercent: (value: number) => void;
+    /** Whether lyric icons are shown. */
+    aiThemeLyricsIconsEnabled: boolean;
     handleToggleCoverColorBg: (enable: boolean) => void;
     handleToggleStaticMode: (enable: boolean) => void;
     handleToggleDisableHomeDynamicBackground: (disable: boolean) => void;
     setDaylightPreference: (isDaylight: boolean) => void;
     setDaylightPreferenceFromSystem: (isDaylight: boolean) => void;
     setFollowSystemTheme: (enabled: boolean) => void;
+    handleToggleAiThemeWordColors: (enabled: boolean) => void;
+    handleToggleAiThemeLyricsIcons: (enabled: boolean) => void;
 };
 
 export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
+    aiApiKeyStatus: typeof window !== 'undefined' && window.electron?.getSettings ? 'loading' : 'configured',
     useCoverColorBg: getStoredBoolean('use_cover_color_bg', false),
     staticMode: getStoredBoolean('static_mode', false),
     disableHomeDynamicBackground: readStoredDisableHomeDynamicBackground(),
     followSystemTheme: initialFollowSystemTheme,
     isDaylight: initialDaylight,
+    melaninChromaPercent: normalizeMelaninChromaPercent(Number(getStoredString(MELANIN_CHROMA_KEY, String(DEFAULT_MELANIN_CHROMA)))),
+    setMelaninChromaPercent: value => {
+        const percent = normalizeMelaninChromaPercent(value);
+        setStoredString(MELANIN_CHROMA_KEY, String(percent));
+        set({ melaninChromaPercent: percent });
+    },
+    melaninHighlightPercent: normalizeMelaninHighlightPercent(Number(getStoredString(MELANIN_HIGHLIGHT_KEY, String(DEFAULT_MELANIN_HIGHLIGHT)))),
+    setMelaninHighlightPercent: value => {
+        const percent = normalizeMelaninHighlightPercent(value);
+        setStoredString(MELANIN_HIGHLIGHT_KEY, String(percent));
+        set({ melaninHighlightPercent: percent });
+    },
+    aiThemeWordColorsEnabled: getStoredBoolean(AI_THEME_WORD_COLORS_ENABLED_STORAGE_KEY, initialAiThemeDecorationsEnabled),
+    aiThemeLyricsIconsEnabled: getStoredBoolean(AI_THEME_LYRICS_ICONS_ENABLED_STORAGE_KEY, initialAiThemeDecorationsEnabled),
     handleToggleCoverColorBg: (enable) => {
         setStoredBoolean('use_cover_color_bg', enable);
         set({ useCoverColorBg: enable });
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'coverColorAdded' : 'coverColorDefault')),
+            channel: 'setting:use_cover_color_bg',
         });
     },
     handleToggleStaticMode: (enable) => {
@@ -86,6 +123,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (enable ? 'staticModeOn' : 'staticModeOff')),
+            channel: 'setting:static_mode',
         });
     },
     handleToggleDisableHomeDynamicBackground: (disable) => {
@@ -94,6 +132,7 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
         setStatusMessage({
             type: 'info',
             text: i18n.t('notifications.' + (disable ? 'homeBgDisabled' : 'homeBgEnabled')),
+            channel: 'setting:disable_home_dynamic_background',
         });
     },
     // System updates are kept separate from the manual setter so a user click can disable auto-follow.
@@ -123,6 +162,14 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
             }
         }
     },
+    handleToggleAiThemeWordColors: (enabled) => {
+        setStoredBoolean(AI_THEME_WORD_COLORS_ENABLED_STORAGE_KEY, enabled);
+        set({ aiThemeWordColorsEnabled: enabled });
+    },
+    handleToggleAiThemeLyricsIcons: (enabled) => {
+        setStoredBoolean(AI_THEME_LYRICS_ICONS_ENABLED_STORAGE_KEY, enabled);
+        set({ aiThemeLyricsIconsEnabled: enabled });
+    },
     setDaylightPreference: (enabled) => {
         const wasFollowingSystem = get().followSystemTheme;
         if (wasFollowingSystem) {
@@ -143,12 +190,18 @@ export const useThemeSettingsStore = create<ThemeSettingsState>((set, get) => ({
 export const selectThemeSettingsSnapshot = (state: ThemeSettingsState) => ({
     isDaylight: state.isDaylight,
     followSystemTheme: state.followSystemTheme,
+    melaninChromaPercent: state.melaninChromaPercent,
+    melaninHighlightPercent: state.melaninHighlightPercent,
+    aiThemeWordColorsEnabled: state.aiThemeWordColorsEnabled,
+    aiThemeLyricsIconsEnabled: state.aiThemeLyricsIconsEnabled,
     useCoverColorBg: state.useCoverColorBg,
     staticMode: state.staticMode,
     disableHomeDynamicBackground: state.disableHomeDynamicBackground,
     setDaylightPreference: state.setDaylightPreference,
     setDaylightPreferenceFromSystem: state.setDaylightPreferenceFromSystem,
     setFollowSystemTheme: state.setFollowSystemTheme,
+    handleToggleAiThemeWordColors: state.handleToggleAiThemeWordColors,
+    handleToggleAiThemeLyricsIcons: state.handleToggleAiThemeLyricsIcons,
     handleToggleCoverColorBg: state.handleToggleCoverColorBg,
     handleToggleStaticMode: state.handleToggleStaticMode,
     handleToggleDisableHomeDynamicBackground: state.handleToggleDisableHomeDynamicBackground,

@@ -44,7 +44,7 @@ Use the desktop target version consistently:
 2. In every locale returned by `rg -l '"releaseNotes"' src/i18n/locales`:
    - add a new `vA_B_C` object without deleting historical releases;
    - add `intro` plus matching `title` and `description` keys for every card ID;
-   - write in that locale's existing language and tone. The current locales are `en.ts`, `in.ts`, and `zh-CN.ts`.
+   - write in that locale's existing language and tone.
 3. Set `USER_GUIDE_AUTO_OPEN_VERSION` in `src/components/modal/userGuideContent.ts` to `A.B.C`.
 
 Keep card IDs identical across the release definition and all locales. Preserve comments, especially `@note` comments.
@@ -76,12 +76,13 @@ npm run test:unit -- test/unit/realecoReleaseMetadata.test.ts
 bash deploy/docker/scripts/validate-version.sh deploy/docker/VERSION <previous-docker-version>
 ```
 
-5. Follow `skills/testing-strategy/SKILL.md` for any additional validation. Do not run a full Electron package by default. If a dev server is already running, inspect its errors instead of starting another build.
-6. Review `git diff` and ensure only intended release-preparation files changed.
+5. Run `npm run manual:lyric-fallback-probe` (it needs the network) and look at what it prints: it asks each platform of the anonymous lyric fallback for real, through the package's code and the relay's rules. Every platform should end `通过`; the two NetEase checks at the end are only for reading. This step never blocks the release: if a platform fails, or the probe cannot run, say which platform and what it printed in the handoff as a warning, and go on.
+6. Follow `skills/testing-strategy/SKILL.md` for any additional validation. Do not run a full Electron package by default. If a dev server is already running, inspect its errors instead of starting another build.
+7. Review `git diff` and ensure only intended release-preparation files changed.
 
 ## 6. Return the handoff
 
-Report the comparison range, desktop version, Docker version, changed files, and validation results. Then provide a directly copyable Markdown block, written for users rather than developers:
+Report the comparison range, desktop version, Docker version, changed files, and validation results (with any warning from the lyric fallback probe). Then provide a directly copyable Markdown block, written for users rather than developers:
 
 ```markdown
 ## 更新说明

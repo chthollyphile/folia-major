@@ -3,6 +3,9 @@ import type { MotionValue } from 'framer-motion';
 import type { Line, SubtitleContentMode, Theme } from '@/types';
 import type { FoliumDisplay, FoliumSettingAccess, FoliumSettingValues, FoliumStageContext, FoliumSurface, FoliumTheme } from '../contract';
 import { toFoliumLines, toFoliumSongFromMeta, toFoliumTheme } from '../dto';
+import { useLyricColors } from '@/components/visualizer/useLyricColors';
+import type { LyricColors } from '@/components/visualizer/lyricColors';
+import { createFoliumLyricColors } from '../lyricColors';
 import { createFoliumAudio, type FoliumAudioSource } from '../audio';
 import type { FoliumHostContext } from '../helpers';
 import { useFoliumListeners, useFoliumNotifyOnChange } from '../../runtime/listeners';
@@ -21,6 +24,7 @@ import { resolveSingleTrackSubtitleMode } from '@/utils/lyrics/alternateText';
 
 export interface FoliumStageInputs {
     lines: Line[];
+    lyricColors?: LyricColors;
     currentTime: MotionValue<number>;
     /** The song's length, seconds; 0 while unknown. In a preview, the preview's length. */
     duration: number;
@@ -95,6 +99,13 @@ const createThemeReader = () => {
     };
 };
 
+// Preview thumbnails and the export page render entries directly. A renderer-supplied map, even
+// an empty one while a worker is pending, already has an owner and must not start a second lookup.
+export function useFoliumLyricColors(source: Parameters<typeof useLyricColors>[0]) {
+    const direct = useLyricColors(source && !('lyricColors' in source) ? source : null);
+    return source?.lyricColors ?? direct;
+}
+
 export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostContext<FoliumStageContext> => {
     const inputsRef = useRef(inputs);
     inputsRef.current = inputs;
@@ -117,6 +128,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
         const readSubtitleTheme = createThemeReader();
         return Object.freeze({
             lines: toFoliumLines(lines),
+            lyricColors: createFoliumLyricColors(lines, () => inputsRef.current.lines === lines ? inputsRef.current.lyricColors : undefined),
             song: toFoliumSongFromMeta(songTitle, songArtist, songAlbum),
             staticMode,
             staticLineIndex,
@@ -148,7 +160,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
     const { paused, theme, isDaylight, subtitleTheme, coverUrl, duration } = inputs;
     const { transparent, hostBackground } = inputs.surface;
     // Skips the first run: a fresh mount already reads current values.
-    useFoliumNotifyOnChange(listeners, [currentLineIndex, paused, theme, isDaylight, subtitleTheme, coverUrl, display, transparent, hostBackground, duration]);
+    useFoliumNotifyOnChange(listeners, [currentLineIndex, paused, inputs.lyricColors, theme, isDaylight, subtitleTheme, coverUrl, display, transparent, hostBackground, duration]);
 
     useEffect(() => settings?.onChange(listeners.notify), [settings]);
 

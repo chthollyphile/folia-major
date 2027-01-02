@@ -78,6 +78,14 @@ const QUILL_METHODS: LoginMethod[] = [
     { id: 'wechat', labelKey: 'home.qqLoginMethodWechat', iconKey: 'wechat' },
 ];
 
+/** A way that signs in with a pasted token (LoginMethod.form). */
+const PASTE_METHOD: LoginMethod = {
+    id: 'paste',
+    labelKey: 'quill.paste',
+    iconKey: '',
+    form: { fields: [{ key: 'token', type: 'password', required: true }] },
+};
+
 /**
  * 假 provider：netease（未登录）、alpha（已登录、初始当前）、beta（已登录）、gamma（未登录单方式）、
  * quill（未登录 qq / wechat 两方式）、webby（未登录，在浏览器里确认）、modo（mod 源，无账户）、off（未配置）。
@@ -419,6 +427,66 @@ describe('providerAccountController · the sign-in', () => {
         await controller.retryLogin();
         await manual.flush();
         expect(opsOf('start')).toEqual([['start', 'quill', 'wechat', 'key-1'], ['start', 'quill', 'wechat', 'key-2']]);
+    });
+
+    it('shows the form of a way that signs in with one: the code stops, nothing starts, and going back starts again', async () => {
+        auth.resolveLoginMethods.mockResolvedValueOnce([QUILL_METHODS[0], PASTE_METHOD]);
+        const controller = createController();
+        await controller.startLogin('quill');
+        await controller.selectLoginMethod('qq');
+        await manual.flush();
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'waiting', selectedMethodId: 'qq' });
+
+        await expect(controller.selectLoginMethod('paste')).resolves.toMatchObject({ status: 'requested' });
+        await manual.advance(POLL * 3);
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'form', selectedMethodId: 'paste', codeImage: '', failure: null });
+        expect(opsOf('start', 'cancel')).toEqual([['start', 'quill', 'qq', 'key-1'], ['cancel', 'quill', 'key-1']]);
+        await expect(controller.retryLogin()).resolves.toEqual({ status: 'rejected', reason: 'not-retryable' });
+
+        await controller.selectLoginMethod('qq');
+        await manual.flush();
+        expect(opsOf('start')).toEqual([['start', 'quill', 'qq', 'key-1'], ['start', 'quill', 'qq', 'key-2']]);
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'waiting', selectedMethodId: 'qq' });
+    });
+
+    it('hands the form of a way on with the way\'s id, reads the account and ends the sign-in', async () => {
+        auth.resolveLoginMethods.mockResolvedValueOnce([QUILL_METHODS[0], PASTE_METHOD]);
+        const controller = createController();
+        await controller.startLogin('quill');
+        await controller.selectLoginMethod('paste');
+        const completion = await controller.submitFormLogin('quill', { token: 'secret' }, 'paste');
+        expect(submitLoginForm).toHaveBeenCalledWith('quill', { token: 'secret' }, 'paste');
+        expect(opsOf('submit-form', 'refresh')).toEqual([['submit-form', 'quill', { token: 'secret' }], ['refresh', 'quill', 'sign-in']]);
+        expect(completion).toEqual({ sessionId: 0, providerId: 'quill', outcome: 'completed' });
+        expect(controller.getSnapshot().login).toBeNull();
+        expect(auth.startLogin).not.toHaveBeenCalled();
+    });
+
+    it('starts a code sign-in at once with the way the platform prefers, and keeps the others to choose from', async () => {
+        auth.resolveLoginMethods.mockResolvedValueOnce([PASTE_METHOD, { ...QUILL_METHODS[0], preferred: true }]);
+        const controller = createController();
+        await expect(controller.startLogin('quill')).resolves.toMatchObject({ status: 'started', step: 'started' });
+        await manual.flush();
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'waiting', selectedMethodId: 'qq', codeImage: 'quill-key-1.png' });
+        expect(opsOf('start')).toEqual([['start', 'quill', 'qq', 'key-1']]);
+        await controller.selectLoginMethod('paste');
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'form', selectedMethodId: 'paste' });
+
+        // A preferred way with a form: the form, and nothing asked of the platform.
+        auth.resolveLoginMethods.mockResolvedValueOnce([QUILL_METHODS[0], { ...PASTE_METHOD, preferred: true }]);
+        await expect(controller.startLogin('quill')).resolves.toMatchObject({ status: 'started', step: 'form' });
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'form', selectedMethodId: 'paste' });
+        expect(opsOf('start')).toHaveLength(1);
+    });
+
+    it('settles on a preferred way with a form in a browser sign-in, and opens no browser for it', async () => {
+        auth.resolveLoginMethods.mockResolvedValueOnce([{ id: 'site', labelKey: 'webby.site', iconKey: '' }, { ...PASTE_METHOD, preferred: true }]);
+        const controller = createController();
+        await expect(controller.startLogin('webby')).resolves.toMatchObject({ status: 'started', step: 'form' });
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'form', selectedMethodId: 'paste', inBrowser: true });
+        await controller.selectLoginMethod('site');
+        expect(controller.getSnapshot().login).toMatchObject({ phase: 'ready', selectedMethodId: 'site' });
+        expect(auth.startLogin).not.toHaveBeenCalled();
     });
 
     it('turns a retry down until the time the platform asked to wait for, and takes it after', async () => {

@@ -2,6 +2,7 @@ import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Line, SubtitleOverlayLayout, SubtitleOverlayRowSource, Theme } from '../../types';
 import { resolveThemeFontWeight, resolveThemeTranslationFontStack } from '../../utils/fontStacks';
+import { colorsOf } from './lyricColorScope';
 import { resolveLyricAlternateText } from '../../utils/lyrics/alternateText';
 import {
     DEFAULT_SUBTITLE_OVERLAY_LAYOUT,
@@ -29,6 +30,7 @@ export const getUpcomingLyricsClassName = (blur = true): string => (
 );
 
 interface VisualizerSubtitleOverlayProps {
+    keywordColorsEnabled?: boolean;
     showText: boolean;
     activeLine: Line | null;
     recentCompletedLine: Line | null;
@@ -104,7 +106,27 @@ export const resolveVisualizerSubtitleOverlayContent = ({
     };
 };
 
+// Translation and romanization have independent offsets. Only the actual lead line can reuse its ranges.
+function currentSubtitle(theme: Theme, line: Line | null | undefined, text: string) {
+    const index = colorsOf(theme.wordColors);
+    if (!index || !line || line.fullText.trim() !== text) return text;
+    const parts: React.ReactNode[] = [];
+    const start = line.fullText.length - line.fullText.trimStart().length;
+    const end = start + text.length;
+    let cursor = start;
+    for (const range of index.getRanges(line)) {
+        parts.push(line.fullText.slice(cursor, range.startOffset));
+        parts.push(<span key={range.startOffset} style={{ color: range.color }}>
+            {line.fullText.slice(Math.max(start, range.startOffset), Math.min(end, range.endOffset))}
+        </span>);
+        cursor = range.endOffset;
+    }
+    parts.push(line.fullText.slice(cursor, end));
+    return parts;
+}
+
 const VisualizerSubtitleOverlay: React.FC<VisualizerSubtitleOverlayProps> = ({
+    keywordColorsEnabled = true,
     showText,
     activeLine,
     recentCompletedLine,
@@ -207,7 +229,7 @@ const VisualizerSubtitleOverlay: React.FC<VisualizerSubtitleOverlayProps> = ({
                                                 textShadow,
                                             }}
                                         >
-                                            {row.text}
+                                            {keywordColorsEnabled && row.source === 'current' ? currentSubtitle(theme, activeLine ?? recentCompletedLine, row.text) : row.text}
                                         </div>
                                     );
                                 })}

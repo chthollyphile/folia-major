@@ -168,15 +168,14 @@ describe('kugouProvider', () => {
         expect(page.items).toEqual([]);
     });
 
-    it('keeps the authenticated empty page when the anonymous retry throws', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // The authenticated empty page may be only an expired sign-in's: a failed retry is thrown, not answered as no songs.
+    it('throws when the anonymous retry of an empty authenticated page fails', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
         requestMock.mockResolvedValue({ data: { lists: [] } });
         anonymousSearchMock.mockRejectedValue(new Error('KuGou anonymous search failed'));
 
-        const page = await kugouProvider.search!.searchSongs('匿名失败', 50, 0);
-
-        expect(page.items).toEqual([]);
-        expect(warn).toHaveBeenCalledWith('[KugouProvider] anonymous search retry failed', expect.any(Error));
+        await expect(kugouProvider.search!.searchSongs('匿名失败', 50, 0)).rejects.toThrow('KuGou anonymous search failed');
+        expect(anonymousSearchMock).toHaveBeenCalledTimes(1);
     });
 
     it('does not retry anonymously on later pages', async () => {
@@ -432,6 +431,29 @@ describe('kugouProvider', () => {
         expect(result?.lyrics ?? null).toBeNull();
         expect(result?.isPureMusic).toBe(false);
         expect(requestMock).not.toHaveBeenCalledWith('song_climax', expect.anything());
+    });
+
+    // No lyric candidate is KuGou answering that it has none: no lyrics, not an error.
+    it('answers no lyrics when KuGou lists no lyric candidate', async () => {
+        requestMock.mockImplementation(async (operation: string) => (operation === 'search_lyric' ? { candidates: [] } : {}));
+        const song = normalizeKugouSong({ FileHash: 'no-candidate-hash', FileName: 'Artist - Song', Duration: 180 });
+
+        const result = await kugouProvider.lyrics!.getLyrics(song);
+
+        expect(result.lyrics).toBeNull();
+        expect(requestMock).not.toHaveBeenCalledWith('lyric', expect.anything());
+    });
+
+    // A request that fails is thrown: the host must not take it for a song without lyrics.
+    it.each(['search_lyric', 'lyric'])('throws when the %s request fails', async failing => {
+        requestMock.mockImplementation(async (operation: string) => {
+            if (operation === failing) throw new Error(`KuGouApi[operation=${failing}]: fetch failed`);
+            if (operation === 'search_lyric') return { candidates: [{ id: 'candidate', accesskey: 'observed-access-key' }] };
+            return {};
+        });
+        const song = normalizeKugouSong({ FileHash: 'failing-lyric-hash', FileName: 'Artist - Song', Duration: 180 });
+
+        await expect(kugouProvider.lyrics!.getLyrics(song)).rejects.toThrow('fetch failed');
     });
 
     it('reads canonical song metadata without normalizing it a second time', () => {

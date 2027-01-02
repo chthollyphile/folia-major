@@ -2,7 +2,7 @@
 
 当前目录提供面向 Docker 部署的完整 Web 堆栈：前端网关、Folia Web API、在线音乐接口和独立的 Sync Server。对外只发布 Web 网关与 Sync Server 两个端口，其余服务仅通过 Docker 网络互访。
 
-Compose 文件边界：`compose.yaml` 是发布版完整栈，`compose.sync.yaml` 只构建 Sync Server，`compose.build.yaml` 将服务切到本地构建镜像；`backend/`、`netease-api/`、`kugou-api/`、`qq-api/` 和 `gateway/` 是内部服务实现。Web 服务从 gateway 暴露，客户端的 Sync API 直接连接独立 sync-server，不通过 Web gateway 转发。
+Compose 文件边界：`compose.yaml` 是发布版完整栈，`compose.sync.yaml` 只构建 Sync Server，`compose.build.yaml` 将服务切到本地构建镜像；`backend/`、`kugou-api/`、`qq-api/` 和 `gateway/` 是内部服务实现。Web 服务从 gateway 暴露，客户端的 Sync API 直接连接独立 sync-server，不通过 Web gateway 转发。
 
 ## 快速启动
 
@@ -57,25 +57,27 @@ docker compose ps
 - Web：`http://NAS-IP:18080`
 - Sync Server：`http://NAS-IP:13000/health`
 
-网易云、酷狗、QQ 音乐和 Folia Web API 没有宿主机端口，不能绕过 gateway 直接访问。Sync Server 位于独立网络，不与 Web 内部服务互通。
+酷狗、QQ 音乐和 Folia Web API 没有宿主机端口，不能绕过 gateway 直接访问。Sync Server 位于独立网络，不与 Web 内部服务互通。
 
-当前健康检查入口分别是 gateway 的 `/healthz`、`/api/healthz`、`/runtime-config.js`、`/netease/`、`/kugou/`、`/qq/login/status`，以及 Sync Server 的 `/health`。本地镜像验证脚本 `scripts/smoke-test.sh` 会检查这些路径、`/api/segment-lyrics` 的可达性和网络隔离。
+堆栈自带的在线音源是酷狗和 QQ 音乐。网易云不在堆栈里，要用的话见下方[网易云](#网易云)。
+
+当前健康检查入口分别是 gateway 的 `/healthz`、`/api/healthz`、`/runtime-config.js`、`/kugou/`、`/qq/login/status`，以及 Sync Server 的 `/health`。本地镜像验证脚本 `scripts/smoke-test.sh` 会检查这些路径、`/api/segment-lyrics` 的可达性、`FOLIA_EXTRA_SOURCES` 生成的反代和 `webSources`、gateway 拒绝保留前缀，以及网络隔离。
 
 ## 环境变量
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | `FOLIA_IMAGE_NAMESPACE` | 模板为 `papersman` | Docker Hub 镜像命名空间，缺失时拒绝启动 |
-| `FOLIA_STACK_VERSION` | `latest` | 五个 Web 堆栈镜像的统一版本 |
+| `FOLIA_STACK_VERSION` | `latest` | 四个 Web 堆栈镜像的统一版本 |
 | `FOLIA_SYNC_VERSION` | `latest` | Sync Server 独立版本 |
 | `FOLIA_HTTP_BIND` / `FOLIA_HTTP_PORT` | `0.0.0.0` / `18080` | Web 网关监听 |
 | `FOLIA_AI_PROVIDER` | `google` | `google`、`gemini` 或 `openai`；同时决定前端调用哪个主题端点、backend 歌词分词接哪家模型 |
 | `FOLIA_FORWARD_CLIENT_IP` | `false` | 是否把浏览器 IP 转发给音乐平台；保持 `false` 可避免 LAN/Docker 地址出现在登录地点 |
-| `ENABLE_GENERAL_UNBLOCK` | `false` | 网易云 API 通用解锁开关；默认关闭 |
 | `QQ_AUTH_SESSION_PATH` / `QQ_SESSION_SECRET` | 空 | 两项同时设置后，把 QQ 登录态加密保存到 `qq-api-state` 卷；配置方法见 [`qq-api/README.md`](./qq-api/README.md) |
 | `NAVIDROME_URL` / `NAVIDROME_USERNAME` / `NAVIDROME_PASSWORD` | 空 | 三项都填后，任何新打开的浏览器自动登录这个 Navidrome；见下方 [Navidrome 预置账号](#navidrome-预置账号) |
 | `NAVIDROME_PRESET_ALLOW` | `private` | 允许读取 Navidrome 预置凭据的来源：逗号分隔的 IP/CIDR，`private` 表示局域网，`any` 表示不限制 |
 | `FOLIA_TRUSTED_PROXIES` | 空 | Folia 前面还有反向代理时填代理本身的 IP/CIDR（不接受 `private`），gateway 才能从 `X-Forwarded-For` 还原真实来源 |
+| `FOLIA_EXTRA_SOURCES` | 空 | 额外的音源后端，`<id>=<上游>` 逗号分隔；见下方 [接入额外的音源后端](#接入额外的音源后端)，网易云也走这里（[网易云](#网易云)） |
 | `FOLIA_SYNC_BIND` / `FOLIA_SYNC_PORT` | `0.0.0.0` / `13000` | Sync Server 监听 |
 | `FOLIA_SYNC_DATA_DIR` | `./data/sync` | SQLite 持久化目录 |
 | `SYNC_TOKEN` | 无 | Sync 客户端 Bearer Token，至少八位，必填 |
@@ -87,7 +89,7 @@ AI 密钥只传给 backend 容器，不会写入前端静态文件。`FOLIA_AI_P
 docker compose up -d --force-recreate gateway backend
 ```
 
-网易云和酷狗镜像默认不把浏览器或 Docker 私网地址写入上游请求，音乐平台会根据连接本身识别 NAS 的公网出口。只有兼容旧部署行为时才应设置 `FOLIA_FORWARD_CLIENT_IP=true`；这可能使登录记录显示为“局域网”或“未知”。QQ 音乐镜像不转发浏览器 IP，因此不受该开关影响。
+酷狗镜像默认不把浏览器或 Docker 私网地址写入上游请求，音乐平台会根据连接本身识别 NAS 的公网出口。只有兼容旧部署行为时才应设置 `FOLIA_FORWARD_CLIENT_IP=true`；这可能使登录记录显示为“局域网”或“未知”。QQ 音乐镜像不转发浏览器 IP，因此不受该开关影响。
 
 ## QQ 音乐服务
 
@@ -140,6 +142,145 @@ NAVIDROME_PRESET_ALLOW=192.168.1.0/24,100.64.0.0/10
 
 > [!WARNING]
 > 局域网里能打开 Folia 页面的人都能读到这组凭据。建议在 Navidrome 里单独建一个账号给 Folia 用。
+
+## 接入额外的音源后端
+
+网页版只带构建时编进去的几家平台，不跑模组。别的平台可以由它的维护者提供一个后端镜像，部署者把它加进这套堆栈，
+gateway 反代它，网页启动时加载它提供的外部网页音源模块（接口见仓库的 `docs/folium/web-sources.md`）。
+
+约定：后端容器在自己的 `/_folia/web.mjs` 提供这个模块（`Content-Type` 是 JavaScript），其余路径是模块要请求的接口。
+
+`FOLIA_EXTRA_SOURCES` 写 `<id>=<上游>`，多项用逗号分隔：
+
+- `<id>`：小写字母开头，只含字母和数字，最长 32 个字符。它是 gateway 上的路径前缀 `/<id>/`，不能是 `kugou`、`qq`、`api`、`healthz`、`assets`，也不能和网页静态文件的顶层文件或目录同名。它不是音源的 id，音源 id 由模块的清单决定。
+- `<上游>`：`http://主机[:端口]` 或 `https://主机[:端口]`，不带路径和结尾斜杠。主机通常写 compose 服务名；也可以是别的机器，gateway 转发时把 `Host` 和 TLS 的 SNI 设成这个上游自己的主机名。
+
+每一项让 gateway：
+
+- 加一段 `location /<id>/`，反代到 `<上游>/`，头部处理和 `/kugou/` 一样（大 `Set-Cookie` 先缓冲再藏掉，转发 `Host`、`X-Forwarded-*`）；
+- 在 `/runtime-config.js` 里登记 `{module:"/<id>/_folia/web.mjs",apiBase:"/<id>"}`，网页启动时加载这个模块，请求发到 `/<id>/…`。
+
+任何一项格式不对，gateway 拒绝启动并在日志里说明是哪一项。
+
+服务本身写在一个覆盖文件里，和 `compose.yaml` 放在同一目录。例如 `compose.demo.yaml`：
+
+```yaml
+services:
+  demo-api:
+    image: example/demo-folia-api:1.0.0
+    restart: unless-stopped
+    read_only: true
+    expose:
+      - "3000"
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # 按镜像里有的工具写（这里假设有 wget）
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/_folia/web.mjs"]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+    networks:
+      - folia-internal   # gateway 经这个网络找到它
+      - folia-egress     # 后端要访问外网时才加
+    security_opt:
+      - no-new-privileges:true
+
+  gateway:
+    depends_on:
+      demo-api:
+        condition: service_healthy
+```
+
+`.env` 里加上：
+
+```env
+FOLIA_EXTRA_SOURCES=demo=http://demo-api:3000
+```
+
+启动时带上覆盖文件（以后每次 `pull`、`up` 都要带）：
+
+```bash
+docker compose -f compose.yaml -f compose.demo.yaml up -d --wait
+```
+
+- gateway 要等它健康再启动（上面的 `depends_on`）：nginx 启动时解析上游主机名，解析不到就起不来。
+- 外部模块在页面里运行，和网页本身同样能读写这个页面的 localStorage（包括其他平台的登录态），只接入你信任的镜像。
+  网页里没有让用户自己填模块地址的入口，只有部署者能配置。
+- 模块声明的音源 id 和网页版自带的平台重复时，网页会拒绝加载它（浏览器控制台里有 `[ExternalWebSources]` 开头的一行）。
+
+### 网易云
+
+网易云不再随 Folia 发布：这套堆栈里没有网易云的服务和镜像，gateway 也不再有 `/netease/`。要在网页版里用网易云，
+接一个提供 Folia 外部网页音源模块的网易云后端进来。
+
+推荐用社区模组 [folium-netease](https://github.com/irtrdr/folium-netease)：它是第三方维护的（不是 Folia 官方项目，问题请到它的仓库反馈），
+同一个仓库同时发桌面版的模组包和 Docker 镜像 `ghcr.io/irtrdr/folium-netease-api`（网易云 API 服务，另在 `/_folia/web.mjs` 提供网页模块），
+还带一份现成的覆盖文件 `docker/compose.netease.yaml`，照上一节的约定写好了服务和 gateway 的配置：
+
+```bash
+curl -fL \
+  https://raw.githubusercontent.com/irtrdr/folium-netease/main/docker/compose.netease.yaml \
+  -o compose.netease.yaml
+docker compose -f compose.yaml -f compose.netease.yaml pull
+docker compose -f compose.yaml -f compose.netease.yaml up -d --wait
+```
+
+- 以后每次 `pull`、`up` 都带上这个覆盖文件。
+- 它在 gateway 的 `environment` 里直接写了 `FOLIA_EXTRA_SOURCES: netease=http://netease-api:3000`，会盖掉 `.env` 里的值。
+  还接了别的音源后端时，把它们一起写进覆盖文件里的这一行（逗号隔开），不要只写在 `.env` 里。
+- 镜像版本由 `.env` 里的 `FOLIUM_NETEASE_VERSION` 决定，不写是 `latest`；要钉版本就写它 Release 的版本号。
+- 它把 `.env` 里的 `FOLIA_FORWARD_CLIENT_IP` 和 `ENABLE_GENERAL_UNBLOCK`（网易云 API 的通用解锁，默认 `false`）传给网易云容器，
+  含义和以前栈里自带网易云时一样。
+
+不用它、换别的网易云后端镜像时，按上一节自己写覆盖文件：服务名、镜像和端口换成那个镜像的，`FOLIA_EXTRA_SOURCES` 写
+`netease=http://<服务名>:<端口>`（前缀可以就叫 `netease`，网页版已经不带这个平台，不会冲突）。
+
+网页里网易云的登录状态能不能接着用，取决于你接进来的那个模块。桌面版不用这些：在模组市场安装网易云的社区音源模组即可。
+
+### 从带网易云的旧版本升级
+
+Docker 1.3.x 及更早的堆栈自带 `netease-api`。升级到不带它的版本时：
+
+1. **重新下载 `compose.yaml`**（命令同[快速启动](#快速启动)）。旧的 `compose.yaml` 还引用 `folia-netease-api` 镜像，
+   这个镜像已经不再发布新版本。
+2. `.env` 里加上 `FOLIA_EXTRA_SOURCES=`（可以对照新的 `.env.example`）；不打算接回网易云时，`ENABLE_GENERAL_UNBLOCK` 可以删掉，
+   用上面的 folium-netease 覆盖文件时它仍然有用。
+3. 要接回网易云，照上面下载覆盖文件；不接就跳过。
+4. 拉取并启动，同时清掉旧的 `netease-api` 容器（新的 `compose.yaml` 里已经没有这个服务）：
+
+   ```bash
+   docker compose pull
+   docker compose up -d --wait --remove-orphans
+   ```
+
+   用覆盖文件时两条命令都加上 `-f compose.yaml -f compose.netease.yaml`。
+
+## 匿名歌词保底
+
+某个平台没有音源（比如没接网易云）或用不了时，网页自己匿名去平台网页接口取歌词、歌曲信息和副歌，只用于歌词匹配和本地歌、Navidrome 歌的
+信息匹配，不搜歌、不放歌、不登录：发出的是歌名、歌手、时长（酷狗找歌词时带上）和平台的歌曲 id。请求经 gateway 的 `/api/lyric-proxy`（地址上带 `use=fallback`）交给 backend，
+backend 只放行 `shared/lyricFallbackHosts.mjs` 列出的接口，页面带来的 cookie 不转给平台。不用 `FOLIA_EXTRA_SOURCES`，也不需要额外的容器。
+用户可以在网页的「设置 → 歌词」或命令面板里用「匿名歌词与信息保底」整个关掉；Docker 镜像和桌面版一样带三家：网易云、QQ 音乐、酷狗
+（官方公共网页站只带后两家，见 [外部网页音源模块](../../docs/folium/web-sources.md) 的第 4 节）。
+
+只想带其中几家（例如不让这台机器去问网易云）：backend 的中转读容器环境变量 `FOLIA_LYRIC_FALLBACK_PLATFORMS`（逗号隔开的
+`netease`、`qq`、`kugou`；设成空是一家都不放；不设是三家都放）。`compose.yaml` 没有把它从 `.env` 传进去，用一个覆盖文件设，
+例如 `compose.lyric-fallback.yaml`：
+
+```yaml
+services:
+  backend:
+    environment:
+      FOLIA_LYRIC_FALLBACK_PLATFORMS: qq,kugou
+```
+
+```bash
+docker compose -f compose.yaml -f compose.lyric-fallback.yaml up -d --wait
+```
+
+以后每次 `pull`、`up` 都带上这个覆盖文件。中转从此拒绝没列出的那家，不会有请求到那家平台。页面里编进去的仍是三家（镜像构建时定的）：
+没放行的那家网页照样会去问（歌词页照样给它标「匿名」），每次都被中转拒绝、拿不到结果。
 
 ## HTTPS 与浏览器安全上下文
 
@@ -198,7 +339,7 @@ docker compose start sync-server
 
 ```bash
 docker compose ps
-docker compose logs --tail=200 gateway backend netease-api kugou-api qq-api sync-server
+docker compose logs --tail=200 gateway backend kugou-api qq-api sync-server
 curl http://127.0.0.1:18080/healthz
 curl http://127.0.0.1:18080/api/healthz
 curl http://127.0.0.1:18080/qq/login/status

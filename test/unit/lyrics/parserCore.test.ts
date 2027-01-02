@@ -69,6 +69,54 @@ describe('parserCore', () => {
         expect(resolveExplicitFileTimedLyricFormat('song.txt')).toBeUndefined();
     });
 
+    it.each(['[00:01.00]', '[00:01]', '[[00:01.00]]', '[[00:01]]'])(
+        'uses the same line and estimated word times for %s',
+        (tag) => {
+            const input = '\uFEFF' + tag + '星灯亮起\r\n[00:05.125]纸船';
+            expect(detectTimedLyricFormat(input)).toBe('lrc');
+            const result = parseLRC(input);
+            expect(result.lines.map(line => line.startTime)).toEqual([1, 5.125]);
+            expect(result.isWordByWord).toBe(false);
+            expect(result).toEqual(parseLRC('[00:01.00]星灯亮起\n[00:05.125]纸船'));
+        }
+    );
+
+    it('splits matching line heads without losing translations, romanization or blank markers', () => {
+        const { main, trans, romanization } = splitCombinedTimeline(
+            '[[00:01]]\n[00:01]星灯\n[[00:01.00]]星光\n[00:01.00]xing deng\n[[00:05.37]]纸船'
+        );
+        const lyrics = parseLRC(main, trans, {}, romanization);
+        expect(lyrics.lines).toMatchObject([
+            { startTime: 1, fullText: '星灯', translation: '星光', romanization: 'xing deng' },
+            { startTime: 5.37, fullText: '纸船' }
+        ]);
+    });
+
+    it('recognizes enhanced lines with alternate heads and keeps precise word tags', () => {
+        const text = '[[00:01]]星[00:01.325]灯[00:02.00]\n[00:03]纸船';
+        expect(detectTimedLyricFormat(text)).toBe('enhanced-lrc');
+        const parsed = parseEnhancedLRC(text);
+        expect(parsed.isWordByWord).toBe(true);
+        expect(parsed.lines).toMatchObject([
+            { fullText: '星灯', words: [
+                { text: '星', startTime: 1, endTime: 1.325 },
+                { text: '灯', startTime: 1.325, endTime: 2 }
+            ] },
+            { fullText: '纸船', startTime: 3 }
+        ]);
+    });
+
+    it('normalizes every tag of a repeated line head, not only the first', () => {
+        expect(parseLRC('[00:01][[00:05]]副歌\n[00:09]尾').lines.filter(line => line.fullText).map(line => line.fullText))
+            .toEqual(parseLRC('[00:01.00][00:05.00]副歌\n[00:09.00]尾').lines.filter(line => line.fullText).map(line => line.fullText));
+    });
+
+    it('leaves bracketed text alone and rejects incomplete or nested line markers', () => {
+        const text = '[00:01.00]at [12:34] or [[12:35]]\n[[00:02]a\n[00:03]]b\n[[[00:04]]]c\n[00:05.]d';
+        expect(detectTimedLyricFormat(text)).toBe('lrc');
+        expect(parseLRC(text).lines).toMatchObject([{ startTime: 1, fullText: 'at [12:34] or [[12:35]]' }]);
+    });
+
     it('parses standard LRC with translation matching and interlude insertion', () => {
         const lyrics = parseLRC(
             '[00:04.00]Hello world\n[00:10.00]再见',
@@ -459,6 +507,33 @@ describe('parserCore', () => {
         expect(lyrics.lines[1].endTime).toBe(4.0);
         expect(lyrics.lines[1].fullText).toBe('World');
         expect(lyrics.lines[1].translation).toBe('World');
+    });
+});
+
+describe('parseEnhancedLRC line ends', () => {
+    const endsOf = (text: string) => parseEnhancedLRC(text, '', { includeInterludes: false }).lines.map(line => line.endTime);
+
+    it('ends a line without an end tag before a long gap, and at the next line otherwise', () => {
+        const [beforeGap, beforeNext] = endsOf('[00:01.00]<00:01.00>Hello <00:01.40>there\n[00:31.00]<00:31.00>How <00:31.30>are\n[00:34.00]<00:34.00>you <00:34.30>now');
+        expect(beforeGap).toBeCloseTo(8.5);
+        expect(beforeNext).toBe(34);
+    });
+
+    it('never ends a word-timed line before the same line without word times', () => {
+        const next = '\n[00:31.00]<00:31.00>走 <00:31.30>吧';
+        const [wordTimed] = endsOf(`[00:01.00]<00:01.00>我<00:01.25>们<00:01.50>一<00:01.75>起<00:02.00>走<00:02.25>过${next}`);
+        const [plain] = endsOf(`[00:01.00]我们一起走过${next}`);
+        expect(plain).toBe(6);
+        expect(wordTimed).toBe(plain);
+    });
+
+    it('holds a last word which starts late', () => {
+        const [end] = endsOf('[00:01.00]<00:01.00>Oh <00:12.00>yes\n[00:31.00]<00:31.00>How <00:31.30>are');
+        expect(end).toBeCloseTo(15.5);
+    });
+
+    it('keeps the end tag of a line before a long gap', () => {
+        expect(endsOf('[00:01.00]<00:01.00>Hello <00:01.40>there<00:12.00>\n[00:31.00]<00:31.00>How <00:31.30>are')[0]).toBe(12);
     });
 });
 

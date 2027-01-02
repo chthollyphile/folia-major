@@ -12,7 +12,7 @@ import {
 import type { ModMarketCatalog, ModMarketProgress, ModRuntimeInfo } from '../types';
 import { useModsStore } from '../useModsStore';
 import { getStoredBoolean, getStoredString, setStoredBoolean, setStoredString } from '../../stores/storagePrimitives';
-import { compareModVersions } from './marketModel';
+import { availableUpdateOf } from './marketModel';
 
 // src/mods/market/useModMarketStore.ts
 // The window's half of the mod market: the catalog the main process keeps (market.cjs), each install's
@@ -60,15 +60,9 @@ interface ModMarketState {
     setAutoCheck: (enabled: boolean) => void;
 }
 
-const countUpdates = (catalog: ModMarketCatalog | null, mods: readonly ModRuntimeInfo[]): number => {
-    if (!catalog) return 0;
-    const byId = new Map(catalog.mods.map((entry) => [entry.id, entry]));
-    return mods.filter((mod) => {
-        const entry = byId.get(mod.id);
-        return entry && (mod.tier === 'user' || mod.tier === 'override') && compareModVersions(entry.version, mod.version) > 0
-            && entry.hostRange !== 'too-old' && entry.hostRange !== 'invalid';
-    }).length;
-};
+const countUpdates = (catalog: ModMarketCatalog | null, mods: readonly ModRuntimeInfo[]): number => (
+    catalog ? mods.filter((mod) => availableUpdateOf(mod, catalog) !== null).length : 0
+);
 
 // A mod list that came back with an answer replaces the one shown.
 const takeMods = (answer: Answer) => {

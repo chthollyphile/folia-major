@@ -6,8 +6,9 @@ import { FORBIDDEN_ICON_LIBRARIES } from '../codes.mjs';
 // - log-module-prefix（D413）：console 的第一个参数是字面量时以 `[模块名]` 开头；
 // - log-error-object（D414）：catch 到的错误整个交给 console，不要只交 `.message`（会丢调用栈）；
 // - credential-write-sites（D604）：账号凭据只在 dev/dedicatus/credentialWriters.mjs 登记过的函数里写；
-// - restricted-apis（D312、D445、D508、D606、D607、D608、D609）：某些 API 只在 dev/dedicatus/restrictedApis.mjs 登记过的地方用；
-// - registered-sites（D120、D121、D442）：某些写法只在 dev/dedicatus/registeredSites.mjs 登记过的函数里出现；
+// - restricted-apis（D112、D124、D131、D312、D445–D447、D508、D605–D609、D612、D614）：某些 API 只在 dev/dedicatus/restrictedApis.mjs 登记过的地方用；
+// - registered-sites（D120、D121、D310、D442、D514）：某些写法只在 dev/dedicatus/registeredSites.mjs 登记过的函数里出现；
+// - preload-window-isolation（D605）：带 preload 的窗口建好后要过 isolateFirstPartyWindow；
 // - window-rebuild-handoff（D610）、stale-after-await（D311）、error-text-in-ui（D444）、hot-callback-state（D440）、
 //   effect-cleanup（D441）、ui-literal-text（D443）：各自的说明见规则定义处。
 
@@ -394,6 +395,158 @@ const registeredSites = {
             }
         }
         return visitors;
+    },
+};
+
+/** 一个函数自己的函数体里（不进里层的函数）满足条件的节点。 */
+const ownNodes = (sourceCode, fn, matches) => {
+    const found = [];
+    const visit = node => {
+        if (matches(node)) found.push(node);
+        if (/Function/.test(node.type) && node !== fn) return;
+        for (const key of sourceCode.visitorKeys[node.type] ?? []) {
+            const child = node[key];
+            if (Array.isArray(child)) child.forEach(item => item && visit(item));
+            else if (child) visit(child);
+        }
+    };
+    visit(fn);
+    return found;
+};
+
+const OPAQUE = Symbol('opaque');
+
+/**
+ * 对象字面量里一个键最后写的是什么：那条 Property；确定没有写时 null；看不出来时 OPAQUE（键是算出来的、展开的不是
+ * 对象字面量）。展开认对象字面量、三元和 `&&` / `||` / `??` 的各支。
+ */
+const staticProperty = (object, name) => {
+    const fromSpread = argument => {
+        if (argument.type === 'ObjectExpression') return staticProperty(argument, name);
+        const branches = argument.type === 'ConditionalExpression' ? [argument.consequent, argument.alternate]
+            : argument.type === 'LogicalExpression' ? (argument.operator === '&&' ? [argument.right] : [argument.left, argument.right])
+                : null;
+        if (!branches) return OPAQUE;
+        const results = branches.map(fromSpread);
+        return results.includes(OPAQUE) ? OPAQUE : results.find(Boolean) ?? null;
+    };
+    for (const property of [...object.properties].reverse()) {
+        if (property.type === 'SpreadElement') {
+            const result = fromSpread(property.argument);
+            if (result) return result;
+            continue;
+        }
+        const key = property.computed && property.key.type !== 'Literal' ? OPAQUE : property.key.name ?? property.key.value;
+        if (key === OPAQUE) return OPAQUE;
+        if (key === name) return property;
+    }
+    return null;
+};
+
+const memberName = node => (node.type === 'Identifier' ? node.name
+    : node.type === 'MemberExpression' ? (node.computed ? (node.property.type === 'Literal' ? node.property.value : undefined) : node.property.name)
+        : undefined);
+
+const isInlineFunction = node => node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
+
+/**
+ * D605：`any` 级别的 IPC 通道之所以只有第一方窗口调得到，是因为带 preload 的窗口开不出别的窗口（window.open、
+ * target="_blank"、中键点链接开出来的会继承 preload），也导航不到应用以外的页面。查三件事：
+ * - `new BrowserWindow(…)`（`new electron.BrowserWindow(…)` 也算）的选项和 webPreferences 要内联写成对象字面量，
+ *   否则看不出带不带 preload；
+ * - webPreferences 里写了 preload 的，窗口要赋给一个变量，这个变量要作为实参交给隔离函数（按变量的引用找，
+ *   所以两个窗口各要各的一次）；
+ * - 隔离函数自己：setWindowOpenHandler 的回调内联写，每个 return（或箭头函数的表达式体）都是 `{ action: 'deny' }`，
+ *   return 之前可以先做别的（把地址交给系统浏览器）；`.on('will-navigate', …)` 的处理函数内联写，函数体里（不算
+ *   里层函数）要对第一个参数调 `.preventDefault()`。main.cjs 是“应用自己的页面放行、别的才 preventDefault”，
+ *   所以只要求有这次调用，不要求每条路径都走到——判断放行条件对不对不归这条规则。
+ */
+const preloadWindowIsolation = {
+    meta: {
+        type: 'problem',
+        docs: { description: '带 preload 的窗口建好后要隔离（D605）' },
+        schema: [{ type: 'object', properties: { isolate: { type: 'string' } }, additionalProperties: false }],
+        messages: {
+            notIsolated: 'D605：带 preload 的窗口建好后要调 {{isolate}}({{name}})：否则它开出来的窗口会继承 preload，any 级别的 IPC 通道就不只有第一方窗口调得到了。',
+            unnamed: 'D605：带 preload 的窗口要先赋给一个变量，再调 {{isolate}}(变量)：别的写法看不出这个窗口有没有隔离。',
+            opaque: 'D605：new BrowserWindow 的选项和 webPreferences 要内联写成对象字面量：否则看不出窗口带不带 preload。',
+            weakened: 'D605：{{isolate}} 要拒掉 window.open（setWindowOpenHandler）并拦住导航（will-navigate）：{{missing}}。',
+        },
+    },
+    create(context) {
+        const isolate = context.options[0]?.isolate ?? 'isolateFirstPartyWindow';
+        const sourceCode = context.sourceCode;
+        const isCallOf = (node, method) => node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && memberName(node.callee) === method;
+        const deniesWindow = node => {
+            if (node?.type !== 'ObjectExpression') return false;
+            const action = staticProperty(node, 'action');
+            return Boolean(action) && action !== OPAQUE && action.value.type === 'Literal' && action.value.value === 'deny';
+        };
+        const openHandlerProblem = call => {
+            const handler = call.arguments[0];
+            if (!isInlineFunction(handler)) return 'setWindowOpenHandler 的回调要内联写';
+            const returned = handler.body.type === 'BlockStatement'
+                ? ownNodes(sourceCode, handler, child => child.type === 'ReturnStatement').map(statement => statement.argument)
+                : [handler.body];
+            return returned.length > 0 && returned.every(deniesWindow) ? null : "setWindowOpenHandler 的回调每个 return 都要是 { action: 'deny' }";
+        };
+        const navigateProblem = call => {
+            const handler = call.arguments[1];
+            const event = handler?.params?.[0];
+            if (!isInlineFunction(handler) || event?.type !== 'Identifier') return 'will-navigate 的处理函数要内联写、第一个参数是事件';
+            const prevents = ownNodes(sourceCode, handler, child => isCallOf(child, 'preventDefault')
+                && child.callee.object.type === 'Identifier' && child.callee.object.name === event.name);
+            return prevents.length > 0 ? null : `will-navigate 的处理函数要调 ${event.name}.preventDefault()`;
+        };
+        const checkIsolateBody = (node, name) => {
+            if (name !== isolate) return;
+            const openHandlers = ownNodes(sourceCode, node, child => isCallOf(child, 'setWindowOpenHandler'));
+            const navigations = ownNodes(sourceCode, node, child => (isCallOf(child, 'on') || isCallOf(child, 'addListener'))
+                && child.arguments[0]?.type === 'Literal' && child.arguments[0].value === 'will-navigate');
+            const missing = [
+                openHandlers.length === 0 ? '缺了 setWindowOpenHandler' : null,
+                ...openHandlers.map(openHandlerProblem),
+                navigations.length === 0 ? "缺了 .on('will-navigate', …)" : null,
+                ...navigations.map(navigateProblem),
+            ].filter(Boolean);
+            if (missing.length > 0) context.report({ node, messageId: 'weakened', data: { isolate, missing: [...new Set(missing)].join('；') } });
+        };
+        /** 带不带 preload：true、false，看不出来时 OPAQUE。 */
+        const hasPreload = options => {
+            if (!options) return false;
+            if (options.type !== 'ObjectExpression') return OPAQUE;
+            const webPreferences = staticProperty(options, 'webPreferences');
+            if (!webPreferences || webPreferences === OPAQUE) return webPreferences === OPAQUE ? OPAQUE : false;
+            if (webPreferences.value.type !== 'ObjectExpression') return OPAQUE;
+            const preload = staticProperty(webPreferences.value, 'preload');
+            return preload === OPAQUE ? OPAQUE : Boolean(preload);
+        };
+        return {
+            FunctionDeclaration(node) { checkIsolateBody(node, node.id?.name); },
+            VariableDeclarator(node) {
+                if (node.id.type === 'Identifier' && node.init && /Function/.test(node.init.type)) checkIsolateBody(node.init, node.id.name);
+            },
+            NewExpression(node) {
+                if (memberName(node.callee) !== 'BrowserWindow') return;
+                const preload = hasPreload(node.arguments[0]);
+                if (preload === OPAQUE) context.report({ node, messageId: 'opaque' });
+                if (preload !== true) return;
+                const parent = node.parent;
+                const target = parent.type === 'VariableDeclarator' && parent.init === node ? parent.id
+                    : parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === node ? parent.left : null;
+                if (target?.type !== 'Identifier') {
+                    context.report({ node, messageId: 'unnamed', data: { isolate } });
+                    return;
+                }
+                const references = findVariable(sourceCode, node, target.name)?.references ?? [];
+                const isolated = references.some(({ identifier }) => {
+                    const call = identifier.parent;
+                    return call.type === 'CallExpression' && call.callee.type === 'Identifier' && call.callee.name === isolate
+                        && call.arguments.includes(identifier);
+                });
+                if (!isolated) context.report({ node, messageId: 'notIsolated', data: { isolate, name: target.name } });
+            },
+        };
     },
 };
 
@@ -995,7 +1148,7 @@ const ADDRESS = /^(?:[a-z][\w+.-]*:\/\/\S+|(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * D443：JSX 文本和 title、aria-label、placeholder、alt 里的字面文字尽量走 i18n（t()），三份语言文件一起加（AGENTS.md）。
+ * D443：JSX 文本和 title、aria-label、placeholder、alt 里的字面文字尽量走 i18n（t()），每个语言文件一起加（AGENTS.md）。
  * warning，不阻断。品牌名、产品名、单位写进 allow：文字里去掉它们以后不剩别的字才算没问题（`OpenSubsonic (` 也认）。
  */
 const uiLiteralText = {
@@ -1003,7 +1156,7 @@ const uiLiteralText = {
         type: 'suggestion',
         docs: { description: '界面文字走 i18n（D443）' },
         schema: [{ type: 'object', properties: { allow: { type: 'array', items: { type: 'string' } } }, additionalProperties: false }],
-        messages: { literal: 'D443：界面文字“{{text}}”写死在代码里：最好走 t()，en、zh-CN、in 三份语言文件一起加。' },
+        messages: { literal: 'D443：界面文字“{{text}}”写死在代码里：最好走 t()，src/i18n/locales 下每个语言文件一起加。' },
     },
     create(context) {
         const allowed = [...(context.options[0]?.allow ?? [])].sort((a, b) => b.length - a.length);
@@ -1034,6 +1187,7 @@ export default {
         'credential-write-sites': credentialWriteSites,
         'restricted-apis': restrictedApis,
         'registered-sites': registeredSites,
+        'preload-window-isolation': preloadWindowIsolation,
         'window-rebuild-handoff': windowRebuildHandoff,
         'error-text-in-ui': errorTextInUi,
         'stale-after-await': staleAfterAwait,

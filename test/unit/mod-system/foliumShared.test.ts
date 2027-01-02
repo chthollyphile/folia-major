@@ -79,19 +79,69 @@ describe('the copies of what foliumShared.json holds', () => {
         onSourcesStopping: 'fSourcesStopping',
     };
 
-    it('each preload method of the mods bridge uses the channel of its own key, and every channel has its method', () => {
+    // The preload script runs here with a stand-in for `electron`: what it hands to exposeInMainWorld is the bridge
+    // the page gets, and every ipcRenderer call is noted with its channel.
+    const runPreload = () => {
+        const channels: string[] = [];
+        const ipcRenderer = new Proxy({}, {
+            get: () => (channel: unknown) => {
+                if (typeof channel === 'string') channels.push(channel);
+                return Promise.resolve(undefined);
+            },
+        });
+        // Whatever else the script asks of electron or of the process: callable, and every member is the same again.
+        const anything: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : anything), apply: () => anything });
+        const exposed: Record<string, unknown> = {};
+        const electron = {
+            contextBridge: { exposeInMainWorld: (name: string, api: unknown) => { exposed[name] = api; } },
+            ipcRenderer,
+            webFrame: anything,
+            webUtils: anything,
+        };
         const preload = fs.readFileSync(path.join(root, 'electron/preload.cjs'), 'utf8');
-        const bridge = /^ {4}mods: \{\n([\s\S]*?)^ {4}\},$/m.exec(preload)?.[1] ?? '';
-        // One method per `        name: (` line, up to the next one.
-        const methods = Array.from(bridge.matchAll(/^ {8}(\w+): \([\s\S]*?(?=^ {8}\w+: \(|(?![\s\S]))/gm), (match) => ({
-            name: match[1],
-            channels: [...new Set(Array.from(match[0].matchAll(/'(folia-mods:[a-z-]+)'/g), (channel) => channel[1]))],
-        }));
-        expect(methods.map((method) => method.name)).toEqual(Object.keys(CHANNEL_KEY_OF_METHOD));
-        methods.forEach((method) => expect(method.channels, method.name).toEqual([shared.channels[CHANNEL_KEY_OF_METHOD[method.name]]]));
+        new Function('require', 'process', preload)(
+            (id: string) => {
+                if (id !== 'electron') throw new Error(`the sandboxed preload cannot require ${id}`);
+                return electron;
+            },
+            { platform: 'linux', env: {}, pid: 1 },
+        );
+        channels.length = 0;
+        /** The channels one call of `method` uses. */
+        const channelsOf = (method: (...args: unknown[]) => unknown): string[] => {
+            channels.length = 0;
+            try {
+                void Promise.resolve(method(() => undefined)).catch(() => undefined);
+            } catch {
+                // A method that needs real arguments stops after (or before) its ipc call; what it reached is noted.
+            }
+            return [...new Set(channels)];
+        };
+        return { bridge: exposed.electron as Record<string, unknown>, channelsOf };
+    };
+
+    it('each preload method of the mods bridge uses the channel of its own key, and every channel has its method', () => {
+        const { bridge, channelsOf } = runPreload();
+        const mods = bridge.mods as Record<string, (...args: unknown[]) => unknown>;
+        expect(Object.keys(mods)).toEqual(Object.keys(CHANNEL_KEY_OF_METHOD));
+        for (const [name, method] of Object.entries(mods)) {
+            expect(channelsOf(method), name).toEqual([shared.channels[CHANNEL_KEY_OF_METHOD[name]]]);
+        }
         expect(Object.values(CHANNEL_KEY_OF_METHOD).sort()).toEqual(Object.keys(shared.channels).sort());
-        // And nothing outside the mods bridge uses a mods channel.
-        expect(preload.replace(bridge, '')).not.toMatch(/folia-mods:/);
+    });
+
+    it('nothing outside the mods bridge uses a mods channel', () => {
+        const { bridge, channelsOf } = runPreload();
+        const visit = (value: unknown, where: string) => {
+            if (typeof value === 'function') {
+                expect(channelsOf(value as (...args: unknown[]) => unknown).filter(channel => channel.startsWith('folia-mods:')), where).toEqual([]);
+            } else if (value && typeof value === 'object') {
+                for (const [key, member] of Object.entries(value)) visit(member, `${where}.${key}`);
+            }
+        };
+        for (const [key, member] of Object.entries(bridge)) {
+            if (key !== 'mods') visit(member, key);
+        }
     });
 });
 

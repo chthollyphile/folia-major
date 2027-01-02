@@ -14,6 +14,7 @@ const COMMANDS = {
     pr: { file: '../src/pr.mjs', what: '开 PR、合并（只进集成分支）' },
     setup: { file: '../src/setup.mjs', what: '按适配层准备一个工作 worktree（装依赖等）' },
     compass: { file: '../src/compass.mjs', what: '本机网页：看运行和认领、划范围、看历史（只写范围文件）' },
+    aeolian: { file: '../src/aeolian/daemon.mjs', what: 'Aeolian：常驻处理维护者打了 aeolian 标签的 issue（回复、关闭）' },
 };
 
 const HELP = ['--help', '-h'];

@@ -34,7 +34,6 @@ const LyricsTimelineModal: React.FC<LyricsTimelineModalProps> = ({
     isDaylight
 }) => {
     const { t } = useTranslation();
-    // const isDaylight = theme?.name === 'Daylight Default'; // Deprecated, passed as prop
     const glassBg = isDaylight ? 'bg-white/70' : 'bg-black/40';
     const borderColor = isDaylight ? 'border-black/5' : 'border-white/10';
 
@@ -93,14 +92,12 @@ const LyricsTimelineModal: React.FC<LyricsTimelineModalProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, onClose]);
 
-    // Handle user scroll
     const handleScroll = () => {
         if (isAutoScrolling.current) {
             return;
         }
         setIsUserScrolling(true);
 
-        // Clear existing timeout
         if (userScrollTimeoutRef.current) {
             clearTimeout(userScrollTimeoutRef.current);
         }
@@ -116,7 +113,6 @@ const LyricsTimelineModal: React.FC<LyricsTimelineModalProps> = ({
         if (isUserScrolling) return;
 
         if (activeItemRef.current && scrollContainerRef.current && activeLineIndex !== -1) {
-            // Clear any existing timeout
             if (scrollTimeoutRef.current) {
                 clearTimeout(scrollTimeoutRef.current);
             }
@@ -147,7 +143,6 @@ const LyricsTimelineModal: React.FC<LyricsTimelineModalProps> = ({
             }
         }
 
-        // Cleanup
         return () => {
             if (scrollTimeoutRef.current) {
                 clearTimeout(scrollTimeoutRef.current);

@@ -24,7 +24,7 @@ type UseSongThemeAutoGenerationParams = {
 
     enabled: boolean;
     isLyricsLoading: boolean;
-    // 'cover' generates from the artwork alone, so it does not wait for a lyric prompt source.
+    // Only the remote provider requires a lyric prompt after lyric loading settles.
     themeGenerationSource: ThemeGenerationSource;
     generateAITheme: GenerateAITheme;
 };
@@ -40,13 +40,16 @@ export function useSongThemeAutoGeneration({
     const currentSong = usePlaybackStore(state => state.currentSong);
     const lyrics = usePlaybackStore(state => state.lyrics);
 
-    const requiresPromptSource = themeGenerationSource !== 'cover';
+    const requiresPromptSource = themeGenerationSource === 'ai';
     const latestSongKeyRef = useRef<string | null>(null);
     const latestEnabledRef = useRef(enabled);
     const latestGenerationInputRef = useRef({ currentSong, lyrics });
     const attemptedSongKeysRef = useRef(new Set<string>());
     const generateAIThemeRef = useRef(generateAITheme);
     const songKey = getSongThemeAutoGenerationKey(currentSong);
+    // The early onDone releases audio while the optional best-match search is still running.
+    const awaitingMatch = usePlaybackStore(state => themeGenerationSource === 'fusion'
+        && state.pendingLyricMatch?.songKey === songKey);
     const hasPromptSource = currentSong
         ? hasSongThemePromptSource(currentSong, lyrics)
         : false;
@@ -78,7 +81,7 @@ export function useSongThemeAutoGeneration({
             enabled,
             currentSong: scheduledSong,
             lyrics: scheduledInput.lyrics,
-            isLyricsLoading,
+            isLyricsLoading: isLyricsLoading || awaitingMatch,
             hasAttempted: attemptedSongKeysRef.current.has(songKey),
             hasCachedTheme: false,
             requiresPromptSource,
@@ -126,7 +129,7 @@ export function useSongThemeAutoGeneration({
                 }
 
                 attemptedSongKeysRef.current.add(targetSongKey);
-                await generateAIThemeRef.current(latestInput.lyrics, latestSong, {
+                const result = await generateAIThemeRef.current(latestInput.lyrics, latestSong, {
                     source: 'auto',
                     shouldApply: () => isSongThemeGenerationStillCurrent({
                         latestSongKey: latestSongKeyRef.current,
@@ -134,6 +137,9 @@ export function useSongThemeAutoGeneration({
                         enabled: latestEnabledRef.current,
                     }),
                 });
+                if (themeGenerationSource === 'fusion' && result.status === 'failed') {
+                    attemptedSongKeysRef.current.delete(targetSongKey);
+                }
             })();
         }, AUTO_GENERATE_DELAY_MS);
 
@@ -141,5 +147,5 @@ export function useSongThemeAutoGeneration({
             cancelled = true;
             window.clearTimeout(timeoutId);
         };
-    }, [enabled, hasPromptSource, isLyricsLoading, requiresPromptSource, songKey]);
+    }, [enabled, hasPromptSource, isLyricsLoading, awaitingMatch, requiresPromptSource, songKey, themeGenerationSource]);
 }

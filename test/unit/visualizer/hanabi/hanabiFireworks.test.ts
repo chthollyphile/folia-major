@@ -1,4 +1,5 @@
 // Copyright (c) 2026 chthollyphile
+import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import type { BurstEvent, BurstKind, BurstSpec, HanabiPalette, HanabiTextures, LaunchEvent, PixiModule } from '@/components/visualizer/hanabi/types';
 import {
@@ -230,8 +231,8 @@ describe('hanabi 环境层的纵向循环', () => {
                 let prev = parallaxY(y0, 0, parallax, 0, height, margin);
                 for (let rise = 3; rise < 20000; rise += 3) {
                     const y = parallaxY(y0, rise, parallax, -rise * 0.01, height, margin);
-                    expect(y).toBeGreaterThanOrEqual(-margin);
-                    expect(y).toBeLessThan(height + margin);
+                    // 每一帧都检查上下界，不在十万次循环里反复创建匹配器。
+                    assert(y >= -margin && y < height + margin);
                     const step = 3 * parallax - 0.03;
                     if (Math.abs(y - prev - step) > 1e-6) {
                         // 换位：前后两个位置都在画面之外。

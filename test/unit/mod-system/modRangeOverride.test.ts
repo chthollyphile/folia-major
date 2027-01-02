@@ -11,7 +11,8 @@ import {
 // Folium 2.1 (the mod market plan, B4): a mod whose `folia` range only ran out above stops at 'host-range-expired'
 // instead of 'host-version-mismatch', and loads once the user lets it through in a native dialog. The approval is
 // bound to the files, so new files ask again; a range the host is too old for is never let through. Uninstalling
-// (B1) moves a user-folder mod to the trash after a native confirmation and touches nothing else.
+// (B1) takes a user-folder mod's folder out of the mods folder after a native confirmation (to the trash, deleted
+// where there is none: modSystemUninstall.test.ts) and touches nothing else.
 
 const require = createRequire(import.meta.url);
 const { classifyHostRange } = require('../../../electron/modSystem/manifest.cjs') as { classifyHostRange: (version: string | null, range: string) => string };

@@ -1,6 +1,7 @@
+import { colorsOf } from '../lyricColorScope';
 import { layoutWithLines, prepareWithSegments } from '@chenglou/pretext';
 import 'pixi.js/advanced-blend-modes';
-import type { Theme } from '../../../types';
+import type { Line, Theme } from '../../../types';
 import { resolveGlowColorStrength } from '../../../utils/colorMix';
 import { buildSonnetGlyphLayout } from './sonnetGlyphLayout';
 import { resolveSonnetSegmentDepth, resolveSonnetSegmentNormalOffset } from './sonnetMotion';
@@ -75,6 +76,7 @@ export interface SegmentView {
 }
 
 interface SonnetTextViewOptions {
+    sourceLine?: Line;
     segment: SonnetSemanticSegment;
     placement: SonnetTypographyPlacement;
     segmentIndex: number;
@@ -129,15 +131,11 @@ export const buildSonnetTextView = (
     );
     placement.x += normalOffset.x;
     placement.y += normalOffset.y;
-    const isKeyword = options.theme.wordColors?.find(w => w.word.toLowerCase() === segment.text.toLowerCase());
-
-    // The main body of the text remains the primary color
+    const index = colorsOf(options.theme.wordColors);
+    const keyword = index ? undefined
+        : options.theme.wordColors?.find(w => w.word.toLowerCase() === segment.text.toLowerCase())?.color;
     const bodyColor = options.theme.primaryColor;
-
-    // The glow and decoration edges use keyword colors, or accent colors for support text
-    const glowColor = isKeyword
-        ? isKeyword.color
-        : (isSonnetEmphasisRole(placement.role) ? options.theme.primaryColor : options.theme.accentColor);
+    const fallbackGlow = keyword ?? (isSonnetEmphasisRole(placement.role) ? options.theme.primaryColor : options.theme.accentColor);
 
     const isDecoration = placement.role === 'decoration';
     const renderWeight = resolveSonnetRoleFontWeight(options.fontWeight, placement.role);
@@ -151,42 +149,47 @@ export const buildSonnetTextView = (
 
     const hasGlow = options.glowEnabled && !isDecoration;
     const glowBlur = Math.max(12, fontSize * 0.18);
-    let glowStrength = 0;
-    if (hasGlow) {
-        const glowRgb = pixi.Color.shared.setValue(glowColor);
-        glowStrength = resolveGlowColorStrength(glowRgb.red * 255, glowRgb.green * 255, glowRgb.blue * 255);
-    }
-    const baseDropShadow = glowStrength > 0 ? {
-        color: glowColor,
-        alpha: 0.8 * glowStrength,
-        blur: glowBlur,
-        distance: 0,
-    } : undefined;
-
-    const style = new TextStyle({
-        fontFamily: options.fontFamily,
-        fontWeight: String(renderWeight) as import('pixi.js').TextStyleFontWeight,
-        fontSize,
-        fill: (isDecoration ? 'transparent' : bodyColor),
-        stroke: isDecoration ? { color: glowColor, width: Math.max(1, Math.min(8, fontSize * 0.006)) } : undefined,
-        align: 'center',
-        dropShadow: baseDropShadow,
-        // Keep the glyph bounds stable when only the glow color becomes dark.
-        padding: hasGlow ? Math.max(20, glowBlur * 2.5) : 0,
-    });
-
-    // Semi-hero echo ghosts: hollow (stroke-only) copies that split along the
-    // normal of the layout flow direction, fade in and vanish quickly. Peak alpha
-    // is kept low so they read as a faint afterimage, never competing with the core.
     const isSemiHero = placement.role === 'semi-hero';
-    const ghostStyle = isSemiHero ? new TextStyle({
-        fontFamily: options.fontFamily,
-        fontWeight: String(renderWeight) as import('pixi.js').TextStyleFontWeight,
-        fontSize,
-        fill: 'transparent',
-        stroke: { color: glowColor, width: Math.max(1, Math.min(8, fontSize * 0.006)) },
-        align: 'center',
-    }) : undefined;
+    const makeStyles = (glowColor: string) => {
+        let glowStrength = 0;
+        if (hasGlow) {
+            const glowRgb = pixi.Color.shared.setValue(glowColor);
+            glowStrength = resolveGlowColorStrength(glowRgb.red * 255, glowRgb.green * 255, glowRgb.blue * 255);
+        }
+        const baseDropShadow = glowStrength > 0 ? {
+            color: glowColor,
+            alpha: 0.8 * glowStrength,
+            blur: glowBlur,
+            distance: 0,
+        } : undefined;
+
+        const style = new TextStyle({
+            fontFamily: options.fontFamily,
+            fontWeight: String(renderWeight) as import('pixi.js').TextStyleFontWeight,
+            fontSize,
+            fill: (isDecoration ? 'transparent' : bodyColor),
+            stroke: isDecoration ? { color: glowColor, width: Math.max(1, Math.min(8, fontSize * 0.006)) } : undefined,
+            align: 'center',
+            dropShadow: baseDropShadow,
+            // Keep the glyph bounds stable when only the glow color becomes dark.
+            padding: hasGlow ? Math.max(20, glowBlur * 2.5) : 0,
+        });
+
+        // Semi-hero echo ghosts: hollow (stroke-only) copies that split along the
+        // normal of the layout flow direction, fade in and vanish quickly. Peak alpha
+        // is kept low so they read as a faint afterimage, never competing with the core.
+        const ghostStyle = isSemiHero ? new TextStyle({
+            fontFamily: options.fontFamily,
+            fontWeight: String(renderWeight) as import('pixi.js').TextStyleFontWeight,
+            fontSize,
+            fill: 'transparent',
+            stroke: { color: glowColor, width: Math.max(1, Math.min(8, fontSize * 0.006)) },
+            align: 'center',
+        }) : undefined;
+        return { style, ghostStyle };
+    };
+    const styles = new Map<string, ReturnType<typeof makeStyles>>();
+    let offset = segment.startOffset;
     // Normal of the flow direction in screen space, converted into wrapper-local
     // coordinates so the ghosts inherit the wrapper's rotation correctly.
     const ghostNormal = (() => {
@@ -253,6 +256,11 @@ export const buildSonnetTextView = (
             endTime: options.shotEndTime,
         },
     ).map(glyph => {
+        const glow = (index && options.sourceLine ? index.getColor(options.sourceLine, offset) : undefined) ?? fallbackGlow;
+        offset += glyph.char.length;
+        const pair = styles.get(glow) ?? makeStyles(glow);
+        styles.set(glow, pair);
+        const { style, ghostStyle } = pair;
         const display = new Text({ text: glyph.char, style });
         display.anchor.set(0.5);
         if (isDecoration) display.alpha = 0.2;

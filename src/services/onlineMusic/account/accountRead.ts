@@ -25,7 +25,7 @@ import { errorMessage } from '../../../utils/errorText';
 // one platform does differently is a member of its adapter (`OnlineAuthProvider`,
 // `OnlineLibraryProvider`).
 //
-// When it runs (omni is told by src/hooks/useAccountReads.ts and useOnlineProviderPlatform.ts):
+// When it runs (omni is told by src/hooks/useAccountReads.ts and providerAccountDeps.service.ts):
 // app start, a completed sign-in, a platform switch, the sync button. The playlists alone are read
 // again after a change made to one in Folia and when the home screen is entered.
 //

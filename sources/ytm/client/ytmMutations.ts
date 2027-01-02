@@ -26,11 +26,11 @@ export const ytmMutations: FoliumSourceMutations = {
     },
     // The album then shows under the albums of the account's YouTube Music library.
     async subscribeAlbum(id, subscribed) {
-        await requestYtm('list_save', { ...await ytmAlbumSaveParams(String(id)), saved: String(subscribed) });
+        await requestYtm('list_save', { ...await ytmAlbumSaveParams(id), saved: String(subscribed) });
     },
     // The playlist then shows among the playlists of the library.
     async subscribePlaylist(playlist, subscribed) {
-        await requestYtm('list_save', { id: String(typeof playlist === 'object' ? playlist.id : playlist), saved: String(subscribed) });
+        await requestYtm('list_save', { id: typeof playlist === 'object' ? playlist.id : playlist, saved: String(subscribed) });
     },
     // A song already in the playlist is not added a second time. Removing a song takes the row it
     // was read from, and the playlist's other rows of it stay; a song read without its row (as a
@@ -39,7 +39,7 @@ export const ytmMutations: FoliumSourceMutations = {
         if (typeof playlist === 'object' && !isOwnPlaylist(playlist)) {
             throw ytmError('unsupported', 'Playlist is not one of the account\'s own YouTube Music playlists');
         }
-        const id = String(typeof playlist === 'object' ? playlist.id : playlist);
+        const id = typeof playlist === 'object' ? playlist.id : playlist;
         const ids = tracks.map(songId);
         // The rows to remove, where the songs were read with them (`row.id`).
         const rows = tracks.map(track => (typeof track === 'object' && track.row?.id) || '');

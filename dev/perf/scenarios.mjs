@@ -33,6 +33,8 @@ const STYLES = [
     ['lumiere', '绘光', 'Pixi'],
     ['hanabi', '花火', 'Pixi'],
     ['machi', '町景', 'three.js'],
+    ['miro', '米偌', 'Canvas 2D'],
+    ['bit', '比特', 'WebGL2 + 2D 画布 + DOM'],
     ['nebbia', '雾笺', 'WebGL2 + 2D 画布'],
     ['metaphor', '隐喻', 'three.js'],
     ['cadenza', 'Mindscape', 'DOM + 2D 画布'],
@@ -45,6 +47,7 @@ const STYLES = [
     ['cappella', 'Cappella', 'DOM'],
     ['diorama', '镜台', 'three.js'],
     ['still', 'Still', 'DOM，不画背景'],
+    ['tune', '调谐', 'Pixi'],
 ];
 
 const style = ([id, name, drawsWith]) => ({

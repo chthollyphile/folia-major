@@ -147,6 +147,7 @@ export const PolaroidCardArtists: React.FC<{
                 return (
                     <span
                         key={`${artist.id ?? 'artist'}-${idx}-${artist.name}`}
+                        data-grid-card-link=""
                         onClick={(e) => {
                             e.stopPropagation();
                             if (canOpenArtist && artistTargetId !== undefined) {

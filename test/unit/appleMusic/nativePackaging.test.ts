@@ -73,7 +73,7 @@ describe('Apple Music native delivery', () => {
     });
     it('leaves the companion out of a package without the Apple Music source', async () => {
         const { bundledSourcesConfig } = await import('../../../build/bundledSources.mjs');
-        const config = bundledSourcesConfig({ bundled: 'netease' });
+        const config = bundledSourcesConfig({ bundled: 'kugou' });
         expect(config.win.extraResources).toEqual([]);
         expect(config.mac.extraResources).toEqual([]);
     });

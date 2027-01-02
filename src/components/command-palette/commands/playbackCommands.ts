@@ -1,5 +1,5 @@
 import { PlayerState } from '../../../types';
-import { Heart, ListX, Pause, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Heart, ListX, Pause, Pencil, Piano, Play, Repeat, Search, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { executeModeCommand } from './executeModeCommand';
 import { queueCommand } from './queueCommand';
 import { volumeCommand } from './volumeCommand';
@@ -213,9 +213,10 @@ export const playbackCommands: CommandPaletteCommand[] = [
         id: 'playback-auto-match-best-lyric',
         executeShortcut: 'a',
         group: 'playback',
-        title: 'Match best lyrics',
+        // 「自动」写进标题，和打开匹配窗口的「为当前歌曲匹配歌词」分开。
+        title: 'Auto-match best lyrics',
         description: 'Run automatic best lyric matching for the current song',
-        keywords: ['best lyrics', 'auto match lyrics', '最佳歌词', '匹配最佳歌词', '自动匹配歌词'],
+        keywords: ['best lyrics', 'auto match lyrics', '最佳歌词', '匹配最佳歌词', '自动匹配最佳歌词', '自动匹配歌词'],
         execute: (_input, context) => context.playback.runAutoMatchBestLyric(),
     },
     {
@@ -228,5 +229,42 @@ export const playbackCommands: CommandPaletteCommand[] = [
         keywords: ['instrumental', 'pure music', 'no lyrics', '纯音乐', '标记纯音乐', '取消纯音乐', '无歌词'],
         icon: Piano,
         execute: (_input, context) => context.playback.toggleCurrentSongPureMusicMark(),
-    }
+    },
+    defineCommand({
+        id: 'playback-match-lyrics',
+        // 与播放面板来源页的「匹配歌词」按钮打开同一个窗口、问同一个问题（openLyricMatch 自己也按它拦）。
+        // 不给 executeShortcut：它只是打开一个要接着操作的窗口，搜到再回车就够了。
+        isAvailable: context => (context ? context.playback.canOpenLyricMatch : true),
+        group: 'playback',
+        title: 'Match lyrics for current song',
+        description: 'Open the lyric match window of the current song to search each lyric source and save the one you pick',
+        keywords: ['match lyrics', 'search lyrics', 'lyric match window', '匹配歌词', '搜索歌词', '换歌词', '歌词匹配窗口'],
+        icon: Search,
+        execute: (_input, context) => context.playback.openLyricMatch(),
+    }),
+    defineCommand({
+        id: 'playback-edit-local-song-info',
+        // 与播放面板封面页的铅笔、本地页的「匹配元数据」同一个窗口、同一个判断（getEditableLocalSongId）。标题跟窗口
+        // 叫「匹配元数据」，关键词留着「编辑歌曲信息」，按旧叫法也搜得到。
+        isAvailable: context => (context ? context.playback.canEditCurrentLocalSong : true),
+        group: 'playback',
+        title: 'Match metadata for current song',
+        description: 'Open the metadata match window of the current local song to change its title, artists, album or cover',
+        keywords: ['edit song info', 'edit metadata', 'match metadata', '编辑歌曲信息', '修改元数据', '匹配元数据'],
+        icon: Pencil,
+        execute: (_input, context) => context.playback.openCurrentLocalSongEditor(),
+    }),
+    defineCommand({
+        id: 'playback-restore-file-metadata',
+        // 与本地文件页的「还原为文件元数据」按钮读同一个答案（localSongEdit.ts 的小 store：正在放的本地歌有没有
+        // 可还原的字段），按下时现读，不用建上下文时的快照。不弹确认：只撤自动匹配写的字段，手动改的不动，
+        // 想要回来可以再匹配。也不给 executeShortcut：改的是曲库数据，误按一个前缀键不该悄悄改掉。
+        isAvailable: context => (context ? context.playback.canRestoreCurrentLocalSong() : true),
+        group: 'playback',
+        title: 'Restore current song to file metadata',
+        description: 'Put back the title, artists, album and cover from the file where automatic matching changed them; manual edits stay',
+        keywords: ['restore metadata', 'file metadata', 'undo auto match', 'file tags', '还原元数据', '文件元数据', '撤销自动匹配', '文件标签'],
+        icon: Undo2,
+        execute: (_input, context) => context.playback.restoreCurrentLocalSongToFileMetadata(),
+    }),
 ];

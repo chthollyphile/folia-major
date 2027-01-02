@@ -43,7 +43,7 @@ const LYRIC_LINES: MockLyricLine[] = [
     { start: 24, words: ['Then ', 'let ', 'it ', 'fade ', 'away'], translation: '然后让它慢慢淡去' },
     { start: 28, words: ['ひとつ', 'ふたつ', 'みっつ', 'よっつ'] },
     { start: 40, words: ['Second ', 'verse, ', 'same ', 'old ', 'clock'], translation: '第二段，还是那只钟' },
-    { start: 44, words: ['Faster ', 'words ', 'pile ', 'up ', 'and ', 'run ', 'and ', 'stop'], span: 2 },
+    { start: 44, words: ['Faster ', 'words ', 'pile ', 'up ', 'and ', 'run ', 'and ', 'stop'], translation: '词句越叠越快，奔涌而来，又戛然而止', span: 2 },
     { start: 48, words: ['夜', 'が', '明', 'け', 'る', 'ま', 'で'], translation: '直到天亮' },
     { start: 52, words: ['最后', '一句', '慢慢', '地', '落下'] },
     { start: 56, words: ['Folia ', 'mock ', 'song, ', 'the ', 'end'], translation: 'Folia 测试歌曲，完' },

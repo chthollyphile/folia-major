@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { SongResult } from '../../types';
 import type { OmniPlaybackReport, OmniProviderId } from '../../types/onlineMusic';
 import { getPlaybackSourceRef } from '../../utils/appPlaybackGuards';
@@ -47,6 +48,17 @@ type Accounts = ReturnType<typeof useOnlineProviderAccountStore.getState>['accou
 export const getPlaybackReportProviderIds = (): OmniProviderId[] => omni.getProviderSummaries()
     .filter(provider => provider.availability.configured && omni.getProviderCapabilities(provider.providerId).playbackReports)
     .map(provider => provider.providerId);
+
+/**
+ * Whether any source takes listening reports now (plan §7.1: a feature no source offers is hidden, not shown greyed
+ * out). The settings row, the settings search and the palette's commands for the setting ask this.
+ */
+export const isPlaybackReportOffered = (): boolean => getPlaybackReportProviderIds().length > 0;
+
+/** The same answer for a component: it follows sources registering, going away and being switched. */
+const subscribeProviders = (listener: () => void) => omni.subscribeProviders(listener);
+
+export const usePlaybackReportOffered = (): boolean => useSyncExternalStore(subscribeProviders, isPlaybackReportOffered);
 
 // With a song, only the song's own provider is asked.
 const isReadyIn = (accounts: Accounts, song?: SongResult): boolean => {

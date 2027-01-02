@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp, svgDataUrl } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp, svgDataUrl } from './helpers/appFixtures';
 
 // test/ui/collectionOpenTransition.spec.ts
 // The whole app with the open transition switched on: what a click on a home card does to the
@@ -33,7 +33,7 @@ type Frame = {
 };
 
 const bootHome = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'logged-in', preserveNativeMediaQueries: true });
+    await installBaseState(page, { kugouMode: 'logged-in', preserveNativeMediaQueries: true });
     await page.addInitScript(() => {
         // The base state reduces every motion surface, for still screenshots; this one is the subject.
         localStorage.removeItem('reduce_motion_collectionMorph');
@@ -53,19 +53,22 @@ const bootHome = async (page: Page) => {
             ),
         });
     });
-    await mockNeteaseApi(page, 'logged-in');
-    await page.route('**/__mock_netease__/user/cloud?*', route => route.fulfill({ json: { count: 0, songs: [] } }));
+    await mockKugouApi(page);
     // The shared mock gives a playlist no tracks; a page with no card has none to fly back.
-    await page.route('**/__mock_netease__/playlist/track/all?*', route => route.fulfill({
+    await page.route('**/__mock_kugou__/playlist/track/all?*', route => route.fulfill({
         json: {
-            songs: Array.from({ length: 9 }, (_, index) => ({
-                id: 8000 + index,
-                name: `Track ${index + 1}`,
-                ar: [{ id: 21, name: 'Fixture Artist' }],
-                al: { id: 201, name: 'Fixture Album', picUrl: svgDataUrl(`T${index + 1}`, '#0f766e') },
-                dt: 180000,
-            })),
-            privileges: [],
+            status: 1,
+            error_code: 0,
+            data: {
+                songs: Array.from({ length: 9 }, (_, index) => ({
+                    hash: `FIXTURETRACK${index + 1}`,
+                    name: `Track ${index + 1}`,
+                    singerinfo: [{ id: 21, name: 'Fixture Artist' }],
+                    albuminfo: { album_id: 201, name: 'Fixture Album' },
+                    cover: svgDataUrl(`T${index + 1}`, '#0f766e'),
+                    timelen: 180000,
+                })),
+            },
         },
     }));
     await openApp(page);

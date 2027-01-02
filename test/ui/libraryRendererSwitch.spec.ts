@@ -3,7 +3,7 @@ import {
     installBaseState,
     localImportFixture,
     mockNavidromeApi,
-    mockNeteaseApi,
+    mockKugouApi,
     NAVIDROME_SERVER,
     navidromeFixtures,
     openApp,
@@ -28,8 +28,8 @@ const layerOf = (page: Page, renderer: 'grid' | 'tui' | 'bravais') => (
 );
 
 const openAllSongs = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
+    await mockKugouApi(page);
     await openApp(page);
 
     await page.getByRole('button', { name: 'Folder' }).last().click();
@@ -44,8 +44,8 @@ const openAllSongs = async (page: Page) => {
 
 /** 导入本地曲库，停在网格首页的本地页签上（还没打开任何集合）。 */
 const openLocalHome = async (page: Page) => {
-    await installBaseState(page, { neteaseMode: 'guest', localImportFixture });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest', localImportFixture });
+    await mockKugouApi(page);
     await openApp(page);
 
     await page.getByRole('button', { name: 'Folder' }).last().click();
@@ -129,8 +129,8 @@ test('the DEV switch moves the open collection into the bravais wall and back, a
 });
 
 test('grid to TUI and back preserves the playing queue and current song identities', async ({ page }) => {
-    await installBaseState(page, { neteaseMode: 'logged-in', navidromeEnabled: true });
-    await mockNeteaseApi(page, 'logged-in');
+    await installBaseState(page, { kugouMode: 'logged-in', navidromeEnabled: true });
+    await mockKugouApi(page);
     await mockNavidromeApi(page);
     // 服务器歌词由真实 loader 解析；避免这条身份回归走在线自动匹配与外部请求。
     await page.route(`${NAVIDROME_SERVER}/rest/getLyrics?**`, route => route.fulfill({
@@ -286,8 +286,8 @@ test('Ctrl+Enter in the TUI plays the whole scope through the real playback port
 // 真实应用里 TUI 的变更：Navidrome 歌单里按 Delete，经真实的变更端口（navidromeApi.updatePlaylist）
 // 发出按原始下标的删除，TUI 立即少一行、焦点落到下一行。歌单内容与删除由这里的路由应答（其余端点仍走 mockNavidromeApi）。
 test('Delete in the TUI removes a Navidrome playlist entry through the real mutation port', async ({ page }) => {
-    await installBaseState(page, { neteaseMode: 'logged-in', navidromeEnabled: true });
-    await mockNeteaseApi(page, 'logged-in');
+    await installBaseState(page, { kugouMode: 'logged-in', navidromeEnabled: true });
+    await mockKugouApi(page);
     await mockNavidromeApi(page);
     let entries = ['tui-song-1', 'tui-song-2', 'tui-song-3'];
     const removals: string[][] = [];

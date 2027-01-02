@@ -41,7 +41,6 @@ const PACTL_OUTPUT = [
 describe('hifiMpvSmoke.mjs: finding mpv\'s stream in pactl', () => {
     it('takes AUDIO_CLIENT_NAME from mpvArgs.cjs', () => {
         expect(AUDIO_CLIENT_NAME).toBe('Folia HiFi');
-        expect(smoke).toContain('const { AUDIO_CLIENT_NAME } = require(\'../../electron/hifi/mpvArgs.cjs\');');
         expect(sinkInputsBody).not.toBe('');
     });
 

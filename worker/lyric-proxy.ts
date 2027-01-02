@@ -1,101 +1,60 @@
+import {
+  LYRIC_FALLBACK_RELAY_USE,
+  LYRIC_RELAY_CORS_HEADERS,
+  lyricFallbackRelayPlatforms,
+  lyricRelayOwnAnswer,
+  lyricRelayResponseHeaders,
+  relayLyricFallbackRequest,
+  type LyricRelayAnswer,
+} from '../shared/lyricRelay.mjs';
+import { relayLyricProxyRequest } from '../shared/lyricProxyRelay.mjs';
+
 // worker/lyric-proxy.ts
 
 /**
- * Cloudflare Worker API Proxy handler.
- * Proxies requests to known lyric provider domains to bypass CORS.
+ * Cloudflare Worker lyric relay. A request of the host's anonymous lyric fallback (`use=fallback`) goes by the table of
+ * shared/lyricRelay.mjs, any other one (the web build's sources, its covers) by shared/lyricProxyRelay.mjs: the same
+ * endpoints, headers and answers as the Vercel and Docker relays. Which platforms' fallback it relays is the worker
+ * variable FOLIA_LYRIC_FALLBACK_PLATFORMS, the public web site's (the table's defaults.web) when not set.
  */
 
-export async function handleLyricProxy(request: Request): Promise<Response> {
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
-    'Access-Control-Allow-Headers': [
-      'X-CSRF-Token',
-      'X-Requested-With',
-      'Accept',
-      'Accept-Version',
-      'Content-Length',
-      'Content-MD5',
-      'Content-Type',
-      'Date',
-      'X-Api-Version',
-      'KG-Rec',
-      'KG-RC',
-      'KG-CLIENTTIMEMS',
-      'mid',
-      'x-router',
-    ].join(', '),
-  };
-  const ignoredForwardHeaders = ['host', 'connection', 'content-length', 'origin', 'referer'];
-  const isAllowedLyricProxyHost = (hostname: string): boolean =>
-    hostname === 'qq.com' || hostname.endsWith('.qq.com') ||
-    hostname === 'kugou.com' || hostname.endsWith('.kugou.com');
+export interface LyricProxyEnv {
+  FOLIA_LYRIC_FALLBACK_PLATFORMS?: string;
+}
 
+// A Response with any body, even an empty one, cannot have one of these statuses: it throws.
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
+const answerWith = (answer: LyricRelayAnswer): Response => {
+  const headers = new Headers(LYRIC_RELAY_CORS_HEADERS);
+  Object.entries(lyricRelayResponseHeaders(answer)).forEach(([name, value]) => headers.set(name, value));
+  return new Response(NULL_BODY_STATUSES.has(answer.status) ? null : answer.body, { status: answer.status, headers });
+};
+
+export async function handleLyricProxy(request: Request, env: LyricProxyEnv = {}): Promise<Response> {
   if (request.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: LYRIC_RELAY_CORS_HEADERS });
   }
 
   const url = new URL(request.url);
-  const targetUrlStr = url.searchParams.get('url');
+  const targetUrl = url.searchParams.get('url');
+  if (!targetUrl) return answerWith(lyricRelayOwnAnswer('refused', 400, 'missing url parameter'));
 
-  if (!targetUrlStr) {
-    return new Response(JSON.stringify({ error: 'Missing url parameter' }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
-
-  try {
-    const targetUrl = new URL(targetUrlStr);
-    const hostname = targetUrl.hostname;
-
-    // Security check: only allow proxying to known lyric provider domains
-    const isAllowed = isAllowedLyricProxyHost(hostname);
-
-    if (!isAllowed) {
-      return new Response(JSON.stringify({ error: 'Forbidden: Domain not allowed' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-
-    // Filter headers to forward
-    const headers = new Headers();
-    request.headers.forEach((value, key) => {
-      if (!ignoredForwardHeaders.includes(key.toLowerCase())) {
-        headers.set(key, value);
-      }
-    });
-
-    const hasBody = ['POST', 'PUT', 'PATCH'].includes(request.method);
-    const fetchOptions: RequestInit = {
-      method: request.method,
-      headers,
-    };
-
-    if (hasBody) {
-      fetchOptions.body = await request.clone().arrayBuffer();
-    }
-
-    const response = await fetch(targetUrl.toString(), fetchOptions);
-
-    const responseHeaders = new Headers(response.headers);
-    
-    // Add CORS headers to the response
-    Object.entries(corsHeaders).forEach(([key, val]) => {
-      responseHeaders.set(key, val);
-    });
-
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: responseHeaders,
-    });
-  } catch (error) {
-    console.error('Cloudflare Worker Proxy request failed:', error);
-    return new Response(JSON.stringify({ error: 'Proxy request failed', details: String(error) }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
+  const fallback = url.searchParams.get('use') === LYRIC_FALLBACK_RELAY_USE;
+  const hasBody = !['GET', 'HEAD'].includes(request.method);
+  const relayed = {
+    targetUrl,
+    method: request.method,
+    readHeader: (name: string) => request.headers.get(name),
+    body: hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined,
+  };
+  const answer = fallback
+    ? await relayLyricFallbackRequest({
+      ...relayed,
+      // The public web site's unless the worker variable says otherwise.
+      platforms: lyricFallbackRelayPlatforms({ FOLIA_LYRIC_FALLBACK_PLATFORMS: env.FOLIA_LYRIC_FALLBACK_PLATFORMS }),
+    })
+    : await relayLyricProxyRequest(relayed);
+  if (answer.relay) console.warn(`[lyric-proxy] ${fallback ? 'fallback ' : ''}${answer.relay}: ${answer.reason}`);
+  return answerWith(answer);
 }

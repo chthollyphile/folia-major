@@ -1,93 +1,218 @@
 /* src/components/app/dialogs/statusToast.css
-   The app's toast (StatusToast.tsx). The second line opens by the height of its grid row and takes the
-   toast's width without adding to it. Under the app's reduce-motion setting (.is-calm) it opens at once,
-   and the skip button says the seconds left instead of filling. */
+   The app's toast (StatusToast.tsx) as a card made of the theme: its surface is the theme's background
+   lifted a step toward the theme's text colour, its words are the theme's text colour, and a thin edge
+   in the theme's accent sets it apart from whatever lies under it. Every card has the same width, so
+   the stack's edges line up, top and right with the player's panel. The icon tile is tinted with the
+   toast's tone and its glyph is the tone itself (the accent for plain news, green and red for
+   results), and the display time drains a ring in the same tone that runs round the tile a few px
+   outside it, over a faint track. Dark is the default;
+   is-daylight swaps the fallbacks and the shadow. The second line opens by the height of its grid row
+   without widening the card. At most five are shown; a sixth pushes the oldest off. Under the app's
+   reduce-motion setting (.is-calm) it opens at once and the skip button says the seconds left instead
+   of filling. */
 
 .status-toast {
-    --toast-glass: rgba(255, 255, 255, 0.1);
-    --toast-edge: rgba(255, 255, 255, 0.08);
-    --toast-ink: #fff;
-    --toast-ink-2: rgba(255, 255, 255, 0.64);
-    --toast-ink-3: rgba(255, 255, 255, 0.46);
-    --toast-hair: rgba(255, 255, 255, 0.13);
-    --toast-chip: rgba(255, 255, 255, 0.07);
-    --toast-chip-edge: rgba(255, 255, 255, 0.09);
-    --toast-primary: #fff;
-    --toast-primary-ink: #09090b;
-    --toast-primary-hover: rgba(255, 255, 255, 0.86);
-    --toast-ghost-ink: rgba(255, 255, 255, 0.7);
-    --toast-ghost-hover: rgba(255, 255, 255, 0.1);
-    --toast-skip: rgba(255, 255, 255, 0.14);
-    --toast-skip-hover: rgba(255, 255, 255, 0.2);
-    --toast-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    --toast-bg: var(--toast-theme-bg, #18181b);
+    --toast-ink: var(--toast-theme-ink, #f4f4f5);
+    --toast-glass: color-mix(in srgb, color-mix(in srgb, var(--toast-bg) 90%, var(--toast-ink)) 94%, transparent);
+    --toast-edge: color-mix(in srgb, var(--toast-accent, var(--toast-ink)) 34%, transparent);
+    --toast-lift: color-mix(in srgb, var(--toast-ink) 7%, transparent);
+    --toast-title-ink: var(--toast-ink);
+    --toast-sub-ink: color-mix(in srgb, var(--toast-ink) 62%, transparent);
+    --toast-hair: color-mix(in srgb, var(--toast-ink) 12%, transparent);
+    --toast-chip: color-mix(in srgb, var(--toast-ink) 7%, transparent);
+    --toast-chip-edge: color-mix(in srgb, var(--toast-ink) 10%, transparent);
+    --toast-close-ink: color-mix(in srgb, var(--toast-ink) 45%, transparent);
+    --toast-close-hover: color-mix(in srgb, var(--toast-ink) 10%, transparent);
+    --toast-primary: var(--toast-accent, var(--toast-ink));
+    --toast-primary-ink: var(--toast-on-accent, var(--toast-bg));
+    --toast-ghost-ink: color-mix(in srgb, var(--toast-ink) 70%, transparent);
+    --toast-ghost-hover: color-mix(in srgb, var(--toast-ink) 9%, transparent);
+    --toast-skip: color-mix(in srgb, var(--toast-ink) 13%, transparent);
+    --toast-skip-hover: color-mix(in srgb, var(--toast-ink) 19%, transparent);
+    --toast-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.18);
+    /* The tones; --toast-accent is the theme's, set on the card by StatusToast.tsx. */
+    --toast-tone-info: var(--toast-accent, #93c5fd);
+    --toast-tone-ok: #4ade80;
+    --toast-tone-err: #f87171;
+    --toast-tone-busy: color-mix(in srgb, var(--toast-ink) 78%, transparent);
+    --toast-tile-size: 40px;
+    --toast-tile-radius: 11px;
     --toast-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-    /* A toast leaving and the next one arriving stand in the same place. */
-    grid-area: 1 / 1;
-    display: inline-flex;
+    display: flex;
     flex-direction: column;
-    max-width: min(640px, 100%);
-    padding: 9px 16px;
-    border-radius: 22px;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    padding: 12px 12px 12px 14px;
+    border-radius: 16px;
     border: 1px solid var(--toast-edge);
     background: var(--toast-glass);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3);
-    backdrop-filter: blur(14px) saturate(1.3);
-    box-shadow: var(--toast-shadow);
-    color: var(--toast-ink);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+    box-shadow: inset 0 1px 0 var(--toast-lift), var(--toast-shadow);
+    color: var(--toast-title-ink);
     font-size: 14px;
-    line-height: 24px;
+    line-height: 20px;
     text-align: left;
     pointer-events: auto;
 }
 
 .status-toast.is-daylight {
-    --toast-glass: rgba(255, 255, 255, 0.72);
-    --toast-edge: rgba(0, 0, 0, 0.05);
-    --toast-ink: #27272a;
-    --toast-ink-2: rgba(39, 39, 42, 0.66);
-    --toast-ink-3: rgba(39, 39, 42, 0.48);
-    --toast-hair: rgba(0, 0, 0, 0.09);
-    --toast-chip: rgba(0, 0, 0, 0.035);
-    --toast-chip-edge: rgba(0, 0, 0, 0.07);
-    --toast-primary: #18181b;
-    --toast-primary-ink: #fff;
-    --toast-primary-hover: #3f3f46;
-    --toast-ghost-ink: #71717a;
-    --toast-ghost-hover: rgba(0, 0, 0, 0.05);
-    --toast-skip: rgba(24, 24, 27, 0.08);
-    --toast-skip-hover: rgba(24, 24, 27, 0.13);
-    --toast-shadow: 0 12px 32px rgba(15, 15, 30, 0.12);
+    --toast-bg: var(--toast-theme-bg, #ffffff);
+    --toast-ink: var(--toast-theme-ink, #18181b);
+    /* On a light theme the card is lifted toward white rather than toward the dark text. */
+    --toast-glass: color-mix(in srgb, color-mix(in srgb, var(--toast-bg) 55%, #ffffff) 94%, transparent);
+    --toast-edge: color-mix(in srgb, var(--toast-accent, var(--toast-ink)) 30%, transparent);
+    --toast-lift: rgba(255, 255, 255, 0.7);
+    --toast-shadow: 0 14px 32px -12px rgba(30, 30, 50, 0.24), 0 2px 6px rgba(30, 30, 50, 0.06);
+    /* A pale accent would vanish on the light card: darken it a step for the glyph and the ring. */
+    --toast-tone-info: color-mix(in srgb, var(--toast-accent, #2563eb) 82%, #18181b);
+    --toast-tone-ok: #16a34a;
+    --toast-tone-err: #dc2626;
+    --toast-tone-busy: color-mix(in srgb, var(--toast-ink) 72%, transparent);
 }
 
-/* The loader and the result it turns into share one 24px slot. */
-.status-toast.has-activity .status-toast-line { gap: 8px; }
-
-.status-toast.has-buttons { padding-right: 9px; }
 .status-toast.is-leaving { pointer-events: none; }
+
+/* Newest first down the right edge; the whole stack is a plain column with no folding. */
+.status-toast-stack { align-items: flex-end; }
 
 .status-toast-line {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: flex-start;
+    gap: 14px;
     min-width: 0;
-    min-height: 26px;
 }
 
-/* A long message wraps; the line saying what to do gives way first, cut short. */
-.status-toast-title { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.status-toast-sep { flex: none; width: 1px; height: 12px; background: var(--toast-hair); }
+/* The tile keeps one fixed slot whatever leads: loader, platform mark or type icon. Its fill is its
+   tone at low strength and the glyph is the tone itself, so the tile reads without shouting. */
+.status-toast-icon-tile {
+    --tone: var(--toast-tone-info);
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: var(--toast-tile-size);
+    height: var(--toast-tile-size);
+    margin: 2px 0 2px 2px;
+    border-radius: var(--toast-tile-radius);
+    background: color-mix(in srgb, var(--tone) 18%, transparent);
+    color: var(--tone);
+    transition: background-color 0.2s, color 0.2s;
+}
+.status-toast-icon-tile.is-success { --tone: var(--toast-tone-ok); }
+.status-toast-icon-tile.is-error { --tone: var(--toast-tone-err); }
+.status-toast-icon-tile.is-loading { --tone: var(--toast-tone-busy); }
+.status-toast-icon-tile.is-provider { --tone: var(--toast-title-ink); background: transparent; }
+.status-toast-glyph { flex: none; }
+
+/* Auto-close clock: a stroke that follows the tile's rounded edge 4px outside it and recedes
+   anticlockwise to the top centre over the toast's display time, over a faint track of the whole
+   outline. Its play state is driven by the same hook as the timer, so a held toast freezes it too.
+   The path's length is normalised to 100, so the dash pattern is the same whatever the size. */
+.status-toast-ring {
+    position: absolute;
+    inset: -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 8px);
+    overflow: visible;
+    pointer-events: none;
+}
+.status-toast-ring-track {
+    fill: none;
+    stroke: var(--toast-hair);
+    stroke-width: 2;
+}
+.status-toast-ring-progress {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: 2;
+    stroke-dasharray: 100 100;
+    stroke-dashoffset: 0;
+    animation: status-toast-ring-drain linear forwards;
+    animation-play-state: paused;
+}
+@keyframes status-toast-ring-drain {
+    to { stroke-dashoffset: 100; }
+}
+
+.status-toast-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* The title, with its subtitle and second line when there are any, centred on the tile's height
+   (with the ring, 44px); a longer block grows downwards from the top, and the buttons follow below. */
+.status-toast-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(var(--toast-tile-size) + 4px);
+}
+
+.status-toast-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+}
+.status-toast-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--toast-title-ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.status-toast-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin: -1px -2px -1px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--toast-close-ink);
+    cursor: pointer;
+    transition: background-color 0.18s, color 0.18s;
+}
+.status-toast-close:hover { background: var(--toast-close-hover); color: var(--toast-title-ink); }
+.status-toast-close:focus-visible { outline: 2px solid var(--toast-close-ink); outline-offset: 1px; }
+
+/* The subtitle sits directly under the main title as its own line, quieter than the title but
+   steadier than the changeable note/quote/countdown row below it. */
+.status-toast-subtitle {
+    margin-top: 2px;
+    color: var(--toast-sub-ink);
+    font-size: 12.5px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.status-toast-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+    min-width: 0;
+}
 .status-toast-note {
-    flex: 0 1000 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--toast-ink-2);
+    color: var(--toast-sub-ink);
+    font-size: 12.5px;
+    line-height: 18px;
 }
 
 .status-toast-chip {
     flex: none;
-    max-width: 88px;
+    max-width: 108px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -95,13 +220,21 @@
     border-radius: 6px;
     background: var(--toast-chip);
     box-shadow: inset 0 0 0 1px var(--toast-chip-edge);
-    color: var(--toast-ink-3);
+    color: var(--toast-sub-ink);
     font: 500 11px/18px "Cascadia Mono", ui-monospace, Consolas, "SFMono-Regular", monospace;
     transition: color 0.2s;
 }
-.status-toast.is-open .status-toast-chip { color: var(--toast-ink-2); }
+.status-toast.is-open .status-toast-chip { color: var(--toast-title-ink); }
+.status-toast-count-inline {
+    flex: none;
+    color: var(--toast-sub-ink);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+}
 
-.status-toast-buttons { flex: none; display: flex; gap: 4px; margin-left: 4px; }
+/* Laid out at the card's right edge, the way a dialog's buttons are. */
+.status-toast-buttons { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
 .status-toast-button {
     position: relative;
@@ -109,25 +242,25 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 26px;
-    padding: 0 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    line-height: 26px;
+    height: 28px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    line-height: 28px;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 0.18s, color 0.18s;
+    transition: background-color 0.18s, color 0.18s, filter 0.18s;
 }
-.status-toast-button:focus-visible { outline: 2px solid var(--toast-ink-3); outline-offset: 2px; }
-.status-toast-button.is-ghost { padding: 0 10px; color: var(--toast-ghost-ink); }
-.status-toast-button.is-ghost:hover { background: var(--toast-ghost-hover); color: var(--toast-ink); }
+.status-toast-button:focus-visible { outline: 2px solid var(--toast-sub-ink); outline-offset: 2px; }
+.status-toast-button.is-ghost { padding: 0 12px; color: var(--toast-ghost-ink); }
+.status-toast-button.is-ghost:hover { background: var(--toast-ghost-hover); color: var(--toast-title-ink); }
 .status-toast-button.is-primary { background: var(--toast-primary); color: var(--toast-primary-ink); font-weight: 600; }
-.status-toast-button.is-primary:hover { background: var(--toast-primary-hover); }
+.status-toast-button.is-primary:hover { filter: brightness(1.08); }
 .status-toast-button.is-skip {
     overflow: hidden;
     isolation: isolate;
     background: var(--toast-skip);
-    color: var(--toast-ink);
+    color: var(--toast-title-ink);
     font-weight: 600;
 }
 .status-toast-button.is-skip:hover { background: var(--toast-skip-hover); }
@@ -169,12 +302,12 @@
     display: flex;
     align-items: baseline;
     gap: 14px;
-    margin-top: 7px;
-    padding: 7px 0 1px 30px;
+    margin-top: 10px;
+    padding: 8px 0 0 58px;
     border-top: 1px solid var(--toast-hair);
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 18px;
-    color: var(--toast-ink-2);
+    color: var(--toast-sub-ink);
     opacity: 0;
     transform: translateY(-3px);
     transition: opacity 0.14s, transform 0.18s;

@@ -14,7 +14,7 @@ const { decodeAtRate } = vi.hoisted(() => ({ decodeAtRate: vi.fn() }));
 vi.mock('@/services/analysis/trackAudio', () => ({ decodeAtRate }));
 
 const { startStemReader, wholeStemWindow } = await import('@/services/analysis/stemPass');
-const { claimStemTrack, releaseTrackStems, runTrackStems } = await import('@/services/analysis/trackStemRun');
+const { claimStemTrack, releaseTrackStems, runTrackStems, stemRunUndecodable } = await import('@/services/analysis/trackStemRun');
 const { resetStemSegmentsForTests } = await import('@/services/analysis/stemRange');
 
 // Starts every 12: 0, 12, 24, 36, 48 - five segments.
@@ -91,6 +91,32 @@ describe('track stem run', () => {
         expect(drums.segments).toEqual([0, 1, 2, 3, 4]);
         expect(voice.segments).toEqual([1, 2, 3, 4]);
         expect(runHtdemucsGpu).toHaveBeenCalledTimes(7);
+    });
+
+    it('notes bytes that would not decode, and forgets it once a run of the key decodes', async () => {
+        claimStemTrack('stemMixer', 'undecodable');
+        decodeAtRate.mockImplementationOnce(async () => null);
+        expect(await runTrackStems('undecodable', bytes, task('mixer', 'drums', 0, 'stemMixer').task)).toBeNull();
+        expect(stemRunUndecodable('undecodable')).toBe(true);
+        expect(await runTrackStems('undecodable', bytes, task('mixer', 'drums', 0, 'stemMixer').task)).toBe('mixer finished');
+        expect(stemRunUndecodable('undecodable')).toBe(false);
+    });
+
+    it('answers null to a task still waiting when a segment fails, without calling the track undecodable', async () => {
+        claimStemTrack('beatFx', 'gpu-stop');
+        claimStemTrack('stemMixer', 'gpu-stop');
+        let joined: Promise<unknown> = Promise.resolve('never joined');
+        runHtdemucsGpu.mockImplementation(async (l: Float32Array, r: Float32Array) => {
+            // The mixer joins while segment 1 runs, and that segment is the one the GPU does not separate.
+            if (runHtdemucsGpu.mock.calls.length === 2) {
+                joined = runTrackStems('gpu-stop', bytes, task('mixer', 'vocals', 0, 'stemMixer').task);
+                return null;
+            }
+            return model(l, r);
+        });
+        expect(await runTrackStems('gpu-stop', bytes, task('drums', 'drums').task)).toBe('drums stopped');
+        expect(await joined).toBeNull();
+        expect(stemRunUndecodable('gpu-stop')).toBe(false);
     });
 
     it('stops a task let go, and carries the rest on', async () => {

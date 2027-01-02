@@ -9,6 +9,7 @@ import { AiThemeJsonBox, buildAiThemePrompt, useAiThemeImport, type AiThemePromp
 // paste an AI JSON result back in, or copy the current draft as JSON.
 
 type ThemeParkAiPanelProps = {
+    target: 'ai' | 'custom';
     promptSource: AiThemePromptSource;
     buildFinalTheme: () => DualTheme;
     fallbackTheme: DualTheme;
@@ -19,6 +20,7 @@ const IMPORT_GROUP: SettingsGroupDef = { id: 'theme-park-ai-import', titleKey: '
 const EXPORT_GROUP: SettingsGroupDef = { id: 'theme-park-ai-export', titleKey: 'theme.exportDraftJson' };
 
 const ThemeParkAiPanel: React.FC<ThemeParkAiPanelProps> = ({
+    target,
     promptSource,
     buildFinalTheme,
     fallbackTheme,
@@ -27,7 +29,7 @@ const ThemeParkAiPanel: React.FC<ThemeParkAiPanelProps> = ({
     const { t } = useTranslation();
     // Imported JSON lands in the draft rather than being saved straight away, so it can be
     // previewed and tweaked before it replaces the live theme.
-    const importer = useAiThemeImport(fallbackTheme, onImportTheme);
+    const importer = useAiThemeImport(fallbackTheme, onImportTheme, target);
 
     return (
         <>

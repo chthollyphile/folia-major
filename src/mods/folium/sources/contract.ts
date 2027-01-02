@@ -744,6 +744,16 @@ export interface FoliumSourceLyrics {
     /** Another name the song's artist goes by elsewhere; null where there is none. */
     getAlternateArtistName?(song: FoliumSourceSong): Promise<string | null>;
     /**
+     * Folium 2.2. With `crossSource`: the other names the artists of these songs go by (an artist's name in its own language,
+     * where the source writes it in another), by artist id (the `id` of the songs' `artists`). Only what the source
+     * lists in the artist's own record: never names read from a song's description, its lyrics or its album (a
+     * cover's "original by" names another artist). The host asks it in one call, for the few songs of a search
+     * whose title and length match a song being matched but whose artist does not, and keeps the answer a while;
+     * a name counts only as the song's artist written the same, and only when the lengths match. Leave out the
+     * artists with none; an artist id the songs do not have is not read. A host before 2.2 does not ask it.
+     */
+    getArtistAliases?(songs: FoliumSourceSong[]): Promise<Record<string, string[]>>;
+    /**
      * With `crossSource`: the id to fetch a song's lyrics by when only its id is known (a song picked for a local
      * song before), or null when `id` cannot be one of the source's songs. With it, such a song is fetched by its id
      * without a search, and a local song matched to one of the source's songs keeps that match as its identity.
@@ -832,8 +842,19 @@ export interface FoliumSourceLoginMethod {
     icon?: string;
     /** A line on what it is. */
     note?: FoliumText;
-    /** The one chosen at first. */
+    /**
+     * The one chosen at first: a sign-in in the browser waits on it for the button. Folium 2.3: a sign-in by code
+     * starts with it at once (shows its form, where it has one), and the others stay there to switch to; a host
+     * before 2.3 has the person choose first in a sign-in by code.
+     */
     preferred?: boolean;
+    /**
+     * Folium 2.3: this way signs in with a form (a token or a cookie the user pastes), not with a code or the
+     * browser: choosing it shows the form and starts nothing, and the form's values go to `submitLoginMethodForm`.
+     * A source without `submitLoginMethodForm` has such a way left out. A host before 2.3 does not read it and would
+     * start the way as any other: offer such a way where `folium.host.folium.minor >= 3`.
+     */
+    form?: FoliumSourceLoginForm;
 }
 
 /** Folium 2: the sign-in window's own words for a source. */
@@ -966,6 +987,11 @@ export interface FoliumSourceAuth {
     getLoginForm?(): FoliumSourceLoginForm;
     /** Signs in with the form's values. */
     submitLoginForm?(values: Record<string, string>): Promise<unknown>;
+    /**
+     * Folium 2.3: signs in with the values of the form of the way `methodId` (`FoliumSourceLoginMethod.form`). A
+     * rejection stays on the form, as for `submitLoginForm`; once it resolves the host reads the account.
+     */
+    submitLoginMethodForm?(methodId: string, values: Record<string, string>): Promise<unknown>;
     /** The source's reading of a failed step; null to leave it to the host. Never throws. */
     describeLoginFailure?(step: FoliumSourceLoginStep, error: unknown): FoliumSourceLoginFailure | null;
     /** The picture of a sign-in code (a URL or a data URL). */

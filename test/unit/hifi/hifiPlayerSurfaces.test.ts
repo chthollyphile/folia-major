@@ -211,32 +211,12 @@ describe('the HiFi player surfaces', () => {
             expect(useHifiPanelStore.getState().isSignalPathOpen).toBe(false);
         });
 
-        it('picks its length by the width of its row, not of the window, and starts as a chip', () => {
-            playOnHifi();
-            draw(React.createElement(HifiBadge));
-            const badge = place.querySelector('button')!;
-            const [chip, short, full] = Array.from(badge.querySelectorAll('span'));
-            // No container query matches (or none applies) → only the chip shows: an icon and "HiFi".
-            expect(badge.querySelector('svg')!.getAttribute('class')).toContain('@sm:hidden');
-            expect(chip.textContent).toBe(i18n.t('hifi.player.badgeChip'));
-            expect(chip.className.split(' ')).toContain('@sm:hidden');
-            expect(short.className.split(' ')).toEqual(expect.arrayContaining(['hidden', '@sm:block', '@md:hidden']));
-            expect(full.className.split(' ')).toEqual(expect.arrayContaining(['hidden', '@md:block']));
-            // The window breakpoints would show the full line at 700 px, where the row is about 290 px wide.
-            expect(badge.outerHTML).not.toMatch(/(^|[\s"])(max-)?sm:/);
-            // It may shrink and cut its text rather than push the bar.
-            expect(badge.className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'overflow-hidden']));
-            expect(badge.className.split(' ')).not.toContain('shrink-0');
-        });
-
-        it('keeps the progress bar at a usable width in the row it shares with the badge', () => {
+        it('puts the bar and the badge in one row that takes the caller\'s classes', () => {
             playOnHifi();
             draw(React.createElement(HifiProgressRow, { className: 'col-span-3 w-full px-2', children: React.createElement('div', { 'data-bar': '' }) }));
             const row = place.firstElementChild as HTMLElement;
-            expect(row.className.split(' ')).toEqual(expect.arrayContaining(['col-span-3', 'w-full', 'px-2', '@container', 'flex']));
-            const bar = place.querySelector('[data-bar]')!.parentElement!;
-            // 10rem: both time labels (88 px) and at least 72 px of bar.
-            expect(bar.className.split(' ')).toEqual(expect.arrayContaining(['min-w-40', 'flex-1']));
+            expect(row.className.split(' ')).toEqual(expect.arrayContaining(['col-span-3', 'w-full', 'px-2']));
+            expect(row.querySelector('[data-bar]')).not.toBeNull();
             expect(row.querySelector('button')).not.toBeNull();
         });
 

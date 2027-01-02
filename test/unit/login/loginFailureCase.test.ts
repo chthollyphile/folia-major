@@ -1,7 +1,5 @@
 // @builtin-sources
-import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { listOnlineMusicProviders } from '@/services/onlineMusic/providerRegistry';
 import { OnlineProviderError } from '@/types/onlineMusic';
 import type { LoginFailureDetail, LoginStep } from '@/types/onlineMusic';
 import { LOGIN_CASE_IDS, loginCaseOf, loginFailureFacts, noteLoginFailure } from '@/services/onlineMusic/login/loginFailureCase';
@@ -9,7 +7,8 @@ import { LoginRequestTimeout } from '@folia/folium-source-kit';
 
 // test/unit/login/loginFailureCase.test.ts
 // The shared half of "why did the sign-in fail": the table of cases, the rules that sort facts no
-// platform named a case for, what is kept out of a fact, and that the file knows no platform.
+// platform named a case for, what is kept out of a fact, and that a platform it has never heard of is
+// still sorted (that the file names no platform is Dedicatus D124).
 // What each platform's own errors sort to is in test/unit/onlineMusic/loginFailurePlatforms.test.ts and
 // test/unit/spotify/spotifyLoginFailure.test.ts.
 
@@ -181,23 +180,6 @@ describe('what a fact may hold', () => {
 });
 
 describe('the shared files know no platform', () => {
-    // One platform's rule stays with the platform: what a platform's own code means is said in
-    // its folder. A platform id or an import of an adapter in a shared file is a rule that left.
-    it('name no built-in platform and import nothing from a platform', async () => {
-        const ids = listOnlineMusicProviders().map(provider => provider.id);
-        expect(ids.length).toBeGreaterThanOrEqual(6);
-        const imports: string[] = [];
-        for (const file of ['src/services/onlineMusic/login/loginFailureCase.ts', 'packages/folium-source-kit/src/loginRequestLimit.ts', 'packages/folium-source-kit/src/errorText.ts']) {
-            const source = await readFile(file, 'utf8');
-            const named = ids.filter(id => new RegExp(`(?<![A-Za-z])${id}(?![a-z])`, 'i').test(source));
-            expect(named, file).toEqual([]);
-            expect(source, file).not.toMatch(/网易|酷狗|波点|QQ|Spotify|YouTube/i);
-            imports.push(...[...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(match => match[1]));
-        }
-        expect(imports.length).toBeGreaterThan(0);
-        expect(imports.filter(path => /services|onlineMusic\/[a-z]+\//i.test(path))).toEqual([]);
-    });
-
     it('sorts the failures of a platform it has never heard of, by what that platform hands over', () => {
         // A seventh platform: its adapter names the case for its own code, or hands over shared facts.
         const describeSeventh = (error: unknown): LoginFailureDetail | null => (

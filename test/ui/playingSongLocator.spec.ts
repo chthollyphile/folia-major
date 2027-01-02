@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, localImportFixture, mockNavidromeApi, mockNeteaseApi, NAVIDROME_SERVER, openApp } from './helpers/appFixtures';
+import { installBaseState, localImportFixture, mockNavidromeApi, mockKugouApi, NAVIDROME_SERVER, openApp } from './helpers/appFixtures';
 
 // test/ui/playingSongLocator.spec.ts
 // “定位正在播放的歌”横跨歌单页、导航和播放页面板，单个组件的测试看不到它们接没接上：
@@ -40,8 +40,8 @@ const isAsked = (page: Page) => page.evaluate(async () => {
     return usePlayingSongLocatorStore.getState().request !== null;
 });
 const importFixtureFolder = async (page: Page, navidromeEnabled = false) => {
-    await installBaseState(page, { neteaseMode: 'guest', navidromeEnabled, localImportFixture });
-    await mockNeteaseApi(page, 'guest');
+    await installBaseState(page, { kugouMode: 'guest', navidromeEnabled, localImportFixture });
+    await mockKugouApi(page);
     if (navidromeEnabled) await mockNavidromeApi(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Folder' }).last().click();

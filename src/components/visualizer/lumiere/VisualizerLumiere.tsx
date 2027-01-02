@@ -1,4 +1,5 @@
 // Copyright (c) 2026 chthollyphile
+import { useScenePalette } from '../useScenePalette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_LUMIERE_TUNING } from '../../../types';
@@ -92,9 +93,10 @@ const VisualizerLumiere: React.FC<VisualizerSharedProps> = (props) => {
         getLineEndTime: getLineRenderEndTime,
     });
 
+    const palette = useScenePalette(theme, program);
     const songContext = useMemo<LumiereSongContext>(
-        () => ({ seed: committedSeed, program, theme }),
-        [committedSeed, program, theme],
+        () => ({ seed: committedSeed, program, theme: palette }),
+        [committedSeed, program, palette],
     );
 
     const runtimeRef = useVisualizerPixiHost<LumierePixiRuntime, LumiereSongContext>({
@@ -208,6 +210,7 @@ const VisualizerLumiere: React.FC<VisualizerSharedProps> = (props) => {
             </div>
 
             <VisualizerSubtitleOverlay
+                keywordColorsEnabled={lumiereTuning.keywordColors}
                 showText={showText}
                 activeLine={activeLine}
                 recentCompletedLine={creditsRecentCompletedLine}

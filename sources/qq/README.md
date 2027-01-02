@@ -4,7 +4,7 @@ Folia 内置的 QQ 音乐音源模组（Folium 2.0）。原来是 `src/services/
 `src/services/onlineMusic/README.md` 里 QQ 的几段，随平台搬到这里。构建、布局和依赖的规矩见 `dev/sources/README.md`。
 
 - **上游**：第三方库 `@yakult-green-tea/qq-music-api`（仓库 yakult-green-tea/qq-music-api），代我们向 QQ 音乐的接口发请求。
-- **版本**：3.3.9。本目录的 `package.json`、根目录 `package.json`（网页版的 serverless 入口和单测用，钉死）和
+- **版本**：3.4.0。本目录的 `package.json`、根目录 `package.json`（网页版的 serverless 入口和单测用，钉死）和
   `deploy/docker/qq-api/package.json` 都是；升级时几处一起改，连同各自的锁文件。
 - **桌面端怎么用**：包声明成 `asar`，构建把它和它的依赖装进 `deps.<指纹>.asar`。包在加载时自己起一个 HTTP 服务，所以 main 入口
   （`main/index.ts`）不在启动时加载它：client 第一次问 `status`（要向后端发请求）时才拉起（`main/qqBackend.cjs` 的 `start`：找空端口、
@@ -22,9 +22,12 @@ Folia 内置的 QQ 音乐音源模组（Folium 2.0）。原来是 `src/services/
   （`src/services/onlineMusic/web/foliumWebSource.ts`）。后端用包的 `./serverless` 导出，Vercel 的入口是 `api-ts/qq.ts`（编译成入库的
   `api/qq.js`），Cloudflare 的是 `worker/qq.ts`，扫码登录通道在 `worker/qqQrChannel.ts`。两边都挂在 `/api/qq`，`VITE_QQ_API_BASE` 填
   `/api/qq`；没配置时这个音源列为没配好。
-- **不经后端的请求**：匿名搜歌与歌词（`core/qqLyricProvider.ts`）、按数字 songid 查歌和批量查歌（`core/qqTransport.ts` 的
+- **不经后端的请求**：匿名搜歌与歌词（`core/qqLyricProvider.ts`）、按数字 songid 查歌和批量查歌、歌手别名（`core/qqArtistAliases.ts`，
+  `GetSingerDetail` 的 `ex_info.foreign_name`，给宿主跨源匹配用）（后两种经 `core/qqTransport.ts` 的
   `requestQqMusicu`）直接向 QQ 的 musicu 发匿名请求。桌面端由 main 入口发（rpc `musicu`：只发这一个固定地址，不带会话，经
-  `api.net.fetch`），网页版经前端同源的 `/api/lyric-proxy`。
+  `api.net.fetch`），网页版经前端同源的 `/api/lyric-proxy`。网页中转只放行 `shared/lyricProxyHosts.mjs` 列出的 musicu 子请求和
+  参数范围：每种子请求（module 与 method）先登记在 `core/qqMusicuCalls.ts`（类型上只收登记过的），多发一种、改了参数，要同时改那张表
+  （`test/unit/services/lyricProxyRelays.test.ts` 用这里的代码拼请求核对，并核对登记表与放行表一一对应）。
 - **我们改了什么**：不改包。`api-ts/qq.ts` 和 `worker/qq.ts` 只把宿主的路径还原成包认识的路径。部署细节（Vercel、Cloudflare、
   Docker、裸 Node 四种）在 [`docs/qq-music-deployment.md`](../../docs/qq-music-deployment.md)。
 - **上游变了怎么跟**：

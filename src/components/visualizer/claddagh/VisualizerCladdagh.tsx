@@ -1,6 +1,7 @@
 // Only for the you who has yet to exist in this world.
 // DO NOT REMOVE THE LINE ABOVE.
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useMotionValue, animate, useSpring, motion } from 'framer-motion';
 import { DEFAULT_CLADDAGH_TUNING } from '../../../types';
 import { buildLineGraphemeTimeline } from '../../../utils/lyrics/graphemeTiming';
@@ -47,15 +48,7 @@ const VisualizerCladdagh: React.FC<VisualizerSharedProps> = (props) => {
 
     const centerNormalTiltDeg = 90 - claddaghTuning.ellipseTiltDeg;
 
-    const isRawScaleRef = useRef(false);
     const glowIntensityRef = useRef(0);
-    const normalizePower = useCallback((power: number) => {
-        if (!Number.isFinite(power)) return 0;
-        if (power > 1.0) {
-            isRawScaleRef.current = true;
-        }
-        return Math.max(0, Math.min(1, isRawScaleRef.current ? power / 255 : power));
-    }, []);
 
     const { activeLine, upcomingLine, recentCompletedLine, nextLines } = useVisualizerRuntime({
         currentTime,
@@ -90,8 +83,8 @@ const VisualizerCladdagh: React.FC<VisualizerSharedProps> = (props) => {
         let frameId = 0;
 
         const updateColors = () => {
-            const bassPower = paused ? 0 : normalizePower(smoothedBass.get());
-            const vocalPower = paused ? 0 : normalizePower(smoothedVocal.get());
+            const bassPower = paused ? 0 : normalizeAudioLevel(smoothedBass.get());
+            const vocalPower = paused ? 0 : normalizeAudioLevel(smoothedVocal.get());
             const fromColor = theme.primaryColor || '#ffffff';
             let toColor = theme.accentColor || '#ffffff';
             // If primary and accent are the same, try secondary

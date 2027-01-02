@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Bug, Code2, Download, ExternalLink, FlaskConical, MoreHorizontal, RefreshCw, Store, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Bug, Code2, Download, ExternalLink, FlaskConical, MoreHorizontal, Package, RefreshCw, Store, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Theme } from '@/types';
 import { Button, Menu, Tabs, type MenuItem } from '../../components/modal/settings/kit';
@@ -16,6 +16,7 @@ import { canUninstall, primaryActionOf } from './modActions';
 import { modFeedbackOf } from './modFeedback';
 import { ModIcon, Mark } from './ModListEntry';
 import { ReadmeView } from './ReadmeView';
+import { readmeImageBase } from './readmeMarkdown';
 import { ModPermissionsSection, ModRuntimeSection, ModSettingsSection, ModVersionSection } from './ModDetailSections';
 import type { ModOps } from './ModsWorkbench';
 
@@ -27,7 +28,7 @@ const NO_CATEGORIES: readonly ModMarketCategory[] = [];
 // links to its author, repository and tracker, then tabs. Problems go to the author, so the tracker link is
 // in the header, in the "⋯" menu and beside an error.
 
-type Tab = 'readme' | 'settings' | 'permissions' | 'runtime' | 'version';
+type Tab = 'readme' | 'preview' | 'settings' | 'permissions' | 'runtime' | 'version';
 
 const openLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (!opensThroughDesktopApp()) return;
@@ -82,10 +83,12 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
     const mod = item.installed;
     const market = item.market;
     const awesome = item.awesome;
+    const release = item.awesomeRelease?.download ?? null;
     const busy = Boolean(progress && progress.phase !== 'error' && progress.phase !== 'done');
     const action = primaryActionOf(item, busy);
     const feedback = modFeedbackOf({ installed: mod, market, awesome });
     const readmeUrl = market?.readmeUrl ?? null;
+    const readmeImageBaseUrl = market ? readmeImageBase(market.repository, market.sourceCommit ?? null) : null;
     const readme = useModMarketStore((state) => (readmeUrl ? state.readmes[readmeUrl] : undefined));
     const loadReadme = useModMarketStore((state) => state.loadReadme);
     const catalogOrigin = useModMarketStore((state) => state.catalog?.origin ?? null);
@@ -94,12 +97,13 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
 
     const tabs = useMemo(() => {
         const list: Array<{ id: Tab; label: string; dot?: boolean }> = [{ id: 'readme', label: t('mods.view.tabReadme') }];
+        if (market?.preview) list.push({ id: 'preview', label: t('mods.view.tabPreview') });
         if (mod) list.push({ id: 'settings', label: t('mods.view.tabSettings') });
         if (!awesome) list.push({ id: 'permissions', label: t('mods.view.tabPermissions') });
         if (mod) list.push({ id: 'runtime', label: t('mods.view.tabRuntime'), dot: Boolean(mod.error && mod.error !== 'community-off') || mod.trustStale });
         if (!awesome) list.push({ id: 'version', label: t('mods.view.tabVersion') });
         return list;
-    }, [awesome, mod, t]);
+    }, [awesome, market?.preview, mod, t]);
     // An installed mod opens on its own settings, the way the old list row did; anything else on its README.
     const [tab, setTab] = useState<Tab>(mod ? 'settings' : 'readme');
     // On another mod, or when this one is installed or removed; not on every refresh of the list, which hands over
@@ -133,7 +137,7 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
             case 'open': return <Button variant="primary" icon={ExternalLink} onClick={() => { void openOutsideLink(action.url); }}>{t('mods.view.openRepository')}</Button>;
             case 'busy': return <Button variant="primary" icon={Download} disabled onClick={() => {}}>{t(`mods.view.phase.${progress?.phase ?? 'download'}`)}</Button>;
             case 'install': return <Button variant="primary" icon={Download} onClick={() => ops.install(item.id)}>{t('mods.view.install')}</Button>;
-            case 'update': return <Button variant="primary" icon={RefreshCw} onClick={() => ops.install(item.id)}>{t('mods.view.updateTo', { version: market?.version ?? '' })}</Button>;
+            case 'update': return <Button variant="primary" icon={RefreshCw} onClick={() => ops.install(item.id)}>{t('mods.view.updateTo', { version: item.updateVersion ?? '' })}</Button>;
             case 'tryLoad': return <Button variant="primary" onClick={() => ops.tryLoad([item.id])}>{t('mods.view.tryLoad')}</Button>;
             case 'needsFolia': return <Button disabled onClick={() => {}}>{t('mods.view.needsFolia')}</Button>;
             case 'needsCommunity': return <Button onClick={() => ops.enableCommunity(item.installed ? undefined : item.id)}>{t('mods.view.enableCommunity')}</Button>;
@@ -179,7 +183,7 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
                         )) : authorText ? <span className="text-[color:var(--st-t2)]">{authorText}</span> : null}
                         <span className="font-mono text-[11px]">{item.id}</span>
                         {item.version ? <span>v{item.version}</span> : null}
-                        {mod && market && item.hasUpdate ? <span>→ v{market.version}</span> : null}
+                        {mod && item.updateVersion ? <span>→ v{item.updateVersion}</span> : null}
                         {categoryLabel ? <span>{categoryLabel}</span> : null}
                     </div>
                     {item.description ? <p className="text-[12.5px] leading-[19px] text-[color:var(--st-t2)]">{item.description}</p> : null}
@@ -208,6 +212,12 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
             </div>
 
             <div className="mt-3 flex flex-col gap-2">
+                {release ? (
+                    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${classes.preview}`}>
+                        <Package size={13} className="mt-px shrink-0" />
+                        <span>{t('mods.view.releaseNote', { tag: release.tag, size: formatSize(release.size) })}</span>
+                    </div>
+                ) : null}
                 {item.beta ? (
                     <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${classes.preview}`}>
                         <FlaskConical size={13} className="mt-px shrink-0" />
@@ -233,9 +243,18 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
                     </div>
                 ) : null}
                 {progress?.phase === 'error' ? (
-                    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${classes.danger}`}>
-                        <TriangleAlert size={13} className="mt-px shrink-0" />
-                        <span className="break-all">{translateModError(t, progress.error, 'install-failed')}</span>
+                    <div className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${classes.danger}`}>
+                        <span className="flex items-start gap-2">
+                            <TriangleAlert size={13} className="mt-px shrink-0" />
+                            <span className="break-all">{translateModError(t, progress.error, 'install-failed')}</span>
+                        </span>
+                        {/* GitHub may not get through from here: the same file by hand, dropped on the list. */}
+                        {release ? (
+                            <a href={release.releasePage} target="_blank" rel="noopener noreferrer" onClick={openLink} className="inline-flex items-center gap-1 self-start text-[11.5px] font-medium underline underline-offset-2">
+                                <ExternalLink size={11} />
+                                {t('mods.view.releaseManual')}
+                            </a>
+                        ) : null}
                     </div>
                 ) : null}
                 {busy && progress?.phase === 'download' && progress.total ? (
@@ -255,9 +274,12 @@ export const ModDetailPane: React.FC<ModDetailPaneProps> = ({ item, narrow, cost
 
             <Tabs tabs={tabs} activeId={shownTab} onSelect={(id) => setTab(id as Tab)} label={item.name} className="mt-3" />
             <div className="pt-3">
+                {shownTab === 'preview' && market?.preview ? (
+                    <img src={market.preview.url} alt={t('mods.view.tabPreview')} className="max-h-[70vh] max-w-full self-start rounded-lg" />
+                ) : null}
                 {shownTab === 'readme' ? (
                     readmeUrl && readme?.text ? (
-                        <ReadmeView text={readme.text} base={readmeUrl} imageOrigin={catalogOrigin} />
+                        <ReadmeView text={readme.text} base={readmeUrl} imageOrigin={catalogOrigin} imageBase={readmeImageBaseUrl} previewImageUrl={market?.preview?.url ?? null} />
                     ) : readmeUrl && (!readme || (readme.text === null && !readme.error)) ? (
                         <div className="text-[12px] text-[color:var(--st-t3)]">{t('mods.view.loading')}</div>
                     ) : (

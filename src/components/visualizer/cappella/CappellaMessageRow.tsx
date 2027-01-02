@@ -290,8 +290,11 @@ export const CappellaMessageRow = React.forwardRef<HTMLDivElement, CappellaMessa
                         </motion.div>
                     )
                     : (
+                        // min-height 由 AnimatedBubbleFrame 按已渲染高度同步更新；这里若再加 CSS transition，
+                        // 宽度追上后高度的收缩会慢半拍，中文逐字时仍会闪。
                         <AnimatedBubbleFrame
-                            className={`relative rounded-3xl shadow-lg transition-[min-height,box-shadow,background-color] duration-200 ease-out ${isRight ? 'rounded-br-md' : 'rounded-bl-md'
+                            isActive={isActiveMessage}
+                            className={`relative rounded-3xl shadow-lg transition-[box-shadow,background-color] duration-200 ease-out ${isRight ? 'rounded-br-md' : 'rounded-bl-md'
                                 }`}
                             floatingAdornment={timedData ? (
                                 <CappellaTimestamp

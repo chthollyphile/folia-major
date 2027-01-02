@@ -23,7 +23,7 @@ import type { SongResult } from '../types';
 //   there it is the only sign) and its turning visible again (a browser tab).
 // - The song playing or the queue changes: the hearts of those songs, where a platform's liked
 //   list was not read to the end. Heard from the store, so the app is not drawn again for it.
-// (A completed sign-in, a platform switch and the sync button: useOnlineProviderPlatform.ts.)
+// (A completed sign-in, a platform switch and the sync button: library/core/account/providerAccountDeps.service.ts.)
 
 export const useAccountReads = () => {
     const isHome = useAppViewStore(state => state.view === 'home');

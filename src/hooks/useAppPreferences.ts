@@ -20,6 +20,7 @@ import { resolveStoredCustomLyricsFont } from '../stores/useTypographySettingsSt
 import { usePlayerChromeSettingsStore } from '../stores/usePlayerChromeSettingsStore';
 import { readSystemThemeIsDaylight } from '../stores/useThemeSettingsStore';
 import { useThemeSettingsStore } from '../stores/useThemeSettingsStore';
+import { hasDesktopAiProvider } from '../services/aiText';
 import { useDesktopSettingsStore } from '../stores/useDesktopSettingsStore';
 
 export { resolveStoredCappellaTuning, resolveStoredCustomLyricsFont, resolveStoredMonetBackgroundTuning, resolveVisualizerBackgroundMode };
@@ -132,10 +133,11 @@ export function useAppPreferences() {
             try {
                 const settings = await window.electron!.getSettings();
                 if (!isCancelled) {
+                    useThemeSettingsStore.setState({ aiApiKeyStatus: hasDesktopAiProvider(settings) ? 'configured' : 'missing' });
                     setDesktopPreferenceSnapshot(settings);
                 }
             } catch {
-                // Ignore desktop preference sync failures and keep local fallback.
+                if (!isCancelled) useThemeSettingsStore.setState({ aiApiKeyStatus: 'missing' });
             }
         };
 

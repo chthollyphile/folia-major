@@ -11,12 +11,14 @@ import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import { buildPostLyricLayoutUnits, buildDisplayWordsFromLayoutUnits } from '../../../utils/lyrics/cjkSemanticLayout';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
+import { wordPaint } from '../lyricColors';
 import { resolveWordColor } from '../wordColoring';
 import { GlowWord } from '../GlowWord';
 import { getGlowWordLineContainerMotion, resolveGlowWordRenderProfile } from '../glowWordTiming';
 import { buildGlowWordLayoutVariants, glowWordBodyVariants } from '../glowWordVariants';
 import { getGlowWordOverflow, getGlowWordPairGap, measureGlowWordWidth as measureWordWidth, type GlowWordPlacement } from '../glowWordOverlap';
 import { OVERLAP_FIT_LINE_ATTRIBUTE, useOverlapFit } from '../useOverlapFit';
+import { useStrokeWriteSource } from '../fontStrokes/useStrokeWriteSource';
 
 // This mode is the most straightforward lyric pipeline in the folder.
 // First we ask runtime which line is active right now, then read renderHints from that line,
@@ -62,6 +64,7 @@ const resolveClassicTuning = (tuning?: ClassicTuning): ClassicTuning => ({
     useLegacyLayout: tuning?.useLegacyLayout ?? DEFAULT_CLASSIC_TUNING.useLegacyLayout,
     wordSpacing: clampClassicWordSpacing(tuning?.wordSpacing ?? DEFAULT_CLASSIC_TUNING.wordSpacing ?? 0.7),
     avoidOverlap: tuning?.avoidOverlap ?? DEFAULT_CLASSIC_TUNING.avoidOverlap,
+    handwriting: tuning?.handwriting === true,
 });
 
 // Helper to determine if text contains CJK characters
@@ -89,9 +92,17 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
         hideTranslationSubtitle = false,
         subtitleOverlayLayout,
         classicTuning,
+        staticMode = false,
     } = props;
     const { t } = useTranslation();
     const resolvedClassicTuning = useMemo(() => resolveClassicTuning(classicTuning), [classicTuning]);
+    // 手写笔画：开关开着时才登记笔画服务；关着是 null，GlowWord 照原样渲染
+    const handwriting = useStrokeWriteSource(
+        resolvedClassicTuning.handwriting === true && showText && !staticMode,
+        theme,
+        resolveThemeFontWeight(theme, 700),
+        lines,
+    );
     const {
         activeLine,
         recentCompletedLine,
@@ -132,6 +143,9 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
         const layoutUnits = buildPostLyricLayoutUnits(activeLine, { semantic: true, sticky: true });
         return buildDisplayWordsFromLayoutUnits(layoutUnits);
     }, [activeLine, resolvedClassicTuning.useLegacyLayout]);
+    const displayColors = useMemo(() => props.lyricColors && Boolean(activeLine)
+        ? wordPaint(props.lyricColors, activeLine, displayWords)
+        : undefined, [props.lyricColors, activeLine, displayWords]);
 
     // With avoidOverlap the spaced-out line may outgrow the lyric area; it then shrinks to fit.
     const lyricAreaRef = useRef<HTMLDivElement>(null);
@@ -381,7 +395,8 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
                             {displayWords.map((word, idx) => {
                                 const config = wordConfigs[idx] || { id: `fallback-${idx}`, x: 0, y: 0, rotate: 0, scale: 1, marginRight: '0.5rem', alignSelf: 'auto', passedRotate: 0 };
 
-                                const activeColor = resolveWordColor(word.text, theme.wordColors, theme.accentColor);
+                                const activeColor = displayColors ? displayColors[idx]?.color ?? theme.accentColor
+                                    : resolveWordColor(word.text, theme.wordColors, theme.accentColor);
 
                                 return (
                                     <GlowWord
@@ -394,10 +409,12 @@ const Visualizer: React.FC<VisualizerProps> = (props) => {
                                         bodyVariants={bodyVariants}
                                         baseColor={theme.primaryColor}
                                         activeColor={activeColor}
+                                        glyphColors={displayColors?.[idx]?.glyphs}
                                         renderProfile={activeWordRenderProfile!}
                                         isChorus={activeLine.isChorus}
                                         fontSize={mainFontSize}
                                         layoutStyle={{ marginInlineEnd: config.marginRight, alignSelf: config.alignSelf }}
+                                        handwriting={handwriting}
                                     />
                                 );
                             })}

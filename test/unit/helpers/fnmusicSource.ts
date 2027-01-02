@@ -3,7 +3,7 @@ import type { OnlineMusicProvider } from '@/types/onlineMusic';
 import { getOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
 import { setBuiltinSourceRpc } from './builtinSources';
 // test/unit/helpers/fnmusicSource.ts
-// 飞牛音源模组（sources/fnmusic/）在单测里的样子，照 qishuiSource.ts：它由 setupFiles（builtinSources.ts）经适配层注册，测试
+// 飞牛音源模组（sources/fnmusic/）在单测里的样子，照 bodianSource.ts：它由 setupFiles（builtinSources.ts）经适配层注册，测试
 // 拿到的是宿主的 provider。到 main 入口的 `request` 由 answerFnMusicRequests 的 vi.fn 接住：它回的就是桥的答复
 // （{ ok, data } 或 { ok: false, status?, error }），和 fnmusicApiBridge.cjs 交给窗口的一样。
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installBaseState, mockNeteaseApi, openApp } from './helpers/appFixtures';
+import { installBaseState, mockKugouApi, openApp } from './helpers/appFixtures';
 import { APP_VERSION, GUIDE_VERSION_STORAGE_KEY } from '../helpers/appState';
 
 // test/ui/startupOnboarding.spec.ts
@@ -32,13 +32,45 @@ const runsStartupSequence = (page: Page) => page.evaluate(async (appVersion) => 
 
 /** 起应用；`seed` 在基础状态之后再改 localStorage（基础状态把思索引导记成当前版本已看过，启动顺序因此不动）。 */
 const boot = async (page: Page, seed?: (keys: { guideKey: string; releaseKey: string; appVersion: string }) => void) => {
-    await installBaseState(page, { neteaseMode: 'guest' });
+    await installBaseState(page, { kugouMode: 'guest' });
     if (seed) {
         await page.addInitScript(seed, { guideKey: GUIDE_VERSION_STORAGE_KEY, releaseKey: RELEASE_NOTES_SEEN_KEY, appVersion: APP_VERSION });
     }
-    await mockNeteaseApi(page, 'guest');
+    await mockKugouApi(page);
     await openApp(page);
 };
+
+for (const source of ['ai', 'fusion'] as const) {
+    test(`a previous AI user may choose ${source} without changing automation`, async ({ page }) => {
+        await boot(page, () => {
+            localStorage.setItem('theme_generation_source', 'ai');
+            localStorage.setItem('playback_entry_view_chosen', 'true');
+            localStorage.setItem('theme_auto_generate_enabled', 'true');
+        });
+        await expect(prompt(page)).toHaveAttribute('data-onboarding-page', 'theme-source');
+        await expect(prompt(page).locator('[data-theme-source="ai"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(prompt(page)).toContainText('no API key');
+        await expect(prompt(page)).toContainText('Melanin');
+        await expect(prompt(page).locator('[data-theme-source="fusion"]')).toContainText('Use on-device colors');
+        if (source === 'fusion') await prompt(page).locator('[data-theme-source="fusion"]').click();
+        await page.getByTestId('playback-entry-view-prompt-confirm').click();
+        await expect(prompt(page)).toHaveCount(0);
+        expect(await storageOf(page, 'theme_generation_source')).toBe(source);
+        expect(await storageOf(page, 'theme_auto_generate_enabled')).toBe('true');
+        expect(await storageOf(page, 'theme_fusion_prompt_seen')).toBe('true');
+    });
+}
+
+test('cover upgrades move to Fusion silently, keeping auto-generation off', async ({ page }) => {
+    await boot(page, () => {
+        localStorage.setItem('theme_generation_source', 'cover');
+        localStorage.setItem('playback_entry_view_chosen', 'true');
+    });
+    await expect.poll(() => storageOf(page, 'theme_generation_source')).toBe('fusion');
+    expect(await storageOf(page, 'theme_fusion_prompt_seen')).toBe('true');
+    expect(await storageOf(page, 'theme_auto_generate_enabled')).toBe('false');
+    await expect(prompt(page)).toHaveCount(0);
+});
 
 test('the two-page prompt moves back and forth and writes each pick as it is made', async ({ page }) => {
     // 基础状态里这一版的启动顺序已经走完；只去掉「问过界面」的标记，提问照样弹出（不看版本），两页都在（播放视图也没答过）。
@@ -46,6 +78,7 @@ test('the two-page prompt moves back and forth and writes each pick as it is mad
 
     // 第 1 页：资料库界面，只有 Grid 与 Bravais；测试构建的初始选择钉在 grid，所以 Grid 是选中的。
     await expect(prompt(page)).toHaveAttribute('data-onboarding-page', 'library-suite');
+    expect(await storageOf(page, 'theme_generation_source')).toBe('fusion');
     await expect(prompt(page).locator('[data-onboarding-step]')).toHaveAttribute('data-onboarding-step', '1');
     await expect(prompt(page).locator('[data-onboarding-library-suite]')).toHaveCount(2);
     await expect(suiteCard(page, 'tui')).toHaveCount(0);

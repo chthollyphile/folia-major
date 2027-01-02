@@ -36,6 +36,16 @@ export {
  * retired models: shared/ai/providerRegistry.mjs), so no component imports shared/ai/ itself.
  */
 
+/** Only the desktop bridge knows the saved provider. Never pass a credential to the command palette. */
+export const hasDesktopAiProvider = (settings: unknown): boolean => {
+    if (!settings || typeof settings !== 'object') return false;
+    const { AI_PROVIDER, AI_API_KEYS_CONFIGURED: configured } = settings as {
+        AI_PROVIDER?: string;
+        AI_API_KEYS_CONFIGURED?: Record<string, boolean>;
+    };
+    return configured?.[AI_PROVIDER === 'openai' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY'] === true;
+};
+
 /** Our web route for the theme ask, one per service. */
 const THEME_ROUTES: Record<WebAiProvider, string> = {
   gemini: '/api/generate-theme',

@@ -1,3 +1,5 @@
+import { normalizeLrcLineHeads } from './lrcTimestamp';
+
 export type TimedLyricFormat = 'lrc' | 'enhanced-lrc' | 'vtt' | 'ttml';
 export type NonTtmlTimedLyricFormat = Exclude<TimedLyricFormat, 'ttml'>;
 export type ExplicitFileTimedLyricFormat = Exclude<TimedLyricFormat, 'lrc' | 'enhanced-lrc'> | 'yrc' | 'qrc' | 'krc';
@@ -41,7 +43,7 @@ export function detectTimedLyricFormat(content?: string): TimedLyricFormat {
 
     if (
         ENHANCED_LRC_ANGLE_REGEX.test(normalized) ||
-        ENHANCED_LRC_INLINE_BRACKET_REGEX.test(normalized)
+        ENHANCED_LRC_INLINE_BRACKET_REGEX.test(normalizeLrcLineHeads(normalized))
     ) {
         return 'enhanced-lrc';
     }

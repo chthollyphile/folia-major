@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useLayoutEffect, useCallback } from 'react';
+import { normalizeAudioLevel } from '../../../utils/audioLevel';
+import React, { useMemo, useRef, useLayoutEffect } from 'react';
 import { MotionValue } from 'framer-motion';
 import { type Line, type Theme } from '../../../types';
 import { buildLineGraphemeTimeline, splitLyricGraphemes } from '../../../utils/lyrics/graphemeTiming';
@@ -6,6 +7,7 @@ import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fo
 import { colorWithAlpha, mixColors } from '../../../utils/colorMix';
 import { isGlowBlurQuantized, quantizeShadowBlur } from '../../../utils/glowBlurQuantize';
 import { cancelUncappedAnimationFrame, requestUncappedAnimationFrame } from '../../../utils/frameRateLimiter';
+import { colorsOf, fragmentColors } from '../lyricColors';
 import { buildWordColorRanges } from '../wordColoring';
 import {
     adjustCladdaghTimeline,
@@ -144,22 +146,16 @@ export const RingLine: React.FC<RingLineProps> = ({
     const baseColor = useMemo(() => colorWithAlpha(theme.primaryColor, 0.55), [theme.primaryColor]);
     const highlightColor = theme.accentColor || theme.primaryColor;
 
-    const isRawScaleRef = useRef(false);
-    const normalizePower = useCallback((power: number) => {
-        if (!Number.isFinite(power)) return 0;
-        if (power > 1.0) {
-            isRawScaleRef.current = true;
-        }
-        return Math.max(0, Math.min(1, isRawScaleRef.current ? power / 255 : power));
-    }, []);
-
     // Calculate layout positioning and angles for each character/grapheme.
     const spacingInfo = useMemo(() => {
         const timeline = adjustCladdaghTimeline(buildLineGraphemeTimeline(line), line);
-        const wordColorRanges = buildWordColorRanges(line.fullText, theme.wordColors);
+        const index = colorsOf(theme.wordColors);
+        const mapped = index && fragmentColors(index, line, timeline.map(t => t.char));
+        const wordColorRanges = mapped ? [] : buildWordColorRanges(line.fullText, theme.wordColors);
 
         let codeUnitCursor = 0;
-        const data = timeline.map(t => {
+        const data = timeline.map((t, i) => {
+            if (mapped) return { ...t, charColor: mapped[i] ?? null };
             const charLength = t.char.length;
             const startOffset = codeUnitCursor;
             const endOffset = codeUnitCursor + charLength;
@@ -230,7 +226,7 @@ export const RingLine: React.FC<RingLineProps> = ({
             if (mvsLength === 0) return;
 
             const curLineOffset = lineOffset.get();
-            const power = normalizePower(audioPower.get());
+            const power = normalizeAudioLevel(audioPower.get());
             const intensity = theme.animationIntensity || 'normal';
             let intensityMultiplier = 0.25;
             let maxScale = 1.25;

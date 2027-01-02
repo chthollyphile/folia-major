@@ -60,6 +60,22 @@ const getFontFaceConstructor = () => (globalThis as typeof globalThis & {
     FontFace?: new (family: string, source: BufferSource | string) => FontFace;
 }).FontFace;
 
+/**
+ * A face made from bytes is parsed while it is constructed, so it is already loaded when it joins the set:
+ * the set never loads anything and fires no `loadingdone`. Lyric styles and text measuring caches listen
+ * for that event to redo what they drew or measured with a fallback font (the theme names the uploaded
+ * family from start-up, before the font is restored), so announce the new face the same way.
+ */
+const announceLoadedFontFace = (documentFonts: FontFaceSet, fontFace: FontFace) => {
+    if (typeof documentFonts.dispatchEvent !== 'function') return;
+    // Not every environment has it (the DOM typings say it always exists): a plain event with the same
+    // `fontfaces` still lets listeners tell which family arrived
+    const LoadEvent = (globalThis as { FontFaceSetLoadEvent?: typeof FontFaceSetLoadEvent }).FontFaceSetLoadEvent;
+    documentFonts.dispatchEvent(LoadEvent
+        ? new LoadEvent('loadingdone', { fontfaces: [fontFace] })
+        : Object.assign(new Event('loadingdone'), { fontfaces: [fontFace] }));
+};
+
 const getDocumentFonts = () => {
     if (typeof document === 'undefined' || !document.fonts?.add) {
         return null;
@@ -123,6 +139,7 @@ export const registerUploadedLyricsFont = async (storedFont: StoredUploadedLyric
     await fontFace.load();
     documentFonts.add(fontFace);
     registeredUploadedFontIds.add(storedFont.id);
+    announceLoadedFontFace(documentFonts, fontFace);
 
     return {
         source: 'uploaded',

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dispatchSearchTrackAction } from '@/components/app/search/searchTrackActions';
 import type { LocalSong, UnifiedSong } from '@/types';
+import { hostQqSong } from '../helpers/qqSource';
 
 // Verifies search playback and queue actions dispatch to the matching source.
 
@@ -25,13 +26,13 @@ const track = (patch: Partial<UnifiedSong> = {}): UnifiedSong => ({
     album: { id: 1, name: 'Album' },
     durationMs: 1000,
     ...patch,
-    sourceRef: patch.sourceRef ?? { kind: 'online', providerId: 'netease', mediaId: '1' },
+    sourceRef: patch.sourceRef ?? { kind: 'online', providerId: 'qq', mediaId: '1' },
 });
 
 describe('dispatchSearchTrackAction', () => {
     it.each([
         ['local', track({ isLocal: true, localRef: { songId: localSong.id }, sourceRef: { kind: 'local', mediaId: localSong.id } })],
-        ['netease', track()],
+        ['qq', track()],
     ])('dispatches %s tracks to the matching action', (source, song) => {
         const onLocal = vi.fn();
         const onNavidrome = vi.fn();
@@ -45,7 +46,7 @@ describe('dispatchSearchTrackAction', () => {
         })).toBe(true);
 
         expect(onLocal).toHaveBeenCalledTimes(source === 'local' ? 1 : 0);
-        expect(onOnline).toHaveBeenCalledTimes(source === 'netease' ? 1 : 0);
+        expect(onOnline).toHaveBeenCalledTimes(source === 'qq' ? 1 : 0);
     });
 
     it('dispatches Navidrome tracks through their playback carrier', () => {
@@ -73,8 +74,10 @@ describe('dispatchSearchTrackAction', () => {
             onNavidrome: vi.fn(),
             onOnline: vi.fn(),
         };
-        const didDispatch = dispatchSearchTrackAction(track({
-            privilege: { st: -200 },
+        // A QQ song carrying the taken-down bit (action.switch bit 27): QQ's source mod marks it unavailable.
+        const didDispatch = dispatchSearchTrackAction(hostQqSong({
+            id: 1, mid: '003rJSwm3TechU', title: 'Track', singer: [], album: { id: 1, mid: '0016l2F430zMux', name: 'Album' },
+            action: { switch: 141671807 },
         }), actions);
 
         expect(didDispatch).toBe(false);

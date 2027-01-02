@@ -57,6 +57,13 @@ describe('coven contract', () => {
         expect(problems.map(problem => problem.message).join('\n')).toMatch(/不是仓库内的相对路径[\s\S]*verify\.kind 不认识/);
     });
 
+    it('keeps maintainer tests (manual) to Aeolian contracts', () => {
+        const checks = { ...kinds.checks, manual: { deterministic: false, manual: true } };
+        const withManual = contract({ criteria: [...contract().criteria, { id: 'c4', description: '真机实测', verify: { kind: 'manual' }, passes: false }] });
+        expect(validateContract(withManual, { ...kinds, checks, itemRisks: { [ITEM]: 'R2' } }).map(problem => problem.message).join('\n')).toContain('c4 的 manual 是维护者实测的验收，只有 Aeolian 的契约能用');
+        expect(validateContract(withManual, { ...kinds, checks, itemRisks: { [ITEM]: 'R2' }, standalone: true })).toEqual([]);
+    });
+
     it('runs the adapter check validation on each criterion', () => {
         const problems = validateContract(contract({
             criteria: [

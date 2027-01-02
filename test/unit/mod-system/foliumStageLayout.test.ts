@@ -27,13 +27,14 @@ beforeEach(() => {
     });
 });
 
-const setup = (options: { optIn?: boolean; preview?: boolean; context?: FoliumContextKind; throwMount?: boolean } = {}) => {
+const setup = (options: { folium?: 1 | 2; optIn?: boolean; preview?: boolean; context?: FoliumContextKind; throwMount?: boolean } = {}) => {
     const registry = createFoliumRegistry<FoliumStageLayerDef>('stageLayers');
     const bound = bindFoliumStageRegistry(registry, {
-        id: 'demo', experimental: options.optIn === false ? [] : ['player.layout'],
+        id: 'demo', folium: options.folium, experimental: options.optIn === false ? [] : ['player.layout'],
     }, options.context ?? 'main');
     const baseListeners = new Set<() => void>();
     const base = {
+        lyricColors: {},
         isPreview: options.preview ?? false,
         getLayout: () => null,
         onChange: (listener: () => void) => {
@@ -52,6 +53,13 @@ const setup = (options: { optIn?: boolean; preview?: boolean; context?: FoliumCo
     const mount = () => registry.get(handle.id)!.def.mount({} as HTMLElement, base) as (() => void) | undefined;
     return { registry, bound, handle, contexts, mount, baseListeners };
 };
+
+it.each([1, 2] as const)('exposes stage paint only to Folium 2 (manifest %i)', folium => {
+    const fixture = setup({ folium, context: 'export', preview: true });
+    const dispose = fixture.mount();
+    expect('lyricColors' in fixture.contexts[0]).toBe(folium === 2);
+    dispose?.();
+});
 
 describe('stage context layout subscriptions', () => {
     it('starts only on subscribe, shares demand, and merges geometry with ordinary context changes', () => {

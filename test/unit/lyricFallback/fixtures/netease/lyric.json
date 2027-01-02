@@ -1,0 +1,30 @@
+{
+  "sgc": false,
+  "sfy": false,
+  "qfy": false,
+  "lrc": {
+    "version": 70,
+    "lyric": "[00:01.000]Hello world\n[00:03.000]Second line\n[01:25.000]Chorus line\n"
+  },
+  "klyric": {
+    "version": 0,
+    "lyric": ""
+  },
+  "tlyric": {
+    "version": 24,
+    "lyric": "[00:01.000]你好，世界\n[00:03.000]第二行\n[01:25.000]副歌这一行\n"
+  },
+  "romalrc": {
+    "version": 1,
+    "lyric": "[00:01.000]he lo\n[00:03.000]se kon\n[01:25.000]ko ra\n"
+  },
+  "code": 200,
+  "yrc": {
+    "version": 1,
+    "lyric": "[1000,2000](1000,1000,0)Hello (2000,1000,0)world\n[3000,2000](3000,1000,0)Second (4000,1000,0)line\n[85000,3000](85000,1500,0)Chorus (86500,1500,0)line\n"
+  },
+  "ytlrc": {
+    "version": 1,
+    "lyric": "[00:01.000]你好，世界（逐字）\n[00:03.000]第二行（逐字）\n[01:25.000]副歌这一行（逐字）\n"
+  }
+}

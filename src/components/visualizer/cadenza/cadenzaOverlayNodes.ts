@@ -1,4 +1,5 @@
 import type { OverlayWordFrame, OverlayWordNodes } from './cadenzaTypes';
+import { disposeCadenzaHandwriting } from './cadenzaHandwriting';
 
 // src/components/visualizer/cadenza/cadenzaOverlayNodes.ts
 // 每个词落点对应的 DOM 叠层节点（外框 / 内框 / 正文 / 逐字 glow），由 RAF 循环直接写样式。
@@ -46,6 +47,7 @@ export const createOverlayWordNodes = (): OverlayWordNodes => {
         written: null,
         glyphShadows: [],
         frame: -1,
+        hw: null,
     };
 };
 
@@ -60,7 +62,25 @@ export const writeOverlayWord = (nodes: OverlayWordNodes, next: OverlayWordFrame
     if (written?.willChange !== next.willChange) nodes.outer.style.willChange = next.willChange;
     if (written?.font !== next.font) nodes.inner.style.font = next.font;
     if (written?.innerTransform !== next.innerTransform) nodes.inner.style.transform = next.innerTransform;
-    if (written?.text !== next.text) nodes.body.textContent = next.text;
+    // 手写笔画接上时正文是逐字的 span（cadenzaHandwriting.ts），文字由它管
+    const glyphStyle = (i: number) => next.glyphColors
+        ? `color-mix(in srgb, ${next.glyphColors[i] ?? next.color} var(--word-mix), ${next.primary ?? next.color})` : '';
+    if (nodes.hw && (written?.glyphColors !== next.glyphColors || written?.primary !== next.primary)) {
+        nodes.hw.wraps.forEach((wrap, i) => { if (wrap) wrap.style.color = glyphStyle(i); });
+    }
+    if (!nodes.hw && (written?.text !== next.text || written.glyphColors !== next.glyphColors)) {
+        if (next.glyphColors && next.glyphs) {
+            nodes.body.replaceChildren(...next.glyphs.map((glyph, i) => {
+                const span = document.createElement('span');
+                span.textContent = glyph;
+                span.style.color = glyphStyle(i);
+                return span;
+            }));
+        } else nodes.body.textContent = next.text;
+    }
+    if (next.glyphColors && (written?.mix !== next.mix || written?.glyphColors !== next.glyphColors)) {
+        nodes.body.style.setProperty('--word-mix', `${Math.max(0, Math.min(1, next.mix ?? 1)) * 100}%`);
+    }
     if (written?.color !== next.color) nodes.body.style.color = next.color;
     if (written?.opacity !== next.opacity) nodes.body.style.opacity = next.opacity;
     if (written?.filter !== next.filter) nodes.body.style.filter = next.filter;
@@ -93,9 +113,15 @@ export const syncOverlayGlyphSpans = (nodes: OverlayWordNodes, texts: string[]) 
     nodes.glyphSignature = glyphSignature;
 };
 
+/** 移除一个落点的节点（连同手写笔画的遮罩）。 */
+export const removeOverlayWordNodes = (nodes: OverlayWordNodes) => {
+    disposeCadenzaHandwriting(nodes);
+    nodes.outer.remove();
+};
+
 export const clearOverlayWordNodes = (overlayNodes: Map<string, OverlayWordNodes>) => {
     overlayNodes.forEach(nodes => {
-        nodes.outer.remove();
+        removeOverlayWordNodes(nodes);
     });
     overlayNodes.clear();
 };

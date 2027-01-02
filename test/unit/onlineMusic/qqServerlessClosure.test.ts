@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 // test/unit/onlineMusic/qqServerlessClosure.test.ts
 // 三条部署 gate，都是为了避免「CI 绿 + 生产 404 / 部署被拒」这类只在真平台才暴露的问题：
@@ -89,15 +89,25 @@ describe('QQ serverless deployment gates', () => {
         expect(uncovered).toEqual([]);
     });
 
-    it('installs the Buffer global required by the Cloudflare QQ request path', () => {
+    it('installs the Buffer global the Cloudflare QQ request path needs', async () => {
         // MQTT codec 也是纯 Buffer 的，而 Durable Object 与入口同在一个 bundle、同一个 isolate，
-        // 所以 worker/index.ts 模块作用域里那一行同时管住了两条路径。
+        // 所以 worker/bufferGlobal.ts 装上的全局同时管住了两条路径。worker/index.ts 随入口加载它由 D114 查
+        // （dev/dedicatus/closures.mjs）。
         const { files } = walkImportGraph(serverlessEntry);
         files.push(...walkImportGraph(mqttEntry).files);
         expect(files.some(file => BUFFER_REFERENCE.test(readFileSync(file, 'utf8')))).toBe(true);
 
-        const workerEntry = readFileSync(path.join(repoRoot, 'worker/index.ts'), 'utf8');
-        expect(workerEntry).toMatch(/import\s*\{\s*Buffer\s*\}\s*from\s*['"]buffer['"]/);
-        expect(workerEntry).toMatch(/globalThis[^\n]*Buffer/);
+        const holder = globalThis as { Buffer?: unknown };
+        const original = holder.Buffer;
+        let installed: unknown;
+        delete holder.Buffer;
+        try {
+            vi.resetModules();
+            await import('../../../worker/bufferGlobal.ts');
+            installed = holder.Buffer;
+        } finally {
+            holder.Buffer = original;
+        }
+        expect(installed).toBe(original);
     });
 });

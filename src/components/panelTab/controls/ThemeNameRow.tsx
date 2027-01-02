@@ -70,7 +70,7 @@ const ThemeNameRow: React.FC<ThemeNameRowProps> = ({
                     onClick={onGenerateAITheme}
                     disabled={isGeneratingTheme || !canGenerateAITheme}
                 >
-                    {isGeneratingTheme ? t('ui.generatingTheme') : t('ui.generateAITheme')}
+                    {isGeneratingTheme ? t('ui.generatingTheme') : t(themeSourceModel.canVary ? 'ui.varyTheme' : 'ui.generateAITheme')}
                 </Button>
                 {/* Opens its width at the row's end when there is a theme to sync. */}
                 <span

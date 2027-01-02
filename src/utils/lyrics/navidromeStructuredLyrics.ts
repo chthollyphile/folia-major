@@ -121,6 +121,7 @@ const parseNavidromeLineLyrics = (
         );
         return {
             words: buildTimedWords(line.text, line.startTime, endTime),
+            estimatedWordTiming: true,
             startTime: line.startTime,
             endTime,
             fullText: line.text,

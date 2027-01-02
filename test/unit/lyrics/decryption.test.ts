@@ -1,9 +1,8 @@
 // test/unit/lyrics/decryption.test.ts
 
 import { describe, expect, it } from 'vitest';
-import { krcDecrypt } from '@folia/folium-source-kit';
+import { krcDecrypt, qrcDecrypt } from '@folia/folium-source-kit';
 import { decodeKugouDownloadedLyric } from '../../manual/kugouLyricProvider';
-import { qrcDecrypt } from '../../../sources/qq/core/qrcDecrypt';
 
 // Helper to compress text using CompressionStream
 async function compressDeflate(text: string): Promise<Uint8Array> {
@@ -40,6 +39,19 @@ describe('decryption helpers', () => {
     
     const decrypted = await krcDecrypt(encrypted);
     expect(decrypted).toBe(originalText);
+  });
+
+  it('decrypts QRC hex and bytes alike', async () => {
+    // A hand-written LRC, deflated and encrypted with the QRC key (its deflate stream fills whole 8-byte blocks, as QQ's do).
+    const hex = '4C44FAEC4E31E0B2A7BB00311750F43BBB02CBF57063BB9AF4F9DBF264FA524A2FC65FFF530911B213746791390CAD982757BF951136069CCF95E35B68210A56';
+    const text = '[ti:Fixture Song]\n[00:01.00]Hello world\n[00:03.00]Second line\n\n';
+    expect(await qrcDecrypt(hex)).toBe(text);
+    expect(await qrcDecrypt(` ${hex.toLowerCase()}\n`)).toBe(text);
+    expect(await qrcDecrypt(new Uint8Array(hex.match(/../g)!.map(byte => parseInt(byte, 16))))).toBe(text);
+  });
+
+  it('refuses QRC with nothing to decrypt', async () => {
+    await expect(qrcDecrypt(new Uint8Array())).rejects.toThrow('No data to decrypt');
   });
 
   it('decodes plain Kugou timed lyrics even when contenttype is not marked as plain text', async () => {

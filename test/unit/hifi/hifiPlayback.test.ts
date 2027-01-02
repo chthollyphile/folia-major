@@ -576,7 +576,10 @@ describe('clock and shim driving', () => {
         void playback.hifiTransport.seek(90);
         expect(api.seek).toHaveBeenCalledWith(90);
         expect(playback.hifiPlaybackClock.state()).toMatchObject({ baseSec: 90, paused: true });
-        push.clock?.({ trackKey, positionSec: 90, paused: false, reason: 'resume', seq: 5, sampledAtMs: Date.now() });
+        // 回传时会补偿传输耗时。固定采样和接收时刻，避免两次读钟恰好跨过毫秒边界。
+        const sampledAtMs = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(sampledAtMs);
+        push.clock?.({ trackKey, positionSec: 90, paused: false, reason: 'resume', seq: 5, sampledAtMs });
         expect(playback.hifiPlaybackClock.state()).toMatchObject({ baseSec: 90, paused: false });
 
         await playback.hifiTransport.pause();

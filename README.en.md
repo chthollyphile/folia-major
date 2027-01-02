@@ -17,7 +17,7 @@ Lyrics Reimagined // 辞曲新境
 [![Node.js](https://img.shields.io/badge/node-%3E%3D24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/chthollyphile/folia-major)
 [![Discord](https://img.shields.io/discord/1541051241822687232?logo=discord&logoColor=white&label=Join%20our%20Discord)](https://discord.gg/dMDBTHxeKd)
-[![All Contributors](https://img.shields.io/badge/all_contributors-35-orange.svg?style=flat-square)](CONTRIBUTORS.md)
+[![All Contributors](https://img.shields.io/badge/all_contributors-132-orange.svg?style=flat-square)](CONTRIBUTORS.md)
 
 [Get Folia](#get-folia)
 ·
@@ -31,7 +31,7 @@ Lyrics Reimagined // 辞曲新境
 
 ## About
 
-Folia is an online music player built around full-screen, immersive lyrics. It supports NetEase Cloud Music, Kugou, QQ Music, Navidrome, and local music libraries; the desktop app also supports Bodian Music, YouTube Music, Spotify, and Qishui Music. Smart lyric matching, AI-generated color themes, and a range of full-screen lyric animations make listening feel different.
+Folia is an online music player built around full-screen, immersive lyrics. It supports Kugou, QQ Music, Navidrome, and local music libraries; the desktop app also supports Bodian Music, YouTube Music, and Spotify, and source mods add more platforms (NetEase Cloud Music comes from a third-party source mod in the mod market). Smart lyric matching, AI-generated color themes, and a range of full-screen lyric animations make listening feel different.
 
 Folia ships as an Electron desktop app for Windows, macOS, and Linux, and as a Node.js web app you can deploy to many platforms.
 
@@ -150,6 +150,8 @@ On Vercel and Cloudflare, QQ Music no longer needs a separate, always-on API ins
 
 Self-hosters can use the [Docker Compose full-stack deployment](deploy/docker/README.md). Access to local music folders requires a trusted HTTPS secure context; the deployment docs cover NAS reverse proxies and certificate requirements.
 
+The web build and the Docker stack come with Kugou and QQ Music; NetEase Cloud Music no longer ships with Folia. To use it in a web deployment of your own, we recommend the community mod [folium-netease](https://github.com/irtrdr/folium-netease) (maintained by a third party): on Docker, use its image and Compose override file (see [NetEase Cloud Music in the Docker docs](deploy/docker/README.md#网易云), Chinese); on Vercel, Cloudflare and other static deployments, load its web module through `VITE_FOLIA_WEB_SOURCES` (see [External web source modules](docs/folium/web-sources.md), Chinese). Without it, lyrics can still come from the platforms' web endpoints through the anonymous lyric fallback.
+
 ### Direct download
 
 - **Windows / macOS / Linux**: Download the latest installers from the [Releases page](https://github.com/chthollyphile/folia-major/releases/latest).
@@ -159,6 +161,13 @@ Self-hosters can use the [Docker Compose full-stack deployment](deploy/docker/RE
 
 > [!IMPORTANT]
 > If GitHub Releases is slow from mainland China, download from [Quark](https://pan.quark.cn/s/6e4c6fa3bc6f) or [Baidu](https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia) instead. These links host stable installers for Windows and Apple silicon only.
+
+> [!WARNING]
+> **Kaspersky installed, and Folia opens to a black window with a crash dialog?**
+>
+> Kaspersky does not recognize the unsigned `Folia.exe`, puts it in a restricted group, and its System Watcher stops the page process.
+>
+> Fix: in Kaspersky, add `Folia.exe` to "Trusted applications" and tick "Do not monitor application activity", then quit Folia and open it again. Moving it to the Trusted group alone does not help. See [#1346](https://github.com/chthollyphile/folia-major/issues/1346).
 
 For Linux packages, the Wayland / Hyprland remote control window, and other desktop details, see [Technical Notes](docs/technical.md) (Chinese).
 
@@ -213,7 +222,7 @@ For environment variables, token setup, and deployment steps, see the [Sync Serv
 
 ## Local music and matching
 
-Folia reads audio metadata plus lyrics and covers from the same folder, and can fill in song details from NetEase Cloud Music, QQ Music, or Kugou. Automatic matching tries NetEase, then QQ, then Kugou. When a match is wrong, you can pick another candidate, restore the local data from the first import, or merge and split artist and album entries.
+Folia reads audio metadata plus lyrics and covers from the same folder, and can fill in song details from the online sources you have on (QQ Music, Kugou, and others). Automatic matching tries them in the sources' order. When a match is wrong, you can pick another candidate, restore the local data from the first import, or merge and split artist and album entries.
 
 For importing, rescanning, matching, entry editing, playlists, caching, and troubleshooting, see [Local Library Management](docs/local-library-management.md) (Chinese).
 
@@ -244,7 +253,7 @@ Please respect digital rights and support licensed music through official platfo
 Special thanks to these projects and resources:
 
 - [chenmozhijin/LDDC](https://github.com/chenmozhijin/LDDC)
-- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)
+- [NeteaseCloudMusicApiEnhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) (formerly Folia's NetEase Cloud Music backend)
 - [chenglou/pretext](https://github.com/chenglou/pretext)
 - [MakcRe/KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi)
 - [paper-design/shaders](https://github.com/paper-design/shaders)

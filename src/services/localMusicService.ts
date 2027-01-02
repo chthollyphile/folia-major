@@ -1,44 +1,35 @@
-import { LocalSong, LyricData, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode, type SongResult } from '../types';
+import { LocalSong, LocalLibrarySnapshot, LocalLibrarySnapshotFile, LocalLibrarySnapshotNode } from '../types';
 import { saveLocalSong, saveLocalSongs, deleteLocalSong as dbDeleteLocalSong, deleteLocalSongs as dbDeleteLocalSongs, saveDirHandles, getDirHandles, deleteDirHandle, getLocalSongs, getLocalLibrarySnapshot, saveLocalLibrarySnapshot, deleteLocalLibrarySnapshot } from './db';
 import { removeDeletedLocalSongsFromFoliaPlaylists } from './foliaPlaylist/foliaPlaylistService';
 import i18n from '../i18n/config';
 import { setStatusMessage } from '../stores/useStatusMessageStore';
 import { parseEmbeddedMetadataAsync, type EmbeddedMetadataResult } from '../utils/localMetadataWorkerClient';
-import { autoMatchBestLyric } from '../utils/lyrics/autoMatchBestLyric';
-import { normalizeLyricMatchText } from '../utils/lyrics/matchScore';
 import { createSafeObjectUrl } from '../utils/blobGuards';
 import { repairFlacMetadata } from '../utils/flacMetadataRepair';
 import { resolveExplicitFileTimedLyricFormat, type ExplicitFileTimedLyricFormat } from '../utils/lyrics/formatDetection';
-import { applyMatchedMetadata } from './localLibraryCatalogService';
-import { buildLyricSearchQuery } from '../utils/lyrics/searchQuery';
-import { buildLocalSongLyricMatchContext, shouldRefreshLocalSongLyricsFromMetadata } from '../utils/lyrics/localSongMatchContext';
-import { buildImportedMetadataSnapshot } from '../utils/localSongMetadata';
-import { getLocalLibraryCatalogSnapshot } from './localLibraryEntityRepository';
-import { resolveLocalSongMetadata } from './playbackAdapters';
+import { buildImportedMetadataSnapshot, EMBEDDED_METADATA_VERSION } from '../utils/localSongMetadata';
 import { removeCachedCover } from './coverCache';
-import { participants } from './onlineMusic/crossSource';
-import type { LocalSongMetadataSource } from '../types/localLibrary';
-import { getLyricSourceAccess } from '../utils/lyrics/lyricMatchSources';
-import { getProviderSongMetadata } from './onlineMusic/songMetadata';
-import { normalizeLyricMatchMetadataCandidate, normalizeOnlineMetadataCandidate } from './onlineMetadataSearchService';
 import {
     prepareLocalCoverBlob,
     stageLocalCoverAsset,
     type PreparedLocalCoverBlob,
 } from './localCoverAssetService';
 import { hasLocalCoverBinary } from './localCoverBinaryStore';
-import { hasLocalSongCover } from '../utils/localSongCover';
 import { createFoliaIgnoreMatcher, isIgnoredByFoliaMatchers, type FoliaIgnoreMatcher } from '../utils/foliaIgnore';
 import { getLocalLibraryAvailability } from './localLibraryAvailability';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
 import { getLocalLyricFilePriority, isSameLocalLyricFormatOrder, normalizeLocalLyricFormatOrder, type LocalLyricFileFormat } from '../utils/lyrics/localLyricFormatOrder';
 import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation, setLocalFolderIgnored } from './localLibraryFolderIgnore';
+import { LOCAL_MUSIC_UPDATED_EVENT, notifyLocalMusicUpdated } from './localMusicEvents';
+import { handleLocalSongFilesChanged } from './localMetadataFill';
+import { autoMatchedCoverLane } from './localMetadataCoverDownloads';
 
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
 
-export const EMBEDDED_METADATA_VERSION = 7;
+// The version lives with the snapshot builder (utils/localSongMetadata.ts): the field plan reads it too.
+export { EMBEDDED_METADATA_VERSION };
 
 interface ImportPreparationMetrics {
     getFileMs: number;
@@ -56,6 +47,9 @@ interface FileEntryForImport {
     relativePath: string;
     // A sidecar lyric file of this track was added or modified on disk since the last scan.
     sidecarLyricFilesChanged?: boolean;
+    // The audio file is new or its signature changed: its tags may differ, so its metadata is planned and filled again.
+    // Not set for a song re-read only because the metadata parser's version changed.
+    audioFileChanged?: boolean;
 }
 
 interface LocalLyricFileCandidate {
@@ -75,6 +69,20 @@ interface SnapshotTraversalNotes {
     unreadablePaths: Set<string>;
     /** 读到的 .foliaignore 规则条数：有规则时「一个文件都没读到」可能是用户自己忽略的。 */
     ignoreRuleCount: number;
+    /** 扫到的每个 .foliaignore 的路径（以根目录名开头，和快照里的路径同一种写法），规则条数为零的也算：设置页按它列出和编辑。 */
+    ignoreFilePaths: string[];
+}
+
+/**
+ * 只算不写的遍历（设置页保存 .foliaignore 前的预算）用的几个开关；扫描本身不传，走的仍是同一段代码。
+ */
+interface SnapshotTraversalOptions {
+    /** 按路径（以根目录名开头）顶替磁盘上那个 .foliaignore 的内容；磁盘上没有这个文件时就当它在。 */
+    ignoreTextOverrides?: ReadonlyMap<string, string>;
+    /** 收下被 .foliaignore 规则挡掉的条目（以根目录名开头）；挡掉的目录不再往里走，所以只记目录本身。 */
+    ruleExcluded?: { files: string[]; directories: string[] };
+    /** 只列目录、不打开文件：判断规则挡掉什么只要名字。 */
+    listOnly?: boolean;
 }
 
 /**
@@ -92,6 +100,26 @@ export class LocalFolderUnavailableError extends Error {
         // message 用界面语言写：有的调用方（Bravais 的状态行、设置里的文件夹监视）会把它原样显示出来。
         super(i18n.t(reason === 'empty' ? 'localMusic.folderScanEmpty' : 'localMusic.folderUnreadable', { folder: rootFolderName }), options);
         this.name = 'LocalFolderUnavailableError';
+    }
+}
+
+/** Reading the imported folder was asked for and refused: nothing was done, the folder is as it was. */
+export class LocalFolderReadDeniedError extends Error {
+    constructor(public readonly rootFolderName: string) {
+        super(i18n.t('localLibrarySettings.folderReadDenied', { folder: rootFolderName }));
+        this.name = 'LocalFolderReadDeniedError';
+    }
+}
+
+/**
+ * The root's saved handle is gone or no longer answers (see DEAD_HANDLE_TIMEOUT_MS): the folder may be fine,
+ * but it can only be reached again by picking it (reauthorizeLocalRoot). A kind of unreadable folder, so the
+ * callers that report unreadable folders report this one too.
+ */
+export class LocalFolderAccessLostError extends LocalFolderUnavailableError {
+    constructor(rootFolderName: string) {
+        super(rootFolderName, 'unreadable');
+        this.name = 'LocalFolderAccessLostError';
     }
 }
 
@@ -125,6 +153,17 @@ const graftUnreadableSnapshotBranches = (
     return graft(tree);
 };
 
+// 同理，读不到的那几支里上一次记下的 .foliaignore 也留着：盘暂时读不到，不等于规则文件没了。
+const keepIgnoreFilesOfUnreadableBranches = (
+    found: readonly string[],
+    previous: readonly string[] | undefined,
+    unreadablePaths: ReadonlySet<string>,
+): string[] => {
+    if (!previous || unreadablePaths.size === 0) return [...found];
+    const kept = previous.filter(path => isUnderAnyPath(path, unreadablePaths) && !found.includes(path));
+    return [...found, ...kept].sort((a, b) => a.localeCompare(b));
+};
+
 interface SnapshotTraversalFile {
     handle: FileSystemFileHandle;
     file: File;
@@ -156,12 +195,11 @@ const KNOWN_AUDIO_EXTENSIONS = /\.(mp3|flac|m4a|wav|ogg|opus|aac|alac|ape|wv|tta
 const LYRIC_EXTENSIONS = /\.(lrc|vtt|ttml|qrc|yrc|krc|fia)$/i;
 const TRANSLATION_LYRIC_EXTENSIONS = /\.t\.(lrc|vtt)$/i;
 const IMPORT_CONCURRENCY = 6;
-export const LOCAL_MUSIC_UPDATED_EVENT = 'folia-local-music-updated';
+export { LOCAL_MUSIC_UPDATED_EVENT };
 export const LOCAL_MUSIC_SCAN_PROGRESS_EVENT = 'folia-local-music-scan-progress';
 const HYDRATION_BATCH_SIZE = 25;
 const HYDRATION_REFRESH_EVERY = 100;
 const SNAPSHOT_HASH_SEED = 2166136261;
-const REIMPORT_HANDLE_MISSING_ERROR = 'Missing persisted directory handle for reimport';
 const PREFERRED_FOLDER_COVER_FILES = ['cover.png', 'cover.jpg', 'cover.jpeg'];
 
 interface LocalMusicScanProgressDetail {
@@ -179,10 +217,6 @@ function formatImportDuration(ms: number): string {
     return `${(ms / 1000).toFixed(2)}s`;
 }
 
-function notifyLocalMusicUpdated() {
-    window.dispatchEvent(new CustomEvent(LOCAL_MUSIC_UPDATED_EVENT));
-}
-
 // 歌曲已经删了，歌单里的残留 id 下次读歌单时也会被修掉：清理失败只记一行，不打断后面的收尾。
 async function dropDeletedSongsFromPlaylists(songIds: string[]): Promise<void> {
     try {
@@ -196,21 +230,68 @@ function notifyLocalMusicScanProgress(detail: LocalMusicScanProgressDetail) {
     window.dispatchEvent(new CustomEvent(LOCAL_MUSIC_SCAN_PROGRESS_EVENT, { detail }));
 }
 
+// How long a saved handle may take to answer before it counts as dead. Electron 43.8.12 took in Chromium's
+// "[FSA] Validate StorageKey and origin when serializing handles" (71ea1e9367a7): a directory handle an earlier
+// version saved in IndexedDB carries no origin, is dropped when it is read back, and every call on it -
+// queryPermission, isSameEntry, values() - then never settles. A live handle answers in milliseconds.
+const DEAD_HANDLE_TIMEOUT_MS = 3000;
+const DEAD_HANDLE = Symbol('dead-handle');
+
+/** Settles with the call's result, or with DEAD_HANDLE when a saved handle does not answer in time. */
+function answerOrDead<T>(call: Promise<T>): Promise<T | typeof DEAD_HANDLE> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<typeof DEAD_HANDLE>(resolve => { timer = setTimeout(() => resolve(DEAD_HANDLE), DEAD_HANDLE_TIMEOUT_MS); });
+    return Promise.race([call, timeout]).finally(() => clearTimeout(timer));
+}
+
+type PermissionAwareDirectoryHandle = FileSystemDirectoryHandle & {
+    queryPermission: (descriptor: { mode: 'read' | 'readwrite'; }) => Promise<PermissionState>;
+    requestPermission: (descriptor: { mode: 'read' | 'readwrite'; }) => Promise<PermissionState>;
+};
+
+/**
+ * Roots whose saved handle was found dead in this run. Asked again, they fail at once instead of waiting
+ * DEAD_HANDLE_TIMEOUT_MS each time: playback would otherwise stall on every song of the root, and a click that
+ * leads to the folder picker would spend most of its user activation waiting. Saving a new handle for the
+ * root takes it off the list.
+ */
+const lostRootNames = new Set<string>();
+
+/** A saved root handle's read permission, or 'dead' when the handle no longer answers or throws. */
+export async function querySavedHandlePermission(handle: FileSystemDirectoryHandle, rootFolderName?: string): Promise<PermissionState | 'dead'> {
+    if (rootFolderName && lostRootNames.has(rootFolderName)) return 'dead';
+    let permission: PermissionState | 'dead';
+    try {
+        const call = (handle as PermissionAwareDirectoryHandle).queryPermission({ mode: 'read' });
+        const answer = await answerOrDead(call);
+        permission = answer === DEAD_HANDLE ? 'dead' : answer;
+        // A dropped handle never answers; one that was only slow (a busy start) answers late and is let back.
+        if (answer === DEAD_HANDLE && rootFolderName) {
+            call.then(() => { lostRootNames.delete(rootFolderName); }, () => undefined);
+        }
+    } catch (error) {
+        console.warn(`[LocalMusic] Saved directory handle "${handle.name}" failed its permission check`, error);
+        permission = 'dead';
+    }
+    if (permission === 'dead' && rootFolderName) lostRootNames.add(rootFolderName);
+    return permission;
+}
+
 async function getImportDirectoryHandle(expectedRootName?: string): Promise<FileSystemDirectoryHandle | null> {
     if (expectedRootName) {
         const dirHandles = await getDirHandles();
         const persistedHandle = dirHandles[expectedRootName];
 
         if (!persistedHandle) {
-            throw new Error(REIMPORT_HANDLE_MISSING_ERROR);
+            throw new LocalFolderAccessLostError(expectedRootName);
         }
 
-        const permissionAwareHandle = persistedHandle as FileSystemDirectoryHandle & {
-            queryPermission: (descriptor: { mode: 'read' | 'readwrite'; }) => Promise<PermissionState>;
-            requestPermission: (descriptor: { mode: 'read' | 'readwrite'; }) => Promise<PermissionState>;
-        };
+        const permissionAwareHandle = persistedHandle as PermissionAwareDirectoryHandle;
 
-        let permission = await permissionAwareHandle.queryPermission({ mode: 'read' });
+        let permission = await querySavedHandlePermission(persistedHandle, expectedRootName);
+        if (permission === 'dead') {
+            throw new LocalFolderAccessLostError(expectedRootName);
+        }
         if (permission !== 'granted') {
             permission = await permissionAwareHandle.requestPermission({ mode: 'read' });
         }
@@ -239,15 +320,24 @@ async function findImportedRootForHandle(dirHandle: FileSystemDirectoryHandle): 
         return null;
     }
 
-    for (const [rootFolderName, persistedHandle] of Object.entries(dirHandles)) {
+    // Side by side: a dropped handle answers only by timing out, and one after another they would add up.
+    const matches = await Promise.all(Object.entries(dirHandles).map(async ([rootFolderName, persistedHandle]) => {
+        if (lostRootNames.has(rootFolderName)) return null;
         try {
-            if (await selectedHandle.isSameEntry(persistedHandle)) {
-                return rootFolderName;
+            const same = await answerOrDead(selectedHandle.isSameEntry(persistedHandle));
+            if (same === DEAD_HANDLE) {
+                lostRootNames.add(rootFolderName);
+                console.warn(`[LocalMusic][Import] Saved handle of "${rootFolderName}" did not answer; not comparing with it`);
+                return null;
             }
+            return same ? rootFolderName : null;
         } catch (error) {
             console.warn(`[LocalMusic][Import] Failed to compare imported directory with "${rootFolderName}":`, error);
+            return null;
         }
-    }
+    }));
+    const matched = matches.find((rootFolderName): rootFolderName is string => rootFolderName !== null);
+    if (matched) return matched;
 
     return null;
 }
@@ -296,7 +386,6 @@ export function extractMetadataFromFilename(fileName: string): { title?: string;
     };
 }
 
-// Get audio duration from file
 async function getAudioDuration(file: File): Promise<number> {
     const playbackInput = await repairFlacMetadata(file, true);
     return new Promise((resolve) => {
@@ -490,7 +579,8 @@ async function buildSnapshotTree(
     inheritedIgnoreMatchers: readonly FoliaIgnoreMatcher[],
     filesByPath = new Map<string, SnapshotTraversalFile>(),
     ignoredFolderPaths: ReadonlySet<string> = new Set(),
-    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 },
+    notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] },
+    options: SnapshotTraversalOptions = {},
 ): Promise<SnapshotTraversalResult> {
     const files: LocalLibrarySnapshotFile[] = [];
     const children: LocalLibrarySnapshotNode[] = [];
@@ -529,15 +619,19 @@ async function buildSnapshotTree(
 
     childEntries.sort((a, b) => a.name.localeCompare(b.name));
     const ignoreHandle = childEntries.find(entry => entry.kind === 'file' && entry.name === '.foliaignore');
-    const localIgnoreMatcher = await loadFoliaIgnoreMatcher(
-        ignoreHandle as FileSystemFileHandle | undefined,
-        directoryRelativePath,
-        handle.name,
-    );
+    const ignoreTextOverride = options.ignoreTextOverrides?.get(`${currentPath}/.foliaignore`);
+    const localIgnoreMatcher = ignoreTextOverride !== undefined
+        ? createFoliaIgnoreMatcher(ignoreTextOverride, directoryRelativePath)
+        : await loadFoliaIgnoreMatcher(
+            ignoreHandle as FileSystemFileHandle | undefined,
+            directoryRelativePath,
+            handle.name,
+        );
     const ignoreMatchers = localIgnoreMatcher.ruleCount > 0
         ? [...inheritedIgnoreMatchers, localIgnoreMatcher]
         : inheritedIgnoreMatchers;
     notes.ignoreRuleCount += localIgnoreMatcher.ruleCount;
+    if (ignoreHandle) notes.ignoreFilePaths.push(`${currentPath}/.foliaignore`);
 
     for (const entry of childEntries) {
         if (entry.name === '.foliaignore') {
@@ -553,6 +647,7 @@ async function buildSnapshotTree(
             ? entryPath.slice(rootFolderName.length + 1)
             : entryPath;
         if (isIgnoredByFoliaMatchers(ignoreMatchers, importRelativePath, entry.kind === 'directory')) {
+            options.ruleExcluded?.[entry.kind === 'directory' ? 'directories' : 'files'].push(entryPath);
             continue;
         }
 
@@ -568,6 +663,7 @@ async function buildSnapshotTree(
                     filesByPath,
                     ignoredFolderPaths,
                     notes,
+                    options,
                 );
                 children.push(childResult.tree);
                 relevantFileCount += childResult.relevantFileCount;
@@ -582,7 +678,7 @@ async function buildSnapshotTree(
         }
 
         const kind = getSnapshotFileKind(entry.name);
-        if (kind === 'other') {
+        if (kind === 'other' || options.listOnly) {
             continue;
         }
 
@@ -649,6 +745,32 @@ function flattenSnapshotFiles(node: LocalLibrarySnapshotNode, target = new Map<s
     return target;
 }
 
+/**
+ * 设置页保存 .foliaignore 前的预算：假如 `ignoreFilePath` 这一层的内容换成 `text`，重扫这个根目录时会因为规则
+ * 被移出曲库的歌。走和扫描同一段遍历（buildSnapshotTree），只是这一层的规则换成新的、只列不读文件：其他各层
+ * 的 .foliaignore、应用内忽略的文件夹、读不到的分支都和真扫描一样处理。只算不写。新规则放回来的歌不算。
+ * 根目录列不出内容时抛 LocalFolderUnavailableError，和扫描一样。
+ */
+export async function previewFoliaIgnoreExclusions(
+    dirHandle: FileSystemDirectoryHandle,
+    rootFolderName: string,
+    ignoreFilePath: string,
+    text: string,
+): Promise<LocalSong[]> {
+    const snapshot = await getLocalLibrarySnapshot(rootFolderName);
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
+    const ruleExcluded = { files: [] as string[], directories: [] as string[] };
+    await buildSnapshotTree(
+        dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(snapshot?.ignoredFolderPaths || []), notes,
+        { ignoreTextOverrides: new Map([[ignoreFilePath, text]]), ruleExcluded, listOnly: true },
+    );
+    const excludedFiles = new Set(ruleExcluded.files);
+    const isExcluded = (filePath: string) => (
+        excludedFiles.has(filePath) || ruleExcluded.directories.some(directory => filePath.startsWith(`${directory}/`))
+    );
+    return (await getLocalSongs()).filter(song => song.filePath.startsWith(`${rootFolderName}/`) && isExcluded(song.filePath));
+}
+
 async function collectImportDiffPlan(
     rootFolderName: string,
     dirHandle: FileSystemDirectoryHandle,
@@ -657,13 +779,14 @@ async function collectImportDiffPlan(
     lyricFormatOrder: LocalLyricFileFormat[]
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
-    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 };
+    const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0, ignoreFilePaths: [] };
     const traversalResult = await buildSnapshotTree(dirHandle, rootFolderName, rootFolderName, [], new Map(), new Set(ignoredFolderPaths), notes);
     const { unreadablePaths } = notes;
     const snapshot: LocalLibrarySnapshot = {
         rootFolderName,
         scannedAt: Date.now(),
         ignoredFolderPaths,
+        ignoreFilePaths: keepIgnoreFilesOfUnreadableBranches(notes.ignoreFilePaths, previousSnapshot?.ignoreFilePaths, unreadablePaths),
         lyricFormatOrder,
         tree: graftUnreadableSnapshotBranches(traversalResult.tree, previousSnapshot?.tree, unreadablePaths)
     };
@@ -828,6 +951,11 @@ async function collectImportDiffPlan(
                 folderName,
                 relativePath: snapshotFile.relativePath,
                 sidecarLyricFilesChanged: lyricFileChangedBasePaths.has(getAudioBasePath(snapshotFile.relativePath)),
+                // A record without a version never had its tags read (the scan that saw the file stopped after the
+                // quick pass): the hand-over that scan owed it is made by this one.
+                audioFileChanged: !existingSong
+                    || existingSong.fileSignature !== snapshotFile.signature
+                    || existingSong.embeddedMetadataVersion === undefined,
             });
             continue;
         }
@@ -1016,6 +1144,8 @@ async function buildImportedSong(
         noAutoMatch: existingSong?.noAutoMatch,
         lyricsSource: existingSong?.lyricsSource,
         useOnlineCover: existingSong?.useOnlineCover,
+        // The quick pass reads no tags: until hydration the record must not pass for one whose tags are known.
+        embeddedMetadataVersion: includeEmbeddedMetadata ? EMBEDDED_METADATA_VERSION : undefined,
     };
 
     fileHandleMap.set(songId, fileHandle);
@@ -1100,7 +1230,7 @@ async function hydrateSongMetadata(song: LocalSong): Promise<LocalSong> {
 
 const removedRootGenerations = new Map<string, number>();
 
-async function hydrateImportedSongsInBackground(rootFolderName: string, songs: LocalSong[]) {
+async function hydrateImportedSongsInBackground(rootFolderName: string, songs: LocalSong[], changedFileSongIds: ReadonlySet<string> = new Set()) {
     const rootGeneration = removedRootGenerations.get(rootFolderName);
     const hydrationStartedAt = performance.now();
     const pendingBatch: LocalSong[] = [];
@@ -1125,12 +1255,23 @@ async function hydrateImportedSongsInBackground(rootFolderName: string, songs: L
 
         const batch = pendingBatch.splice(0, pendingBatch.length);
         const currentFlush = (async () => {
+            const savedSongIds: string[] = [];
             await runLocalFolderMutation(async () => {
                 if (removedRootGenerations.get(rootFolderName) !== rootGeneration) return;
                 const ignoredPaths = (await getLocalLibrarySnapshot(rootFolderName))?.ignoredFolderPaths || [];
                 const visibleBatch = batch.filter(song => !isLocalFolderIgnored(song.folderName || song.filePath, ignoredPaths));
                 if (visibleBatch.length > 0) await saveLocalSongs(visibleBatch);
+                savedSongIds.push(...visibleBatch.map(song => song.id));
             });
+            // Only now are these files' tags known: new and changed ones get their fields planned and their gaps
+            // filled. Handed over batch by batch, as they are saved: a song saved with its tags read is never seen
+            // as changed again, so a hand-over left for the end of the scan would be lost if the app closed first.
+            const handOver = savedSongIds.filter(songId => changedFileSongIds.has(songId));
+            if (handOver.length > 0) {
+                void handleLocalSongFilesChanged(handOver).catch((error: unknown) => {
+                    console.warn(`[LocalMusic][Import] Metadata fill for changed files of "${rootFolderName}" failed:`, error);
+                });
+            }
             savedCount += batch.length;
             if (forceNotify || savedCount % HYDRATION_REFRESH_EVERY === 0 || savedCount === songs.length) {
                 notifyLocalMusicUpdated();
@@ -1209,12 +1350,17 @@ export async function importDirectoryHandle(dirHandle: FileSystemDirectoryHandle
     return await runLocalFolderMutation(() => importFolderContents(dirHandle));
 }
 
-async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expectedRootName?: string): Promise<LocalSong[]> {
+async function importFolderContents(
+    dirHandle: FileSystemDirectoryHandle,
+    expectedRootName?: string,
+    options: { reauthorizing?: boolean } = {},
+): Promise<LocalSong[]> {
     try {
         const importStartedAt = performance.now();
 
         let rootFolderName = expectedRootName || dirHandle.name;
         let isRescanningExistingRoot = Boolean(expectedRootName);
+        let reauthorizing = options.reauthorizing ?? false;
 
         // If the picked directory is already imported, rescan the existing root instead of duplicating it.
         if (!expectedRootName) {
@@ -1223,6 +1369,12 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
                 rootFolderName = existingRootName;
                 isRescanningExistingRoot = true;
                 console.log(`[LocalMusic][Import] Directory "${dirHandle.name}" already imported as "${rootFolderName}", rescanning existing root.`);
+            } else if (await isLostRootPickedAgain(dirHandle)) {
+                // A root of the same name whose handle is lost (or was never saved), and the picked folder holds
+                // its songs: put it back in place rather than importing a copy named "<name> (2)" with new ids.
+                isRescanningExistingRoot = true;
+                reauthorizing = true;
+                console.log(`[LocalMusic][Import] Directory "${dirHandle.name}" picked again for its lost root, rescanning it in place.`);
             }
         }
 
@@ -1273,13 +1425,25 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
             throw new LocalFolderUnavailableError(rootFolderName, 'empty');
         }
 
+        // A folder picked again for a lost root passed a sample of its songs, but rescanning a different folder
+        // would still take most of the root for deleted - from the library and from every playlist. Refuse when
+        // more than half of the root's songs would go.
+        if (reauthorizing && existingRootSongs.length > 0 && diffPlan.removedSongs.length * 2 > existingRootSongs.length) {
+            throw new PickedFolderMismatchError(rootFolderName, diffPlan.removedSongs.length, existingRootSongs.length);
+        }
+
         // Save directory handle for persistence after a successful scan plan is built
         try {
             const { getDirHandles, saveDirHandles } = await import('./db');
             const dirHandles = await getDirHandles();
             dirHandles[rootFolderName] = dirHandle;
-            await saveDirHandles(dirHandles);
-            console.log(`[LocalMusic] Saved directory handle for ${rootFolderName}`);
+            const savedRoots = await saveDirHandles(dirHandles);
+            if (savedRoots?.includes(rootFolderName)) {
+                lostRootNames.delete(rootFolderName);
+                console.log(`[LocalMusic] Saved directory handle for ${rootFolderName}`);
+            } else {
+                console.error(`[LocalMusic] Directory handle for ${rootFolderName} was not saved; its songs will need a re-import after a restart`);
+            }
         } catch (e) {
             console.error('[LocalMusic] Failed to save directory handle:', e);
         }
@@ -1349,6 +1513,7 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
         );
 
         if (diffPlan.removedSongs.length > 0) {
+            autoMatchedCoverLane.drop(diffPlan.removedSongs.map(song => song.id));
             for (const song of diffPlan.removedSongs) {
                 fileHandleMap.delete(song.id);
                 await dbDeleteLocalSong(song.id);
@@ -1372,7 +1537,10 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
 
         console.log(`[LocalMusic][Import] Finished importing "${rootFolderName}" with ${importedSongs.length}/${diffPlan.totalAudioFiles} available songs in ${formatImportDuration(performance.now() - importStartedAt)}.`);
         notifyLocalMusicUpdated();
-        void hydrateImportedSongsInBackground(rootFolderName, songsToPersist).catch(error => {
+        const changedFileSongIds = new Set(processedSongs.flatMap((result, index) => (
+            result.song && diffPlan.changedEntries[index].audioFileChanged ? [result.song.id] : []
+        )));
+        void hydrateImportedSongsInBackground(rootFolderName, songsToPersist, changedFileSongIds).catch((error: unknown) => {
             console.error(`[LocalMusic][Import] Background metadata hydration failed for "${rootFolderName}":`, error);
         });
 
@@ -1386,231 +1554,11 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
     }
 }
 
-// Helper function to normalize title for comparison
-function normalizeTitle(title: string): string {
-    return normalizeLyricMatchText(title).replace(/\s+/g, '');
-}
-
-// Helper function to check if two titles match
-function isTitleMatch(localTitle: string, searchTitle: string): boolean {
-    const normalizedLocal = normalizeTitle(localTitle);
-    const normalizedSearch = normalizeTitle(searchTitle);
-
-    // Check for exact match first
-    if (normalizedLocal === normalizedSearch) {
-        return true;
-    }
-
-    // Check if either title contains the other (for fuzzy matching)
-    // This helps when local file is "Title-Artist" but search result is just "Title"
-    if (normalizedLocal.includes(normalizedSearch) || normalizedSearch.includes(normalizedLocal)) {
-        // Additional check: the shorter one should be at least 50% of the longer one
-        // to avoid matching "a" with "abc"
-        const minLength = Math.min(normalizedLocal.length, normalizedSearch.length);
-        const maxLength = Math.max(normalizedLocal.length, normalizedSearch.length);
-        if (minLength / maxLength >= 0.5) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-// Match lyrics for a local song using search API, respecting the configured local/online priority.
-export async function matchLyrics(song: LocalSong): Promise<LyricData | null> {
-    // 用户标记的纯音乐不再自动匹配；与在线判定的纯音乐一样，连带的封面自动匹配也跳过。
-    // 下面每次写回都带 skipIfMarkedPureMusic：匹配途中才标上的，写回时在事务里按库里的最新记录放弃。
-    if (song.markedPureMusic || (song.matchedIsPureMusic && !shouldRefreshLocalSongLyricsFromMetadata(song))) {
-        return null;
-    }
-    try {
-        const catalog = await getLocalLibraryCatalogSnapshot();
-        const resolvedMetadata = resolveLocalSongMetadata(song.id, catalog);
-        const matchContext = buildLocalSongLyricMatchContext(song, {
-            artistNames: resolvedMetadata.artists.map(artist => artist.name),
-            albumName: resolvedMetadata.album?.name,
-        });
-        const searchQuery = buildLyricSearchQuery(matchContext.title, matchContext.artist, matchContext.album);
-        const hasLocalOrEmbeddedLyrics = Boolean(
-            (song.hasLocalLyrics && song.localLyricsContent)
-            || (song.hasEmbeddedLyrics && song.embeddedLyricsContent)
-        );
-  const settingsLyricSettings = useLyricSettingsStore.getState();
-        const onlineFirst = settingsLyricSettings.localLyricsPriority === 'online';
-
-        console.log(`[LocalMusic] Searching lyrics for: "${searchQuery}"`);
-
-        // A selected GridView metadata identity is authoritative and must not be replaced by lyric fallback metadata.
-        if (!hasLocalOrEmbeddedLyrics || onlineFirst) {
-            const shouldUseBestLyric = settingsLyricSettings.autoUseBestLyric;
-            if (shouldUseBestLyric || matchContext.metadataCandidate) {
-                const bestMatch = await autoMatchBestLyric(
-                    matchContext.title,
-                    matchContext.artist,
-                    matchContext.durationMs,
-                    {
-                        album: matchContext.album,
-                        preferredSource: shouldUseBestLyric ? settingsLyricSettings.preferredAlternativeLyricSource : undefined,
-                        metadataCandidate: matchContext.metadataCandidate,
-                        exactMatchOnly: Boolean(matchContext.metadataCandidate && !shouldUseBestLyric),
-                    },
-                );
-
-                if (bestMatch && 'isPureMusic' in bestMatch) {
-                    song.matchedIsPureMusic = true;
-                    song.matchedLyrics = undefined;
-                    song.matchedLyricsSongId = bestMatch.id ?? matchContext.metadataCandidate?.songId;
-                    song.matchedLyricsSource = bestMatch.source ?? matchContext.metadataCandidate?.source;
-                    await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-                    return null;
-                }
-
-                if (bestMatch && 'lyrics' in bestMatch) {
-                    song.matchedLyricsSongId = bestMatch.id;
-                    song.matchedLyricsSource = bestMatch.source;
-                    song.matchedLyricsProviderPlatform = bestMatch.matchedLyricsProviderPlatform;
-                    song.matchedLyrics = bestMatch.lyrics;
-                    song.matchedIsPureMusic = false;
-
-                    if (matchContext.metadataCandidate) {
-                        await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-                        return bestMatch.lyrics;
-                    }
-
-                    const matchedMetadata = normalizeLyricMatchMetadataCandidate(
-                        bestMatch.source,
-                        bestMatch.song,
-                        {
-                            title: matchContext.title,
-                            artist: matchContext.artist,
-                            album: matchContext.album,
-                            durationMs: matchContext.durationMs,
-                        },
-                    );
-                    const coverUrl = matchedMetadata.coverUrl;
-                    await applyMatchedMetadata(song.id, {
-                        source: matchedMetadata.source,
-                        songId: matchedMetadata.songId,
-                        title: matchedMetadata.title,
-                        artists: matchedMetadata.artists,
-                        album: matchedMetadata.album,
-                        coverUrl,
-                    }, {
-                        songPatch: {
-                            ...song,
-                            useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)),
-                        },
-                        protectOrigins: ['manual', 'manual-match', 'split'],
-                        skipIfMarkedPureMusic: true,
-                    });
-                    return bestMatch.lyrics;
-                }
-            }
-        } else if (matchContext.metadataCandidate) {
-            return null;
-        }
-
-        // Search the first source that can match a local song now (crossSource.ts): NetEase while it is there.
-        // With none there, nothing is matched; that is no failure.
-        const source = participants('metadata', { report: true }).ready[0] as LocalSongMetadataSource | undefined;
-        if (!source) {
-            console.info('[LocalMusic] No online source can match local songs now; lyric match skipped.');
-            return null;
-        }
-        const access = getLyricSourceAccess(source);
-        const searchItems = await access.search(searchQuery, 50, {
-            title: matchContext.title,
-            artist: matchContext.artist,
-            album: matchContext.album,
-            durationMs: matchContext.durationMs,
-        });
-
-        if (!searchItems.length) {
-            console.warn(`[LocalMusic] No search results for: "${searchQuery}"`);
-            return null;
-        }
-
-        // Try to find a song with matching title
-        const localTitle = matchContext.title;
-        const matchedSong = searchItems.find(candidate => isTitleMatch(localTitle, candidate.name));
-
-        // If no exact title match found, return null to trigger manual selection
-        if (!matchedSong) {
-            console.log(`[LocalMusic] No exact title match found for: "${localTitle}". Manual selection required.`);
-            return null;
-        }
-
-        const matchedMetadata = getProviderSongMetadata(matchedSong, source);
-        // The id the source knows the song by (a mid or a hash where it keeps one, else the song id), as the metadata dialog stores it.
-        const matchedSongId = normalizeOnlineMetadataCandidate(source, matchedSong, {
-            title: matchContext.title,
-            artist: matchContext.artist,
-            album: matchContext.album,
-            durationMs: matchContext.durationMs,
-        }).songId;
-        console.log(`[LocalMusic] Found exact title match: ${matchedSong.name} by ${matchedMetadata.artists.map(artist => artist.name).join(', ')}`);
-
-        // Preserve local and embedded lyrics when the configured priority keeps them first.
-        if (!onlineFirst && ((song.hasLocalLyrics && song.localLyricsContent) || (song.hasEmbeddedLyrics && song.embeddedLyricsContent))) {
-            console.log(`[LocalMusic] Local/embedded lyrics exist, skipping online lyrics fetch. Only fetching cover/metadata.`);
-
-            // Only update metadata and cover, preserve local lyrics
-            const coverUrl = matchedMetadata.coverUrl;
-            await applyMatchedMetadata(song.id, {
-                source,
-                songId: matchedSongId,
-                title: matchedSong.name,
-                artists: matchedMetadata.artists,
-                album: matchedMetadata.album,
-                coverUrl: coverUrl?.replace('http:', 'https:'),
-            }, {
-                songPatch: { ...song, useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)) },
-                protectOrigins: ['manual', 'manual-match', 'split'],
-                skipIfMarkedPureMusic: true,
-            });
-
-            // Return null to indicate no NEW lyrics were fetched (local lyrics are used)
-            return null;
-        }
-
-        // Fetch lyrics (only when NO local lyrics)
-        const processed = await access.fetch(matchedSong, { chorusRanges: [] });
-        if (!processed) return null;
-
-        song.matchedLyricsSongId = matchedSong.id;
-        song.matchedLyricsSource = source;
-        song.matchedLyrics = processed.lyrics || undefined;
-        song.matchedIsPureMusic = processed.isPureMusic;
-
-        if (matchContext.metadataCandidate) {
-            await applyMatchedMetadata(song.id, {}, { lyricsOnly: true, songPatch: song, skipIfMarkedPureMusic: true });
-            return processed.lyrics;
-        }
-
-        const coverUrl = matchedMetadata.coverUrl;
-        await applyMatchedMetadata(song.id, {
-            source,
-            songId: matchedSongId,
-            title: matchedSong.name,
-            artists: matchedMetadata.artists,
-            album: matchedMetadata.album,
-            coverUrl: coverUrl?.replace('http:', 'https:'),
-        }, {
-            songPatch: { ...song, useOnlineCover: Boolean(coverUrl && !hasLocalSongCover(song)) },
-            protectOrigins: ['manual', 'manual-match', 'split'],
-            skipIfMarkedPureMusic: true,
-        });
-        return processed.lyrics;
-    } catch (error) {
-        console.error('[LocalMusic] Failed to match lyrics:', error);
-        return null;
-    }
-}
-
-// Delete local song
 export async function deleteLocalSong(id: string): Promise<void> {
     // Remove fileHandle from memory
     fileHandleMap.delete(id);
+    // A matched cover still downloading for the song must not write a picture for a song that is gone.
+    autoMatchedCoverLane.drop([id]);
     await Promise.all([
         dbDeleteLocalSong(id),
         removeCachedCover(`cover_local_${id}`),
@@ -1657,10 +1605,7 @@ async function recoverFileHandleFromPersistedDirectory(song: LocalSong): Promise
         return null;
     }
 
-    const permissionAwareHandle = rootDirHandle as FileSystemDirectoryHandle & {
-        queryPermission: (descriptor: { mode: 'read' | 'readwrite'; }) => Promise<PermissionState>;
-    };
-    const permission = await permissionAwareHandle.queryPermission({ mode: 'read' });
+    const permission = await querySavedHandlePermission(rootDirHandle, rootFolderName);
     if (permission !== 'granted') {
         return null;
     }
@@ -1705,9 +1650,10 @@ async function cleanupDirHandleIfUnused(rootFolderName: string): Promise<void> {
     });
 
     if (!stillUsed) {
-        await deleteDirHandle(rootFolderName);
+        const removed = await deleteDirHandle(rootFolderName);
         await deleteLocalLibrarySnapshot(rootFolderName);
-        console.log(`[LocalMusic] Removed persisted directory handle for ${rootFolderName}`);
+        if (removed) console.log(`[LocalMusic] Removed persisted directory handle for ${rootFolderName}`);
+        else console.warn(`[LocalMusic] Persisted directory handle for ${rootFolderName} could not be removed`);
     }
 }
 
@@ -1860,7 +1806,6 @@ export async function getAudioFromFile(file: File): Promise<string> {
     return url;
 }
 
-// Delete songs by their specific IDs
 export async function deleteSongsByIds(songIds: string[]): Promise<void> {
     const uniqueSongIds = Array.from(new Set(songIds));
     if (uniqueSongIds.length === 0) return;
@@ -1877,12 +1822,15 @@ export async function deleteSongsByIds(songIds: string[]): Promise<void> {
         localCoverAssetRequestMap.delete(id);
         songsWithoutEmbeddedCover.delete(id);
     });
+    autoMatchedCoverLane.drop(uniqueSongIds);
     await Promise.all([
         dbDeleteLocalSongs(uniqueSongIds),
         ...uniqueSongIds.map(id => removeCachedCover(`cover_local_${id}`)),
     ]);
     await dropDeletedSongsFromPlaylists(uniqueSongIds);
-    await Promise.all(Array.from(affectedRoots).map(cleanupDirHandleIfUnused));
+    // One root at a time: each cleanup reads and rewrites the same handle row, and side by side
+    // the last write would put back the roots the others had just removed.
+    for (const root of affectedRoots) await cleanupDirHandleIfUnused(root);
     notifyLocalMusicUpdated();
     console.log(`[LocalMusic] Deleted ${uniqueSongIds.length} songs by ID`);
 }
@@ -1918,6 +1866,11 @@ export interface LocalFolderRescanOptions {
      * 自动扫描传 false，它只把原因记在自己的状态里。不管说不说，错都照样抛给调用方。
      */
     announceUnavailable?: boolean;
+    /**
+     * Whether a root whose saved handle is lost opens the folder picker to be put back in place. Default yes: a
+     * manual rescan is the listener's click. The automatic scan passes false - nothing unattended opens a picker.
+     */
+    reauthorizeIfLost?: boolean;
 }
 
 // 手动重扫的入口有好几个（歌单页、目录树、首页、歌词设置），各自对失败的处理不一样，有的只记日志。
@@ -1929,6 +1882,147 @@ const announceUnavailableFolders = (errors: readonly LocalFolderUnavailableError
     setStatusMessage({ type: 'error', text: i18n.t(key, { folder }), note: i18n.t('localMusic.folderUnavailableNote') });
 };
 
+/** Whether an imported root can still be reached through its saved handle. */
+export type LocalRootAccess = 'ok' | 'dead' | 'missing';
+
+/**
+ * Each imported root that holds songs, with whether its saved handle still reaches the folder: 'dead' when
+ * the handle no longer answers (see DEAD_HANDLE_TIMEOUT_MS) or refuses, 'missing' when there is no saved
+ * handle at all (a save that failed, as it did in 0.8.1 beside a dead handle). Such a root's songs cannot be
+ * found again after a restart until the folder is picked again (reauthorizeLocalRoot).
+ */
+export async function probeLocalRootAccess(): Promise<Array<{ rootFolderName: string; songCount: number; access: LocalRootAccess }>> {
+    const [songs, handles] = await Promise.all([getLocalSongs(), getDirHandles()]);
+    const songCounts = new Map<string, number>();
+    songs.forEach(song => {
+        const root = getRootFolderName(song);
+        if (root) songCounts.set(root, (songCounts.get(root) ?? 0) + 1);
+    });
+    return await Promise.all(Array.from(songCounts, async ([rootFolderName, songCount]) => {
+        const handle = handles[rootFolderName] as FileSystemDirectoryHandle | undefined;
+        if (!handle) return { rootFolderName, songCount, access: 'missing' as const };
+        // Only a handle that does not answer is lost. 'prompt' is the browser build after a restart: a rescan
+        // asks for the permission again, no folder needs picking.
+        const permission = await querySavedHandlePermission(handle, rootFolderName);
+        return { rootFolderName, songCount, access: permission === 'dead' ? 'dead' as const : 'ok' as const };
+    }));
+}
+
+export type LocalRootReauthorizeResult = 'restored' | 'cancelled' | 'mismatch' | 'retry' | 'failed';
+
+/** The picked folder is not the lost root's: rescanning it would take most of the root's songs for deleted. */
+class PickedFolderMismatchError extends Error {
+    constructor(rootFolderName: string, removed: number, total: number) {
+        super(`Picked folder would remove ${removed} of ${total} songs of "${rootFolderName}"`);
+        this.name = 'PickedFolderMismatchError';
+    }
+}
+
+// How many of a root's songs are looked up in the picked folder to tell it is the same folder.
+const REAUTHORIZE_SAMPLE_SIZE = 24;
+
+const relativePathInRoot = (song: LocalSong, rootFolderName: string) => (
+    song.filePath.startsWith(`${rootFolderName}/`) ? song.filePath.slice(rootFolderName.length + 1) : song.filePath
+);
+
+/**
+ * Whether a picked folder holds a root's songs: up to REAUTHORIZE_SAMPLE_SIZE of them, spread evenly over the
+ * root (not its first ones, which are one album), are looked up at their paths, and at least half must be there.
+ * A root without songs matches any folder.
+ */
+async function pickedFolderHoldsRoot(dirHandle: FileSystemDirectoryHandle, rootFolderName: string, rootSongs: readonly LocalSong[]) {
+    const withPaths = rootSongs.filter(song => song.filePath);
+    const step = Math.max(1, withPaths.length / REAUTHORIZE_SAMPLE_SIZE);
+    const sample: LocalSong[] = [];
+    for (let index = 0; index < withPaths.length && sample.length < REAUTHORIZE_SAMPLE_SIZE; index += step) {
+        sample.push(withPaths[Math.floor(index)]);
+    }
+    let found = 0;
+    for (const song of sample) {
+        try {
+            await resolveFileHandleFromDirHandle(dirHandle, relativePathInRoot(song, rootFolderName));
+            found += 1;
+        } catch {
+            // Not at that path in the picked folder.
+        }
+    }
+    const holds = sample.length === 0 || found * 2 >= sample.length;
+    console.log(`[LocalMusic] Picked folder "${dirHandle.name}" holds ${found}/${sample.length} sampled songs of "${rootFolderName}": ${holds ? 'same folder' : 'not it'}`);
+    return holds;
+}
+
+/**
+ * A folder picked through plain import whose name is a lost root's (no saved handle, or a dead one this run)
+ * and which holds every one of that root's songs at its path. Every one, not a sample: the listener did not
+ * say this folder is that root, and putting a partial copy (a phone's "Music") in its place would delete the
+ * songs it lacks from the library and from every playlist. Short of that it imports as a new root.
+ */
+async function isLostRootPickedAgain(dirHandle: FileSystemDirectoryHandle): Promise<boolean> {
+    const rootFolderName = dirHandle.name;
+    const rootSongs = (await getLocalSongs()).filter(song => getRootFolderName(song) === rootFolderName && song.filePath);
+    if (rootSongs.length === 0) return false;
+    const handles = await getDirHandles();
+    if (rootFolderName in handles && !lostRootNames.has(rootFolderName)) return false;
+    for (const song of rootSongs) {
+        try {
+            await resolveFileHandleFromDirHandle(dirHandle, relativePathInRoot(song, rootFolderName));
+        } catch {
+            console.log(`[LocalMusic][Import] "${dirHandle.name}" lacks some songs of its lost namesake root; importing it as a new root`);
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Lets the listener pick an imported root's folder again and puts it back in place: the new handle is saved
+ * under the root's old name and the root is rescanned as itself, so every song keeps its id - and with it its
+ * playlists, matched lyrics, notes and the rest. A folder that does not hold the root's songs is refused
+ * ('mismatch') before anything is written (pickedFolderHoldsRoot), and so is one whose rescan would remove
+ * most of them, since that would take them for deleted. 'retry' when the picker refused to open because the
+ * click's user activation ran out.
+ *
+ * Call it straight from a click: the picker needs the click's user activation.
+ */
+export async function reauthorizeLocalRoot(rootFolderName: string): Promise<LocalRootReauthorizeResult> {
+    const availability = getLocalLibraryAvailability();
+    if (!availability.supported) throw new Error(`Local library unavailable: ${availability.reason}`);
+    let dirHandle: FileSystemDirectoryHandle;
+    try {
+        const picker = window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> };
+        dirHandle = await picker.showDirectoryPicker();
+    } catch (error) {
+        if ((error as Error).name === 'AbortError') return 'cancelled';
+        if ((error as Error).name === 'SecurityError') {
+            console.warn(`[LocalMusic] The folder picker for "${rootFolderName}" needs a fresh click`, error);
+            return 'retry';
+        }
+        throw error;
+    }
+
+    const rootSongs = (await getLocalSongs()).filter(song => getRootFolderName(song) === rootFolderName);
+    if (!await pickedFolderHoldsRoot(dirHandle, rootFolderName, rootSongs)) return 'mismatch';
+
+    // Saving the new handle takes the root off the lost list; still on it afterwards, the handle did not store
+    // and the root would be lost again at the next start.
+    lostRootNames.add(rootFolderName);
+    try {
+        await runLocalFolderMutation(() => importFolderContents(dirHandle, rootFolderName, { reauthorizing: true }));
+    } catch (error) {
+        if (error instanceof PickedFolderMismatchError) {
+            console.warn('[LocalMusic] Not rescanning the picked folder', error);
+            return 'mismatch';
+        }
+        throw error;
+    }
+    if (lostRootNames.has(rootFolderName)) {
+        console.error(`[LocalMusic] Rescanned "${rootFolderName}" but its new folder handle was not saved`);
+        return 'failed';
+    }
+    console.log(`[LocalMusic] Folder access to "${rootFolderName}" restored from "${dirHandle.name}"`);
+    return 'restored';
+}
+
 // Resync folder: refresh an imported folder in place using the persisted root handle
 export async function resyncFolder(folderName: string, options: LocalFolderRescanOptions = {}): Promise<LocalSong[] | null> {
     // Only root imports have persisted directory handles. Derived child folders
@@ -1938,6 +2032,16 @@ export async function resyncFolder(folderName: string, options: LocalFolderResca
     try {
         importedSongs = await importFolder(rootFolderName);
     } catch (error) {
+        // The saved handle is lost (Electron 43.8.12 dropped the ones older versions saved): asking for the
+        // folder again is the only way back, and this is the listener's own click asking to rescan it.
+        if (error instanceof LocalFolderAccessLostError && options.reauthorizeIfLost !== false) {
+            const result = await reauthorizeLocalRoot(rootFolderName);
+            if (result === 'restored') return (await getLocalSongs()).filter(song => getRootFolderName(song) === rootFolderName);
+            if (result === 'mismatch') setStatusMessage({ type: 'error', text: i18n.t('localFolderAccess.mismatch', { folder: rootFolderName }) });
+            if (result === 'retry') setStatusMessage({ type: 'info', text: i18n.t('localFolderAccess.clickAgain', { folder: rootFolderName }) });
+            if (result === 'failed') setStatusMessage({ type: 'error', text: i18n.t('localFolderAccess.result.failed') });
+            return null;
+        }
         if (error instanceof LocalFolderUnavailableError && options.announceUnavailable !== false) announceUnavailableFolders([error]);
         throw error;
     }
@@ -1993,11 +2097,12 @@ export async function resyncAllFolders(): Promise<LocalSong[] | null> {
     return importedSongs;
 }
 
-// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply.
+// Clear the app's ignore flag and rescan immediately; disk ignore rules still apply. Reading the folder refused
+// throws LocalFolderReadDeniedError with the flag left on: taken back in without its songs it would only look done.
 export async function clearFolderIgnore(folderName: string): Promise<void> {
     const rootFolderName = normalizeLocalFolderPath(folderName).split('/')[0];
     const dirHandle = await getImportDirectoryHandle(rootFolderName);
-    if (!dirHandle) return;
+    if (!dirHandle) throw new LocalFolderReadDeniedError(rootFolderName);
     return runLocalFolderMutation(async () => {
         await setLocalFolderIgnored(folderName, false);
         try {
@@ -2019,7 +2124,6 @@ async function deleteFolderContents(folderName: string): Promise<void> {
     folderName = normalizeLocalFolderPath(folderName);
     if (!folderName.includes('/')) return removeImportedRootContents(folderName);
     await setLocalFolderIgnored(folderName, true);
-    // Get all local songs
     const allSongs = await getLocalSongs();
 
     // Filter songs that belong to this folder OR are nested under it
@@ -2033,6 +2137,7 @@ async function deleteFolderContents(folderName: string): Promise<void> {
         localCoverAssetRequestMap.delete(id);
         songsWithoutEmbeddedCover.delete(id);
     });
+    autoMatchedCoverLane.drop(songIdsToDelete);
     await Promise.all([
         dbDeleteLocalSongs(songIdsToDelete),
         ...songIdsToDelete.map(id => removeCachedCover(`cover_local_${id}`)),

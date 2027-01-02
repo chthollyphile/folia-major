@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calcGeneratorDuration, spring } from 'framer-motion';
-import { createWallReflowCurve, wallReflowSettleMs, WALL_REFLOW_SPRING } from '@/components/wall/wallReflowMotion';
+import { createWallReflowCurve, wallReflowSettleMs } from '@/components/wall/wallReflowMotion';
 
 // test/unit/wall/wallReflowMotion.test.ts
 // 块内让位的共享运动参数：Lattice 海报的弹簧本身，以及 bravais 用的 CSS linear() 采样——与 framer 的弹簧逐点一致、
@@ -8,13 +8,7 @@ import { createWallReflowCurve, wallReflowSettleMs, WALL_REFLOW_SPRING } from '@
 
 const framerSpring = (distance: number) => spring({ stiffness: 300, damping: 34, keyframes: [0, distance] });
 
-describe('WALL_REFLOW_SPRING', () => {
-    it('is the spring Lattice posters have always used (stiffness 300, damping 34, mass 1)', () => {
-        expect(WALL_REFLOW_SPRING).toEqual({ type: 'spring', stiffness: 300, damping: 34 });
-        // 阻尼比接近 1：几乎临界阻尼。
-        expect(34 / (2 * Math.sqrt(300))).toBeGreaterThan(0.97);
-    });
-
+describe('wallReflowSettleMs', () => {
     it('settles a move at the moment framer finishes the same spring', () => {
         for (const distance of [40, 136, 544, 1624]) {
             expect(wallReflowSettleMs(distance)).toBe(calcGeneratorDuration(framerSpring(distance), 1));

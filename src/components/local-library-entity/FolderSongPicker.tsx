@@ -26,6 +26,11 @@ const SongRow = ({ index, style, ariaAttributes, songs, selectedSongIds, onToggl
     const song = songs[index];
     const selected = selectedSongIds.has(song.id);
     const automaticMatchDisabled = Boolean(song.noAutoMatch);
+    const subtitle = (automaticMatchDisabled ? t('localMusic.localInfoAutoMatchSkipped') : statusBySongId?.get(song.id))
+        || song.onlineMetadata?.artists.map(artist => artist.name).join(', ')
+        || song.importedMetadata.artistNames.join(', ')
+        || song.importedMetadata.albumName
+        || song.fileName;
     return (
         <div {...ariaAttributes} style={style} className="px-1 py-1">
             <div className={`flex h-full items-center gap-3 rounded-xl border px-3 transition-colors ${selected
@@ -43,12 +48,9 @@ const SongRow = ({ index, style, ariaAttributes, songs, selectedSongIds, onToggl
                     </span>
                     <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-semibold">{song.title || song.fileName}</span>
-                        <span className={`block truncate text-[11px] ${automaticMatchDisabled ? 'font-semibold text-amber-500/90' : 'opacity-50'}`}>
-                            {(automaticMatchDisabled ? t('localMusic.localInfoAutoMatchSkipped') : statusBySongId?.get(song.id))
-                                || song.onlineMetadata?.artists.map(artist => artist.name).join(', ')
-                                || song.importedMetadata.artistNames.join(', ')
-                                || song.importedMetadata.albumName
-                                || song.fileName}
+                        {/* A match result names the candidate too, longer than the row: the whole of it on hover. */}
+                        <span title={subtitle} className={`block truncate text-[11px] ${automaticMatchDisabled ? 'font-semibold text-amber-500/90' : 'opacity-50'}`}>
+                            {subtitle}
                         </span>
                     </span>
                 </button>

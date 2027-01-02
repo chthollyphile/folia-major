@@ -29,7 +29,25 @@ function requestWallpaperEntryConfirmation({ mainWindow, focusMainWindow, isClic
   return true;
 }
 
+// The tray's click on "Wallpaper Mode". Entering is a user-initiated switch, so the first entry asks
+// for confirmation through the renderer, which then enters through save-settings: 'asked', and
+// nothing is written here. Once that first entry was recorded there is no dialog left to show, and
+// a renderer that cannot answer (destroyed, loading, crashed, click-through) must not swallow the
+// click: the mode is written directly ('switched'), and entering counts as the first use either
+// way, so the next click does not ask again. Leaving never needs a confirmation.
+function toggleWallpaperModeFromTray({ nextEnabled, isEntryConfirmed, requestConfirmation, writeWallpaperMode, recordEntryConfirmed }) {
+  if (nextEnabled && !isEntryConfirmed() && requestConfirmation()) {
+    return 'asked';
+  }
+  writeWallpaperMode(nextEnabled);
+  if (nextEnabled) {
+    recordEntryConfirmed();
+  }
+  return 'switched';
+}
+
 module.exports = {
   WALLPAPER_ENTRY_REQUEST_CHANNEL,
   requestWallpaperEntryConfirmation,
+  toggleWallpaperModeFromTray,
 };

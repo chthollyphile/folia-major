@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { buildSource } from '../../dev/sources/build.mjs';
 // test/manual/folium2DepsArchiveSmoke.mjs
-// Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步：三个真实上游库（网易云、酷狗、QQ）的依赖归档样例的冒烟。
+// Folium 2.0 方案 §10「剩余阶段的顺序」第 2 步：真实上游库（酷狗、QQ）的依赖归档样例的冒烟。
 //
 //   node test/manual/folium2DepsArchiveSmoke.mjs [--out <目录>] [--report <文件>] [--strict-request]
 //
-// 1. 用 dev/sources/build.mjs 构建 test/fixtures/folium-sources/deps-archive/ 下的三个样例：上游库的生产依赖闭包
+// 1. 用 dev/sources/build.mjs 构建 test/fixtures/folium-sources/deps-archive/ 下的样例：上游库的生产依赖闭包
 //    各打成 deps.<指纹>.asar，记下大小、包数、文件数和构建耗时（冷构建：输出目录是新的）。
 // 2. 摆出一个安装版的布局：复制一份 Electron 的发行目录，冒烟的主进程打成 resources/app.asar（宿主代码在 asar 里），
 //    样例放进 resources/builtin-mods/（和安装包的 extraResources 一样），Windows、Linux 上把可执行文件改名（app.isPackaged 为真）。
@@ -26,7 +26,7 @@ import { buildSource } from '../../dev/sources/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SAMPLES = path.join(ROOT, 'test/fixtures/folium-sources/deps-archive');
-const SAMPLE_IDS = ['kugou', 'netease', 'qq'];
+const SAMPLE_IDS = ['kugou', 'qq'];
 const MAIN_FILE = path.join(ROOT, 'test/manual/folium2DepsArchiveSmokeMain.cjs');
 const requireHere = createRequire(import.meta.url);
 const MiB = 1024 * 1024;
@@ -152,7 +152,7 @@ const launch = (where) => new Promise((resolve) => {
     // Linux：复制出来的 chrome-sandbox 没有 setuid，CI 的容器里也起不了沙箱。
     const launchArgs = process.platform === 'linux' ? ['--no-sandbox'] : [];
     const startedAt = performance.now();
-    // 工作目录放在输出目录：上游有按 cwd 读 .env、config/ 的（网易云的 dotenv、QQ 的 config/user-info），别读到仓库里的。
+    // 工作目录放在输出目录：上游有按 cwd 读 .env、config/ 的（QQ 的 config/user-info），别读到仓库里的。
     const child = spawn(where.executable, launchArgs, { cwd: out, env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (chunk) => process.stdout.write(chunk));
     child.stderr.on('data', (chunk) => process.stderr.write(chunk));

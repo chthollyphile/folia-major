@@ -22,7 +22,9 @@ export const getLyricProviderLabel = (
     platform?: AmllDbPlatform | null,
 ): string => {
     if (source === 'amll' && platform) {
-        return `${getSourceName(source)} · ${getAmllDbPlatformLabel(platform)}`;
+        // The platform's name comes from its source: without that source installed there is none to add.
+        const platformLabel = getAmllDbPlatformLabel(platform);
+        return platformLabel ? `${getSourceName(source)} · ${platformLabel}` : getSourceName(source);
     }
     return getSourceName(source);
 };

@@ -14,10 +14,7 @@ import {
 } from '@/components/visualizer/lumiere/lumiereRuntimeTuning';
 import { resolveLumiereSceneFrames } from '@/components/visualizer/lumiere/lumiereSceneFrames';
 import { LUMIERE_TRANSITIONS } from '@/components/visualizer/lumiere/lumiereTransitions';
-import {
-    createLumiereAudioSampler,
-    normalizeLumiereAudioValue,
-} from '@/components/visualizer/lumiere/lumiereAudio';
+import { createLumiereAudioSampler } from '@/components/visualizer/lumiere/lumiereAudio';
 import { syntheticSong } from './lumiereFixtures';
 
 // test/unit/visualizer/lumiere/lumiereRuntime.test.ts
@@ -172,14 +169,15 @@ describe('绘光音频归一化', () => {
         treble: motionValue(treble),
     });
 
-    it('0..255 与 0..1 两种量纲都落到 0..1', () => {
-        expect(normalizeLumiereAudioValue(127.5, true)).toBeCloseTo(0.5);
-        expect(normalizeLumiereAudioValue(0.5, false)).toBeCloseTo(0.5);
-        expect(normalizeLumiereAudioValue(400, true)).toBe(1);
-        expect(normalizeLumiereAudioValue(Number.NaN, false)).toBe(0);
+    it('首帧的低音量与频段也按 0..255 换算', () => {
+        const sampler = createLumiereAudioSampler({ audioPower: motionValue(0.5), audioBands: bandsOf(1, 0.2) });
+        sampler.sample(1000, false);
+        expect(sampler.frame.power).toBeCloseTo(0.5 / 255, 7);
+        expect(sampler.frame.bass).toBeCloseTo(1 / 255, 7);
+        expect(sampler.frame.treble).toBeCloseTo(0.2 / 255, 7);
     });
 
-    it('见过 > 1 的值后粘住按 0..255 换算', () => {
+    it('高音量回落后，安静段仍保持低响应', () => {
         const bands = bandsOf(255, 0.5);
         const sampler = createLumiereAudioSampler({ audioPower: motionValue(0), audioBands: bands });
         sampler.sample(1000, false);
@@ -190,8 +188,8 @@ describe('绘光音频归一化', () => {
         expect(sampler.frame.bass).toBeLessThan(0.01);
     });
 
-    it('预览源（0..1）直接使用；暂停归零', () => {
-        const sampler = createLumiereAudioSampler({ audioPower: motionValue(0.3), audioBands: bandsOf(0.6, 0.2) });
+    it('演示音频按实唱尺度换算，暂停归零', () => {
+        const sampler = createLumiereAudioSampler({ audioPower: motionValue(0.3 * 255), audioBands: bandsOf(0.6 * 255, 0.2 * 255) });
         for (let i = 0; i < 30; i += 1) sampler.sample(1000 + i * 16, false);
         expect(sampler.frame.bass).toBeCloseTo(0.6, 2);
         expect(sampler.frame.power).toBeCloseTo(0.3, 2);

@@ -4,8 +4,15 @@ import { selectLocalSongLyricsSource } from '../../utils/lyrics/localSongLyrics'
 import { isPureMusicLyricText } from '../../utils/lyrics/pureMusic';
 import { judgeLyricsForExport } from '../../utils/lyrics/exportableLyrics';
 import { migrateLyricDataRenderHints } from '../../utils/lyrics/renderHints';
+import { buildLocalLibraryIndex, type LocalLibraryIndex } from '../../utils/localLibraryIndex';
 import { getLocalSongs } from '../db';
-import { buildUnifiedLocalSong, getLocalSongId } from '../playbackAdapters';
+import { getLocalLibraryCatalogSnapshot } from '../localLibraryEntityRepository';
+import {
+    applyLocalLibraryEntityDisplay,
+    buildUnifiedLocalSong,
+    getLocalSongId,
+    type LocalLibraryDisplayCatalog,
+} from '../playbackAdapters';
 import {
     throwIfAborted,
     type ExportableLyric,
@@ -40,10 +47,21 @@ type LocalCollected =
     | { kind: 'entry'; entry: ExportableLyric }
     | { kind: 'skip'; skip: LyricCollectionResult['skipped'][number] };
 
-const collectOne = (localSong: LocalSong, priority: LocalLyricsPriority): LocalCollected | null => {
+/** The library's catalog, read once per export: the names a song shows come from its assignment. */
+interface ShownCatalog {
+    catalog: LocalLibraryDisplayCatalog;
+    index: LocalLibraryIndex;
+}
+
+const collectOne = (localSong: LocalSong, priority: LocalLyricsPriority, shown: ShownCatalog): LocalCollected | null => {
     if (selectLocalSongLyricsSource(localSong, priority) !== 'online') return null;
 
-    const unified = buildUnifiedLocalSong({ localSong, matchedSong: null, coverUrl: null, preferOnlineMetadata: false });
+    // Named as the library shows the song: its assignment, then the file's own names.
+    const unified = applyLocalLibraryEntityDisplay(
+        buildUnifiedLocalSong({ localSong, matchedSong: null, coverUrl: null, preferOnlineMetadata: false }),
+        shown.catalog,
+        shown.index,
+    );
     const songKey = getPlaybackSongKey(unified);
     const label = localSong.title || localSong.fileName;
     const lyrics = localSong.matchedLyrics ? migrateLyricDataRenderHints(localSong.matchedLyrics).value : null;
@@ -80,12 +98,13 @@ export const collectLocalLyrics = async (
     priority: LocalLyricsPriority,
     { signal, onProgress }: LyricExportRunContext = {},
 ): Promise<LyricCollectionResult> => {
-    const songs = await getLocalSongs();
+    const [songs, catalog] = await Promise.all([getLocalSongs(), getLocalLibraryCatalogSnapshot()]);
     throwIfAborted(signal);
+    const shown: ShownCatalog = { catalog, index: buildLocalLibraryIndex(catalog.entities, catalog.assignments) };
 
     const result: LyricCollectionResult = { entries: [], skipped: [] };
     songs.forEach((song, index) => {
-        const item = collectOne(song, priority);
+        const item = collectOne(song, priority, shown);
         if (item?.kind === 'entry') result.entries.push(item.entry);
         else if (item?.kind === 'skip') result.skipped.push(item.skip);
         onProgress?.({ phase: 'collect', done: index + 1, total: songs.length });

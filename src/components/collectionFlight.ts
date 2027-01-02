@@ -4,7 +4,7 @@ import { useStore } from 'zustand';
 // src/components/collectionFlight.ts
 // 封面飞行（网格 suite 的「移形换影」，src/library/suites/grid/transitions）与 suite 以外的界面之间的约定：
 // 队列拼贴（components/app/lattice）从放大的图块打开集合页、再飞回那张图块，探索页的卡片作为起点，App 在飞回墙的途中
-// 留着首页层。suite 以外的代码不能 import suite（test/unit/library/layerBoundaries.test.ts），所以这里只有两样：
+// 留着首页层。suite 以外的代码不能 import suite（Dedicatus D207），所以这里只有两样：
 // - 这些卡片自己挂的 DOM 属性名（网格的 gridMorphContract 原样转出它们，morph 的探针从那里读）；
 // - 网格的转场加载时装上的接口（installCollectionFlight）：一份只读的飞行状态，和「墙要打开一页」这一个动作。
 // 没装上时（没有网格 suite 的构建、单测）状态一直是空的，什么都不飞。

@@ -116,21 +116,22 @@ describe('the packed manifest', () => {
             expect(claims.partitions ?? []).toEqual(row.partitions);
             expect(claims.userDataDirs ?? []).toEqual(row.userDataDirs);
             expect(claims.legacyCacheDirs ?? []).toEqual(row.legacyCacheDirs ?? []);
-            // What the host checks a takeover's claims against (sourceOwnership.cjs).
-            expect(claimRefusal(claims, (shortId: string) => builtinSourceRow(builtinModOfSource(shortId)))).toBeNull();
+            // What the host checks a takeover's claims against (sourceOwnership.cjs); a retired row (Qishui) also wants
+            // the official signature the release pipeline gives the archived copy.
+            expect(claimRefusal(claims, (shortId: string) => builtinSourceRow(builtinModOfSource(shortId)), { status: 'verified' })).toBeNull();
         }
     });
 
     it('has no claims for a mod the trusted table does not know, or for a source not in its row', () => {
         expect(claimsFor('someone-else', 'thing')).toBeNull();
-        expect(claimsFor('qishui', 'bodian')).toBeNull();
+        expect(claimsFor('bodian', 'kugou')).toBeNull();
         const manifest = packedManifest(sourceManifest('someone-else', 'thing'));
         expect((manifest.sources as { claims?: unknown }[])[0].claims).toBeUndefined();
     });
 
     it('keeps claims already written, and sets the version and the host range when asked', () => {
-        const own = { id: 'qishui', storeKeys: ['QISHUI_DEVICE_ID'] };
-        const base = sourceManifest('qishui', 'qishui');
+        const own = { id: 'bodian', storeKeys: ['BODIAN_DEVICE_ID'] };
+        const base = sourceManifest('bodian', 'bodian');
         (base.sources as Record<string, unknown>[])[0].claims = own;
         const manifest = packedManifest(base, { version: '1.0.1', folia: '>=0.8.0' });
         expect((manifest.sources as { claims?: unknown }[])[0].claims).toBe(own);
@@ -142,23 +143,23 @@ describe('the packed manifest', () => {
 
 describe('packing and installing from zip', () => {
     it('packs one top folder without build.json, unsigned, and the host installs it as a takeover of the short id', async () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         const outRoot = temporary('packs');
         const result = packSource(dist, { outRoot, folia: '>=0.7.29' });
-        expect(path.basename(result.zipPath)).toBe('qishui-1.0.0-unsigned.zip');
+        expect(path.basename(result.zipPath)).toBe('bodian-1.0.0-unsigned.zip');
         expect(result.signature).toBeNull();
         expect(result.notes.join('\n')).toContain('未签名');
 
         const entries = Object.keys(unzipSync(fs.readFileSync(result.zipPath)));
-        expect(entries.every((name) => name.startsWith('qishui/'))).toBe(true);
-        expect(entries).not.toContain('qishui/build.json');
-        expect(entries).toContain('qishui/deps.0123456789abcdef.asar');
-        expect(entries).not.toContain('qishui/folium.sig.json');
+        expect(entries.every((name) => name.startsWith('bodian/'))).toBe(true);
+        expect(entries).not.toContain('bodian/build.json');
+        expect(entries).toContain('bodian/deps.0123456789abcdef.asar');
+        expect(entries).not.toContain('bodian/folium.sig.json');
 
         const installed = await install(result.zipPath);
         const manifest = JSON.parse(fs.readFileSync(path.join(installed, 'mod.json'), 'utf8'));
         expect(manifest.folia).toBe('>=0.7.29');
-        expect(manifest.sources[0].claims).toEqual(claimsFor('qishui', 'qishui'));
+        expect(manifest.sources[0].claims).toEqual(claimsFor('bodian', 'bodian'));
         expect(fs.readFileSync(path.join(installed, 'deps.0123456789abcdef.asar'))).toEqual(Buffer.alloc(4096, 7));
         expect(verifyModSignature(installed, manifest).status).toBe('unsigned');
 
@@ -166,38 +167,38 @@ describe('packing and installing from zip', () => {
         const validated = validateManifest(manifest).value;
         const ownership = (bundled: string[], builtins: Map<string, unknown>) => resolveSourceOwnership(
             builtins,
-            new Map([['qishui', { manifest: validated, dirPath: installed, digest: 'd', signature: { status: 'unsigned' }, enabled: true }]]),
+            new Map([['bodian', { manifest: validated, dirPath: installed, digest: 'd', signature: { status: 'unsigned' }, enabled: true }]]),
             bundled,
             {
                 hostVersion: '0.7.29',
                 tableRow: builtinSourceRow,
                 sourceRow: (shortId: string) => builtinSourceRow(builtinModOfSource(shortId)),
                 isOverrideConfirmed: () => true,
-                claimRecord: (shortId: string) => (shortId === 'qishui' ? 'qishui' : null),
+                claimRecord: (shortId: string) => (shortId === 'bodian' ? 'bodian' : null),
             },
         );
         const taken = ownership(['netease'], new Map());
-        expect(taken.claimHolders.get('qishui')).toBe('qishui');
-        expect(taken.sources.get('qishui')[0]).toMatchObject({ sourceId: 'qishui', takeover: true });
+        expect(taken.claimHolders.get('bodian')).toBe('bodian');
+        expect(taken.sources.get('bodian')[0]).toMatchObject({ sourceId: 'bodian', takeover: true });
         // An installation that carries it keeps its built-in copy: an unsigned copy does not override.
-        const carried = ownership(['qishui'], new Map([['qishui', { manifest: { ...validated, version: '1.0.0' }, dirPath: dist }]]));
-        expect(carried.refused.get('qishui')).toMatchObject({ reason: 'override-not-verified' });
+        const carried = ownership(['bodian'], new Map([['bodian', { manifest: { ...validated, version: '1.0.0' }, dirPath: dist }]]));
+        expect(carried.refused.get('bodian')).toMatchObject({ reason: 'override-not-verified' });
     });
 
     it('signs with a key of the trusted list: verified once installed, digest-mismatch after a byte changes', async () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         const signingKey = loadSigningKey(TEST_PEM, TEST_KEY_ID, TEST_KEYS);
         const result = packSource(dist, {
             outRoot: temporary('packs'), version: '1.0.1', signingKey, trustedKeys: TEST_KEYS, now: () => new Date('2026-11-21T00:00:00Z'),
         });
-        expect(path.basename(result.zipPath)).toBe('qishui-1.0.1.zip');
+        expect(path.basename(result.zipPath)).toBe('bodian-1.0.1.zip');
         expect(result.signature).toMatchObject({ status: 'verified', keyId: TEST_KEY_ID });
         expect(result.notes.join('\n')).not.toContain('版本');
 
         const installed = await install(result.zipPath);
         const manifest = JSON.parse(fs.readFileSync(path.join(installed, 'mod.json'), 'utf8'));
         const record = JSON.parse(fs.readFileSync(path.join(installed, 'folium.sig.json'), 'utf8'));
-        expect(record).toMatchObject({ modId: 'qishui', modVersion: '1.0.1', digest: result.digest, keyId: TEST_KEY_ID, signedAt: '2026-11-21T00:00:00.000Z' });
+        expect(record).toMatchObject({ modId: 'bodian', modVersion: '1.0.1', digest: result.digest, keyId: TEST_KEY_ID, signedAt: '2026-11-21T00:00:00.000Z' });
         expect(verifyModSignature(installed, manifest, { keys: TEST_KEYS, revokedDigests: [] }).status).toBe('verified');
 
         fs.appendFileSync(path.join(installed, 'client.mjs'), '//');
@@ -205,21 +206,21 @@ describe('packing and installing from zip', () => {
     });
 
     it('says when a signed copy cannot override: the version is not higher', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         const signingKey = loadSigningKey(TEST_PEM, TEST_KEY_ID, TEST_KEYS);
         const result = packSource(dist, { outRoot: temporary('packs'), signingKey, trustedKeys: TEST_KEYS });
         expect(result.notes.join('\n')).toContain('覆盖内置副本要版本更高');
     });
 
     it('carries no native file its trusted row does not list, and a mod the table does not know gets no short id', () => {
-        const native = packSource(makeBuilt('qishui', sourceManifest('qishui', 'qishui', { native: ['librespot'] })), { outRoot: temporary('packs'), nativeRoot: fakeRoot() });
+        const native = packSource(makeBuilt('bodian', sourceManifest('bodian', 'bodian', { native: ['librespot'] })), { outRoot: temporary('packs'), nativeRoot: fakeRoot() });
         expect(native.files.some((file: string) => file.startsWith('native/'))).toBe(false);
         const stranger = packSource(makeBuilt('thing', sourceManifest('someone-else', 'thing')), { outRoot: temporary('packs') });
         expect(stranger.notes.join('\n')).toContain('不在受信表里');
     });
 
     it('produces the same bytes twice when unsigned', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         const first = fs.readFileSync(packSource(dist, { outRoot: temporary('packs'), folia: null }).zipPath);
         const second = fs.readFileSync(packSource(dist, { outRoot: temporary('packs'), folia: null }).zipPath);
         expect(first.equals(second)).toBe(true);
@@ -285,13 +286,13 @@ describe('native files, by system', () => {
 
 describe('what packing refuses', () => {
     it('a directory that does not match its build.json', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         fs.writeFileSync(path.join(dist, 'stray.txt'), 'x');
         expect(() => packSource(dist, { outRoot: temporary('packs') })).toThrow(/build\.json.*多出 stray\.txt.*关掉应用/);
     });
 
     it('leaves room for the signature file under the file limit', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         const count = packSource(dist, { outRoot: temporary('packs') }).files.length;
         const limits = { ...PACK_LIMITS, maxFiles: count };
         expect(() => packSource(dist, { outRoot: temporary('packs'), limits })).not.toThrow();
@@ -300,14 +301,14 @@ describe('what packing refuses', () => {
     });
 
     it('a file or a total past the install limits', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         expect(() => packSource(dist, { outRoot: temporary('packs'), limits: { ...PACK_LIMITS, maxFileBytes: 1024 } })).toThrow(/单个文件的上限/);
         expect(() => packSource(dist, { outRoot: temporary('packs'), limits: { ...PACK_LIMITS, maxTotalBytes: 2048 } })).toThrow(/合计/);
         expect(() => packSource(dist, { outRoot: temporary('packs'), limits: { ...PACK_LIMITS, maxFiles: 2 } })).toThrow(/个文件/);
     });
 
     it('a manifest the host would not install', () => {
-        const dist = makeBuilt('qishui', sourceManifest('qishui', 'qishui'));
+        const dist = makeBuilt('bodian', sourceManifest('bodian', 'bodian'));
         expect(() => packSource(dist, { outRoot: temporary('packs'), version: 'next' })).toThrow(/mod\.json/);
     });
 
@@ -332,9 +333,9 @@ describe('the command line', () => {
     it('lists nothing to pack without arguments, and takes ids, --all and the options', () => {
         expect(parseArgs([])).toMatchObject({ ids: [], all: false, version: null, folia: undefined });
         expect(parseArgs(['--all'])).toMatchObject({ all: true });
-        expect(parseArgs(['qishui', '--version', '1.0.1', '--folia', 'none', '--key', 'k.pem', '--key-id', 'x']))
-            .toMatchObject({ ids: ['qishui'], version: '1.0.1', folia: null, keyFile: 'k.pem', keyId: 'x' });
-        expect(() => parseArgs(['--all', 'qishui'])).toThrow();
+        expect(parseArgs(['bodian', '--version', '1.0.1', '--folia', 'none', '--key', 'k.pem', '--key-id', 'x']))
+            .toMatchObject({ ids: ['bodian'], version: '1.0.1', folia: null, keyFile: 'k.pem', keyId: 'x' });
+        expect(() => parseArgs(['--all', 'bodian'])).toThrow();
         expect(() => parseArgs(['--nope'])).toThrow(/不认识/);
         expect(parseArgs(['spotify', '--system', 'linux-arm64', '--no-native'])).toMatchObject({ system: 'linux-arm64', native: false });
         expect(parseArgs(['spotify'])).toMatchObject({ system: `${process.platform}-${process.arch}`, native: true });

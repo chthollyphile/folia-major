@@ -146,8 +146,8 @@ const PendoloActiveLyricSweep: React.FC<PendoloActiveLyricSweepProps> = ({
     const graphemeTimings = useMemo(() => buildLineGraphemeTimeline(line), [line]);
     const matchers = useMemo(() => prepareWordColorMatchers(wordColors ?? [], true), [wordColors]);
     const wordColorRanges = useMemo(
-        () => buildWordColorRangesFromMatchers(text, matchers),
-        [text, matchers],
+        () => buildWordColorRangesFromMatchers(text, matchers, line),
+        [text, matchers, line],
     );
     const charTokens: WordColorToken[] = useMemo(() => {
         let cursor = 0;

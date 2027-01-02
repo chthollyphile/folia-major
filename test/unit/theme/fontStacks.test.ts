@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeFontFamilyStack, normalizeFontWeight, resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationFontStack } from '@/utils/fontStacks';
+import { normalizeFontFamilyStack, themeFontArrived, normalizeFontWeight, resolveThemeFontStack, resolveThemeFontWeight, resolveThemeTranslationFontStack } from '@/utils/fontStacks';
 import type { Theme } from '@/types';
 
 describe('fontStacks', () => {
@@ -128,6 +128,24 @@ describe('fontStacks', () => {
         const stack = resolveThemeFontStack(theme);
 
         expect(stack.startsWith('system-ui, sans-serif,')).toBe(true);
+    });
+
+    it('redraws theme text when its font becomes usable or a load event brings one of its families', () => {
+        const stack = resolveThemeFontStack({ fontStyle: 'sans', fontFamily: 'FoliaUploadedLyricsFont_1_My-Font' });
+        const loaded = (...families: string[]) => Object.assign(new Event('loadingdone'), { fontfaces: families.map(family => ({ family })) });
+
+        // the font was waiting and is usable now
+        expect(themeFontArrived(true, false, new Event('loadingdone'), stack)).toBe(true);
+        // check() said "usable" from the start (an unregistered family falls back), then the family itself arrived
+        expect(themeFontArrived(true, true, loaded('FoliaUploadedLyricsFont_1_My-Font'), stack)).toBe(true);
+        // FontFace.family can come back quoted, and family names match without regard to case
+        expect(themeFontArrived(true, true, loaded('"foliauploadedlyricsfont_1_my-font"'), stack)).toBe(true);
+        // some other font finished loading: nothing of ours changed
+        expect(themeFontArrived(true, true, loaded('Some Other Font'), stack)).toBe(false);
+        expect(themeFontArrived(true, true, new Event('loadingdone'), stack)).toBe(false);
+        expect(themeFontArrived(true, true, undefined, stack)).toBe(false);
+        // still not usable: drawing again would use the fallback again
+        expect(themeFontArrived(false, false, loaded('FoliaUploadedLyricsFont_1_My-Font'), stack)).toBe(false);
     });
 
     it('lets subtitle translations use their own fallback stack', () => {

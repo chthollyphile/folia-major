@@ -69,8 +69,8 @@ export const useWallToolsCommonActions = ({ queueIslandId }: { queueIslandId: st
     const theme: WallToolsQuickAction | null = host ? {
         id: 'generate-theme',
         icon: Sparkles,
-        label: t('wallTools.theme'),
-        disabled: snapshot.themeGeneration !== 'ready',
+        label: t(snapshot.themeGeneration === 'vary' ? 'ui.varyTheme' : 'wallTools.theme'),
+        disabled: snapshot.themeGeneration !== 'ready' && snapshot.themeGeneration !== 'vary',
         busy: themeBusy,
         status: themeBusy
             ? t('wallTools.themeBusy')

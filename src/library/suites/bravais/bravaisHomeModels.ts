@@ -56,6 +56,7 @@ export type BravaisHomeShortcut = {
 export type BravaisHomeToolId =
     | 'search'
     | 'filter'
+    | 'finite-wall'
     | 'directory'
     | 'manage-hidden'
     | 'refresh-navidrome'
@@ -163,6 +164,11 @@ export type BravaisHomeSeam = {
     search: BravaisHomeSearch;
     /** B10 的账户位（只有在线页签有）。 */
     account?: BravaisHomeAccount | null;
+    /**
+     * 只在首页宽信息条（BravaisSeamHomeWide）里画的账户入口：Folia 页签也给在线平台的「连接在线平台」腰封 / 登录后的
+     * 头像按钮（2026-12-13 用户），窄缝与横条不画（不再给窄缝加一段）。有 account 时用 account。
+     */
+    wideAccount?: BravaisHomeAccount | null;
 };
 
 /** 目录树面板里的一行（本地文件夹是树；专辑 / 歌手是平铺的条目）。 */

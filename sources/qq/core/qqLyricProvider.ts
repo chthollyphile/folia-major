@@ -1,7 +1,8 @@
 import type { FoliumSourceLyricsResult, FoliumSourceSong } from '@folia/folium';
-import { qrcDecrypt } from './qrcDecrypt';
+import { qrcDecrypt } from '@folia/folium-source-kit';
 import { qqError } from './qqEnv';
 import { normalizeQqSong, qqSongIdNumberOf, qqSongMidOf } from './qqNormalize';
+import { QQ_MUSICU_CALLS, type QqMusicuCall } from './qqMusicuCalls';
 import { sendQqMusicuPayload } from './qqTransport';
 
 // sources/qq/core/qqLyricProvider.ts
@@ -22,30 +23,25 @@ const hexOf = (value: unknown): string => (typeof value === 'string' ? value : '
  * Sends one request to musicu as the lite client. Before, the page also set a Cookie and a User-Agent header here; a
  * page cannot set either (fetch drops them), so neither was ever sent, and the main entry does not send them now.
  */
-async function requestQQ(method: string, module: string, param: unknown): Promise<Fields | undefined> {
-    const payload = {
-        comm: {
-            ct: 11,
-            cv: '1003006',
-            v: '1003006',
-            os_ver: '15',
-            phonetype: '24122RKC7C',
-            rom: 'Redmi/miro/miro:15/AE3A.240806.005/OS2.0.102.0.VOMCNXM:user/release-keys',
-            tmeAppID: 'qqmusiclight',
-            nettype: 'NETWORK_WIFI',
-            udid: '0',
-            uid: '0',
-        },
-        request: {
-            method,
-            module,
-            param,
-        },
+async function requestQQ(call: QqMusicuCall, param: Record<string, unknown>): Promise<Fields | undefined> {
+    const comm = {
+        ct: 11,
+        cv: '1003006',
+        v: '1003006',
+        os_ver: '15',
+        phonetype: '24122RKC7C',
+        rom: 'Redmi/miro/miro:15/AE3A.240806.005/OS2.0.102.0.VOMCNXM:user/release-keys',
+        tmeAppID: 'qqmusiclight',
+        nettype: 'NETWORK_WIFI',
+        udid: '0',
+        uid: '0',
     };
 
-    const response = await sendQqMusicuPayload(payload, QQ_LYRIC_REQUEST_LIMIT_MS);
-    if (response.status < 200 || response.status > 299) {
-        throw new Error(`QQ Music API request failed: ${response.status}`);
+    const response = await sendQqMusicuPayload(comm, { request: { ...call, param } }, QQ_LYRIC_REQUEST_LIMIT_MS);
+    if (response.relay || response.status < 200 || response.status > 299) {
+        // The web relay's own answer (refused, failed) says why; it is not QQ's.
+        const said = response.relay ? ` (relay ${response.relay}: ${response.text.slice(0, 200)})` : '';
+        throw new Error(`QQ Music API request failed: ${response.status}${said}`);
     }
 
     const data = fieldsOf(JSON.parse(response.text));
@@ -104,7 +100,7 @@ export async function searchQQSongs(keyword: string, page = 1, pageSize = 20): P
         grp: 1,
     };
 
-    const data = await requestQQ('DoSearchForQQMusicLite', 'music.search.SearchCgiService', param);
+    const data = await requestQQ(QQ_MUSICU_CALLS.liteSearch, param);
     const body = fieldsOf(data?.body);
     const songs: unknown[] = Array.isArray(body?.item_song) ? body.item_song : [];
 
@@ -112,6 +108,14 @@ export async function searchQQSongs(keyword: string, page = 1, pageSize = 20): P
     // normalizer reads them as it reads the backend's.
     return songs.map(normalizeQqSong);
 }
+
+// The song's length in whole seconds, as GetPlayLyricInfo's `interval`; within what the web relay takes for it
+// (shared/lyricProxyHosts.mjs), so a stored song with an odd duration still gets its lyrics asked for.
+const QQ_LYRIC_INTERVAL_MAX = 10_000_000;
+const intervalOf = (durationMs: number | undefined): number => {
+    const seconds = Math.floor((durationMs ?? 0) / 1000);
+    return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), QQ_LYRIC_INTERVAL_MAX) : 0;
+};
 
 /**
  * Fetches and decrypts a song's QQ Music lyrics: the raw QRC (word timing) or LRC, with the translation and the
@@ -130,7 +134,7 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
         crypt: 1,
         ct: 19,
         cv: 2111,
-        interval: Math.floor((song.durationMs ?? 0) / 1000),
+        interval: intervalOf(song.durationMs),
         lrc_t: 0,
         qrc: 1,
         qrc_t: 0,
@@ -145,7 +149,7 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
     };
 
     try {
-        const data = await requestQQ('GetPlayLyricInfo', 'music.musichallSong.PlayLyricInfo', param);
+        const data = await requestQQ(QQ_MUSICU_CALLS.lyrics, param);
         const encryptedLyricHex = hexOf(data?.lyric);
         const encryptedTransHex = hexOf(data?.trans);
         const encryptedRomanizationHex = hexOf(data?.roma);

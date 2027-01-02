@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { formatNeteaseLoginDiagnostics, type NeteaseBackendSnapshot } from '../../../sources/netease/core/neteaseLoginDiagnostics';
 import type { FoliumSourceDiagnosticLine } from '@/mods/folium/sources/contract';
 import { formatQqLoginDiagnostics, type QqBackendSnapshot } from '../../../sources/qq/core/qqLoginDiagnostics';
 
@@ -42,112 +41,15 @@ const resetConnection: ElectronNetworkConnection = {
     error: { code: 'ECONNRESET', message: 'read ECONNRESET', phase: 'tls' },
 };
 
-const neteaseSnapshot: NeteaseBackendSnapshot = {
-    providerId: 'netease',
-    capturedAt: AT,
-    app,
-    backend: { status: 'running', port: 52001, error: null, updatedAt: AT },
-    startup: [{
-        startedAt: AT,
-        finishedAt: AT + 1500,
-        outcome: 'running',
-        steps: [
-            { id: 'port', startedAt: AT, durationMs: 1, outcome: 'ok', detail: { port: 52001 }, error: null },
-            { id: 'runtime', startedAt: AT, durationMs: 5, outcome: 'ok', detail: { deviceId: 'DEVICE0123456789CEABCDEF' }, error: null },
-            { id: 'xeapi-key', startedAt: AT, durationMs: 1400, outcome: 'ok', detail: { cache: 'missing', source: 'network' }, error: null },
-            { id: 'anonymous-token', startedAt: AT, durationMs: 90, outcome: 'ok', detail: { refreshed: false, error: 'socket hang up' }, error: null },
-        ],
-    }],
-    login: {
-        capturedAt: AT,
-        startup: { anonymousTokenAtLoad: 'present' },
-        network: { interfaces: [{ name: 'Wi-Fi', addresses: [{ address: '192.168.1.5', family: 4 }] }] },
-        requests: [{
-            at: AT,
-            uri: '/api/login/qrcode/client/login',
-            crypto: '',
-            ipHeader: 'none',
-            deviceIdTail: 'CEABCDEF',
-            hasMusicU: false,
-            hasMusicA: true,
-            durationMs: 80,
-            outcome: { settled: 'rejected', status: 502, code: 502, message: 'read ECONNRESET' },
-            connections: [resetConnection],
-        }],
-    },
-    identity: {
-        processStartedAt: AT - 30 * 60_000,
-        deviceId: 'DEVICE0123456789CEABCDEF',
-        connectionResets: 3,
-        rotations: 2,
-        lastRotatedAt: AT + 5 * 60_000,
-        lastTokenRenewed: false,
-        pendingRotation: true,
-    },
-    connections: [{ ...resetConnection, method: 'GET', path: '/api/xeapi/key?nick=Zhang.San', error: null, status: 200, tlsMs: 40 }],
-};
-
-const session = { hasLoginCookie: false, hasAnonymousCookie: true };
 // The source mods hand their lines as `{ label, value }` (auth@1.getLoginDiagnostics); the host writes each as `label: value`.
 const textOf = (lines: FoliumSourceDiagnosticLine[]): string[] => lines.map(line => `${line.label}: ${String(line.value)}`);
 
 describe('login backend diagnostics', () => {
-    it('lays out the NetEase local API, its start-up steps and each login request with the connection it opened', () => {
-        const lines = textOf(formatNeteaseLoginDiagnostics(neteaseSnapshot, session));
-
-        expect(lines).toEqual(expect.arrayContaining([
-            'runtime: electron (local API)',
-            'app: 1.2.3 electron 43.7.5 (node 24.21.0, chrome 150.0.7871.250) win32 x64',
-            'os: 10.0.22631 (Windows 11 Pro), locale zh-CN, time zone Asia/Shanghai, uptime 120s',
-            'credential store: encryption=yes',
-            'local api: running 127.0.0.1:52001 (since 12:00:00.000)',
-            'startup runs: 1, oldest first, UTC',
-            '  startup runs: 12:00:00.000 running (1500ms):; port ok 1ms port=52001; runtime ok 5ms deviceId=DEVICE0123456789CEABCDEF; xeapi-key ok 1400ms cache=missing source=network; anonymous-token ok 90ms refreshed=false error="socket hang up"',
-            'network interfaces: Wi-Fi: 192.168.1.5',
-            'identity: process started 2026-09-26T11:30:00.000Z, deviceId=DEVICE0123456789CEABCDEF, qr connection resets=3, device rotations=2 (last 12:05:00.000, new anonymous token=no), rotation pending=yes',
-            'device ids seen in login requests: 1',
-            '  login requests: 12:00:00.000 /api/login/qrcode/client/login rejected status=502 code=502 msg="read ECONNRESET" 80ms ip-header=none device=…CEABCDEF MUSIC_U=no MUSIC_A=yes; ↳ interfacepc.music.163.com 240e:96c:6100::7 (v6) tcp=31ms → ECONNRESET at tls: read ECONNRESET (80ms)',
-            'other upstream connections: 1, oldest first, UTC',
-            '  other upstream connections: 12:00:00.000 GET interfacepc.music.163.com/api/xeapi/key?nick=Zhang.San → 240e:96c:6100::7 (v6) tcp=31ms tls=40ms → HTTP 200 (80ms)',
-        ]));
-    });
-
-    it('still produces a report when the NetEase upstream package never loaded', () => {
-        const lines = textOf(formatNeteaseLoginDiagnostics({
-            ...neteaseSnapshot,
-            backend: { status: 'error', port: null, error: 'load: Cannot find module', updatedAt: AT },
-            startup: [{
-                startedAt: AT,
-                finishedAt: AT,
-                outcome: 'failed',
-                steps: [{ id: 'load', startedAt: AT, durationMs: 0, outcome: 'failed', detail: {}, error: 'Cannot find module' }],
-            }],
-            login: null,
-            identity: null,
-            connections: [],
-        }, session));
-
-        expect(lines).toEqual(expect.arrayContaining([
-            '  startup runs: 12:00:00.000 failed (0ms):; load failed 0ms error="Cannot find module"',
-            'upstream package: not loaded (see the load step above)',
-            'other upstream connections: 0, oldest first, UTC',
-        ]));
-    });
-
-    it('still produces a NetEase report when the snapshot lacks the app, the backend and the start-up runs', () => {
-        const { app: _app, backend: _backend, startup: _startup, ...rest } = neteaseSnapshot;
-        const lines = textOf(formatNeteaseLoginDiagnostics(rest as NeteaseBackendSnapshot, session));
-        expect(lines).toEqual(expect.arrayContaining([
-            'app: unknown',
-            'local api: unknown',
-            'startup runs: unknown',
-            expect.stringMatching(/^startup: .*runs=unknown, last run=none$/),
-        ]));
-    });
-
-    // One connection, as the report's `other upstream connections` section prints it.
-    const connectionText = (connection: NonNullable<NeteaseBackendSnapshot['connections']>[number]): string | undefined => textOf(formatNeteaseLoginDiagnostics({ ...neteaseSnapshot, connections: [connection] }, session))
-        .find(line => line.startsWith('  other upstream connections: '))?.slice('  other upstream connections: 12:00:00.000 '.length);
+    // One connection, as the QQ report's `upstream connections` section prints it.
+    const connectionText = (connection: NonNullable<QqBackendSnapshot['connections']>[number]): string | undefined => textOf(formatQqLoginDiagnostics(
+        { hasSession: false, channels: null, lastAccountCheck: null },
+        { version: '3.1.3', connections: [connection] },
+    )).find(line => line.startsWith('  upstream connections: '))?.slice('  upstream connections: 12:00:00.000 '.length);
 
     it('lists each address Happy Eyeballs tried when the first one failed', () => {
         expect(connectionText({

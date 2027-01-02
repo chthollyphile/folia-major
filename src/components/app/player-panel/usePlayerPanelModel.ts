@@ -75,7 +75,7 @@ export const usePlayerPanelModel = ({
     const displayLyrics = usePlaybackStore(selectDisplayLyrics);
 
     // 冗余但保留的订阅：`omni.isSongLiked` 走 getState 读账号 store，读不到变化。今天 App 已经
-    // 通过 useOnlineProviderPlatform 订阅了整张 accounts 表，所以这里其实总会被重渲染带到；
+    // 订阅了整张 accounts 表，所以这里其实总会被重渲染带到；
     // 万一哪天那条链断了，这一行仍能保证收藏成功后心形当场更新。取值没有用处。
     const currentSongProviderId = getOnlineProviderIdForSong(currentSong);
     useOnlineProviderAccountStore(state => (
