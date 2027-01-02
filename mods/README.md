@@ -333,7 +333,8 @@ folium.registries.visualizers.register({
 | `getLineIndex()` / `isPaused()` / `getTheme()` / `getSettings()` / `getSurface()` | 随时读取，每帧读也没问题 |
 | `getSubtitleTheme()` / `getCoverUrl()` / `getDisplay()` | 字幕主题（没有单独的字幕主题时等于 `getTheme()`）、封面地址、显示设置。`getDisplay()` 的字段与内置模式收到的同名 prop 一致：`showText`、`lyricsFontScale`、`subtitleFontScale`、`subtitleOverlayOpacity`、`subtitleOverlayBackground`、`subtitleUpcomingLyricsBlur`、`showHarmonySubtitle`、`harmonySubtitleBackground`、`showSubtitleTranslation`、`hideTranslationSubtitle`、`subtitleContentMode`、`isPlayerChromeHidden`、`isPanelOpen`、`visualizerOpacity`；值不变时返回同一个对象 |
 | `getLayout()`（实验） | 选用了 `player.layout` 时读取播放页布局与安全边距；未选用、预览、OBS 或导出中返回 `null`，见 [player.layout](#playerlayout实验只读) |
-| `onChange(cb)` | 行号、暂停、主题、字幕主题、封面、显示设置、模组设置、表面、时长任一变化时回调；选用了 `player.layout` 时也通知布局变化（暂停时时钟不走，靠它得知变化） |
+| `lyricColors`（2.6） | [统一歌词着色](#统一歌词着色26)，按行、字符、逐字时间轴或自定义片段读取宿主颜色 |
+| `onChange(cb)` | 行号、暂停、主题、字幕主题、歌词着色、封面、显示设置、模组设置、表面、时长任一变化时回调；选用了 `player.layout` 时也通知布局变化（暂停时时钟不走，靠它得知变化） |
 | `audio` | 音频分析：`getPower()`、`getBands()`（`bass` / `lowMid` / `mid` / `vocal` / `treble`）都是 0..1；`getSpectrum()` 是原始 FFT 幅值（0–255）或 `null`。每帧都在变且不通知，在自己的帧循环里读；`getBands()` 每次返回同一个对象、原地刷新，要保留读数就复制。预览里是宿主生成的模拟信号，静音或没有分析器时读到 0 |
 
 - **只在歌词数据、歌曲、`staticMode` 或静态预览行变化时重挂载**；换行不会重挂载，行号从 `getLineIndex()` 读。
@@ -345,6 +346,36 @@ folium.registries.visualizers.register({
   自己画字幕时，字幕相关设置也从 `getDisplay()` 读。
 - 舞台图层（stageLayers）拿到同一种上下文：显示设置读自播放页正在用的设置，`seed` 是当前歌曲 id；
   `getSubtitleTheme()` 等于 `getTheme()`，`hideTranslationSubtitle` 恒为 `false`。
+
+### 统一歌词着色（2.6）
+
+歌词动画和舞台图层通过 `ctx.lyricColors` 读取与内置样式相同的着色结果，无需额外权限。普通背景的上下文没有歌词行，也没有这个服务。预览使用示例歌词和预览主题。视频导出在第一帧前按快照里的歌词、主题和着色设置计算全曲颜色，整段视频使用同一份结果。模型不可用时和播放一样回退到关键词色。
+
+行号从 0 开始，对应 `ctx.lines`。同一句歌词在不同位置可能有不同颜色，按行号查询可以保留这种差别。
+
+- `getRanges(i)` 返回依次排列、互不重叠的 `{ startOffset, endOffset, color }`。偏移量按 `fullText` 的 UTF-16 代码单元计算，可以直接传给 `slice(startOffset, endOffset)`。末尾位置不包含在区间内。
+- `getColor(i, offset)` 返回该位置的颜色。未着色或越界时返回 `undefined`，使用样式的默认色。
+- `getWordPaint(i)` 按 `ctx.lines[i].words` 的顺序给出每个词的首个有效色 `color`。一个词内部有多种着色时，按字素簇读取 `glyphs`，其中未着色的字素用默认色。
+- `getFragmentColors(i, fragments)` 适合自己拆字的样式。按原文顺序传入整行片段，每段返回一个颜色。无法对齐时每项都是 `undefined`。
+
+服务在一次挂载内保持不变，返回的数组是冻结的快照。全曲计算完成之前可能只有关键词色。异步补色、手动编辑或调整高亮比例后，在 `ctx.onChange` 中重新读取，暂停时也能更新。没有颜色映射或行号无效时，区间和逐字结果为空数组。
+
+```js
+// 在 mount 中调用，draw 接收原文、颜色区间和默认色。
+function redraw() {
+    const i = ctx.getLineIndex();
+    const line = ctx.lines[i];
+    if (!line) return;
+    const theme = ctx.getTheme();
+    const ranges = ctx.lyricColors?.getRanges(i)
+        ?? folium.lyrics.buildWordColorRanges(line.fullText, theme.wordColors);
+    draw(line.fullText, ranges, theme.primaryColor);
+}
+redraw();
+ctx.onChange(redraw);
+```
+
+示例只在旧宿主缺少服务时回退到关键词匹配。空数组表示这行没有高亮，保留它才能尊重用户的着色设置。
 
 ### 歌词与主题
 
@@ -1802,6 +1833,10 @@ const { body, accountKey } = await platform.request('netease', 'user_record', { 
 
 - 清单加两个可选字段 `repository`、`bugs`（https 链接，只限 `folium: 2`），「设置 → 模组」的详情与出错提示旁的「向作者反馈」用它们，让用户把模组的问题带给作者，而不是 Folia 主仓库。
   `folium: 1` 的模组冻结在 1.10，不能写这两个字段；面板改用模组市场登记的来源仓库。
+
+**Folium 2.6 的变化**
+
+- 歌词动画和舞台图层新增只读的 [统一歌词着色](#统一歌词着色26) 服务 `ctx.lyricColors`。已有模组可以继续使用关键词工具。
 
 **Folium 2.5 的变化**（都是新增，为 2.4 写的模组不用改）：
 

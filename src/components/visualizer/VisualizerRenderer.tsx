@@ -91,7 +91,7 @@ const VisualizerRenderer: React.FC<VisualizerRendererProps> = ({ mode, animateSt
               * 放同一个过渡，换背景种类也是。
               */}
             <React.Suspense fallback={null}>
-                <VisualizerBackdrop entry={entry} props={backdropProps} transition={backgroundTransition} waits={styleSwitch.waits}>
+                <VisualizerBackdrop entry={entry} props={backdropProps} lyricSource={styleProps} transition={backgroundTransition} waits={styleSwitch.waits}>
                     <VisualizerStyleTransition styleSwitch={styleSwitch} transition={transition} renderStyle={renderStyle} />
                 </VisualizerBackdrop>
             </React.Suspense>

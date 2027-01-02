@@ -49,11 +49,17 @@ let answerConfigure: (answer: unknown) => void = () => {};
 const windows: FakeWindow[] = [];
 
 class FakeWindow {
+    config?: unknown;
     destroyed = false;
     webContents = {
         executeJavaScript: (code: string) => {
             if (code.includes('.configure(')) {
                 return new Promise((resolve) => { answerConfigure = resolve; });
+            }
+            if (code.includes('.prepare(')) {
+                const prepare = (config: unknown) => { this.config = config; };
+                new Function('window', code)({ __foliaModExport: { prepare } });
+                return new Promise(() => {});
             }
             // "Is the page there?", and the best-effort dispose at teardown.
             return Promise.resolve(true);
@@ -101,6 +107,37 @@ afterEach(() => {
 });
 
 describe('an export that waits for its lyric style\'s mod to start', () => {
+    it('passes the displayed side and full-song settings to the capture window', async () => {
+        const service = createService();
+        const lyricPaint = { side: 'light', percent: 40, chroma: 85, light: '#fafafa', dark: '#171625' };
+        const running = service.runExport({
+            modId: 'exporter', spec: {}, onProgress: () => {},
+            hostState: { ...hostState('classic'), lyricPaint, isDaylight: true },
+        });
+        await reachTheWait();
+        answerConfigure({ ok: true });
+        await reachTheWait();
+        expect(windows[0].config).toMatchObject({ lyricPaint, isDaylight: true });
+        service.cancelActiveExport();
+        await running;
+    });
+
+    it.each([0, WAIT_NOTICE_MS + 1])('stops reporting mod startup before slow paint preparation (startup %i ms)', async delay => {
+        const service = createService();
+        const progress: Progress[] = [];
+        const running = service.runExport({
+            modId: 'exporter', spec: {}, hostState: hostState('mod:slow-style:main'),
+            onProgress: (event: Progress) => { progress.push(event); },
+        });
+        await reachTheWait();
+        await vi.advanceTimersByTimeAsync(delay);
+        answerConfigure({ ok: true });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(progress.map(event => event.phase)).toEqual(delay ? ['waiting', 'rendering'] : ['rendering']);
+        service.cancelActiveExport();
+        expect(await running).toMatchObject({ cancelled: true });
+    });
+
     it('says which mod it waits for once the wait has lasted a moment, and a cancel ends it', async () => {
         const service = createService();
         const progress: Progress[] = [];
