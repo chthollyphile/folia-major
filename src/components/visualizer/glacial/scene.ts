@@ -11,7 +11,7 @@ import { blastAge, FOV, lingering, planJourney, runnerAt, STAND, toWorld, VERSE_
 import { keepLettersReady, makeLetters } from './letters';
 import { createOutliner } from './outline';
 import { makePalette, paint } from './palette';
-import { chase, makeRunner, routeThrough, shake, type Waypoint } from './runner';
+import { chase, followIn, makeRunner, routeThrough, shake, type Waypoint } from './runner';
 import { makeSculpture, roundsOf } from './sculpture';
 import { makeSparks, scatterSparks } from './sparks';
 import { hearTones } from './tones';
@@ -109,7 +109,7 @@ export const createScene = (host: HTMLDivElement, initial: GlacialProps) => {
         palette.runner.value.w = running ? 1 : 0;
         const look = (at: number) => {
             if (staticMode) return runnerAt(scenes, at);
-            const eye = chase(scenes, route, at, tuning.cameraFollow);
+            const eye = chase(scenes, route, at, tuning.cameraFollow * followIn(view.aspect));
             shake(scenes[eye.index], at, eye.rush, tuning.cameraShake, eye.rotation);
             return eye;
         };

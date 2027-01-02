@@ -102,6 +102,8 @@ export const along = (route: Waypoint[], time: number, out: THREE.Vector3) => {
 const VIEW_STEPS = 14;
 const VIEW_SECONDS = 1.3;
 const BACK = 7;
+/** The runner's rounds are as wide in a narrow picture, where the same step aside takes up more of it. */
+export const followIn = (aspect: number) => Math.min(1, aspect / 1.6) ** 1.5;
 const ROLL_AXIS = new THREE.Vector3(0, 0, 1);
 
 /**

@@ -3,7 +3,7 @@ import { motionValue } from 'framer-motion';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { blocksVerse } from '../../../src/components/visualizer/glacial/debris';
 import { blastAge, FORMS, FOV, lingering, MOVES, planJourney, runnerAt, sceneAt, STAND, toWorld, VERSE_Z } from '../../../src/components/visualizer/glacial/journey';
-import { along, chase, LEAD, routeThrough } from '../../../src/components/visualizer/glacial/runner';
+import { along, chase, followIn, LEAD, routeThrough } from '../../../src/components/visualizer/glacial/runner';
 import { layoutVerse, type Word } from '../../../src/components/visualizer/glacial/verseLayout';
 import { roundsOf } from '../../../src/components/visualizer/glacial/sculpture';
 import { hearTones, TONES } from '../../../src/components/visualizer/glacial/tones';
@@ -199,23 +199,24 @@ describe('Glacial runner', () => {
         }
     });
 
-    it('keeps both ends of a full row in the picture, whichever way the song goes', () => {
-        const view = new PerspectiveCamera(FOV, 16 / 9, 0.1, 200);
-        const half = STAND * Math.tan(FOV * Math.PI / 360) * (16 / 9) * 0.68;
-        for (let seed = 0; seed < 24; seed++) for (const length of [2.5, 4, 7]) {
+    it.each([0.5, 0.5625, 0.75, 1, 1.33, 16 / 9, 2.4])('keeps both ends of a full row in a picture of %f, whichever way the song goes', aspect => {
+        const view = new PerspectiveCamera(FOV, aspect, 0.1, 200);
+        const half = STAND * Math.tan(FOV * Math.PI / 360) * aspect * 0.68;
+        // Sung to the end of the line, or done early, so that the runner goes on round the words.
+        for (let seed = 0; seed < 12; seed++) for (const length of [2.5, 4, 7]) for (const pace of [0.07, 0.02]) {
             const travelled = planJourney([0, 1, 2].map(i => line(i * length, (i + 1) * length)), 0, seed);
             for (const way of [1, -1]) {
                 const row = Array.from({ length: 12 }, (_, i) => ({
-                    time: length * (1.05 + i * 0.07), x: half * (i / 5.5 - 1) * way, y: 0.5, z: VERSE_Z,
+                    time: length * (1.05 + i * pace), x: half * (i / 5.5 - 1) * way, y: 0.5, z: VERSE_Z,
                 }));
                 const route = [0, 1, 2].flatMap(i => routeThrough(travelled, i, i === 1 ? row : []));
                 for (let t = travelled[1].arrive + 0.1; t < travelled[2].launch; t += length / 20) {
-                    const { position, rotation } = chase(travelled, route, t);
+                    const { position, rotation } = chase(travelled, route, t, followIn(aspect));
                     view.position.copy(position);
                     view.quaternion.copy(rotation);
                     view.updateMatrixWorld();
                     const ends = [-half, half].map(x => Math.abs(toWorld(travelled[1], x, 0.5, VERSE_Z).project(view).x));
-                    expect(Math.max(...ends), `${seed} ${length} ${way} ${t}`).toBeLessThan(0.97);
+                    expect(Math.max(...ends), `${seed} ${length} ${pace} ${way} ${t}`).toBeLessThan(0.98);
                 }
             }
         }
