@@ -41,6 +41,20 @@ curl --fail --silent --show-error "http://127.0.0.1:$FOLIA_HTTP_PORT/healthz" >/
 curl --fail --silent --show-error "http://127.0.0.1:$FOLIA_HTTP_PORT/api/healthz" >/dev/null
 curl --fail --silent --show-error "http://127.0.0.1:$FOLIA_SYNC_PORT/health" >/dev/null
 curl --fail --silent --show-error "http://127.0.0.1:$FOLIA_HTTP_PORT/" | grep -q '<div id="root"></div>'
+# 比较同一构建资源的原始响应与经代理协商的 gzip 响应。
+(
+  asset_dir=$(mktemp -d)
+  trap 'rm -rf "$asset_dir"' EXIT
+  asset=$(compose exec -T gateway sh -c 'cd /usr/share/nginx/html && find assets -name "*.js" -size +1024c | head -n 1')
+  test -n "$asset"
+  asset_url="http://127.0.0.1:$FOLIA_HTTP_PORT/$asset"
+  curl -fsS -H 'Accept-Encoding: identity' "$asset_url" -o "$asset_dir/plain"
+  curl -fsS -H 'Via: 1.1 proxy' -H 'Accept-Encoding: gzip' "$asset_url" -D "$asset_dir/headers" -o "$asset_dir/body.gz"
+  grep -qi '^Content-Encoding: gzip' "$asset_dir/headers"
+  grep -qi '^Vary: .*Accept-Encoding' "$asset_dir/headers"
+  gzip -dc "$asset_dir/body.gz" > "$asset_dir/decoded"
+  cmp "$asset_dir/plain" "$asset_dir/decoded"
+)
 runtime_config="$(curl --fail --silent --show-error "http://127.0.0.1:$FOLIA_HTTP_PORT/runtime-config.js")"
 printf '%s' "$runtime_config" | grep -q 'aiProvider:"gemini",deployment:"docker"'
 printf '%s' "$runtime_config" | grep -qF 'webSources:[{module:"/smoke/_folia/web.mjs",apiBase:"/smoke"}]'
