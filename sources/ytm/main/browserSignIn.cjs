@@ -10,11 +10,11 @@ const {
   READ_HANDOFF_POLL_MS,
   HANDOFF_RELIST_MS,
   HANDOFF_TRACK_LIMIT_MS,
+  defaultWait,
   withoutCompatLayer,
   sanitizeDiagnostics,
   formatBrowserDiagnostics,
   parseProcessList,
-  createWaitSignal,
   createHandoffHelper,
 } = require('./browserHandoff.cjs');
 
@@ -248,7 +248,7 @@ function browserCandidates(options) {
 // quote; bare, at the end of the line or before the next switch. A space alone is no end: `ps`
 // prints no quotes, and a folder beside this one may be named "<this one> - Copy".
 const startedOn = (commandLine, dir) => {
-  const last = [...commandLine.matchAll(/("?)--user-data-dir=("?)/g)].at(-1);
+  const last = [...commandLine.matchAll(/(?:^|\s)("?)--user-data-dir=("?)/g)].at(-1);
   if (!last) return false;
   const rest = commandLine.slice(last.index + last[0].length);
   if (!rest.startsWith(dir)) return false;
@@ -351,8 +351,7 @@ function createBrowserSignIn({
   remove = removeFolderOnce, wait,
   execFile = childProcess.execFile, kill = (pid, signal) => process.kill(pid, signal),
 } = {}) {
-  const hasCustomWait = typeof wait === 'function';
-  const sleep = hasCustomWait ? wait : ms => new Promise(resolve => { setTimeout(resolve, ms); });
+  const sleep = typeof wait === 'function' ? wait : defaultWait;
   // A file name is cut from its path by the rules of `platform`, not of the computer this runs on.
   const fileName = file => (platform === 'win32' ? path.win32 : path.posix).basename(file);
   // Windows: `--portable` keeps chrome++ portable builds from relaunching (#1227), and
@@ -412,7 +411,7 @@ function createBrowserSignIn({
   });
 
   const handoff = createHandoffHelper({
-    processesNaming, startedOn, kill, now, wait: hasCustomWait ? wait : null, warn,
+    processesNaming, startedOn, kill, now, wait, warn,
   });
 
   // Opens the sign-in window. `closed` resolves, and never rejects, with how the run ended:
@@ -435,19 +434,20 @@ function createBrowserSignIn({
   } = {}) => {
     const startedAt = now();
     let stopping = false;
+    let stopAt = null;
     let ended = false;
     let childExited = false;
-    let handoffActive = false;
     let firstExitCode = null;
+    let firstAliveMs = null;
     let finalDiagnostics = null;
     let force;
     let finish;
     const knownPids = new Map();
     const seenHandoff = new Set();
-    const waitSignal = createWaitSignal();
+    const waitSignal = handoff.createSignal();
     const currentDiagnostics = () => sanitizeDiagnostics({
       exitCode: firstExitCode,
-      aliveMs: now() - startedAt,
+      aliveMs: seenHandoff.size === 0 && firstAliveMs !== null ? firstAliveMs : now() - startedAt,
       handoffCount: seenHandoff.size,
     });
     const closed = new Promise(resolve => {
@@ -478,14 +478,21 @@ function createBrowserSignIn({
     }
     log(`[Ytm] The sign-in window was opened with ${fileName(browserPath)}`);
 
-    const endHandoffAndStop = stopAt => {
-      void handoff.endProcesses(profileDir, startedAt, knownPids, stopAt, {
-        endedLimitMs: ENDED_LIMIT_MS, endedCheckMs: ENDED_CHECK_MS,
+    const endHandoffAndStop = (stoppedAt, retryDiscover) => {
+      handoff.endProcesses(profileDir, startedAt, knownPids, stoppedAt, {
+        endedLimitMs: ENDED_LIMIT_MS,
+        endedCheckMs: ENDED_CHECK_MS,
+        seenHandoff,
+        excludePid: child.pid,
+        discoverLimitMs: handoffDiscoverLimitMs,
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: retryDiscover ? HANDOFF_DISCOVER_TRIES : 1,
+      }).catch(error => {
+        warn(`[Ytm] Stopping handed-off sign-in browser failed (${error?.code ?? 'unknown'})`);
       }).finally(() => finish('stopped'));
     };
 
-    const trackHandoff = async firstAliveMs => {
-      handoffActive = true;
+    const trackHandoff = async exitedAfterMs => {
       const found = await handoff.discoverProcesses(profileDir, startedAt, {
         excludePid: child.pid,
         discoverLimitMs: handoffDiscoverLimitMs,
@@ -502,7 +509,7 @@ function createBrowserSignIn({
         knownPids.set(proc.pid, proc.createdAt);
         seenHandoff.add(`${proc.pid}:${proc.createdAt}`);
       }
-      log(`[Ytm] The sign-in browser handed off after ${firstAliveMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: firstAliveMs, handoffCount: seenHandoff.size })}`);
+      log(`[Ytm] The sign-in browser handed off after ${exitedAfterMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: exitedAfterMs, handoffCount: seenHandoff.size })}`);
       const trackedResult = await handoff.trackUntilGone({
         profileDir,
         startedAt,
@@ -519,7 +526,10 @@ function createBrowserSignIn({
       if (trackedResult === 'limit') {
         warn(`[Ytm] The handed-off sign-in browser reached its tracking limit after ${now() - startedAt}ms (handoffCount=${seenHandoff.size})`);
         await handoff.endProcesses(profileDir, startedAt, knownPids, now(), {
-          endedLimitMs: ENDED_LIMIT_MS, endedCheckMs: ENDED_CHECK_MS,
+          endedLimitMs: ENDED_LIMIT_MS,
+          endedCheckMs: ENDED_CHECK_MS,
+          seenHandoff,
+          excludePid: child.pid,
         });
         finish('stopped');
         return;
@@ -536,8 +546,12 @@ function createBrowserSignIn({
     child.once('exit', code => {
       childExited = true;
       firstExitCode = typeof code === 'number' ? code : null;
-      const firstAliveMs = now() - startedAt;
+      firstAliveMs = now() - startedAt;
       if (stopping) {
+        if (platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
+          endHandoffAndStop(stopAt ?? now(), true);
+          return;
+        }
         finish('stopped');
         return;
       }
@@ -545,7 +559,10 @@ function createBrowserSignIn({
         finish(firstAliveMs < AT_ONCE_MS ? 'at-once' : 'closed');
         return;
       }
-      void trackHandoff(firstAliveMs);
+      trackHandoff(firstAliveMs).catch(error => {
+        warn(`[Ytm] Tracking handed-off sign-in browser failed (${error?.code ?? 'unknown'})`);
+        finish(stopping ? 'stopped' : 'at-once');
+      });
     });
     return {
       closed,
@@ -553,10 +570,10 @@ function createBrowserSignIn({
       stop() {
         if (ended || stopping) return;
         stopping = true;
-        const stopAt = now();
+        stopAt = now();
         waitSignal.cancel();
-        if (childExited || handoffActive) {
-          endHandoffAndStop(stopAt);
+        if (childExited) {
+          endHandoffAndStop(stopAt, knownPids.size === 0);
           return;
         }
         child.kill();
@@ -587,12 +604,13 @@ function createBrowserSignIn({
   } = {}) => new Promise((resolve, reject) => {
     const startedAt = now();
     let firstExitCode = null;
+    let firstAliveMs = null;
     const knownPids = new Map();
     const seenHandoff = new Set();
-    const waitSignal = createWaitSignal();
+    const waitSignal = handoff.createSignal();
     const currentDiagnostics = () => sanitizeDiagnostics({
       exitCode: firstExitCode,
-      aliveMs: now() - startedAt,
+      aliveMs: seenHandoff.size === 0 && firstAliveMs !== null ? firstAliveMs : now() - startedAt,
       handoffCount: seenHandoff.size,
     });
     const refuse = code => {
@@ -622,9 +640,10 @@ function createBrowserSignIn({
     const read = createPipeReader();
     let cookies = null;
     let failure = null;
+    let timedOut = false;
+    let stopAt = null;
     let settled = false;
     let childExited = false;
-    let handoffActive = false;
     let pipeEnded = false;
     let endingHandoff = false;
     const send = (id, method) => {
@@ -646,48 +665,59 @@ function createBrowserSignIn({
       log(`[Ytm] The browser profile was read in ${diagnostics.aliveMs}ms: ${cookies.length} cookies, ${kept.length} of YouTube, signed in: ${isSignedIn(kept)}${seenHandoff.size > 0 ? formatBrowserDiagnostics(diagnostics) : ''}`);
       resolve(kept);
     };
-    const endHandoffAndSettle = stopAt => {
+    const endHandoffAndSettle = (stoppedAt, retryDiscover = false) => {
       if (settled || endingHandoff) return;
       endingHandoff = true;
       waitSignal.cancel();
-      void handoff.endProcesses(profileDir, startedAt, knownPids, stopAt, {
-        endedLimitMs: ENDED_LIMIT_MS, endedCheckMs: ENDED_CHECK_MS,
+      handoff.endProcesses(profileDir, startedAt, knownPids, stoppedAt, {
+        endedLimitMs: ENDED_LIMIT_MS,
+        endedCheckMs: ENDED_CHECK_MS,
+        seenHandoff,
+        excludePid: child.pid,
+        discoverLimitMs: handoffDiscoverLimitMs,
+        discoverIntervalMs: handoffDiscoverIntervalMs,
+        maxTries: retryDiscover ? HANDOFF_DISCOVER_TRIES : 1,
+      }).catch(error => {
+        warn(`[Ytm] Stopping handed-off cookie-reading browser failed (${error?.code ?? 'unknown'})`);
       }).finally(settle);
     };
     // A browser that failed is not asked to close: this run changes nothing it would have to save.
     const fail = code => {
       if (failure || cookies) return;
       failure = code;
-      if (childExited || handoffActive) {
-        endHandoffAndSettle(now());
+      stopAt = now();
+      if (childExited) {
+        endHandoffAndSettle(stopAt, knownPids.size === 0);
         return;
       }
       child.kill('SIGKILL');
     };
     const limit = setTimeout(() => {
       if (settled) return;
+      timedOut = true;
       if (!cookies) {
         fail('timeout');
         return;
       }
       warn('[Ytm] The browser gave its cookies but did not close; it was ended by force');
-      if (childExited || handoffActive) {
-        endHandoffAndSettle(now());
+      stopAt = now();
+      if (childExited) {
+        endHandoffAndSettle(stopAt, knownPids.size === 0);
         return;
       }
       child.kill('SIGKILL');
     }, timeoutMs);
 
-    const trackReadHandoff = async firstAliveMs => {
-      handoffActive = true;
-      const remaining = Math.max(0, timeoutMs - firstAliveMs);
+    const trackReadHandoff = async exitedAfterMs => {
+      const remaining = Math.max(0, timeoutMs - exitedAfterMs);
       const found = await handoff.discoverProcesses(profileDir, startedAt, {
         excludePid: child.pid,
         discoverLimitMs: Math.min(handoffDiscoverLimitMs, remaining),
         discoverIntervalMs: handoffDiscoverIntervalMs,
         maxTries: pipeEnded ? 1 : HANDOFF_DISCOVER_TRIES,
         signal: waitSignal,
-        stopWhen: () => settled || Boolean(failure) || Boolean(cookies),
+        stopWhen: () => settled || Boolean(failure),
+        stopAfterEmpty: () => (pipeEnded && !cookies) || Boolean(cookies),
       });
       if (settled || endingHandoff) return;
       if (found.length === 0) {
@@ -698,7 +728,7 @@ function createBrowserSignIn({
         knownPids.set(proc.pid, proc.createdAt);
         seenHandoff.add(`${proc.pid}:${proc.createdAt}`);
       }
-      log(`[Ytm] The cookie-reading browser handed off after ${firstAliveMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: firstAliveMs, handoffCount: seenHandoff.size })}`);
+      log(`[Ytm] The cookie-reading browser handed off after ${exitedAfterMs}ms${formatBrowserDiagnostics({ exitCode: firstExitCode, aliveMs: exitedAfterMs, handoffCount: seenHandoff.size })}`);
       if (pipeEnded && !cookies) {
         endHandoffAndSettle(now());
         return;
@@ -731,7 +761,7 @@ function createBrowserSignIn({
     const onPipeGone = () => {
       if (pipeEnded) return;
       pipeEnded = true;
-      if (handoffActive && !cookies && !failure && !settled) endHandoffAndSettle(now());
+      waitSignal.wake();
     };
     fromBrowser.once('end', onPipeGone);
     fromBrowser.once('close', onPipeGone);
@@ -762,13 +792,21 @@ function createBrowserSignIn({
     child.once('exit', code => {
       childExited = true;
       firstExitCode = typeof code === 'number' ? code : null;
-      const firstAliveMs = now() - startedAt;
+      firstAliveMs = now() - startedAt;
       if (settled) return;
+      if ((failure || timedOut) && platform === 'win32' && firstAliveMs < AT_ONCE_MS) {
+        endHandoffAndSettle(stopAt ?? now(), true);
+        return;
+      }
       if (cookies || failure || platform !== 'win32' || firstAliveMs >= AT_ONCE_MS) {
         settle();
         return;
       }
-      void trackReadHandoff(firstAliveMs);
+      trackReadHandoff(firstAliveMs).catch(error => {
+        warn(`[Ytm] Tracking handed-off cookie-reading browser failed (${error?.code ?? 'unknown'})`);
+        if (!failure && !cookies) failure = 'exited';
+        settle();
+      });
     });
     send(1, 'Storage.getCookies');
   });
