@@ -46,6 +46,7 @@ const STYLES = [
     ['pendolo', 'Pendolo', 'DOM + 2D 画布'],
     ['cappella', 'Cappella', 'DOM'],
     ['diorama', '镜台', 'three.js'],
+    ['glacial', '冰凝', 'three.js'],
     ['still', 'Still', 'DOM，不画背景'],
     ['tune', '调谐', 'Pixi'],
 ];

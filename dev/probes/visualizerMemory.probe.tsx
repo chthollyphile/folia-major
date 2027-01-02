@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMotionValue } from 'framer-motion';
+import { applyAutoWordSegmentation, loadIcuFolia } from '../../src/utils/lyrics/icuFolia';
 import { DAYLIGHT_THEME, DEFAULT_THEME } from '../../src/services/baseThemes';
 import { getVisualizerRegistryEntry } from '../../src/components/visualizer/registry';
 import { normalizeHanabiTuning } from '../../src/components/visualizer/hanabi/hanabiTuning';
@@ -244,13 +245,14 @@ const VisualizerMemoryProbe: React.FC = () => {
     const mid = useMotionValue(255 * 0.4);
     const vocal = useMotionValue(255 * 0.4);
     const treble = useMotionValue(255 * 0.4);
+    const spectrum = useMotionValue(new Uint8Array(0));
     const [currentLineIndex, setCurrentLineIndex] = useState(0);
     const [seedTick, setSeedTick] = useState(0);
     const lineIndexRef = useRef(0);
 
     const audioBands = useMemo(
-        () => ({ bass, lowMid, mid, vocal, treble }),
-        [bass, lowMid, mid, vocal, treble],
+        () => ({ bass, lowMid, mid, vocal, treble, spectrum }),
+        [bass, lowMid, mid, vocal, treble, spectrum],
     );
 
     useEffect(() => {
@@ -283,6 +285,11 @@ const VisualizerMemoryProbe: React.FC = () => {
             vocal.set(255 * (0.35 + 0.3 * Math.sin(phase * 2.6)));
             treble.set(255 * (0.35 + 0.3 * Math.sin(phase * 3.1)));
             audioPower.set(255 * (0.4 + 0.3 * Math.sin(phase * 1.9)));
+            spectrum.set(Uint8Array.from({ length: 1024 }, (_, bin) => {
+                const pitch = Math.log2(bin + 1);
+                const beat = Math.exp(-((phase * 2) % 1) * 5) * Math.max(0, 1 - pitch / 6);
+                return 255 * Math.min(1, 0.85 - pitch * 0.055 + 0.3 * beat) * (0.72 + 0.28 * Math.sin(pitch * 5.3 - phase * 4.1));
+            }));
 
             const index = LONG_SONG ? lineIndexAt(elapsed) : Math.min(LINES.length - 1, Math.floor(elapsed / SECONDS_PER_LINE));
             if (index !== lineIndexRef.current) {
@@ -293,16 +300,25 @@ const VisualizerMemoryProbe: React.FC = () => {
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
-    }, [audioPower, bass, currentTime, lowMid, mid, treble, vocal]);
+    }, [audioPower, bass, currentTime, lowMid, mid, spectrum, treble, vocal]);
 
     const entry = getVisualizerRegistryEntry(MODE);
+    const [previewLines, setPreviewLines] = useState(LINES);
+    useEffect(() => {
+        if (!entry.usesWordSegmentation) return;
+        let mounted = true;
+        void loadIcuFolia().then(ready => {
+            if (mounted && ready) setPreviewLines(applyAutoWordSegmentation({ lines: LINES })?.lines ?? LINES);
+        });
+        return () => { mounted = false; };
+    }, [entry.usesWordSegmentation]);
 
     return (
         <div className="fixed inset-0" data-probe-mode={MODE}>
             {entry.render({
                 currentTime,
                 currentLineIndex,
-                lines: LINES,
+                lines: previewLines,
                 theme: PROBE_THEME,
                 audioPower,
                 audioBands,

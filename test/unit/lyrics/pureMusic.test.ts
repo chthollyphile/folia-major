@@ -15,6 +15,8 @@ describe('isPureMusicLyricText', () => {
         '此歌曲为没有填词的纯音乐，请您欣赏',
         '此歌曲为没有填词的纯音乐，请您欣赏！',
         '純音樂，請欣賞',
+        '此歌曲為沒有填詞的純音樂，請您欣賞',
+        '本曲為純音樂，請欣賞',
     ])('recognises the notice "%s" with or without a timestamp', notice => {
         expect(isPureMusicLyricText(notice)).toBe(true);
         expect(isPureMusicLyricText(`[00:00.00]${notice}`)).toBe(true);

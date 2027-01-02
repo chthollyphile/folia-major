@@ -5,6 +5,7 @@ import { LyricRenderQualityGlobalContext } from '../visualizer/renderQuality/lyr
 import ObsNowPlayingCard from './ObsNowPlayingCard';
 import { useObsSourceLanguage } from './useObsSourceLanguage';
 import { NO_LYRIC_LINES } from '../../utils/lyrics/noLyricLines';
+import { isPureMusicLyricLines } from '../../utils/lyrics/pureMusic';
 import { applyAiThemeDecorationPreference } from '../../utils/aiThemeDecorations';
 import { buildVisualizerTheme } from '../app/presentation/buildVisualizerTheme';
 import type { DualTheme, Line, MonetPortraitImage, Theme } from '../../types';
@@ -40,7 +41,10 @@ interface ObsWebSourceAppProps {
 
 const ObsWebSourceApp: React.FC<ObsWebSourceAppProps> = ({ source, appearance, language, obsAiConfig }) => {
     useObsSourceLanguage(language);
-    const { state, getCurrentTimeSec } = source;
+    const { state: received, getCurrentTimeSec } = source;
+    // These sources hand over whatever the player shows; an "instrumental, please enjoy" notice is not a lyric.
+    const isPureMusic = useMemo(() => isPureMusicLyricLines(received.lyrics?.lines), [received.lyrics]);
+    const state = useMemo(() => isPureMusic ? { ...received, lyrics: null } : received, [isPureMusic, received]);
     const { isDaylight, transparent } = appearance;
 
     const [currentLineIndex, setCurrentLineIndex] = useState(-1);
@@ -68,8 +72,9 @@ const ObsWebSourceApp: React.FC<ObsWebSourceAppProps> = ({ source, appearance, l
     const spectrum = useMotionValue(EMPTY_SPECTRUM);
     const audioBands = useMemo(() => ({ bass, lowMid, mid, vocal, treble, spectrum }), [bass, lowMid, mid, spectrum, treble, vocal]);
 
+    // It reads what the source sent, notice and all: without any text it would make no theme.
     // Dynamic AI overlay: a per-song regenerated DualTheme (null unless/until generated; overrides cfg/cover below).
-    const aiDualTheme = useObsAiTheme({ enabled: !!obsAiConfig, aiConfig: obsAiConfig ?? null, state });
+    const aiDualTheme = useObsAiTheme({ enabled: !!obsAiConfig, aiConfig: obsAiConfig ?? null, state: received });
 
     useEffect(() => {
         document.body.style.backgroundColor = 'transparent';
